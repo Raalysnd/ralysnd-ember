@@ -283,7 +283,7 @@ async function part2(EC) {
     sliceOf(appSrc, 'function gotoSettingsCard', '\n}\n') + '\n}',
     sliceOf(appSrc, 'function fillLogs()', '/* ---------- Settings page'),
     sliceOf(appSrc, 'function selectChip', 'function dnsPresetGroup'),
-    sliceOf(appSrc, 'function fmtBytes', '/* ---------- Servers page'),
+    sliceOf(appSrc, 'function fmtBytes', '/* ---------- V2Ray one-page list'),
     sliceOf(appSrc, 'const PROTO_LABEL', '/* ---------- traffic accounting session (UI-S-B2 task 2) ----------'), // the banner line carries no trailing ' */' — the old marker never matched, so this chunk ran to EOF and re-declared trafficSession/showEmergencyAlternatives/checkUpdate (stale since before the cut, verified against HEAD)
     sliceOf(appSrc, 'function showEmergencyAlternatives', '/* BUILD 2047 (item 9)'),
     sliceOf(appSrc, 'async function checkUpdate()', 'async function boot()'),
@@ -292,7 +292,26 @@ async function part2(EC) {
 
   const prelude = `
     let store = { profiles: [], subscriptions: [], settings: {}, selectedProfileId: null, selectedEngine: 'v2ray' };
-    let currentScreen = 'servers';
+    let currentScreen = 'v2ray'; // BUILD 2069: one V2Ray page (Servers merged in)
+    /* BUILD 2069: renderV2rayList delegates to paintEnginePage ->
+     * paintV2raySubs (the single-list painter, locked in
+     * winfresh2060 + build2062 MATRIX3-1 + CDP interaction). This
+     * suite's subject is the row kebab / live-session gating, so
+     * the harness materialises rows through the REAL
+     * buildServerRow into the fake group panel, exactly as the
+     * merged list's slot upgrade does in the browser. */
+    let paintV2raySubs = async () => {};
+    let paintEnginePage = () => {
+      const g = document.querySelector('.srvgroups');
+      if (!g) return;
+      g.children = [];
+      const panel = document.createElement('div');
+      (store.profiles || [])
+        .filter(p => (serversFilter === 'all' || p.protocol === serversFilter) &&
+          (!serversQuery || (p.name + ' ' + p.address + ' ' + p.protocol).toLowerCase().includes(serversQuery)))
+        .forEach(p => panel.appendChild(buildServerRow(p)));
+      g.appendChild(panel);
+    };
     let serversFilter = 'all', serversQuery = '';
     let trafficSession = null;
     let v2rayAttemptProfile = null; // ADV11-1
@@ -432,8 +451,8 @@ async function part2(EC) {
      * session's SOCKS, scratch discipline for non-live configs,
      * reset zeroes + persists, ping stamps ms, speed test rides the
      * live session with no scratch core. */
-    /* BUILD 2062 FIX (B-5 grouped view): rows live in group panels
-     * under .srvgroups now, not a flat .srvlist. */
+    /* BUILD 2062 FIX (B-5 grouped view) + 2069 one-page: rows live
+     * in group panels (harness panel stands in for #v2ray-subs). */
     const groups = new El('div'); document._qs['.srvgroups'] = groups;
     const serverRows = () => groups.children.flatMap(panel => panel.children.filter(c => c.className.includes('srvrow')));
     const dnsChain = EP.resolveDnsServers({
@@ -456,7 +475,7 @@ async function part2(EC) {
     store.selectedProfileId = 'xr1';
     CTRLS.singbox.running = false; CTRLS.v2ray.running = true;
     trafficSession = { engine: 'v2ray', profileId: 'xr1', bytes: 0, down: 0, lastPersist: 0 };
-    renderServersPage();
+    renderV2rayList();
     const xrRow = serverRows().find(r => r.innerHTML.includes('>XR<'));
     t2(!!xrRow, 'Kebab: the live Xray profile renders a row', 'rows=' + serverRows().length);
     xrRow.querySelector('.kebab').click();
@@ -513,30 +532,30 @@ async function part2(EC) {
       && has(c => c[0] === 'speedTest' && c[1].socksPort === 10809) && has(c => c[0] === 'svc' && c[1] === 'proc.stop'),
       'Speed test (toolbar path): scratch core on 10809, measured, always stopped');
 
-    /* ---------- Servers list: render, search, filter, select ---------- */
+    /* ---------- V2Ray one-page list: render, search, filter, select ---------- */
     const pA = { id: 'pa', name: 'Alpha VLESS', protocol: 'vless', engine: 'v2ray', address: 'a.example.net', port: 443, security: 'tls', upBytes: 10, downBytes: 20, quarantined: true, failStreak: 3 };
     const pB = { id: 'pb', name: 'Beta Trojan', protocol: 'trojan', engine: 'v2ray', address: 'b.example.net', port: 443, security: 'tls', upBytes: 1, downBytes: 2 };
     store.profiles = [pA, pB]; store.selectedProfileId = 'pa';
-    renderServersPage();
+    renderV2rayList();
     t2(serverRows().length === 2 && serverRows()[0].innerHTML.includes('QUARANTINED'),
-      'Servers list: rows render with the quarantine badge on the cut config (grouped view: one Imported panel, both rows)');
+      'V2Ray list: rows render with the quarantine badge on the cut config (grouped view: one Imported panel, both rows)');
     serversQuery = 'beta';
-    renderServersPage();
+    renderV2rayList();
     t2(serverRows().length === 1 && serverRows()[0].innerHTML.includes('Beta Trojan'),
-      'Servers search: the list narrows to the matching config');
+      'V2Ray search: the list narrows to the matching config');
     serversQuery = ''; serversFilter = 'vless';
-    renderServersPage();
+    renderV2rayList();
     t2(serverRows().length === 1 && serverRows()[0].innerHTML.includes('Alpha VLESS'),
-      'Servers filter chips: the list filters by protocol');
+      'V2Ray filter: the list filters by protocol');
     serversFilter = 'all';
-    renderServersPage();
+    renderV2rayList();
     const rowB = serverRows()[1];
     await rowB.onclick();
     t2(store.selectedProfileId === 'pb' && has(c => c[0] === 'store.set' && c[1] === 'selectedProfileId' && c[2] === 'pb'),
       'Servers row click: selection changes AND persists');
 
     /* ---------- Kebab menu: the four mutations ---------- */
-    renderServersPage();
+    renderV2rayList();
     const rowA = serverRows()[0];
     rowA._q['.kebab'].onclick({ stopPropagation() {} });
     let menu = lastMenu();
@@ -555,7 +574,7 @@ async function part2(EC) {
     parts.input.value = 'Alpha Renamed'; parts.ok.click(); await tick();
     t2(pA.name === 'Alpha Renamed', 'Kebab Rename: emberPrompt value persisted on the profile');
     store.selectedProfileId = 'pb';
-    renderServersPage();
+    renderV2rayList();
     const rowB2 = serverRows()[1];
     rowB2._q['.kebab'].onclick({ stopPropagation() {} }); menu = lastMenu();
     menuItem(menu, 'Delete').onclick({ stopPropagation() {} }); await tick();
@@ -584,7 +603,7 @@ async function part2(EC) {
     /* ---------- Toolbar: Import menu (paste link / QR / subscription) ---------- */
     const search = new El('div'); document._qs['.search'] = search;
     const srvQ = new El('input'); document._byId['srv-q'] = srvQ;
-    const bImport = new El('div'); bImport.textContent = 'Import ▾';
+    const bImport = new El('div'); bImport.textContent = 'Add config';
     const bSpeed = new El('div'); bSpeed.textContent = 'Speed test';
     const bDns = new El('div'); bDns.textContent = 'Edit DNS';
     document._qsa['.tbtn'] = [bImport, bSpeed, bDns];
@@ -594,16 +613,16 @@ async function part2(EC) {
     const filterBtn = new El('div');
     document._qsa['[data-act="filter"]'] = [filterBtn];
     store.profiles = []; store.selectedProfileId = null; store.settings = { hwid: 'HWID-1' };
-    wireServersPage();
+    wireV2rayList();
     srvQ.oninput({ target: { value: 'ALPHA' } });
-    t2(serversQuery === 'alpha', 'Servers search input: typing re-filters (query lower-cased into the render)');
+    t2(serversQuery === 'alpha', 'V2Ray search input: typing re-filters (query lower-cased into the render)');
     filterBtn.onclick(); menu = lastMenu();
-    t2(!!menuItem(menu, 'Trojan'), 'Servers FILTER button: protocol menu offers Trojan');
+    t2(!!menuItem(menu, 'Trojan'), 'V2Ray FILTER button: protocol menu offers Trojan');
     menuItem(menu, 'Trojan').onclick({ stopPropagation() {} });
-    t2(serversFilter === 'trojan', 'Servers filter menu: Trojan switches the protocol filter to trojan');
+    t2(serversFilter === 'trojan', 'V2Ray filter menu: Trojan switches the protocol filter to trojan');
     filterBtn.onclick(); menu = lastMenu();
     menuItem(menu, 'All protocols').onclick({ stopPropagation() {} });
-    t2(serversFilter === 'all', 'Servers filter menu: All protocols restores the filter');
+    t2(serversFilter === 'all', 'V2Ray filter menu: All protocols restores the filter');
     bImport.onclick(); menu = lastMenu();
     /* BUILD 2064 (M-1 custom import): the paste entry was renamed
      * 'Paste link or JSON…' (it now also accepts a full Xray JSON
@@ -1071,7 +1090,7 @@ function part4() {
     'P4 F-17 lock: renderInspector() is removed (dead code since the B-5 grouped view)');
   ok(/label: liveConnected \? 'Disconnect' : 'Connect'/.test(appSrc),
     'P4 F-17 lock: the row kebab Connect item flips to Disconnect for the live profile');
-  const helperSlice = sliceOf(appSrc, 'function liveProfileSession(p)', 'function wireServersPage');
+  const helperSlice = sliceOf(appSrc, 'function liveProfileSession(p)', 'function wireV2rayList');
   ok(helperSlice.includes('CTRLS.singbox') && helperSlice.includes('isConnectedWord(engineState.get(face))')
     && helperSlice.includes('connectedProfileFor(face)'),
     'P4 F-17 lock: liveProfileSession checks the sing-box owner, the connected word, and session identity (ADV11-1)');

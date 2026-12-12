@@ -306,9 +306,9 @@ async function startHost() {
     'G-LANTERN-CYCLE-WIRING: cycleLanternServer (page krow + Settings row) cycles the daemon list and posts the pick via tracked selectServer');
 
   /* ================= Engine-page wiring locks (chipbtns / krows / faces) ================= */
-  ok(/currentScreen === 'v2ray' && \/subscriptions\/i\.test\(nm\)\) go\(\(\) => \{ location\.hash = '#\/servers'; \}\)/.test(krowSlice) &&
+  ok(krowSlice.includes("currentScreen === 'v2ray' && /subscriptions/i.test(nm))") && krowSlice.includes("getElementById('v2ray-subs')") &&
      /currentScreen === 'v2ray' && \/\(routing\|dns\)\/i\.test\(nm\)\) go\(\(\) => \{ location\.hash = '#\/settings'; \}\)/.test(krowSlice),
-    'G-V2RAY-KROWS: Subscriptions -> Servers; Routing/DNS -> Settings');
+    'G-V2RAY-KROWS/2069: Subscriptions -> scrolls the one-page list; Routing/DNS -> Settings');
   /* BUILD 2054 update: the Mozilla krow stub this assertion
    * once locked in ('Not wired in this build…') was the F1
    * convicted defect — the owner's dead locations panel. It is
@@ -324,7 +324,7 @@ async function startHost() {
      /routeBtn\.onclick = \(\) => toggleConnect\(engineOf\(currentScreen\)/.test(appSrc),
     'G-PILL-WIRING (2051 scalefix re-pin, owner order 2026-12-01): the pill/round wiring is GONE; the card button (#route-connect) is the only connect control and drives toggleConnect');
 
-  ok(/act === 'servers'\) go\(\(\) => \{ location\.hash = '#\/servers'; \}\)/.test(appSrc),
+  ok(/act === 'servers'\) go\(\(\) => \{ location\.hash = '#\/v2ray'; \}\)/.test(appSrc),
     'G-SETTINGS-ENGINE-NAV: the engine-section Servers val navigates to its real page');
 
   /* ================= Kill-switch template copy — FIXED =================

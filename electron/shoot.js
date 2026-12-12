@@ -18,7 +18,7 @@ const { startShootHttpApi } = require('./shoot-http.cjs');
 process.env.EMBER_SHOOT = '1';
 const OUT = path.join(__dirname, '..', '..', 'windows-parity', 'fidelity');
 const SCREENS = ['home', 'home-connected', 'v2ray', 'mozilla', 'lantern',
-  'servers', 'settings', 'account'];
+  'settings', 'account'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 app.whenReady().then(async () => {
   const { api, port, setWin } = await startShootHttpApi({});

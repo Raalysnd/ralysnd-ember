@@ -4,7 +4,7 @@
  * this file wires them: hash routing, the rail, live engine state words,
  * real toggles (persisted under the canonical camelCase settings keys of
  * main.js DEFAULT_STATE — slug keys are abolished), connect bars, the
- * tri-state service bar, profile import + the Servers page, and
+ * tri-state service bar, profile import + the V2Ray page, and
  * the guarded updater.
  *
  * Repair 2042: every visible control is either wired to a real action,
@@ -579,7 +579,13 @@ async function killSwitchReconcileOnBoot() {
 
 function route() {
   const h = (location.hash || '#/home').replace('#/', '');
-  return ['home', 'home-connected', ...ENGINES, 'servers', 'settings', 'account', 'logs'].includes(h) ? h : 'home';
+  /* BUILD 2069 (owner: V2Ray pages were two, confusing — make
+   * one): the V2Ray page is merged into the V2Ray page
+   * (PattNG/v2rayNG shape: one grouped list, subscription
+   * picker, per-subscription Ping). The old '#/servers' hash
+   * stays as an alias landing on the merged page. */
+  if (h === 'servers') return 'v2ray';
+  return ['home', 'home-connected', ...ENGINES, 'settings', 'account', 'logs'].includes(h) ? h : 'home';
 }
 function engineOf(screen) {
   if (ENGINES.includes(screen)) return screen;
@@ -802,7 +808,7 @@ function selectedProfileFromPicker() {
 }
 /* BUILD 2060 (D-I7): subscription updates feed fetched
  * profiles into store.profiles, so the connect path, the
- * Servers page and traffic accounting all see the same
+ * V2Ray page and traffic accounting all see the same
  * profiles the V2Ray page pings. A refresh REPLACES that
  * subscription's members in the store (by subId) — it never
  * appends a second copy. Profiles the user imported by hand
@@ -996,7 +1002,7 @@ async function syncSubsProfilesToStore() {
     }
   }
   if (quotaTouched) await persistSubscriptions();
-  if (currentScreen === 'servers') renderServersPage();
+  if (currentScreen === 'v2ray') renderV2rayList();
   return added;
 }
 /* BUILD 2067 fix ADV10-2 (adversarial round-10 Medium):
@@ -1097,7 +1103,7 @@ async function addProfiles(list) {
     await storeSet('selectedProfileId', store.selectedProfileId);
   }
   await persistProfiles();
-  if (currentScreen === 'servers') renderServersPage();
+  if (currentScreen === 'v2ray') renderV2rayList();
 }
 
 /* ---------- import (B-3) ---------- */
@@ -1575,7 +1581,6 @@ async function subAutoTick() {
   } finally {
     subAutoRunning = false;
     if (currentScreen === 'v2ray') paintV2raySubs().catch(() => {});
-    if (currentScreen === 'servers') renderServersPage();
   }
 }
 function startSubAutoUpdateScheduler() {
@@ -1761,7 +1766,6 @@ function railHTML(active) {
   const ic = (eng) => '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + DOCK_ICONS[eng] + '</svg>';
   const homeIc = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>';
   const tabIc = {
-    servers: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></svg>',
     settings: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>',
     account: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#C6C6C9" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5"/></svg>',
   };
@@ -1777,7 +1781,6 @@ function railHTML(active) {
      * pinned by repair2047). Templates bake the same order. */
     ['mozilla', 'lantern', 'v2ray'].map(eng => item(eng, ENGINE_LABEL[eng], ic(eng), eng)).join('') +
     '<div class="sec">App</div>' +
-    item('servers', 'Servers', tabIc.servers, null) +
     item('settings', 'Settings', tabIc.settings, null) +
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
@@ -2060,7 +2063,6 @@ function disconnectedFooter() {
     const p = selectedProfileFor(selectedWordEngine());
     return 'No tunnel. Session ' + fmtBytes(p ? (p.upBytes || 0) : 0) + ' up / ' + fmtBytes(p ? (p.downBytes || 0) : 0) + ' down.';
   }
-  if (screen === 'servers') return 'No tunnel. ' + n + ' configs ready.';
   if (screen === 'settings') {
     const on = OPTIONAL_FEATURE_KEYS.filter(k => !!settingGet(k)).length + (Number(settingGet('sessionBudgetMb') || 0) > 0 ? 1 : 0);
     return on === 0 ? 'No tunnel. All optional features off.' : 'No tunnel. ' + on + ' optional feature' + (on === 1 ? '' : 's') + ' on.';
@@ -2116,8 +2118,6 @@ function refreshRailStates() {
     try { vn = (VS ? (VS.subscriptionGroups() || []) : []).reduce((a, g) => a + ((g.profiles || []).length), 0); } catch (e) { vn = 0; }
     if (vn > 0) vtag.textContent = vn + ' servers';
   }
-  const srvTag = document.querySelector('.nitem[data-screen="servers"] .tag');
-  if (srvTag) srvTag.textContent = String((store.profiles || []).length);
   document.querySelectorAll('[data-eng-state]').forEach(el => {
     const eng = el.getAttribute('data-eng-state');
     const word = stateWord(eng);
@@ -2459,29 +2459,93 @@ async function paintV2raySubs() {
   };
   const pills = ['<span class="pill' + (picker === 'all' ? ' on' : '') + '" data-picker="all" data-ember-wired="1">All subscriptions</span>']
     .concat(groups.map((g) => '<span class="pill' + (picker === g.id ? ' on' : '') + '" data-picker="' + esc(g.id) + '" data-ember-wired="1">' + esc(g.name) + '</span>')).join('');
-  const shown = picker === 'all' ? groups : groups.filter((g) => g.id === picker);
+  /* BUILD 2069 (one V2Ray page, PattNG/v2rayNG shape): this
+   * painter IS the single config list — one grouped list, the
+   * picker filters it, per-subscription Ping rides each group
+   * header, and every row carries the full row actions (the old
+   * Servers page's kebab: connect / ping / edit / share / QR /
+   * rename / delete / restore). The old 6-row preview cards +
+   * separate full list are gone; nothing is listed twice.
+   * Hand-imported configs (no subscription) form the Imported
+   * group under "All subscriptions" — v2rayNG's default group —
+   * with no Ping button (Ping is per-subscription) and no
+   * subscription kebab. Search / protocol Filter / chips narrow
+   * the same list; rows cap at 12 per group ("+N more" expands)
+   * and 200 rendered rows total (B-4), as the old list did. */
+  const q = (typeof serversQuery === 'string') ? serversQuery : '';
+  const protoFilter = (typeof serversFilter === 'string') ? serversFilter : 'all';
+  const chip = (typeof serversGroup === 'string') ? serversGroup : 'all';
+  const filtering = !!(q || protoFilter !== 'all' || chip !== 'all');
+  const rowMsOf = (r) => (typeof r.ms === 'number') ? r.ms
+    : (typeof serverRowMs === 'function' && r && r.id)
+      ? serverRowMs((store.profiles || []).find((p) => p.id === r.id) || r) : null;
+  const passFilters = (r) => {
+    if (protoFilter !== 'all' && r.protocol !== protoFilter) return false;
+    if (q && !((r.name || '') + ' ' + (r.address || '') + ' ' + (r.protocol || '')).toLowerCase().includes(q)) return false;
+    if (chip === 'fast') { const m = rowMsOf(r); return m != null && m < 100; }
+    if (chip === 'v2ray') return !r.engine || r.engine === 'v2ray' || r.engine === 'singbox';
+    return true;
+  };
+  const sortFastest = (typeof settingGet === 'function') && settingGet('serversSort') === 'fastest';
+  let shown = picker === 'all' ? groups.slice() : groups.filter((g) => g.id === picker);
+  if (picker === 'all') {
+    /* A profile still carrying a known subscription's subId is
+     * that subscription's member (possibly stale beside a live
+     * refresh, awaiting sync) — never re-labelled Imported. */
+    const imported = dedupeProfilesById(persistedProfiles.filter((p) => p &&
+      !paintClaimedRefs.has(p) && !(p.id && paintClaimedIds.has(p.id)) &&
+      !(p.subId && groups.some((g) => g.id === p.subId))));
+    if (imported.length) {
+      const rows = imported.map((p) => ({
+        id: p.id, name: p.name, protocol: p.protocol, security: p.security,
+        address: p.address, port: p.port, engine: p.engine,
+        ms: (typeof p.ping === 'number') ? p.ping : null,
+        error: null, viaTunnel: false, selected: false,
+      }));
+      const measured = rows.filter((r) => typeof r.ms === 'number').sort((a, b) => a.ms - b.ms);
+      shown.push({ id: 'imported', name: 'Imported', builtin: false, imported: true,
+        profiles: rows, updatedAt: null, error: null,
+        best: measured.length ? { name: measured[0].name, ms: measured[0].ms } : null });
+    }
+  }
+  const storeById = new Map((store.profiles || []).filter((p) => p && p.id).map((p) => [p.id, p]));
+  const RENDER_CAP = 200; // B-4 cap, carried over from the old list
+  const GROUP_ROWS = (typeof SERVERS_GROUP_ROWS === 'number') ? SERVERS_GROUP_ROWS : 12;
+  let renderedRows = 0;
+  const groupById = new Map();
   const cards = shown.map((g) => {
-    const rows = (g.profiles || []).slice(0, 6).map((r, i) => {
+    groupById.set(g.id, g);
+    let list = (g.profiles || []).filter(passFilters);
+    if (sortFastest) {
+      list = list.slice().sort((a, b) => {
+        const ma = rowMsOf(a), mb = rowMsOf(b);
+        return (ma == null ? Infinity : ma) - (mb == null ? Infinity : mb);
+      });
+    }
+    if (filtering && !list.length) return '';
+    const expanded = (typeof serversExpanded !== 'undefined') && serversExpanded.has(g.id);
+    const showN = Math.min(expanded ? list.length : GROUP_ROWS, list.length,
+      Math.max(0, RENDER_CAP - renderedRows));
+    const rows = list.slice(0, showN).map((r, i) => {
+      renderedRows++;
       const isSel = sel && r.id === sel.id;
       const ms = (typeof r.ms === 'number') ? r.ms + ' ms' : (r.error ? 'Failed' : '\u2014');
-      /* BUILD 2060 win-fresh (P20): the approved sample marks EVERY
-       * measured row Fast (<=120 ms) or Slow, and the flag chip is the
-       * country code from the host's 2-letter prefix (de1 -> DE) with
-       * the protocol glyph as fallback.
-       * BUILD 2062 (scan M-2): reuse profileFlag (which gates on the
-       * real ISO 3166-1 set via countryCodeOf) instead of stamping
-       * any 2-letter+digit prefix — ab1/go9 used to paint a
-       * fabricated flag here. */
+      /* BUILD 2060 win-fresh (P20) + BUILD 2062 (scan M-2):
+       * Fast (<=120 ms) / Slow marks; profileFlag gates the
+       * country chip on the real ISO set. This plain row is the
+       * fallback for a live-only member not yet synced to the
+       * store; store rows are upgraded to buildServerRow (full
+       * kebab actions) after the paint, below. */
       const flag = profileFlag(r);
       const health = isSel ? '<div class="h sel">Selected</div>'
         : (typeof r.ms === 'number') ? (r.ms <= 120 ? '<div class="h h-ok">Fast</div>' : '<div class="h h-slow">Slow</div>')
         : r.error ? '<div class="h" style="color:var(--red)">' + esc(String(r.error).slice(0, 40)) + '</div>' : '';
-      return '<div class="srow' + (i === 0 ? ' nb' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
+      return '<div data-srvslot="' + esc(r.id) + '"><div class="srow' + (i === 0 ? ' nb' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
         '<span class="flag">' + esc(flag) + '</span>' +
         '<div><div class="nm">' + esc(r.name) + '</div><div class="mt">' + esc(PROTO_LABEL[r.protocol] || (r.protocol || '').toUpperCase()) + (r.security ? ' \u00b7 ' + esc(secLabel(r.security)) : '') + ' \u00b7 ' + esc(r.address + ':' + r.port) + '</div></div>' +
-        '<div class="ping"><div class="p' + ((typeof r.ms === 'number' && r.ms < 300) ? ' h-ok' : (r.error ? ' h-no' : '')) + '">' + esc(ms) + '</div>' + health + '</div></div>';
+        '<div class="ping"><div class="p' + ((typeof r.ms === 'number' && r.ms < 300) ? ' h-ok' : (r.error ? ' h-no' : '')) + '">' + esc(ms) + '</div>' + health + '</div></div></div>';
     }).join('');
-    const extra = Math.max(0, (g.profiles || []).length - 6);
+    const extra = Math.max(0, list.length - showN);
     const autoRec = (store.subscriptions || []).find(x => x && x.id === g.id);
     const autoMeta = (autoRec && autoRec.autoUpdate === true)
       ? ' \u00b7 Auto-update every ' + (Number(autoRec.autoIntervalHours) || 24) + ' h' +
@@ -2489,9 +2553,9 @@ async function paintV2raySubs() {
         (autoRec.autoFailures ? ' \u00b7 ' + autoRec.autoFailures + ' failed attempt(s), backing off' : '')
       : '';
     /* BUILD 2064 (L-2) + fix F2 (adversarial L-b): quota from
-     * whichever source was fetched later (group vs record —
-     * a store-only refresh updates only the record); a quota
-     * left beside a fetch error is labelled last-known, never
+     * whichever source was fetched later (group vs record — a
+     * store-only refresh updates only the record); a quota left
+     * beside a fetch error is labelled last-known, never
      * presented as current. No header ever = no quota text. */
     const quotaRec = (store.subscriptions || []).find(x => x && x.id === g.id);
     const quotaPick = EP.pickSubscriptionQuota(g, quotaRec || null);
@@ -2501,27 +2565,90 @@ async function paintV2raySubs() {
     const quotaText = EP.subscriptionQuotaText(quotaPick.quota, Date.now()) +
       (quotaStale ? ' (last known — refresh failed)' : '');
     const meta = (g.profiles || []).length + ' server' + ((g.profiles || []).length === 1 ? '' : 's') +
-      ' \u00b7 Updated ' + fmtTime(g.updatedAt) + autoMeta +
-      (quotaText ? ' \u00b7 ' + esc(quotaText) : '') +
-      (g.error ? ' \u00b7 ' + esc(String(g.error).slice(0, 60)) : '');
+      (g.imported ? ' \u00b7 imported by hand'
+        : ' \u00b7 Updated ' + fmtTime(g.updatedAt) + autoMeta +
+          (quotaText ? ' \u00b7 ' + esc(quotaText) : '') +
+          (g.error ? ' \u00b7 ' + esc(String(g.error).slice(0, 60)) : '')) +
+      (filtering ? ' \u00b7 ' + list.length + ' shown' : '');
     const foot = '<div class="sgfoot"><span>Best: ' + (g.best ? '<b>' + esc(g.best.name) + ' \u2014 ' + g.best.ms + ' ms</b>' : '<b>not measured yet</b>') +
-      '</span><span>' + (extra ? '+' + extra + ' more in Servers' : 'Servers holds the full list') + '</span></div>';
-    /* BUILD 2063 (P-1/NEW-4): while this subscription's ping run is
-     * live, its button is Stop with real progress (done/total) —
-     * requestStop had no UI caller before. Win-fresh shapes only:
-     * Ping is btn-o, Stop is the existing btn-red variant. */
+      '</span>' + (extra
+        ? '<span data-expand="' + esc(g.id) + '" data-ember-wired="1" style="cursor:pointer">+' + extra + ' more in this group \u2014 tap to show all</span>'
+        : '<span>Showing all ' + list.length + ' in this group</span>') + '</div>';
+    /* BUILD 2063 (P-1/NEW-4): while this subscription's ping run
+     * is live, its button is Stop with real progress (done/total)
+     * — requestStop had no UI caller before. Win-fresh shapes
+     * only: Ping is btn-o, Stop is the existing btn-red variant.
+     * BUILD 2069: the subscription kebab (auto-update / pin /
+     * fallback / remove) rides the same header — it used to live
+     * only on the Servers page. Imported gets neither. */
     const pingSt = (typeof S.pingState === 'function') ? S.pingState() : { running: false };
-    const pingBtn = (pingSt.running && pingSt.subId === g.id)
-      ? '<span class="btn btn-red" data-substop="' + esc(g.id) + '" data-ember-wired="1">Stop \u00b7 ' + pingSt.done + '/' + pingSt.total + '</span>'
-      : '<span class="btn btn-o" data-subping="' + esc(g.id) + '" data-ember-wired="1">Ping</span>';
+    const pingBtn = g.imported ? ''
+      : (pingSt.running && pingSt.subId === g.id)
+        ? '<span class="btn btn-red" data-substop="' + esc(g.id) + '" data-ember-wired="1">Stop \u00b7 ' + pingSt.done + '/' + pingSt.total + '</span>'
+        : '<span class="btn btn-o" data-subping="' + esc(g.id) + '" data-ember-wired="1">Ping</span>';
+    const kebab = g.imported ? ''
+      : '<span class="kebab" data-subkebab="' + esc(g.id) + '" data-ember-wired="1" title="Subscription options">\u22ee</span>';
     return '<div class="glass sgroup"><div class="sghead"><div><div class="sgname">' +
       esc((g.builtin ? 'Built-in \u00b7 ' : '') + g.name) + '</div><div class="sgmeta">' + meta + '</div></div>' +
-      pingBtn + '</div>' +
+      '<div style="display:flex;align-items:center;gap:10px;flex:none">' + pingBtn + kebab + '</div></div>' +
       (rows || '<div class="line">No servers yet \u2014 tap Update to fetch this subscription.</div>') + foot + '</div>';
-  }).join('');
+  }).filter(Boolean).join('');
   pickerMount.innerHTML = '<div class="subpicker"><span class="pl">Subscriptions</span><div class="pills">' + pills +
     '</div><span class="btn btn-o" data-subupdate="1" data-ember-wired="1">Update</span></div>';
-  mount.innerHTML = '<div class="subgrid">' + (cards || '<div class="line">No subscriptions yet.</div>') + '</div>';
+  /* Filter chips (All / V2Ray / Fast < 100 ms, real counts).
+   * BUILD 2069: the old Mozilla / Lantern chips are gone — they
+   * only linked to the engine pages the rail and seg already
+   * reach, and this list is V2Ray configs only. */
+  const chipsEl = document.getElementById('srv-chips');
+  if (chipsEl) {
+    const all = store.profiles || [];
+    const fastCount = all.filter((p) => { const m = (typeof serverRowMs === 'function') ? serverRowMs(p) : null; return m != null && m < 100; }).length;
+    const chipDefs = [
+      ['all', 'All \u00b7 ' + all.length],
+      ['v2ray', 'V2Ray \u00b7 ' + all.filter((p) => (p.engine || 'v2ray') === 'v2ray' || p.engine === 'singbox').length],
+      ['fast', 'Fast < 100 ms \u00b7 ' + fastCount],
+    ];
+    chipsEl.innerHTML = chipDefs.map(([k, label]) =>
+      '<span class="chip' + (chip === k ? ' on' : '') + '" data-chip="' + k + '" data-ember-wired="1">' + esc(label) + '</span>').join('');
+    chipsEl.querySelectorAll('[data-chip]').forEach((el) => {
+      el.style.cursor = 'pointer';
+      el.onclick = () => { serversGroup = el.dataset.chip; paintV2raySubs().catch(() => {}); };
+    });
+  }
+  const capNote = renderedRows >= RENDER_CAP
+    ? '<div class="line" style="grid-column:1 / -1">Showing the first ' + RENDER_CAP + ' rows \u2014 use the filter or search to narrow the list.</div>' : '';
+  mount.innerHTML = '<div class="subgrid">' + (cards ||
+    (filtering
+      ? '<div class="line">No configs match \u2014 <span data-clearfilters="1" data-ember-wired="1" style="cursor:pointer;color:var(--orange)">clear search and filters</span>.</div>'
+      : '<div class="line">No subscriptions yet.</div>')) + capNote + '</div>';
+  /* Upgrade store rows to the full row (kebab actions, traffic,
+   * quarantine badge); live-only rows keep the plain select row. */
+  if (typeof buildServerRow === 'function') {
+    mount.querySelectorAll('[data-srvslot]').forEach((slot) => {
+      const p = storeById.get(slot.dataset.srvslot);
+      if (p && slot.replaceWith) slot.replaceWith(buildServerRow(p));
+    });
+  }
+  mount.querySelectorAll('[data-expand]').forEach((el) => {
+    el.onclick = () => { serversExpanded.add(el.dataset.expand); paintV2raySubs().catch(() => {}); };
+  });
+  mount.querySelectorAll('[data-clearfilters]').forEach((el) => {
+    el.onclick = () => {
+      serversQuery = ''; serversFilter = 'all'; serversGroup = 'all';
+      const inp = document.getElementById('srv-q'); if (inp) inp.value = '';
+      paintV2raySubs().catch(() => {});
+    };
+  });
+  mount.querySelectorAll('[data-subkebab]').forEach((el) => {
+    el.style.cursor = 'pointer';
+    el.onclick = (ev) => {
+      ev.stopPropagation();
+      const g = groupById.get(el.dataset.subkebab);
+      if (!g || typeof subscriptionMenuItems !== 'function' || typeof showMenu !== 'function') return;
+      showMenu(el, subscriptionMenuItems({ subId: g.id, name: g.name, builtin: !!g.builtin,
+        profiles: (g.profiles || []).map((r) => storeById.get(r.id) || r) }));
+    };
+  });
   pickerMount.querySelectorAll('[data-picker]').forEach((el) => {
     el.style.cursor = 'pointer';
     el.onclick = () => { S.setPicker(el.dataset.picker); paintV2raySubs().catch(() => {}); };
@@ -2646,7 +2773,7 @@ function paintEnginePage() {
     const p = selectedProfileFor('v2ray');
     setHeroSub(mine.length
       ? mine.length + ' config(s) on this machine; the selected one runs on the Connect button.'
-      : 'no configs yet; import one on the Servers page.');
+      : 'no configs yet; use Add config or Add subscription above.');
     /* BUILD 2060 win-fresh (P21): the approved sample's hint is the
      * subscription config count, and the selected-config card is the
      * engine tag + country-prefixed name + protocol · security ·
@@ -2852,7 +2979,7 @@ function chainProfileForConnect(profile) {
   if (hop.engine === 'singbox') throw new Error('Chain hop "' + hop.name + '" runs on the sing-box core and cannot be an Xray chain hop — pick an Xray profile.');
   /* BUILD 2064 (M-1): custom profiles cannot be the hop. */
   if (EP.isCustomProfile(hop)) throw new Error('Chain hop "' + hop.name + '" is a custom profile and cannot be a chain hop — pick a regular Xray profile in Settings.');
-  if (hop.quarantined) throw new Error('Chain hop "' + hop.name + '" is quarantined — restore it on the Servers page or pick another hop.');
+  if (hop.quarantined) throw new Error('Chain hop "' + hop.name + '" is quarantined — restore it on the V2Ray page or pick another hop.');
   return hop;
 }
 /* BUILD 2063 (PattNG low): per-session metrics port — a
@@ -3097,8 +3224,8 @@ async function startV2rayDonorFace() {
   }
   const sel = selectedProfile();
   const p = (sel && (sel.engine === 'v2ray' || sel.engine === 'singbox')) ? sel : selectedProfileFor('v2ray');
-  if (!p) throw new Error('No V2Ray config selected — import one on the Servers page first.');
-  if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the Servers page first.');
+  if (!p) throw new Error('No V2Ray config selected — import one on the V2Ray page first.');
+  if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the V2Ray page first.');
   /* ADV11-1: stamp the attempt profile before either face
    * starts, so Connected paint inside start() names this
    * profile, not a reselected row. Cleared token-guarded
@@ -3680,17 +3807,16 @@ function wireRail() {
   if (em) em.onclick = () => toggleConnect(engineOf(currentScreen));
 }
 /* The #win-utils overlay (index.html) is the tab navigation:
- * Servers / Settings icon buttons + the Account avatar. The
- * elements persist across renders, so clicks bind once; the
- * .on active-tab rim is re-painted on every render. */
+ * Settings icon button + the Account avatar (BUILD 2069: the
+ * Servers icon went with the V2Ray page — configs live on
+ * the V2Ray page now). The elements persist across renders,
+ * so clicks bind once; the .on active-tab rim is re-painted
+ * on every render. */
 function wireTopbar() {
-  const srv = document.getElementById('util-servers');
   const set = document.getElementById('util-settings');
   const acct = document.getElementById('util-account');
-  if (srv && !srv.dataset.wired) { srv.dataset.wired = '1'; srv.onclick = () => { location.hash = '#/servers'; }; }
   if (set && !set.dataset.wired) { set.dataset.wired = '1'; set.onclick = () => { location.hash = '#/settings'; }; }
   if (acct && !acct.dataset.wired) { acct.dataset.wired = '1'; acct.onclick = () => { location.hash = '#/account'; }; }
-  if (srv) srv.classList.toggle('on', currentScreen === 'servers');
   if (set) set.classList.toggle('on', currentScreen === 'settings');
   if (acct) acct.classList.toggle('on', currentScreen === 'account');
 }
@@ -4069,7 +4195,7 @@ function injectPoolChainRow() {
     panel.querySelector('#chain-hop').onclick = e => {
       /* BUILD 2064 (M-1): custom profiles are never hop candidates. */
       const candidates = (store.profiles || []).filter(x => x && x.engine !== 'singbox' && !EP.isCustomProfile(x) && !x.quarantined).slice(0, 40);
-      if (!candidates.length) { showSvcError(new Error('No Xray configs available to be the hop — import one on the Servers page first.')); return; }
+      if (!candidates.length) { showSvcError(new Error('No Xray configs available to be the hop — import one on the V2Ray page first.')); return; }
       showMenu(e.currentTarget, candidates.map(x => ({
         label: x.name + ' (' + (x.protocol || '?') + ')',
         fn: async () => { await persistSetting('chainProfileId', x.id); rerender(); },
@@ -4427,7 +4553,7 @@ function openProfileEditor(original) {
             ? '" — the raw JSON is in the vault; applies on the next connect.'
             : '" — credentials are in the vault; applies on the next connect.'));
         refreshRailStates();
-        if (currentScreen === 'servers') renderServersPage(); else render();
+        if (currentScreen === 'v2ray') renderV2rayList(); else render();
       } catch (e) {
         if (errEl) { errEl.textContent = String(e.message || e); errEl.style.display = 'block'; }
         else showSvcError(e);
@@ -4687,8 +4813,15 @@ function wireChipbtns() {
     if (btn.dataset.emberWired) return;
     const label = btn.textContent.trim();
     const go = fn => { btn.style.cursor = 'pointer'; btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
-    if (currentScreen === 'v2ray' && /open in servers/i.test(label)) {
-      go(() => { location.hash = '#/servers'; });
+    if (currentScreen === 'v2ray' && /all configs/i.test(label)) {
+      /* BUILD 2069: one page — the chip scrolls the single list
+       * to the selected config's row (or to the list top when
+       * nothing is selected / the row is filtered out). */
+      go(() => {
+        const row = document.querySelector('#v2ray-subs .srvrow.sel');
+        if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+        else { const m = document.getElementById('v2ray-subs'); if (m) m.scrollTop = 0; }
+      });
     } else if (currentScreen === 'v2ray' && /^ping$/i.test(label)) {
       go(() => pingProfileInto(selectedProfileFor('v2ray'), btn));
     } else if (currentScreen === 'mozilla' && /prepare/i.test(label)) {
@@ -4713,7 +4846,7 @@ function wireChipbtns() {
 
 /* ---------- chevron rows (.krow .val) on engine pages ---------- */
 function wireKrows() {
-  if (currentScreen === 'settings' || currentScreen === 'servers' || currentScreen === 'account' || currentScreen === 'logs') return;
+  if (currentScreen === 'settings' || currentScreen === 'account' || currentScreen === 'logs') return;
   document.querySelectorAll('#app .krow').forEach(row => {
     /* BUILD 2054 (F1): the Mozilla locations panel's rows are
      * painter-bound (row click = pick, per-row Ping chip) —
@@ -4730,7 +4863,9 @@ function wireKrows() {
     // the value as plain text rather than a dimmed pseudo-button.
     const info = () => { const c = val.querySelector('.chev'); if (c) c.remove(); val.style.cursor = 'default'; row.style.cursor = 'default'; };
     if (currentScreen === 'lantern' && /server selection/i.test(nm)) go(() => cycleLanternServer(val));
-    else if (currentScreen === 'v2ray' && /subscriptions/i.test(nm)) go(() => { location.hash = '#/servers'; });
+    else if (currentScreen === 'v2ray' && /subscriptions/i.test(nm)) go(() => {
+      const m = document.getElementById('v2ray-subs'); if (m) m.scrollTop = 0;
+    });
     else if (currentScreen === 'v2ray' && /(routing|dns)/i.test(nm)) go(() => { location.hash = '#/settings'; });
     else if (/core/i.test(nm)) info();
     else if (currentScreen === 'mozilla' && /guardian pass/i.test(nm)) {
@@ -6091,7 +6226,7 @@ function wireEngineSection() {
       val.style.cursor = 'default'; row.style.cursor = 'default';
     }
     else if (act === 'dis') disableWithReason(val, val.dataset.reason || 'Nothing to configure here in this build.');
-    else if (act === 'servers') go(() => { location.hash = '#/servers'; });
+    else if (act === 'servers') go(() => { location.hash = '#/v2ray'; });
     else if (act === 'lanternServer') go(() => cycleLanternServer(val));
     else if (act === 'guardianStatus') go(() => refreshGuardianRow(val, row));
     else if (act === 'mozillaPrepare') go(async () => {
@@ -7702,7 +7837,7 @@ function wireSettingsPage() {
         showSvcNote('LAN password ' + (p ? 'saved to the vault' : 'cleared') + ' — applies on the next V2Ray connect.');
       });
     }
-    else if (/^subscriptions$/.test(l)) go(() => { location.hash = '#/servers'; });
+    else if (/^subscriptions$/.test(l)) go(() => { location.hash = '#/v2ray'; });
     else if (/subscription refresh interval/.test(l)) {
       // UI-S-B2 task 5: cycle 6/12/24/48 h (settings.subRefreshHours).
       const opts = [6, 12, 24, 48];
@@ -7764,12 +7899,12 @@ function wireSettingsPage() {
       // sweepAutoCut TOGGLE (UI-S-B2 task 4) — a row labelled
       // "Quarantine list" flipped an invisible setting instead
       // of opening the list. The list itself is real: quarantined
-      // configs are badged on the Servers page and restorable
+      // configs are badged on the V2Ray page and restorable
       // from each config's ⋮ menu, so the row goes there.
       // BUILD 2060: the ping sweep that set quarantines is
       // removed (owner order — global ping is gone).
       // Stored quarantined configs stay restorable from this row.
-      go(() => { location.hash = '#/servers'; showSvcNote('Quarantined configs are badged on the Servers page — restore one from its ⋮ menu.'); });
+      go(() => { location.hash = '#/v2ray'; showSvcNote('Quarantined configs are badged on the V2Ray page — restore one from its ⋮ menu.'); });
     }
     else if (/run sni scan/.test(l)) {
       // BUILD 2047 (item 11): the real scan is the DPI Lab's
@@ -8067,7 +8202,7 @@ function speedResultText(r) {
   return 'Speed: ' + r.mbps.toFixed(2) + ' Mbps · ' + fmtBytes(r.bytes) + ' in ' + (r.ms / 1000).toFixed(1) + ' s';
 }
 
-/* ---------- Servers page (B-3/H-5) ---------- */
+/* ---------- V2Ray one-page list (B-3/H-5; merged 2069) ---------- */
 const PROTO_LABEL = { vless: 'VLESS', vmess: 'VMess', trojan: 'Trojan', ss: 'Shadowsocks', hysteria: 'Hysteria', hysteria2: 'Hysteria2',
   /* BUILD 2064 (M-1) */ custom: 'Custom config', 'custom-outbound': 'Custom outbound' };
 function protoGlyph(p) { return (PROTO_LABEL[p.protocol] || p.protocol || '??').slice(0, 2).toUpperCase(); }
@@ -8105,51 +8240,14 @@ function liveProfileOf(p) {
   } catch (e) { /* subs unavailable */ }
   return null;
 }
-let serversGroup = 'all'; // BUILD 2062 (B-5): the chip filter — all | v2ray | mozilla | lantern | fast
+let serversGroup = 'all'; // BUILD 2062 (B-5) chip filter; BUILD 2069: all | v2ray | fast (Mozilla/Lantern chips retired with the Servers page)
 const serversExpanded = new Set(); // group ids showing all their rows (not just the first 12)
 const SERVERS_GROUP_ROWS = 12; // rows shown per group before "+N more" (the sample shows 12)
-/* BUILD 2062 (B-5): the Servers page is the approved win-fresh
- * grouped view — TWO subscription columns (one panel per
- * subscription group, "Built-in · DarkPX · N" + "Best NN ms"),
- * filter chips (All / V2Ray / Mozilla / Lantern / Fast < 100 ms),
- * ADD SUBSCRIPTION + FILTER buttons, search. The old flat list +
- * right inspector is gone: the sample has neither, and the
- * inspector's jobs moved to where the sample puts them — Connect
- * and Ping live in each row's kebab menu, per-subscription Ping
- * on the V2Ray page, DNS on the Settings page. Rows stay capped
- * (B-4: 200 rendered rows max; 12 per group before "+N more"). */
-function serverGroups() {
-  const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
-  const profiles = store.profiles || [];
-  const byId = new Map();
-  const groups = [];
-  const addTo = (key, title, builtin, p) => {
-    let g = byId.get(key);
-    if (!g) { g = { id: key, name: title, builtin: !!builtin, profiles: [] }; byId.set(key, g); groups.push(g); }
-    g.profiles.push(p);
-  };
-  if (S && typeof S.subscriptionGroups === 'function') {
-    const subs = S.subscriptionGroups() || [];
-    const bySubId = new Map(subs.map(g => [g.id, g]));
-    for (const p of profiles) {
-      const sub = p.subId ? bySubId.get(p.subId) : null;
-      if (sub) { addTo('sub:' + sub.id, (sub.builtin ? 'Built-in \u00b7 ' : '') + sub.name, sub.builtin, p); const gg = byId.get('sub:' + sub.id); if (gg) gg.subId = sub.id; }
-      else addTo('imported', 'Imported', false, p);
-    }
-    // A subscription with members only in the module (not yet synced
-    // to the store) still gets its panel, from the module's rows.
-    for (const g of subs) {
-      if (!byId.has('sub:' + g.id) && (g.profiles || []).length) {
-        const mg = { id: 'sub:' + g.id, name: (g.builtin ? 'Built-in \u00b7 ' : '') + g.name, builtin: !!g.builtin,
-          profiles: (g.profiles || []).map(r => (store.profiles || []).find(x => x.id === r.id) || null).filter(Boolean) };
-        if (mg.profiles.length) { byId.set(mg.id, mg); groups.push(mg); }
-      }
-    }
-  } else {
-    for (const p of profiles) addTo('g:' + (p.group || 'Imported'), p.group || 'Imported', false, p);
-  }
-  return groups;
-}
+/* BUILD 2069 (one V2Ray page): grouping for the single list
+ * lives in paintV2raySubs (subscription groups + Imported);
+ * the old serverGroups() panel builder retired with the
+ * Servers page. Rows stay capped (B-4: 200 rendered rows max;
+ * 12 per group before "+N more"). */
 function serverRowMs(p) {
   const live = liveProfileOf(p);
   if (live && live.ms != null) return live.ms;
@@ -8188,7 +8286,7 @@ function buildServerRow(p) {
   row.onclick = async () => {
     store.selectedProfileId = p.id;
     await storeSet('selectedProfileId', p.id);
-    renderServersPage();
+    renderV2rayList();
   };
   const kebab = row.querySelector('.kebab');
   kebab.onclick = ev => {
@@ -8214,16 +8312,16 @@ function buildServerRow(p) {
       { label: 'Ping (TCP)', fn: async () => {
           await pingProfileInto(p, { textContent: '' });
           showSvcNote(p.name + ': ' + (p.ping != null ? p.ping + ' ms (TCP, not through the tunnel)' : 'ping failed'));
-          renderServersPage();
+          renderV2rayList();
         } },
       ...(p.quarantined ? [{ label: 'Restore from quarantine', fn: async () => {
           p.quarantined = false; p.failStreak = 0;
-          await persistProfiles(); renderServersPage();
+          await persistProfiles(); renderV2rayList();
           showSvcNote('"' + p.name + '" restored from quarantine.');
         } }] : []),
       { label: 'Reset traffic', fn: async () => {
           p.upBytes = 0; p.downBytes = 0;
-          await persistProfiles(); renderServersPage();
+          await persistProfiles(); renderV2rayList();
         } },
       { label: 'Edit…', fn: () => openProfileEditor(p) }, // BUILD 2063 (F-2)
       { label: EP.isCustomProfile(p) ? 'Copy config JSON' : 'Copy share link', fn: () => copyShareLink(p) }, // BUILD 2063 (F-3) + 2064 (M-1)
@@ -8232,12 +8330,12 @@ function buildServerRow(p) {
           const name = await emberPrompt('Rename profile', p.name);
           if (!name || !name.trim()) return;
           p.name = name.trim();
-          await persistProfiles(); renderServersPage();
+          await persistProfiles(); renderV2rayList();
         } },
       { label: 'Delete', fn: async () => {
           if (!(await emberConfirm('Delete "' + p.name + '"?'))) return;
           await removeOneProfile(p); // ADV16-1: one occurrence only
-          renderServersPage();
+          renderV2rayList();
         } },
     ]);
   };
@@ -8278,7 +8376,7 @@ function subscriptionMenuItems(g) {
         showSvcNote('Auto-update ' + (sub.autoUpdate
           ? 'on for ' + sub.name + ' — every ' + (Number(sub.autoIntervalHours) || 24) + ' h while Ember runs.'
           : 'off for ' + sub.name + '.'));
-        renderServersPage();
+        renderV2rayList();
       } },
     { label: 'Auto-update interval: ' + autoHours + ' h — tap to change',
       fn: async () => {
@@ -8292,7 +8390,7 @@ function subscriptionMenuItems(g) {
         }
         await persistSubscriptions();
         showSvcNote('Auto-update interval for ' + sub.name + ': ' + sub.autoIntervalHours + ' h.');
-        renderServersPage();
+        renderV2rayList();
       } },
     { label: 'Certificate pin…', fn: async () => {
         const sub = getSub();
@@ -8375,128 +8473,21 @@ function subscriptionMenuItems(g) {
         await vaultDeleteMany(['suburl:' + subId, 'suburlfb:' + subId]).catch(() => {});
         await persistProfiles();
         await persistSubscriptions();
-        renderServersPage();
+        renderV2rayList();
       } }]),
   ];
 }
-function renderServersPage() {
-  const wrap = document.querySelector('.srvgroups');
-  if (!wrap) return;
-  const profiles = store.profiles || [];
-  /* --- filter chips (sample: All / V2Ray / Mozilla / Lantern /
-   * Fast < 100 ms, each with its real count). Mozilla carries no
-   * count: its locations exist only after sign-in on the Mozilla
-   * page, so the chip shows no invented number. --- */
-  const fastCount = profiles.filter(p => { const m = serverRowMs(p); return m != null && m < 100; }).length;
-  const chipsEl = document.getElementById('srv-chips');
-  if (chipsEl) {
-    const chips = [
-      ['all', 'All · ' + profiles.length],
-      ['v2ray', 'V2Ray · ' + profiles.filter(p => (p.engine || 'v2ray') === 'v2ray' || p.engine === 'singbox').length],
-      ['mozilla', 'Mozilla'],
-      ['lantern', 'Lantern · Auto'],
-      ['fast', 'Fast < 100 ms · ' + fastCount],
-    ];
-    chipsEl.innerHTML = chips.map(([k, label]) =>
-      '<span class="chip' + (serversGroup === k ? ' on' : '') + '" data-chip="' + k + '">' + esc(label) + '</span>').join('');
-    chipsEl.querySelectorAll('[data-chip]').forEach(el => {
-      el.style.cursor = 'pointer';
-      el.onclick = () => { serversGroup = el.dataset.chip; renderServersPage(); };
-    });
-  }
-  wrap.innerHTML = '';
-  const SERVERS_RENDER_CAP = 200; // B-4 cap, carried over from the flat list
-  let rendered = 0;
-  const passFilters = (p) => {
-    if (serversFilter !== 'all' && p.protocol !== serversFilter) return false;
-    if (serversQuery && !(p.name + ' ' + p.address + ' ' + p.protocol).toLowerCase().includes(serversQuery)) return false;
-    if (serversGroup === 'fast') { const m = serverRowMs(p); return m != null && m < 100; }
-    if (serversGroup === 'v2ray') return (p.engine || 'v2ray') === 'v2ray' || p.engine === 'singbox';
-    return true;
-  };
-  /* Mozilla / Lantern chips: no server rows live here — Mozilla's
-   * locations are on the Mozilla page (after sign-in) and Lantern
-   * picks its own exit. The panel says so and links there; it never
-   * invents locations. */
-  if (serversGroup === 'mozilla' || serversGroup === 'lantern') {
-    const panel = document.createElement('div');
-    panel.className = 'panel';
-    panel.style.cssText = 'padding:12px 20px;grid-column:1 / -1';
-    const isMoz = serversGroup === 'mozilla';
-    panel.innerHTML = '<div class="phead"><span class="ptitle">' + (isMoz ? 'Mozilla · locations' : 'Lantern · Auto') + '</span></div>' +
-      '<div class="note">' + (isMoz
-        ? 'Mozilla locations live on the Mozilla page — sign in there to see them with live pings. Servers lists V2Ray configs only.'
-        : 'Lantern chooses its own exit automatically — there is no server list to pick from. Its status and sessions are on the Lantern page.') + '</div>' +
-      '<div style="margin-top:12px"><span class="btn btn-o" data-goto="' + (isMoz ? 'mozilla' : 'lantern') + '">' +
-      'Open ' + (isMoz ? 'Mozilla' : 'Lantern') + '</span></div>';
-    panel.querySelector('[data-goto]').onclick = (e) => { location.hash = '#/' + e.target.dataset.goto; };
-    wrap.appendChild(panel);
-    return;
-  }
-  /* BUILD 2063 (PattNG low): sort-by-result — 'fastest' orders
-   * each group by measured ms (unmeasured last, stable); the
-   * choice persists in settings.serversSort (FILTER menu). */
-  const sortFastest = settingGet('serversSort') === 'fastest';
-  const groups = serverGroups().map(g => ({ ...g, profiles: g.profiles.filter(passFilters) }))
-    .filter(g => g.profiles.length)
-    .map(g => sortFastest ? { ...g, profiles: g.profiles.slice().sort((a, b) => {
-      const ma = serverRowMs(a), mb = serverRowMs(b);
-      return (ma == null ? Infinity : ma) - (mb == null ? Infinity : mb);
-    }) } : g);
-  if (!groups.length) {
-    const empty = document.createElement('div');
-    empty.className = 'panel';
-    empty.style.cssText = 'padding:12px 20px;grid-column:1 / -1';
-    empty.innerHTML = '<div class="nm">No configs yet</div><div class="meta">Use Import above — paste a link — or Add subscription for a list.</div>';
-    wrap.appendChild(empty);
-    return;
-  }
-  for (const g of groups) {
-    const panel = document.createElement('div');
-    panel.className = 'panel';
-    panel.style.cssText = 'padding:12px 20px;overflow:hidden';
-    const best = g.profiles.reduce((m, p) => { const ms = serverRowMs(p); return (ms != null && (m == null || ms < m)) ? ms : m; }, null);
-    const expanded = serversExpanded.has(g.id);
-    const showN = expanded ? g.profiles.length : Math.min(SERVERS_GROUP_ROWS, g.profiles.length);
-    const head = document.createElement('div');
-    head.className = 'phead';
-    head.innerHTML = '<span class="ptitle">' + esc(g.name + ' · ' + g.profiles.length) + '</span>' +
-      '<span class="pval">' + (best != null ? 'Best ' + best + ' ms' : 'Not measured yet') + '</span>' +
-      (g.subId ? '<span class="kebab" title="Subscription options">⋮</span>' : '');
-    panel.appendChild(head);
-    if (g.subId) {
-      const gk = head.querySelector('.kebab');
-      gk.style.cursor = 'pointer';
-      gk.onclick = (ev) => {
-        ev.stopPropagation();
-        showMenu(gk, subscriptionMenuItems(g));
-      };
-    }
-    for (const p of g.profiles.slice(0, showN)) {
-      if (rendered >= SERVERS_RENDER_CAP) break;
-      panel.appendChild(buildServerRow(p));
-      rendered++;
-    }
-    if (g.profiles.length > showN || rendered >= SERVERS_RENDER_CAP) {
-      const foot = document.createElement('div');
-      foot.className = 'sgfoot';
-      const left = g.profiles.length - showN;
-      foot.innerHTML = '<span>' + (left > 0 ? '+' + left + ' more in this group — tap to show all' : 'Showing all ' + g.profiles.length + ' in this group') + '</span>';
-      if (left > 0) {
-        foot.style.cursor = 'pointer';
-        foot.onclick = () => { serversExpanded.add(g.id); renderServersPage(); };
-      }
-      panel.appendChild(foot);
-    }
-    wrap.appendChild(panel);
-  }
-  if (rendered >= SERVERS_RENDER_CAP) {
-    const note = document.createElement('div');
-    note.className = 'panel';
-    note.style.cssText = 'padding:12px 20px;grid-column:1 / -1';
-    note.innerHTML = '<div class="meta">Showing the first ' + SERVERS_RENDER_CAP + ' rows — use the filter or search to narrow the list.</div>';
-    wrap.appendChild(note);
-  }
+/* BUILD 2069 (one V2Ray page): the old Servers-page renderer
+ * is retired — paintV2raySubs paints the single grouped list
+ * (picker + per-subscription Ping + full row actions) and
+ * paintEnginePage paints the selected/session/routing cards
+ * above it. This entry point stays for the many mutation
+ * callers (row kebab, import, editor, sync): on the V2Ray page
+ * it repaints cards + list together; elsewhere the list mount
+ * is absent and paintV2raySubs returns at once. */
+function renderV2rayList() {
+  if (currentScreen === 'v2ray') paintEnginePage();
+  else paintV2raySubs().catch(() => {});
 }
 /* BUILD 2048 (scan F-17 remainder): the ACTUAL live session for a
  * profile, or null. The Servers inspector's DNS-ping gating (and
@@ -8605,12 +8596,19 @@ function v2rayLiveSocksPort() {
   } catch {}
   return Number(settingGet('socksPort')) || 10808;
 }
-function wireServersPage() {
-  renderServersPage();
+function wireV2rayList() {
+  /* BUILD 2069: the list itself is painted by paintEnginePage ->
+   * paintV2raySubs (wireControls order); this wires the search
+   * box, header Add subscription / Import, and Filter. The
+   * query survives re-renders (serversQuery), so restore it
+   * into the fresh input instead of showing an empty box over
+   * a filtered list. */
   const search = document.querySelector('.search');
   if (search) {
     search.innerHTML = '<input id="srv-q" placeholder="Search servers, countries, protocols..." style="flex:1;background:none;border:none">';
-    document.getElementById('srv-q').oninput = e => { serversQuery = e.target.value.toLowerCase(); renderServersPage(); };
+    const inp = document.getElementById('srv-q');
+    inp.value = serversQuery || '';
+    inp.oninput = e => { serversQuery = e.target.value.toLowerCase(); paintV2raySubs().catch(() => {}); };
   }
   /* BUILD 2062 (B-5): the header buttons — ADD SUBSCRIPTION (the
    * sample's button) prompts for a URL and imports it; FILTER opens
@@ -8630,12 +8628,12 @@ function wireServersPage() {
     b.onclick = () => {
       const items = [
         { label: 'Sort: subscription order' + (settingGet('serversSort') !== 'fastest' ? ' ✓' : ''),
-          fn: async () => { await persistSetting('serversSort', 'group'); renderServersPage(); } },
+          fn: async () => { await persistSetting('serversSort', 'group'); renderV2rayList(); } },
         { label: 'Sort: fastest first' + (settingGet('serversSort') === 'fastest' ? ' ✓' : ''),
-          fn: async () => { await persistSetting('serversSort', 'fastest'); renderServersPage(); } },
-        { label: 'All protocols', fn: () => { serversFilter = 'all'; renderServersPage(); } }];
+          fn: async () => { await persistSetting('serversSort', 'fastest'); renderV2rayList(); } },
+        { label: 'All protocols', fn: () => { serversFilter = 'all'; renderV2rayList(); } }];
       for (const [label, key] of [['VLESS', 'vless'], ['VMess', 'vmess'], ['Trojan', 'trojan'], ['Shadowsocks', 'ss'], ['Hysteria', 'hysteria'], ['Hysteria2', 'hysteria2'], ['Custom config', 'custom'], ['Custom outbound', 'custom-outbound']]) {
-        items.push({ label, fn: () => { serversFilter = key; renderServersPage(); } });
+        items.push({ label, fn: () => { serversFilter = key; renderV2rayList(); } });
       }
       showMenu(b, items);
     };
@@ -8643,7 +8641,7 @@ function wireServersPage() {
   document.querySelectorAll('.tbtn').forEach(b => {
     const label = b.textContent.trim();
     b.style.cursor = 'pointer';
-    if (/import/i.test(label)) {
+    if (/add config|import/i.test(label)) { // BUILD 2069: header button reads Add config (PattNG add flow)
       b.onclick = () => showMenu(b, [
         { label: 'Paste link or JSON…', fn: async () => {
             const text = await emberPrompt('Paste config links (vless://, vmess://, trojan://, ss://), a full Xray JSON config, or a single outbound JSON:');
@@ -8675,7 +8673,7 @@ function wireServersPage() {
       b.onclick = () => gotoSettingsCard('DNS');
     } else disableWithReason(b, 'No action is bound to this button in this build.');
   });
-  /* The filter chips are rendered by renderServersPage into
+  /* The filter chips are rendered by renderV2rayList into
    * #srv-chips (B-5) — no static .fchip wiring remains. */
 }
 
@@ -8766,7 +8764,7 @@ function paintHome() {
     set('home-sel-sub', subGrp ? (((live && live.builtin) || String(p.subId || '').indexOf('builtin-') === 0 ? 'Built-in · ' : '') + subGrp) : '—');
   } else {
     set('home-sel-name', 'No config selected');
-    set('home-sel-meta', 'Import a config on the Servers page.');
+    set('home-sel-meta', 'Import a config on the V2Ray page.');
     set('home-sel-ping', '—');
     set('home-sel-sub', '—');
   }
@@ -9046,7 +9044,7 @@ function wireControls() {
    * bound to a real effect here — nothing in the new header is a
    * dead button (contract T23). */
   document.querySelectorAll('[data-action="refresh-status"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => render(); });
-  document.querySelectorAll('[data-action="choose-server"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/servers'; }; });
+  document.querySelectorAll('[data-action="choose-server"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { location.hash = '#/v2ray'; }; });
   document.querySelectorAll('[data-action="mozilla-refresh-pings"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { paintMozillaLocations({ freshTest: true }).catch(e => showSvcError(e)); }; });
   document.querySelectorAll('[data-action="guardian-test"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { guardianTest().catch(e => showSvcError(e)); }; });
   document.querySelectorAll('[data-action="reset-defaults"]').forEach(b => { b.style.cursor = 'pointer'; b.onclick = () => { resetSettings().catch(e => showSvcError(e)); }; });
@@ -9062,7 +9060,7 @@ function wireControls() {
   // leaving the section's toggles live-looking but inert).
   if (currentScreen === 'settings') wireEngineSection();
   if (currentScreen === 'settings') wireSettingsPage();
-  if (currentScreen === 'servers') wireServersPage();
+  if (currentScreen === 'v2ray') wireV2rayList();
   if (currentScreen === 'logs') wireLogsPage();
 }
 
@@ -9098,7 +9096,7 @@ async function onTrafficDelta(d) {
   if (now - trafficSession.lastPersist >= 10000) {
     trafficSession.lastPersist = now;
     await persistProfiles().catch(() => {});
-    if (currentScreen === 'servers') renderServersPage();
+    if (currentScreen === 'v2ray') renderV2rayList();
   }
   const budgetMb = Number(settingGet('sessionBudgetMb') || 0);
   if (budgetMb > 0 && trafficSession.bytes > budgetMb * 1024 * 1024) {
@@ -9480,7 +9478,7 @@ function showEmergencyAlternatives(engine, err) {
     // candidates keep list order — null sorts last.
     candidates.sort((a, b) => ((a.lastPingMs != null ? a.lastPingMs : a.ping) == null ? 1e9 : (a.lastPingMs != null ? a.lastPingMs : a.ping)) - ((b.lastPingMs != null ? b.lastPingMs : b.ping) == null ? 1e9 : (b.lastPingMs != null ? b.lastPingMs : b.ping))); // ADV10-2: Ping-chip ms (p.ping) counts too
     const best = candidates.find(p => !p.quarantined);
-    if (!best) { showSvcNote('Every candidate is quarantined — restore one on the Servers page.'); return; }
+    if (!best) { showSvcNote('Every candidate is quarantined — restore one on the V2Ray page.'); return; }
     store.selectedProfileId = best.id;
     await storeSet('selectedProfileId', best.id);
     showSvcNote('Trying next best config: ' + best.name);
@@ -10242,8 +10240,8 @@ async function toggleConnect(engine) {
         // the spawn below branches on p.engine itself.
         const sel = selectedProfileFromPicker() || selectedProfile();
         const p = (sel && (sel.engine === 'v2ray' || sel.engine === 'singbox')) ? sel : selectedProfileFor(engine);
-        if (!p) throw new Error('No ' + ENGINE_LABEL[engine] + ' config selected — import one on the Servers page first.');
-        if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the Servers page first.');
+        if (!p) throw new Error('No ' + ENGINE_LABEL[engine] + ' config selected — import one on the V2Ray page first.');
+        if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the V2Ray page first.');
         /* ADV11-1: stamp the attempt profile (picker-best
          * included) before either face starts; cleared
          * token-guarded on trafficSession assignment and in

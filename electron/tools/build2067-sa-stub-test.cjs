@@ -69,7 +69,7 @@ const region = (src) =>
   sliceOf(src, 'async function syncOneSubToStore',
     'async function subAutoTick()') +
   sliceOf(src, 'function subscriptionMenuItems(g)',
-    'function renderServersPage()');
+    'function renderV2rayList()');
 
 const prof = (id, subId) => ({ id, name: id, engine: 'v2ray',
   protocol: 'vless', address: 'de.example.net', port: 443,
@@ -130,7 +130,7 @@ function makeWorld(src, opts) {
     window: { EmberV2raySubs: S },
     store: W.store,
     currentScreen: 'home',
-    renderServersPage: () => {},
+    renderV2rayList: () => {},
     emberConfirm: async () => o.confirm !== false,
     emberPrompt: async () => null,
     settingGet: () => '',
@@ -238,7 +238,7 @@ function makeWorld(src, opts) {
    * profile Delete already synchronous (audit). */
   {
     const menu = sliceOf(appSrc, 'function subscriptionMenuItems(g)',
-      'function renderServersPage()');
+      'function renderV2rayList()');
     const recAt = menu.indexOf(
       'store.subscriptions = (store.subscriptions || []).filter(x => x.id !== subId);');
     const loopAt = menu.indexOf(
