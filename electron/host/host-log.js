@@ -274,9 +274,13 @@ function scrubLogLineForExport(text) {
   return String(text == null ? '' : text)
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
     .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
+    .replace(/\[(?:[0-9a-f:]*::[0-9a-f:]*|[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){7})\](?::\d+)?/gi, '[ip6]')
+    .replace(/\b(?=[0-9a-f:]*[a-f])[0-9a-f]{1,4}(?::[0-9a-f]{0,4}){2,7}\b/gi, '[ip6]')
+    .replace(/(?<![\w:])::[0-9a-f]{1,4}(?::[0-9a-f]{1,4})*\b/gi, '[ip6]')
     .replace(/\b(authorization|token|password|passwd|secret|api[_-]?key)\b(\s*[:=]\s*|\s+)\S+/gi, '$1$2[redacted]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|ir|de|nl|us|uk|fr|fi|sg|jp|cn|ru|info|xyz|top|site|online|dev|app|me|co|eu|se|ch|at|pl|tr|ae|qa|in|br|ca|au|es|it|no|dk|cz|ro|hu|bg|hr|sk|si|lt|lv|ee|gr|pt|be|ie|nz|za|mx|ar|cl|pe|kr|tw|hk|my|id|th|vn|ph|pk|bd|lk|np|af|iq|sa|kw|om|bh|jo|lb|eg|ng|ke|gh|ma|dz|tn|ly|sd|et|tz|ug|ao|mz|zm|zw|bw|na|mu|sc|mv|bt|mm|kh|la|bn|mn|kz|uz|tm|kg|tj|az|ge|am|by|ua|md|rs|ba|me|mk|al|is|lu|mt|cy|li|mc|ad|sm|va|gg|je|im|fo|gl|sj|ax|fk|gi|sh|ac)\b(?::\d+)?/gi, '[host]')
+    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|ir|de|nl|us|uk|fr|fi|sg|jp|cn|ru|info|xyz|top|site|online|dev|app|me|co|eu|gov|mil|edu|biz|tv|cc|name|pro|mobi|asia|tel|jobs|museum|int|se|ch|at|pl|tr|ae|qa|in|br|ca|au|es|it|no|dk|cz|ro|hu|bg|hr|sk|si|lt|lv|ee|gr|pt|be|ie|nz|za|mx|ar|cl|pe|kr|tw|hk|my|id|th|vn|ph|pk|bd|lk|np|af|iq|sa|kw|om|bh|jo|lb|eg|ng|ke|gh|ma|dz|tn|ly|sd|et|tz|ug|ao|mz|zm|zw|bw|na|mu|sc|mv|bt|mm|kh|la|bn|mn|kz|uz|tm|kg|tj|az|ge|am|by|ua|md|rs|ba|me|mk|al|is|lu|mt|cy|li|mc|ad|sm|va|gg|je|im|fo|gl|sj|ax|fk|gi|sh|ac)\b(?::\d+)?/gi, '[host]')
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
 }
 const EXPORT_COPY_LINES = 500; // clipboard tail cap (file export is whole)

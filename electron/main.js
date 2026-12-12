@@ -278,7 +278,7 @@ async function sysproxyRun(verb, target) {
       sysproxySetSeq === setSeqAtIssue) sysproxyServer = null;
   return r;
 }
-const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, log: hostLog,
+const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, tun: tunManager, log: hostLog,
   /* H-R3: quit/session-end cancels ping batches + throwaway
    * cores through the same svc verb the Stop button uses.
    * svcRouter is constructed below; the closure runs at quit,
@@ -2202,6 +2202,7 @@ async function lanternLogs() {
    * (destinations/credentials out, host-log.js rules): the
    * daemon log carries proxy endpoints. Shape unchanged. */
   let text;
+  let byteCut = false;
   try {
     const fh = await fs.promises.open(path.join(dir, best), 'r');
     try {
@@ -2210,7 +2211,7 @@ async function lanternLogs() {
       const buf = Buffer.alloc(st.size - start);
       await fh.read(buf, 0, buf.length, start);
       text = buf.toString('utf8');
-      if (start > 0) text = text.slice(text.indexOf('\n') + 1); // drop partial first line
+      if (start > 0) { byteCut = true; text = text.slice(text.indexOf('\n') + 1); } // drop partial first line
     } finally { await fh.close(); }
   } catch (e) { return { logs: '', file: best, lines: 0, note: 'Lantern log file unreadable: ' + String((e && e.message) || e) }; }
   const lines = text.split(/\r?\n/).filter((l) => l.length);
@@ -2218,7 +2219,7 @@ async function lanternLogs() {
   const joined = scrubLogText(tail.join('\n'));
   /* BUILD 2059 (L1): lines counts the lines actually returned;
    * truncated covers the tail cut. */
-  return { logs: joined, file: best, lines: joined.length ? joined.split('\n').length : 0, truncated: lines.length > 1000 };
+  return { logs: joined, file: best, lines: joined.length ? joined.split('\n').length : 0, truncated: byteCut || lines.length > 1000 };
 }
 /* BUILD 2048E (Mozilla in-app sign-in view — arman contract,
  * mozilla-flow-contract-2026-11-30.md §2 Step 2 + G6): the FxA
@@ -2561,6 +2562,11 @@ else {
      * quit never reaches this handler; there the stdin-pipe
      * leash ends the core when this process dies. */
     try { await mozillaStopDriverCore(); } catch {}
+    /* BUILD 2069 (adversarial F1): the core held the TUN session
+     * until the polite stop above; stop the demand-started
+     * FirefoxVPNTun service after it too (idempotent with the
+     * settle's own stop) so quit leaves no resident service. */
+    try { await tunManager.serviceStop(); } catch {}
     /* BUILD 2062 (appearance/H-4): Clear connection log on exit —
      * the setting's consumer. Best-effort, sync, last: the log is
      * truncated only after the settle + driver stop above. */

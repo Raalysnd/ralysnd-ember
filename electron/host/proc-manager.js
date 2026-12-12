@@ -258,11 +258,11 @@ class ProcManager {
     try {
       child = this.spawnImpl(wrapped.exe, wrapped.args, {
         /* BUILD 2069 packaged-layout: cwd is the engine folder,
-       * never the inherited Electron cwd (shortcut/autostart/
-       * System32 on the owner's PC vs the spaceless CI root).
-       * xray finds geoip/geosite beside itself/in cwd; sing-box
-       * and lanternd resolve bundled DLLs the same way. */
-      cwd: spec.workDir || path.dirname(resolved.exePath),
+         * never the inherited Electron cwd (shortcut/autostart/
+         * System32 on the owner's PC vs the spaceless CI root).
+         * xray finds geoip/geosite beside itself/in cwd; sing-box
+         * and lanternd resolve bundled DLLs the same way. */
+        cwd: spec.workDir || path.dirname(resolved.exePath),
         env,
         windowsHide: true,
         stdio: [spec.stdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],

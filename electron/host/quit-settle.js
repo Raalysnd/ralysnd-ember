@@ -51,6 +51,7 @@ class QuitSettle {
     this.killswitch = deps.killswitch || null;
     this.sysproxy = deps.sysproxy || null;
     this.ping = deps.ping || null; // H-R3: cancel ping batches/cores at quit
+    this.tun = deps.tun || null; // BUILD 2069: stop FirefoxVPNTun at quit (core-TUN + bridge)
     this.log = deps.log || { log: () => {} };
     this.deadlineMs = deps.deadlineMs != null ? deps.deadlineMs : SETTLE_DEADLINE_MS;
     this._setTimeout = deps.setTimeoutImpl || setTimeout;
@@ -73,7 +74,7 @@ class QuitSettle {
   }
 
   async _run() {
-    const result = { lanternStopped: false, timedOut: false, syncFinished: false, killSwitchDisarmed: false, sysproxyRestored: false };
+    const result = { lanternStopped: false, timedOut: false, syncFinished: false, killSwitchDisarmed: false, sysproxyRestored: false, tunServiceStopped: false };
     let timer = null;
     const deadline = new Promise((resolve) => {
       timer = this._setTimeout(() => resolve('deadline'), this.deadlineMs);
@@ -99,6 +100,15 @@ class QuitSettle {
       // (2) proc-family children, serially (R-11).
       if (this.proc && typeof this.proc.stopAll === 'function') {
         try { await this.proc.stopAll(); } catch {}
+      }
+      // (2b) BUILD 2069 (adversarial F1): stop the demand-started
+      // FirefoxVPNTun service — Mozilla core-TUN and the bridge
+      // both leave it RUNNING on quit-while-connected otherwise
+      // (Dec 9: no resident service after quit). Best-effort,
+      // idempotent; session-end sync path cannot await SCM, so
+      // there converge observes it at next launch (named).
+      if (this.tun && typeof this.tun.serviceStop === 'function') {
+        try { await this.tun.serviceStop(); result.tunServiceStopped = true; } catch {}
       }
       // (3) BUILD 2062 (H-3): disarm the kill switch LAST — the
       // block held while the tunnels came down; nothing is left

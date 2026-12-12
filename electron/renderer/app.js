@@ -580,7 +580,7 @@ async function killSwitchReconcileOnBoot() {
 function route() {
   const h = (location.hash || '#/home').replace('#/', '');
   /* BUILD 2069 (owner: V2Ray pages were two, confusing — make
-   * one): the V2Ray page is merged into the V2Ray page
+   * one): the Servers page is merged into the V2Ray page
    * (PattNG/v2rayNG shape: one grouped list, subscription
    * picker, per-subscription Ping). The old '#/servers' hash
    * stays as an alias landing on the merged page. */

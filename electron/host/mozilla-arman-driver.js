@@ -676,7 +676,8 @@ class MozillaCoreProcess {
      * free, burning one of the 3 moves and re-aiming the
      * dashboard at the same held port (owner PC: dashboard
      * settled on 10821, then died). Start above current. */
-    const port = await findFreePort((portOf(listen) || MOZILLA_ARMAN.defaultPort) + 1);
+    const cur = portOf(listen) || MOZILLA_ARMAN.defaultPort;
+    const port = await findFreePort(cur >= 65535 ? MOZILLA_ARMAN.defaultPort : cur + 1);
     await MozillaCoreLocator.setDashboardListen(this.dataDir, withPort(listen, port));
     this._failedFast = false;
     return true;

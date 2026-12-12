@@ -122,6 +122,19 @@ async function main() {
     ok(killswitch.disarmCalls === 1, 'QS H-3 disarm runs exactly once');
   }
 
+  /* ---- BUILD 2069 adversarial F1: TUN service stops at quit ---- */
+  {
+    const order = [];
+    const proc = fakeProc(order);
+    const tun = { async serviceStop() { order.push('tun.serviceStop'); return { ok: true }; } };
+    const killswitch = { async disarm() { order.push('killswitch.disarm'); return { armed: false }; } };
+    const qs = new QuitSettle({ proc, log: { log: () => {} }, killswitch, tun });
+    const r = await qs.settleForQuit();
+    ok(order.join('>') === 'proc.stopAll>tun.serviceStop>killswitch.disarm',
+      'QS 2069 F1 FirefoxVPNTun stops after proc stopAll, before disarm', order.join('>'));
+    ok(r.tunServiceStopped === true, 'QS 2069 F1 settle reports the TUN service stop', JSON.stringify(r));
+  }
+
   /* ---- H-3: a disarm failure never strands the settle or throws ---- */
   {
     const order = [];

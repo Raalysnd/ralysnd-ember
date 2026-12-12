@@ -79,7 +79,7 @@ check('proof fails fast on dead dashboard (5 misses, named)',
   ctrl.includes('dashboardMisses >= 5') &&
   ctrl.includes('The Mozilla core stopped answering during connect'));
 check('_moveApi actually moves (search above current port)',
-  driver.includes('defaultPort) + 1'));
+  driver.includes('cur + 1') && driver.includes('cur >= 65535')); // adversarial F4 overflow guard
 
 /* --- V2Ray/sing-box TUN-first (v2rayNG shape) --- */
 const attStart = ctrl.indexOf('BUILD 2069 (owner PC 2068; v2rayNG/PattNG shape)');
