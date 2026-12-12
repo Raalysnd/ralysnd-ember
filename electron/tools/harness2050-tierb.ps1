@@ -167,8 +167,18 @@ function Leg-2055 {
     foreach ($p in @($logDir, (Join-Path $logDir 'service.log'))) {
         $acl = Get-Acl $p
         if (-not $acl.AreAccessRulesProtected) { throw "tier-(b) leg (xvii) FAILED: DACL not protected on $p" }
+        # BUILD 2069: the person running the app also holds a
+        # READ-ONLY ACE (copyable service.log) — allow exactly
+        # the current user, and only with read-class rights.
+        $me = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
         foreach ($ace in $acl.Access) {
             $id = $ace.IdentityReference.Value
+            if ($id -eq $me -and $id -notin @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'OWNER RIGHTS', $acl.Owner)) {
+                if ("$($ace.FileSystemRights)" -match 'FullControl|Modify|Write|Delete|ChangePermissions|TakeOwnership') {
+                    throw "tier-(b) leg (xvii) FAILED: user DACL trustee $id holds write-class rights $($ace.FileSystemRights) on $p"
+                }
+                continue
+            }
             if ($id -notin @('NT AUTHORITY\SYSTEM', 'BUILTIN\Administrators', 'OWNER RIGHTS', $acl.Owner)) {
                 throw "tier-(b) leg (xvii) FAILED: unexpected DACL trustee $id on $p"
             }
