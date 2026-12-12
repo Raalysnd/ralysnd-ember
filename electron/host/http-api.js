@@ -518,6 +518,10 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'shell', 'log'], run: (c) => needFn('hostCall')('shell.log', c.body) },
     { method: 'GET', pattern: ['api', 'shell', 'log-tail'], run: () => needFn('hostCall')('shell.logTail', {}) },
     { method: 'POST', pattern: ['api', 'logs', 'clear'], run: async (c) => await needFn('clearServiceLog')(c.body || {}) },
+    /* BUILD 2069 (Worker C): scrubbed service-log export/copy. */
+    { method: 'POST', pattern: ['api', 'logs', 'export'], run: async (c) => await needFn('exportServiceLog')(c.body || {}) },
+    /* BUILD 2069 (Worker C): full service.log for the Logs page. */
+    { method: 'GET', pattern: ['api', 'logs', 'service'], run: () => needFn('serviceLogView')() },
     // J. network probes (J7 aetherProbe CUT with Aether)
     { method: 'POST', pattern: ['api', 'net', 'tcp-ping'], run: (c) => needFn('tcpPing')(c.body) },
     { method: 'POST', pattern: ['api', 'net', 'fetch-text'], run: (c) => needFn('fetchText')(c.body) },

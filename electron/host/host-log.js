@@ -40,6 +40,71 @@ const SHELL_LINE_CAP = 500;           // shell.log verb cap (server.go)
 const SDDL_LOG_DIR = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;OW)';
 const SDDL_LOG_FILE = 'D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;OW)';
 
+/* BUILD 2069 (Worker C) — service.log must be COPYABLE by the
+ * owner while the app runs (owner: «فایل service.log نمیشه کپی
+ * کنم برات بفرستم اررور میده»). Root cause is the DACL above,
+ * not a sharing lock: Node/libuv opens append with
+ * FILE_SHARE_READ|WRITE|DELETE, but the host is ELEVATED, so a
+ * file it creates is owned by BUILTIN\Administrators and OW
+ * resolves to BA — the owner's non-elevated Explorer token
+ * carries BA deny-only, so the copy dies access-denied (the
+ * directory ACEs deny traversal the same way). Fix: grant
+ * READ to the one person running the app — the host token's
+ * TokenUser SID (still the person's own SID when elevated) —
+ * and nobody else: the log carries engine stdout (xray
+ * 'accepted' destination lines land via proc-manager), so an
+ * IU/AU-wide grant would leak destinations to every local
+ * account (privacy law). The directory ACE is NON-inheritable
+ * (list+traverse only) so sibling files in the log directory
+ * (state, vault, API port file) never inherit the grant; the
+ * file ACE is read-only on service.log/.old themselves.
+ * Leaves behind: this read ACE on the log dir/files persists
+ * after quit/reboot, exactly like the 2055 DACL it extends;
+ * no service, tunnel, firewall rule or auto-connect. */
+const USER_SID_RE = /^S-1-\d+(?:-\d+)+$/;
+function isUserSid(sid) { return typeof sid === 'string' && USER_SID_RE.test(sid); }
+function sddlLogDirFor(userSid) {
+  return isUserSid(userSid) ? SDDL_LOG_DIR + '(A;;FRFX;;;' + userSid + ')' : SDDL_LOG_DIR;
+}
+function sddlLogFileFor(userSid) {
+  return isUserSid(userSid) ? SDDL_LOG_FILE + '(A;;FR;;;' + userSid + ')' : SDDL_LOG_FILE;
+}
+/* TokenUser SID probe (win32 only) — the lantern-manager
+ * principal probe's proven koffi shape, narrowed to the SID.
+ * Fail-soft: any failure returns null and the base 2055 DACL
+ * stands (the Export button below still works). */
+function probeTokenUserSid(opts) {
+  const o = opts || {};
+  if ((o.platform || process.platform) !== 'win32') return null;
+  try {
+    const koffi = o.koffi || require('koffi');
+    const adv = koffi.load('advapi32.dll');
+    const k32 = koffi.load('kernel32.dll');
+    const OpenProcessToken = adv.func('bool __stdcall OpenProcessToken(void *ProcessHandle, uint32 DesiredAccess, _Out_ void **TokenHandle)');
+    const GetTokenInformation = adv.func('bool __stdcall GetTokenInformation(void *TokenHandle, int TokenInformationClass, void *TokenInformation, uint32 TokenInformationLength, _Out_ uint32 *ReturnLength)');
+    const ConvertSid = adv.func('bool __stdcall ConvertSidToStringSidW(void *Sid, _Out_ void **StringSid)');
+    const GetCurrentProcess = k32.func('void* __stdcall GetCurrentProcess()');
+    const CloseHandle = k32.func('bool __stdcall CloseHandle(void *hObject)');
+    const LocalFree = k32.func('void* __stdcall LocalFree(void *hMem)');
+    const tokOut = [null];
+    if (!OpenProcessToken(GetCurrentProcess(), 0x0008 /* TOKEN_QUERY */, tokOut)) return null;
+    try {
+      const lenOut = [0];
+      GetTokenInformation(tokOut[0], 1 /* TokenUser */, null, 0, lenOut);
+      if (!lenOut[0]) return null;
+      const buf = Buffer.alloc(lenOut[0]);
+      if (!GetTokenInformation(tokOut[0], 1, buf, buf.length, lenOut)) return null;
+      const strOut = [null];
+      const ptr = koffi.decode(buf, 0, 'void *');
+      if (!ConvertSid(ptr, strOut) || !strOut[0]) return null;
+      try {
+        const sid = koffi.decode(strOut[0], koffi.array('char16', 256));
+        return isUserSid(sid) ? sid : null;
+      } finally { try { LocalFree(strOut[0]); } catch {} }
+    } finally { try { CloseHandle(tokOut[0]); } catch {} }
+  } catch { return null; }
+}
+
 function defaultLogPath(env) {
   if (env && env.ProgramData) return path.join(env.ProgramData, 'Ralysnd Ember', 'service.log');
   if (process.platform === 'win32') return path.join('C:\\ProgramData', 'Ralysnd Ember', 'service.log');
@@ -197,6 +262,72 @@ function readServiceLogTail(filePath, opts) {
   }
 }
 
+/* BUILD 2069 (Worker C) — the shareable export. The raw log
+ * contains destinations (engine stdout, xray 'accepted'
+ * lines) and must never be the thing the app hands out
+ * verbatim (privacy law); the export scrubs every line with
+ * the problem report's 2063 M-5 rules (URLs/IPs/hosts/UUIDs)
+ * plus credential-shaped assignments, host-side so no caller
+ * can skip it. The owner's own Explorer copy of the raw file
+ * (now possible via the user-SID read ACE) stays his choice. */
+function scrubLogLineForExport(text) {
+  return String(text == null ? '' : text)
+    .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
+    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
+    .replace(/\b(authorization|token|password|passwd|secret|api[_-]?key)\b(\s*[:=]\s*|\s+)\S+/gi, '$1$2[redacted]')
+    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
+    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|ir|de|nl|us|uk|fr|fi|sg|jp|cn|ru|info|xyz|top|site|online|dev|app|me|co|eu|se|ch|at|pl|tr|ae|qa|in|br|ca|au|es|it|no|dk|cz|ro|hu|bg|hr|sk|si|lt|lv|ee|gr|pt|be|ie|nz|za|mx|ar|cl|pe|kr|tw|hk|my|id|th|vn|ph|pk|bd|lk|np|af|iq|sa|kw|om|bh|jo|lb|eg|ng|ke|gh|ma|dz|tn|ly|sd|et|tz|ug|ao|mz|zm|zw|bw|na|mu|sc|mv|bt|mm|kh|la|bn|mn|kz|uz|tm|kg|tj|az|ge|am|by|ua|md|rs|ba|me|mk|al|is|lu|mt|cy|li|mc|ad|sm|va|gg|je|im|fo|gl|sj|ax|fk|gi|sh|ac)\b(?::\d+)?/gi, '[host]')
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
+}
+const EXPORT_COPY_LINES = 500; // clipboard tail cap (file export is whole)
+const LOG_VIEW_LINES = 2000;   // Logs page full-log tail cap
+/* readServiceLogLines(filePath) → { found, lines[] } — .old
+ * then the live file (the writer's share mode permits the
+ * read while logging); a missing generation is tolerated. */
+function readServiceLogLines(filePath) {
+  let all = [];
+  let found = false;
+  for (const p of [filePath + '.old', filePath]) {
+    try {
+      const text = fs.readFileSync(p, 'utf8');
+      found = true;
+      all = all.concat(text.split(/\r?\n/).filter((l) => l.length));
+    } catch { /* a missing generation is not an error */ }
+  }
+  return { found, lines: all };
+}
+function scrubLogText(text) {
+  return String(text == null ? '' : text).split(/\r?\n/).map(scrubLogLineForExport).join('\n');
+}
+/* exportServiceLogText(filePath, opts) → { ok, text, lines }
+ * | { ok:false, error }. Scrubbed (shareable). opts.tailLines
+ * caps to the newest N. */
+function exportServiceLogText(filePath, opts) {
+  const o = opts || {};
+  const { found, lines } = readServiceLogLines(filePath);
+  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
+  const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
+  const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
+    'Generated: ' + new Date().toISOString() + '\n\n';
+  return { ok: true, lines: all.length, text: header + all.map(scrubLogLineForExport).join('\n') + '\n' };
+}
+/* BUILD 2069 (Worker C, owner PC photos): the Logs page showed
+ * only the in-memory event stream (8 mozilla / 10 total lines
+ * on his PC) — not the service.log on disk. serviceLogViewText
+ * is the FULL log (.old + live, newest LOG_VIEW_LINES) for
+ * in-app display to the owner himself: raw, exactly like the
+ * engine lines the page already showed; anything leaving the
+ * app (export/copy) goes through the scrubbed export above. */
+function serviceLogViewText(filePath, opts) {
+  const o = opts || {};
+  const cap = o.tailLines || LOG_VIEW_LINES;
+  const { found, lines } = readServiceLogLines(filePath);
+  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
+  const tail = lines.length > cap ? lines.slice(-cap) : lines;
+  return { ok: true, text: tail.join('\n'), lines: tail.length, totalLines: lines.length,
+    truncated: lines.length > cap };
+}
+
 class HostLog {
   /* opts: { filePath, stderr, protector, platform, koffi } —
    * stderr is any {write(str)} (defaults to process.stderr);
@@ -210,6 +341,13 @@ class HostLog {
     this.stderr = opts.stderr || process.stderr;
     this.protector = opts.protector || null;
     this._protectorOpts = { platform: opts.platform, koffi: opts.koffi };
+    /* BUILD 2069 (Worker C): the person running the app, for
+     * the copyable-log read ACE. Injectable (opts.userSid /
+     * opts.userSidProbe) for the stub suite; probed once. */
+    this.userSid = isUserSid(opts.userSid) ? opts.userSid
+      : (typeof opts.userSidProbe === 'function'
+        ? (() => { try { const s = opts.userSidProbe(); return isUserSid(s) ? s : null; } catch { return null; } })()
+        : probeTokenUserSid(this._protectorOpts));
     this.writer = null;
     try {
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
@@ -235,9 +373,9 @@ class HostLog {
     try {
       const prot = this.protector ||
         (this.protector = createProtector(this._protectorOpts));
-      const targets = [[path.dirname(this.filePath), SDDL_LOG_DIR]];
-      if (fs.existsSync(this.filePath)) targets.push([this.filePath, SDDL_LOG_FILE]);
-      if (fs.existsSync(this.filePath + '.old')) targets.push([this.filePath + '.old', SDDL_LOG_FILE]);
+      const targets = [[path.dirname(this.filePath), sddlLogDirFor(this.userSid)]];
+      if (fs.existsSync(this.filePath)) targets.push([this.filePath, sddlLogFileFor(this.userSid)]);
+      if (fs.existsSync(this.filePath + '.old')) targets.push([this.filePath + '.old', sddlLogFileFor(this.userSid)]);
       for (const [p, sddl] of targets) {
         let err = null;
         try { err = prot.applySddl(p, sddl); } catch (e) { err = e; }
@@ -301,4 +439,9 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   STARTUP_ROLL_BYTES, MIDLIFE_ROLL_BYTES, SHELL_LINE_CAP, SDDL_LOG_DIR, SDDL_LOG_FILE,
   /* BUILD 2056 (WS-C): the shell.logTail reader + its split. */
   readServiceLogTail, splitLogLines, isProblemLogLine, isAccessLogLine,
-  TAIL_SCAN_LINES, TAIL_PROBLEM_CAP, TAIL_GENERAL_CAP, TAIL_ACCESS_CAP };
+  TAIL_SCAN_LINES, TAIL_PROBLEM_CAP, TAIL_GENERAL_CAP, TAIL_ACCESS_CAP,
+  /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
+   * builders + probe, scrubbed export. */
+  isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
+  scrubLogLineForExport, scrubLogText, exportServiceLogText, EXPORT_COPY_LINES,
+  readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };
