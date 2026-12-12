@@ -368,7 +368,7 @@ function createV2rayManager(deps) {
     }
     let child;
     try {
-      child = spawnImpl(exe, args, { windowsHide: true, env: xraySpawnEnv(engine) });
+      child = spawnImpl(exe, args, { windowsHide: true, env: xraySpawnEnv(engine), cwd: require('path').dirname(exe) } /* BUILD 2069: engine-folder cwd, never inherited (packaged layout) */);
     } catch (e) {
       if (tmp) unlinkTemp(tmp);
       throw e;
@@ -865,7 +865,7 @@ function createV2rayManager(deps) {
     const tmp = writeTempConfig('ember-v2ray-test-', configText); // RR-4 tracked/random/0600
     try {
       const out = await new Promise((resolve, reject) => {
-        const child = spawnImpl(exe, engine === 'singbox' ? ['check', '-c', tmp] : ['run', '-test', '-config', tmp], { windowsHide: true, env: xraySpawnEnv(engine) });
+        const child = spawnImpl(exe, engine === 'singbox' ? ['check', '-c', tmp] : ['run', '-test', '-config', tmp], { windowsHide: true, env: xraySpawnEnv(engine), cwd: require('path').dirname(exe) } /* BUILD 2069: engine-folder cwd, never inherited (packaged layout) */);
         childTemp.set(child, tmp);
         assignToJob(child); // H-R3
         let stderr = '';

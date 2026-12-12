@@ -442,7 +442,9 @@ $stubSuites = @(
     'build2067-va-stub-test.cjs',
     # BUILD 2067 WA: adversarial round-18 id-less
     # member double-paint + editor duplicate-id locks.
-    'build2067-wa-stub-test.cjs'
+    'build2067-wa-stub-test.cjs',
+    # BUILD 2069 Worker A: packaged-layout + core-TUN locks.
+    'build2069-a-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {

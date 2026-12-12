@@ -74,7 +74,13 @@ const MOZILLA_ARMAN = Object.freeze({
 
 class MozillaCoreUnavailable extends Error {
   constructor(problem, detail) {
-    super(detail ? `${problem}: ${detail}` : problem);
+    /* BUILD 2069 (owner PC photo: red raw
+     * "notAnswering: http://127.0.0.1:10821: fetch failed"):
+     * the user-facing message is named and human; the raw
+     * detail stays on .detail for logs/diagnosis. */
+    super(problem === 'notAnswering'
+      ? 'The Mozilla core did not answer on its local dashboard — it may have stopped. Try connecting again.'
+      : (detail ? `${problem}: ${detail}` : problem));
     this.name = 'MozillaCoreUnavailable';
     // One of: starting | notAnswering | refused | portInUse | noCore | exited
     this.problem = problem;
@@ -665,7 +671,12 @@ class MozillaCoreProcess {
     if (this._apiMoves >= 3) return false;
     this._apiMoves += 1;
     const listen = await MozillaCoreLocator.dashboardListen(this.dataDir);
-    const port = await findFreePort(portOf(listen) || MOZILLA_ARMAN.defaultPort);
+    /* BUILD 2069: a move must MOVE. findFreePort(current)
+     * returns the current port itself when it is momentarily
+     * free, burning one of the 3 moves and re-aiming the
+     * dashboard at the same held port (owner PC: dashboard
+     * settled on 10821, then died). Start above current. */
+    const port = await findFreePort((portOf(listen) || MOZILLA_ARMAN.defaultPort) + 1);
     await MozillaCoreLocator.setDashboardListen(this.dataDir, withPort(listen, port));
     this._failedFast = false;
     return true;

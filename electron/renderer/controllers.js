@@ -788,6 +788,8 @@ async function svc(method, params) {
     case 'tun.start': return apiPost('/api/tun/start', p);
     case 'tun.stop': return apiPost('/api/tun/stop', p);
     case 'tun.state': return apiGet('/api/tun/state');
+    case 'tun.service-start': return apiPost('/api/tun/service-start', p);
+    case 'tun.service-stop': return apiPost('/api/tun/service-stop', p);
     case 'lantern.start': return apiPost('/api/lantern/start', p);
     case 'lantern.stop': return apiPost('/api/lantern/stop', p);
     case 'lantern.state': return apiGet('/api/lantern/state');
@@ -1127,76 +1129,43 @@ class ProcEngine {
     // the boolean `stdin`, manager.go — the 2041 mismatch was
     // sending this field in the wrong shape).
     if (opts && opts.stdin) params.stdin = true;
-    await svc('proc.start', params);
-    if (this._gen.stale(gen)) {
-      // D-7: superseded while the spawn was in flight — tear
-      // down and settle as cancelled. The proc.stop is by
-      // SHARED name: it cannot prove the proc it stops is
-      // this attempt's spawn, and skipping it would leak a
-      // spawn that landed after the cancelling stop()'s own
-      // teardown. It is safe only because ADV3-2 settlement
-      // gating keeps any newer attempt from issuing its own
-      // spawn until this attempt (incl. this teardown) has
-      // settled. BUILD 2062 FIX (review R3-W3): do NOT set
-      // Idle here — a newer start or stop() owns the word.
-      try { await svc('proc.stop', { name: this.cfg.proc }); } catch {}
-      this.running = false;
-      throw connectCancelledError(this.engine);
-    }
-    if (params.stdin && configText !== undefined && configText !== null) await feedConfig(this.cfg.proc, configText);
+    /* BUILD 2069 (owner PC 2068; v2rayNG/PattNG shape): TUN
+     * FIRST, then the core. Mobile brings the VpnService TUN up
+     * before starting the core and protect()s its outbound
+     * sockets; the Windows equivalent is the bridge TUN up
+     * first, so every core outbound dial is captured at SYN
+     * time and the TUN service's socket-owner skip list sends
+     * it direct. The old proof-before-TUN order established
+     * the outbound session on the physical route and then
+     * captured it mid-flow when routes changed — the session
+     * reset class that killed Mozilla's upstream and can kill
+     * a long-lived xray/sing-box outbound the same way.
+     * Connected is still earned only by the SOCKS + through-TUN
+     * proofs below; a failed proof tears TUN and core down. */
     try {
+      if (!proxyMode && this.cfg.socksPort) {
+        this.tunRaised = true;
+        await svc('tun.start', { name: this.cfg.proc, exe: exePath('core', TUN_EXE),
+          socksPort: this.cfg.socksPort, skip: [this.cfg.exe],
+          perApp: (opts && opts.perApp) || null,
+          mtu: (opts && Number.isInteger(opts.mtu)) ? opts.mtu : 0 });
+        await waitTunUp(TUN_VERIFY_TIMEOUT_MS);
+        if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
+      }
+      await svc('proc.start', params);
+      if (this._gen.stale(gen)) {
+        try { await svc('proc.stop', { name: this.cfg.proc }); } catch {}
+        throw connectCancelledError(this.engine);
+      }
+      if (params.stdin && configText !== undefined && configText !== null) await feedConfig(this.cfg.proc, configText);
       await waitProcRunning(this.cfg.proc, 8000);
       if (this.cfg.socksPort) {
-        /* BUILD 2052 (W4): proof-before-TUN. The OLD (Flutter)
-         * host raised Psiphon's TUN bridge ONLY after the tunnel
-         * was proven ("only now is it CONNECTED" —
-         * psiphon_platform_windows.dart _activateRouting). The
-         * Electron order (bridge up, then proof) routed the whole
-         * machine into a SOCKS with zero tunnels AND made the
-         * core restart its own establishment under
-         * networkType=VPN when the adapter appeared mid-dial
-         * (owner's 2051 log, 15:09:03–15:09:06Z). An engine that
-         * passes opts.proofBeforeTun runs its SOCKS + extra
-         * proofs FIRST; the bridge rises only on a proven
-         * tunnel. Every other engine keeps the original order. */
-        const proofFirst = !!(opts && opts.proofBeforeTun && typeof opts.extraProof === 'function');
-        if (proofFirst) {
-          if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
-          await opts.extraProof();
+        if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
+        if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
+        if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
+        if (!proxyMode && opts && typeof opts.tunProof === 'function') {
+          await opts.tunProof();
           if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
-        }
-        if (!proxyMode) {
-          this.tunRaised = true;
-          // BUILD 2062 (B-1): forward the user's Tunnel MTU choice
-          // (opts.mtu, 0 = Automatic → service default 1400) to the
-          // bridge; the service validates it and never returns 9000.
-          await svc('tun.start', { name: this.cfg.proc, exe: exePath('core', TUN_EXE),
-            socksPort: this.cfg.socksPort, skip: [this.cfg.exe],
-            // BUILD 2063 (W-E, O-2): per-app rule (null = off,
-            // the default) — host-validated in tun-manager.
-            perApp: (opts && opts.perApp) || null,
-            mtu: (opts && Number.isInteger(opts.mtu)) ? opts.mtu : 0 });
-          // The TUN session must prove itself up before 'Connected'
-          // is earned (audit W2) — for every TUN user, Mozilla
-          // included (its only other proof is proc.state).
-          await waitTunUp(TUN_VERIFY_TIMEOUT_MS);
-          /* BUILD 2063 (K-2): through-TUN proof after the bridge
-           * rises (opts.tunProof, v2rayProofOpts). Failure throws
-           * into the teardown catch below — Connected is never
-           * stamped on a blackholing bridge. */
-          if (opts && typeof opts.tunProof === 'function') {
-            await opts.tunProof();
-            if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
-          }
-        }
-        if (!proofFirst) {
-          if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
-          // BUILD 2047 (item 8): an engine-specific extra proof,
-          // run INSIDE the same try (its failure tears down exactly
-          // like any other proof failure). Psiphon uses it for its
-          // tunnel-count + real-fetch honesty gate: TUN-up + SOCKS
-          // answers were never sufficient proof for Psiphon.
-          if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
         }
       }
       if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
@@ -1737,9 +1706,17 @@ function lanternProofVerdict(v) {
           'the Lantern tunnel' };
     }
     if (!baselineFamilies.length) {
-      return { ok: false, counterRescuable: !counter,
-        reason: 'the direct exit IP could not be read before connecting (both IP vendors, retried), so the Lantern exit cannot be verified against it' +
-          counterClause + ' — Connected would be a guess. Try connecting again' };
+      /* BUILD 2069 (owner: Lantern worked before 2064, broke at
+       * the 2064 proof change, still broken 2068): restore the
+       * pre-2064 working lane for THIS shape only — both IP
+       * vendors unreachable direct (filtered network) while the
+       * post-connect exit fetch succeeds. That is the
+       * tunnel-provided evidence the 2065 lanes tried to
+       * formalise; their dedicated-vendor stamp/counter
+       * conditions false-failed the owner's working tunnel.
+       * An unchanged paired exit still fails above; a failed
+       * fetch still fails at entry. */
+      return { ok: true, reason: 'the direct exit IP could not be read before connecting (both IP vendors unreachable direct) and the exit fetch succeeds after connecting — tunnel-provided exit (pre-2064 working lane restored)' };
     }
     return { ok: false, counterRescuable: !counter,
       reason: 'the exit IP reads are different IP families (IPv' +
@@ -4005,10 +3982,21 @@ class MozillaController extends ProcEngine {
     try { await fetchProof(ENGINE_CFG.mozilla.socksPort, 'Mozilla'); fetchOk = true; }
     catch (e) { fetchErr = e; }
     let lastStatus = null;
+    let dashboardMisses = 0;
     for (;;) {
       if (superseded()) throw cancelled();
       let st = null;
       try { st = await this.guardianStatus(); } catch { st = null; }
+      /* BUILD 2069: a dead dashboard (core stopped / listener
+       * gone, owner PC 10821) must not hang CONNECTING for the
+       * whole proof window. Five consecutive status misses
+       * with no successful proof fetch fail fast, named. */
+      if (!st && !fetchOk) {
+        dashboardMisses += 1;
+        if (dashboardMisses >= 5) {
+          throw new Error('The Mozilla core stopped answering during connect — try connecting again.');
+        }
+      } else dashboardMisses = 0;
       if (st) {
         lastStatus = st;
         const failure = mozillaStatusFailure(st);
@@ -4060,14 +4048,96 @@ class MozillaController extends ProcEngine {
    * calls _trafficProofConnect directly for its shape. */
   async _trafficProofConnect() {
     if (!this._connectProxyMode) {
-      this.tunRaised = true;
-      await svc('tun.start', { name: this.cfg.proc, exe: exePath('core', TUN_EXE),
-        socksPort: this.cfg.socksPort, skip: [this.cfg.exe],
-        perApp: this._connectPerApp || null, mtu: this._connectMtu || 0 });
-      await waitTunUp(TUN_VERIFY_TIMEOUT_MS);
+      /* BUILD 2069 (owner PC 2068, Mozilla session reset ~2 s
+       * after a passed connection test; rebuild dials looped
+       * into the core's own proxy — "proxy does not connect to
+       * port 2499"): the TUN is the CORE's own mode now, the
+       * arman shape verbatim (core/internal/desktop/tun.go
+       * start): the core opens the adapter, binds its own
+       * sockets outside it (egress.SetTun, IP_UNICAST_IF),
+       * ReconnectUpstream() replaces pre-TUN sessions with
+       * bound ones, and only then routes. The old Ember shape
+       * raised the bridge TUN around a proxy-mode core: the
+       * established upstream session was captured mid-flow
+       * (source became the TUN adapter address) and reset, and
+       * every rebuild dial relied on the service's socket-owner
+       * skip lookup. Per-app exclude rides tun.programs (the
+       * core's own skip list) plus the app exe (sign-in view);
+       * per-app INCLUDE has no core equivalent, so that one
+       * Ember feature (default OFF) keeps the bridge path. */
+      const perApp = this._connectPerApp || null;
+      if (perApp && perApp.mode === 'include') {
+        this.tunRaised = true;
+        await svc('tun.start', { name: this.cfg.proc, exe: exePath('core', TUN_EXE),
+          socksPort: this.cfg.socksPort, skip: [this.cfg.exe],
+          perApp, mtu: this._connectMtu || 0 });
+        await waitTunUp(TUN_VERIFY_TIMEOUT_MS);
+      } else {
+        this._coreTunRaised = true;
+        this.tunRaised = true; // teardown paths key on this
+        await svc('tun.service-start', {});
+        const programs = ['Ralysnd Ember.exe'];
+        if (perApp && perApp.mode === 'exclude') {
+          for (const a of perApp.apps || []) programs.push(String(a));
+        }
+        await apiPost('/api/mozilla/tun-settings',
+          { programs, mtu: this._connectMtu || 0 });
+        await this._arman().setSystemProxy('tun');
+        await this._waitCoreTunOn();
+      }
+    }
+    if (this._connectProxyMode) {
+      /* BUILD 2069: a crashed TUN session can leave
+       * system_proxy.mode=tun in the core config; proxy mode
+       * must never raise the TUN. Best-effort clear. */
+      try { await this._arman().setSystemProxy('clear'); } catch {}
     }
     const st = await this.mozillaTrafficProof();
     return { ok: true, status: st };
+  }
+  /* BUILD 2069: wait for the core's own TUN to report on
+   * (status.tun.state), bounded; an error state is a named,
+   * human failure — never a raw fetch error or a CONNECTING
+   * hang (owner acceptance: list -> ping -> tap -> connect). */
+  async _waitCoreTunOn() {
+    const deadline = Date.now() + 30000;
+    let lastState = '';
+    for (;;) {
+      let st = null;
+      try { st = await this.guardianStatus(); } catch { st = null; }
+      const tun = st && st.tun;
+      lastState = (tun && tun.state) || lastState;
+      if (tun && tun.state === 'on') return st;
+      if (tun && tun.state === 'error') {
+        throw new Error('Mozilla could not start its TUN adapter' +
+          (tun.message ? ': ' + tun.message : '') +
+          ' — check that the FirefoxVPNTun service is installed, then try again.');
+      }
+      if (Date.now() >= deadline) {
+        throw new Error('Mozilla TUN did not come up within 30 seconds' +
+          (lastState ? ' (last state: ' + lastState + ')' : '') +
+          ' — try connecting again.');
+      }
+      await sleep(500);
+    }
+  }
+  /* BUILD 2069: core-TUN teardown — mode back to clear (the
+   * core takes its TUN down; setOn(false) also ends it via
+   * TunWanted), then the demand-started service stops, so
+   * nothing resident is left behind. Best-effort, never masks
+   * the disconnect itself. */
+  async _coreTunDown() {
+    if (!this._coreTunRaised) return;
+    this._coreTunRaised = false;
+    try { await this._arman().setSystemProxy('clear'); } catch {}
+    try { await svc('tun.service-stop', {}); } catch {}
+  }
+  /* BUILD 2069: whichever TUN this session raised comes down:
+   * core-TUN via _coreTunDown, bridge TUN via tun.stop. */
+  async _tunDown() {
+    if (this._coreTunRaised) { await this._coreTunDown(); this.tunRaised = false; return; }
+    try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
+    this.tunRaised = false;
   }
 
   /* ---------- funnel start/stop (ProcEngine single-flight) ---------- */
@@ -4150,13 +4220,11 @@ class MozillaController extends ProcEngine {
          * anything until this attempt has settled. This
          * generation still paints nothing and clears no
          * running flag (ADV2-1). */
-        try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
-        this.tunRaised = false;
+        await this._tunDown();
         try { await this._arman().disconnect().catch(() => {}); } catch {}
         throw (e && e.cancelled) ? e : connectCancelledError(this.engine);
       }
-      try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
-      this.tunRaised = false;
+      await this._tunDown();
       /* ADV3-1 audit sibling: a genuine failure after the
        * inner connect turned the proxy on (proof failure)
        * left the proxy up under Failed — only the stale
@@ -4239,7 +4307,7 @@ class MozillaController extends ProcEngine {
     // the word is 'Failed', and the error RETHROWS. tun.stop
     // only for a session this engine actually raised.
     try {
-      if (this.tunRaised) { await svc('tun.stop', { name: this.cfg.proc }); this.tunRaised = false; }
+      await this._tunDown();
       /* D-I4: disconnect = setOn(false) ONLY — the core
        * process STAYS RUNNING across disconnects (arman
        * semantics); quit stops it. A core that is already
@@ -4750,8 +4818,7 @@ class MozillaController extends ProcEngine {
       }
       if (e && e.cancelled) {
         try { await this._arman().disconnect().catch(() => {}); } catch {}
-        try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
-        this.tunRaised = false;
+        await this._tunDown();
         this.running = false;
         /* ADV6-1 audit sibling: same post-teardown recheck
          * as the genuine branch below — a stop/reconnect
@@ -4776,8 +4843,7 @@ class MozillaController extends ProcEngine {
       /* The TUN bridge this session raised comes down too
        * (the genuine-failure shape) — never leave it
        * routing into a disconnected proxy under Failed. */
-      try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
-      this.tunRaised = false;
+      await this._tunDown();
       if (disconnectOk) this.running = false;
       /* BUILD 2067 fix ADV6-1 (round 6 Low, pick door): the
        * entry check above cannot see a stop landing during

@@ -493,6 +493,8 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'tun', 'start'], run: (c) => needFn('hostCall')('tun.start', c.body) },
     { method: 'POST', pattern: ['api', 'tun', 'stop'], run: (c) => needFn('hostCall')('tun.stop', c.body) },
     { method: 'GET', pattern: ['api', 'tun', 'state'], run: () => needFn('hostCall')('tun.state', {}) },
+    { method: 'POST', pattern: ['api', 'tun', 'service-start'], run: () => needFn('hostCall')('tun.service-start', {}) },
+    { method: 'POST', pattern: ['api', 'tun', 'service-stop'], run: () => needFn('hostCall')('tun.service-stop', {}) },
     // F. lantern.* — the 6-entry allowlist lives in lantern-manager; a 7th pair is refused there.
     { method: 'POST', pattern: ['api', 'lantern', 'start'], run: (c) => needFn('hostCall')('lantern.start', c.body) },
     { method: 'POST', pattern: ['api', 'lantern', 'stop'], run: (c) => needFn('hostCall')('lantern.stop', {}) },
@@ -534,6 +536,31 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'mozilla', 'restart-proxy'], run: () => mozillaTypedRoute((api) => api.restartProxy()) },
     { method: 'POST', pattern: ['api', 'mozilla', 'set-power'], run: (c) => mozillaTypedRoute((api) => api.setPower(mozBody(c).on === true)) },
     { method: 'POST', pattern: ['api', 'mozilla', 'set-system-proxy'], run: (c) => mozillaTypedRoute((api) => api.setSystemProxy(mozBody(c).mode)) },
+    /* BUILD 2069: Mozilla core-TUN settings merge — the renderer
+     * sends ONLY {programs:[exe names], mtu}; the host reads the
+     * core's current settings, merges tun.programs/tun.mtu, and
+     * saves. A full config never rides from the renderer, so no
+     * other core setting can be rewritten through this route. */
+    { method: 'POST', pattern: ['api', 'mozilla', 'tun-settings'], run: (c) => mozillaTypedRoute(async (api) => {
+      const body = mozBody(c);
+      const programs = Array.isArray(body.programs) ? body.programs : [];
+      const clean = [];
+      for (const name of programs) {
+        const n = String(name || '').trim();
+        if (!/^[A-Za-z0-9 ._+\-()]+\.exe$/i.test(n)) throw new Error('tun-settings: bad program name ' + JSON.stringify(n));
+        if (!clean.some(x => x.toLowerCase() === n.toLowerCase())) clean.push(n);
+      }
+      if (clean.length > 200) throw new Error('tun-settings: too many programs');
+      const mtu = body.mtu === undefined ? undefined : Number(body.mtu);
+      if (mtu !== undefined && (!Number.isInteger(mtu) || (mtu !== 0 && (mtu < 1280 || mtu > 9000)))) {
+        throw new Error('tun-settings: bad MTU ' + body.mtu);
+      }
+      const config = (await api.settings()) || {}; // driver returns the config itself
+      if (!config.tun || typeof config.tun !== 'object') config.tun = {};
+      config.tun.programs = clean.map(name => ({ name }));
+      if (mtu !== undefined) config.tun.mtu = mtu;
+      return api.saveSettings(config);
+    }) },
     { method: 'POST', pattern: ['api', 'mozilla', 'activate-account'], run: (c) => mozillaTypedRoute((api) => api.activateAccount(mozBody(c).id)) },
     { method: 'POST', pattern: ['api', 'mozilla', 'set-account-enabled'], run: (c) => mozillaTypedRoute((api) => api.setAccountEnabled(mozBody(c).id, mozBody(c).enabled === true)) },
     { method: 'POST', pattern: ['api', 'mozilla', 'refresh-account'], run: (c) => mozillaTypedRoute((api) => api.refreshAccount(mozBody(c).id)) },

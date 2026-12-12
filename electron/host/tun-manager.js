@@ -507,6 +507,22 @@ class TunManager {
    * NAMED { error } when the service is present but will not
    * start. Never throws — the caller turns an error into the
    * refusal. */
+  /* BUILD 2069: Mozilla core-TUN mode (arman shape) — the core
+   * itself holds the TUN session, so the host only demand-starts
+   * the FirefoxVPNTun service before the core is told mode=tun
+   * and stops it again after disconnect (leaves-behind: no
+   * resident running service, same D-02 rule as bridge sessions). */
+  async serviceStart() {
+    if (!this.tunService) return { ok: true, absent: true, detail: 'no TUN service seam wired' };
+    const r = await this._ensureTunServiceRunning();
+    if (r.error) throw new Error(r.error);
+    return { ok: true };
+  }
+  async serviceStop() {
+    await this._stopTunServiceBestEffort();
+    return { ok: true };
+  }
+
   async _ensureTunServiceRunning() {
     let r;
     try {

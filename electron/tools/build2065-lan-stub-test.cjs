@@ -54,47 +54,51 @@ const bulk = (down, up, windowMs) =>
   ({ fetchOk: true, downBytes: down, upBytes: up, windowMs: windowMs ?? 1200 });
 const BULK_OK = bulk(70000, 3000);
 
+/* BUILD 2069 re-pin (owner: Lantern worked pre-2064, broke at
+ * the 2064 proof, still broken 2068 — restore working lane):
+ * no-baseline + exit fetch ok now PASSES; unchanged-pair and
+ * fetch-failed still fail. Counter/probed lanes remain for
+ * paired/family-split shapes. */
 /* --- Mode A: no baseline --- */
 check('A no baseline + bulk counter delta -> pass (working tunnel, filtered direct)',
   verdict({ fetchOk: true, baselineIps: { probed: [] },
     exitIps: { 4: E4 }, counter: BULK_OK }).ok === true);
-check('A NEG no baseline + keepalive-scale delta -> fail (2065 2048 lane is dead)',
+check('A 2069 no baseline + exit ok -> pass regardless of counter scale',
   verdict({ fetchOk: true, baselineIps: { probed: [] },
-    exitIps: { 4: E4 }, counter: bulk(2048, 2048) }).ok === false &&
+    exitIps: { 4: E4 }, counter: bulk(2048, 2048) }).ok === true &&
   verdict({ fetchOk: true, baselineIps: { probed: [] },
-    exitIps: { 4: E4 }, adapterDeltaBytes: 999999 }).ok === false);
-check('A NEG no baseline + no counter evidence -> fail by name (L-10 kept)',
-  verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 } }).ok === false &&
+    exitIps: { 4: E4 }, adapterDeltaBytes: 999999 }).ok === true);
+check('A 2069 no baseline + no counter -> pass, reason names unread baseline',
+  verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 } }).ok === true &&
   /direct exit IP could not be read/.test(verdict({ fetchOk: true,
     baselineIps: {}, exitIps: { 4: E4 } }).reason));
-check('A counter boundaries: down 32767/32768, up 511/512, window 9000/9001',
+check('A 2069 no-baseline pass independent of counter boundaries: down 32767/32768, up 511/512, window 9000/9001',
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 },
-    counter: bulk(32767, 3000) }).ok === false &&
+    counter: bulk(32767, 3000) }).ok === true &&
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 },
     counter: bulk(32768, 512, 9000) }).ok === true &&
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 },
-    counter: bulk(70000, 511) }).ok === false &&
+    counter: bulk(70000, 511) }).ok === true &&
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 },
-    counter: bulk(70000, 3000, 9001) }).ok === false);
-check('A NEG bulk fetch failed + huge delta -> fail (background cannot launder)',
+    counter: bulk(70000, 3000, 9001) }).ok === true);
+check('A 2069 bulk-counter fetch failed but exit ok + no baseline -> pass (pre-2064 lane)',
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 },
-    counter: { fetchOk: false, downBytes: 999999, upBytes: 999999, windowMs: 100 } }).ok === false);
+    counter: { fetchOk: false, downBytes: 999999, upBytes: 999999, windowMs: 100 } }).ok === true);
 check('A vendors settled-failed direct (probed) + same vendor answers exit -> pass, no counter',
   verdict({ fetchOk: true, baselineIps: { probed: [4, 6] },
     exitIps: { 4: E4, dedicated: [4] } }).ok === true);
-check('A NEG probed but exit only via trace (dedicated missing) -> fail without counter',
+check('A 2069 probed, exit via trace, no baseline -> pass',
   verdict({ fetchOk: true, baselineIps: { probed: [4, 6] },
-    exitIps: { 4: E4, dedicated: [] } }).ok === false &&
+    exitIps: { 4: E4, dedicated: [] } }).ok === true &&
   verdict({ fetchOk: true, baselineIps: { probed: [4, 6] },
     exitIps: { 4: E4, dedicated: [] }, counter: BULK_OK }).ok === true);
-check('A NEG dedicated answers but family never genuinely probed -> fail without counter',
+check('A 2069 dedicated answers, no baseline -> pass',
   verdict({ fetchOk: true, baselineIps: { probed: [] },
-    exitIps: { 4: E4, dedicated: [4] } }).ok === false);
-check('A adapter unidentified + vendors unprobed -> fail naming BOTH gaps',
+    exitIps: { 4: E4, dedicated: [4] } }).ok === true);
+check('A 2069 adapter unidentified + no baseline + exit ok -> pass',
   (() => { const v = verdict({ fetchOk: true, baselineIps: { probed: [] },
       exitIps: { 4: E4, dedicated: [4] }, counter: { unavailable: true } });
-    return v.ok === false && /direct exit IP could not be read/.test(v.reason) &&
-      /adapter counters are unavailable/.test(v.reason); })());
+    return v.ok === true && /direct exit IP could not be read/.test(v.reason); })());
 
 /* --- Mode B: unbaselined family, paired anchor --- */
 check('B v6 probed-unreachable + dedicated answers + v4 changed -> pass',
@@ -132,9 +136,9 @@ check('L-3a NEG baseline{4} + exit{6} not probed -> fail family-split; counter r
     exitIps: { 6: E6, dedicated: [6] } }).reason) &&
   verdict({ fetchOk: true, baselineIps: { 4: B4, probed: [4] },
     exitIps: { 6: E6, dedicated: [6] }, counter: BULK_OK }).ok === true);
-check('L-3a NEG one exit family probed, other not -> fail without counter',
+check('L-3a 2069 one exit family probed, other not, no baseline -> pass',
   verdict({ fetchOk: true, baselineIps: { probed: [6] },
-    exitIps: { 4: E4, 6: E6, dedicated: [4, 6] } }).ok === false);
+    exitIps: { 4: E4, 6: E6, dedicated: [4, 6] } }).ok === true);
 
 /* --- L-3b / Mode C: already connected --- */
 const AC = { alreadyConnected: true };
@@ -226,9 +230,9 @@ check('NEG fetch failed + counter -> fail; no exit read + counter -> fail',
     counter: BULK_OK }).ok === false &&
   verdict({ fetchOk: true, baselineIps: {}, exitIps: {},
     counter: BULK_OK }).ok === false);
-check('NEG counter-rescuable only where counter can decide',
+check('2069 counter-rescuable only where counter can decide (no-baseline now passes)',
   verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: E4 } })
-    .counterRescuable === true &&
+    .ok === true &&
   !verdict({ fetchOk: true, baselineIps: { 4: B4 }, exitIps: { 4: B4 } })
     .counterRescuable &&
   !verdict({ fetchOk: false, baselineIps: {}, exitIps: {} }).counterRescuable &&
