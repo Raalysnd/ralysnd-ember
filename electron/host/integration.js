@@ -229,6 +229,8 @@ function createSvcRouter(deps) {
       case 'tun.start': return m.tun.start(withExeKey(p, corePaths));
       case 'tun.stop': return m.tun.stop();
       case 'tun.state': return m.tun.state();
+      case 'tun.service-start': return m.tun.serviceStart();
+      case 'tun.service-stop': return m.tun.serviceStop();
       default: throw new Error('unknown tun method ' + String(method));
     }
   });

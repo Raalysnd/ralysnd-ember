@@ -175,6 +175,18 @@ func Install(user string) error {
 			return fmt.Errorf("copying the service to %s: %w", dir, err)
 		}
 	}
+	// BUILD 2069 packaged-layout: wintun.dll must sit beside the
+	// INSTALLED service too. The bundle carries it in the app's
+	// core folder (fetch-windows-sidecars), but Install copied
+	// only the exe into Program Files\Firefox VPN, leaving DLL
+	// resolution to whatever else on the machine provides one.
+	// Copy it from beside this executable when present; absence
+	// is not fatal here (the adapter open names that failure).
+	if dll, err := os.ReadFile(filepath.Join(filepath.Dir(self), "wintun.dll")); err == nil {
+		if err := replaceFile(filepath.Join(dir, "wintun.dll"), dll, 0o755); err != nil {
+			return fmt.Errorf("copying wintun.dll to %s: %w", dir, err)
+		}
+	}
 	// BUILD 2059 Phase 4 (D-02, owner decision DEMAND-START):
 	// the service is demand-start, NOT automatic. Arman
 	// upstream ships StartAutomatic here (scout

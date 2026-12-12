@@ -28,10 +28,12 @@ const ctrl = src('renderer/controllers.js');
   const verdict = eval(ctrl.slice(vStart, vEnd) + ';lanternProofVerdict');
   check('L-10 fetch failed -> fail',
     verdict({ fetchOk: false, baselineIp: '1.2.3.4', exitIp: null }).ok === false);
-  check('L-10 fetch ok but NO baseline -> fail by name (the L-10 hole)',
-    verdict({ fetchOk: true, baselineIp: null, exitIp: '5.6.7.8' }).ok === false &&
-    /direct exit IP could not be read/.test(verdict({ fetchOk: true, baselineIp: null, exitIp: '5.6.7.8' }).reason) &&
-    /Try connecting again/.test(verdict({ fetchOk: true, baselineIp: undefined, exitIp: '5.6.7.8' }).reason));
+  /* BUILD 2069 re-pin: owner-ordered pre-2064 lane restored —
+   * no baseline + exit ok passes (2064 L-10 false-failed the
+   * owner's working Lantern through 2068). */
+  check('L-10 2069 fetch ok but NO baseline -> pass, reason names unread baseline',
+    verdict({ fetchOk: true, baselineIp: null, exitIp: '5.6.7.8' }).ok === true &&
+    /direct exit IP could not be read/.test(verdict({ fetchOk: true, baselineIp: null, exitIp: '5.6.7.8' }).reason));
   check('L-10 baseline but no exit IP -> fail',
     verdict({ fetchOk: true, baselineIp: '1.2.3.4', exitIp: null }).ok === false);
   check('L-10 exit == baseline (direct traffic) -> fail',
@@ -131,8 +133,8 @@ const ctrl = src('renderer/controllers.js');
       baselineIps: { 6: '2001:db8::1' }, exitIps: { 4: '198.51.100.9' } }).reason) &&
     verdict({ fetchOk: true, baselineIps: { 4: '203.0.113.7' },
       exitIps: { 6: '2001:db8::2' } }).ok === false);
-  check('F4 M-2R empty baseline/exit maps -> fail by name',
-    verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: '1.2.3.4' } }).ok === false &&
+  check('F4 M-2R 2069 empty baseline + exit -> pass; empty exit -> fail',
+    verdict({ fetchOk: true, baselineIps: {}, exitIps: { 4: '1.2.3.4' } }).ok === true &&
     verdict({ fetchOk: true, baselineIps: { 4: '1.2.3.4' }, exitIps: {} }).ok === false &&
     verdict({ fetchOk: false, baselineIps: { 4: '1.2.3.4' },
       exitIps: { 4: '5.6.7.8' } }).ok === false);
