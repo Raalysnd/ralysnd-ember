@@ -7354,17 +7354,44 @@ function wireDpiLabCard(card) {
 }
 
 /* ---------- Logs page (task 8) ---------- */
-let logsSource = 'all';
+/* BUILD 2069 (Worker C): default source is the FULL
+ * service.log on disk — the in-memory event stream showed
+ * only 10 lines on the owner's PC. 'lantern' tails the
+ * daemon's own lantern.log (scrubbed host-side); 'all' +
+ * engine keys remain the live stream. */
+let logsSource = 'service.log';
+let logsFileCache = {};   // source -> {text, lines, totalLines, note}
+let logsFetchSeq = 0;
+async function fetchFileLog(source) {
+  const seq = ++logsFetchSeq;
+  try {
+    if (source === 'service.log') {
+      const r = await apiGet('/api/logs/service');
+      if (seq !== logsFetchSeq) return;
+      logsFileCache[source] = r && r.ok
+        ? { text: r.text, lines: r.lines, totalLines: r.totalLines, truncated: r.truncated }
+        : { text: '', lines: 0, note: (r && r.error) || 'service log unreadable' };
+    } else if (source === 'lantern') {
+      const r = await apiGet('/api/lantern/logs');
+      if (seq !== logsFetchSeq) return;
+      logsFileCache[source] = { text: (r && r.logs) || '', lines: (r && r.lines) || 0,
+        truncated: !!(r && r.truncated), note: (r && r.note) || null, file: (r && r.file) || null };
+    }
+  } catch (e) {
+    if (seq === logsFetchSeq) logsFileCache[source] = { text: '', lines: 0, note: String((e && e.message) || e) };
+  }
+  if (logsSource === source) fillLogs();
+}
 function logsHTML() {
   // BUILD 2060 win-fresh: no cs sample for Logs — the same Control
   // Deck language applies (rail + header + panels).
-  return shellHTML('logs', `<div class="head"><div><div class="eyebrow">Tab &middot; Diagnostics</div><h1>Logs</h1><div class="hint">What the Ember host has logged this session &mdash; engine output, exits and host state.</div></div></div>
+  return shellHTML('logs', `<div class="head"><div><div class="eyebrow">Tab &middot; Diagnostics</div><h1>Logs</h1><div class="hint">The full service.log on disk, the Lantern daemon log, and the live engine stream. Export/Copy save a scrubbed copy you can send.</div></div></div>
 <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
   <div class="rows" style="margin-top:0">
     <div class="krow"><div class="t"><div class="nm">Source</div><div class="d">Log sources received from the host event stream.</div></div>
     <div class="val"><span class="pchips" id="logs-srcs"></span></div></div>
     <div class="krow"><div class="t"><div class="nm">Lines</div><div class="d" id="logs-count">&mdash;</div></div>
-    <div class="val"><button class="chipbtn" data-action="logs-clear">Clear</button> <button class="chipbtn o" data-action="logs-refresh">Refresh</button></div></div>
+    <div class="val"><button class="chipbtn" data-action="logs-clear">Clear</button> <button class="chipbtn" data-action="logs-copy">Copy log</button> <button class="chipbtn" data-action="logs-export">Export log</button> <button class="chipbtn o" data-action="logs-refresh">Refresh</button></div></div>
   </div>
   <div class="fieldbox" id="logs-view" style="white-space:pre-wrap;overflow:auto;flex:1;min-height:0;margin-top:14px;text-align:left;font-size:11.5px;line-height:1.5"></div>
 </div>`);
@@ -7372,6 +7399,23 @@ function logsHTML() {
 function fillLogs() {
   const view = document.getElementById('logs-view');
   if (!view) return;
+  const count0 = document.getElementById('logs-count');
+  if (logsSource === 'service.log' || logsSource === 'lantern') {
+    const c = logsFileCache[logsSource];
+    if (!c) {
+      if (count0) count0.textContent = 'loading…';
+      view.textContent = 'Loading ' + logsSource + '…';
+      fetchFileLog(logsSource);
+      return;
+    }
+    if (count0) count0.textContent = c.lines + ' line(s) from ' + logsSource +
+      (c.totalLines && c.totalLines > c.lines ? ' (newest of ' + c.totalLines + ')' : '') +
+      (c.truncated && !c.totalLines ? ' (tail)' : '') +
+      (logsSource === 'lantern' ? ' — scrubbed' : '');
+    view.textContent = c.text || ('No ' + logsSource + ' lines yet' + (c.note ? ' — ' + c.note : '') + '.');
+    view.scrollTop = view.scrollHeight;
+    return;
+  }
   const lines = LOGS.lines(logsSource === 'all' ? null : logsSource);
   const count = document.getElementById('logs-count');
   if (count) count.textContent = lines.length + ' line(s)' + (logsSource === 'all' ? ' across all sources' : ' from ' + logsSource);
@@ -7384,12 +7428,41 @@ function fillLogs() {
 function wireLogsPage() {
   const srcs = document.getElementById('logs-srcs');
   if (!srcs) return;
-  const keys = ['all', ...LOGS.keys()];
-  if (!keys.includes(logsSource)) logsSource = 'all';
+  const keys = ['service.log', 'lantern', 'all', ...LOGS.keys()];
+  if (!keys.includes(logsSource)) logsSource = 'service.log';
   srcs.innerHTML = keys.map(k => '<span class="pchip' + (k === logsSource ? ' sel' : '') + '">' + esc(k) + '</span>').join('');
   wireChipGroup(srcs, name => { logsSource = name; fillLogs(); });
   const refresh = document.querySelector('[data-action="logs-refresh"]');
-  if (refresh) refresh.onclick = () => fillLogs();
+  if (refresh) refresh.onclick = () => {
+    if (logsSource === 'service.log' || logsSource === 'lantern') {
+      delete logsFileCache[logsSource];
+    }
+    fillLogs();
+  };
+  /* BUILD 2069 (Worker C): Export/Copy the service log — the
+   * raw file sits in %ProgramData% under an elevated-owner
+   * DACL the owner could not copy from Explorer. The host
+   * returns a scrubbed copy (destinations/credentials removed,
+   * host-log.js); Export saves it where he picks (Downloads
+   * by default), Copy puts the scrubbed tail on the clipboard. */
+  const exportBtn = document.querySelector('[data-action="logs-export"]');
+  if (exportBtn) exportBtn.onclick = async () => {
+    try {
+      const r = await apiPost('/api/logs/export', {});
+      if (r && r.cancelled) return;
+      if (r && r.ok) showSvcNote('Service log exported to ' + r.path + ' (' + r.lines + ' lines, scrubbed).');
+      else showSvcNote('Log export failed: ' + ((r && r.error) || 'no answer from the host'));
+    } catch (e) { showSvcNote('Log export failed: ' + (e.message || e)); }
+  };
+  const copyBtn = document.querySelector('[data-action="logs-copy"]');
+  if (copyBtn) copyBtn.onclick = async () => {
+    try {
+      const r = await apiPost('/api/logs/export', { mode: 'text' });
+      if (!r || !r.ok) { showSvcNote('Copy log failed: ' + ((r && r.error) || 'no answer from the host')); return; }
+      await navigator.clipboard.writeText(r.text);
+      showSvcNote('Service log copied (' + r.lines + ' lines, scrubbed) — paste it anywhere to send it.');
+    } catch (e) { showSvcNote('Copy log failed: ' + (e.message || e)); }
+  };
   const clear = document.querySelector('[data-action="logs-clear"]');
   /* BUILD 2062 (O-6): Clear follows the 2171 clear-all rule — the
    * in-memory buffers AND the on-disk service.log (+ .old) are
@@ -7397,7 +7470,8 @@ function wireLogsPage() {
    * hidden: the buffers are still cleared, the file failure is
    * shown in the service note. */
   if (clear) clear.onclick = async () => {
-    LOGS.clear(logsSource === 'all' ? undefined : logsSource);
+    LOGS.clear(logsSource === 'all' || logsSource === 'service.log' || logsSource === 'lantern' ? undefined : logsSource);
+    logsFileCache = {};
     try {
       const r = await apiPost('/api/logs/clear', {});
       if (r && r.cleared) showSvcNote('Connection log cleared.');

@@ -28,7 +28,8 @@ const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1
  * spawn owner; every manager entry point and child-event
  * callback runs inside a per-manager exception boundary and
  * the last-resort policy is log → sync settle → exit (R-01). */
-const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl } = require('./host/host-log');
+const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
+  exportServiceLogText, EXPORT_COPY_LINES, serviceLogViewText, scrubLogText } = require('./host/host-log');
 /* BUILD 2062 (O-6): thin local binding for the dep-wiring lock (T18/H3
  * only recognises a `function <name>` / `const <name>` binding in this
  * file — a destructured import does not count). Behaviour is the
@@ -569,6 +570,7 @@ const httpApi = createHttpApi({
   secretGet, secretSet, secretHas, secretDelete, secretSetMany, secretDeleteMany, secretKeys,
   checkUpdates, shellOpen, meta: appMeta, setProtection,
   backupExport, backupImport, writeEngineConfig, deleteEngineConfig, clearServiceLog,
+  exportServiceLog, serviceLogView, // BUILD 2069 (Worker C)
   prepareMozillaData, mozillaRecordedListen, mozillaAdoptRecordedListen,
   mozillaCurrentBase: mozillaApiBase, mozillaClearSignInStorage, prepareLanternData, lanternLogs,
   /* BUILD 2060: the arman driver, exposed through the HTTP API —
@@ -1723,6 +1725,46 @@ async function saveTextFile(opts) {
   try { fs.writeFileSync(r.filePath, String((opts && opts.text) || '')); return { ok: true, path: r.filePath }; }
   catch (e) { return { ok: false, error: String(e.message || e) }; }
 }
+/* BUILD 2069 (Worker C): Export log / Copy log — the owner
+ * could not copy service.log out of %ProgramData% to send for
+ * diagnosis (elevated-owner DACL; see host-log.js). The host
+ * (which can read it) writes a SCRUBBED copy where the owner
+ * picks, defaulting to Downloads; mode 'text' returns the
+ * scrubbed tail for the renderer's clipboard. User-initiated
+ * only, nothing leaves the machine (privacy law). */
+async function exportServiceLog(opts) {
+  const mode = opts && opts.mode === 'text' ? 'text' : 'file';
+  const r = exportServiceLogText(hostLog.filePath,
+    mode === 'text' ? { tailLines: EXPORT_COPY_LINES } : {});
+  if (!r.ok) return { ok: false, error: r.error };
+  /* BUILD 2069 (Worker C): lanternd writes only to
+   * %ProgramData%\Lantern\logs\lantern.log in prod (stdout
+   * needs RADIANCE_ENV=dev), so the export carries that
+   * file's scrubbed tail too — otherwise a Lantern failure
+   * exports with no Lantern evidence at all. */
+  let text = r.text;
+  let lines = r.lines;
+  try {
+    const lan = await lanternLogs();
+    text += '\n--- Lantern daemon log (' + (lan.file || 'none') + ', scrubbed) ---\n' +
+      (lan.logs || ('(' + (lan.note || 'empty') + ')')) + '\n';
+    lines += lan.lines || 0;
+  } catch { text += '\n--- Lantern daemon log ---\n(unreadable)\n'; }
+  if (mode === 'text') return { ok: true, text, lines };
+  let downloads = '';
+  try { downloads = app.getPath('downloads'); } catch {}
+  const dlg = await dialog.showSaveDialog(win, { title: 'Export service log',
+    defaultPath: downloads ? path.join(downloads, 'ember-service-log.txt') : 'ember-service-log.txt',
+    filters: [{ name: 'Text', extensions: ['txt'] }] });
+  if (dlg.canceled || !dlg.filePath) return { ok: false, cancelled: true };
+  try { fs.writeFileSync(dlg.filePath, text); return { ok: true, path: dlg.filePath, lines }; }
+  catch (e) { return { ok: false, error: String(e.message || e) }; }
+}
+/* BUILD 2069 (Worker C): Logs page full-log view — the whole
+ * service.log (.old + live tail), not the in-memory event
+ * stream that showed 10 lines on the owner's PC. Raw for
+ * in-app display only; export/copy stay scrubbed. */
+function serviceLogView() { return serviceLogViewText(hostLog.filePath, {}); }
 function saveDailyReport(opts) {
   const date = String((opts && opts.date) || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: 'ember:saveDailyReport needs a YYYY-MM-DD date.' };
@@ -2152,19 +2194,31 @@ async function lanternLogs() {
     } catch { /* an unreadable entry loses to a readable one */ }
   }
   if (!best) return { logs: '', file: null, lines: 0, note: 'no readable Lantern log file' };
+  /* BUILD 2069 (Worker C): this tail is now actually surfaced
+   * (Logs page 'lantern' source + the log export) — prod
+   * lanternd logs ONLY to this file, so 200 lines/64 KiB read
+   * whole-file was both too little and unbounded. Read the
+   * last 1 MiB, return the newest 1000 lines, SCRUBBED
+   * (destinations/credentials out, host-log.js rules): the
+   * daemon log carries proxy endpoints. Shape unchanged. */
   let text;
-  try { text = await fs.promises.readFile(path.join(dir, best), 'utf8'); }
-  catch (e) { return { logs: '', file: best, lines: 0, note: 'Lantern log file unreadable: ' + String((e && e.message) || e) }; }
+  try {
+    const fh = await fs.promises.open(path.join(dir, best), 'r');
+    try {
+      const st = await fh.stat();
+      const start = Math.max(0, st.size - (1 << 20));
+      const buf = Buffer.alloc(st.size - start);
+      await fh.read(buf, 0, buf.length, start);
+      text = buf.toString('utf8');
+      if (start > 0) text = text.slice(text.indexOf('\n') + 1); // drop partial first line
+    } finally { await fh.close(); }
+  } catch (e) { return { logs: '', file: best, lines: 0, note: 'Lantern log file unreadable: ' + String((e && e.message) || e) }; }
   const lines = text.split(/\r?\n/).filter((l) => l.length);
-  const tail = lines.slice(-200);
-  const tailJoined = tail.join('\n');
-  /* BUILD 2059 (L1): lines counts the lines actually returned
-   * and truncated covers BOTH cuts — the 200-line tail and the
-   * 64 KiB slice (the old code reported the tail's count and
-   * ignored the byte slice, so a caller saw lines: 200 with a
-   * log cut mid-line and truncated: false). */
-  const joined = tailJoined.length > 65536 ? tailJoined.slice(-65536) : tailJoined;
-  return { logs: joined, file: best, lines: joined.length ? joined.split('\n').length : 0, truncated: lines.length > 200 || joined.length < tailJoined.length };
+  const tail = lines.slice(-1000);
+  const joined = scrubLogText(tail.join('\n'));
+  /* BUILD 2059 (L1): lines counts the lines actually returned;
+   * truncated covers the tail cut. */
+  return { logs: joined, file: best, lines: joined.length ? joined.split('\n').length : 0, truncated: lines.length > 1000 };
 }
 /* BUILD 2048E (Mozilla in-app sign-in view — arman contract,
  * mozilla-flow-contract-2026-11-30.md §2 Step 2 + G6): the FxA

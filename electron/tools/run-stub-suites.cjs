@@ -118,6 +118,8 @@ const SUITES = [
   'build2065-lan-stub-test.cjs', // BUILD 2065 Lantern proof false-fail modes A/B/C + counter lane
   'mozilla2065-pingflow-test.cjs', // BUILD 2065 Mozilla arman ping flow
   'mozilla2066-repaint-race-test.cjs', // BUILD 2066 A-M2 repaint/sign-out epoch + A-M3 honest counting
+  'build2069-a-stub-test.cjs', // BUILD 2069 Worker A packaged-layout + core-TUN locks
+  'build2069-c-stub-test.cjs', // BUILD 2069 Worker C service.log shareable locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the 52-count; the matrix
