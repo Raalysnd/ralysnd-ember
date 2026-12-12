@@ -111,7 +111,7 @@ function sectionAcl(tmp) {
   fs.writeFileSync(filePath + '.old', 'previous generation\n');
   const calls = [];
   const stub = { applySddl(p, sddl) { calls.push([p, sddl]); return null; } };
-  const hl = new HostLog({ filePath, stderr: { write: () => {} }, protector: stub });
+  const hl = new HostLog({ filePath, stderr: { write: () => {} }, protector: stub, userSidProbe: () => null }); // BUILD 2069: base DACL exact when no user SID
   ok(calls.length === 3, 'B: the applier ran for dir + service.log + service.log.old', JSON.stringify(calls));
   ok(calls.length >= 1 && calls[0][0] === dir && calls[0][1] === SDDL_LOG_DIR,
     'B: the directory received the exact directory SDDL', JSON.stringify(calls[0]));
@@ -126,10 +126,24 @@ function sectionAcl(tmp) {
   const filePath2 = path.join(dir2, 'service.log');
   const calls2 = [];
   const stub2 = { applySddl(p, sddl) { calls2.push([p, sddl]); return null; } };
-  const hl2 = new HostLog({ filePath: filePath2, stderr: { write: () => {} }, protector: stub2 });
+  const hl2 = new HostLog({ filePath: filePath2, stderr: { write: () => {} }, protector: stub2, userSidProbe: () => null });
   ok(calls2.length === 2 && calls2[0][1] === SDDL_LOG_DIR && calls2[1][0] === filePath2 && calls2[1][1] === SDDL_LOG_FILE,
     'B: with no .old present, exactly dir + service.log are pinned', JSON.stringify(calls2));
   hl2.close();
+
+  // BUILD 2069 (Worker C): with a user SID the dir/file SDDLs gain
+  // exactly the read ACE for that SID (copyable service.log).
+  const dirU = path.join(tmp, 'logacl-user');
+  const filePathU = path.join(dirU, 'service.log');
+  const callsU = [];
+  const stubU = { applySddl(p, sddl) { callsU.push([p, sddl]); return null; } };
+  const hlU = new HostLog({ filePath: filePathU, stderr: { write: () => {} }, protector: stubU,
+    userSid: 'S-1-5-21-111-222-333-1001' });
+  ok(callsU.length === 2
+    && callsU[0][1] === SDDL_LOG_DIR + '(A;;FRFX;;;S-1-5-21-111-222-333-1001)'
+    && callsU[1][1] === SDDL_LOG_FILE + '(A;;FR;;;S-1-5-21-111-222-333-1001)',
+    'B: user-SID read ACE appended exact (BUILD 2069)', JSON.stringify(callsU));
+  hlU.close();
 
   // The REAL protector through ffi2050's validating fake-koffi:
   // the full ConvertSD → GetDacl → SetNamed(PROTECTED_DACL)
