@@ -13,9 +13,10 @@
  *       connect call settles ok later ⇒ NO failed resolution
  *       before the settle; the verdict comes from polls after
  *       it. Post-settle "disconnected" still fails honestly.
- *   W4  proof-before-TUN ordering in ProcEngine (extraProof
- *       completes before tun.start is issued); the default
- *       order is unchanged for other engines. (The Psiphon
+ *   W4  TUN-first ordering in ProcEngine (BUILD 2069 re-pin:
+ *       tun.start issued before extraProof runs — the 2052
+ *       proof-before-TUN order captured the established
+ *       outbound mid-flow on the owner's PC). (The Psiphon
  *       exclusivity branch in app.js is gone with Psiphon.)
  *   W5  Mozilla api() leaves the service.log trail (method +
  *       path + status, no token).
@@ -217,10 +218,10 @@ let EC = null, CTRLS = null;
     lan.pollPauseMs = 0; lan.connectBudgetMs = 0;
   }
 
-  /* ================= W4 — proof-before-TUN ordering ================= */
+  /* ================= W4 — TUN-first ordering (BUILD 2069) ================= */
   {
-    ok(/opts && opts\.proofBeforeTun && typeof opts\.extraProof/.test(ctlSrc),
-      'W4: ProcEngine honours opts.proofBeforeTun (extra proof before TUN)');
+    ok(!/proofBeforeTun/.test(ctlSrc),
+      'W4: proofBeforeTun is gone (BUILD 2069 TUN-first re-pin, named)');
     /* Functional ordering on a bare ProcEngine: the svc stub
      * records call order; extraProof marks its own position. */
     const runOrder = async (proofBeforeTun) => {
@@ -235,11 +236,11 @@ let EC = null, CTRLS = null;
       return { tunIdx, tunSeenAtProof, word: EC.engineState.get('testeng') };
     };
     const pf = await runOrder(true);
-    ok(pf.tunIdx >= 0 && pf.tunSeenAtProof === false,
-      'W4: with proofBeforeTun the extra proof COMPLETES before tun.start is issued', JSON.stringify(pf));
+    ok(pf.tunIdx >= 0 && pf.tunSeenAtProof === true,
+      'W4: TUN-first — tun.start is issued before extraProof runs (BUILD 2069)', JSON.stringify(pf));
     const df = await runOrder(false);
     ok(df.tunIdx >= 0 && df.tunSeenAtProof === true,
-      'W4: the default order is unchanged (TUN first, proof after)', JSON.stringify(df));
+      'W4: the order is TUN-first regardless of the old flag', JSON.stringify(df));
   }
 
   /* ================= W5 — Mozilla logging trail ================= */
@@ -279,7 +280,7 @@ let EC = null, CTRLS = null;
     ok(/\.krow \.t\{[^}]*min-width:0/.test(cssSrc), 'W6: krow labels can shrink inside the frame (min-width:0)');
     ok(/\.krow \.val\{[^}]*text-overflow:ellipsis/.test(cssSrc), 'W6: krow values ellipsis instead of pushing labels off-frame');
     ok(!/\.ring\.pill\s*\{/.test(cssSrc) && !/\.ring-s\s*\{/.test(cssSrc), 'W6: the ring CONNECT CSS rules are deleted, not hidden (the .ring marker halo for map pins is a different, non-control rule and stays)');
-    ok(/\$BuildNumber = 2068/.test(buildSrc) || /BuildNumber = 2068/.test(buildSrc), 'W6/build: BuildNumber default is 2068 (BUILD 2068 re-pin — standard per-build bump)');
+    ok(/\$BuildNumber = 2069/.test(buildSrc) || /BuildNumber = 2069/.test(buildSrc), 'W6/build: BuildNumber default is 2069 (BUILD 2069 re-pin — standard per-build bump)');
     const backdrop = fs.readFileSync(path.join(rendererDir, '..', 'assets', 'map_backdrop_home.webp'));
     const crypto = require('crypto');
     const md5 = crypto.createHash('md5').update(backdrop).digest('hex');

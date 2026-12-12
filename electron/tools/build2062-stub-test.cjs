@@ -74,10 +74,10 @@ const ctrlSrc = src('renderer/controllers.js');
 const proofSites = (appSrc.match(/v2rayProofOpts\(/g) || []).length;
 /* BUILD 2064 (M-1): +2 custom connect branches (donor + toggle). */
 check('B-2 v2rayProofOpts used at 6 connect sites (+1 definition = 7)', proofSites === 7, 'found ' + proofSites);
-check('B-2 proof opts demand proofBeforeTun', /function v2rayProofOpts[\s\S]{0,400}proofBeforeTun:\s*true/.test(appSrc));
+check('B-2 proof opts carry extraProof+tunProof, no proofBeforeTun (BUILD 2069 TUN-first re-pin, named)', /function v2rayProofOpts[\s\S]{0,400}extraProof:/.test(appSrc) && !/proofBeforeTun/.test(appSrc));
 check('B-2 proof fetches through the SOCKS port (speed.cloudflare.com)', src('renderer/controllers.js').includes('speed.cloudflare.com/__down?bytes=1000'));
 check('B-2 fetchThroughSocksProof exported', src('renderer/controllers.js').includes('fetchThroughSocksProof,'));
-check('B-2 ProcEngine runs the proof before the TUN rises', /proofBeforeTun/.test(src('renderer/controllers.js')));
+check('B-2 ProcEngine is TUN-first, proof after (BUILD 2069 re-pin, named)', !/proofBeforeTun/.test(src('renderer/controllers.js')) && src('renderer/controllers.js').indexOf("svc('tun.start'") < src('renderer/controllers.js').indexOf('opts.extraProof()'));
 
 /* ---------- B-3: credentials out of the persistable profile form ---------- */
 check('B-3 credential keys cover every parser credential field (2063 NEW-1)', eq(P.CREDENTIAL_PARAM_KEYS, ['uuid', 'password', 'psk', 'obfsPassword', 'quicKey', 'auth', 'seed', 'username', 'path', 'serviceName', 'shortId', 'spiderX']) /* BUILD 2064 (L-3): hysteria auth */);
@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2068 (templates + app.js) [re-pinned BUILD 2068; history comments in app.js are not stamps]', !/v206[1234567]|>206[1234567] &middot;|BUILD 206[1234567]<|206[1234567] · Windows/.test(src('renderer/templates.json')) && !/v206[1234567]|BUILD 206[1234567]<\/div>|>206[1234567] &middot;/.test(appSrc) && /v2068/.test(src('renderer/templates.json')) && /BUILD 2068</.test(src('renderer/templates.json')) && /2068 · Windows/.test(src('renderer/templates.json')) && />2068 &middot;/.test(appSrc));
-  check('SCAN M-1 the build stamp is 2068 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2068]',
-    /\$BuildNumber = 2068/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2068/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2069 (templates + app.js) [re-pinned BUILD 2069; history comments in app.js are not stamps]', !/v206[12345678]|>206[12345678] &middot;|BUILD 206[12345678]<|206[12345678] · Windows/.test(src('renderer/templates.json')) && !/v206[12345678]|BUILD 206[12345678]<\/div>|>206[12345678] &middot;/.test(appSrc) && /v2069/.test(src('renderer/templates.json')) && /BUILD 2069</.test(src('renderer/templates.json')) && /2069 · Windows/.test(src('renderer/templates.json')) && />2069 &middot;/.test(appSrc));
+  check('SCAN M-1 the build stamp is 2069 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2069]',
+    /\$BuildNumber = 2069/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2069/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2068 (templates + app.js) [re-pinned BUILD 2068;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2068/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2068/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2069/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2069/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the

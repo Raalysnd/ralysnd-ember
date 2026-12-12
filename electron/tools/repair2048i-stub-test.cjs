@@ -317,6 +317,8 @@ async function part2(EC) {
     let v2rayAttemptProfile = null; // ADV11-1
     const clearV2rayAttemptProfile = (t) => { if (v2rayAttemptProfile && v2rayAttemptProfile.token === t) v2rayAttemptProfile = null; };
     let logsSource = 'all';
+    let logsFileCache = {}; // BUILD 2069 Worker C full-log cache (harness decl; slice starts at fillLogs)
+    let logsFetchSeq = 0;
     let pendingCardScroll = null;
     let svcInstalling = false, svcStickyNote = '', svcStickyError = null;
     const CTRLS = {

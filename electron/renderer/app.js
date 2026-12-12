@@ -1774,7 +1774,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2068</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2069</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1785,7 +1785,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2068</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2069</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1892,7 +1892,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2068 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2069 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2908,8 +2908,9 @@ function paintUnprovenAdoptionBanner(eng) {
  * and the donor stop stops. */
 /* BUILD 2062 (B-2): the V2Ray through-tunnel proof options, shared
  * by every V2Ray/sing-box connect site (donor face + toggle funnel).
- * proofBeforeTun runs the fetch BEFORE the TUN bridge rises, so a
- * dead tunnel never captures the machine; extraProof is the same
+ * BUILD 2069: TUN rises FIRST (v2rayNG shape, controllers.js
+ * ProcEngine._startAttempt) so the core outbound is never captured
+ * mid-flow; extraProof is the same
  * real-HTTPS-fetch honesty gate Mozilla uses (fetchThroughSocksProof
  * via /api/net/speed-test, 1000 bytes from speed.cloudflare.com).
  * A failed proof tears the start down exactly like any other proof
@@ -3119,7 +3120,6 @@ function perAppShellDirect() {
 function v2rayProofOpts(socksPort) {
   const port = Number(socksPort) || 10808;
   return {
-    proofBeforeTun: true,
     extraProof: async () => {
       const r = await CTRLS.fetchThroughSocksProof(port, 'V2Ray');
       try { window.__emberV2rayProof = { ok: true, ms: (r && r.ms) || null, exitIp: (r && r.exitIp) || null, at: Date.now() }; } catch {}

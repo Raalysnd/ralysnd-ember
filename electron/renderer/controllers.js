@@ -487,9 +487,9 @@ async function mozillaSignInView(url) {
 // claim — it is verified by proc.state only.
 // BUILD 2062 (B-2): verifySocks alone is NOT the V2Ray proof any
 // more. Every V2Ray/sing-box connect site in app.js passes
-// proofBeforeTun + extraProof (v2rayProofOpts): one real HTTPS fetch
-// through the engine's own SOCKS must succeed BEFORE the TUN bridge
-// rises and before 'Connected' is stamped — the same proof class
+// extraProof (v2rayProofOpts): one real HTTPS fetch through the
+// engine's own SOCKS must succeed (BUILD 2069: after the TUN bridge
+// rises TUN-first, before 'Connected' is stamped) — the same proof class
 // Mozilla's _trafficProof already required. A SOCKS port answering
 // proves only that xray is alive locally; the fetch proves bytes
 // actually flow through the remote server.
@@ -1154,6 +1154,10 @@ class ProcEngine {
       }
       await svc('proc.start', params);
       if (this._gen.stale(gen)) {
+        // D-7: superseded while the spawn was in flight — tear
+        // down and settle as cancelled (shared-name stop safe
+        // under ADV3-2 settlement gating; BUILD 2062 R3-W3: do
+        // NOT set Idle here — a newer start/stop owns the word).
         try { await svc('proc.stop', { name: this.cfg.proc }); } catch {}
         throw connectCancelledError(this.engine);
       }
