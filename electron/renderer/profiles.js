@@ -179,7 +179,7 @@ function parseVmess(link) {
       echConfigList: j.ech || '', mldsa65Verify: j.pqv || '',
       dialMode: j.dialMode || '', tcpUserTimeout: Number(j.tut) > 0 ? Number(j.tut) : 0,
       xhttpMode: j.mode || '', xhttpExtra: parseJsonObjectField(j.extra || ''),
-      finalMask: parseJsonObjectField(j.fm || ''),
+      finalMask: parseJsonObjectField(j.fm || j.finalmask || j.finalMask || ''),
       allowInsecure: j.insecure === '1',
     },
   };
@@ -1256,17 +1256,56 @@ function clashEntryToProfile(e) {
  * finalmask.udp mkcp-legacy masks (seed mask first, header mask
  * second, wechat-video→wechat, dns header value = host), exactly
  * PattNG's. A per-profile finalMask (fm) replaces the generated
- * finalmask wholesale, PattNG's rule; an invalid fm string fails
- * the build loudly instead of PattNG's log-and-keep (a dropped
- * mask would silently change the wire shape). */
-function finalMaskObject(pr) {
-  const fm = pr.finalMask;
-  if (fm === '' || fm == null) return null;
-  const obj = parseJsonObjectField(fm);
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) {
-    throw new Error('Profile finalMask is not a valid JSON object');
+ * finalmask wholesale, PattNG's rule. BUILD 2070: an invalid fm
+ * no longer fails the build (owner PC: instant connect failure
+ * on a sub-shipped shape) — normalizeFinalMaskValue accepts
+ * every shipped shape and drops only the truly unusable. */
+/* BUILD 2070 (owner PC log): subs ship fm in shapes the strict
+ * object check hard-failed at connect, instantly, every attempt
+ * («Profile finalMask is not a valid JSON object»,
+ * Spider-smart-gate profile). Accept/normalize every shipped
+ * shape — object, JSON string, double-encoded JSON string,
+ * double-URL-encoded, base64/base64url JSON, bare mask array —
+ * and NEVER hard-fail connect on finalMask: an unusable value
+ * drops the per-profile mask (the generated one stands, PattNG's
+ * log-and-keep rule) instead of killing the connection. The
+ * editor stays strict for hand-typed JSON. */
+function normalizeFinalMaskValue(fm) {
+  let v = fm;
+  for (let depth = 0; depth < 4 && typeof v === 'string'; depth++) {
+    const t = v.trim();
+    if (!t) return null;
+    try { v = JSON.parse(t); continue; } catch {}
+    try {
+      const dec = decodeURIComponent(t);
+      if (dec !== t) { v = dec; continue; }
+    } catch {}
+    if (looksLikeBase64(t)) {
+      try { v = b64DecodeText(t); continue; } catch {}
+    }
+    return null; // unusable: drop mask, never fail connect
   }
-  return obj;
+  if (Array.isArray(v)) {
+    if (!v.length) return null;
+    const udpTypes = new Set(['mkcp-legacy', 'noise', 'salamander']);
+    const isUdp = v.some((m) => m && udpTypes.has(String(m.type || '')));
+    return isUdp ? { udp: v } : { tcp: v };
+  }
+  if (!v || typeof v !== 'object') return null;
+  /* {tcp: [...]} / {udp: [...]} pass verbatim; a bare single
+   * mask object {type: 'fragment', settings: {...}} wraps. */
+  if (!v.tcp && !v.udp && typeof v.type === 'string') {
+    const udpTypes = new Set(['mkcp-legacy', 'noise', 'salamander']);
+    return udpTypes.has(v.type) ? { udp: [v] } : { tcp: [v] };
+  }
+  return v;
+}
+function finalMaskObject(pr) {
+  const fm = pr.finalMask != null && pr.finalMask !== ''
+    ? pr.finalMask : (pr.finalmask != null && pr.finalmask !== ''
+      ? pr.finalmask : pr.fm);
+  if (fm === '' || fm == null) return null;
+  return normalizeFinalMaskValue(fm);
 }
 /* BUILD 2063 fix (H-R4): an ECH outbound tag must never
  * collide with Ember's own tags — a `pool-9` freedom outbound

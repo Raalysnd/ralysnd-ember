@@ -2352,13 +2352,21 @@ class LanternEngine {
        * settles; before that they paint Connecting and the poll
        * continues for the full budget. */
       let connectSettled = false;
-      connectCall.then(
-        () => { connectSettled = true; shellLogSvc('shell lantern connect call settled ok (the status poll owns the verdict)'); },
-        e => {
-          connectSettled = true;
-          shellLogSvc('shell lantern connect call settled with an error (polling decides): ' +
-            String((e && e.message) || e));
-        });
+      let connectError = null;
+      let staleTunRetried = false;
+      const watchConnectCall = (call) => {
+        connectSettled = false;
+        connectError = null;
+        call.then(
+          () => { connectSettled = true; shellLogSvc('shell lantern connect call settled ok (the status poll owns the verdict)'); },
+          e => {
+            connectSettled = true;
+            connectError = e;
+            shellLogSvc('shell lantern connect call settled with an error (polling decides): ' +
+              String((e && e.message) || e));
+          });
+      };
+      watchConnectCall(connectCall);
       void connectCall;
       for (;;) {
         if (this._gen.stale(gen)) throw connectCancelledError('Lantern');
@@ -2591,8 +2599,38 @@ class LanternEngine {
             return { ok: true, word, proof };
           }
           if ((word === 'disconnected' || word === 'error') && connectSettled) {
+            /* BUILD 2070 (owner PC log): stale TUN address —
+             * libbox configure tun fails "set ipv4 address: The
+             * object already exists" when a previous session's
+             * address still sits on tun0. Cleanup is the
+             * daemon's own: disconnect (it tears its TUN down),
+             * wait for its disconnected word, retry connect
+             * ONCE inside the same budget. No host netsh
+             * guessing, nothing left behind. */
+            const staleTun = !staleTunRetried && connectError &&
+              /set ipv4 address|object already exists/i.test(
+                String((connectError && connectError.message) || connectError));
+            if (staleTun && Date.now() < deadline) {
+              staleTunRetried = true;
+              shellLogSvc('shell lantern stale TUN address (object already exists) — disconnecting for daemon-side cleanup and retrying connect once');
+              engineState.set('lantern', 'Connecting');
+              await this._trackedDaemonPost('disconnect', '/vpn/disconnect').promise
+                .catch(() => null);
+              if (this._gen.stale(gen)) throw connectCancelledError('Lantern');
+              const cleanDeadline = Math.min(deadline, Date.now() + 15000);
+              for (;;) {
+                let w = '';
+                try { w = await this._statusWord(); } catch { w = ''; }
+                if (this._gen.stale(gen)) throw connectCancelledError('Lantern');
+                if (w === 'disconnected' || Date.now() >= cleanDeadline) break;
+                await sleep(Math.min(pause, Math.max(0, cleanDeadline - Date.now())));
+              }
+              watchConnectCall(this._trackedDaemonPost('connect', '/vpn/connect').promise);
+              continue;
+            }
             engineState.set('lantern', 'Failed');
-            throw new Error('Lantern daemon reported "' + word + '" — the connect did not come up.');
+            throw new Error('Lantern daemon reported "' + word + '" — the connect did not come up.' +
+              (connectError ? ' (' + String((connectError && connectError.message) || connectError) + ')' : ''));
           }
           if (word === 'disconnected' || word === 'error') {
             // The connect call is still in flight: this word is
@@ -4079,15 +4117,26 @@ class MozillaController extends ProcEngine {
       } else {
         this._coreTunRaised = true;
         this.tunRaised = true; // teardown paths key on this
-        await svc('tun.service-start', {});
+        /* BUILD 2070: named proof stages in the log + error —
+         * the 2068 bridge build hung 45 s with no cause in the
+         * owner log; 2069 core-TUN is owner-OK and this only
+         * annotates, never reorders the working path. */
+        const stage = async (name, fn) => {
+          shellLogSvc('shell mozilla connect stage: ' + name);
+          try { return await fn(); } catch (e) {
+            throw new Error('Mozilla connect failed at stage "' + name +
+              '": ' + String((e && e.message) || e));
+          }
+        };
+        await stage('tun-service-start', () => svc('tun.service-start', {}));
         const programs = ['Ralysnd Ember.exe'];
         if (perApp && perApp.mode === 'exclude') {
           for (const a of perApp.apps || []) programs.push(String(a));
         }
-        await apiPost('/api/mozilla/tun-settings',
-          { programs, mtu: this._connectMtu || 0 });
-        await this._arman().setSystemProxy('tun');
-        await this._waitCoreTunOn();
+        await stage('tun-settings', () => apiPost('/api/mozilla/tun-settings',
+          { programs, mtu: this._connectMtu || 0 }));
+        await stage('core-tun-on', () => this._arman().setSystemProxy('tun'));
+        await stage('wait-core-tun', () => this._waitCoreTunOn());
       }
     }
     if (this._connectProxyMode) {
@@ -4096,7 +4145,9 @@ class MozillaController extends ProcEngine {
        * must never raise the TUN. Best-effort clear. */
       try { await this._arman().setSystemProxy('clear'); } catch {}
     }
+    shellLogSvc('shell mozilla connect stage: traffic-proof');
     const st = await this.mozillaTrafficProof();
+    shellLogSvc('shell mozilla connect stage: traffic-proof ok');
     return { ok: true, status: st };
   }
   /* BUILD 2069: wait for the core's own TUN to report on

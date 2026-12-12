@@ -63,8 +63,9 @@ check('C-5 mldsa65Verify', o.streamSettings.realitySettings.mldsa65Verify === 'M
 const fm = { tcp: [{ type: 'fragment', settings: { packets: 'tlshello', lengths: '100', delays: '10' } }] };
 o = out(`trojan://pw@h.example.net:443?security=tls&type=tcp&fm=${enc(JSON.stringify(fm))}#x`);
 check('C-5 per-profile finalmask', eq(o.streamSettings.finalmask, fm));
-check('C-5 invalid fm fails loudly', throws(() =>
-  out(`trojan://pw@h.example.net:443?security=tls&fm=notjson#x`), /finalMask/));
+check('C-5 invalid fm never hard-fails connect (BUILD 2070 re-pin: owner PC instant-fail; mask dropped, config builds)',
+  (() => { try { const oo = out(`trojan://pw@h.example.net:443?security=tls&fm=notjson#x`);
+    return !oo.streamSettings.finalmask; } catch { return false; } })());
 const echOut = { tag: 'ech-out', protocol: 'freedom' };
 const cfgEch = P.buildXrayConfig(P.parseLink(
   `vless://${UUID}@h.example.net:443?security=tls&ech=LIST&echOutbound=${enc(JSON.stringify(echOut))}#x`), {});

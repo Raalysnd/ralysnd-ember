@@ -185,6 +185,24 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
     throw new Error('killswitch: cannot arm for engine "lantern": no new tunnel adapter appeared since the pre-connect baseline — Lantern\'s adapter could not be identified');
   }
   if (fresh.length > 1) {
+    /* BUILD 2070 (owner PC log): Windows filter drivers surface
+     * as extra adapters named "<base>-<filter driver>-0000"
+     * (tun0 + tun0-WireSock VPN Client Filter Driver-0000 +
+     * tun0-WinpkFilter NDIS LightWeight Filter-0000). They are
+     * the SAME tunnel interface, not rivals: when exactly one
+     * fresh adapter is the base of all the others and every
+     * other is a filter-driver variant, identify the base.
+     * Anything else still refuses to guess. This also unblocks
+     * the adapter-counter proof lane that failed his first
+     * 2069 Lantern attempt. */
+    const nonFilter = fresh.filter((r) =>
+      !/wiresock|winpkfilter|filter driver|lightweight filter/i.test(
+        String(r.alias || '') + ' ' + String(r.description || '')));
+    if (nonFilter.length === 1) return nonFilter[0].index;
+    const bases = fresh.filter((r) => fresh.every((o) => o === r ||
+      (String(o.alias || '').startsWith(String(r.alias || '') + '-') &&
+        /filter/i.test(String(o.alias || '')))));
+    if (bases.length === 1) return bases[0].index;
     throw new Error('killswitch: cannot arm for engine "lantern": ' + fresh.length +
       ' new adapters appeared since the pre-connect baseline (' +
       fresh.map(r => JSON.stringify(r.alias || r.description || r.index)).join(', ') +

@@ -157,6 +157,110 @@ for (const [name, fn] of [['host', scrubLogLineForExport],
   ok(!tpl.includes('2069'), 'E: no 2069 stamp in templates');
 }
 
+/* G. finalMask (owner PC log): every sub-shipped shape builds,
+ * never hard-fails connect. Real-shaped Spider profile link. */
+{
+  const vm = require('vm');
+  const src = fs.readFileSync(path.join(electronDir, 'renderer', 'profiles.js'), 'utf8');
+  const sandbox = { console, URL, URLSearchParams, TextDecoder, TextEncoder,
+    atob: (x) => Buffer.from(x, 'base64').toString('binary'),
+    btoa: (x) => Buffer.from(x, 'binary').toString('base64') };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(src, sandbox, { filename: 'profiles.js' });
+  const P = sandbox.EmberProfiles;
+  const UUID = '11111111-2222-3333-4444-555555555555';
+  const enc = encodeURIComponent;
+  const fmObj = { tcp: [{ type: 'fragment',
+    settings: { packets: 'tlshello', lengths: '100', delays: '10' } }] };
+  const shapes = [
+    ['object JSON', enc(JSON.stringify(fmObj)), fmObj],
+    ['double-encoded JSON', enc(JSON.stringify(JSON.stringify(fmObj))), fmObj],
+    ['double-URL-encoded', enc(enc(JSON.stringify(fmObj))), fmObj],
+    ['base64 JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64')), fmObj],
+    ['base64url JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64url')), fmObj],
+    ['bare mask array', enc(JSON.stringify(fmObj.tcp)), fmObj],
+    ['bare single mask', enc(JSON.stringify(fmObj.tcp[0])), fmObj],
+    ['udp mask array', enc(JSON.stringify([{ type: 'mkcp-legacy', settings: { value: 'seed1' } }])),
+      { udp: [{ type: 'mkcp-legacy', settings: { value: 'seed1' } }] }],
+  ];
+  for (const [name, fm, want] of shapes) {
+    let got = null; let err = null;
+    try {
+      const prof = P.parseLink('vless://' + UUID +
+        '@gw.example.net:443?security=reality&type=tcp&pbk=PK&sid=SID&fm=' + fm +
+        '#Spider-smart-gate-998df6-gw-FF');
+      got = P.buildXrayConfig(prof, {}).outbounds
+        .find((o) => o.tag === 'proxy').streamSettings.finalmask;
+    } catch (e) { err = e; }
+    ok(!err && JSON.stringify(got) === JSON.stringify(want),
+      'G: finalMask ' + name + ' normalized', err ? err.message : JSON.stringify(got));
+  }
+  for (const [name, fm] of [['notjson', 'notjson'], ['number', '42'],
+      ['empty object string', enc('{}')], ['null string', 'null']]) {
+    let err = null;
+    try {
+      const prof = P.parseLink('vless://' + UUID +
+        '@gw.example.net:443?security=tls&type=tcp&fm=' + fm + '#Spider-x');
+      P.buildXrayConfig(prof, {});
+    } catch (e) { err = e; }
+    ok(!err, 'G: finalMask ' + name + ' never hard-fails connect',
+      err && err.message);
+  }
+  /* Spellings: finalmask / finalMask query + stored params. */
+  for (const key of ['finalmask', 'finalMask']) {
+    const prof = P.parseLink('vless://' + UUID +
+      '@gw.example.net:443?security=tls&type=tcp&' + key + '=' +
+      enc(JSON.stringify(fmObj)) + '#x');
+    const got = P.buildXrayConfig(prof, {}).outbounds
+      .find((o) => o.tag === 'proxy').streamSettings.finalmask;
+    ok(JSON.stringify(got) === JSON.stringify(fmObj),
+      'G: query spelling ' + key + ' honored');
+  }
+  const stored = P.parseLink('vless://' + UUID +
+    '@gw.example.net:443?security=tls&type=tcp#x');
+  stored.params.finalmask = JSON.stringify(fmObj);
+  const gotStored = P.buildXrayConfig(stored, {}).outbounds
+    .find((o) => o.tag === 'proxy').streamSettings.finalmask;
+  ok(JSON.stringify(gotStored) === JSON.stringify(fmObj),
+    'G: stored params.finalmask string honored');
+}
+
+/* H. Lantern adapter identification (owner PC: tun0 + filter
+ * drivers) + stale TUN retry pin. */
+{
+  const { identifyLanternAdapter } = require(path.join(electronDir, 'host', 'integration.js'));
+  const base = new Map([[1, 'Wi-Fi\u0000']]);
+  const wifi = { index: 1, alias: 'Wi-Fi' };
+  ok(identifyLanternAdapter([wifi,
+    { index: 9, alias: 'tun0' },
+    { index: 10, alias: 'tun0-WireSock VPN Client Filter Driver-0000' },
+    { index: 11, alias: 'tun0-WinpkFilter NDIS LightWeight Filter-0000' }], base) === 9,
+    'H: tun0 + WireSock/WinpkFilter variants -> tun0');
+  ok(identifyLanternAdapter([wifi,
+    { index: 9, alias: 'Lantern', description: 'Wintun Userspace Tunnel' },
+    { index: 10, alias: 'Ethernet-WireSock VPN Client Filter Driver-0000' }], base) === 9,
+    'H: known filter driver excluded even off another base');
+  let refused = false;
+  try {
+    identifyLanternAdapter([wifi, { index: 9, alias: 'A' }, { index: 10, alias: 'B' }], base);
+  } catch (e) { refused = /refusing to guess/.test(e.message); }
+  ok(refused, 'H: truly ambiguous adapters -> named refusal, never a guess');
+  const ctl = fs.readFileSync(path.join(electronDir, 'renderer', 'controllers.js'), 'utf8');
+  ok(/stale TUN address/.test(ctl) && /object already exists/.test(ctl) &&
+    /staleTunRetried/.test(ctl),
+    'H: stale TUN address -> daemon disconnect + one retry');
+  /* I. Mozilla regression lock: core-TUN stage order unchanged
+   * (owner-OK path), stages named in log/error. */
+  const i1 = ctl.indexOf("stage('tun-service-start'");
+  const i2 = ctl.indexOf("stage('tun-settings'");
+  const i3 = ctl.indexOf("stage('core-tun-on'");
+  const i4 = ctl.indexOf("stage('wait-core-tun'");
+  const i5 = ctl.indexOf('stage: traffic-proof');
+  ok(i1 > 0 && i1 < i2 && i2 < i3 && i3 < i4 && i4 < i5,
+    'I: Mozilla core-TUN order service->settings->tun-on->wait->proof');
+}
+
 /* F. S-2: port scan ceiling — wrap / named portInUse, never raw. */
 async function portChecks() {
   const drv = require(path.join(electronDir, 'host', 'mozilla-arman-driver'));
