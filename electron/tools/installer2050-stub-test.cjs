@@ -843,7 +843,7 @@ function sectionPins() {
     'H: D-24 — the fetch script defines no $radianceSrcDir variable anymore');
 
   const build = fs.readFileSync(path.join(winWork, 'scripts/build-windows.ps1'), 'utf8');
-  ok(/\[int\]\$BuildNumber = 2069/.test(build), 'I: BuildNumber default is 2069 (re-pinned per build, BUILD 2069)');
+  ok(/\[int\]\$BuildNumber = 2070/.test(build), 'I: BuildNumber default is 2070 (re-pinned per build, BUILD 2070)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),

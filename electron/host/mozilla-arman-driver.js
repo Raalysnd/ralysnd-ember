@@ -121,16 +121,41 @@ function withPort(listen, port) {
 // answers at once (arman: core_process.dart:72-84 connect() comment).
 function isFreePort(port) {
   return new Promise((resolve) => {
+    /* BUILD 2070 (S-2): net.listen throws ERR_SOCKET_BAD_PORT
+     * SYNCHRONOUSLY for port > 65535 (or <= 0 / non-integer) —
+     * the error-event handler never sees it. An out-of-range
+     * port is simply not free; port 0 would bind an ephemeral
+     * port and falsely report free. */
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      resolve(false);
+      return;
+    }
     const server = net.createServer();
     server.once('error', () => resolve(false));
     server.once('listening', () => server.close(() => resolve(true)));
-    server.listen(port, '127.0.0.1');
+    try {
+      server.listen(port, '127.0.0.1');
+    } catch {
+      resolve(false);
+    }
   });
 }
 
 async function findFreePort(fromPort) {
   let port = fromPort || MOZILLA_ARMAN.defaultPort;
+  let wrapped = false;
   for (let i = 0; i < 200; i += 1) {
+    /* BUILD 2070 (S-2): cap the scan at 65535 — crossing it
+     * threw a raw ERR_SOCKET_BAD_PORT out of _moveApi instead
+     * of the named portInUse below (dashboard at 65530-65534
+     * with the rest occupied). Wrap to the default port once,
+     * mirroring _moveApi's own wrap, then give up named. An
+     * out-of-range fromPort never wraps: named portInUse. */
+    if (port > 65535) {
+      if (wrapped || fromPort > 65535) break;
+      wrapped = true;
+      port = MOZILLA_ARMAN.defaultPort;
+    }
     if (await isFreePort(port)) return port; // eslint-disable-line no-await-in-loop
     port += 1;
   }

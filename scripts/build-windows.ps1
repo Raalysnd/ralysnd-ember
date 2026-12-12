@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2069, # BUILD 2069 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2070, # BUILD 2070 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -447,7 +447,10 @@ $stubSuites = @(
     'build2069-a-stub-test.cjs',
     # BUILD 2069 Worker C: service.log shareable (user-SID read
     # ACE + scrubbed Export/Copy log) locks.
-    'build2069-c-stub-test.cjs'
+    'build2069-c-stub-test.cjs',
+    # BUILD 2070: strict-2069 S-1 fail-closed scrub / S-2 port
+    # ceiling / S-3 sweep-list parity locks.
+    'build2070-stub-test.cjs'
 )
 $stubSuitesRun = 0
 foreach ($suite in $stubSuites) {

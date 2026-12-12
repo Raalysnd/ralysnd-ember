@@ -1774,7 +1774,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2069</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2070</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1785,7 +1785,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2069</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2070</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1892,7 +1892,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2069 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2070 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -8040,12 +8040,68 @@ const REPORT_SECRET_KEY_RE = /pass|secret|token|key|hwid|session|bearer|cookie|s
  * scrubbed before a line enters the report, so the Settings
  * copy can honestly say names/types only. Engine error words,
  * timestamps and ports survive; who the user connected to
- * does not. */
+ * does not. BUILD 2070 (S-1 variant): this was the same
+ * fail-open TLD-allowlist class as the host export scrub,
+ * only weaker — now the identical fail-closed rules as
+ * host-log.js scrubLogLineForExport (deny-by-default dotted
+ * tokens, auth schemes, profile paths, SID/UNC, all IPv6),
+ * self-contained inside the function for the report harness
+ * that extracts it. Keep the two copies in lockstep; the
+ * build2070 suite pins both against one corpus. */
 function scrubReportLogLine(text) {
+  const SCRUB_SAFE_EXT = new Set(['log', 'txt', 'json', 'exe', 'dll', 'dat',
+    'db', 'ini', 'cfg', 'yaml', 'yml', 'toml', 'png', 'jpg', 'jpeg',
+    'gif', 'svg', 'ico', 'html', 'css', 'js', 'cjs', 'mjs', 'ts',
+    'ps1', 'bat', 'cmd', 'tmp', 'old', 'bak', 'sys', 'msi', 'asar', 'pak']
+    /* .go/.md deliberately absent: both are ccTLDs (example.go is a destination) */);
+  const SCRUB_SAFE_DOTTED = new Set(['proc.exit', 'proc.output', 'proc.start',
+    'proc.state', 'proc.states', 'proc.stop', 'proc.write', 'proc.close-stdin',
+    'tun.start', 'tun.state', 'tun.stop', 'tun.service-start',
+    'tun.service-stop', 'lantern.call', 'lantern.start', 'lantern.state',
+    'lantern.stop', 'shell.log', 'service.log', 'service.log.old']);
+  function scrubDottedToken(token) {
+    const slash = token.indexOf('/');
+    const bare = slash >= 0 ? token.slice(0, slash) : token;
+    const port = /:\d+$/.exec(bare);
+    const host = port ? bare.slice(0, -port[0].length) : bare;
+    const labels = host.split('.');
+    if (labels.every((l) => /^\d+$/.test(l))) {
+      return labels.length >= 3 ? '[ip]' : bare; // partial IPv4 vs decimal
+    }
+    const lower = host.toLowerCase();
+    if (SCRUB_SAFE_DOTTED.has(lower)) return bare;
+    if (labels.length === 2 && SCRUB_SAFE_EXT.has(labels[1].toLowerCase())) {
+      return bare;
+    }
+    return '[host]';
+  }
   return String(text || '')
+    .replace(/%2e/gi, '.')
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
+    .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
+    .replace(/\\\\[^\s'"]+/g, '[path]')
+    .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
+    .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
+    .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
+    .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
+    .replace(/\b(authorization|proxy-authorization|token|access[_-]?token|refresh[_-]?token|password|passwd|secret|api[_-]?key|private[_-]?key|username)\b(\s*[\"']?\s*[:=]\s*|\s+)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b(pwd|session|cookie|psk|user|response|nonce|cnonce)\b(\s*[\"']?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b(?:urn_|sk-|ghp_|github_pat_|xox[bap]-)[\w-]+/g, '[redacted]')
+    .replace(/\b(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)([:=])\S+/gi, '$1$2[host]')
+    .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
+    .replace(/@[\w-]+/g, '@[host]')
+    .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
+    .replace(/(\\Users\\|\/home\/|\/Users\/)[^\\/\s'"]+/gi, '$1[user]')
+    .replace(/\bS-1-\d+(?:-\d+)+\b/g, '[sid]')
+    .replace(/\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d+)?/gi, '[ip6]')
+    .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:)+:|::)[0-9a-f:]*(?:\.\d{1,3}){0,3}(?:%[\w-]+)?/gi, '[ip6]')
+    .replace(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}(?:\.\d{1,3}){0,3}\b/gi, '[ip6]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
-    .replace(/\b(?:[a-z0-9-]+\.)+(?:com|net|org|io|ir|de|nl|us|uk|fr|fi|sg|jp|cn|ru|info|xyz|top|site|online|dev|app|me|co|eu|se|ch|at|pl|tr|ae|qa|in|br|ca|au|es|it|no|dk|cz|ro|hu|bg|hr|sk|si|lt|lv|ee|gr|pt|be|ie|nz|za|mx|ar|cl|pe|kr|tw|hk|my|id|th|vn|ph|pk|bd|lk|np|af|iq|sa|kw|om|bh|jo|lb|eg|ng|ke|gh|ma|dz|tn|ly|sd|et|tz|ug|ao|mz|zm|zw|bw|na|mu|sc|mv|bt|mm|kh|la|bn|mn|kz|uz|tm|kg|tj|az|ge|am|by|ua|md|rs|ba|me|mk|al|is|lu|mt|cy|li|mc|ad|sm|va|gg|je|im|fo|gl|sj|ax|fk|gi|sh|io|ac|sh)\b(?::\d+)?/gi, '[host]')
+    .replace(/\b(tcp|udp):([a-z0-9_-]+)(?![\w.-])(:\d+)?/gi,
+      (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
+        ? m : scheme + ':[host]' + (port || '')))
+    .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDottedToken)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
 }
 function reportLogLineText(e) {

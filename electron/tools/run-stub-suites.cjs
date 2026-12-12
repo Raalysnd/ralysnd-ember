@@ -24,15 +24,18 @@
  *     when any suite fails or is skipped by the disk guard.
  *
  * The suite list mirrors scripts/build-windows.ps1 $stubSuites
- * (52, same order) plus the current build's own suite and the
- * two HTTP contract suites the matrix runs. If the ps1 list
+ * (same order) plus the two HTTP contract suites the matrix
+ * runs. BUILD 2070 (S-3): the lists had drifted (21 build2067-*
+ * suites ran in CI but not locally, so a local "full sweep"
+ * understated coverage); build2070-stub-test.cjs now pins
+ * runner == ps1 + the 2 contract suites. If the ps1 list
  * grows, add the suite here too — the runner asserts every
  * listed file exists before starting.
  *
  * Usage:
  *   node electron/tools/run-stub-suites.cjs [--suites a.cjs,b.cjs]
  *       [--log-dir <dir>] [--min-free-mb N] [--tmp-dir <dir>]
- * Defaults: all 55 suites, .suite-runs/<stamp> beside this
+ * Defaults: all suites, .suite-runs/<stamp> beside this
  * file, 256 MB free, os.tmpdir().
  *
  * Test-only code: it spawns `node` on the suite files and
@@ -101,15 +104,12 @@ const SUITES = [
   'v2ray2060-stub-test.cjs',
   'repair2059-phase4-stub-test.cjs',
   'repair2059-wizard-stub-test.cjs',
-  // Current build's own suite (not in the ps1 list — the ps1
-  // list is the CI gate; this suite is the 2062 round's lock
-  // suite and runs wherever the build is verified).
   'build2062-stub-test.cjs',
   'build2063-wa-stub-test.cjs',
   'build2063-wb-stub-test.cjs', // BUILD 2063 (W-B STRICTC-1/P-1; registration added W-F, suite already green)
+  'build2063-wc-stub-test.cjs', // BUILD 2063 (W-C F-1/F-2/F-3 editors + share/QR)
   'build2063-wd-stub-test.cjs', // BUILD 2063 (W-D C-1..C-5/K-1/K-2; registration added W-F)
   'build2063-we-stub-test.cjs',
-  'build2063-wc-stub-test.cjs', // BUILD 2063 (W-C F-1/F-2/F-3 editors + share/QR)
   'build2063-wf-stub-test.cjs', // BUILD 2063 (W-F F-4/F-5/NEW-2/NEW-5/H-4/lows/bump)
   'build2064-wa-stub-test.cjs', // BUILD 2064 (W-A M-1 verbatim custom profiles)
   'build2064-wb-stub-test.cjs', // BUILD 2064 (W-B M-2/L-4/L-6/L-7/L-8 FV-1..FV-4)
@@ -118,11 +118,33 @@ const SUITES = [
   'build2065-lan-stub-test.cjs', // BUILD 2065 Lantern proof false-fail modes A/B/C + counter lane
   'mozilla2065-pingflow-test.cjs', // BUILD 2065 Mozilla arman ping flow
   'mozilla2066-repaint-race-test.cjs', // BUILD 2066 A-M2 repaint/sign-out epoch + A-M3 honest counting
+  'build2067-ha-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-ib-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-lb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-mb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-na-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-nb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-oa-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-ob-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-pa-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-pb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-qa-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-qb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-ra-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-rb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-sa-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-sb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-ta-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-tb-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-ua-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-va-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
+  'build2067-wa-stub-test.cjs', // BUILD 2070 S-3: CI ps1 parity (was missing locally)
   'build2069-a-stub-test.cjs', // BUILD 2069 Worker A packaged-layout + core-TUN locks
   'build2069-c-stub-test.cjs', // BUILD 2069 Worker C service.log shareable locks
+  'build2070-stub-test.cjs', // BUILD 2070 S-1/S-2/S-3 locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
-  // separately, deliberately outside the 52-count; the matrix
+  // separately, deliberately outside the stub count; the matrix
   // runs both — keep them here so one command is the sweep).
   'http-api-contract-suite.cjs',
   'contract-suite.cjs',
