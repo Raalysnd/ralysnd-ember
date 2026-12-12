@@ -99,6 +99,11 @@ async function startShootHttpApi(opts) {
     mozillaCurrentBase: () => 'http://127.0.0.1:10820',
     mozillaClearSignInStorage: async () => true,
     prepareLanternData: () => ({ ok: true, dataDir: userDataDir }),
+    /* BUILD 2069: Logs page deps (full service.log + export). */
+    serviceLogView: () => ({ ok: true, text: 'shoot service.log line', lines: 1, totalLines: 1, truncated: false }),
+    exportServiceLog: async () => ({ ok: false, error: NOT_IN_SHOOT }),
+    lanternLogs: async () => ({ logs: '', file: null, lines: 0, note: NOT_IN_SHOOT }),
+    clearServiceLog: async () => ({ ok: true, cleared: true }),
     startSignInView: () => { throw new Error(NOT_IN_SHOOT); },
     closeSignInViewById: () => false,
     currentSignInViewId: () => null,
