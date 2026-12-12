@@ -232,14 +232,17 @@ for (const [name, fn] of [['host', scrubLogLineForExport],
   const { identifyLanternAdapter } = require(path.join(electronDir, 'host', 'integration.js'));
   const base = new Map([[1, 'Wi-Fi\u0000']]);
   const wifi = { index: 1, alias: 'Wi-Fi' };
-  ok(identifyLanternAdapter([wifi,
+  const identifyOr = (table) => {
+    try { return identifyLanternAdapter(table, base); } catch { return -1; }
+  };
+  ok(identifyOr([wifi,
     { index: 9, alias: 'tun0' },
     { index: 10, alias: 'tun0-WireSock VPN Client Filter Driver-0000' },
-    { index: 11, alias: 'tun0-WinpkFilter NDIS LightWeight Filter-0000' }], base) === 9,
+    { index: 11, alias: 'tun0-WinpkFilter NDIS LightWeight Filter-0000' }]) === 9,
     'H: tun0 + WireSock/WinpkFilter variants -> tun0');
-  ok(identifyLanternAdapter([wifi,
+  ok(identifyOr([wifi,
     { index: 9, alias: 'Lantern', description: 'Wintun Userspace Tunnel' },
-    { index: 10, alias: 'Ethernet-WireSock VPN Client Filter Driver-0000' }], base) === 9,
+    { index: 10, alias: 'Ethernet-WireSock VPN Client Filter Driver-0000' }]) === 9,
     'H: known filter driver excluded even off another base');
   let refused = false;
   try {
