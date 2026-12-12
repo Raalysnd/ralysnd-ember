@@ -90,7 +90,7 @@ const S = {
     /* BUILD 2059: a named live upstream, so the traffic proof
      * returns on evidence instead of running its 45 s window
      * (accepting defaults true — see mozillaSessionEvidence). */
-    proxy: { upstream: 'nl-01' } },
+    proxy: { upstream: 'nl-01' }, tun: { state: 'on' } }, // BUILD 2069 core-TUN status
   mozStatusError: '',
   storeData: {},
 };
@@ -140,6 +140,9 @@ async function httpLocalImpl(method, p, body) {
     return j(200, { ok: true });
   }
   if (method === 'POST' && p === '/api/power') return j(200, {});
+  if (method === 'GET' && p === '/api/settings') return j(200, { config: { tun: { programs: [], mtu: 0 } } });
+  if (method === 'PUT' && p === '/api/settings') return j(200, { ok: true });
+  if (method === 'POST' && p === '/api/system-proxy') return j(200, { ok: true });
   if (method === 'POST' && p === '/api/session/link') return j(200, { path: '/app/login/XYZ123', expires_in: 900 });
   return j(404, { error: 'unknown route ' + p });
 }
@@ -208,8 +211,9 @@ async function startHost() {
      /stdio:\s*\['pipe',\s*'ignore',\s*'pipe'\]/.test(driverSrc),
     'G-MOZ-SPAWN-SHAPE: the driver spawns the core as -app -data-dir <prepared dir> with a real stdin pipe (the parent-death leash), and the renderer issues no proc.start for mozilla',
     JSON.stringify(mozStart && mozStart[1]));
-  ok(svcCalls('tun.start').some(c => c[1] && c[1].name === 'mozilla'),
-    'G-MOZ-CONNECT: TUN mode raises the bridge for the Mozilla session');
+  ok(svcCalls('tun.service-start').length >= 1 && !svcCalls('tun.start').some(c => c[1] && c[1].name === 'mozilla')
+     && S.httpCalls.some(c => c[0] === 'POST' && c[1] === '/api/system-proxy' && c[2] && c[2].mode === 'tun'),
+    'G-MOZ-CONNECT: TUN mode is the core-owned TUN (BUILD 2069 arman shape: service-start + mode=tun, no bridge)');
   S.calls = [];
   await moz.stop();
   /* BUILD 2060 (D-I4): the core STAYS RUNNING across disconnects
@@ -218,9 +222,9 @@ async function startHost() {
    * proxy off (setOn(false) → POST /api/power). The 2056 L2
    * stdin-close lock is retired with the renderer-side spawn. */
   const stopIdx = S.calls.findIndex(c => c[0] === 'proc.stop' && c[1] && c[1].name === 'mozilla');
-  const tunStopIdx = S.calls.findIndex(c => c[0] === 'tun.stop');
+  const tunStopIdx = S.calls.findIndex(c => c[0] === 'tun.service-stop');
   ok(stopIdx === -1 && tunStopIdx >= 0 && moz.running === false && word('mozilla') === 'Idle',
-    'G-MOZ-STOP: stop raises no proc.stop for mozilla (the core stays running, D-I4) — it stops the TUN bridge and switches the proxy off');
+    'G-MOZ-STOP: stop raises no proc.stop for mozilla (the core stays running, D-I4) — it clears core-TUN, stops the service, switches the proxy off (BUILD 2069)');
 
   /* ================= Mozilla Guardian Check (page krow + Settings row) ================= */
   S.mozStatusError = '';

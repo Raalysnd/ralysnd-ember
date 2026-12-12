@@ -2155,7 +2155,7 @@ function partC() {
    * + sysproxy deps now (disarm + proxy restore are settle steps);
    * the Lantern wiring is unchanged — the exact-shape regex is
    * retired in favour of a shape pin that allows the two deps. */
-  ok(/new QuitSettle\(\{ proc: procManager, lantern: lanternManager, log: hostLog,/.test(mainSrc)
+  ok(/new QuitSettle\(\{ proc: procManager, lantern: lanternManager, tun: tunManager, log: hostLog,/.test(mainSrc) // BUILD 2069 F1 tun dep
     && /killswitch: \{ disarm:/.test(mainSrc) && /sysproxy: \{ restore:/.test(mainSrc),
     'L2060-S4a main.js wires the LanternManager into quit-settle (R-27) + the H-3/H-7 killswitch/sysproxy settle deps');
   ok(/app\.on\('before-quit'/.test(mainSrc) && /await quitSettle\.settleForQuit\(\)/.test(mainSrc),

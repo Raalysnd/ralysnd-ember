@@ -283,7 +283,7 @@ function fakeCoreSpawn(record, behaviour) {
   check('L-1 v2ray-manager validate spawn carries the updated asset dir',
     vmSpawns[0].opts.env.XRAY_LOCATION_ASSET === geo.assetDir());
   check('L-1 throwaway ping/speed spawn path applies xraySpawnEnv (source lock)',
-    /child = spawnImpl\(exe, args, \{ windowsHide: true, env: xraySpawnEnv\(engine\) \}\)/.test(src('host/v2ray-manager.js')));
+    /child = spawnImpl\(exe, args, \{ windowsHide: true, env: xraySpawnEnv\(engine\), cwd: require\('path'\)\.dirname\(exe\) \}/.test(src('host/v2ray-manager.js'))); // BUILD 2069 engine-folder cwd
   check('L-1 Settings row + routes wired, update is click-only',
     /id = 'geo-update-row'/.test(src('renderer/app.js')) && /geo-reset-row/.test(src('renderer/app.js')) &&
     /applies on the next connect/.test(src('renderer/app.js')) &&

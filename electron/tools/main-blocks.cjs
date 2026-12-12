@@ -81,10 +81,13 @@ function loadMainBlocks(mainSrc, stubs) {
    * a `new Function` body has no module scope, so pass the real
    * electron dir as a parameter of the same name — the same
    * pattern loadMainHandlers already uses for appRoot. */
+  /* BUILD 2069: lanternLogs scrubs via host-log scrubLogText —
+   * pass the real function (main.js imports it the same way). */
+  const { scrubLogText } = require('../host/host-log');
   const fn = new Function('__dirname', 'app', 'BrowserWindow', 'session', 'hostLog', 'fetch', 'net', 'fs', 'path',
-    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', code);
+    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', 'scrubLogText', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.BrowserWindow, s.session, s.hostLog, s.fetch, s.net, s.fs, s.path,
-    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win);
+    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win, scrubLogText);
 }
 
 module.exports = { loadMainBlocks, loadMainHandlers, sliceOf };

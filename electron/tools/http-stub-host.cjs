@@ -108,6 +108,10 @@ function buildStubMozillaDriverApi(dashboardFn, baseUri) {
     restartProxy: () => call('POST', '/api/proxy/restart', {}),
     setPower: (on) => call('POST', '/api/power', { on }),
     setSystemProxy: (mode) => call('POST', '/api/system-proxy', { mode }),
+    /* BUILD 2069: tun-settings merge route drives settings/saveSettings
+     * (driver shape: settings returns view.config). */
+    settings: async () => { const view = await call('GET', '/api/settings'); return view.config; },
+    saveSettings: (config) => call('PUT', '/api/settings', { config }),
     activateAccount: (id) => call('POST', '/api/accounts/' + seg(id) + '/activate', {}),
     setAccountEnabled: (id, enabled) => call('POST', '/api/accounts/' + seg(id) + '/enabled', { enabled }),
     refreshAccount: (id) => call('POST', '/api/accounts/' + seg(id) + '/refresh', {}),

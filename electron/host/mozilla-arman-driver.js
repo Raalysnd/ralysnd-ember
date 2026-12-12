@@ -698,6 +698,7 @@ class MozillaCoreProcess {
       {
         detached: process.platform === 'win32',
         windowsHide: true,
+        cwd: require('path').dirname(this.executable), // BUILD 2069 variant-analysis: core-folder cwd
         stdio: ['pipe', 'ignore', 'pipe'],
       },
     );

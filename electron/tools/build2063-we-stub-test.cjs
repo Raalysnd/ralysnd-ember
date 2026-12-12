@@ -120,8 +120,8 @@ async function bridgeArgs(perApp) {
     /perAppEnabled: false/.test(src('main.js')) && /perAppEnabled: false/.test(app));
   check('O-2 split-tunneling row is live (panel, not disabled)',
     app.includes('togglePerAppPanel') && !app.includes('Android-only concept'));
-  check('O-2 controllers forward perApp to tun.start (both sites)',
-    (ctrl.match(/perApp:/g) || []).length >= 2);
+  check('O-2 controllers forward perApp (BUILD 2069: bridge tun.start + Mozilla tun.programs)',
+    (ctrl.match(/perApp:/g) || []).length >= 1 && ctrl.includes("perApp.mode === 'exclude'") && ctrl.includes('/api/mozilla/tun-settings'));
   check('H-6 Lantern proof verdict: unchanged exit IP fails',
     ctrl.includes('the exit IP did not change'));
   /* BUILD 2067 re-pin (sweep fail): A2-H1 inserted gen

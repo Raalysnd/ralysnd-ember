@@ -951,7 +951,7 @@ function loadSubs(stub) {
   /* ---------- H-3: kill switch — disarm on quit + Lantern warning ---------- */
   const qsSrc = src('host/quit-settle.js');
   check('H-3 quit-settle accepts a killswitch dep', /this\.killswitch = deps\.killswitch/.test(qsSrc));
-  check('H-3 async settle disarms LAST (after proc stopAll)', /proc\.stopAll[\s\S]{0,800}killswitch\.disarm/.test(qsSrc));
+  check('H-3 async settle disarms LAST (after proc stopAll + 2069 TUN service stop)', /proc\.stopAll[\s\S]{0,1600}tun\.serviceStop[\s\S]{0,800}killswitch\.disarm/.test(qsSrc));
   check('H-3 sync settle disarms (session-end path)', /syncSettle[\s\S]{0,600}disarmSync/.test(qsSrc));
   check('H-3 disarm failure is logged, never throws the settle', /kill-switch disarm FAILED/.test(qsSrc));
   const khSrc = src('host/killswitch-helper.js');

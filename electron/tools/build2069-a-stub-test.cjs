@@ -117,5 +117,8 @@ check('Install copies wintun.dll beside installed service',
   svcGo.includes('filepath.Join(dir, "wintun.dll")') &&
   svcGo.includes('BUILD 2069 packaged-layout'));
 
+check('variant-analysis: geo-assets + mozilla driver spawns carry engine-folder cwd',
+  src('host/geo-assets.js').includes('cwd: pathImpl.dirname(exe)') &&
+  driver.includes("cwd: require('path').dirname(this.executable)"));
 console.log(`\nbuild2069-a: ${pass} pass, ${fail} fail`);
 process.exit(fail ? 1 : 0);

@@ -138,7 +138,7 @@ function captureProtector() {
 /* G. BUILD 2069 adversarial F2: IPv6 / email / wider TLD scrub */
 {
   const line = scrubLogText('dial [2001:db8::1]:443 fe80::1ff:fe23:4567 user a.b@example.com host x.example.gov:443 time 12:34:56 file service.log');
-  ok(!line.includes('2001:db8') && !line.includes('fe80') && !line.includes('a.b@example.com')
+  ok(!line.includes('2001:db8') && !line.includes('fe80') && !line.includes('a.b@')
     && !line.includes('example.gov'), 'G: IPv6/email/gov host scrubbed', line);
   ok(line.includes('12:34:56') && line.includes('service.log'), 'G: timestamps and filenames survive scrub', line);
 }

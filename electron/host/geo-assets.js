@@ -349,6 +349,7 @@ function createGeoAssets(deps) {
       try {
         child = spawnImpl(exe, ['run', '-test', '-config', tmp], {
           windowsHide: true,
+          cwd: pathImpl.dirname(exe), // BUILD 2069 variant-analysis: engine-folder cwd, never inherited
           env: (() => {
             /* M-3: same case-variant strip as xrayEnv — a
              * lowercase inherited variant must not race the
