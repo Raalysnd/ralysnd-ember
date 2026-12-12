@@ -172,7 +172,7 @@ function makeSubs(src) {
     showSvcNote: () => {},
     currentScreen: 'home',
     paintV2raySubs: async () => {},
-    renderServersPage: () => {},
+    renderV2rayList: () => {},
   });
   vm.runInContext(region +
     '\nthis.__api = { subAutoTick, refreshSubscriptionsOnBoot };', ctx);

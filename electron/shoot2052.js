@@ -33,7 +33,7 @@ const W = Number(process.env.EMBER_SHOOT_W || 1440);
 const H = Number(process.env.EMBER_SHOOT_H || 900);
 const DSF = Number(process.env.EMBER_SHOOT_DSF || 1);
 const SCREENS = ['home', 'home-connected', 'v2ray', 'mozilla', 'lantern',
-  'servers', 'settings', 'account'];
+  'settings', 'account'];
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const PROBE = `(() => {
   const stage = document.querySelector('.stage');

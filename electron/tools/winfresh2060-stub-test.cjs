@@ -69,6 +69,7 @@ const path = require('path');
 
 const rendererDir = path.join(__dirname, '..', 'renderer');
 const appSrc = fs.readFileSync(path.join(rendererDir, 'app.js'), 'utf8').replace(/\r\n/g, '\n');
+const indexSrc = fs.readFileSync(path.join(rendererDir, 'index.html'), 'utf8');
 const cssSrc = fs.readFileSync(path.join(rendererDir, 'app.css'), 'utf8').replace(/\r\n/g, '\n');
 const profilesSrc = fs.readFileSync(path.join(rendererDir, 'profiles.js'), 'utf8').replace(/\r\n/g, '\n');
 const tpl = JSON.parse(fs.readFileSync(path.join(rendererDir, 'templates.json'), 'utf8'));
@@ -177,7 +178,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
     ok(tpl[key].includes('id="route-connect"') && tpl[key].includes('id="route-connect-word"'),
       'W-2: ' + key + ' carries the single rectangular Connect control');
   }
-  for (const key of ['servers', 'settings']) {
+  for (const key of ['settings']) {
     ok(!tpl[key].includes('id="route-connect"'),
       'W-2: ' + key + ' has no Connect control by design (connect lives on Home / engine pages; the rail footer shows status)');
   }
@@ -194,7 +195,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
     ok(!h.includes('route-home') && !h.includes('ptlabel') && !h.includes('class="readout"') && !h.includes('ring pill') && !h.includes('ringwrap'),
       'W-3: ' + key + ' has NO arc, NO markers, NO readout, NO centre ring');
   }
-  for (const key of ['v2ray', 'mozilla', 'lantern', 'servers', 'settings']) {
+  for (const key of ['v2ray', 'mozilla', 'lantern', 'settings']) {
     ok(!tpl[key].includes('class="mapcard"'), 'W-3: ' + key + ' has no map card (Home only)');
   }
   ok(!/\.map\s*\{[^}]*left:0;top:0;width:1440px/.test(cssSrc),
@@ -336,6 +337,23 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
     'W-7: V2Ray page carries the picker mount + the groups mount');
   ok(appSrc.includes("getElementById('v2ray-picker')") && appSrc.includes('[data-subupdate]'),
     'W-7: paintV2raySubs renders the picker beside the seg and the groups below, with UPDATE');
+  /* BUILD 2069 (owner: two V2Ray pages were confusing — one page):
+   * no servers template, no Servers rail item on any template,
+   * and the V2Ray template carries the merged list furniture
+   * (search + chips + Filter + Add subscription + Import). */
+  ok(!('servers' in tpl) && !Object.values(tpl).some(h => h.includes('data-screen="servers"')),
+    'W-7/2069: no Servers page/template/rail item — V2Ray is one page');
+  ok(tpl.v2ray.includes('class="search"') && tpl.v2ray.includes('id="srv-chips"') &&
+     tpl.v2ray.includes('data-act="filter"') && tpl.v2ray.includes('data-act="addsub"') &&
+     tpl.v2ray.includes('>Add config<') && tpl.v2ray.includes('id="route-connect"'),
+    'W-7/2069: merged V2Ray page carries search/chips/Filter/Add subscription/Add config/Connect');
+  ok(appSrc.includes("if (h === 'servers') return 'v2ray';") &&
+     !appSrc.includes("location.hash = '#/servers'") &&
+     !appSrc.includes('util-servers') && !indexSrc.includes('util-servers'),
+    'W-7/2069: old #/servers hash aliases to the merged page; no navigation targets it; Servers util icon gone');
+  ok(appSrc.includes("name: 'Imported'") && appSrc.includes('data-subkebab') &&
+     appSrc.includes('data-expand') && appSrc.includes('buildServerRow(p)'),
+    'W-7/2069: single list carries Imported group, subscription kebab, expand, full row actions');
   ok(tpl.mozilla.includes('armanlife') && tpl.mozilla.includes('Refresh pings') && !/ping all/i.test(tpl.mozilla),
     'W-7: Mozilla page credits armanlife and offers per-row "Refresh pings" (never "Ping all")');
   ok(!appSrc.includes('WARP is Android-only') && !/WARP as backup/i.test(JSON.stringify(tpl)),

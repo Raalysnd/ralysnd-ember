@@ -129,7 +129,7 @@ function makeWorld(src, S) {
     window: { EmberV2raySubs: S },
     store: W.store,
     currentScreen: 'home',
-    renderServersPage: () => {},
+    renderV2rayList: () => {},
     vaultedValues: new Map(),
     EP: {
       isCustomProfile: () => false,

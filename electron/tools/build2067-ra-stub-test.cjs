@@ -95,7 +95,7 @@ function makeWorld(src, opts) {
     window: { EmberV2raySubs: S },
     store: W.store,
     currentScreen: 'home',
-    renderServersPage: () => {},
+    renderV2rayList: () => {},
     settingGet: () => '',
     safeSubscriptionName: (name) =>
       (name && !/^https?:\/\//i.test(name)) ? name : 'Sub',

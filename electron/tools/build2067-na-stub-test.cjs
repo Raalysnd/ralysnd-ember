@@ -61,7 +61,7 @@ const sliceOf = (src, from, to) => {
 const deriveChunk = sliceOf(appSrc, 'function connectedProfileFor',
     'async function addProfiles') +
   sliceOf(appSrc, 'function v2rayFaceSocksPort',
-  'function wireServersPage'); // ADV11-1 session derivation
+  'function wireV2rayList'); // ADV11-1 session derivation
 const watcherChunk =
   appSrc.match(/const BLOCKED_(MIN_CONNECTED_MS|WINDOW_MS|TICK_MS|DOWNLINK_EPSILON) = \d+;/g).join('\n') +
   '\n' + sliceOf(appSrc, 'function blockedVerdict',

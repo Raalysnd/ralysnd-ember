@@ -726,10 +726,10 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
   // Navigation sweep (§6/§7/§8 pointing rows).
   const navCases = [
     ['Logs — all engines', wireSettings.includes("else if (/logs/.test(l) && card === 'Automation & diagnostics') go(() => { location.hash = '#/logs'; });")],
-    ['Subscriptions', wireSettings.includes("else if (/^subscriptions$/.test(l)) go(() => { location.hash = '#/servers'; });")],
+    ['Subscriptions', wireSettings.includes("else if (/^subscriptions$/.test(l)) go(() => { location.hash = '#/v2ray'; });")],
     ['ByeDPI strategy', wireSettings.includes("else if (/byedpi strategy/.test(l)) go(() => gotoSettingsCard('DPI Lab'));")],
     ['Run SNI scan', wireSettings.includes('else if (/run sni scan/.test(l)) {')],
-    ['Quarantine list', wireSettings.includes("location.hash = '#/servers'; showSvcNote('Quarantined configs are badged")],
+    ['Quarantine list', wireSettings.includes("location.hash = '#/v2ray'; showSvcNote('Quarantined configs are badged")],
     ['Logs card rows', wireSettings.includes("v.onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); location.hash = '#/logs'; };")],
   ];
   for (const [name, cond] of navCases) ok(cond, 'E Navigation row wired: ' + name);

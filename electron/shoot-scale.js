@@ -48,7 +48,7 @@ fs.writeFileSync(path.join(UD, 'ember-state.json'), JSON.stringify(STORE));
 
 const OUT = path.join(__dirname, '..', '..', 'windows-parity', 'scalefix');
 const SCREENS = ['home', 'home-connected', 'v2ray', 'mozilla', 'lantern',
-  'servers', 'settings', 'account'];
+  'settings', 'account'];
 const SIZES = [
   [1440, 900],   // design size, 100%
   [1152, 720],   // 1440x900 panel at 125%

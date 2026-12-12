@@ -182,8 +182,8 @@ check('wireControls binds engine-section vals AFTER wireToggles',
   wireControlsChunk.indexOf("if (currentScreen === 'settings') wireEngineSection();") > wireControlsChunk.indexOf('wireToggles();'));
 check('wireSettingsPage no longer re-runs wireEngineSection (the binding-killing rebuild)',
   !/^\s*wireEngineSection\(\);/m.test(wireSettingsChunk));
-check('Quarantine list row opens the Servers list, not a mislabelled toggle',
-  appSrc.includes("showSvcNote('Quarantined configs are badged on the Servers page") &&
+check('Quarantine list row opens the V2Ray list, not a mislabelled toggle',
+  appSrc.includes("showSvcNote('Quarantined configs are badged on the V2Ray page") &&
   !appSrc.includes("makeToggle(val, 'sweepAutoCut')"));
 
 (async () => {

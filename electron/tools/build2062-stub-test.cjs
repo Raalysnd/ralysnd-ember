@@ -99,21 +99,21 @@ const subsSrc = src('renderer/v2ray-subs.js');
  * no count cap — the whole subscription measures in one pass. */
 check('B-4/P-1 no ping cap or budget remains', !/PING_CAP|PING_BUDGET_MS/.test(subsSrc));
 check('B-4/P-1 ping concurrency defaults to 16 (PattNG shape)', /PING_CONCURRENCY_DEFAULT = 16/.test(subsSrc));
-check('B-4 SERVERS_RENDER_CAP is 200', /SERVERS_RENDER_CAP\s*=\s*200/.test(appSrc));
-/* serverGroups is defined BEFORE renderServersPage in app.js, so the
- * slice runs forward to the next top-level function after it. */
-const renderStart = appSrc.indexOf('function renderServersPage');
-const renderEnd = appSrc.indexOf('\nfunction ', renderStart + 10);
+check('B-4 RENDER_CAP is 200 (2069: cap moved into paintV2raySubs, the single list)', /RENDER_CAP\s*=\s*200/.test(appSrc));
+/* BUILD 2069: the single list painter is paintV2raySubs; the
+ * render cap lives there now. */
+const renderStart = appSrc.indexOf('async function paintV2raySubs');
+const renderEnd = appSrc.indexOf('\nfunction paintEnginePage', renderStart + 10);
 const renderSrc = (renderStart >= 0 && renderEnd > renderStart) ? appSrc.slice(renderStart, renderEnd) : '';
-check('B-4 renderServersPage honours the render cap', renderSrc.includes('SERVERS_RENDER_CAP'));
+check('B-4 paintV2raySubs honours the render cap', renderSrc.includes('RENDER_CAP'));
 check('B-4 no silent auto-fetch of built-ins on first V2Ray visit', !/first-paint[\s\S]{0,200}updateSubscription/.test(appSrc) && appSrc.includes('Updating'));
 
-/* ---------- B-5: Servers grouped view ---------- */
+/* ---------- B-5: grouped view (BUILD 2069: on the one V2Ray page) ---------- */
 const templates = JSON.parse(src('renderer/templates.json'));
-check('B-5 servers template has the grouped grid', templates.servers.includes('srvgroups'));
-check('B-5 servers template has Add subscription', templates.servers.includes('Add subscription') && templates.servers.includes('data-act="addsub"'));
-check('B-5 servers template has search + Filter + chips', templates.servers.includes('srv-chips') && templates.servers.includes('data-act="filter"'));
-check('B-5 renderer builds grouped panels', appSrc.includes('function serverGroups') && appSrc.includes('function buildServerRow') && appSrc.includes('function renderServersPage'));
+check('B-5/2069 no servers template; v2ray carries the grouped list mount', !('servers' in templates) && templates.v2ray.includes('id="v2ray-subs"'));
+check('B-5 v2ray template has Add subscription', templates.v2ray.includes('Add subscription') && templates.v2ray.includes('data-act="addsub"'));
+check('B-5 v2ray template has search + Filter + chips', templates.v2ray.includes('srv-chips') && templates.v2ray.includes('data-act="filter"'));
+check('B-5/2069 renderer builds the grouped single list', appSrc.includes('async function paintV2raySubs') && appSrc.includes('function buildServerRow') && appSrc.includes('function renderV2rayList') && !appSrc.includes('function serverGroups'));
 check('B-5 grouped panels carry per-group best latency', /Best\s/.test(appSrc) && appSrc.includes('serverRowMs'));
 
 /* ---------- O-1: KCP transport ---------- */
@@ -317,7 +317,7 @@ function loadSubs(stub) {
   check('H-10 updateAllSubscriptions still returns one result per subscription', h10results.length === 2 && h10results.every(r => r.count === 60), 'results ' + h10results.length);
   check('H-10 done events carry the count + bytes', h10events.some(e => e.startsWith('done:')) && h10results.every(r => r.bytes === bulkBodyB64.length));
   check('H-10 Update button passes a progress callback (fetching/done/failed labels)', /updateAllSubscriptions\(\(m\) =>/.test(appSrc) && /Fetching /.test(appSrc) && /configs/.test(appSrc) && /failed — continuing/.test(appSrc));
-  check('H-10 V2Ray cards show first 6 + "+N more in Servers" (showing-first-N)', /\.slice\(0, 6\)/.test(appSrc) && /more in Servers/.test(appSrc));
+  check('H-10/2069 one-page list shows first 12 per group + "+N more in this group" expand (no second page)', appSrc.includes('SERVERS_GROUP_ROWS = 12') && /more in this group/.test(appSrc) && !/more in Servers/.test(appSrc));
   check('H-10 first paint shows no-servers-yet, not a silent fetch (B-4, kept)', /No servers yet/.test(appSrc) && !/first-paint[\s\S]{0,200}updateSubscription/.test(appSrc));
 
   /* ---------- O-3 (functional): cert pin + fallback URL ---------- */
