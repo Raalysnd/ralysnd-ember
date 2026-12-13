@@ -262,11 +262,11 @@ function extractFn(src, marker) {
 
 /* stamps + suite registration parity */
 {
-  ok(appSrc.includes('BUILD 2077') && appSrc.includes('v2077'),
-    'stamps: rail/footer 2077');
+  ok(appSrc.includes('BUILD 2078') && appSrc.includes('v2078'),
+    'stamps: rail/footer 2078');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2076') && tpl.includes('v2077') && tpl.includes('BUILD 2077'),
-    'stamps: templates 2077');
+  ok(!tpl.includes('2077') && tpl.includes('v2078') && tpl.includes('BUILD 2078'),
+    'stamps: templates 2078');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
@@ -276,8 +276,8 @@ function extractFn(src, marker) {
   ok(JSON.stringify(runnerList) ===
      JSON.stringify([...ps1List, 'http-api-contract-suite.cjs', 'contract-suite.cjs']),
     'parity: runner == ps1 + 2 contract');
-  ok(ps1List.includes('build2077-stub-test.cjs'),
-    'parity: build2077 suite registered');
+  ok(ps1List.includes('build2078-stub-test.cjs'),
+    'parity: build2078 suite registered');
 }
 
 console.log(fails ? ('\n' + fails + '/' + count + ' FAILED')

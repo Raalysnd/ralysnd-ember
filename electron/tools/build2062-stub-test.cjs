@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2077 (templates + app.js) [re-pinned BUILD 2077; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456])|>20(6[123456789]|7[0123456]) &middot;|BUILD 20(6[123456789]|7[0123456])<|20(6[123456789]|7[0123456]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456])|BUILD 20(6[123456789]|7[0123456])<\/div>|>20(6[123456789]|7[0123456]) &middot;/.test(appSrc) && /v2077/.test(src('renderer/templates.json')) && /BUILD 2077</.test(src('renderer/templates.json')) && /2077 · Windows/.test(src('renderer/templates.json')) && />2077 &middot;/.test(appSrc));
-  check('SCAN M-1 the build stamp is 2077 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2077]',
-    /\$BuildNumber = 2077/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2077/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2078 (templates + app.js) [re-pinned BUILD 2078; history comments in app.js are not stamps]', !/v20(6[123456789]|7[01234567])|>20(6[123456789]|7[01234567]) &middot;|BUILD 20(6[123456789]|7[01234567])<|20(6[123456789]|7[01234567]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[01234567])|BUILD 20(6[123456789]|7[01234567])<\/div>|>20(6[123456789]|7[01234567]) &middot;/.test(appSrc) && /v2078/.test(src('renderer/templates.json')) && /BUILD 2078</.test(src('renderer/templates.json')) && /2078 · Windows/.test(src('renderer/templates.json')) && />2078 &middot;/.test(appSrc));
+  check('SCAN M-1 the build stamp is 2078 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2078]',
+    /\$BuildNumber = 2078/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2078/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2077 (templates + app.js) [re-pinned BUILD 2077;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2077/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2077/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2078/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2078/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the

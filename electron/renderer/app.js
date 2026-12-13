@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2077</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2078</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2077</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2078</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2077 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2078 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -8276,407 +8276,598 @@ function scrubReportLogLine(text) {
     }
     return '[host]';
   }
-  const rawLine = String(text || '');
-  /* BUILD 2072 (U-1): PEM armour + bare key-body lines,
-   * same rule as the host copy. */
-  if (/-----BEGIN |-----END /.test(rawLine) ||
-      /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
-  /* BUILD 2075 (X-1): keyword FAMILIES defined once, driving
-   * every rule site (space / [:=|] / quoted-pair / JSON / XML)
-   * in both copies — the synonym whack-a-mole (exit/node/relay
-   * destinations, mnemonic/seed/recovery/backup credentials)
-   * came from each site carrying its own list. Compound labels
-   * (seed_phrase, backup_code, exit_node) match via the stem;
-   * multiword labels (seed phrase, exit node <value>) via the
-   * phrase/role extensions. Diagnostic value words (exit code
-   * -1, node ready, relay failed, recovery mode) survive. */
-  /* BUILD 2076 (Y-1): private/masterkey-class stems + 2fa/jwt/
-   * psw/keypair/vault join the family; the label extension is
-   * a credential CHAIN (private key, auth token, user name,
-   * vault token) so a second label cannot shield the value. */
-  const CRED_STEMS = 'mnemonic|seed|recovery|backup|wallet|' +
-    'verification|authenticator|token|secret|password|passwd|' +
-    'passphrase|passcode|pass[_-]?word|passw|psw|credential|signature|' +
-    'authorization|session|cookie|csrf|nonce|cnonce|salt|response|' +
-    'api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|apikey|' +
-    'master[_-]?key|encryption[_-]?key|signing[_-]?key|access[_-]?key|' +
-    'privatekey|publickey|private|keypair|vault|jwt|2fa|refresh|' +
-    'pwd|otp|psk|login|account|phone|mobile|' +
-    'email|uid|mfa|pin|auth|user|username|keystore|keys|mykey|' +
-    /* BUILD 2077 (Z-1): passkey-class credential labels. */
-    'passkey|pass[_-]?key|onetimecode|one[_-]?time[_-]?code|yubikey|' +
-    'fido|biometric|bearer|basic|digest|xsrf|webauthn|smartcard|twofactor';
-  /* BUILD 2077 (Z-1): label normalization — multiword credential
-   * compounds are ONE label (pass phrase / key pair / pass code /
-   * basic auth / two factor / one time code), so the second word
-   * cannot shield the value as a diagnostic tail. */
-  const CRED_LABEL = String.raw`(?:pass[\s_-](?:phrase|code|key)|key[\s_-]pair|` +
-    String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
-    String.raw`multi[\s_-]factor|[\w-]*?(?:${CRED_STEMS})[\w-]*)` +
-    String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}`;
-  const DEST_WORDS = 'hostname|servername|destination|next[-_]?hop|' +
-    'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
-    'resolved|dial|via|target|address|remote|domain|through|proxy|' +
-    'from|exit|node|relay|egress|ingress|hop|backend|outbound|' +
-    'accepted|connecting|connected|resolving|' +
-    'inbound|entry|origin|route|tunnel|bridge|' +
-    /* BUILD 2076 (Y-1): location/selected-class destinations. */
-    'location|site|region|city|country|selected|current|primary|' +
-    'fallback|using|pop|edge|cluster|downstream|resolver|forwarder|' +
-    'zone|datacenter|colo|shard|replica|instance|machine|box|chosen|' +
-    'active|preferred|standby|leader|follower|worker|agent|client|' +
-    'device|handset|locality|venue|branch|office|' +
-    /* BUILD 2077 (Z-1): place/hub/pool-class synonyms. */
-    'place|area|territory|district|province|locale|continent|hub|' +
-    'center|centre|facility|station|terminal|point|portal|front|' +
-    'cdn|mirror|cache|socks|frontend|pool|group|town|county|' +
-    'borough|suburb|metro|datacentre|language';
-  /* prefix is [\w]*? (no hyphen/dot): ember-host: log prefix
-   * and proc.exit event names are not destinations. */
-  const DEST_LABEL = String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*`;
-  const DIAG = 'failed|failure|error|expired|invalid|missing|required|' +
-    'started|stopped|closed|denied|timeout|ok|success|successfully|' +
-    'established|locked|successful|enabled|disabled|mode|check|ready|' +
-    'code|status|count|balance|address|point|header|policy|table|version|' +
-    'active|inactive|healthy|unhealthy|online|offline|available|' +
-    'completed|complete|done|created|restored|verified|generated|' +
-    'unavailable|reachable|unreachable|' +
-    /* BUILD 2076 (Y-1): diagnostics for the new label families
-     * (selected config, current version, edge case, vault
-     * sealed, password changed/strength, location services). */
-    'config|case|sealed|unsealed|resolution|changed|reset|incorrect|' +
-    'wrong|valid|strength|empty|masked|hidden|prompt|rotation|' +
-    'connections|settings|name|queue|granted|blocked|busy|idle|' +
-    'pending|retry|list|state|total|size|service|services|ping|latency|speed|' +
-    'connected|connecting|disconnected|election|learning|office|lag|' +
-    'language|match|mismatch|low|high|full|open|listening|bound|' +
-    'attached|detached|registered|enrolled|paired|synced|updated|' +
-    'installed|removed|added|deleted|renamed|moved|copied|saved|' +
-    'loaded|imported|exported|main|develop|release|stable|beta|alpha|' +
-    'latest|default|custom|auto|manual|' +
-    /* BUILD 2077 (Z-1): diagnostics for the synonym families
-     * (cache hit, front end, point of sale, group policy) —
-     * safe under whole-value consumption: a tail is kept only
-     * when EVERY word is diagnostic. */
-    'hit|miss|end|holder|desk|chat|window|stage|now|time|date|' +
-    'level|manager|port|use|used|in|on|at|to|for|of|with|by|' +
-    'items|item|elapsed|duration|uptime|attempt|attempts|retries|' +
-    'signal|quality|health|load|usage|network|connection|' +
-    'interface|adapter|driver|system|platform|build|channel|' +
-    'profile|profiles|members|member|role|roles|permission|' +
-    'permissions|control|controls|option|options|feature|features|' +
-    'supported|unsupported|protocol|method|methods|type|types|kind|' +
-    'format|handshake|authentication|logout|validation|' +
-    'confirmation|notification|alert|warning|notice|message|' +
-    'messages|event|events|log|logs|debug|trace|info|detail|' +
-    'details|summary|report|diagnostic|diagnostics|test|tests|' +
-    'checks|scan|probe|jitter|rtt|rate|average|avg|min|max|' +
-    'minimum|maximum|peak|sum|amount|value|values|result|results|' +
-    'output|input|request|requests|reply|packet|packets|stream|' +
-    'streams|flow|flows|traffic|data|payload|headers|body|content|' +
-    'file|files|folder|directory|path|paths|names|title|' +
-    'description|label|labels|tag|tags|id|ids|identifier|hash|' +
-    'digest|checksum|fingerprint|certificate|cert|present|absent|' +
-    'detected|configured|unconfigured|set|unset|provided|' +
-    'specified|entered|accepted|rejected|matched|length|color|' +
-    'colour|computing|sale|localhost|unknown|refused|reset|' +
-    'dropped|lost|timed|workers|clients|servers|nodes|hosts|peers|' +
-    'endpoints|devices|machines|instances|replicas|shards|clusters|' +
-    'regions|zones|sites|locations|cities|countries|groups|pools|' +
-    'hubs|centers|stations|terminals|facilities|mirrors|caches|' +
-    'portals|frontends|areas|districts|provinces|territories|' +
-    'continents|places|points|locales|plain|line|lines|text|word|words|and|or';
-  const reDiag = new RegExp('^(?:' + DIAG + ')$', 'i');
-  /* Destination values that are role/protocol words, not a
-   * destination (selected server, using tcp, primary dns) —
-   * dest rules only; the credential EOL rule keeps plain DIAG
-   * so "seed server abc" still redacts to EOL. */
-  const reDiagDest = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
-    '|dns|tcp|udp|tls|http|https|grpc|ssh|true|false|null|none)$', 'i');
-  /* BUILD 2076 (Y-1): ONE separator family for every rule site
-   * (assign incl. full-width, ->, >, /, #, ;, is/was, dash,
-   * space) and bracketed labels ([node] myserver, [seed] abc)
-   * — separator drift between sites was the residual class.
-   * The destination role chain is the whole DEST family plus
-   * name/config/version, so server location myserver and
-   * selected config myserver collapse to label + value. */
-  /* BUILD 2077 (Z-1): UNIFORM separator class for every rule
-   * site — assign (incl. full-width, :=, ::, =>), arrows (->,
-   * =>, unicode arrow), > / # ;, opening bracket/paren/brace/
-   * angle, no-space quote, comma, -- and en/em dash, is/was/
-   * equals, space. Separator drift was the residual class. */
-  const SEP_ASSIGN = String.raw`\s*["']?\s*(?::=|::|=>|[:=|\uFF1A\uFF1D]+)\s*`;
-  const SEP_ARROW = String.raw`\s*(?:->|=>|→|⇒|➜|➔|⟶|[>/#;])\s*`;
-  const SEP_OPEN = String.raw`\s*[\[(\x7b<]\s*`;
-  const SEP_QUOTE = String.raw`["'\`]`;
-  const SEP_COMMA = String.raw`\s*,\s*`;
-  const SEP_DASH = String.raw`\s+(?:--|[-–—−])\s+|\s*--\s*|\s*[–—−]\s*`;
-  const SEP_WORD = String.raw`\s+(?:is|was|equals)\s+`;
-  const SEP_ANY = `(?:${SEP_ASSIGN}|${SEP_ARROW}|${SEP_OPEN}|` +
-    `${SEP_QUOTE}|${SEP_COMMA}|${SEP_DASH}|${SEP_WORD}|[-_]|\\s+)`;
-  /* BUILD 2077 (Z-1): WHOLE-VALUE consumption. A credential or
-   * destination label consumes its entire value tail (quoted
-   * token or bare words, stopping before the next structured
-   * field word[:=] or a structural delimiter). The tail
-   * survives only when EVERY word is diagnostic (password
-   * required, token missing, exit code -1, selected config) —
-   * a diagnostic first word no longer shields the rest (seed
-   * alpha bravo charlie, token expired abc, secret correct
-   * horse all redact whole). Assign/quoted/bracket credential
-   * values redact unless bool/null/placeholder (existing
-   * fail-closed rule); destination tails may also be role/
-   * protocol words (selected server, using tcp). */
-  const VAL_TOKEN = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;\x7d\])>]+`;
-  const VAL_TAIL = String.raw`(?:${VAL_TOKEN})` +
-    String.raw`(?:(?:\s+|,\s*)(?![\w-]+\s*[:=])(?!["'][\w-]+["']\s*[:=])(?![,;\x7d\])>])(?:${VAL_TOKEN}))*`;
-  const reCredWhole = new RegExp(String.raw`(?<![\w-])([\[({]?(?:${CRED_LABEL}` +
-    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)[\])}]?)` +
-    String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
-  const reDestWhole = new RegExp(String.raw`(?<![\w.-])([\[({]?(?:(?:connecting|connected|connect|dialing|dial|resolving|` +
-    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})[\])}]?)` +
-    String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
-  const tailWords = (tail) => tail.replace(/["'`]/g, ' ')
-    .split(/[\s,;]+/)
-    .map((w) => w.replace(/^[\[(\x7b<]+|[\])\x7d>]+$/g, '')).filter(Boolean);
-  const isPlaceholder = (w) =>
-    /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/i.test(w) ||
-    /^\*{3,}$/.test(w) || /^<hidden>$/i.test(w) ||
-    /^\$\{?[A-Z_][A-Z0-9_]*\}?$/.test(w);
-  const isBoolWord = (w) => /^(?:true|false|null|none)$/i.test(w) ||
-    /^(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)$/i.test(w) ||
-    isPlaceholder(w);
-  const isDiagWord = (w) => reDiag.test(w) || isBoolWord(w) ||
-    /^(?:yes|no|the|a|an)$/i.test(w) ||
-    /^-?\d+(?:\.\d+)?(?:ms|s|sec|secs|m|min|mins|h|kb|mb|gb|tb|%|items?|bytes?)$/i.test(w) ||
-    /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?$/.test(w) ||
-    /^\d{1,2}:\d{2}(?::\d{2})?$/.test(w) ||
-    /^(?:tcp|udp):localhost(?::\d+)?$/i.test(w);
-  const isNumericWord = (w) => /^-?\d+(?:\.\d+)?$/.test(w);
-  /* A following label word is not a value (accepted localhost
-   * auth failed, password auth failed): tails made only of
-   * diagnostic/label words survive; any other word redacts. */
-  const reLabelWord = new RegExp('^(?:' + CRED_STEMS +
-    '|pass|key|code|phrase|pair|factor|name|words?)$', 'i');
-  const credTailKeep = (label, sep, tail) => {
-    const words = tailWords(tail);
-    if (!words.length) return true;
-    if (words.every(isBoolWord)) return true;
-    const codeLabel = /^[\[(\x7b]?code[\])\x7d]?$/i.test(label);
-    if (codeLabel && !/[:=|]/.test(sep) &&
-        words.every(isNumericWord)) return true;
-    /* assign/quoted/bracket credential values fail closed */
-    if (/[:=|\uFF1A\uFF1D]/.test(sep) || /equals/.test(sep) ||
-        /[\[(\x7b<"'`]/.test(sep) || /^["'`]/.test(tail)) return false;
-    let diagSeen = false;
-    for (const w of words) {
-      if (isDiagWord(w)) { diagSeen = true; continue; }
-      if (isNumericWord(w) || reLabelWord.test(w)) continue;
-      return false;
-    }
-    return diagSeen;
-  };
-  const destTailKeep = (label, sep, tail) => {
-    const words = tailWords(tail);
-    if (!words.length) return true;
-    const bareLabel = label.replace(/[\[({\]})]/g, '');
-    if (/^(?:locale|language)$/i.test(bareLabel) &&
-        words.length === 1 &&
-        /^[A-Za-z]{2,3}(?:[-_][A-Za-z]{2})?$/.test(words[0])) return true;
-    /* locale_en-US: greedy label ate locale_en, sep -, tail US */
-    if (/^(?:locale|language)[_-][A-Za-z]{2,3}$/i.test(bareLabel) &&
-        /^[-_]$/.test(sep) && words.length === 1 &&
-        /^[A-Za-z]{2}$/.test(words[0])) return true;
-    return words.every((w) => isDiagWord(w) || isNumericWord(w) ||
-      reDiagDest.test(w) || reLabelWord.test(w));
-  };
-  /* BUILD 2077 (Z-1): underscore/hyphen compounds — a known
-   * label segment followed by an unknown suffix is label+value
-   * (password_abc, exit-myserver, selected_config_myserver);
-   * known suffix words stay compound labels (seed_phrase,
-   * exit_code, session_id, group_policy, locale_en-US). */
-  const COMPOUND_FIRST = 'masterkey|privatekey|publickey|' +
-    'encryptionkey|signingkey|accesskey|apikey|presharedkey|' +
-    'mnemonic|seed|recovery|backup|wallet|' +
-    'verification|authenticator|token|secret|password|passwd|' +
-    'passphrase|passcode|pass|passkey|credential|signature|' +
-    'authorization|session|cookie|csrf|xsrf|nonce|salt|api|private|' +
-    'public|master|encryption|signing|access|keypair|vault|jwt|2fa|' +
-    'refresh|pwd|otp|psk|login|account|phone|mobile|email|uid|mfa|' +
-    'pin|auth|user|username|keystore|bearer|basic|two|one|key|code|' +
-    'sig|yubikey|fido|biometric|webauthn|smartcard|onetimecode|data|next';
-  const reCompound = new RegExp(String.raw`(?<![\w-])` +
-    String.raw`((?:${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})` +
-    String.raw`([A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)` +
-    String.raw`((?:[ \t]+${VAL_TAIL})?)`, 'gi');
-  const reKnownPart = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
-    '|phrase|words?|key|name|pair|factor|id|hash|fingerprint|cert|' +
-    'token|secret|password|auth|code|time|public|private)$', 'i');
-  const compoundScrub = (m, first, sep, suffix, tail) => {
-    if (/^(?:locale|language)$/i.test(first) &&
-        /^[A-Za-z]{2,3}(?:[_-][A-Za-z]{2})?$/.test(suffix)) return m;
-    const parts = suffix.split(/([_-])/);
-    let keep = first;
-    for (let i = 0; i < parts.length; i += 2) {
-      const part = parts[i];
-      if (reKnownPart.test(part) || /^\d+$/.test(part)) {
-        keep += (i === 0 ? sep : parts[i - 1]) + part;
-        continue;
-      }
-      const destFirst = new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
-        .test(first) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
-        .test(first);
-      return keep + (i === 0 ? sep : parts[i - 1]) +
-        (destFirst ? '[host]' : '[redacted]'); /* tail consumed */
-    }
-    if (tail && tail.trim()) {
+    const rawLine = String(text == null ? '' : text);
+    /* BUILD 2072 (U-1): PEM armour + bare key-body lines. A
+     * BEGIN/END line or a whole-line base64 blob (>= 40 chars,
+     * PEM/OpenSSH body shape) is credential material, never a
+     * log word — fail closed whole-line. */
+    if (/-----BEGIN |-----END /.test(rawLine) ||
+        /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+    /* BUILD 2075 (X-1): keyword FAMILIES defined once, driving
+     * every rule site (space / [:=|] / quoted-pair / JSON / XML)
+     * in both copies — the synonym whack-a-mole (exit/node/relay
+     * destinations, mnemonic/seed/recovery/backup credentials)
+     * came from each site carrying its own list. Compound labels
+     * (seed_phrase, backup_code, exit_node) match via the stem;
+     * multiword labels (seed phrase, exit node <value>) via the
+     * phrase/role extensions. Diagnostic value words (exit code
+     * -1, node ready, relay failed, recovery mode) survive. */
+    /* BUILD 2076 (Y-1): private/masterkey-class stems + 2fa/jwt/
+     * psw/keypair/vault join the family; the label extension is
+     * a credential CHAIN (private key, auth token, user name,
+     * vault token) so a second label cannot shield the value. */
+    const CRED_STEMS = 'mnemonic|seed|recovery|backup|wallet|' +
+      'verification|authenticator|token|secret|password|passwd|' +
+      'passphrase|passcode|pass[_-]?word|passw|psw|credential|signature|' +
+      'authorization|session|cookie|csrf|nonce|cnonce|salt|response|' +
+      'api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|apikey|' +
+      'master[_-]?key|encryption[_-]?key|signing[_-]?key|access[_-]?key|' +
+      'privatekey|publickey|private|keypair|vault|jwt|2fa|refresh|' +
+      'pwd|otp|psk|login|account|phone|mobile|' +
+      'email|uid|mfa|pin|auth|user|username|keystore|keys|mykey|' +
+      /* BUILD 2077 (Z-1): passkey-class credential labels. */
+      'passkey|pass[_-]?key|onetimecode|one[_-]?time[_-]?code|yubikey|' +
+      'fido|biometric|bearer|basic|digest|xsrf|webauthn|smartcard|twofactor|' +
+      /* BUILD 2078 (AA-2): combination/cipher/keyfile-class and
+       * accesscode/productkey-class credential synonyms. */
+      'combination|cipher|key[_-]?(?:file|tab|chain|ring)|' +
+      'access[_-]?code|security[_-]?code|unlock[_-]?code|' +
+      'reset[_-]?code|verify[_-]?code|product[_-]?key|cd[_-]?key';
+    /* BUILD 2077 (Z-1): label normalization — multiword credential
+     * compounds are ONE label (pass phrase / key pair / pass code /
+     * basic auth / two factor / one time code), so the second word
+     * cannot shield the value as a diagnostic tail. */
+    /* BUILD 2078 (AA-1/AA-2): spaced keyfile/accesscode compounds
+     * are one label too, and a label may be a dotted token whose
+     * segment is the credential word (config.password, my.token)
+     * — the dotted token no longer shields the value behind it. */
+    const CRED_LABEL = String.raw`(?:[\w-]+\.)*?(?:pass[\s_-](?:phrase|code|key)|` +
+      String.raw`(?:pass|key|access|security|unlock|reset|verify|product|cd|two|one)\.` +
+      String.raw`(?:word|phrase|code|key|pair|factor|file|tab|chain|ring|time)|` +
+      String.raw`key[\s_-](?:pair|file|tab|chain|ring)|` +
+      String.raw`(?:access|security|unlock|reset|verify|product|cd)[\s_-](?:code|key)|` +
+      String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
+      String.raw`multi[\s_-]factor|[\w-]*?(?:${CRED_STEMS})[\w-]*)` +
+      String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}` +
+      String.raw`(?:\.[\w-]+)*`;
+    const DEST_WORDS = 'hostname|servername|destination|next[-_]?hop|' +
+      'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
+      'resolved|dial|via|target|address|remote|domain|through|proxy|' +
+      'from|exit|node|relay|egress|ingress|hop|backend|outbound|' +
+      'accepted|connecting|connected|resolving|' +
+      'inbound|entry|origin|route|tunnel|bridge|' +
+      /* BUILD 2076 (Y-1): location/selected-class destinations. */
+      'location|site|region|city|country|selected|current|primary|' +
+      'fallback|using|pop|edge|cluster|downstream|resolver|forwarder|' +
+      'zone|datacenter|colo|shard|replica|instance|machine|box|chosen|' +
+      'active|preferred|standby|leader|follower|worker|agent|client|' +
+      'device|handset|locality|venue|branch|office|' +
+      /* BUILD 2077 (Z-1): place/hub/pool-class synonyms. */
+      'place|area|territory|district|province|locale|continent|hub|' +
+      'center|centre|facility|station|terminal|point|portal|front|' +
+      'cdn|mirror|cache|socks|frontend|pool|group|town|county|' +
+      'borough|suburb|metro|datacentre|language|' +
+      /* BUILD 2078 (AA-2): realm/uplink/channel/link/switch. */
+      'realm|uplink|downlink|channel|link|switch';
+    /* prefix is [\w]*? (no hyphen/dot): ember-host: log prefix
+     * and proc.exit event names are not destinations. */
+    /* BUILD 2078 (AA-1): dotted destination labels (exit.node,
+     * config.exit, net.exit, my.exit) and possessive-hyphen
+     * labels (my-exit, my-hub) are labels — ember-host stays a
+     * log prefix, not a destination (prefix class is possessive
+     * only, and a dotted token of label words alone is kept by
+     * scrubDotted below so proc.exit survives). */
+    const DEST_LABEL = String.raw`(?:[\w-]+\.)*?(?:(?:my|our|your|the|this|that)-)?` +
+      String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*(?:\.[\w-]+)*`;
+    const DIAG = 'failed|failure|error|expired|invalid|missing|required|' +
+      'started|stopped|closed|denied|timeout|ok|success|successfully|' +
+      'established|locked|successful|enabled|disabled|mode|check|ready|' +
+      'code|status|count|balance|address|point|header|policy|table|version|' +
+      'active|inactive|healthy|unhealthy|online|offline|available|' +
+      'completed|complete|done|created|restored|verified|generated|' +
+      'unavailable|reachable|unreachable|' +
+      /* BUILD 2076 (Y-1): diagnostics for the new label families
+       * (selected config, current version, edge case, vault
+       * sealed, password changed/strength, location services). */
+      'config|case|sealed|unsealed|resolution|changed|reset|incorrect|' +
+      'wrong|valid|strength|empty|masked|hidden|prompt|rotation|' +
+      'connections|settings|name|queue|granted|blocked|busy|idle|' +
+      'pending|retry|list|state|total|size|service|services|ping|latency|speed|' +
+      'connected|connecting|disconnected|election|learning|office|lag|' +
+      'language|match|mismatch|low|high|full|open|listening|bound|' +
+      'attached|detached|registered|enrolled|paired|synced|updated|' +
+      'installed|removed|added|deleted|renamed|moved|copied|saved|' +
+      'loaded|imported|exported|main|develop|release|stable|beta|alpha|' +
+      'latest|default|custom|auto|manual|' +
+      /* BUILD 2077 (Z-1): diagnostics for the synonym families
+       * (cache hit, front end, point of sale, group policy) —
+       * safe under whole-value consumption: a tail is kept only
+       * when EVERY word is diagnostic. */
+      'hit|miss|end|holder|desk|chat|window|stage|now|time|date|' +
+      'level|manager|port|use|used|in|on|at|to|for|of|with|by|' +
+      'items|item|elapsed|duration|uptime|attempt|attempts|retries|' +
+      'signal|quality|health|load|usage|network|connection|' +
+      'interface|adapter|driver|system|platform|build|channel|' +
+      'profile|profiles|members|member|role|roles|permission|' +
+      'permissions|control|controls|option|options|feature|features|' +
+      'supported|unsupported|protocol|method|methods|type|types|kind|' +
+      'format|handshake|authentication|logout|validation|' +
+      'confirmation|notification|alert|warning|notice|message|' +
+      'messages|event|events|log|logs|debug|trace|info|detail|' +
+      'details|summary|report|diagnostic|diagnostics|test|tests|' +
+      'checks|scan|probe|jitter|rtt|rate|average|avg|min|max|' +
+      'minimum|maximum|peak|sum|amount|value|values|result|results|' +
+      'output|input|request|requests|reply|packet|packets|stream|' +
+      'streams|flow|flows|traffic|data|payload|headers|body|content|' +
+      'file|files|folder|directory|path|paths|names|title|' +
+      'description|label|labels|tag|tags|id|ids|identifier|hash|' +
+      'digest|checksum|fingerprint|certificate|cert|present|absent|' +
+      'detected|configured|unconfigured|set|unset|provided|' +
+      'specified|entered|accepted|rejected|matched|length|color|' +
+      'colour|computing|sale|localhost|unknown|refused|reset|' +
+      'dropped|lost|timed|workers|clients|servers|nodes|hosts|peers|' +
+      'endpoints|devices|machines|instances|replicas|shards|clusters|' +
+      'regions|zones|sites|locations|cities|countries|groups|pools|' +
+      'hubs|centers|stations|terminals|facilities|mirrors|caches|' +
+      'portals|frontends|areas|districts|provinces|territories|' +
+      'continents|places|points|locales|plain|line|lines|text|word|words|and|or|' +
+      /* BUILD 2078 (AA-1/AA-2): heartbeat/suite/down + engine
+       * names (proc.exit tun-xray code -1) + field words. Safe
+       * under whole-value consumption. */
+      'heartbeat|suite|suites|down|up|field|fields|later|again|soon|' +
+      'tun|xray|lantern|' +
+      'mozilla|v2ray|ember|net|proc';
+    const reDiag = new RegExp('^(?:' + DIAG + ')$', 'i');
+    /* Destination values that are role/protocol words, not a
+     * destination (selected server, using tcp, primary dns) —
+     * dest rules only; the credential EOL rule keeps plain DIAG
+     * so "seed server abc" still redacts to EOL. */
+    const reDiagDest = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+      '|dns|tcp|udp|tls|http|https|grpc|ssh|true|false|null|none)$', 'i');
+    /* BUILD 2076 (Y-1): ONE separator family for every rule site
+     * (assign incl. full-width, ->, >, /, #, ;, is/was, dash,
+     * space) and bracketed labels ([node] myserver, [seed] abc)
+     * — separator drift between sites was the residual class.
+     * The destination role chain is the whole DEST family plus
+     * name/config/version, so server location myserver and
+     * selected config myserver collapse to label + value. */
+    /* BUILD 2077 (Z-1): UNIFORM separator class for every rule
+     * site — assign (incl. full-width, :=, ::, =>), arrows (->,
+     * =>, unicode arrow), > / # ;, opening bracket/paren/brace/
+     * angle, no-space quote, comma, -- and en/em dash, is/was/
+     * equals, space. Separator drift was the residual class. */
+    /* BUILD 2078 (AA-2): unicode small/ratio colons and small
+     * equals join assign; encoded separators (%3D/%3A/&#61;/
+     * &equals; assign-form, %20/&#32;/&nbsp; space-form) and
+     * punct separators (~ + & % \) join the uniform class —
+     * separator drift was the residual class again. */
+    const SEP_ASSIGN = String.raw`\s*["']?\s*(?::=|::|=>|[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A]+)\s*`;
+    const SEP_ENCODED = String.raw`\s*(?:%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;)\s*` +
+      String.raw`|\s*(?:%20|%09|&#(?:32|9);|&nbsp;)\s*`;
+    const SEP_PUNCT = String.raw`\s*[~+&%\\\u30FB\u00B7\u2022]\s*`;
+    /* BUILD 2078 (AA-1): a closing delimiter directly after the
+     * label is a separator too (exit ) myserver, seed ] bravo). */
+    const SEP_CLOSE = String.raw`\s*[;)\x7d\]]\s*`;
+    const SEP_ARROW = String.raw`\s*(?:->|=>|→|⇒|➜|➔|⟶|[>/#;])\s*`;
+    const SEP_OPEN = String.raw`\s*[\[(\x7b<]\s*`;
+    const SEP_QUOTE = String.raw`["'\`]`;
+    const SEP_COMMA = String.raw`\s*,\s*`;
+    const SEP_DASH = String.raw`\s+(?:--|[-–—−])\s+|\s*--\s*|\s*[–—−]\s*`;
+    const SEP_WORD = String.raw`\s+(?:is|was|equals)\s+`;
+    const SEP_ANY = `(?:${SEP_ASSIGN}|${SEP_ENCODED}|${SEP_ARROW}|${SEP_OPEN}|` +
+      `${SEP_QUOTE}|${SEP_COMMA}|${SEP_DASH}|${SEP_WORD}|${SEP_PUNCT}|${SEP_CLOSE}|[-_]|\\s+)`;
+    /* BUILD 2077 (Z-1): WHOLE-VALUE consumption. A credential or
+     * destination label consumes its entire value tail (quoted
+     * token or bare words, stopping before the next structured
+     * field word[:=] or a structural delimiter). The tail
+     * survives only when EVERY word is diagnostic (password
+     * required, token missing, exit code -1, selected config) —
+     * a diagnostic first word no longer shields the rest (seed
+     * alpha bravo charlie, token expired abc, secret correct
+     * horse all redact whole). Assign/quoted/bracket credential
+     * values redact unless bool/null/placeholder (existing
+     * fail-closed rule); destination tails may also be role/
+     * protocol words (selected server, using tcp). */
+    const VAL_TOKEN = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;\x7d\])>]+`;
+    const VAL_TAIL = String.raw`(?:${VAL_TOKEN})` +
+      String.raw`(?:(?:\s+|,\s*)(?![\w-]+\s*[:=])(?!["'][\w-]+["']\s*[:=])(?![,;\x7d\])>])(?:${VAL_TOKEN}))*`;
+    /* BUILD 2078 (AA-1): quoted labels ('exit' myserver,
+     * "password" abc) are labels, like bracketed ones. */
+    const reCredWhole = new RegExp(String.raw`(?<![\w-])((?:[\[({]|["'\`])?(?:${CRED_LABEL}` +
+      String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)(?:[\])}]|["'\`])?)` +
+      String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
+    const reDestWhole = new RegExp(String.raw`(?<![\w.-])((?:[\[({]|["'\`])?(?:(?:connecting|connected|connect|dialing|dial|resolving|` +
+      String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})(?:[\])}]|["'\`])?)` +
+      String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
+    /* BUILD 2078 (AA-1): trailing sentence punctuation is not
+     * part of a word (exit ready. node ready survives) and a
+     * hyphenated tail word is judged by its parts (tun-xray is
+     * engine words; correct-horse still redacts). */
+    const tailWords = (tail) => tail.replace(/["'`]/g, ' ')
+      .split(/[\s,;]+/)
+      .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<]+|[\])\x7d>.,;:]+$/g, '');
+        return /^[A-Za-z]+(?:-[A-Za-z]+)+$/.test(bare) ? bare.split('-') : [bare]; })
+      .filter(Boolean);
+    const isPlaceholder = (w) =>
+      /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/i.test(w) ||
+      /^\*{3,}$/.test(w) || /^<hidden>$/i.test(w) ||
+      /^\$\{?[A-Z_][A-Z0-9_]*\}?$/.test(w);
+    const isBoolWord = (w) => /^(?:true|false|null|none)$/i.test(w) ||
+      /^(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)$/i.test(w) ||
+      isPlaceholder(w);
+    const isDiagWord = (w) => reDiag.test(w) || isBoolWord(w) ||
+      /^(?:yes|no|the|a|an)$/i.test(w) ||
+      /^-?\d+(?:\.\d+)?(?:ms|s|sec|secs|m|min|mins|h|kb|mb|gb|tb|%|items?|bytes?)$/i.test(w) ||
+      /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?)?$/.test(w) ||
+      /^\d{1,2}:\d{2}(?::\d{2})?$/.test(w) ||
+      /^(?:tcp|udp):localhost(?::\d+)?$/i.test(w) ||
+      /^[\w-]+\.(?:log|txt|json|exe|dll|dat|db|ini|cfg|yaml|yml|toml|png|jpg|jpeg|gif|svg|ico|html|css|js|cjs|mjs|ts|ps1|bat|cmd|tmp|old|bak|sys|msi|asar|pak)$/i.test(w) ||
+      /^(?:tls|ssl)(?:[_-][\w]+)+$/i.test(w) || /^aes-?\d+(?:-gcm)?$/i.test(w);
+    const isNumericWord = (w) => /^-?\d+(?:\.\d+)?$/.test(w);
+    /* A following label word is not a value (accepted localhost
+     * auth failed, password auth failed): tails made only of
+     * diagnostic/label words survive; any other word redacts. */
+    const reLabelWord = new RegExp('^(?:' + CRED_STEMS +
+      '|pass|key|code|phrase|pair|factor|name|words?)$', 'i');
+    const credTailKeep = (label, sep, tail) => {
       const words = tailWords(tail);
-      const keepTail = words.every((w) => isDiagWord(w) ||
-        isNumericWord(w) || reDiagDest.test(w) || reLabelWord.test(w));
-      if (!keepTail) {
+      if (!words.length) return true;
+      if (words.every(isBoolWord)) return true;
+      const codeLabel = /^[\[(\x7b]?code[\])\x7d]?$/i.test(label);
+      if (codeLabel && !/[:=|]/.test(sep) &&
+          words.every(isNumericWord)) return true;
+      /* assign/quoted/bracket credential values fail closed */
+      if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\]/.test(sep) ||
+          /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;/i.test(sep) ||
+          /[\[(\x7b<"'`]/.test(sep) || /^["'`]/.test(tail)) return false;
+      let diagSeen = false;
+      for (const w of words) {
+        if (isDiagWord(w)) { diagSeen = true; continue; }
+        if (isNumericWord(w) || reLabelWord.test(w)) continue;
+        return false;
+      }
+      return diagSeen;
+    };
+    const destTailKeep = (label, sep, tail) => {
+      const words = tailWords(tail);
+      if (!words.length) return true;
+      const bareLabel = label.replace(/[\[({\]})"'`]/g, '');
+      if (/^(?:locale|language)$/i.test(bareLabel) &&
+          /^[A-Za-z]{1,3}(?:[-_][A-Za-z]{2})?(?:\.UTF-8)?$/i.test(tail.trim())) return true;
+      /* locale_en-US: greedy label ate locale_en, sep -, tail US */
+      if (/^(?:locale|language)[_-][A-Za-z]{2,3}$/i.test(bareLabel) &&
+          /^[-_]$/.test(sep) &&
+          /^[A-Za-z]{2}$/.test(tail.trim())) return true;
+      return words.every((w) => isDiagWord(w) || isNumericWord(w) ||
+        reDiagDest.test(w) || reLabelWord.test(w));
+    };
+    /* BUILD 2077 (Z-1): underscore/hyphen compounds — a known
+     * label segment followed by an unknown suffix is label+value
+     * (password_abc, exit-myserver, selected_config_myserver);
+     * known suffix words stay compound labels (seed_phrase,
+     * exit_code, session_id, group_policy, locale_en-US). */
+    const COMPOUND_FIRST = 'masterkey|privatekey|publickey|' +
+      'encryptionkey|signingkey|accesskey|apikey|presharedkey|' +
+      'mnemonic|seed|recovery|backup|wallet|' +
+      'verification|authenticator|token|secret|password|passwd|' +
+      'passphrase|passcode|pass|passkey|credential|signature|' +
+      'authorization|session|cookie|csrf|xsrf|nonce|salt|api|private|' +
+      'public|master|encryption|signing|access|keypair|vault|jwt|2fa|' +
+      'refresh|pwd|otp|psk|login|account|phone|mobile|email|uid|mfa|' +
+      'pin|auth|user|username|keystore|bearer|basic|two|one|key|code|' +
+      'sig|yubikey|fido|biometric|webauthn|smartcard|onetimecode|data|next|' +
+      /* BUILD 2078 (AA-2): new synonym stems compound too. */
+      'combination|cipher|keyfile|keytab|keychain|keyring|accesscode|' +
+      'securitycode|unlockcode|resetcode|verifycode|productkey|cdkey';
+    const reCompound = new RegExp(String.raw`(?<![\w-])` +
+      String.raw`((?:${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})` +
+      String.raw`([A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)` +
+      String.raw`((?:[ \t]+${VAL_TAIL})?)`, 'gi');
+    const reKnownPart = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+      '|phrase|words?|key|name|pair|factor|id|hash|fingerprint|cert|' +
+      'token|secret|password|auth|code|time|public|private|' +
+      'file|tab|chain|ring)$', 'i');
+    const compoundScrub = (m, first, sep, suffix, tail) => {
+      if (/^(?:locale|language)$/i.test(first) &&
+          /^[A-Za-z]{2,3}(?:[_-][A-Za-z]{2})?$/.test(suffix)) return m;
+      const parts = suffix.split(/([_-])/);
+      let keep = first;
+      for (let i = 0; i < parts.length; i += 2) {
+        const part = parts[i];
+        if (reKnownPart.test(part) || /^\d+$/.test(part)) {
+          keep += (i === 0 ? sep : parts[i - 1]) + part;
+          continue;
+        }
         const destFirst = new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
           .test(first) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
           .test(first);
-        return first + sep + suffix + ' ' +
-          (destFirst ? '[host]' : '[redacted]');
+        return keep + (i === 0 ? sep : parts[i - 1]) +
+          (destFirst ? '[host]' : '[redacted]'); /* tail consumed */
       }
-    }
-    return m;
-  };
-  /* BUILD 2076 (Y-1): phone digit class incl. Persian and
-   * Arabic-Indic digits; slash is a phone separator. Targeted
-   * class (no digit transliteration) keeps survivors
-   * byte-identical. */
-  /* BUILD 2077 (Z-1): fullwidth digits join the class; 00-intl,
-   * bare country-code and parenthesized-trunk shapes below. */
-  const DIGITS = '0-9\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19';
-  const ZERO = '0\u06F0\u0660\uFF10';
-  const NINE = '9\u06F9\u0669\uFF19';
-  const EIGHT = '8\u06F8\u0668\uFF18';
-  const digitCount = (s) =>
-    (s.match(new RegExp('[' + DIGITS + ']', 'g')) || []).length;
-  return rawLine
-    .replace(/[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
-    .replace(/%2e/gi, '.')
-    .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
-    .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
-    .replace(/\\\\[^\s'"]+/g, '[path]')
-    .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
-    .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
-    /* BUILD 2077 (Z-1): Basic/Bearer/Digest are credential
-     * labels now (whole-value rule); the scheme rule keeps the
-     * remaining schemes so bearer token / basic auth compounds
-     * are not decapitated before the label rule runs. */
-    .replace(/\b(NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    /* BUILD 2075 (X-1): ssh cert + phone shapes run BEFORE the
-     * unified credential rule (cert-authority carries the auth
-     * stem; phone +98 912… must not lose its tail to the phone
-     * label). Bare local mobile 09xx… and call/whatsapp/sms +
-     * digit-sequence (10-15 digits) redact by shape. */
-    .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
-    .replace(new RegExp('[+\\uFF0B][' + DIGITS + '][' + DIGITS +
-        '\\s()./-]{6,}[' + DIGITS + ']', 'g'),
-      (m) => { const d = digitCount(m);
-        return d >= 10 && d <= 15 ? '[phone]' : m; })
-    /* BUILD 2077 (Z-1): 00-international (00989123456789),
-     * parenthesized trunk ((0912) 345 6789, (0098) 912…), bare
-     * country-code mobile (989123456789, 98 912 345 6789).
-     * Prefix-specific shapes: build/version/epoch numbers with
-     * no phone prefix survive. */
-    .replace(new RegExp('(?<![' + DIGITS + '(])[' + ZERO + '][' + ZERO +
-        '][' + DIGITS + '][' + DIGITS + '\\s()./-]{6,}[' + DIGITS + ']',
-        'g'),
-      (m) => { const d = digitCount(m);
-        return d >= 12 && d <= 17 ? '[phone]' : m; })
-    .replace(new RegExp('\\([' + ZERO + '][' + DIGITS +
-        ']{3}\\)\\s*[' + DIGITS + ']{3}[\\s/-]?[' + DIGITS +
-        ']{4}(?![' + DIGITS + '])', 'g'), '[phone]')
-    .replace(new RegExp('\\([' + ZERO + '][' + ZERO + '][' + DIGITS +
-        ']{2}\\)\\s*[' + DIGITS + '][' + DIGITS +
-        '\\s/-]{6,}[' + DIGITS + ']', 'g'),
-      (m) => { const d = digitCount(m);
-        return d >= 12 && d <= 17 ? '[phone]' : m; })
-    .replace(new RegExp('(?<![' + DIGITS + '])[' + NINE + '][' + EIGHT +
-        '][\\s/-]?[' + NINE + '][' + DIGITS + ']{2}[\\s/-]?[' +
-        DIGITS + ']{3}[\\s/-]?[' + DIGITS + ']{4}(?![' + DIGITS +
-        '])', 'g'), '[phone]')
-    .replace(new RegExp('(?<![' + DIGITS + '])[' + ZERO + '][' +
-      DIGITS + ']{2,3}[\\s/-][' + DIGITS + ']{3,4}[\\s/-][' +
-      DIGITS + ']{4}(?![' + DIGITS + '])', 'g'), '[phone]')
-    .replace(new RegExp('(?<![' + DIGITS + '])[' + ZERO + ']' +
-      '[' + NINE + '][' + DIGITS + ']{2}[\\s/.-]?[' + DIGITS +
-      ']{3}[\\s/.-]?[' + DIGITS + ']{4}(?![' + DIGITS + '])', 'g'),
-      '[phone]')
-    .replace(new RegExp('\\b(call|whatsapp|sms|telegram|signal|' +
-        'contact|tel|phone|mobile|dial)([\\s:=]+)(\\+?[' + DIGITS +
-        '][' + DIGITS + '\\s()./-]{8,}[' + DIGITS + '])', 'gi'),
-      (m, k, sep, val) => { const d = digitCount(val);
-        return d >= 10 && d <= 15 ? k + sep + '[phone]' : m; })
-    .replace(/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, '[redacted]')
-    .replace(/\(\d{3}\)\s?\d{3}[-.]\d{4}\b/g, '[phone]')
-    .replace(/\b1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}\b/g, '[phone]')
-    /* BUILD 2076 (Y-1): XML pairs before the assign/EOL rules
-     * (the > separator would otherwise eat the closing tag). */
-    .replace(new RegExp(String.raw`<(${CRED_LABEL})>([^<]*)</\1>`, 'gi'),
-      '<$1>[redacted]</$1>')
-    .replace(new RegExp(String.raw`<(${DEST_LABEL})>([^<]*)</\1>`, 'gi'),
-      '<$1>[host]</$1>')
-    /* BUILD 2077 (Z-1): compound label+value, then whole-value
-     * credential consumption (diag-shield only when the whole
-     * tail is diagnostic; see credTailKeep). */
-    .replace(reCompound, compoundScrub)
-    .replace(reCredWhole,
-      (m, k, sep, tail) => (credTailKeep(k, sep, tail)
-        ? m : k + sep + '[redacted]'))
-    /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
-     * session/cookie/psk/login/account/phone/mobile/publickey
-     * + value) and OpenSSH key lines leaked — the assignment
-     * rule needs [:=|]. Keyword-allowlist only (never value
-     * shape: version/build/ms numbers survive); diagnostic
-     * value words (login failed, session started) survive. */
-    /* BUILD 2074 (W-1): OpenSSH cert key types
-     * (ssh-ed25519-cert-v01@openssh.com, ecdsa-…-cert-v01@…)
-     * and cert-authority lines leaked the key body. */
-    /* BUILD 2074 (W-1): underscore compounds (session_id,
-     * api_key, private_key, public_key) and space forms
-     * (authorization/signature/nonce/csrf + value) leaked;
-     * pwd - secret / pwd [secret] / "pwd" "secret" too.
-     * Diagnostic value words still survive. */
-    /* BUILD 2074 (W-1): spaced/bare phone shapes (phone +98
-     * 912 345 6789, mobile 0912 345 6789, call +989…) —
-     * plausibility-gated (+ or trunk-0 grouped, 10-15
-     * digits) so build/version/ms numbers survive. */
-    .replace(new RegExp(String.raw`(["'])(${CRED_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
-      '$1$2$1$3[redacted]')
-    .replace(new RegExp(String.raw`(["'])(${DEST_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
-      '$1$2$1$3[host]')
-    .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
-    .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
-    .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
-    .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
-    /* BUILD 2077 (Z-1): whole-value destination consumption
-     * (diag/role/protocol tails survive whole; any other word
-     * in the tail redacts the whole value). */
-    .replace(reDestWhole,
-      (m, k, sep, tail) => (destTailKeep(k, sep, tail)
-        ? m : k + sep + '[host]'))
-    .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
-    .replace(/@[\w-]+/g, '@[host]')
-    .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
-    .replace(/(\\Users\\|\/home\/|\/Users\/)[^\\/\s'"]+/gi, '$1[user]')
-    .replace(/\bS-1-\d+(?:-\d+)+\b/g, '[sid]')
-    .replace(/\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d+)?/gi, '[ip6]')
-    .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:)+:|::)[0-9a-f:]*(?:\.\d{1,3}){0,3}(?:%[\w-]+)?/gi, '[ip6]')
-    .replace(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}(?:\.\d{1,3}){0,3}\b/gi, '[ip6]')
-    .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
-    .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
-      (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
-        ? m : scheme + ':[host]' + (port || '')))
-    .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
-      (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
-        /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
-    .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDottedToken)
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
+      if (tail && tail.trim()) {
+        const words = tailWords(tail);
+        const keepTail = words.every((w) => isDiagWord(w) ||
+          isNumericWord(w) || reDiagDest.test(w) || reLabelWord.test(w));
+        if (!keepTail) {
+          const destFirst = new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
+            .test(first) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
+            .test(first);
+          return first + sep + suffix + ' ' +
+            (destFirst ? '[host]' : '[redacted]');
+        }
+      }
+      return m;
+    };
+    /* BUILD 2078 (AA-1): DELIMITER / FIELD-BOUNDARY SHIELD.
+     * The whole-value tail stops at a delimiter and before the next
+     * structured field, so a value after the boundary survived
+     * (seed alpha; bravo, exit ready; myserver, password
+     * abc;123secret, exit ready status=ok myserver, exit ready
+     * status=myserver). Structural fix: after the whole-value
+     * rules, a label + diagnostic/placeholder head + one or
+     * more boundaries (delimiter or structured field, quoted
+     * keys included) + remainder is re-judged whole — the
+     * boundary fields and every remainder word survive only
+     * when diagnostic/label/numeric/placeholder; anything else
+     * is replaced. Survivors (exit ready status=ok, exit code
+     * -1; node ready, JSON status field) stay byte-identical. */
+    const reShieldWord = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+      '|pass|key|code|phrase|pair|factor|name|words?|true|false|null|' +
+      'none|yes|no|the|a|an|tcp|udp|tls|http|https|grpc|ssh)$', 'i');
+    const shieldWordKeep = (w) => {
+      const bare = w.replace(/^[\[(\x7b<"']+|[\])\x7d>"'.,;:]+$/g, '');
+      if (!bare) return true;
+      if (isPlaceholder(bare) || isBoolWord(bare)) return true;
+      if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(bare)) return false; // IPv4
+      if (/^\d+(?:\.\d+){1,2}$/.test(bare)) return true; // version/decimal
+      if (isNumericWord(bare) || isDiagWord(bare)) return true;
+      return bare.split('-').every((part) => !part ||
+        reShieldWord.test(part) || reLabelWord.test(part) ||
+        isNumericWord(part) || isDiagWord(part));
+    };
+    const scrubShieldRest = (rest, placeholder) => rest
+      .replace(/^(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)/,
+        (m, eq, v) => eq + (shieldWordKeep(v.replace(/^["']|["']$/g, ''))
+          ? v : placeholder))
+      .replace(/(["']?)([\w-]+)\1(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)/g,
+        (m, q, k, eq, v) => {
+          if (v.includes('::') || v.startsWith(':')) return m; // IPv6, later rule
+          const bare = v.replace(/^["']|["']$/g, '');
+          return shieldWordKeep(bare) ? m : q + k + q + eq + placeholder;
+        })
+      .replace(/"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+/g, (tok) => {
+        if (/[:=]/.test(tok)) return tok; // field handled above
+        const bare = tok.replace(/^["']|["']$/g, '');
+        if (/^[\[(\x7b<]+$/.test(tok) || /^[\])\x7d>]+$/.test(tok)) return tok;
+        return shieldWordKeep(bare) ? tok : placeholder;
+      });
+    const SHIELD_HEAD_WORD = String.raw`(?:\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|` +
+      String.raw`-?\d+(?:\.\d+)*(?:ms|s|sec|secs|m|min|mins|h|kb|mb|gb|tb|%|items?|bytes?)?|` +
+      String.raw`["']?(?:${DIAG}|${DEST_WORDS}|pass|key|code|phrase|pair|factor|name|words?|` +
+      String.raw`true|false|null|none|yes|no|the|a|an)["']?(?:-[\w]+)*)`;
+    const SHIELD_FIELD = String.raw`["']?[\w-]+["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)`;
+    const SHIELD_BOUNDARY = String.raw`(?:\s*[;,)\x7d\]]\s*|\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)|\s+${SHIELD_FIELD}|\s*,\s*${SHIELD_FIELD})+`;
+    /* A tail that STARTS with a diagnostic-named field
+     * (exit status=ok myserver, [host] status=ok [host]) is
+     * the shield rule's, not whole-value's — consuming it
+     * whole broke idempotence. A value:port tail is not a
+     * diagnostic field name and still redacts whole. */
+    const tailFieldStart = (tail) => {
+      const fm = /^["']?([\w-]+)["']?\s*[:=]/.exec(tail);
+      return !!fm && (reDiag.test(fm[1]) || reLabelWord.test(fm[1]) ||
+        reDiagDest.test(fm[1]));
+    };
+    const reCredShield = new RegExp(String.raw`(?<![\w-])((?:[\[({]|["'\`])?(?:${CRED_LABEL}` +
+      String.raw`|code)(?:[\])}]|["'\`])?)(${SEP_ANY})` +
+      String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)` +
+      String.raw`(${SHIELD_BOUNDARY})(.*)$`, 'gi');
+    const reDestShield = new RegExp(String.raw`(?<![\w.-])((?:[\[({]|["'\`])?(?:${DEST_LABEL})` +
+      String.raw`(?:[\])}]|["'\`])?)(${SEP_ANY})` +
+      String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)` +
+      String.raw`(${SHIELD_BOUNDARY})(.*)$`, 'gi');
+    /* BUILD 2078 (AA-1): a dotted token made only of label /
+     * diagnostic / filename words is a label or event name, not
+     * a destination (exit.node, config.exit, proc.exit) — keep
+     * it so the redacted value behind it stays idempotent.
+     * Any non-label segment (exit.myserver, secret.example.com)
+     * still fails closed to [host]. */
+    const reLabelSeg = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+      '|pass|key|code|phrase|pair|factor|name|words?|my|our|your|' +
+      'this|that|start|stop|state|states|output|write|close-stdin|' +
+      'service-start|service-stop|call|old|log|txt|json|exe|dll|dat|' +
+      'db|ini|cfg|yaml|yml|toml|png|jpg|jpeg|gif|svg|ico|html|css|' +
+      'js|cjs|mjs|ts|ps1|bat|cmd|tmp|bak|sys|msi|asar|pak)$', 'i');
+    const scrubDotted = (token) => {
+      if (/^[A-Za-z]{1,3}(?:[-_][A-Za-z]{2})?\.UTF-8$/i.test(token)) return token;
+      if (!token.includes('/') && !/:\d+$/.test(token)) {
+        const segs = token.split('.');
+        if (segs.length >= 2 && segs.every((seg) => reLabelSeg.test(seg) ||
+            reLabelWord.test(seg))) return token;
+      }
+      return scrubDottedToken(token);
+    };
+    /* BUILD 2076 (Y-1): phone digit class incl. Persian and
+     * Arabic-Indic digits; slash is a phone separator. Targeted
+     * class (no digit transliteration) keeps survivors
+     * byte-identical. */
+    /* BUILD 2077 (Z-1): fullwidth digits join the class; 00-intl,
+     * bare country-code and parenthesized-trunk shapes below. */
+    const DIGITS = '0-9\u06F0-\u06F9\u0660-\u0669\uFF10-\uFF19';
+    const ZERO = '0\u06F0\u0660\uFF10';
+    const NINE = '9\u06F9\u0669\uFF19';
+    const EIGHT = '8\u06F8\u0668\uFF18';
+    const digitCount = (s) =>
+      (s.match(new RegExp('[' + DIGITS + ']', 'g')) || []).length;
+    return rawLine
+      .replace(/[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+      .replace(/%2e/gi, '.')
+      /* BUILD 2078 (AA-2): percent-encoded label letters
+       * (%70assword=...) decode so the label rules see them;
+       * only ASCII alphanumerics decode, %25 etc stay. */
+      .replace(/%([0-9a-f]{2})/gi, (m, hex) => {
+        const ch = String.fromCharCode(parseInt(hex, 16));
+        return /[A-Za-z0-9]/.test(ch) ? ch : m;
+      })
+      .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
+      .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
+      .replace(/\\\\[^\s'"]+/g, '[path]')
+      .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
+      .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
+      /* BUILD 2077 (Z-1): Basic/Bearer/Digest are credential
+       * labels now (whole-value rule); the scheme rule keeps the
+       * remaining schemes so bearer token / basic auth compounds
+       * are not decapitated before the label rule runs. */
+      .replace(/\b(NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
+      /* BUILD 2075 (X-1): ssh cert + phone shapes run BEFORE the
+       * unified credential rule (cert-authority carries the auth
+       * stem; phone +98 912… must not lose its tail to the phone
+       * label). Bare local mobile 09xx… and call/whatsapp/sms +
+       * digit-sequence (10-15 digits) redact by shape. */
+      .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
+      .replace(new RegExp('[+\\uFF0B][' + DIGITS + '][' + DIGITS +
+          '\\s()./-]{6,}[' + DIGITS + ']', 'g'),
+        (m) => { const d = digitCount(m);
+          return d >= 10 && d <= 15 ? '[phone]' : m; })
+      /* BUILD 2077 (Z-1): 00-international (00989123456789),
+       * parenthesized trunk ((0912) 345 6789, (0098) 912…), bare
+       * country-code mobile (989123456789, 98 912 345 6789).
+       * Prefix-specific shapes: build/version/epoch numbers with
+       * no phone prefix survive. */
+      .replace(new RegExp('(?<![' + DIGITS + '(])[' + ZERO + '][' + ZERO +
+          '][' + DIGITS + '][' + DIGITS + '\\s()./-]{6,}[' + DIGITS + ']',
+          'g'),
+        (m) => { const d = digitCount(m);
+          return d >= 12 && d <= 17 ? '[phone]' : m; })
+      .replace(new RegExp('\\([' + ZERO + '][' + DIGITS +
+          ']{3}\\)\\s*[' + DIGITS + ']{3}[\\s/-]?[' + DIGITS +
+          ']{4}(?![' + DIGITS + '])', 'g'), '[phone]')
+      .replace(new RegExp('\\([' + ZERO + '][' + ZERO + '][' + DIGITS +
+          ']{2}\\)\\s*[' + DIGITS + '][' + DIGITS +
+          '\\s/-]{6,}[' + DIGITS + ']', 'g'),
+        (m) => { const d = digitCount(m);
+          return d >= 12 && d <= 17 ? '[phone]' : m; })
+      .replace(new RegExp('(?<![' + DIGITS + '])[' + NINE + '][' + EIGHT +
+          '][\\s/-]?[' + NINE + '][' + DIGITS + ']{2}[\\s/-]?[' +
+          DIGITS + ']{3}[\\s/-]?[' + DIGITS + ']{4}(?![' + DIGITS +
+          '])', 'g'), '[phone]')
+      .replace(new RegExp('(?<![' + DIGITS + '])[' + ZERO + '][' +
+        DIGITS + ']{2,3}[\\s/-][' + DIGITS + ']{3,4}[\\s/-][' +
+        DIGITS + ']{4}(?![' + DIGITS + '])', 'g'), '[phone]')
+      .replace(new RegExp('(?<![' + DIGITS + '])[' + ZERO + ']' +
+        '[' + NINE + '][' + DIGITS + ']{2}[\\s/.-]?[' + DIGITS +
+        ']{3}[\\s/.-]?[' + DIGITS + ']{4}(?![' + DIGITS + '])', 'g'),
+        '[phone]')
+      .replace(new RegExp('\\b(call|whatsapp|sms|telegram|signal|' +
+          'contact|tel|phone|mobile|dial)([\\s:=]+)(\\+?[' + DIGITS +
+          '][' + DIGITS + '\\s()./-]{8,}[' + DIGITS + '])', 'gi'),
+        (m, k, sep, val) => { const d = digitCount(val);
+          return d >= 10 && d <= 15 ? k + sep + '[phone]' : m; })
+      /* BUILD 2078 (AA-2): US dashed (202-555-0123), bare
+       * trunkless/landline/country forms (9123456789,
+       * 02122334455, 12025550123) and bare grouped international
+       * (44 20 7946 0018). Prefix/length-gated: epoch (10 digits
+       * from 1), build and version numbers survive. */
+      .replace(new RegExp('(?<![' + DIGITS + '-])[' + DIGITS +
+          ']{3}[ \u2013\u2014-][' + DIGITS + ']{3}[ \u2013\u2014-][' + DIGITS + ']{4}(?![' +
+          DIGITS + '-])', 'g'), '[phone]')
+      .replace(new RegExp('(?<![' + DIGITS + '])(?:[' + ZERO + '][' +
+          DIGITS + ']{10}|[' + NINE + '][' + DIGITS + ']{9}|1[' +
+          DIGITS + ']{10}|[2-8][' + DIGITS + ']{11,14})(?![' +
+          DIGITS + '])', 'g'), '[phone]')
+      .replace(new RegExp('(?<![' + DIGITS + '])[' + DIGITS +
+          ']{2,3}(?:[ -][' + DIGITS + ']{2,4}){2,3}(?![' + DIGITS +
+          '])', 'g'),
+        (m) => { const d = digitCount(m);
+          const last = m.split(/[ -]/).pop();
+          return d >= 11 && d <= 15 && digitCount(last) === 4
+            ? '[phone]' : m; })
+      .replace(/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, '[redacted]')
+      .replace(/\(\d{3}\)\s?\d{3}[-.]\d{4}\b/g, '[phone]')
+      .replace(/\b1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}\b/g, '[phone]')
+      /* BUILD 2076 (Y-1): XML pairs before the assign/EOL rules
+       * (the > separator would otherwise eat the closing tag).
+       * BUILD 2078 (AA-1): attributes no longer shield the body
+       * (<password type="text">abc</password>, <exit name="x">
+       * myserver</exit>) — attributes of a labelled tag are
+       * dropped with the body, and unpaired/self-closing tags
+       * (<exit name="myserver"/>, <password type="text">abc)
+       * fail closed the same way. */
+      .replace(new RegExp(String.raw`<(${CRED_LABEL})(?:\s+[^<>]*?)?>([^<]*)</\1>`, 'gi'),
+        '<$1>[redacted]</$1>')
+      .replace(new RegExp(String.raw`<(${DEST_LABEL})(?:\s+[^<>]*?)?>([^<]*)</\1>`, 'gi'),
+        '<$1>[host]</$1>')
+      .replace(new RegExp(String.raw`<(${CRED_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)`, 'gi'),
+        (m, k, slash, body) => '<' + k + slash + '>' +
+          (body ? '[redacted]' : ''))
+      .replace(new RegExp(String.raw`<(${DEST_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)`, 'gi'),
+        (m, k, slash, body) => '<' + k + slash + '>' +
+          (body ? '[host]' : ''))
+      /* BUILD 2077 (Z-1): compound label+value, then whole-value
+       * credential consumption (diag-shield only when the whole
+       * tail is diagnostic; see credTailKeep). */
+      .replace(reCompound, compoundScrub)
+      .replace(reCredWhole,
+        (m, k, sep, tail) => (tailFieldStart(tail) ? m
+          : credTailKeep(k, sep, tail) ? m : k + sep + '[redacted]'))
+      /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
+       * session/cookie/psk/login/account/phone/mobile/publickey
+       * + value) and OpenSSH key lines leaked — the assignment
+       * rule needs [:=|]. Keyword-allowlist only (never value
+       * shape: version/build/ms numbers survive); diagnostic
+       * value words (login failed, session started) survive. */
+      /* BUILD 2074 (W-1): OpenSSH cert key types
+       * (ssh-ed25519-cert-v01@openssh.com, ecdsa-…-cert-v01@…)
+       * and cert-authority lines leaked the key body. */
+      /* BUILD 2074 (W-1): underscore compounds (session_id,
+       * api_key, private_key, public_key) and space forms
+       * (authorization/signature/nonce/csrf + value) leaked;
+       * pwd - secret / pwd [secret] / "pwd" "secret" too.
+       * Diagnostic value words still survive. */
+      /* BUILD 2074 (W-1): spaced/bare phone shapes (phone +98
+       * 912 345 6789, mobile 0912 345 6789, call +989…) —
+       * plausibility-gated (+ or trunk-0 grouped, 10-15
+       * digits) so build/version/ms numbers survive. */
+      .replace(new RegExp(String.raw`(["'])(${CRED_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
+        '$1$2$1$3[redacted]')
+      .replace(new RegExp(String.raw`(["'])(${DEST_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
+        '$1$2$1$3[host]')
+      .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
+      .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
+      .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
+      .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
+      .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
+      /* BUILD 2077 (Z-1): whole-value destination consumption
+       * (diag/role/protocol tails survive whole; any other word
+       * in the tail redacts the whole value). */
+      .replace(reDestWhole,
+        (m, k, sep, tail) => (tailFieldStart(tail) ? m
+          : destTailKeep(k, sep, tail) ? m : k + sep + '[host]'))
+      /* BUILD 2078 (AA-1): delimiter/field-boundary shield —
+       * re-judge boundary + remainder behind a diagnostic head. */
+      .replace(reCredShield,
+        (m, k, sep, head, boundary, rest) =>
+          k + sep + head + scrubShieldRest(boundary + rest, '[redacted]'))
+      .replace(reDestShield,
+        (m, k, sep, head, boundary, rest) =>
+          (/^["'`\[({]?localhost["'`\])}]?$/i.test(k) ? m
+            : k + sep + head + scrubShieldRest(boundary + rest, '[host]')))
+      .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
+      .replace(/@[\w-]+/g, '@[host]')
+      .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
+      .replace(/(\\Users\\|\/home\/|\/Users\/)[^\\/\s'"]+/gi, '$1[user]')
+      .replace(/\bS-1-\d+(?:-\d+)+\b/g, '[sid]')
+      .replace(/\[[0-9a-f:.]*:[0-9a-f:.]*\](?::\d+)?/gi, '[ip6]')
+      .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:)+:|::)[0-9a-f:]*(?:\.\d{1,3}){0,3}(?:%[\w-]+)?/gi, '[ip6]')
+      .replace(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}(?:\.\d{1,3}){0,3}\b/gi, '[ip6]')
+      .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
+      .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
+        (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
+          ? m : scheme + ':[host]' + (port || '')))
+      .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
+        (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
+          /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
+      .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDotted)
+      .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
 }
 function reportLogLineText(e) {
   if (typeof e === 'string') return scrubReportLogLine(e);
