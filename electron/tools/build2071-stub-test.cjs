@@ -255,7 +255,8 @@ function extractFn(src, marker) {
   ok(appSrc.includes('BUILD 2071') && appSrc.includes('v2071'),
     'stamps: rail/footer 2071');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2070') && tpl.includes('v2071'), 'stamps: templates v2071');
+  ok(!tpl.includes('2070') && tpl.includes('v2071') && tpl.includes('BUILD 2071'),
+    'stamps: templates v2071, no 2070 stamp remains');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
   ok(ps1.includes('$BuildNumber = 2071'), 'stamps: ps1 default 2071');

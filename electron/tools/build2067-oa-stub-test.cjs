@@ -77,6 +77,8 @@ const enginePageChunk = sliceOf(appSrc, 'function paintEnginePage',
   '/* BUILD 2062 (M-4): a boot-adopted');
 const chipChunk = sliceOf(appSrc, 'function wireChipbtns',
   'function wireKrows');
+const enableChunk = sliceOf(appSrc, 'function disableWithReason', // 2071 T-1 enableBound rides with chips
+  '/* ---------- profiles ---------- */');
 const rowChunk = sliceOf(appSrc, 'function pingChipHtml', // 2070 chip rides with row
   '/* BUILD 2062 (O-3)');
 const homeChunk = sliceOf(appSrc, 'function paintHome()',
@@ -188,7 +190,7 @@ function makeWorld(opts) {
     footerChunk + '\n' + railChunk + '\n' + barChunk + '\n' +
     routeChunk + '\n' +
     (opts.enginePageChunk || enginePageChunk) + '\n' +
-    chipChunk + '\n' + rowChunk + '\n' + homeChunk + '\n' +
+    enableChunk + '\n' + chipChunk + '\n' + rowChunk + '\n' + homeChunk + '\n' +
     (opts.emergencyChunk || emergencyChunk) +
     '\nthis.__wordOfFace = wordOfFace;' +
     '\nthis.__profileWord = profileWord;' +

@@ -155,6 +155,22 @@ const ZAPRET_STRATEGIES = window.EmberControllers.ZAPRET_STRATEGIES || [];
 const EP = window.EmberProfiles;
 const ENGINES = ['v2ray', 'mozilla', 'lantern'];
 const ENGINE_LABEL = { v2ray: 'V2Ray', mozilla: 'Mozilla', lantern: 'Lantern' };
+/* BUILD 2071 (T-4): the SAME thresholds as pingChipHtml for the
+ * text health marks (Home selected-config + fastest rows were
+ * binary <=120 green / else amber, so a 500 ms config painted
+ * amber on Home and red on every engine page). Rounded first,
+ * exactly like the chip, so class and displayed number agree;
+ * unmeasured/non-finite is 'unknown', never green. */
+function pingHealth(ms) {
+  if (ms == null || ms === '' || typeof ms === 'boolean' ||
+      !Number.isFinite(Number(ms))) {
+    return { cls: 'h-no', label: 'Untested' };
+  }
+  const v = Math.round(Number(ms));
+  if (v <= 120) return { cls: 'h-ok', label: 'Fast' };
+  if (v < 400) return { cls: 'h-slow', label: 'Slow' };
+  return { cls: 'h-bad', label: 'Very slow' };
+}
 /* BUILD 2067 fix ADV10-1 (adversarial round-10 High): a
  * profile's `engine` is a FACE ('v2ray' Xray core or
  * 'singbox' sing-box core); the state WORD for both faces
@@ -787,7 +803,7 @@ function disableWithReason(el, reason) {
 function enableBound(el) {
   if (!el) return;
   el.classList.remove('dis');
-  el.removeAttribute('title');
+  if (el.removeAttribute) el.removeAttribute('title'); else el.title = '';
   el.style.cursor = 'pointer';
   if (el.dataset) el.dataset.emberWired = '1';
 }
@@ -4868,7 +4884,8 @@ function wireChipbtns() {
      * config / Import file) — claiming them here stamped the
      * dead affordance the rebind never cleared. Skip them; the
      * rebind also enableBound()s, so either order is safe. */
-    if (btn.dataset.act || btn.classList.contains('tbtn')) return;
+    if (btn.dataset.act || (btn.classList && btn.classList.contains &&
+        btn.classList.contains('tbtn'))) return;
     const label = btn.textContent.trim();
     const go = fn => { enableBound(btn); btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
     if (currentScreen === 'v2ray' && /^(connect|disconnect)$/i.test(label)) {
@@ -8486,22 +8503,6 @@ function pingChipHtml(ms) {
   const v = Math.round(Number(ms));
   const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
   return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
-}
-/* BUILD 2071 (T-4): the SAME thresholds as pingChipHtml for the
- * text health marks (Home selected-config + fastest rows were
- * binary <=120 green / else amber, so a 500 ms config painted
- * amber on Home and red on every engine page). Rounded first,
- * exactly like the chip, so class and displayed number agree;
- * unmeasured/non-finite is 'unknown', never green. */
-function pingHealth(ms) {
-  if (ms == null || ms === '' || typeof ms === 'boolean' ||
-      !Number.isFinite(Number(ms))) {
-    return { cls: 'h-no', label: 'Untested' };
-  }
-  const v = Math.round(Number(ms));
-  if (v <= 120) return { cls: 'h-ok', label: 'Fast' };
-  if (v < 400) return { cls: 'h-slow', label: 'Slow' };
-  return { cls: 'h-bad', label: 'Very slow' };
 }
 function buildServerRow(p) {
   const row = document.createElement('div');
