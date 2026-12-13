@@ -2200,6 +2200,13 @@ function fmtStat(bytes) {
 }
 function setStat(card, label, value) {
   if (!card) return;
+  /* BUILD 2070: panel stat shape (Lantern Speed & data). */
+  card.querySelectorAll('.statlbl').forEach(l => {
+    if (l.textContent.trim().toLowerCase() !== label) return;
+    const n = l.parentElement && l.parentElement.querySelector('.statnum');
+    if (!n) return;
+    n.textContent = value === null ? '\u2014' : fmtBytes(value);
+  });
   card.querySelectorAll('.stat').forEach(st => {
     const l = st.querySelector('.l'); const n = st.querySelector('.n');
     if (l && n && l.textContent.trim().toLowerCase() === label) {
@@ -2210,8 +2217,12 @@ function setStat(card, label, value) {
   });
 }
 function cardByHead(root, re) {
-  return [...root.querySelectorAll('.gcard')].find(c => {
-    const h = c.querySelector('.head .micro');
+  /* BUILD 2070: Lantern/home/settings templates use .panel +
+   * .ptitle, V2Ray/Mozilla use .gcard + .head .micro. The
+   * gcard-only search silently found nothing on the Lantern
+   * page — one root of its decorative dashes. */
+  return [...root.querySelectorAll('.gcard, .panel')].find(c => {
+    const h = c.querySelector('.head .micro') || c.querySelector('.ptitle');
     return h && re.test(h.textContent);
   }) || null;
 }
@@ -2353,7 +2364,7 @@ async function paintV2raySubs() {
    * #v2ray-picker (beside the engine seg, as in the sample) and
    * the group cards into #v2ray-subs below it. Without a picker
    * mount (older callers/tests) the picker stays in the mount. */
-  const pickerMount = document.getElementById('v2ray-picker') || mount;
+  const pickerMount = document.getElementById('v2ray-picker'); // BUILD 2070 sample2: no picker strip
   const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
   if (!S) { mount.innerHTML = '<div class="line">Subscription groups are not available in this build.</div>'; return; }
   /* BUILD 2062 FIX (matrix MATRIX3-1): the live groups carry only
@@ -2476,9 +2487,10 @@ async function paintV2raySubs() {
   const protoFilter = (typeof serversFilter === 'string') ? serversFilter : 'all';
   const chip = (typeof serversGroup === 'string') ? serversGroup : 'all';
   const filtering = !!(q || protoFilter !== 'all' || chip !== 'all');
+  const storeById = new Map((store.profiles || []).filter((p) => p && p.id).map((p) => [p.id, p]));
   const rowMsOf = (r) => (typeof r.ms === 'number') ? r.ms
     : (typeof serverRowMs === 'function' && r && r.id)
-      ? serverRowMs((store.profiles || []).find((p) => p.id === r.id) || r) : null;
+      ? serverRowMs(storeById.get(r.id) || r) : null;
   const passFilters = (r) => {
     if (protoFilter !== 'all' && r.protocol !== protoFilter) return false;
     if (q && !((r.name || '') + ' ' + (r.address || '') + ' ' + (r.protocol || '')).toLowerCase().includes(q)) return false;
@@ -2508,7 +2520,6 @@ async function paintV2raySubs() {
         best: measured.length ? { name: measured[0].name, ms: measured[0].ms } : null });
     }
   }
-  const storeById = new Map((store.profiles || []).filter((p) => p && p.id).map((p) => [p.id, p]));
   const RENDER_CAP = 200; // B-4 cap, carried over from the old list
   const GROUP_ROWS = (typeof SERVERS_GROUP_ROWS === 'number') ? SERVERS_GROUP_ROWS : 12;
   let renderedRows = 0;
@@ -2540,10 +2551,11 @@ async function paintV2raySubs() {
       const health = isSel ? '<div class="h sel">Selected</div>'
         : (typeof r.ms === 'number') ? (r.ms <= 120 ? '<div class="h h-ok">Fast</div>' : '<div class="h h-slow">Slow</div>')
         : r.error ? '<div class="h" style="color:var(--red)">' + esc(String(r.error).slice(0, 40)) + '</div>' : '';
-      return '<div data-srvslot="' + esc(r.id) + '"><div class="srow' + (i === 0 ? ' nb' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
+      return '<div data-srvslot="' + esc(r.id) + '"><div class="krow' + (isSel ? ' sel' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
         '<span class="flag">' + esc(flag) + '</span>' +
-        '<div><div class="nm">' + esc(r.name) + '</div><div class="mt">' + esc(PROTO_LABEL[r.protocol] || (r.protocol || '').toUpperCase()) + (r.security ? ' \u00b7 ' + esc(secLabel(r.security)) : '') + ' \u00b7 ' + esc(r.address + ':' + r.port) + '</div></div>' +
-        '<div class="ping"><div class="p' + ((typeof r.ms === 'number' && r.ms < 300) ? ' h-ok' : (r.error ? ' h-no' : '')) + '">' + esc(ms) + '</div>' + health + '</div></div></div>';
+        '<div class="t"><div class="nm">' + esc(r.name) + (isSel ? ' \u25cf' : '') + '</div><div class="ds">' + esc(PROTO_LABEL[r.protocol] || (r.protocol || '').toUpperCase()) + (r.security ? ' \u00b7 ' + esc(secLabel(r.security)) : '') + ' \u00b7 ' + esc(r.address + ':' + r.port) + '</div></div>' +
+        (typeof r.ms === 'number' ? pingChipHtml(r.ms) : '<span class="pingchip n"><i></i>' + esc(r.error ? 'Failed' : '\u2014 ms') + '</span>') +
+        '<span class="pingone" data-pingone="' + esc(r.id) + '" data-ember-wired="1">Ping</span></div></div>';
     }).join('');
     const extra = Math.max(0, list.length - showN);
     const autoRec = (store.subscriptions || []).find(x => x && x.id === g.id);
@@ -2585,15 +2597,16 @@ async function paintV2raySubs() {
     const pingBtn = g.imported ? ''
       : (pingSt.running && pingSt.subId === g.id)
         ? '<span class="btn btn-red" data-substop="' + esc(g.id) + '" data-ember-wired="1">Stop \u00b7 ' + pingSt.done + '/' + pingSt.total + '</span>'
-        : '<span class="btn btn-o" data-subping="' + esc(g.id) + '" data-ember-wired="1">Ping</span>';
+        : '<span class="chipbtn o" data-subping="' + esc(g.id) + '" data-ember-wired="1">Ping</span>';
     const kebab = g.imported ? ''
       : '<span class="kebab" data-subkebab="' + esc(g.id) + '" data-ember-wired="1" title="Subscription options">\u22ee</span>';
-    return '<div class="glass sgroup"><div class="sghead"><div><div class="sgname">' +
-      esc((g.builtin ? 'Built-in \u00b7 ' : '') + g.name) + '</div><div class="sgmeta">' + meta + '</div></div>' +
-      '<div style="display:flex;align-items:center;gap:10px;flex:none">' + pingBtn + kebab + '</div></div>' +
-      (rows || '<div class="line">No servers yet \u2014 tap Update to fetch this subscription.</div>') + foot + '</div>';
+    return '<div class="grouphead"><div class="t"><div class="nm">' +
+      esc((g.builtin ? 'Built-in \u00b7 ' : '') + g.name) + '</div><div class="ds">' + meta +
+      (g.best ? ' \u00b7 Best: ' + esc(g.best.name) + ' \u00b7 ' + g.best.ms + ' ms' : '') + '</div></div>' +
+      pingBtn + kebab + '</div>' +
+      (rows || '<div class="line">No servers yet \u2014 tap Update to fetch this subscription.</div>') + foot;
   }).filter(Boolean).join('');
-  pickerMount.innerHTML = '<div class="subpicker"><span class="pl">Subscriptions</span><div class="pills">' + pills +
+  if (pickerMount) pickerMount.innerHTML = '<div class="subpicker"><span class="pl">Subscriptions</span><div class="pills">' + pills +
     '</div><span class="btn btn-o" data-subupdate="1" data-ember-wired="1">Update</span></div>';
   /* Filter chips (All / V2Ray / Fast < 100 ms, real counts).
    * BUILD 2069: the old Mozilla / Lantern chips are gone — they
@@ -2617,10 +2630,10 @@ async function paintV2raySubs() {
   }
   const capNote = renderedRows >= RENDER_CAP
     ? '<div class="line" style="grid-column:1 / -1">Showing the first ' + RENDER_CAP + ' rows \u2014 use the filter or search to narrow the list.</div>' : '';
-  mount.innerHTML = '<div class="subgrid">' + (cards ||
+  mount.innerHTML = (cards ||
     (filtering
       ? '<div class="line">No configs match \u2014 <span data-clearfilters="1" data-ember-wired="1" style="cursor:pointer;color:var(--orange)">clear search and filters</span>.</div>'
-      : '<div class="line">No subscriptions yet.</div>')) + capNote + '</div>';
+      : '<div class="line">No subscriptions yet.</div>')) + capNote;
   /* Upgrade store rows to the full row (kebab actions, traffic,
    * quarantine badge); live-only rows keep the plain select row. */
   if (typeof buildServerRow === 'function') {
@@ -2649,11 +2662,11 @@ async function paintV2raySubs() {
         profiles: (g.profiles || []).map((r) => storeById.get(r.id) || r) }));
     };
   });
-  pickerMount.querySelectorAll('[data-picker]').forEach((el) => {
+  (pickerMount || mount).querySelectorAll('[data-picker]').forEach((el) => {
     el.style.cursor = 'pointer';
     el.onclick = () => { S.setPicker(el.dataset.picker); paintV2raySubs().catch(() => {}); };
   });
-  const upd = pickerMount.querySelector('[data-subupdate]');
+  const upd = document.querySelector('[data-subupdate]');
   if (upd) {
     upd.style.cursor = 'pointer';
     upd.onclick = async () => {
@@ -2779,12 +2792,8 @@ function paintEnginePage() {
      * engine tag + country-prefixed name + protocol · security ·
      * address · ms · Built-in · group. */
     const vhint = document.querySelector('#app .head .hint');
-    if (vhint) {
-      const VS = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
-      let vn = 0;
-      try { vn = (VS ? (VS.subscriptionGroups() || []) : []).reduce((a, g) => a + ((g.profiles || []).length), 0); } catch (e) { vn = 0; }
-      if (vn > 0) vhint.textContent = vn + ' configs — each subscription pings on its own.';
-    }
+    /* BUILD 2070 sample2 hint verbatim; count lives in railfoot.
+     * (Perf: no subscriptionGroups() rebuild just for a hint.) */
     const card = cardByHead(document, /selected config/i);
     if (p) {
       const live = liveProfileOf(p);
@@ -2792,16 +2801,28 @@ function paintEnginePage() {
       const grp = (live && live.group) || p.group;
       const bits = [(PROTO_LABEL[p.protocol] || p.protocol) + (p.security ? ' · ' + secLabel(p.security) : ''),
         p.address ? p.address + ':' + p.port : 'verbatim JSON']; // BUILD 2064 (M-1)
-      if (pingMs != null) bits.push(pingMs + ' ms');
       if (grp) bits.push(((live && live.builtin) || String(p.subId || '').indexOf('builtin-') === 0 ? 'Built-in · ' : '') + grp);
-      setCard(card, 'V2Ray', displayNameOf(p), bits.join(' · '));
+      setCard(card, 'V2Ray', displayNameOf(p) + ' \u25cf', bits.join(' · '));
+      const chipEl = document.getElementById('v2ray-selected-ping');
+      if (chipEl) chipEl.innerHTML = pingChipHtml(pingMs != null ? pingMs : null);
+      const noteEl = document.getElementById('v2ray-selected-ping-note');
+      if (noteEl) noteEl.textContent = pingMs != null
+        ? 'Measured through the config.' : 'Not measured yet — tap Ping.';
+    } else {
+      const chipEl = document.getElementById('v2ray-selected-ping');
+      if (chipEl) chipEl.innerHTML = pingChipHtml(null);
     }
-    const sess = cardByHead(document, /session/i);
-    setStat(sess, 'uploaded', profiles.reduce((a, x) => a + (x.upBytes || 0), 0));
-    setStat(sess, 'downloaded', profiles.reduce((a, x) => a + (x.downBytes || 0), 0));
-    setStat(sess, 'exit', null);
-    const line = sess && sess.querySelector('.line');
-    if (line) line.textContent = 'Per-config traffic is counted and kept, as on Android — ' + profiles.length + ' config(s) on this machine.';
+    const connectChip = document.getElementById('v2ray-connect-chip');
+    if (connectChip) connectChip.textContent =
+      isConnectedWord(engineState.get('v2ray')) ? 'Disconnect' : 'Connect';
+    const bytesEl = document.getElementById('v2ray-session-bytes');
+    if (bytesEl) bytesEl.textContent =
+      fmtBytes(profiles.reduce((a, x) => a + (x.upBytes || 0), 0)) + ' / ' +
+      fmtBytes(profiles.reduce((a, x) => a + (x.downBytes || 0), 0));
+    const exitEl = document.getElementById('v2ray-session-exit');
+    if (exitEl) exitEl.textContent =
+      (window.__emberExitIp && isConnectedWord(engineState.get('v2ray')))
+        ? window.__emberExitIp : '\u2014';
     paintV2raySubs().catch(() => {});
     /* BUILD 2062 (appearance): the win-fresh V2Ray sample has ONE
      * "Routing & DNS" card, not two krows — the values live on
@@ -2823,7 +2844,7 @@ function paintEnginePage() {
     startMozillaStatusPolling(); // BUILD 2049 (D6): status refresh while the page is open
     paintMozillaLocations().catch(() => {});
     const sess = cardByHead(document, /session/i);
-    setStat(sess, 'uploaded', null); setStat(sess, 'downloaded', null); setStat(sess, 'exit', null);
+    setStat(cardByHead(document, /speed/i), 'upload', null); setStat(cardByHead(document, /speed/i), 'download', null);
   } else if (eng === 'lantern') {
     /* BUILD 2059 Phase 3 (H4, B-LAN): the "Private server" card
      * branch is DELETED — it rendered "Added" + "Use this server" /
@@ -2834,7 +2855,22 @@ function paintEnginePage() {
      * naming that). The Settings rows carry the honest disabled
      * state instead. */
     const sess = cardByHead(document, /session/i);
-    setStat(sess, 'uploaded', null); setStat(sess, 'downloaded', null); setStat(sess, 'exit', null);
+    setStat(cardByHead(document, /speed/i), 'upload', null); setStat(cardByHead(document, /speed/i), 'download', null);
+    /* BUILD 2070: server list card (Mozilla-page style) +
+     * live speed line, mounted once per page paint. */
+    if (!document.getElementById('lantern-servers')) {
+      const speedCard = cardByHead(document, /speed/i);
+      const card = document.createElement('div');
+      card.className = 'panel';
+      card.innerHTML = '<div class="phead"><span class="ptitle">Servers</span></div>' +
+        '<div class="note">Tap a server to select it. Ping chips use the same colours as Mozilla and V2Ray.</div>' +
+        '<div id="lantern-servers"><div class="note">Loading servers\u2026</div></div>' +
+        '<div class="kv"><span class="k">Live speed</span><span class="v" id="lantern-speed">\u2014</span></div>';
+      if (speedCard && speedCard.parentNode) speedCard.parentNode.insertBefore(card, speedCard);
+      else if (sess && sess.parentNode) sess.parentNode.appendChild(card);
+    }
+    paintLanternServers().catch(() => {});
+    startLanternLivePolling();
     CTRLS.lantern.selected().then(sel => {
       const val = krowVal(/server selection/i);
       if (val && sel) val.innerHTML = esc(sel.name || sel.id || sel.serverId || 'Automatic') + ' <span class="chev">›</span>';
@@ -4813,12 +4849,14 @@ function wireChipbtns() {
     if (btn.dataset.emberWired) return;
     const label = btn.textContent.trim();
     const go = fn => { btn.style.cursor = 'pointer'; btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
-    if (currentScreen === 'v2ray' && /all configs/i.test(label)) {
+    if (currentScreen === 'v2ray' && /^(connect|disconnect)$/i.test(label)) {
+      go(() => toggleConnect('v2ray'));
+    } else if (currentScreen === 'v2ray' && /all configs/i.test(label)) {
       /* BUILD 2069: one page — the chip scrolls the single list
        * to the selected config's row (or to the list top when
        * nothing is selected / the row is filtered out). */
       go(() => {
-        const row = document.querySelector('#v2ray-subs .srvrow.sel');
+        const row = document.querySelector('#v2ray-subs .krow.sel, #v2ray-subs .srvrow.sel');
         if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
         else { const m = document.getElementById('v2ray-subs'); if (m) m.scrollTop = 0; }
       });
@@ -5440,6 +5478,14 @@ async function paintMozillaLocations(opts) {
     }
     return '—';
   };
+  /* BUILD 2070 (owner): Mozilla ping gets the same green/yellow/
+   * red chip as V2Ray/Lantern (<=120 / 121-399 / >=400). */
+  const delayHtml = loc => {
+    const p = window.EmberControllers.mozillaLocationPing(loc);
+    if (pending.has(String(loc.code || '').toUpperCase())) return 'Testing\u2026';
+    if (p.ms > 0) return pingChipHtml(p.ms);
+    return esc(delayText(loc));
+  };
   const agoText = () => {
     if (summaryText) return summaryText;
     if (!pingedAtMs) return '';
@@ -5468,7 +5514,7 @@ async function paintMozillaLocations(opts) {
       '" data-country="' + esc(country) + '"' + (mozillaChooseBusy !== null ? ' aria-disabled="true"' : '') + '>' +
       '<div class="t"><div class="nm">' + esc(title) + (chosen !== null && chosen === country.toLowerCase() ? ' ●' : '') + '</div>' +
       '<div class="ds">' + esc(sub) + '</div></div>' +
-      '<div class="val">' + esc(busyFor(country) ? 'Saving…' : (loc ? delayText(loc) : '')) + '</div></div>';
+      '<div class="val">' + (busyFor(country) ? 'Saving…' : (loc ? delayHtml(loc) : '')) + '</div></div>';
     const progress = mozillaPingInFlight
       ? '<div class="ds mozilla-ping-progress">' + (totalCount > 0 ? 'Testing delay ' + Math.min(doneCount, totalCount) + '/' + totalCount + '…' : 'Testing delay…') + '</div>'
       : (agoText() ? '<div class="ds mozilla-ping-progress">' + esc(agoText()) + '</div>' : '');
@@ -5487,7 +5533,7 @@ async function paintMozillaLocations(opts) {
         '" data-code="' + esc(loc.code || '') + '"' + (mozillaChooseBusy !== null ? ' aria-disabled="true"' : '') + '>' +
         '<div class="t"><div class="nm">' + esc(loc.city || loc.name || loc.code || '') + (chosen !== null && chosen === String(loc.code || '').toLowerCase() ? ' ●' : '') + '</div>' +
         '<div class="ds">' + esc(loc.name || '') + (loc.server ? ' · ' + esc(loc.server) : '') + '</div></div>' +
-        '<div class="val">' + esc(busyFor(loc.code || '') ? 'Saving…' : delayText(loc)) + ' <span class="mozilla-ping-one" data-ember-wired="1" data-code="' + esc(loc.code || '') + '">Ping</span></div></div>'
+        '<div class="val">' + (busyFor(loc.code || '') ? 'Saving…' : delayHtml(loc)) + ' <span class="pingone mozilla-ping-one" data-ember-wired="1" data-code="' + esc(loc.code || '') + '">Ping</span></div></div>'
       ).join('') + '</div>';
     wirePanel();
     if (scroller && scrollTop !== null) scroller.scrollTop = scrollTop;
@@ -8355,20 +8401,39 @@ function displayNameOf(p) { const c = countryCodeOf(p); return c ? c + ' · ' + 
 function cityCountryOf(p) { const c = countryCodeOf(p); const city = String((p && p.name) || '').split(' — ')[0]; return c ? city + ', ' + c : city; }
 /* BUILD 2060 win-fresh (P22): resolve the live subscription member for
  * a selected store profile — see the P22 header above. */
-function liveProfileOf(p) {
-  if (!p) return null;
+/* BUILD 2070 perf (owner: app lags): liveProfileOf scanned every
+ * group/profile per call, and serverRowMs calls it per row — with
+ * 1,247 configs one paint was ~1.5M comparisons plus a fresh
+ * subscriptionGroups() rebuild per row. One index, rebuilt at
+ * most every 500 ms, O(1) lookups. */
+let liveProfileIndex = null;
+let liveProfileIndexAt = 0;
+function liveIndex() {
+  const now = Date.now();
+  if (liveProfileIndex && now - liveProfileIndexAt < 500) return liveProfileIndex;
+  const byId = new Map(), byNameAddr = new Map();
   try {
     const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
     const gs = S ? (S.subscriptionGroups() || []) : [];
     for (const g of gs) {
       for (const r of (g.profiles || [])) {
-        if (r.id === p.id || (r.name === p.name && r.address === p.address)) {
-          return { ms: (typeof r.ms === 'number') ? r.ms : null, error: r.error || null, group: g.name, builtin: !!g.builtin };
-        }
+        const rec = { ms: (typeof r.ms === 'number') ? r.ms : null,
+          error: r.error || null, group: g.name, builtin: !!g.builtin };
+        if (r.id && !byId.has(r.id)) byId.set(r.id, rec);
+        const k = r.name + '|' + r.address;
+        if (!byNameAddr.has(k)) byNameAddr.set(k, rec);
       }
     }
   } catch (e) { /* subs unavailable */ }
-  return null;
+  liveProfileIndex = { byId, byNameAddr };
+  liveProfileIndexAt = now;
+  return liveProfileIndex;
+}
+function liveProfileOf(p) {
+  if (!p) return null;
+  const idx = liveIndex();
+  return (p.id && idx.byId.get(p.id)) ||
+    idx.byNameAddr.get(p.name + '|' + p.address) || null;
 }
 let serversGroup = 'all'; // BUILD 2062 (B-5) chip filter; BUILD 2069: all | v2ray | fast (Mozilla/Lantern chips retired with the Servers page)
 const serversExpanded = new Set(); // group ids showing all their rows (not just the first 12)
@@ -8386,7 +8451,7 @@ function serverRowMs(p) {
 }
 function buildServerRow(p) {
   const row = document.createElement('div');
-  row.className = 'srvrow' + (p.id === store.selectedProfileId ? ' sel' : '');
+  row.className = 'krow srvrow' + (p.id === store.selectedProfileId ? ' sel' : '');
   const rowMs = serverRowMs(p);
   const pingTxt = rowMs != null ? `${rowMs} ms<small>${rowMs <= 120 ? 'Fast' : 'Slow'}</small>` : '— ms<small>untested</small>';
   const pingColor = rowMs == null ? 'var(--faint)' : rowMs <= 120 ? 'var(--green)' : rowMs < 400 ? 'var(--amber)' : 'var(--red)';
@@ -8403,19 +8468,27 @@ function buildServerRow(p) {
         (p.address ? ' · ' + p.address + ':' + p.port : '')
       : (PROTO_LABEL[p.protocol] || p.protocol) + ' · ' + secLabel(p.security) +
         ' · ' + p.address + ':' + p.port;
-  row.innerHTML = `<div class="flagc">${esc(profileFlag(p))}</div>
-    <div class="grow"><div class="nm">${esc(p.name)}</div>
-    <div class="meta">${esc(metaTxt)}${trafficTxt}</div>
+  row.innerHTML = `<span class="flag">${esc(profileFlag(p))}</span>
+    <div class="t"><div class="nm">${esc(p.name)}${p.id === store.selectedProfileId ? ' \u25cf' : ''}</div>
+    <div class="ds">${esc(metaTxt)}${trafficTxt}</div>
     ${p.protocol === EP.CUSTOM_PROTOCOL ? '<span class="badge-custom">Verbatim JSON</span>' : ''}
     ${p.protocol === EP.CUSTOM_OUTBOUND_PROTOCOL ? '<span class="badge-custom">Raw outbound</span>' : ''}
     ${insecure ? '<span class="badge-ns">Not secure — unencrypted</span>' : ''}
     ${p.quarantined ? '<span class="badge-ns">QUARANTINED — restore via ⋮</span>' : ''}</div>
-    <div class="pingc" style="color:${pingColor}">${pingTxt}</div>
+    ${rowMs != null ? pingChipHtml(rowMs) : '<span class="pingchip n"><i></i>\u2014 ms</span>'}
+    <span class="pingone" title="Ping this config">Ping</span>
     <span class="kebab" title="Connect / ping / edit / share / delete">⋮</span>`;
   row.style.cursor = 'pointer';
   row.onclick = async () => {
     store.selectedProfileId = p.id;
     await storeSet('selectedProfileId', p.id);
+    renderV2rayList();
+  };
+  const pingOne = row.querySelector('.pingone');
+  if (pingOne) pingOne.onclick = async ev => {
+    ev.stopPropagation();
+    pingOne.textContent = 'Pinging\u2026';
+    try { await pingProfileInto(p, { textContent: '' }); } catch (e) { showSvcError(e); }
     renderV2rayList();
   };
   const kebab = row.querySelector('.kebab');
@@ -8738,7 +8811,16 @@ function wireV2rayList() {
     search.innerHTML = '<input id="srv-q" placeholder="Search servers, countries, protocols..." style="flex:1;background:none;border:none">';
     const inp = document.getElementById('srv-q');
     inp.value = serversQuery || '';
-    inp.oninput = e => { serversQuery = e.target.value.toLowerCase(); paintV2raySubs().catch(() => {}); };
+    let searchDebounce = null;
+    inp.oninput = e => {
+      const q = e.target.value.toLowerCase();
+      if (q === serversQuery) return;
+      serversQuery = q;
+      /* BUILD 2070 perf: debounce — repainting 1,247-config list
+       * per keystroke was a visible stall. */
+      clearTimeout(searchDebounce);
+      searchDebounce = setTimeout(() => paintV2raySubs().catch(() => {}), 140);
+    };
   }
   /* BUILD 2062 (B-5): the header buttons — ADD SUBSCRIPTION (the
    * sample's button) prompts for a URL and imports it; FILTER opens
@@ -10146,6 +10228,138 @@ function lanternSessionOnWord(eng, word) {
   if (eng !== 'lantern') return;
   if (isConnectedWord(word)) { startLanternSession(); return; }
   if (currentLanternSession) closeLanternSession().catch(() => {});
+}
+/* BUILD 2070: ONE ping-chip shape + thresholds for every page
+ * (owner: green/yellow/red same on V2Ray, Mozilla, Lantern):
+ * <=120 ms green, 121-399 amber, >=400 red, untested grey. */
+function pingChipHtml(ms) {
+  if (ms == null || !Number.isFinite(Number(ms))) {
+    return '<span class="pingchip n"><i></i>\u2014 ms</span>';
+  }
+  const v = Math.round(Number(ms));
+  const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
+  return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
+}
+function lanternServerMs(srv) {
+  if (!srv) return null;
+  for (const k of ['ping', 'latency', 'delay', 'latencyMs', 'pingMs', 'rtt']) {
+    if (typeof srv[k] === 'number' && Number.isFinite(srv[k])) return srv[k];
+  }
+  return null;
+}
+function lanternServerLabel(srv) {
+  if (!srv) return 'Automatic';
+  return srv.name || srv.city || srv.country || srv.id || srv.serverId || 'Server';
+}
+/* BUILD 2070 (owner: «سرور گفتم لود بشه انتخاب کنم راحت» +
+ * page was decoration while Connected): Lantern servers load
+ * into a tappable list (Mozilla-page style, ping chips), and
+ * the session/speed fields paint LIVE from the adapter
+ * counters while the page is open — no decorative dashes. */
+let lanternLiveTimer = null;
+let lanternLivePrev = null;
+async function paintLanternServers() {
+  const mount = document.getElementById('lantern-servers');
+  if (!mount) return;
+  let list = [];
+  let sel = null;
+  try {
+    const servers = await CTRLS.lantern.servers();
+    list = Array.isArray(servers) ? servers
+      : (servers && (servers.servers || servers.data)) || [];
+    sel = await CTRLS.lantern.selected().catch(() => null);
+  } catch (e) {
+    mount.innerHTML = '<div class="note">Servers could not load: ' +
+      esc(String((e && e.message) || e)) + '</div>';
+    return;
+  }
+  const selId = sel && (sel.id || sel.serverId);
+  if (!list.length) {
+    mount.innerHTML = '<div class="note">The Lantern daemon returned no servers yet — connect once and reopen this page.</div>';
+    return;
+  }
+  mount.innerHTML = list.map((srv) => {
+    const id = srv.id || srv.serverId || '';
+    const isSel = id && id === selId;
+    const sub = [srv.country, srv.city].filter(Boolean).join(' \u00b7 ') ||
+      (srv.protocol || 'Lantern exit');
+    return '<div class="kv lantern-srv" data-lantern-server="' + esc(id) +
+      '" style="cursor:pointer;' + (isSel ? 'background:rgba(255,122,41,.08);border-radius:8px' : '') +
+      '"><span class="k">' + esc(lanternServerLabel(srv)) +
+      (isSel ? ' \u25cf' : '') + '<br><small>' + esc(sub) + '</small></span>' +
+      '<span class="v">' + pingChipHtml(lanternServerMs(srv)) + '</span></div>';
+  }).join('') +
+    '<div class="note" style="margin-top:6px">Ping: <span style="color:var(--green)">\u25cf \u2264120 ms fast</span> ' +
+    '<span style="color:var(--amber)">\u25cf 121-399 ms slow</span> ' +
+    '<span style="color:var(--red)">\u25cf \u2265400 ms very slow</span></div>';
+  mount.querySelectorAll('[data-lantern-server]').forEach((row) => {
+    row.onclick = async () => {
+      const id = row.getAttribute('data-lantern-server');
+      if (!id) return;
+      try {
+        await CTRLS.lantern.selectServer(id);
+        showSvcNote('Lantern server selected.');
+        paintLanternServers().catch(() => {});
+        paintEnginePage();
+      } catch (e) { showSvcError(e); }
+    };
+  });
+  /* Exit/latency fields from the SELECTED server record. */
+  const selSrv = list.find((x) => (x.id || x.serverId) === selId) || sel;
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  if (selSrv) {
+    set('lantern-exit', lanternServerLabel(selSrv));
+    const ms = lanternServerMs(selSrv);
+    if (ms != null) {
+      set('lantern-latency', Math.round(ms) + ' ms');
+      set('lantern-last-latency', Math.round(ms) + ' ms');
+      const sc = cardByHead(document, /speed/i);
+      if (sc) sc.querySelectorAll('.statlbl').forEach(l => {
+        if (l.textContent.trim().toLowerCase() === 'latency') {
+          const n = l.parentElement && l.parentElement.querySelector('.statnum');
+          if (n) n.textContent = Math.round(ms) + ' ms';
+        }
+      });
+    }
+  }
+}
+async function paintLanternLive() {
+  if (currentScreen !== 'lantern') return;
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  paintLanternSessions();
+  const connected = isConnectedWord(engineState.get('lantern'));
+  let live = null;
+  try { live = await CTRLS.lantern.liveStats(); } catch { live = null; }
+  if (currentScreen !== 'lantern') return;
+  const speedCard = cardByHead(document, /speed/i);
+  if (connected && live && live.ok) {
+    setStat(speedCard, 'upload', live.sessionUpBytes);
+    setStat(speedCard, 'download', live.sessionDownBytes);
+    if (live.sessionDownBytes != null) set('lantern-last-down', fmtBytes(live.sessionDownBytes));
+    if (live.sessionUpBytes != null) set('lantern-last-up', fmtBytes(live.sessionUpBytes));
+    const now = Date.now();
+    if (lanternLivePrev && lanternLivePrev.at < now) {
+      const dt = (now - lanternLivePrev.at) / 1000;
+      const downRate = Math.max(0, (live.downBytes - lanternLivePrev.down) / dt);
+      const upRate = Math.max(0, (live.upBytes - lanternLivePrev.up) / dt);
+      set('lantern-speed', fmtBytes(downRate) + '/s down \u00b7 ' + fmtBytes(upRate) + '/s up');
+    }
+    lanternLivePrev = { at: now, up: live.upBytes, down: live.downBytes };
+  } else if (connected) {
+    set('lantern-speed', 'adapter counters unavailable');
+  }
+}
+function startLanternLivePolling() {
+  if (lanternLiveTimer) return;
+  const tick = () => {
+    if (currentScreen !== 'lantern') {
+      clearInterval(lanternLiveTimer); lanternLiveTimer = null; lanternLivePrev = null;
+      return;
+    }
+    paintLanternLive().catch(() => {});
+  };
+  lanternLiveTimer = setInterval(tick, 2000);
+  tick();
 }
 function paintLanternSessions() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };

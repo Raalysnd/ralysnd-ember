@@ -299,6 +299,52 @@ async function portChecks() {
   try { blocker.close(); } catch {}
 }
 
+
+/* ---- J: Lantern live page + server list (owner photo) ---- */
+{
+  const ctrlSrc = fs.readFileSync(path.join(electronDir, 'renderer', 'controllers.js'), 'utf8');
+  ok(/async liveStats\(\)/.test(ctrlSrc) && /sessionDownBytes/.test(ctrlSrc),
+    'J1 controller liveStats derives session bytes from adapter counters');
+  ok(/paintLanternServers/.test(appSrc) && /data-lantern-server/.test(appSrc) &&
+    /selectServer\(id\)/.test(appSrc),
+    'J2 server list loads and tap selects via tracked selectServer');
+  ok(/startLanternLivePolling/.test(appSrc) && /lantern-speed/.test(appSrc) &&
+    /setInterval\(tick, 2000\)/.test(appSrc),
+    'J3 live polling paints speed/session while page open');
+  ok(/\.gcard, \.panel/.test(appSrc) && /\.ptitle/.test(appSrc),
+    'J4 cardByHead finds panel-shaped Lantern cards (decoration root)');
+  const pingChipHtml = new Function(
+    extractFn(appSrc, 'function pingChipHtml') + '\n;return pingChipHtml;')();
+  ok(pingChipHtml(50).includes('pingchip g') && pingChipHtml(120).includes('pingchip g') &&
+    pingChipHtml(121).includes('pingchip y') && pingChipHtml(399).includes('pingchip y') &&
+    pingChipHtml(400).includes('pingchip r') && pingChipHtml(null).includes('pingchip n'),
+    'J5 ping thresholds <=120 green, 121-399 amber, >=400 red, null grey');
+}
+
+
+/* ---- K: V2Ray sample2 + Mozilla chips + perf budgets ---- */
+{
+  const tpl = JSON.parse(fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8'));
+  const css = fs.readFileSync(path.join(electronDir, 'renderer', 'app.css'), 'utf8');
+  ok(/grid-template-columns:0\.72fr 1\.35fr/.test(css) && tpl.v2ray.includes('v2ray-grid'),
+    'K1 sample2 grid 0.72fr/1.35fr exact');
+  ok(tpl.v2ray.includes('Selected config') && tpl.v2ray.includes('Add configs') &&
+    tpl.v2ray.includes('Routing &amp; DNS') && tpl.v2ray.includes('Subscriptions') &&
+    tpl.v2ray.includes('class="legend"') && tpl.v2ray.includes('data-subupdate'),
+    'K2 sample2 cards: selected/add/routing-session/subscriptions/legend/update');
+  ok(/delayHtml/.test(appSrc) && /pingChipHtml\(p\.ms\)/.test(appSrc),
+    'K3 Mozilla ping coloured via shared chip');
+  ok(/liveProfileIndex/.test(appSrc) && /now - liveProfileIndexAt < 500/.test(appSrc),
+    'K4 perf: live profile index cached 500ms (no per-row full scan)');
+  ok(/searchDebounce/.test(appSrc) && /setTimeout\(\(\) => paintV2raySubs/.test(appSrc),
+    'K5 perf: search repaint debounced');
+  ok(/storeById\.get\(r\.id\)/.test(appSrc) &&
+    !/\(store\.profiles \|\| \[\]\)\.find\(\(p\) => p\.id === r\.id\)/.test(appSrc),
+    'K6 perf: rowMsOf map lookup, no per-row find');
+  ok(/class="grouphead"/.test(appSrc) && /pingone/.test(appSrc),
+    'K7 sample2 grouphead + per-row Ping');
+}
+
 portChecks().then(() => {
   console.log(fails ? ('\n' + fails + '/' + count + ' FAILED')
     : ('\nall ' + count + ' checks passed'));

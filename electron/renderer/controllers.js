@@ -2147,6 +2147,25 @@ class LanternEngine {
   }
   async servers() { await this.startDaemon(); return this.call('GET', '/servers'); }
   async selected() { return this.call('GET', '/server/selected'); }
+  /* BUILD 2070 (owner photo: Lantern page was decoration —
+   * SPEED & DATA dashes while Connected): live session bytes
+   * from the identified TUN adapter counters minus the proof-
+   * time baseline. Unidentified adapter = nulls, never guessed
+   * bytes (same honesty rule as the proof counter lane). */
+  async liveStats() {
+    const stats = await svc('lantern.adapterStats', {}).catch(() => null);
+    if (!lanternAdapterStatsUsable(stats)) {
+      return { ok: false, upBytes: null, downBytes: null,
+        sessionUpBytes: null, sessionDownBytes: null };
+    }
+    const base = lanternAdapterStatsUsable(this._statsBase) &&
+      this._statsBase.interfaceIndex === stats.interfaceIndex
+      ? this._statsBase : null;
+    return { ok: true, interfaceIndex: stats.interfaceIndex,
+      upBytes: stats.upBytes, downBytes: stats.downBytes,
+      sessionUpBytes: base ? Math.max(0, stats.upBytes - base.upBytes) : null,
+      sessionDownBytes: base ? Math.max(0, stats.downBytes - base.downBytes) : null };
+  }
   /* BUILD 2067 fix ADV2-2 (adversarial round-2 Medium): the
    * ONE door for a server pick. Every mutating daemon POST
    * is settlement-tracked (ADV-1) so a reconnect gates on

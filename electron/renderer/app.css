@@ -404,3 +404,42 @@ input.fieldbox:focus{border-color:var(--orange)}
 .ember-dialog-btn{background:var(--panel2);border:1px solid var(--line2);
     color:var(--text);border-radius:8px;font-size:12.5px;padding:7px 16px;cursor:pointer}
 .ember-dialog-btn.ok{background:var(--orange);border-color:transparent;color:#14100c;font-weight:600}
+
+/* ---- BUILD 2070 V2Ray sample2 (owner approved «عالیه»): exact
+ * grid 0.72fr/1.35fr, shared ping chips both pages ---- */
+.v2ray-grid{grid-template-columns:0.72fr 1.35fr;flex:1;min-height:0;margin-top:16px}
+.v2ray-grid .col{display:flex;flex-direction:column;gap:16px;min-height:0}
+.v2ray-grid .gcard{flex:none}
+.v2ray-grid .gcard .big{font-size:19px;font-weight:700}
+.v2ray-subs-panel{display:flex;flex-direction:column;min-height:0}
+.tagpill{font-size:10px;font-weight:700;letter-spacing:1.6px;color:var(--orange);
+ border:1px solid rgba(255,122,41,.5);border-radius:999px;padding:4px 10px;text-transform:uppercase}
+.chipbtn.fill{background:var(--orange);border-color:var(--orange);color:#14100C}
+.pingchip{display:inline-flex;align-items:center;gap:6px;min-width:82px;justify-content:center;
+ font-size:13px;font-weight:700;border-radius:999px;padding:5px 11px;border:1px solid;white-space:nowrap}
+.pingchip i{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.pingchip.g{color:var(--green);border-color:rgba(62,213,152,.45);background:rgba(62,213,152,.09)}
+.pingchip.y{color:var(--amber);border-color:rgba(255,179,71,.45);background:rgba(255,179,71,.09)}
+.pingchip.r{color:var(--red);border-color:rgba(255,107,94,.5);background:rgba(255,107,94,.09)}
+.pingchip.n{color:var(--faint);border-color:var(--line2);background:var(--panel2);font-weight:600}
+.pingone{cursor:pointer;font-size:10.5px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
+ color:var(--orange);border:1px solid rgba(255,122,41,.5);border-radius:999px;padding:4px 10px;white-space:nowrap}
+.legend{display:flex;gap:16px;align-items:center;margin-top:9px;padding-top:9px;
+ border-top:1px solid var(--line);font-size:11.5px;color:var(--dim);flex:none;flex-wrap:wrap}
+.legend b{font-weight:700}.lg{color:var(--green)}.ly{color:var(--amber)}.lr{color:var(--red)}
+.loc-head{display:flex;align-items:flex-start;gap:14px;margin-top:6px}
+.loc-head .t{flex:1;min-width:0}
+.loc-head .nm{font-size:14.5px;font-weight:600}
+.loc-head .ds{margin-top:3px;font-size:12.5px;color:var(--dim);line-height:1.45}
+.grouphead{display:flex;align-items:flex-start;gap:12px;padding:10px 2px 5px}
+.grouphead .t{flex:1;min-width:0}
+.grouphead .nm{font-size:15px;font-weight:700}
+.grouphead .ds{margin-top:2px;font-size:12px;color:var(--dim)}
+.kebab{color:var(--faint);font-size:16px;flex:none;cursor:pointer}
+#v2ray-subs .krow{padding:6px 10px;border-radius:12px}
+#v2ray-subs .krow.sel{background:rgba(255,122,41,.09);
+ box-shadow:inset 0 0 0 1px rgba(255,122,41,.35);border-top-color:transparent}
+#v2ray-subs .flag{width:32px;height:32px}
+#v2ray-subs .sgfoot{display:flex;justify-content:space-between;gap:12px;
+ padding:7px 2px 2px;font-size:12px;color:var(--dim)}
+.v2ray-subs-panel .search{flex:none;margin-bottom:6px}
