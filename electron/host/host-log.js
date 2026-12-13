@@ -336,6 +336,55 @@ function scrubLogLineForExport(text) {
    * log word — fail closed whole-line. */
   if (/-----BEGIN |-----END /.test(rawLine) ||
       /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+  /* BUILD 2075 (X-1): keyword FAMILIES defined once, driving
+   * every rule site (space / [:=|] / quoted-pair / JSON / XML)
+   * in both copies — the synonym whack-a-mole (exit/node/relay
+   * destinations, mnemonic/seed/recovery/backup credentials)
+   * came from each site carrying its own list. Compound labels
+   * (seed_phrase, backup_code, exit_node) match via the stem;
+   * multiword labels (seed phrase, exit node <value>) via the
+   * phrase/role extensions. Diagnostic value words (exit code
+   * -1, node ready, relay failed, recovery mode) survive. */
+  const CRED_STEMS = 'mnemonic|seed|recovery|backup|wallet|' +
+    'verification|authenticator|token|secret|password|passwd|' +
+    'passphrase|passcode|pass[_-]?word|credential|signature|' +
+    'authorization|session|cookie|csrf|nonce|cnonce|salt|response|' +
+    'api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|apikey|' +
+    'privatekey|publickey|pwd|otp|psk|login|account|phone|mobile|' +
+    'email|uid|mfa|pin|auth|user|username|keystore|keys|mykey';
+  const CRED_LABEL = String.raw`[\w-]*?(?:${CRED_STEMS})[\w-]*` +
+    String.raw`(?:[\s_-](?:phrase|code|words?))?`;
+  const DEST_WORDS = 'hostname|servername|destination|next[-_]?hop|' +
+    'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
+    'resolved|dial|via|target|address|remote|domain|through|proxy|' +
+    'from|exit|node|relay|egress|ingress|hop|backend|outbound|' +
+    'accepted|connecting|connected|resolving|' +
+    'inbound|entry|origin|route|tunnel|bridge';
+  /* prefix is [\w]*? (no hyphen/dot): ember-host: log prefix
+   * and proc.exit event names are not destinations. */
+  const DEST_LABEL = String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*`;
+  const DIAG = 'failed|failure|error|expired|invalid|missing|required|' +
+    'started|stopped|closed|denied|timeout|ok|success|successfully|' +
+    'established|locked|successful|enabled|disabled|mode|check|ready|' +
+    'code|status|count|balance|address|point|header|policy|table|version|' +
+    'active|inactive|healthy|unhealthy|online|offline|available|' +
+    'completed|complete|done|created|restored|verified|generated|' +
+    'unavailable|reachable|unreachable';
+  const reDiag = new RegExp('^(?:' + DIAG + ')$', 'i');
+  const reCredAssign = new RegExp(String.raw`\b(${CRED_LABEL}` +
+    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)` +
+    String.raw`(\s*["']?\s*[:=|]+\s*|\s+(?:is|was)\s+|\s+-\s+|\s+)` +
+    String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)`, 'gi');
+  const reDestAssign = new RegExp(String.raw`(?<![\w.-])(${DEST_LABEL})` +
+    String.raw`(\s*["']?\s*[:=|]+\s*(?:-\s+)?)` +
+    String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)`, 'gi');
+  const reDestSpace = new RegExp(String.raw`(?<![\w.-])` +
+    String.raw`((?:connecting|connected|connect|dialing|dial|resolving|` +
+    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})` +
+    String.raw`((?:\s+(?:node|server|relay|host|endpoint|peer|gateway|exit)){0,2})` +
+    String.raw`(\s+(?:is|was)\s+|\s+-\s+|\s+)(?:(the|a|an)\s+)?` +
+    String.raw`[\[(]?(?!(?:tcp|udp):)` +
+    String.raw`([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)[\])]?(:\d+)?`, 'gi');
   return rawLine
     .replace(/%2e/gi, '.')
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
@@ -344,15 +393,33 @@ function scrubLogLineForExport(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+(?:is|was)\s+|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
-      (m, k, sep, val) => (/^\s+$/.test(sep) &&
-        /^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful)$/i.test(val)
+    /* BUILD 2075 (X-1): ssh cert + phone shapes run BEFORE the
+     * unified credential rule (cert-authority carries the auth
+     * stem; phone +98 912… must not lose its tail to the phone
+     * label). Bare local mobile 09xx… and call/whatsapp/sms +
+     * digit-sequence (10-15 digits) redact by shape. */
+    .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
+    .replace(/\+\d[\d\s().-]{6,}\d/g,
+      (m) => { const d = m.replace(/\D/g, '');
+        return d.length >= 10 && d.length <= 15 ? '[phone]' : m; })
+    .replace(/\b0\d{2,3}[\s-]\d{3,4}[\s-]\d{4}\b/g, '[phone]')
+    .replace(/\b09\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[phone]')
+    .replace(/\b(call|whatsapp|sms|telegram|signal|contact|tel|phone|mobile|dial)([\s:=]+)(\+?\d[\d\s().-]{8,}\d)/gi,
+      (m, k, sep, val) => { const d = val.replace(/\D/g, '');
+        return d.length >= 10 && d.length <= 15 ? k + sep + '[phone]' : m; })
+    .replace(/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, '[redacted]')
+    .replace(/\(\d{3}\)\s?\d{3}[-.]\d{4}\b/g, '[phone]')
+    /* BUILD 2075 (X-1): a seed/mnemonic phrase is multiword —
+     * redact to end of line, diagnostic first word survives. */
+    .replace(/\b(mnemonic|seed|recovery|backup)([\s_-](?:phrase|words?|code))?(\s*[:=]\s*|\s+)(\S.*)$/gi,
+      (m, k, ext, sep, val) =>
+        (reDiag.test(val.split(/\s+/)[0].replace(/[^a-z]/gi, ''))
+          ? m : k + (ext || '') + sep + '[redacted]'))
+    .replace(reCredAssign,
+      (m, k, sep, val) => ((!/[:=|]/.test(sep) && reDiag.test(val)) ||
+        (/code$/i.test(k) && /^-\d+\]?$/.test(val)) ||
+        /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/.test(val)
         ? m : k + sep + '[redacted]'))
-    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|mobile|publickey|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
-      (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
-        ? m : k + sep + '[redacted]'))
-    .replace(/\b(key|sig|auth|credential|credentials|pass|pin|code)(\s+)(\S*\d\S*)/gi,
-      (m, k, sp, val) => (/^-\d+\]?$/.test(val) ? m : k + sp + '[redacted]'))
     /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
      * session/cookie/psk/login/account/phone/mobile/publickey
      * + value) and OpenSSH key lines leaked — the assignment
@@ -362,7 +429,6 @@ function scrubLogLineForExport(text) {
     /* BUILD 2074 (W-1): OpenSSH cert key types
      * (ssh-ed25519-cert-v01@openssh.com, ecdsa-…-cert-v01@…)
      * and cert-authority lines leaked the key body. */
-    .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
     /* BUILD 2074 (W-1): underscore compounds (session_id,
      * api_key, private_key, public_key) and space forms
      * (authorization/signature/nonce/csrf + value) leaked;
@@ -372,21 +438,22 @@ function scrubLogLineForExport(text) {
      * 912 345 6789, mobile 0912 345 6789, call +989…) —
      * plausibility-gated (+ or trunk-0 grouped, 10-15
      * digits) so build/version/ms numbers survive. */
-    .replace(/\+\d[\d\s().-]{6,}\d/g,
-      (m) => { const d = m.replace(/\D/g, '');
-        return d.length >= 10 && d.length <= 15 ? '[phone]' : m; })
-    .replace(/\b0\d{2,3}[\s-]\d{3,4}[\s-]\d{4}\b/g, '[phone]')
-    .replace(/(["'])(pwd|password|passwd|passphrase|secret|token|api[_-]?key|session[_-]?id)\1(\s+)(["'])(?:(?!\4).)*\4/gi, '$1$2$1$3[redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|credential|signature|authorization|session|cookie|csrf|nonce|cnonce|salt|response|api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|pwd|otp|psk|login|account|phone|mobile|uid|mfa|auth)[\w-]*)(\s+(?:is|was)\s+|\s+-\s+|\s+)(\S+)/gi,
-      (m, k, sp, val) => ((/^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful|enabled|disabled|mode|check|required)$/i
-        .test(val) || /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user)\]/.test(val) || /^=/.test(val)) ? m : k + sp + '[redacted]'))
+    .replace(new RegExp(String.raw`(["'])(${CRED_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
+      '$1$2$1$3[redacted]')
+    .replace(new RegExp(String.raw`(["'])(${DEST_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
+      '$1$2$1$3[host]')
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
-    .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
+    .replace(new RegExp(String.raw`<(${CRED_LABEL})>([^<]*)</\1>`, 'gi'),
+      '<$1>[redacted]</$1>')
+    .replace(new RegExp(String.raw`<(${DEST_LABEL})>([^<]*)</\1>`, 'gi'),
+      '<$1>[host]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/(?<![\w-])(host|hostname|sni|server|servername|peer|endpoint|dest|destination|upstream|gateway|dns|connect|resolved|via|target|address|remote|domain|through|proxy|from)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
+    .replace(reDestAssign,
+      (m, k, sep, val) => (/^["']?\d+["']?$/.test(val) ||
+        reDiag.test(val.replace(/^["']|["']$/g, '')) ? m : k + sep + '[host]'))
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -403,9 +470,11 @@ function scrubLogLineForExport(text) {
      * address/remote/domain/servername/through/proxy/from,
      * "via the myserver" (article) and "connected via
      * myserver" (via was eaten as the label) leaked. */
-    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|connecting via|connected via|connecting|connected|connect|resolving|resolved|destination|endpoint|upstream|peer|server|servername|host|hostname|sni|gateway|dns|dest|via|target|address|remote|domain|through|proxy|from)\s+(?:(the|a|an)\s+)?\[?(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)\]?(:\d+)?/gi,
-      (m, verb, article, label, port) => (/^(?:localhost|failed|failure|error|timeout|timed|refused|closed|reset|ok|success|successfully|established|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown|port|mode|settings|enabled|disabled|use|via)$/i
-        .test(label) ? m : verb + ' ' + (article ? article + ' ' : '') + '[host]' + (port || '')))
+    .replace(reDestSpace,
+      (m, verb, role, sep, article, label, port) => (reDiag.test(label) ||
+        /^(?:localhost|timed|refused|reset|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown|port|settings|use|via|-?\d+)$/i
+        .test(label) ? m : verb + role + sep +
+          (article ? article + ' ' : '') + '[host]' + (port || '')))
     .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
       (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
         /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
