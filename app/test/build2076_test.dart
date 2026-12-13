@@ -478,7 +478,16 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): the menu label is
       // localized — ARB key emberServersKeepFastestN (en
       // text preserved in app_en.arb: 'Keep fastest N…').
-      expect(servers, contains('child: Text(AppLocalizations.of(context).emberServersKeepFastestN)'));
+      // PIN UPDATED by build 2193: formatter split the
+      // menu item's Text call across lines.
+      expect(
+        servers,
+        contains(
+          'child: Text(\n'
+          '                                    AppLocalizations.of(context)\n'
+          '                                        .emberServersKeepFastestN,',
+        ),
+      );
       expect(servers, contains("import 'fastest_prune_sheet.dart';"));
       expect(servers, contains('showFastestPruneSheet('));
     });

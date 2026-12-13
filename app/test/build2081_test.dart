@@ -94,8 +94,11 @@ void main() {
       expect(
         src,
         contains(
-            '_SummaryLine(label: AppLocalizations.of(context).connTraffic, '
-            'value: fmtProfileTotals(p))'),
+            // PIN UPDATED by build 2193: formatter split
+            // the _SummaryLine call across lines.
+            '_SummaryLine(\n'
+            '            label: AppLocalizations.of(context).connTraffic,\n'
+            '            value: fmtProfileTotals(p),'),
       );
     });
   });

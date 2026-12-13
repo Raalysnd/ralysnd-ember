@@ -198,6 +198,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
   // _readBack, exactly like the XICMP states above.
   String _addressMode = 'fixed';
   String _sudokuMask = '';
+  // TrustTunnel (2026-12-13): transport dropdown states,
+  // seeded from trustTunnelOpts in initState.
+  String _ttTransport = 'http2';
+  String _ttAntiDpi = 'off';
   String _sudokuMaskMode = '';
 
   @override
@@ -426,6 +430,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         : '';
     _sudokuMask = sudokuOpts['httpMask'] == true ? 'on' : '';
     _sudokuMaskMode = '${sudokuOpts['httpMaskMode'] ?? ''}';
+    final ttOpts = _p.trustTunnelOpts;
+    _ttTransport = ttOpts['quic'] == true ? 'http3' : 'http2';
+    _ttAntiDpi = ttOpts['antiDpi'] == true ? 'on' : 'off';
     // Build 2065 (item 8): the AmneziaWG junk fields are EDITABLE
     // now, for any WireGuard profile — the run path has applied
     // them since 2050; until now the editor only displayed them.
@@ -591,6 +598,26 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         }
       }
       _p.sudokuOptions = opts.isEmpty ? '' : jsonEncode(opts);
+    }
+    // TrustTunnel (2026-12-13): compose the options from
+    // the section's dropdowns, PRESERVING every stored
+    // field the editor does not show (certificate,
+    // client_random, subscription URL…) — an edit must
+    // never silently strip them.
+    if (_p.protocol == Protocol.trusttunnel) {
+      final opts = Map<String, dynamic>.of(_p.trustTunnelOpts);
+      if (_ttTransport == 'http3') {
+        opts['quic'] = true;
+      } else {
+        opts.remove('quic');
+      }
+      if (_ttAntiDpi == 'on') {
+        opts['antiDpi'] = true;
+      } else {
+        opts.remove('antiDpi');
+      }
+      _p.trustTunnelOptions = opts.isEmpty ? '' : jsonEncode(opts);
+      _p.security = 'tls';
     }
   }
 
@@ -1716,6 +1743,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                 ),
               if (proto == Protocol.naive ||
                   proto == Protocol.mieru ||
+                  proto == Protocol.trusttunnel ||
                   proto == Protocol.openconnect) ...[
                 _text('username', AppLocalizations.of(context).emberLabelUsername),
                 _text('cred', l.fieldPassword, multiline: true, mono: true),
@@ -2456,6 +2484,24 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                   ),
                 Text(
                   AppLocalizations.of(context).emberProfileEditorXdnsNeedsADomain,
+                  style: Ember.caption,
+                ),
+              ]),
+            if (proto == Protocol.trusttunnel)
+              _section('TrustTunnel', [
+                _text('sni', 'SNI (server name)'),
+                _dropdown<String>('Transport', _ttTransport, const [
+                  ('http2', 'HTTP/2 (TLS)'),
+                  ('http3', 'HTTP/3 (QUIC)'),
+                ], (v) => setState(() => _ttTransport = v)),
+                _dropdown<String>('Anti-DPI (TLS fragment)', _ttAntiDpi, const [
+                  ('off', 'Off'),
+                  ('on', 'On'),
+                ], (v) => setState(() => _ttAntiDpi = v)),
+                Text(
+                  'Served by the TrustTunnel engine while '
+                  'its switch is on in Settings. Leave SNI '
+                  'empty to use the server address.',
                   style: Ember.caption,
                 ),
               ]),

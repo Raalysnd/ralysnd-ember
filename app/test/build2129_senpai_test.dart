@@ -225,7 +225,10 @@ void main() {
       // ember_settings.dart.
       expect(
           settings.contains(
-              'label: AppLocalizations.of(context).emberSettingsSenpaiScanner'),
+              // PIN UPDATED by build 2193: formatter split
+              // the label call across lines.
+              'label: AppLocalizations.of(context)\n'
+              '                      .emberSettingsSenpaiScanner,'),
           isTrue);
       expect(settings.contains('s.senpaiEnabled = v'), isTrue);
       expect(settings.contains('SenpaiPage(xray: xray)'), isTrue);

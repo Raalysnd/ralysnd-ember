@@ -41,6 +41,11 @@
 /// not configuration trivia.
 const profileSecretFields = <String>{
   'uuidOrPassword',
+  // TrustTunnel (2026-12-13): the username is half the
+  // Basic-auth credential — vaulted like the password.
+  // (Naive/HTTP/SOCKS usernames ride the same field and
+  // are vaulted with it.)
+  'username',
   'sshPassword',
   'sshPrivateKey',
   'sshPrivateKeyPassphrase',
@@ -50,6 +55,9 @@ const profileSecretFields = <String>{
   'tailscaleAuthKey',
   'vlessEncryption',
   'sudokuOptions',
+  // TrustTunnel options blob: subscription_url and
+  // client_random_auth_key inside are credentials.
+  'trustTunnelOptions',
   'naiveExtraParams',
   'wgExtraKeys',
 };
@@ -90,8 +98,7 @@ const subscriptionSecretFields = <String>{
 const deletedProfileDataBlobKey = 'deletedProfileData';
 
 /// The vault key a profile's secrets ride under.
-String profileSecretsVaultKey(String profileId) =>
-    'profile_secrets_$profileId';
+String profileSecretsVaultKey(String profileId) => 'profile_secrets_$profileId';
 
 /// The vault key the warp profile's secrets ride under.
 const warpProfileSecretsVaultKey = 'warp_profile_secrets';
@@ -150,9 +157,7 @@ Map<String, dynamic> applyProfileSecrets(
 /// The secret fields of a warp profile JSON map, as a
 /// vault blob. Empty by construction today — see
 /// [warpProfileSecretFields].
-Map<String, Object?> extractWarpProfileSecrets(
-  Map<String, dynamic> warpJson,
-) {
+Map<String, Object?> extractWarpProfileSecrets(Map<String, dynamic> warpJson) {
   final out = <String, Object?>{};
   for (final field in warpProfileSecretFields) {
     final v = warpJson[field];
@@ -231,9 +236,7 @@ Map<String, Object?> extractSubscriptionSecrets(
     final folded = <String, Object?>{};
     deleted.forEach((key, entry) {
       if (key is String && entry is Map) {
-        final secrets = extractProfileSecrets(
-          entry.cast<String, dynamic>(),
-        );
+        final secrets = extractProfileSecrets(entry.cast<String, dynamic>());
         if (secrets.isNotEmpty) folded[key] = secrets;
       }
     });

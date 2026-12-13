@@ -63,6 +63,16 @@ enum Protocol {
   // the type is offered. Served only while the sidecarSshEnabled
   // settings gate is on (see XrayController.sshServed).
   ssh,
+  // TrustTunnel (2026-12-13, owner order): AdGuard's
+  // HTTPS-shaped protocol (HTTP/2 or HTTP/3, CONNECT + Basic
+  // auth). The official sing-box 1.14.4 has no TrustTunnel
+  // outbound, but the Hiddify fork binary already bundled
+  // for Sudoku (libsudokubox.so) does — verified in its
+  // vendored source (option/trusttunnel.go) and by host
+  // `check`. It rides that binary as its own sidecar face
+  // (TrustTunnelBoxCore, port 20867), behind the
+  // trustTunnelEnabled Settings switch (default OFF).
+  trusttunnel,
 }
 
 extension ProtocolLabel on Protocol {
@@ -84,6 +94,7 @@ extension ProtocolLabel on Protocol {
     Protocol.mieru => 'Mieru',
     Protocol.sudoku => 'Sudoku',
     Protocol.ssh => 'SSH',
+    Protocol.trusttunnel => 'TrustTunnel',
   };
 
   /// Xray-core serves every protocol here except TUIC and AnyTLS,
@@ -142,6 +153,13 @@ extension ProtocolSidecar on Protocol {
   /// decision too — see XrayController.sudokuServed.
   bool get servedBySudokuBox => this == Protocol.sudoku;
 
+  /// True when the TrustTunnel sidecar (2026-12-13: the
+  /// Hiddify-fork binary, its own process face) serves this
+  /// protocol. Whether a given profile is ACTUALLY served
+  /// is a settings decision too — see
+  /// XrayController.trustTunnelServed.
+  bool get servedByTrustTunnelBox => this == Protocol.trusttunnel;
+
   /// True when a sidecar engine (not the Xray core) carries
   /// this profile's session: the connect path starts the
   /// sidecar first and the tunnel's proxy outbound becomes a
@@ -157,7 +175,11 @@ extension ProtocolSidecar on Protocol {
   /// being off is refused in plain words at connect, not
   /// by pretending the protocol is unknown.
   bool get connectable =>
-      supportedByCore || servedBySidecar || servedBySudokuBox || servedBySsh;
+      supportedByCore ||
+      servedBySidecar ||
+      servedBySudokuBox ||
+      servedBySsh ||
+      servedByTrustTunnelBox;
 }
 
 /// The Hysteria2 congestion-control values Ember stores and
@@ -1045,6 +1067,32 @@ class Profile {
   /// '' = the core's defaults for everything.
   String sudokuOptions;
 
+  /// TrustTunnel options (2026-12-13) as JSON text: quic
+  /// (HTTP/3), antiDpi, certificatePem, and the stored-but-
+  /// unapplied deep-link fields (clientRandomPrefix,
+  /// clientRandomAuthKey, subscriptionUrl, dnsUpstreams,
+  /// hasIpv6) — the sudokuOptions shape. Username rides
+  /// [username], password [uuidOrPassword], server name
+  /// [sni], skip_verification [allowInsecure]. The whole
+  /// blob is a vaulted secret (store_secrets.dart): the
+  /// subscription URL and auth key inside are credentials.
+  String trustTunnelOptions;
+
+  /// The decoded [trustTunnelOptions] map ({} when absent
+  /// or malformed).
+  Map<String, dynamic> get trustTunnelOpts {
+    if (trustTunnelOptions.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(trustTunnelOptions);
+      if (decoded is Map) {
+        return {for (final e in decoded.entries) e.key.toString(): e.value};
+      }
+    } catch (_) {
+      // A corrupt store reads as no options.
+    }
+    return const {};
+  }
+
   /// Build 2127 (H1): the DPI Lab zap candidate this
   /// copy dials through ('' = none). RUNTIME ONLY — set
   /// by profileWithCandidate on the exact copy the
@@ -1329,6 +1377,7 @@ class Profile {
     this.allowInsecure = false,
     this.naiveExtraParams = '',
     this.sudokuOptions = '',
+    this.trustTunnelOptions = '',
     this.zapretStrategy = '',
     this.snellVersion = 4,
     this.tailscaleAuthKey = '',
@@ -1464,6 +1513,7 @@ class Profile {
     'allowInsecure': allowInsecure,
     'naiveExtraParams': naiveExtraParams,
     'sudokuOptions': sudokuOptions,
+    'trustTunnelOptions': trustTunnelOptions,
     'snellVersion': snellVersion,
     'tailscaleAuthKey': tailscaleAuthKey,
     'tcpPingMs': tcpPingMs,
@@ -1611,6 +1661,7 @@ class Profile {
     allowInsecure: _storedBool(j, 'allowInsecure', false),
     naiveExtraParams: _storedStr(j, 'naiveExtraParams', ''),
     sudokuOptions: _storedStr(j, 'sudokuOptions', ''),
+    trustTunnelOptions: _storedStr(j, 'trustTunnelOptions', ''),
     udpRelayMode: _storedStr(j, 'udpRelayMode', ''),
     // Build 2075 sidecar fields: `is`-check reads like every
     // field added after 2043 — a wrong-typed stored value
@@ -1995,7 +2046,8 @@ extension RoutingPresetLabel on RoutingPreset {
 /// Lantern/Aether/Warp ports 20810, 20840/41, 20850–20854, 20870.
 /// Build 2149 (audit A43-16): the helper-listen block joins —
 /// dnstt 20860, wstunnel 20861, sing-box 20862, Mieru 20863,
-/// Zapret 20864, Sudoku 20865, OLCRTC 20866 — plus the
+/// Zapret 20864, Sudoku 20865, OLCRTC 20866, TrustTunnel
+/// 20867 — plus the
 /// DNSCrypt proxy's 20530; all were assignable to an Xray
 /// port before this build and collided the same way.
 /// Build 2159 (O-5): the Mieru management RPC port 28964
@@ -2022,6 +2074,7 @@ const _xrayReservedPorts = <int>{
   20864,
   20865,
   20866,
+  20867,
   20870,
   28964,
 };
@@ -2625,6 +2678,13 @@ class XraySettings {
   /// words. Default OFF — off, every other profile's
   /// behaviour is byte-identical to 2126's.
   bool sudokuEnabled = false;
+
+  /// TrustTunnel engine (2026-12-13): when on, TrustTunnel
+  /// profiles are served by the TrustTunnel sidecar (the
+  /// Hiddify-fork sing-box binary, libsudokubox.so, its own
+  /// process face); off, a TrustTunnel profile refuses at
+  /// connect in plain words. Default OFF.
+  bool trustTunnelEnabled = false;
 
   /// Build 2095 (V2Ray journey audit #28): the core log
   /// level the builder writes ('warning' | 'info' |
@@ -3613,6 +3673,7 @@ class XraySettings {
     'sniSpoofEnabled': sniSpoofEnabled,
     'sniSpoofRules': [for (final r in sniSpoofRules) r.toJson()],
     'sudokuEnabled': sudokuEnabled,
+    'trustTunnelEnabled': trustTunnelEnabled,
     'logLevel': logLevel,
     'fakeDns': fakeDns,
     'muxEnabled': muxEnabled,
@@ -3888,6 +3949,9 @@ class XraySettings {
     }
     // Build 2127 (H2): plain stored read, default OFF.
     s.sudokuEnabled = _storedBool(j, 'sudokuEnabled', s.sudokuEnabled);
+    // TrustTunnel (2026-12-13): plain stored read, default OFF.
+    s.trustTunnelEnabled =
+        _storedBool(j, 'trustTunnelEnabled', s.trustTunnelEnabled);
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);
     s.fakeDns = _storedBool(j, 'fakeDns', s.fakeDns);
     s.muxEnabled = _storedBool(j, 'muxEnabled', s.muxEnabled);

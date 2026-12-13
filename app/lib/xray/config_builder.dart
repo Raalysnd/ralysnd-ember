@@ -728,6 +728,7 @@ Map<String, dynamic>? buildOutbound(
     case Protocol.tailscale:
     case Protocol.openconnect:
     case Protocol.sudoku:
+    case Protocol.trusttunnel:
       // Build 2075: the sidecar protocols never reach this
       // builder — buildTunnelConfig substitutes the sidecar
       // SOCKS outbound, and the test config does the same.

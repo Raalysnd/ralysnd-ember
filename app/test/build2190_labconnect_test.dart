@@ -875,7 +875,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2192'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2193'));
     });
   });
 
@@ -3196,9 +3196,9 @@ void main() {
         rearbitrate,
         contains(
           'const families = <String, Set<int>>{ '
-          "'mozilla': {0}, 'xray': {1, 5, 6, 7}, "
+          "'mozilla': {0}, 'xray': {1, 5, 6, 7, 9}, "
           "'warp': {6}, 'aether': {6, 7}, "
-          "'wireguard': {5}, 'psiphon': {2}, "
+          "'wireguard': {5, 9}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
           "'urnetwork': {8}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
@@ -3236,7 +3236,7 @@ void main() {
           '_engineActive(0) || _engineActive(2) || '
           '_engineActive(3) || _engineActive(4) || '
           '_engineActive(6) || _engineActive(7) || '
-          '_engineActive(8);',
+          '_engineActive(8) || _engineActive(9);',
         ),
       );
     });
@@ -3469,9 +3469,9 @@ void main() {
           'final owner = await EngineClaimChannel.owner(); '
           'if (owner == null || !mounted) return; '
           'const families = <String, Set<int>>{ '
-          "'mozilla': {0}, 'xray': {1, 5, 6, 7}, "
+          "'mozilla': {0}, 'xray': {1, 5, 6, 7, 9}, "
           "'warp': {6}, 'aether': {6, 7}, "
-          "'wireguard': {5}, 'psiphon': {2}, "
+          "'wireguard': {5, 9}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
           "'urnetwork': {8}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
@@ -3491,11 +3491,11 @@ void main() {
           '_xray.bridgeSessionActive = true; '
           'if (bridge.kind.isNotEmpty) { '
           '_xray.bridgeSessionKind = bridge.kind; } } } '
-          'if (family.contains(mode)) return; '
           'final running = _runningMode; '
-          'if (running != null && '
-          'family.contains(running)) { '
-          'setState(() => mode = running); } '
+          'final adopt = claimAdoptMode(family: family, mode: mode, running: running); '
+          'if (adopt != null) { '
+          'setState(() => mode = adopt); } '
+          'else if (running != null && family.contains(running)) { return; } '
           'else if (running == null) { '
           "if (owner == 'bridge' && "
           '!bridgePositivelyDead) { '

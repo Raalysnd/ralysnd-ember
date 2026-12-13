@@ -47,6 +47,10 @@ const _latinAllowlist = <String>{
   // interface token in the fa L3-bridge caption, same class
   // as 'socks' and 'vpn'.
   'guardian', 'tun',
+  // Build 2193: 'proton' (mode 9 engine) and
+  // 'trusttunnel' (profile engine) are brand /
+  // protocol proper nouns like 'wireguard' above.
+  'proton', 'trusttunnel',
 };
 
 CoreController _deadCore() {

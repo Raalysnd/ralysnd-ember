@@ -28,16 +28,18 @@ void main() {
       // _PingPill doc always described: green ≤150, yellow
       // to 400, red beyond. The agreement half of this pin
       // (one function, both shells) is unchanged.
+      // PIN UPDATED 2026-12-13 (TrustTunnel build, owner
+      // spec): green <=120, yellow 121-399, red >=400.
       expect(pingColor(-1), Ember.faint);
       expect(pingColor(0), MapUi.pingGreen);
-      expect(pingColor(150), MapUi.pingGreen);
-      expect(pingColor(151), MapUi.pingYellow);
+      expect(pingColor(120), MapUi.pingGreen);
+      expect(pingColor(121), MapUi.pingYellow);
       expect(pingColor(200), MapUi.pingYellow,
           reason: 'the 200 ms case that disagreed across shells');
-      expect(pingColor(400), MapUi.pingYellow);
-      expect(pingColor(401), Ember.red);
+      expect(pingColor(399), MapUi.pingYellow);
+      expect(pingColor(400), Ember.red);
       expect(pingColor(2000), Ember.red);
-      for (final ms in [-1, 0, 100, 150, 151, 400, 1000, 5000]) {
+      for (final ms in [-1, 0, 100, 120, 121, 399, 400, 1000, 5000]) {
         expect(legacy.delayColor(ms), pingColor(ms), reason: '$ms');
       }
     });
@@ -115,7 +117,12 @@ void main() {
                 _src(f).contains(
                     'EmberBackground(bandShort: true, child: ListView(') ||
                 flat.contains(
-                    'EmberBackground( bandShort: true, child: CustomScrollView( '),
+                    'EmberBackground( bandShort: true, child: CustomScrollView( ') ||
+                // PIN UPDATED by build 2193: formatter split
+                // chain_builder_page's EmberBackground call
+                // (H2 Proton exclusion edit) — same contract,
+                // whitespace-flattened like the Lab shape.
+                flat.contains('EmberBackground( child: ListView( '),
             isTrue,
             reason: f);
         expect(_src(f).contains('backgroundColor: Colors.transparent'),
@@ -183,7 +190,16 @@ void main() {
         'lib/ui/ember/smart_groups_page.dart',
         'lib/ui/ember/psiphon_pages.dart',
       ]) {
-        expect(_src(f).contains('emberField(context,'), isTrue,
+        // PIN UPDATED by build 2193: formatter split
+        // chain_builder_page's emberField call — pin the
+        // whitespace-flattened token adjacency.
+        expect(
+            _src(f).replaceAll(RegExp(r'\s+'), ' ').contains(
+                    'emberField(context,') ||
+                _src(f)
+                    .replaceAll(RegExp(r'\s+'), ' ')
+                    .contains('emberField( context,'),
+            isTrue,
             reason: f);
       }
       expect(

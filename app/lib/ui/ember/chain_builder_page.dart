@@ -7,6 +7,7 @@
 /// refuses that shape instead of silently degrading it.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../app_settings.dart';
@@ -19,17 +20,15 @@ import 'map_widgets.dart';
 /// The underlay engines the chain machinery supports.
 const chainUnderlays = ['warp', 'psiphon', 'dnstt', 'olcrtc'];
 
-String chainUnderlayLabel(String key, [AppLocalizations? l]) =>
-    switch (key) {
-      'warp' => l?.emberChainBuilderPageEmberwarpWarp ?? 'EmberWarp (WARP)',
-      'psiphon' => l?.emberPsiphonPagesPsiphon ?? 'Psiphon',
-      'dnstt' =>
-        l?.emberChainBuilderPageDnsttDnsTunnel ?? 'DNSTT (DNS tunnel)',
-      'olcrtc' =>
-        l?.emberChainBuilderPageOlcrtcVideoCallTunnel ??
-            'OLCRTC (video-call tunnel)',
-      _ => key,
-    };
+String chainUnderlayLabel(String key, [AppLocalizations? l]) => switch (key) {
+  'warp' => l?.emberChainBuilderPageEmberwarpWarp ?? 'EmberWarp (WARP)',
+  'psiphon' => l?.emberPsiphonPagesPsiphon ?? 'Psiphon',
+  'dnstt' => l?.emberChainBuilderPageDnsttDnsTunnel ?? 'DNSTT (DNS tunnel)',
+  'olcrtc' =>
+    l?.emberChainBuilderPageOlcrtcVideoCallTunnel ??
+        'OLCRTC (video-call tunnel)',
+  _ => key,
+};
 
 /// Validates a would-be chain entry against the profile
 /// pool. Returns a plain refusal sentence, or null when
@@ -44,12 +43,16 @@ String? validateChainEntry({
   bool shadowTlsFronting = false,
   AppLocalizations? l,
 }) {
-  if (name.trim().isEmpty) return (l?.emberChainBuilderPageGiveTheChainA ?? 'Give the chain a name.');
+  if (name.trim().isEmpty)
+    return (l?.emberChainBuilderPageGiveTheChainA ?? 'Give the chain a name.');
   if (!chainUnderlays.contains(underlay)) {
-    return (l?.emberChainBuilderPageTheFirstHopMust ?? 'The first hop must be an engine (EmberWarp, Psiphon, DNSTT or OLCRTC) — a config cannot carry another config in this machinery.');
+    return (l?.emberChainBuilderPageTheFirstHopMust ??
+        'The first hop must be an engine (EmberWarp, Psiphon, DNSTT or OLCRTC) — a config cannot carry another config in this machinery.');
   }
   final exit = profiles.where((p) => p.id == profileId).firstOrNull;
-  if (exit == null) return (l?.emberChainBuilderPagePickTheExitConfig ?? 'Pick the exit config.');
+  if (exit == null)
+    return (l?.emberChainBuilderPagePickTheExitConfig ??
+        'Pick the exit config.');
   // Build 2096 (post-2095 audit M18): a sidecar-served
   // exit (TUIC, Snell, Naive, Mieru, Hysteria…) cannot
   // ride the chain — at connect the underlay is skipped
@@ -62,7 +65,8 @@ String? validateChainEntry({
   // reason.
   if (exit.servedBySidecar ||
       (shadowTlsFronting && exit.shadowTlsPlugin != null)) {
-    return (l?.emberChainBuilderPageThatConfigIsServed ?? 'That config is served by the sidecar core — a chain underlay cannot carry it. Pick a config the Xray core serves directly.');
+    return (l?.emberChainBuilderPageThatConfigIsServed ??
+        'That config is served by the sidecar core — a chain underlay cannot carry it. Pick a config the Xray core serves directly.');
   }
   // Build 2123 (C-4(i), psiphon-chain-fix-plan §4): the
   // Psiphon underlay's stock SOCKS proxy cannot carry UDP
@@ -78,7 +82,8 @@ String? validateChainEntry({
       (exit.protocol == Protocol.wireguard ||
           exit.network == 'quic' ||
           exit.network == 'kcp')) {
-    return (l?.emberChainBuilderPageThatConfigDependsOn ?? 'That config depends on UDP (WireGuard / QUIC / KCP) — the Psiphon hop cannot carry UDP, so the chain would connect and then silently drop its traffic.');
+    return (l?.emberChainBuilderPageThatConfigDependsOn ??
+        'That config depends on UDP (WireGuard / QUIC / KCP) — the Psiphon hop cannot carry UDP, so the chain would connect and then silently drop its traffic.');
   }
   // Build 2096 (post-2095 audit L5): the wstunnel gate
   // turns on THIS config actually being a wstunnel
@@ -97,13 +102,18 @@ String? validateChainEntry({
   if (exit.protocol == Protocol.wireguard &&
       wgWstunnelEnabled &&
       isWstunnelUrl(wgWstunnelUrl)) {
-    return (l?.emberChainBuilderPageThatWireguardConfigAlready ?? 'That WireGuard config already tunnels over a websocket (wstunnel) — stacking the underlay under it is not supported.');
+    return (l?.emberChainBuilderPageThatWireguardConfigAlready ??
+        'That WireGuard config already tunnels over a websocket (wstunnel) — stacking the underlay under it is not supported.');
   }
   return null;
 }
 
 class ChainBuilderPage extends StatefulWidget {
-  const ChainBuilderPage({super.key, required this.xray, required this.settings});
+  const ChainBuilderPage({
+    super.key,
+    required this.xray,
+    required this.settings,
+  });
 
   final XrayController xray;
   final AppSettings settings;
@@ -128,7 +138,8 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
   }
 
   void _save() {
-    final refusal = validateChainEntry(l: AppLocalizations.of(context), 
+    final refusal = validateChainEntry(
+      l: AppLocalizations.of(context),
       name: _name.text,
       underlay: _underlay,
       profileId: _profileId ?? '',
@@ -157,8 +168,9 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
   }
 
   Future<void> _apply(ChainEntry c) async {
-    final exit =
-        widget.xray.profiles.where((p) => p.id == c.profileId).firstOrNull;
+    final exit = widget.xray.profiles
+        .where((p) => p.id == c.profileId)
+        .firstOrNull;
     if (exit == null) {
       _snack(AppLocalizations.of(context).emberChainBuilderPageTheExitConfigNo);
       return;
@@ -167,7 +179,8 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
     // re-validates — a chain saved before a rule existed
     // (or whose exit changed kind since) is refused
     // here too, not silently applied.
-    final refusal = validateChainEntry(l: AppLocalizations.of(context), 
+    final refusal = validateChainEntry(
+      l: AppLocalizations.of(context),
       name: c.name,
       underlay: c.underlay,
       profileId: c.profileId,
@@ -201,8 +214,14 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
       // tunnel is now chained.
       _snack(
         live
-            ? AppLocalizations.of(context).emberChainBuilderPageChainAppliedForThe
-            : AppLocalizations.of(context).emberChainBuilderPageChainAppliedUnderConnect(chainUnderlayLabel(c.underlay, AppLocalizations.of(context)), (exit.name).toString()),
+            ? AppLocalizations.of(context)
+                  .emberChainBuilderPageChainAppliedForThe
+            : AppLocalizations.of(
+                context,
+              ).emberChainBuilderPageChainAppliedUnderConnect(
+                chainUnderlayLabel(c.underlay, AppLocalizations.of(context)),
+                (exit.name).toString(),
+              ),
       );
     }
   }
@@ -216,7 +235,13 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
 
   @override
   Widget build(BuildContext context) {
-    final profiles = widget.xray.profiles;
+    // Build 2193: Proton's managed profile is not a chain
+    // exit the user picks here (mode 9 owns it).
+    final profiles = widget.xray.profiles
+        .where(
+          (p) => !p.id.startsWith('proton-') && p.subscriptionId != 'proton',
+        )
+        .toList();
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,
@@ -224,112 +249,158 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberSettingsCustomChains, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsCustomChains,
+          style: Ember.heading,
+        ),
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-        children: [
-          Text(
-            AppLocalizations.of(context).emberChainBuilderPageAChainSendsYour,
-            style: Ember.body,
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
           ),
-          const SizedBox(height: 14),
-          GlassCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(AppLocalizations.of(context).emberChainBuilderPageNewChain, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _name,
-                  style: Ember.body,
-                  // Build 2116 (AP-08): the shared field.
-                  decoration: emberField(context, AppLocalizations.of(context).emberChainBuilderPageChainName),
-                ),
-                const SizedBox(height: 12),
-                Text(AppLocalizations.of(context).emberChainBuilderPageFirstHopUnderlayEngine, style: Ember.caption),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final u in chainUnderlays)
-                      EmberChip(
-                        label: chainUnderlayLabel(u, AppLocalizations.of(context)),
-                        selected: _underlay == u,
-                        onTap: () => setState(() => _underlay = u),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Text(AppLocalizations.of(context).emberChainBuilderPageExitConfig, style: Ember.caption),
-                const SizedBox(height: 6),
-                DropdownButton<String>(
-                  value: _profileId,
-                  isExpanded: true,
-                  hint: Text(AppLocalizations.of(context).emberChainBuilderPagePickAConfig, style: Ember.body),
-                  items: [
-                    for (final p in profiles)
-                      DropdownMenuItem(
-                        value: p.id,
-                        child: Text(
-                          p.name,
-                          style: Ember.body,
-                          overflow: TextOverflow.ellipsis,
+          children: [
+            Text(
+              AppLocalizations.of(context).emberChainBuilderPageAChainSendsYour,
+              style: Ember.body,
+            ),
+            const SizedBox(height: 14),
+            GlassCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    AppLocalizations.of(context).emberChainBuilderPageNewChain,
+                    style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _name,
+                    style: Ember.body,
+                    // Build 2116 (AP-08): the shared field.
+                    decoration: emberField(
+                      context,
+                      AppLocalizations.of(context)
+                          .emberChainBuilderPageChainName,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberChainBuilderPageFirstHopUnderlayEngine,
+                    style: Ember.caption,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final u in chainUnderlays)
+                        EmberChip(
+                          label: chainUnderlayLabel(
+                            u,
+                            AppLocalizations.of(context),
+                          ),
+                          selected: _underlay == u,
+                          onTap: () => setState(() => _underlay = u),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberChainBuilderPageExitConfig,
+                    style: Ember.caption,
+                  ),
+                  const SizedBox(height: 6),
+                  DropdownButton<String>(
+                    value: _profileId,
+                    isExpanded: true,
+                    hint: Text(
+                      AppLocalizations.of(context)
+                          .emberChainBuilderPagePickAConfig,
+                      style: Ember.body,
+                    ),
+                    items: [
+                      for (final p in profiles)
+                        DropdownMenuItem(
+                          value: p.id,
+                          child: Text(
+                            p.name,
+                            style: Ember.body,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _profileId = v),
+                  ),
+                  const SizedBox(height: 12),
+                  EmberButton(
+                    label: AppLocalizations.of(context)
+                        .emberChainBuilderPageSaveChain,
+                    onTap: _save,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            if (widget.settings.chains.isEmpty)
+              // Build 2116 (AP-19): the shared empty state.
+              EmberEmpty(
+                icon: Icons.link_outlined,
+                text: AppLocalizations.of(context)
+                    .emberChainBuilderPageNoSavedChainsYet,
+              )
+            else
+              for (final c in widget.settings.chains) ...[
+                GlassCard(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              c.name,
+                              style: Ember.heading.copyWith(
+                                fontSize: Ember.fontBody,
+                              ),
+                            ),
+                            Text(
+                              '${chainUnderlayLabel(c.underlay, AppLocalizations.of(context))} → '
+                              '${profiles.where((p) => p.id == c.profileId).firstOrNull?.name ?? AppLocalizations.of(context).emberChainBuilderPageConfigGone}',
+                              style: Ember.caption,
+                            ),
+                          ],
                         ),
                       ),
-                  ],
-                  onChanged: (v) => setState(() => _profileId = v),
-                ),
-                const SizedBox(height: 12),
-                EmberButton(label: AppLocalizations.of(context).emberChainBuilderPageSaveChain, onTap: _save),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          if (widget.settings.chains.isEmpty)
-            // Build 2116 (AP-19): the shared empty state.
-             EmberEmpty(
-              icon: Icons.link_outlined,
-              text: AppLocalizations.of(context).emberChainBuilderPageNoSavedChainsYet,
-            )
-          else
-            for (final c in widget.settings.chains) ...[
-              GlassCard(
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(c.name, style: Ember.heading.copyWith(fontSize: Ember.fontBody)),
-                          Text(
-                            '${chainUnderlayLabel(c.underlay, AppLocalizations.of(context))} → '
-                            '${profiles.where((p) => p.id == c.profileId).firstOrNull?.name ?? AppLocalizations.of(context).emberChainBuilderPageConfigGone}',
-                            style: Ember.caption,
-                          ),
-                        ],
+                      MapActionPill(
+                        label: AppLocalizations.of(context).emberLabelApply,
+                        icon: Icons.play_arrow_rounded,
+                        onTap: () => _apply(c),
                       ),
-                    ),
-                    MapActionPill(
-                      label: AppLocalizations.of(context).emberLabelApply,
-                      icon: Icons.play_arrow_rounded,
-                      onTap: () => _apply(c),
-                    ),
-                    const SizedBox(width: 6),
-                    IconButton(
-                      tooltip: AppLocalizations.of(context).emberChainBuilderPageDeleteChain,
-                      icon: const Icon(Icons.delete_outline_rounded,
-                          color: Ember.red, size: 20),
-                      onPressed: () => _delete(c),
-                    ),
-                  ],
+                      const SizedBox(width: 6),
+                      IconButton(
+                        tooltip: AppLocalizations.of(context)
+                            .emberChainBuilderPageDeleteChain,
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Ember.red,
+                          size: 20,
+                        ),
+                        onPressed: () => _delete(c),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-        ],
-      )),
+                const SizedBox(height: 10),
+              ],
+          ],
+        ),
+      ),
     );
   }
 }

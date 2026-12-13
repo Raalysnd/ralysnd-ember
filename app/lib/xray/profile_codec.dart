@@ -13,8 +13,9 @@ String _enc(String s) => Uri.encodeComponent(s);
 /// export→import round-trip produces an unparseable link — the
 /// parser requires brackets for v6. Every codec branch builds
 /// its authority through here; the builder already brackets.
-String _authorityOf(Profile p) =>
-    p.address.contains(':') ? '[${p.address}]:${p.port}' : '${p.address}:${p.port}';
+String _authorityOf(Profile p) => p.address.contains(':')
+    ? '[${p.address}]:${p.port}'
+    : '${p.address}:${p.port}';
 
 Map<String, String> _transportParams(Profile p) {
   final q = <String, String>{};
@@ -85,9 +86,8 @@ Map<String, String> _transportParams(Profile p) {
   return q;
 }
 
-String _query(Map<String, String> q) => q.entries
-    .map((e) => '${_enc(e.key)}=${_enc(e.value)}')
-    .join('&');
+String _query(Map<String, String> q) =>
+    q.entries.map((e) => '${_enc(e.key)}=${_enc(e.value)}').join('&');
 
 String profileToLink(Profile p) {
   final name = _enc(p.name);
@@ -190,8 +190,7 @@ String profileToLink(Profile p) {
       // fingerprint ride the link (a fingerprint that is a
       // certificate pin rides as pinSHA256 below instead).
       if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
-      if (p.fingerprint.isNotEmpty &&
-          !isValidTlsCertPin(p.fingerprint)) {
+      if (p.fingerprint.isNotEmpty && !isValidTlsCertPin(p.fingerprint)) {
         q['fp'] = p.fingerprint;
       }
       // Bandwidth (build 2053, audit F-H6): the `up`/`down`
@@ -305,8 +304,7 @@ String profileToLink(Profile p) {
       // HTTP proxy (build 2057, audit §6 codec drop): the same
       // userinfo@authority shape as SOCKS, under the http scheme.
       if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty) {
-        final cred =
-            '${_enc(p.username)}:${_enc(p.uuidOrPassword)}';
+        final cred = '${_enc(p.username)}:${_enc(p.uuidOrPassword)}';
         return 'http://$cred@${_authorityOf(p)}#$name';
       }
       return 'http://${_authorityOf(p)}#$name';
@@ -406,6 +404,31 @@ String profileToLink(Profile p) {
       final qs = _query(q);
       return 'sudoku://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}'
           '${qs.isEmpty ? '' : '?$qs'}#$name';
+    case Protocol.trusttunnel:
+      // TrustTunnel (2026-12-13): the Throne/husi form —
+      // user:pass@host:port with the options as query
+      // params; read back by the parser's _trustTunnel.
+      // The stored subscription URL is NOT written into a
+      // share link (it is a credential for fetching, not
+      // part of the profile's identity).
+      final o = p.trustTunnelOpts;
+      final q = <String, String>{};
+      if (p.sni.isNotEmpty) q['sni'] = p.sni;
+      if (o['quic'] == true) q['quic'] = '1';
+      if (o['antiDpi'] == true) q['anti_dpi'] = '1';
+      if (p.allowInsecure) q['insecure'] = '1';
+      if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
+      final cert = o['certificatePem'];
+      if (cert is String && cert.trim().isNotEmpty) {
+        q['certificate'] = cert.trim();
+      }
+      final crp = o['clientRandomPrefix'];
+      if (crp is String && crp.isNotEmpty) {
+        q['client_random_prefix'] = crp;
+      }
+      final qs = _query(q);
+      return 'tt://${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
+          '@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
   }
 }
 
@@ -444,8 +467,7 @@ String profileIdentityLink(Profile p) {
     'dialMode',
     'fm',
   };
-  bool keptParam(String e) =>
-      !stripParams.contains(e.split('=').first);
+  bool keptParam(String e) => !stripParams.contains(e.split('=').first);
   final q = link.indexOf('?');
   if (q >= 0 && !link.startsWith('vmess://')) {
     final kept = link.substring(q + 1).split('&').where(keptParam).toList();
@@ -461,8 +483,7 @@ String profileIdentityLink(Profile p) {
     try {
       final j = (jsonDecode(
         utf8.decode(base64.decode(link.substring('vmess://'.length))),
-      ) as Map)
-          .cast<String, dynamic>();
+      ) as Map).cast<String, dynamic>();
       j.remove('pinnedPeerCertSha256');
       // Build 2097 (post-2096 audit C-L5): the provider
       // name is presentation, not identity — the fragment

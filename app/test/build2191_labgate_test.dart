@@ -2544,7 +2544,12 @@ void main() {
       ]);
       expect(_treeRegexCount(dartTree, r'\bsetMode\s*\('), 4);
       expect(_treeRegexCount(dartTree, r'\bsetMode\b'), 4);
-      expect(_treeCount(dartTree, 'android_core.dart'), 36);
+      // PIN UPDATED by build 2193: 36 -> 37 —
+      // lib/proton/proton_controller.dart imports
+      // android_core.dart for AndroidCore.dataDir()
+      // (options-file location; no setOn entry — the
+      // setOn censuses above are unchanged).
+      expect(_treeCount(dartTree, 'android_core.dart'), 37);
       expect(_treeCount(dartTree, 'core_controller.dart'), 22);
       // The serialization flag: declaration + set +
       // clear in AndroidCore, the one shell read.
@@ -3457,9 +3462,14 @@ void main() {
         ),
         0,
       );
-      expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 30);
-      expect(_treeCount(dartTree, "'app/android'"), 25);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 116);
+      // PIN UPDATED by build 2193: +1 MethodChannel /
+      // +1 'app/android' / +2 invokeMethod —
+      // TrustTunnelBoxPlatform in sidecar_platform.dart
+      // (trustTunnelBoxStart/Stop, same sidecar shape
+      // as singbox/sudoku; plain literal names).
+      expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 31);
+      expect(_treeCount(dartTree, "'app/android'"), 26);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 118);
     });
   });
 
@@ -3696,10 +3706,13 @@ void main() {
       // PIN UPDATED by build 2192: +2 invokeMapMethod
       // for the new xraySocksPathFetch /
       // xrayLiveSocksFetch wrappers in
-      // xray_platform.dart (167->169 total,
+      // xray_platform.dart (167->169, build 2193: ->172 TrustTunnelBoxPlatform total,
       // 48->50 map; invokeMethod unchanged).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 169);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 116);
+      // PIN UPDATED by build 2193: 169 -> 172 total,
+      // 116 -> 118 invokeMethod, 50 -> 51 map —
+      // TrustTunnelBoxPlatform start/stop/state.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 172);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 118);
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3713,7 +3726,7 @@ void main() {
         'lib/core/android_core.dart',
         'lib/warp_country/warp_country.dart',
       ]);
-      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 50);
+      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 51);
       expect(_treeRegexCount(dartTree, r'\binvokeSetMethod\b'), 0);
       expect(
         _treeRegexCount(
@@ -4265,17 +4278,20 @@ void main() {
       // is a plain string literal (exact total),
       // and the indirection verbs are exact/absent.
       final dartTree = _tree('lib', '.dart');
-      // PIN UPDATED by build 2192: 167->169 with the
+      // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform with the
       // xraySocksPathFetch / xrayLiveSocksFetch
       // wrappers; both first arguments are plain
       // literals like every other entry.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 169);
+      // PIN UPDATED by build 2193: 169 -> 172 —
+      // TrustTunnelBoxPlatform start/stop/state, all
+      // plain literal first arguments.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 172);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        169,
+        172,
       );
       expect(
         _treeRegexCount(
@@ -4782,9 +4798,9 @@ void main() {
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*'[A-Za-z0-9_]+'""",
         ),
-        // PIN UPDATED by build 2192: 167->169 (the
+        // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        169,
+        172,
       );
       expect(
         _treeRegexCount(
@@ -5149,9 +5165,9 @@ void main() {
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*'[A-Za-z0-9_]+'\s*[,)]""",
         ),
-        // PIN UPDATED by build 2192: 167->169 (the
+        // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        169,
+        172,
       );
       expect(
         _treeRegexCount(
@@ -7661,7 +7677,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2192',
+        'top/version: 2.2.0+2193',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

@@ -106,6 +106,7 @@ class EmberApplication : Application() {
             // :20865 across restarts.
             runCatching { ZapretCore.reapOrphan(this) }
             runCatching { SudokuBoxCore.reapOrphan(this) }
+            runCatching { TrustTunnelBoxCore.reapOrphan(this) }
             runCatching { MieruCore.reapOrphan(this) }
             runCatching { DnsCryptCore.reapOrphan(this) }
             runCatching { DnsttCore.reapOrphan(this) }

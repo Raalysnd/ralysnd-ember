@@ -248,8 +248,7 @@ void main() {
   });
 
   group('L8 — offers from every catch branch (pin)', () {
-    test('eleven offer sites: both branches of every '
-        'toggle', () {
+    test('offer sites: both branches of every toggle', () {
       final shell = File('lib/ui/ember/ember_shell.dart').readAsStringSync();
       // Build 2156 re-point: 11 -> 13 — the URnetwork
       // toggle adds its two branches like every toggle.
@@ -257,7 +256,11 @@ void main() {
       // failure path offers the alternative too (the
       // Mozilla-connect failure shows the real WARP error
       // plus the alternative offer).
-      expect('_offerAlternative(context'.allMatches(shell).length, 14);
+      // PIN UPDATED by build 2193: 14 -> 16 — the Proton
+      // (mode 9) toggle adds its two branches (mode 9)
+      // like every toggle.
+      expect('_offerAlternative(context'.allMatches(shell).length, 16);
+      expect('_offerAlternative(context, 9,'.allMatches(shell).length, 2);
     });
   });
 

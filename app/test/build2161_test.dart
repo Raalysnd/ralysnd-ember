@@ -52,6 +52,11 @@ const _dispositions = <String, (String, List<String>)>{
   'lantern': ('dir', []), // S-M1
   'psiphonbox': ('dir', []),
   'sudokubox': ('dir', []),
+  // Build 2193: TrustTunnel engine config dir
+  // (filesDir/trusttunnel/config.json carries the
+  // profile credentials) — whole-dir exclusion like
+  // sudokubox/singbox.
+  'trusttunnel': ('dir', []),
   'olcrtc': ('dir', []),
   // Build 2181 (F9): the L3 bridge's libbox work dir
   // (BridgeCore.kt creates filesDir/bridge/) — engine state,

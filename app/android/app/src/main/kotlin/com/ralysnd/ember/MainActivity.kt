@@ -1762,6 +1762,23 @@ class MainActivity : FlutterActivity() {
                 "sudokuBoxState" -> {
                     inBackground(result) { SudokuBoxCore.state(this) }
                 }
+                // The TrustTunnel engine
+                // (TrustTunnelBoxCore.kt, 2026-12-13): the
+                // same Hiddify-fork binary as Sudoku, its
+                // own process face — see that file.
+                "trustTunnelBoxStart" -> {
+                    val args = call.argument<List<String>>("args") ?: emptyList()
+                    inBackground(result) { TrustTunnelBoxCore.start(this, args) }
+                }
+                "trustTunnelBoxStop" -> {
+                    inBackground(result) {
+                        TrustTunnelBoxCore.stop()
+                        null
+                    }
+                }
+                "trustTunnelBoxState" -> {
+                    inBackground(result) { TrustTunnelBoxCore.state(this) }
+                }
                 // The Zapret desync proxy (ZapretCore.kt,
                 // build 2127, H1): ciadpi — a userspace
                 // SOCKS5 proxy the DPI Lab's zap candidates

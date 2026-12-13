@@ -8,6 +8,7 @@ import 'clash_import.dart';
 import 'tls_cert_pin.dart';
 import 'vless_encryption.dart';
 import 'profile_validation.dart';
+import 'trusttunnel_link.dart';
 import 'xray_models.dart';
 
 int _counter = 0;
@@ -175,6 +176,11 @@ Profile? _parseLinkRaw(String rawLink) {
   if (link.startsWith('tailscale://')) return _tailscale(link);
   if (link.startsWith('openconnect://')) return _openconnect(link);
   if (link.startsWith('sudoku://')) return _sudoku(link);
+  // TrustTunnel (2026-12-13): tt:// — the official
+  // tt://?<base64url TLV> deep link and the Throne/husi
+  // tt://user:pass@host:port form; _trustTunnel tells
+  // them apart by the empty authority of the deep link.
+  if (link.startsWith('tt://')) return _trustTunnel(link);
   // Build 2147 (feature #6): ssh://user:password@host:port#name
   // — the sing-box sidecar's ssh outbound, behind the
   // sidecarSshEnabled settings gate at connect time.
@@ -282,7 +288,6 @@ List<Profile>? _parseConfigJson(String body) {
   }
 }
 
-
 /// A JSON port read that tolerates the string spelling
 /// real exporters produce (build 2095, fourth-pass audit
 /// 1.3): num, or a numeric String, else [fallback].
@@ -349,7 +354,8 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           profile.tlsCertPin = rawPin;
         }
       }
-      final reality = (stream['realitySettings'] as Map?)?.cast<String, dynamic>();
+      final reality = (stream['realitySettings'] as Map?)
+          ?.cast<String, dynamic>();
       if (reality != null) {
         profile.sni = reality['serverName'] as String? ?? '';
         profile.fingerprint = reality['fingerprint'] as String? ?? '';
@@ -390,8 +396,8 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         final ed = ws['maxEarlyData'];
         if (ed is num && ed > 0) profile.wsEarlyData = ed.toInt();
       }
-      final httpupgrade =
-          (stream['httpupgradeSettings'] as Map?)?.cast<String, dynamic>();
+      final httpupgrade = (stream['httpupgradeSettings'] as Map?)
+          ?.cast<String, dynamic>();
       if (httpupgrade != null) {
         splitHeaders(httpupgrade['headers']);
       }
@@ -435,7 +441,9 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         final vnext = _firstMap(settings['vnext']);
         if (vnext == null) continue;
         final user = _firstMap(vnext['users']);
-        final profile = base(protocol == 'vless' ? Protocol.vless : Protocol.vmess);
+        final profile = base(
+          protocol == 'vless' ? Protocol.vless : Protocol.vmess,
+        );
         profile.address = vnext['address'] as String? ?? '';
         profile.port = _jsonPort(vnext['port'], 443);
         profile.uuidOrPassword = user?['id'] as String? ?? '';
@@ -454,8 +462,9 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       case 'shadowsocks':
         final server = _firstMap(settings['servers']);
         if (server == null) continue;
-        final profile =
-            base(protocol == 'trojan' ? Protocol.trojan : Protocol.shadowsocks);
+        final profile = base(
+          protocol == 'trojan' ? Protocol.trojan : Protocol.shadowsocks,
+        );
         profile.address = server['address'] as String? ?? '';
         profile.port = _jsonPort(server['port'], 443);
         profile.uuidOrPassword = server['password'] as String? ?? '';
@@ -510,8 +519,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           final colon = endpoint.lastIndexOf(':');
           if (colon > 0) {
             profile.address = endpoint.substring(0, colon);
-            profile.port =
-                int.tryParse(endpoint.substring(colon + 1)) ?? 51820;
+            profile.port = int.tryParse(endpoint.substring(colon + 1)) ?? 51820;
           } else {
             profile.address = endpoint;
             profile.port = 51820;
@@ -528,8 +536,8 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         final profile = base(Protocol.hysteria2);
         profile.address = settings['address'] as String? ?? '';
         profile.port = _jsonPort(settings['port'], 443);
-        final hs =
-            (stream['hysteriaSettings'] as Map?)?.cast<String, dynamic>();
+        final hs = (stream['hysteriaSettings'] as Map?)
+            ?.cast<String, dynamic>();
         if (hs != null) {
           profile.uuidOrPassword = hs['auth'] as String? ?? '';
         }
@@ -618,8 +626,9 @@ Map<String, String> _queryParams(String query) {
     if (eq < 0) {
       out[_percentDecode(pair)] = '';
     } else {
-      out[_percentDecode(pair.substring(0, eq))] =
-          _percentDecode(pair.substring(eq + 1));
+      out[_percentDecode(pair.substring(0, eq))] = _percentDecode(
+        pair.substring(eq + 1),
+      );
     }
   }
   return out;
@@ -984,9 +993,7 @@ Profile? _tuic(String link) {
   // only engine that serves TUIC.
   bool truthy(String? v) =>
       v == '1' || v?.toLowerCase() == 'true' || v?.toLowerCase() == 'yes';
-  p.zeroRttHandshake = truthy(
-    q['zero_rtt_handshake'] ?? q['zeroRttHandshake'],
-  );
+  p.zeroRttHandshake = truthy(q['zero_rtt_handshake'] ?? q['zeroRttHandshake']);
   p.tuicHeartbeat = q['heartbeat'] ?? '';
   p.udpOverStream = truthy(q['udp_over_stream'] ?? q['udpOverStream']);
   p.disableSni = truthy(q['disable_sni'] ?? q['disableSni']);
@@ -1149,6 +1156,145 @@ Profile? _sudoku(String link) {
     uuidOrPassword: a.userInfo,
     sudokuOptions: opts.isEmpty ? '' : jsonEncode(opts),
   );
+}
+
+/// TrustTunnel links (2026-12-13), both shapes in the
+/// wild:
+///   tt://?<base64url TLV>          — the official deep
+///     link endpoints hand out (DEEP_LINK.md; decoded by
+///     trusttunnel_link.dart). hostname/custom_sni → SNI,
+///     first addresses entry → server (one profile, one
+///     server — the Throne choice), upstream http3 → quic,
+///     anti_dpi, skip_verification, DER certificate → PEM.
+///     A subscription-only link (no static fields) is
+///     refused: Ember does not fetch TrustTunnel
+///     subscriptions, and a profile with no server would
+///     be a dead row.
+///   tt://user:pass@host:port?…#name — the Throne/husi
+///     form. Query: sni/custom_sni/server_name, quic/
+///     http3/upstream_protocol, insecure/
+///     skip_verification/allowInsecure, anti_dpi, fp,
+///     certificate (PEM).
+Profile? _trustTunnel(String link) {
+  final rest = link.substring('tt://'.length);
+  if (rest.startsWith('?')) {
+    var payload = rest.substring(1);
+    var fragmentName = '';
+    final hash = payload.indexOf('#');
+    if (hash >= 0) {
+      fragmentName = _percentDecode(payload.substring(hash + 1));
+      payload = payload.substring(0, hash);
+    }
+    final d = decodeTrustTunnelDeepLink(payload);
+    if (d == null) return null;
+    if (d.addresses.isEmpty ||
+        d.username.isEmpty ||
+        d.password.isEmpty ||
+        (d.hostname.isEmpty && d.customSni.isEmpty)) {
+      return null;
+    }
+    final addr = _splitHostPort(d.addresses.first);
+    if (addr == null) return null;
+    String? certPem;
+    if (d.certificateDer != null && d.certificateDer!.isNotEmpty) {
+      certPem = derChainToPem(d.certificateDer!);
+      if (certPem == null) return null;
+    }
+    final opts = <String, dynamic>{
+      if (d.upstreamProtocol == 2) 'quic': true,
+      if (d.antiDpi) 'antiDpi': true,
+      if (certPem != null) 'certificatePem': certPem,
+      if (d.clientRandomPrefix.isNotEmpty)
+        'clientRandomPrefix': d.clientRandomPrefix,
+      if (d.clientRandomAuthKey.isNotEmpty)
+        'clientRandomAuthKey': d.clientRandomAuthKey,
+      if (d.subscriptionUrl.isNotEmpty) 'subscriptionUrl': d.subscriptionUrl,
+      if (d.dnsUpstreams.isNotEmpty) 'dnsUpstreams': d.dnsUpstreams,
+      if (d.hasIpv6 != null) 'hasIpv6': d.hasIpv6,
+    };
+    return Profile(
+      id: newProfileId(),
+      protocol: Protocol.trusttunnel,
+      name: d.name.isNotEmpty ? d.name : fragmentName,
+      address: addr.$1,
+      port: addr.$2,
+      username: d.username,
+      uuidOrPassword: d.password,
+      security: 'tls',
+      sni: d.customSni.isNotEmpty ? d.customSni : d.hostname,
+      allowInsecure: d.skipVerification,
+      trustTunnelOptions: opts.isEmpty ? '' : jsonEncode(opts),
+    );
+  }
+  final a = _authority(link, 'tt');
+  if (a == null || a.host.isEmpty) return null;
+  final cred = a.userInfo;
+  final colon = cred.indexOf(':');
+  if (colon <= 0 || colon == cred.length - 1) return null;
+  final q = _queryParams(a.query);
+  bool truthy(String? v) =>
+      v == '1' || v?.toLowerCase() == 'true' || v?.toLowerCase() == 'yes';
+  final opts = <String, dynamic>{
+    if (truthy(q['quic']) ||
+        truthy(q['http3']) ||
+        q['upstream_protocol'] == 'http3')
+      'quic': true,
+    if (truthy(q['anti_dpi']) || truthy(q['antiDpi'])) 'antiDpi': true,
+    if ((q['certificate'] ?? '').trim().isNotEmpty)
+      'certificatePem': q['certificate']!.trim(),
+    if ((q['client_random_prefix'] ?? '').isNotEmpty)
+      'clientRandomPrefix': q['client_random_prefix'],
+    if ((q['client_random_auth_key'] ?? '').isNotEmpty)
+      'clientRandomAuthKey': q['client_random_auth_key'],
+  };
+  final p = Profile(
+    id: newProfileId(),
+    protocol: Protocol.trusttunnel,
+    name: a.name,
+    address: a.host,
+    port: a.port,
+    username: cred.substring(0, colon),
+    uuidOrPassword: cred.substring(colon + 1),
+    security: 'tls',
+    trustTunnelOptions: opts.isEmpty ? '' : jsonEncode(opts),
+  );
+  p.sni = q['sni'] ?? q['custom_sni'] ?? q['server_name'] ?? '';
+  p.fingerprint = q['fp'] ?? q['fingerprint'] ?? '';
+  if (truthy(q['insecure']) ||
+      truthy(q['skip_verification']) ||
+      truthy(q['allowInsecure'])) {
+    p.allowInsecure = true;
+  }
+  return p;
+}
+
+/// `host:port` / `[ipv6]:port` / bare host (port 443) —
+/// the deep link's addresses entries. Null on a shape
+/// with no host or an out-of-range port.
+(String, int)? _splitHostPort(String value) {
+  final v = value.trim();
+  if (v.isEmpty) return null;
+  if (v.startsWith('[')) {
+    final close = v.indexOf(']');
+    if (close < 0) return null;
+    final host = v.substring(1, close);
+    if (host.isEmpty) return null;
+    if (close + 1 == v.length) return (host, 443);
+    if (v[close + 1] != ':') return null;
+    final port = int.tryParse(v.substring(close + 2));
+    if (port == null || port < 1 || port > 65535) return null;
+    return (host, port);
+  }
+  final colon = v.lastIndexOf(':');
+  if (colon < 0) return (v, 443);
+  // A bare IPv6 literal has several colons and no port.
+  if (v.indexOf(':') != colon) return (v, 443);
+  final host = v.substring(0, colon);
+  final port = int.tryParse(v.substring(colon + 1));
+  if (host.isEmpty || port == null || port < 1 || port > 65535) {
+    return null;
+  }
+  return (host, port);
 }
 
 /// OpenConnect links (build 2075):
@@ -1418,9 +1564,7 @@ Profile? _vmess(String link) {
     // Build 2149 (diagnosis D3): the vmess JSON's own
     // allowInsecure / insecure are honoured like a link's.
     final vmessInsecure = j['allowInsecure'] ?? j['insecure'];
-    if (vmessInsecure == true ||
-        vmessInsecure == '1' ||
-        vmessInsecure == 1) {
+    if (vmessInsecure == true || vmessInsecure == '1' || vmessInsecure == 1) {
       p.allowInsecure = true;
     }
     // TLS certificate pin (build 2047): the vmess JSON carries
@@ -1505,7 +1649,12 @@ Profile? _shadowsocks(String link) {
   final pw = password;
   final h = host;
   final pt = port;
-  if (!parsed || m == null || pw == null || h == null || h.isEmpty || pt == null) {
+  if (!parsed ||
+      m == null ||
+      pw == null ||
+      h == null ||
+      h.isEmpty ||
+      pt == null) {
     return null;
   }
   return Profile(

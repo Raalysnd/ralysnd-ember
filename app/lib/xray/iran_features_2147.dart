@@ -61,6 +61,7 @@ const Set<String> kSupportedLinkSchemes = {
   'http',
   'https',
   'ssh',
+  'tt',
 };
 
 /// The scheme of a share link, lower-cased, or null when the
@@ -172,7 +173,10 @@ Map<String, dynamic>? xicmpFinalMask(Profile p) {
   if (!p.xicmpEnabled) return null;
   return {
     'type': 'xicmp',
-    'settings': {'dgram': p.xicmpDgram, 'ips': [p.address]},
+    'settings': {
+      'dgram': p.xicmpDgram,
+      'ips': [p.address],
+    },
   };
 }
 
@@ -326,10 +330,8 @@ List<String> linkPayloadWarnings(String link) {
 /// Whether [p] should be auto-cut by the ping sweep: it did
 /// not answer the latest sweep AND its consecutive-sweep
 /// strike count reached [threshold] (settings, default 3).
-bool sweepShouldCut({
-  required int consecutiveMisses,
-  required int threshold,
-}) => consecutiveMisses >= (threshold < 1 ? 1 : threshold);
+bool sweepShouldCut({required int consecutiveMisses, required int threshold}) =>
+    consecutiveMisses >= (threshold < 1 ? 1 : threshold);
 
 /// The ping sweep's miss accounting (build 2149, audit
 /// A48-06): one unanswered sweep for one profile, resolved
@@ -424,12 +426,7 @@ List<SniScanResult> rankSniResults(List<SniScanResult> results) {
 // ---------------------------------------------------------------- #16
 
 /// One rung of the guided-diagnosis ladder (build 2147 #16).
-typedef DiagnosisRung = ({
-  String step,
-  bool ok,
-  String finding,
-  String remedy,
-});
+typedef DiagnosisRung = ({String step, bool ok, String finding, String remedy});
 
 /// Maps a failed rung to its remedy — the known Iranian
 /// carrier signatures and the feature that answers each.

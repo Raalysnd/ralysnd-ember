@@ -149,7 +149,16 @@ void main() {
       // localized — the ternary reads the ARB keys
       // modeProxy ('Proxy') and emberMozillaBootstrapDirect
       // ('Direct'), en text preserved in app_en.arb.
-      expect(settings, contains("tag == 'proxy' ? AppLocalizations.of(context).modeProxy : AppLocalizations.of(context).emberMozillaBootstrapDirect"));
+      // PIN UPDATED by build 2193: formatter split the
+      // ternary across lines.
+      expect(
+        settings,
+        contains(
+          "label: tag == 'proxy'\n"
+          '                    ? AppLocalizations.of(context).modeProxy\n'
+          '                    : AppLocalizations.of(context).emberMozillaBootstrapDirect,',
+        ),
+      );
     });
 
     test('B4 import row is gated and reports imported + skipped', () {

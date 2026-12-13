@@ -9,6 +9,7 @@
 /// traffic.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -30,8 +31,17 @@ import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'wg_scan_page.dart';
 
-List<Profile> wgProfilesOf(XrayController xray) =>
-    xray.profiles.where((p) => p.protocol == Protocol.wireguard).toList();
+/// Build 2193: Proton's managed profile rides the same store
+/// but is mode 9's, not this section's — excluded by its
+/// `proton-` id / `proton` tag so it never lights WireGuard.
+List<Profile> wgProfilesOf(XrayController xray) => xray.profiles
+    .where(
+      (p) =>
+          p.protocol == Protocol.wireguard &&
+          !p.id.startsWith('proton-') &&
+          p.subscriptionId != 'proton',
+    )
+    .toList();
 
 /// Batch 4 (pro6 fidelity rollout): the flat hairline panel —
 /// a solid card fill and a 1 px hairline edge, no blur, no
@@ -99,7 +109,7 @@ Future<void> importWgConfText(
   // Build 2102: the shared gate (isWgConfText, wg_conf.dart).
   if (text.isEmpty || !isWgConfText(text)) {
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(
+      SnackBar(
         content: Text(
           AppLocalizations.of(context).emberWireguardPagesThatTextIsNot,
         ),
@@ -118,8 +128,10 @@ Future<void> importWgConfText(
     // parser's raw reason stays out of the SnackBar (the
     // build-2070 pattern at _connect below).
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(
-        content: Text(AppLocalizations.of(context).emberWireguardPagesThatFileIsNot),
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context).emberWireguardPagesThatFileIsNot,
+        ),
       ),
     );
     return;
@@ -139,15 +151,31 @@ Future<void> importWgConfText(
     // says so at import — the uncovered family keeps the
     // user's real IP (the owner's Iranian-exit report).
     final familyNote = result.profiles
-        .map(
-          (p) => wgUncoveredFamilyNote(p, AppLocalizations.of(context)),
-        )
+        .map((p) => wgUncoveredFamilyNote(p, AppLocalizations.of(context)))
         .whereType<String>()
         .firstOrNull;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          AppLocalizations.of(context).emberWireguardPagesImportedConfig((latDigits(result.profiles.length)).toString(), (result.profiles.length == 1 ? '' : 's').toString(), (anySupported ? AppLocalizations.of(context).emberWireguardPagesImportNoteAwg : '').toString(), (anyJ ? AppLocalizations.of(context).emberWireguardPagesImportNoteJ : '').toString(), (familyNote != null ? AppLocalizations.of(context).emberWireguardPagesImportNoteFamily(familyNote) : '').toString()),
+          AppLocalizations.of(context).emberWireguardPagesImportedConfig(
+            (latDigits(result.profiles.length)).toString(),
+            (result.profiles.length == 1 ? '' : 's').toString(),
+            (anySupported
+                    ? AppLocalizations.of(context)
+                          .emberWireguardPagesImportNoteAwg
+                    : '')
+                .toString(),
+            (anyJ
+                    ? AppLocalizations.of(context)
+                          .emberWireguardPagesImportNoteJ
+                    : '')
+                .toString(),
+            (familyNote != null
+                    ? AppLocalizations.of(context)
+                          .emberWireguardPagesImportNoteFamily(familyNote)
+                    : '')
+                .toString(),
+          ),
         ),
       ),
     );
@@ -173,7 +201,8 @@ Future<void> importWgConfFile(BuildContext context, XrayController xray) async {
             // message stays out of the SnackBar.
             e.message == 'file-too-large'
                 ? AppLocalizations.of(context).emberWireguardPagesThatFileIsToo
-                : AppLocalizations.of(context).emberWireguardPagesCouldNotReadThat,
+                : AppLocalizations.of(context)
+                      .emberWireguardPagesCouldNotReadThat,
           ),
         ),
       );
@@ -181,11 +210,14 @@ Future<void> importWgConfFile(BuildContext context, XrayController xray) async {
     return;
   }
   if (picked == null) return;
-  var base = picked['name'] ?? AppLocalizations.of(context).emberWireguardPagesWireguard;
+  var base =
+      picked['name'] ??
+      AppLocalizations.of(context).emberWireguardPagesWireguard;
   if (base.toLowerCase().endsWith('.conf')) {
     base = base.substring(0, base.length - 5);
   }
-  if (base.trim().isEmpty) base = AppLocalizations.of(context).emberWireguardPagesWireguard;
+  if (base.trim().isEmpty)
+    base = AppLocalizations.of(context).emberWireguardPagesWireguard;
   final content = (picked['content'] ?? '').trim();
   if (!context.mounted) {
     // Build 2097 (IMP-2): the page is gone — the pick
@@ -211,7 +243,7 @@ Future<String?> _askWgName(BuildContext context, String initial) {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child:  Text(AppLocalizations.of(context).emberShellCancel),
+        child: Text(AppLocalizations.of(context).emberShellCancel),
       ),
       EmberButton(
         label: AppLocalizations.of(context).importAction,
@@ -264,7 +296,10 @@ class _WgNameFieldState extends State<_WgNameField> {
       controller: _controller,
       autofocus: true,
       style: Ember.body,
-      decoration: emberField(context, AppLocalizations.of(context).emberWireguardPagesNameForTheImported),
+      decoration: emberField(
+        context,
+        AppLocalizations.of(context).emberWireguardPagesNameForTheImported,
+      ),
       onChanged: (v) => widget.holder.text = v,
     );
   }
@@ -277,30 +312,46 @@ class _WgNameFieldState extends State<_WgNameField> {
 /// proves it with a verified exit or with traffic that has
 /// actually flowed. Anything else is "no response yet" —
 /// never a green Connected.
-({bool proven, String line}) wgPeerLiveness(XrayController xray, [AppLocalizations? l]) {
+({bool proven, String line}) wgPeerLiveness(
+  XrayController xray, [
+  AppLocalizations? l,
+]) {
   final s = xray.state;
   if (!s.running) return (proven: false, line: '');
   if (xray.awgSession) {
     return s.awgHandshakeAgeSec >= 0
         ? (
             proven: true,
-            line: l?.emberWireguardPagesHandshakeSAgo((latDigits(s.awgHandshakeAgeSec)).toString()) ?? 'Handshake ${latDigits(s.awgHandshakeAgeSec)}s ago',
+            line:
+                l?.emberWireguardPagesHandshakeSAgo(
+                  (latDigits(s.awgHandshakeAgeSec)).toString(),
+                ) ??
+                'Handshake ${latDigits(s.awgHandshakeAgeSec)}s ago',
           )
         : (
             proven: false,
-            line: l?.emberWireguardPagesNoHandshakeYetThe ?? 'No handshake yet — the peer has not answered.',
+            line:
+                l?.emberWireguardPagesNoHandshakeYetThe ??
+                'No handshake yet — the peer has not answered.',
           );
   }
   if (xray.exitInfo != null) {
-    return (proven: true, line: l?.emberWireguardPagesExitVerifiedThroughThe ?? 'Exit verified through the tunnel');
+    return (
+      proven: true,
+      line:
+          l?.emberWireguardPagesExitVerifiedThroughThe ??
+          'Exit verified through the tunnel',
+    );
   }
   if (s.downBytes > 0) {
-    return (proven: true, line: l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing');
+    return (
+      proven: true,
+      line: l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing',
+    );
   }
   return (
     proven: false,
-    line: l?.emberWireguardPagesTunnelIsUpBut ??
-        'Tunnel is up, but the peer has not answered yet — no traffic has flowed and the exit is unverified.',
+    line: l?.emberWireguardPagesTunnelIsUpBut ?? 'Tunnel is up, but the peer has not answered yet — no traffic has flowed and the exit is unverified.',
   );
 }
 
@@ -411,7 +462,10 @@ class _WgSessionTable extends StatelessWidget {
       ));
     }
     if (p.wgAllowedIPs.isNotEmpty) {
-      rows.add((AppLocalizations.of(context).emberWireguardPagesAllowedIps, _wgMono(p.wgAllowedIPs)));
+      rows.add((
+        AppLocalizations.of(context).emberWireguardPagesAllowedIps,
+        _wgMono(p.wgAllowedIPs),
+      ));
     }
     if (p.wgDns.isNotEmpty) rows.add(('DNS', _wgMono(p.wgDns)));
     rows.add(('MTU', _wgMono(latDigits(p.mtu))));
@@ -424,7 +478,9 @@ class _WgSessionTable extends StatelessWidget {
     rows.add((
       'PROTOCOL',
       _wgMono(
-        awg ? AppLocalizations.of(context).emberWireguardPagesAmneziawg20 : AppLocalizations.of(context).emberWireguardPagesWireguard,
+        awg
+            ? AppLocalizations.of(context).emberWireguardPagesAmneziawg20
+            : AppLocalizations.of(context).emberWireguardPagesWireguard,
         color: awg ? Ember.orange : null,
       ),
     ));
@@ -477,9 +533,15 @@ class _WgAppRoutingLineState extends State<_WgAppRoutingLine> {
       if (!mounted) return;
       setState(() {
         _line = routing.onlyChosen && routing.only.isNotEmpty
-            ? AppLocalizations.of(context).emberWireguardPagesAppsOnlySelectedApps((latDigits(routing.only.length)).toString())
+            ? AppLocalizations.of(context)
+                  .emberWireguardPagesAppsOnlySelectedApps(
+                    (latDigits(routing.only.length)).toString(),
+                  )
             : routing.bypass.isNotEmpty
-            ? AppLocalizations.of(context).emberWireguardPagesAppsAppsBypassThis((latDigits(routing.bypass.length)).toString())
+            ? AppLocalizations.of(context)
+                  .emberWireguardPagesAppsAppsBypassThis(
+                    (latDigits(routing.bypass.length)).toString(),
+                  )
             : AppLocalizations.of(context).emberWireguardPagesAppsAllAppsUse;
       });
     } catch (_) {
@@ -520,7 +582,9 @@ class WireGuardHomePage extends StatelessWidget {
     final count = wgProfilesOf(xray).length;
     // Build 2075 (item 18): the green dot and the word
     // Connected require a peer that has actually answered.
-    final liveness = on && wgSelected != null ? wgPeerLiveness(xray, AppLocalizations.of(context)) : null;
+    final liveness = on && wgSelected != null
+        ? wgPeerLiveness(xray, AppLocalizations.of(context))
+        : null;
     // Build 2116 (AP-05): LayoutBuilder page height, as on
     // the V2Ray/Psiphon homes — not the device height.
     return LayoutBuilder(
@@ -549,7 +613,11 @@ class WireGuardHomePage extends StatelessWidget {
               children: [
                 // Build 2144 (reskin, pro6-wireguard sample): the
                 // tracked engine label over the status word.
-                Text(AppLocalizations.of(context).emberWireguardPagesEngineWireguard, style: Ember.microLabelOrange),
+                Text(
+                  AppLocalizations.of(context)
+                      .emberWireguardPagesEngineWireguard,
+                  style: Ember.microLabelOrange,
+                ),
                 const SizedBox(height: 10),
                 // Build 2145: the liveness dot and its word move
                 // to a tracked status line — the hero slot below
@@ -571,9 +639,12 @@ class WireGuardHomePage extends StatelessWidget {
                       child: Text(
                         on && wgSelected != null
                             ? (liveness!.proven
-                                  ? AppLocalizations.of(context).emberHomeConnected
-                                  : AppLocalizations.of(context).emberWireguardPagesNoResponseYet)
-                            : AppLocalizations.of(context).emberShellNotConnected,
+                                  ? AppLocalizations.of(context)
+                                        .emberHomeConnected
+                                  : AppLocalizations.of(context)
+                                        .emberWireguardPagesNoResponseYet)
+                            : AppLocalizations.of(context)
+                                  .emberShellNotConnected,
                         style: Ember.microLabel,
                       ),
                     ),
@@ -591,7 +662,10 @@ class WireGuardHomePage extends StatelessWidget {
                 // here broke layout: this column scrolls,
                 // so its height is unbounded.)
                 Text(
-                  wgSelected != null ? wgSelected.displayName : AppLocalizations.of(context).emberWireguardPagesWireguard,
+                  wgSelected != null
+                      ? wgSelected.displayName
+                      : AppLocalizations.of(context)
+                            .emberWireguardPagesWireguard,
                   style: Ember.hero,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -601,7 +675,10 @@ class WireGuardHomePage extends StatelessWidget {
                   // Build 2145: the sample's mono ENDPOINT line —
                   // the profile's real endpoint, nothing else.
                   Text(
-                    AppLocalizations.of(context).emberWireguardPagesEndpoint((wgSelected.address).toString(), (wgSelected.port).toString()),
+                    AppLocalizations.of(context).emberWireguardPagesEndpoint(
+                      (wgSelected.address).toString(),
+                      (wgSelected.port).toString(),
+                    ),
                     style: Ember.body.copyWith(
                       fontFamily: 'monospace',
                       color: MapUi.body,
@@ -612,8 +689,13 @@ class WireGuardHomePage extends StatelessWidget {
                 else
                   Text(
                     count > 0
-                        ? AppLocalizations.of(context).emberWireguardPagesWireguardConfigPickOne((latDigits(count)).toString(), (count == 1 ? '' : 's').toString())
-                        : AppLocalizations.of(context).emberWireguardPagesNoWireguardConfigsYet,
+                        ? AppLocalizations.of(context)
+                              .emberWireguardPagesWireguardConfigPickOne(
+                                (latDigits(count)).toString(),
+                                (count == 1 ? '' : 's').toString(),
+                              )
+                        : AppLocalizations.of(context)
+                              .emberWireguardPagesNoWireguardConfigsYet,
                     style: Ember.body,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
@@ -628,7 +710,11 @@ class WireGuardHomePage extends StatelessWidget {
                     xray.awgSession &&
                     xray.state.awgHandshakeAgeSec >= 0) ...[
                   const SizedBox(height: 14),
-                  Text(AppLocalizations.of(context).emberWireguardPagesLastHandshake, style: Ember.microLabel),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesLastHandshake,
+                    style: Ember.microLabel,
+                  ),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
                     textBaseline: TextBaseline.alphabetic,
@@ -638,13 +724,21 @@ class WireGuardHomePage extends StatelessWidget {
                         style: Ember.numeral,
                       ),
                       const SizedBox(width: 8),
-                      Text(AppLocalizations.of(context).emberWireguardPagesSAgo, style: Ember.dimStyle),
+                      Text(
+                        AppLocalizations.of(context).emberWireguardPagesSAgo,
+                        style: Ember.dimStyle,
+                      ),
                     ],
                   ),
                 ],
                 if (on && wgSelected != null && xray.exitInfo != null) ...[
                   const SizedBox(height: 6),
-                  Text(AppLocalizations.of(context).emberWireguardPagesExit((xray.exitInfo!.line).toString()), style: Ember.caption),
+                  Text(
+                    AppLocalizations.of(
+                      context,
+                    ).emberWireguardPagesExit((xray.exitInfo!.line).toString()),
+                    style: Ember.caption,
+                  ),
                 ],
                 // Build 2116 (audit WGX): the WG session's
                 // exit was measured and came back unproven —
@@ -654,7 +748,11 @@ class WireGuardHomePage extends StatelessWidget {
                     xray.exitInfo == null &&
                     xray.wgExitUnverified) ...[
                   const SizedBox(height: 6),
-                  Text(AppLocalizations.of(context).emberWireguardPagesExitUnverified, style: Ember.caption),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesExitUnverified,
+                    style: Ember.caption,
+                  ),
                 ],
                 // Build 2116 (audit WGX-3): the effective
                 // per-app routing, visible where the user
@@ -706,11 +804,16 @@ class WireGuardHomePage extends StatelessWidget {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(AppLocalizations.of(context).emberWireguardPagesBringYourOwnConfig, style: Ember.heading),
+                  child: Text(
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesBringYourOwnConfig,
+                    style: Ember.heading,
+                  ),
                 ),
                 MapActionPill(
                   icon: Icons.folder_open_rounded,
-                  label: AppLocalizations.of(context).emberWireguardPagesImportConfFile,
+                  label: AppLocalizations.of(context)
+                      .emberWireguardPagesImportConfFile,
                   onTap: () => importWgConfFile(context, xray),
                 ),
               ],
@@ -728,12 +831,19 @@ class WireGuardHomePage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppLocalizations.of(context).emberWireguardPagesFindAFasterEndpoint, style: Ember.heading),
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberWireguardPagesFindAFasterEndpoint,
+                        style: Ember.heading,
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         wgSelected != null
-                            ? AppLocalizations.of(context).emberWireguardPagesScanCloudflareWarpEndpoints
-                            : AppLocalizations.of(context).emberWireguardPagesSelectAWireguardConfig,
+                            ? AppLocalizations.of(
+                                context,
+                              ).emberWireguardPagesScanCloudflareWarpEndpoints
+                            : AppLocalizations.of(context)
+                                  .emberWireguardPagesSelectAWireguardConfig,
                         style: Ember.caption,
                       ),
                     ],
@@ -741,7 +851,8 @@ class WireGuardHomePage extends StatelessWidget {
                 ),
                 MapActionPill(
                   icon: Icons.radar_rounded,
-                  label: AppLocalizations.of(context).emberWgScanPageScanEndpoints,
+                  label: AppLocalizations.of(context)
+                      .emberWgScanPageScanEndpoints,
                   onTap: wgSelected == null
                       ? null
                       : () => Navigator.of(context).push(
@@ -760,10 +871,14 @@ class WireGuardHomePage extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(AppLocalizations.of(context).emberWireguardPagesHowItRuns, style: Ember.heading),
+                Text(
+                  AppLocalizations.of(context).emberWireguardPagesHowItRuns,
+                  style: Ember.heading,
+                ),
                 const SizedBox(height: 6),
                 Text(
-                  AppLocalizations.of(context).emberWireguardPagesWireguardRidesTheV2ray,
+                  AppLocalizations.of(context)
+                      .emberWireguardPagesWireguardRidesTheV2ray,
                   style: Ember.caption,
                 ),
               ],
@@ -820,14 +935,19 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
               const Icon(Icons.language_rounded, size: 16, color: MapUi.dim),
               const SizedBox(width: 7),
               Expanded(
-                child: Text(AppLocalizations.of(context).emberWireguardPagesWireguardOverWebsocket, style: Ember.heading),
+                child: Text(
+                  AppLocalizations.of(context)
+                      .emberWireguardPagesWireguardOverWebsocket,
+                  style: Ember.heading,
+                ),
               ),
               EmberToggle(value: on, onChanged: (v) => xray.setWgWstunnel(v)),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            AppLocalizations.of(context).emberWireguardPagesCarriesThePeeru2019sUdp,
+            AppLocalizations.of(context)
+                .emberWireguardPagesCarriesThePeeru2019sUdp,
             style: Ember.caption,
           ),
           if (on) ...[
@@ -846,9 +966,10 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                 final t = v.trim();
                 if (t.isNotEmpty && !isWstunnelUrl(t)) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                     SnackBar(
+                    SnackBar(
                       content: Text(
-                        AppLocalizations.of(context).emberWireguardPagesTheUrlMustStart,
+                        AppLocalizations.of(context)
+                            .emberWireguardPagesTheUrlMustStart,
                       ),
                     ),
                   );
@@ -858,7 +979,8 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
               },
               decoration: emberField(context, 'wss://your-server.example:443')
                   .copyWith(
-                    labelText: AppLocalizations.of(context).emberWireguardPagesWstunnelServerUrl,
+                    labelText: AppLocalizations.of(context)
+                        .emberWireguardPagesWstunnelServerUrl,
                     labelStyle: const TextStyle(
                       color: Ember.faint,
                       fontSize: Ember.fontBody,
@@ -872,10 +994,13 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                 Expanded(
                   child: Text(
                     _url.text.trim().isEmpty
-                        ? AppLocalizations.of(context).emberWireguardPagesEnterTheWstunnelServer
+                        ? AppLocalizations.of(context)
+                              .emberWireguardPagesEnterTheWstunnelServer
                         : urlOk
-                        ? AppLocalizations.of(context).emberWireguardPagesSessionsForwardThroughThis
-                        : AppLocalizations.of(context).emberWireguardPagesTheUrlMustStart2,
+                        ? AppLocalizations.of(context)
+                              .emberWireguardPagesSessionsForwardThroughThis
+                        : AppLocalizations.of(context)
+                              .emberWireguardPagesTheUrlMustStart2,
                     style: Ember.caption.copyWith(
                       color: _url.text.trim().isNotEmpty && !urlOk
                           ? Ember.orange
@@ -885,7 +1010,8 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                 ),
                 MapActionPill(
                   icon: Icons.check_rounded,
-                  label: AppLocalizations.of(context).emberWireguardPagesSaveUrl,
+                  label: AppLocalizations.of(context)
+                      .emberWireguardPagesSaveUrl,
                   // Build 2092 (item 60): an invalid URL is
                   // refused WITH feedback — it used to save
                   // silently and fail later at connect.
@@ -893,9 +1019,10 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                     final v = _url.text.trim();
                     if (v.isNotEmpty && !urlOk) {
                       ScaffoldMessenger.of(context).showSnackBar(
-                         SnackBar(
+                        SnackBar(
                           content: Text(
-                            AppLocalizations.of(context).emberWireguardPagesTheUrlMustStart,
+                            AppLocalizations.of(context)
+                                .emberWireguardPagesTheUrlMustStart,
                           ),
                         ),
                       );
@@ -934,7 +1061,11 @@ class WireGuardServersView extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(content: Text(AppLocalizations.of(context).emberWireguardPagesCouldNotReadThe)),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberWireguardPagesCouldNotReadThe,
+            ),
+          ),
         );
       }
       return;
@@ -942,8 +1073,10 @@ class WireGuardServersView extends StatelessWidget {
     if (!context.mounted) return;
     if (text.isEmpty || !isWgConfText(text)) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
-          content: Text(AppLocalizations.of(context).emberWireguardPagesCopyAConfFileu2019s),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).emberWireguardPagesCopyAConfFileu2019s,
+          ),
         ),
       );
       return;
@@ -965,7 +1098,11 @@ class WireGuardServersView extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(content: Text(AppLocalizations.of(context).emberWireguardPagesCouldNotReadThe)),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberWireguardPagesCouldNotReadThe,
+            ),
+          ),
         );
       }
       return;
@@ -973,8 +1110,10 @@ class WireGuardServersView extends StatelessWidget {
     if (!context.mounted) return;
     if (!text.contains('wireguard://') && !text.contains('wg://')) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
-          content: Text(AppLocalizations.of(context).emberWireguardPagesCopyAWireguardLink),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).emberWireguardPagesCopyAWireguardLink,
+          ),
         ),
       );
       return;
@@ -990,8 +1129,13 @@ class WireGuardServersView extends StatelessWidget {
               // plain sentence — the parser's raw first error
               // stays out of the SnackBar.
               r.added > 0
-                  ? AppLocalizations.of(context).emberWireguardPagesImportedConfig2((latDigits(r.added)).toString(), (r.added == 1 ? '' : 's').toString())
-                  : AppLocalizations.of(context).emberWireguardPagesNothingImportableInThe,
+                  ? AppLocalizations.of(context)
+                        .emberWireguardPagesImportedConfig2(
+                          (latDigits(r.added)).toString(),
+                          (r.added == 1 ? '' : 's').toString(),
+                        )
+                  : AppLocalizations.of(context)
+                        .emberWireguardPagesNothingImportableInThe,
             ),
           ),
         );
@@ -999,7 +1143,12 @@ class WireGuardServersView extends StatelessWidget {
     } catch (_) {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(content: Text(AppLocalizations.of(context).emberWireguardPagesNothingImportableInThe)),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context)
+                  .emberWireguardPagesNothingImportableInThe,
+            ),
+          ),
         );
       }
     }
@@ -1033,8 +1182,10 @@ class WireGuardServersView extends StatelessWidget {
       // diagnostics journal and the log page.
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(
-            content: Text(AppLocalizations.of(context).emberProfileRowTheTunnelDidNot),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberProfileRowTheTunnelDidNot,
+            ),
           ),
         );
       }
@@ -1082,65 +1233,73 @@ class WireGuardServersView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppLocalizations.of(context).emberWireguardPagesWireguardConfigurations,
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesWireguardConfigurations,
                     style: Ember.heading,
                   ),
                   const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        MapActionPill(
-                          icon: Icons.folder_open_rounded,
-                          label: AppLocalizations.of(context).emberWireguardPagesImportFile,
-                          onTap: () => importWgConfFile(context, xray),
-                        ),
-                        MapActionPill(
-                          icon: Icons.content_paste_rounded,
-                          label: AppLocalizations.of(context).emberWireguardPagesPasteConf,
-                          onTap: () => _importConf(context),
-                        ),
-                        MapActionPill(
-                          icon: Icons.link_rounded,
-                          label: AppLocalizations.of(context).emberWireguardPagesPasteLink,
-                          onTap: () => _importLink(context),
-                        ),
-                        // Build 2095 (whole-app journey audit
-                        // #47): scan a WireGuard QR from this
-                        // view too — the scanner used to live
-                        // only on the V2Ray tab.
-                        MapActionPill(
-                          icon: Icons.qr_code_scanner_rounded,
-                          label: AppLocalizations.of(context).emberWireguardPagesScanQr,
-                          onTap: () => scanAndImport(context, xray),
-                        ),
-                        // Build 2095 (whole-app journey audit
-                        // #48): add a config by hand — the
-                        // editor refuses to save it without
-                        // the private key, peer key and
-                        // endpoint.
-                        MapActionPill(
-                          icon: Icons.edit_rounded,
-                          label: AppLocalizations.of(context).emberWireguardPagesAddManually,
-                          onTap: () => openProfileEditor(
-                            context,
-                            xray,
-                            draft: Profile(
-                              id: newProfileId(),
-                              name: AppLocalizations.of(context).emberWireguardPagesWireguard,
-                              protocol: Protocol.wireguard,
-                            ),
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      MapActionPill(
+                        icon: Icons.folder_open_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberWireguardPagesImportFile,
+                        onTap: () => importWgConfFile(context, xray),
+                      ),
+                      MapActionPill(
+                        icon: Icons.content_paste_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberWireguardPagesPasteConf,
+                        onTap: () => _importConf(context),
+                      ),
+                      MapActionPill(
+                        icon: Icons.link_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberWireguardPagesPasteLink,
+                        onTap: () => _importLink(context),
+                      ),
+                      // Build 2095 (whole-app journey audit
+                      // #47): scan a WireGuard QR from this
+                      // view too — the scanner used to live
+                      // only on the V2Ray tab.
+                      MapActionPill(
+                        icon: Icons.qr_code_scanner_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberWireguardPagesScanQr,
+                        onTap: () => scanAndImport(context, xray),
+                      ),
+                      // Build 2095 (whole-app journey audit
+                      // #48): add a config by hand — the
+                      // editor refuses to save it without
+                      // the private key, peer key and
+                      // endpoint.
+                      MapActionPill(
+                        icon: Icons.edit_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberWireguardPagesAddManually,
+                        onTap: () => openProfileEditor(
+                          context,
+                          xray,
+                          draft: Profile(
+                            id: newProfileId(),
+                            name: AppLocalizations.of(context)
+                                .emberWireguardPagesWireguard,
+                            protocol: Protocol.wireguard,
                           ),
                         ),
-                      ],
-                    ),
-                    if (profiles.isEmpty) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        AppLocalizations.of(context).emberWireguardPagesNothingHereYetImport,
-                        style: Ember.caption,
                       ),
                     ],
+                  ),
+                  if (profiles.isEmpty) ...[
+                    const SizedBox(height: 10),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWireguardPagesNothingHereYetImport,
+                      style: Ember.caption,
+                    ),
+                  ],
                 ],
               ),
               for (final entry in groups.entries) ...[
@@ -1164,7 +1323,10 @@ class WireGuardServersView extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        AppLocalizations.of(context).emberWireguardPagesPeersFallbackOn((latDigits(entry.value.length)).toString()),
+                        AppLocalizations.of(context)
+                            .emberWireguardPagesPeersFallbackOn(
+                              (latDigits(entry.value.length)).toString(),
+                            ),
                         style: Ember.caption,
                       ),
                     ],
@@ -1251,7 +1413,9 @@ class _WgProfileRow extends StatelessWidget {
             children: [
               EmberChip(
                 label: p.delayMs >= 0
-                    ? AppLocalizations.of(context).emberWireguardPagesPingMs((latDigits(p.delayMs)).toString())
+                    ? AppLocalizations.of(context).emberWireguardPagesPingMs(
+                        (latDigits(p.delayMs)).toString(),
+                      )
                     : p.delayFailed
                     ? AppLocalizations.of(context).emberWireguardPagesPingFailed
                     : AppLocalizations.of(context).emberWireguardPagesPing,
@@ -1264,8 +1428,13 @@ class _WgProfileRow extends StatelessWidget {
               ),
               if (p.exitIp.isNotEmpty)
                 EmberChip(
-                  label:
-                      AppLocalizations.of(context).emberWireguardPagesExit2((p.exitIp).toString(), (p.exitCountryCode.isNotEmpty ? ' • ${p.exitCountryCode}' : '').toString()),
+                  label: AppLocalizations.of(context).emberWireguardPagesExit2(
+                    (p.exitIp).toString(),
+                    (p.exitCountryCode.isNotEmpty
+                            ? ' • ${p.exitCountryCode}'
+                            : '')
+                        .toString(),
+                  ),
                 ),
               if (p.hasSupportedAmneziaParams)
                 EmberChip(
@@ -1279,8 +1448,10 @@ class _WgProfileRow extends StatelessWidget {
                   // AmneziaWG claim at all (see the J chip
                   // below).
                   label: live && xray.awgFallbackNotice.isNotEmpty
-                      ? AppLocalizations.of(context).emberWireguardPagesAmneziawgFailedRunningPlain
-                      : AppLocalizations.of(context).emberWireguardPagesAmneziawgRunsObfuscated,
+                      ? AppLocalizations.of(context)
+                            .emberWireguardPagesAmneziawgFailedRunningPlain
+                      : AppLocalizations.of(context)
+                            .emberWireguardPagesAmneziawgRunsObfuscated,
                 ),
               if (p.hasUnsupportedJParams)
                 EmberChip(
@@ -1289,18 +1460,15 @@ class _WgProfileRow extends StatelessWidget {
                   // Tunnel engine discards them — the row
                   // says so instead of letting an AmneziaWG
                   // label imply they are applied.
-                  label: AppLocalizations.of(context).emberWireguardPagesJ1J3NotSupported,
+                  label: AppLocalizations.of(context)
+                      .emberWireguardPagesJ1J3NotSupported,
                 ),
               // Build 2116 (audit WGX-1): a single-family
               // profile leaves the other family's traffic
               // on the real network — the row says which.
-              if (wgUncoveredChipLabel(p, AppLocalizations.of(context)) !=
-                  null)
+              if (wgUncoveredChipLabel(p, AppLocalizations.of(context)) != null)
                 EmberChip(
-                  label: wgUncoveredChipLabel(
-                    p,
-                    AppLocalizations.of(context),
-                  )!,
+                  label: wgUncoveredChipLabel(p, AppLocalizations.of(context))!,
                 ),
               if (profileHasTotals(p)) EmberChip(label: fmtProfileTotals(p)),
               // Build 2095 (whole-app journey audit #49):
@@ -1325,7 +1493,12 @@ class _WgProfileRow extends StatelessWidget {
                   await copySensitive(profileToLink(p));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                       SnackBar(content: Text(AppLocalizations.of(context).emberWireguardPagesLinkCopied)),
+                      SnackBar(
+                        content: Text(
+                          AppLocalizations.of(context)
+                              .emberWireguardPagesLinkCopied,
+                        ),
+                      ),
                     );
                   }
                 },
@@ -1335,7 +1508,8 @@ class _WgProfileRow extends StatelessWidget {
               // WireGuard clients can import.
               MapActionPill(
                 icon: Icons.file_download_rounded,
-                label: AppLocalizations.of(context).emberWireguardPagesExportConf,
+                label: AppLocalizations.of(context)
+                    .emberWireguardPagesExportConf,
                 onTap: () async {
                   final saved = await XrayPlatform.saveTextFile(
                     '${p.displayName.replaceAll(RegExp(r'[^A-Za-z0-9_-]+'), '_')}.conf',
@@ -1349,7 +1523,11 @@ class _WgProfileRow extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          saved ? AppLocalizations.of(context).emberWireguardPagesConfigFileSaved : AppLocalizations.of(context).emberSettingsSaveCancelled,
+                          saved
+                              ? AppLocalizations.of(context)
+                                    .emberWireguardPagesConfigFileSaved
+                              : AppLocalizations.of(context)
+                                    .emberSettingsSaveCancelled,
                         ),
                       ),
                     );
@@ -1367,27 +1545,31 @@ class _WgProfileRow extends StatelessWidget {
                         borderRadius: BorderRadius.circular(24),
                       ),
                       title: Text(
-                        AppLocalizations.of(context).emberWireguardPagesDelete((p.displayName).toString()),
+                        AppLocalizations.of(
+                          context,
+                        ).emberWireguardPagesDelete((p.displayName).toString()),
                         style: Ember.heading,
                       ),
                       content: Text(
                         // Build 2098 (post-2097 audit L17):
                         // the disconnect-first disclosure,
                         // matching the multi-delete wording.
-                        AppLocalizations.of(context).emberWireguardPagesThisRemovesTheConfig,
+                        AppLocalizations.of(context)
+                            .emberWireguardPagesThisRemovesTheConfig,
                         style: Ember.body,
                       ),
                       actions: [
                         TextButton(
                           onPressed: () =>
                               Navigator.of(dialogContext).pop(false),
-                          child:  Text(
+                          child: Text(
                             AppLocalizations.of(context).emberShellCancel,
                             style: TextStyle(color: Ember.dim),
                           ),
                         ),
                         EmberButton(
-                          label: AppLocalizations.of(context).emberServersDelete,
+                          label: AppLocalizations.of(context)
+                              .emberServersDelete,
                           onTap: () => Navigator.of(dialogContext).pop(true),
                         ),
                       ],
@@ -1427,14 +1609,26 @@ class WireGuardAboutView extends StatelessWidget {
             // Build 2145: the tracked engine label over the
             // title, matching the home composition.
             Center(
-              child: Text(AppLocalizations.of(context).emberWireguardPagesEngineWireguard, style: Ember.microLabelOrange),
+              child: Text(
+                AppLocalizations.of(context).emberWireguardPagesEngineWireguard,
+                style: Ember.microLabelOrange,
+              ),
             ),
             const SizedBox(height: 8),
             // Build 2144: the page title in the samples'
             // large light hero type.
-            Center(child: Text(AppLocalizations.of(context).emberWireguardPagesWireguard, style: Ember.hero)),
             Center(
-              child: Text(AppLocalizations.of(context).emberWireguardPagesYourOwnConfigsNo, style: Ember.caption),
+              child: Text(
+                AppLocalizations.of(context).emberWireguardPagesWireguard,
+                style: Ember.hero,
+              ),
+            ),
+            Center(
+              child: Text(
+                AppLocalizations.of(context)
+                    .emberWireguardPagesYourOwnConfigsNo,
+                style: Ember.caption,
+              ),
             ),
             const SizedBox(height: 16),
             MapGlass(
@@ -1451,9 +1645,18 @@ class WireGuardAboutView extends StatelessWidget {
                         // a WireGuard selection whose peer is
                         // silent reads "Tunnel up" instead.
                         ? (selected.protocol == Protocol.wireguard &&
-                                  !wgPeerLiveness(xray, AppLocalizations.of(context)).proven
-                              ? AppLocalizations.of(context).emberWireguardPagesTunnelUp((selected.displayName).toString())
-                              : AppLocalizations.of(context).emberWireguardPagesConnected((selected.displayName).toString()))
+                                  !wgPeerLiveness(
+                                    xray,
+                                    AppLocalizations.of(context),
+                                  ).proven
+                              ? AppLocalizations.of(context)
+                                    .emberWireguardPagesTunnelUp(
+                                      (selected.displayName).toString(),
+                                    )
+                              : AppLocalizations.of(context)
+                                    .emberWireguardPagesConnected(
+                                      (selected.displayName).toString(),
+                                    ))
                         : AppLocalizations.of(context).emberShellNotConnected,
                     style: Ember.heading,
                     // Build 2059 (audit §6 appearance low): the name
@@ -1463,7 +1666,11 @@ class WireGuardAboutView extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberWireguardPagesWireguardConfigInThe((latDigits(count)).toString(), (count == 1 ? '' : 's').toString()),
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesWireguardConfigInThe(
+                          (latDigits(count)).toString(),
+                          (count == 1 ? '' : 's').toString(),
+                        ),
                     style: Ember.body,
                   ),
                   // Build 2145: the session's figures read as

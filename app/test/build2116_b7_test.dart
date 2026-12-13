@@ -182,7 +182,7 @@ void main() {
         shell.indexOf('String? get _liveClaimName', at),
       );
       expect(body, contains('final running = _runningMode;'));
-      expect(body, contains('setState(() => mode = running);'));
+      expect(body, contains('setState(() => mode = adopt);')); // 2193 claimAdoptMode
       expect(body, contains('await EngineClaimChannel.clear();'));
     });
   });

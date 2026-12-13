@@ -26,6 +26,7 @@ import 'dns_presets_page.dart';
 import 'iran_pages_2147.dart';
 import 'smart_iran_page.dart';
 import '../../platform.dart';
+import '../../proton/proton_controller.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../xray/config_builder.dart'
     show primaryResolver, dnsGroupMembers, resolverUnderTransport;
@@ -59,6 +60,7 @@ import 'ember_theme.dart';
 import 'lantern_pages.dart';
 import 'map_widgets.dart';
 import 'openvpn_pages.dart';
+import 'proton_pages.dart';
 import 'psiphon_pages.dart';
 import 'dpi_lab_page.dart';
 import 'assistant_page.dart';
@@ -89,6 +91,7 @@ class EmberSettings extends StatelessWidget {
     this.masque,
     this.bootstrap,
     this.ur,
+    this.proton,
   });
 
   final CoreController core;
@@ -102,6 +105,9 @@ class EmberSettings extends StatelessWidget {
   /// URnetwork mode could only fall through to Mozilla's
   /// section. Null in tests that do not cover the mode.
   final UrEngineController? ur;
+
+  /// The Proton engine (build 2193, mode 9). Null in tests.
+  final ProtonController? proton;
 
   /// The Aether engines (build 2056, audit A-H5): without them
   /// the WARP/MASQUE modes could only fall through to Mozilla's
@@ -125,6 +131,7 @@ class EmberSettings extends StatelessWidget {
     final warpMode = settings.emberMode == 6;
     final masqueMode = settings.emberMode == 7;
     final urMode = settings.emberMode == 8;
+    final protonMode = settings.emberMode == 9;
     return ListView(
       // Build 2074 (audit item 26): the bottom padding was
       // 8 dp — the last rows and the credit sat flush against
@@ -156,15 +163,25 @@ class EmberSettings extends StatelessWidget {
         else if (wgMode)
           _WireGuardSection(xray: xray)
         else if (warpMode)
-          _WarpSection(xray: xray,
-            name: 'WARP', controller: warp,
-            warp: warp, masque: masque)
+          _WarpSection(
+            xray: xray,
+            name: 'WARP',
+            controller: warp,
+            warp: warp,
+            masque: masque,
+          )
         else if (masqueMode)
-          _WarpSection(xray: xray,
-            name: 'MASQUE', controller: masque,
-            warp: warp, masque: masque)
+          _WarpSection(
+            xray: xray,
+            name: 'MASQUE',
+            controller: masque,
+            warp: warp,
+            masque: masque,
+          )
         else if (urMode)
           _UrSection(ur: ur)
+        else if (protonMode)
+          _ProtonSection(proton: proton)
         else
           _MozillaSection(core: core, bootstrap: bootstrap, settings: settings),
         // Build 2147: the Iran-features panel — every gate
@@ -1208,6 +1225,72 @@ class _LanternSection extends StatelessWidget {
 /// _LanternSection shape. The accounts themselves are
 /// managed on the build-2154 URnetwork page (in the
 /// general list below); this section is the ENGINE's.
+/// The Proton engine's section (build 2193): account state and
+/// the way into the account page. No Ember-added Proton
+/// behaviour exists to gate — sign-in/connect are manual only.
+class _ProtonSection extends StatelessWidget {
+  const _ProtonSection({required this.proton});
+  final ProtonController? proton;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final controller = proton;
+    if (controller == null) {
+      return MapSettingsPanel(
+        title: l.connectionSection,
+        children: [
+          MapSettingRow(
+            label: 'Proton',
+            trailing: _valueTrailing(l.statusDisconnected),
+            divider: false,
+          ),
+        ],
+      );
+    }
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) => MapSettingsPanel(
+        title: l.connectionSection,
+        children: [
+          MapSettingRow(
+            label: 'Proton',
+            subtitle: controller.signedIn
+                ? controller.username
+                : 'Not signed in',
+            trailing: _valueTrailing(
+              controller.connected
+                  ? l.statusConnected
+                  : controller.sessionConnecting
+                  ? l.stateConnecting
+                  : l.statusDisconnected,
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  backgroundColor: MapUi.baseBottom,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                  ),
+                  body: ProtonAboutView(proton: controller),
+                ),
+              ),
+            ),
+          ),
+          if (controller.signedIn)
+            MapSettingRow(
+              label: 'Sign out of Proton',
+              trailing: _navChevron,
+              divider: false,
+              onTap: () => controller.signOut(),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 class _UrSection extends StatelessWidget {
   const _UrSection({required this.ur});
   final UrEngineController? ur;
@@ -1745,9 +1828,8 @@ class _MozillaSectionState extends State<_MozillaSection> {
           subtitle: l.emberMozillaBootstrapWarpBackupSub,
           trailing: MapToggle(
             value: widget.settings.mozillaWarpBackupEnabled,
-            onChanged: (v) => widget.settings.update(
-              mozillaWarpBackupEnabled: v,
-            ),
+            onChanged: (v) =>
+                widget.settings.update(mozillaWarpBackupEnabled: v),
           ),
         ),
         // Build 2095 (audit #13): the transport choice the
@@ -1849,10 +1931,26 @@ class _MozillaSectionState extends State<_MozillaSection> {
                       // tests' layout gate again); the
                       // section title above carries the full
                       // 'IP version' wording.
-                      ('auto', AppLocalizations.of(context).emberLabelAuto, null),
-                      ('ipv6_first', AppLocalizations.of(context).emberSettingsV6First, null),
-                      ('ipv4_only', AppLocalizations.of(context).emberSettingsV4Only, null),
-                      ('ipv6_only', AppLocalizations.of(context).emberSettingsV6Only, null),
+                      (
+                        'auto',
+                        AppLocalizations.of(context).emberLabelAuto,
+                        null,
+                      ),
+                      (
+                        'ipv6_first',
+                        AppLocalizations.of(context).emberSettingsV6First,
+                        null,
+                      ),
+                      (
+                        'ipv4_only',
+                        AppLocalizations.of(context).emberSettingsV4Only,
+                        null,
+                      ),
+                      (
+                        'ipv6_only',
+                        AppLocalizations.of(context).emberSettingsV6Only,
+                        null,
+                      ),
                     ],
                     onChanged: (v) => _edit((config) {
                       final dns = config['dns'];
@@ -2076,7 +2174,9 @@ class _XraySection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: EmberChip(
-                label: tag == 'proxy' ? AppLocalizations.of(context).modeProxy : AppLocalizations.of(context).emberMozillaBootstrapDirect,
+                label: tag == 'proxy'
+                    ? AppLocalizations.of(context).modeProxy
+                    : AppLocalizations.of(context).emberMozillaBootstrapDirect,
                 compact: true,
                 selected: pick.outboundTag == tag,
                 onTap: () async => _saveServicePick(
@@ -2453,7 +2553,8 @@ class _XraySection extends StatelessWidget {
                 // ALL UDP/443, not only QUIC — the label and
                 // subtitle say so instead of implying a
                 // QUIC-only filter. Behaviour unchanged.
-                label: AppLocalizations.of(context).emberSettingsBlockQuicAllUdp,
+                label: AppLocalizations.of(context)
+                    .emberSettingsBlockQuicAllUdp,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsDropsEveryUdpPacket,
                 // Build 2118: last row of the Sniffing panel
@@ -2497,6 +2598,27 @@ class _XraySection extends StatelessWidget {
                   value: s.sudokuEnabled,
                   onChanged: (v) async {
                     s.sudokuEnabled = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
+              // TrustTunnel engine switch (2026-12-13).
+              // Off (the default), a TrustTunnel profile
+              // refuses at connect in plain words and
+              // nothing else changes; on, the TrustTunnel
+              // engine serves tt:// profiles. Literal
+              // English, the engine-switch precedent.
+              MapSettingRow(
+                label: 'TrustTunnel engine',
+                subtitle:
+                    'Serves TrustTunnel (tt://) profiles '
+                    'through the bundled TrustTunnel engine '
+                    '(HTTP/2 and HTTP/3). Off: a TrustTunnel '
+                    'profile will not connect.',
+                trailing: MapToggle(
+                  value: s.trustTunnelEnabled,
+                  onChanged: (v) async {
+                    s.trustTunnelEnabled = v;
                     await _saveSection();
                   },
                 ),
@@ -2895,7 +3017,8 @@ class _XraySection extends StatelessWidget {
               // the toggle ships with the feature). Default
               // OFF.
               MapSettingRow(
-                label: AppLocalizations.of(context).emberSettingsWarpPerNetworkLearning,
+                label: AppLocalizations.of(context)
+                    .emberSettingsWarpPerNetworkLearning,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsWarpAndMasqueConnects,
                 trailing: MapToggle(
@@ -2923,7 +3046,8 @@ class _XraySection extends StatelessWidget {
               // Build 2159 (B7): self-healing balancer pools.
               // Default OFF — groups build exactly as before.
               MapSettingRow(
-                label: AppLocalizations.of(context).emberSettingsSelfHealingBalancerPools,
+                label: AppLocalizations.of(context)
+                    .emberSettingsSelfHealingBalancerPools,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsBalancerGroupsQuarantineMembers,
                 trailing: MapToggle(
@@ -2988,7 +3112,8 @@ class _XraySection extends StatelessWidget {
               // (2026-11-26) — the one exception to the
               // features law's default-off rule.
               MapSettingRow(
-                label: AppLocalizations.of(context).emberSettingsConnectedButBlockedAlert,
+                label: AppLocalizations.of(context)
+                    .emberSettingsConnectedButBlockedAlert,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsJournalAPlainWarning,
                 trailing: MapToggle(
@@ -3044,7 +3169,8 @@ class _XraySection extends StatelessWidget {
                     },
                   ),
                   EmberChip(
-                    label: AppLocalizations.of(context).emberSettingsLegacyTunlink,
+                    label: AppLocalizations.of(context)
+                        .emberSettingsLegacyTunlink,
                     compact: true,
                     selected: s.v2rayBridge == 'tunlink',
                     onTap: () async {
@@ -3084,8 +3210,7 @@ class _XraySection extends StatelessWidget {
               // any other profile runs the normal path with
               // a journaled note.
               MapSettingRow(
-                label: AppLocalizations.of(context)
-                    .emberSettingsL3Bridge,
+                label: AppLocalizations.of(context).emberSettingsL3Bridge,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsL3BridgeOnlyWireguardTailscale,
                 trailing: MapToggle(
@@ -4254,8 +4379,7 @@ class _XraySection extends StatelessWidget {
               // copy, counts the rest). DEFAULT OFF.
               MapSettingRow(
                 label: 'Subscription update pipeline',
-                subtitle:
-                    'After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.',
+                subtitle: 'After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.',
                 trailing: MapToggle(
                   value: s.subPipelineEnabled,
                   onChanged: (v) async {
@@ -4463,7 +4587,8 @@ class _XraySection extends StatelessWidget {
               // default-OFF switch (on top of the Lab's).
               if (s.dpiLabEnabled)
                 MapSettingRow(
-                  label: AppLocalizations.of(context).emberSettingsSenpaiScanner,
+                  label: AppLocalizations.of(context)
+                      .emberSettingsSenpaiScanner,
                   subtitle: AppLocalizations.of(context)
                       .emberSettingsDiscoverWorkingEndpointsWith,
                   trailing: MapToggle(
@@ -5827,8 +5952,7 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
             ),
             MapSettingRow(
               label: 'Delta updates',
-              subtitle:
-                  'Download only the changed part of a new build when the release ships a delta package; otherwise download the whole APK.',
+              subtitle: 'Download only the changed part of a new build when the release ships a delta package; otherwise download the whole APK.',
               trailing: MapToggle(
                 value: u.settings.deltaUpdatesEnabled,
                 onChanged: (v) {
@@ -6202,10 +6326,8 @@ class _IranFeatures2147PanelState extends State<_IranFeatures2147Panel> {
           (v) => s.sniffGuardEnabled = v,
         ),
         _toggle(
-          AppLocalizations.of(context)
-              .emberSettingsSniffGuardRememberRelays,
-          AppLocalizations.of(context)
-              .emberSettingsSniffGuardRememberCaption,
+          AppLocalizations.of(context).emberSettingsSniffGuardRememberRelays,
+          AppLocalizations.of(context).emberSettingsSniffGuardRememberCaption,
           s.sniffGuardRememberRelays,
           (v) => s.sniffGuardRememberRelays = v,
         ),
@@ -6216,8 +6338,7 @@ class _IranFeatures2147PanelState extends State<_IranFeatures2147Panel> {
         // applies only to profiles whose SNI is set and
         // differs from the server address.
         _toggle(
-          AppLocalizations.of(context)
-              .emberSettingsSniffGuardMaskedSniOnly,
+          AppLocalizations.of(context).emberSettingsSniffGuardMaskedSniOnly,
           AppLocalizations.of(context)
               .emberSettingsSniffGuardMaskedSniOnlyCaption,
           s.sniffGuardMaskedSniOnly,

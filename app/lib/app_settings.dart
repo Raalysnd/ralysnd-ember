@@ -18,7 +18,11 @@ enum CloseAction { ask, tray, quit }
 /// exit config. Validation lives in
 /// [validateChainEntry] (chain_builder_page.dart).
 class ChainEntry {
-  ChainEntry({required this.name, required this.underlay, required this.profileId});
+  ChainEntry({
+    required this.name,
+    required this.underlay,
+    required this.profileId,
+  });
 
   String name;
   String underlay;
@@ -150,7 +154,14 @@ class AppSettings extends ChangeNotifier {
   /// The bootstrap egress choices, in picker order. Build 2181:
   /// 'shared' joins (the core's shared Guardian relay pool,
   /// instead of a donor engine or the user's own relay).
-  static const bootstrapChoices = ['off', 'psiphon', 'v2ray', 'warp', 'relay', 'shared'];
+  static const bootstrapChoices = [
+    'off',
+    'psiphon',
+    'v2ray',
+    'warp',
+    'relay',
+    'shared',
+  ];
 
   /// Ember 2's baked-in defaults (VPN mode, smart routing off, DoH on)
   /// have been applied to the core once.
@@ -513,7 +524,6 @@ class AppSettings extends ChangeNotifier {
     return s;
   }
 
-
   /// Build 2095 (V2Ray journey audit #15): the store
   /// decode, extracted verbatim from load() so a backup
   /// restore can apply an app-settings document to the
@@ -522,188 +532,182 @@ class AppSettings extends ChangeNotifier {
   /// load-time defaulting rules (a real backup carries
   /// the full document toJson() writes).
   Future<void> _decode(Map<String, Object?> j) async {
-      if (j['language'] case final String l
-          when supportedLanguages.contains(l)) {
-        language = l;
-      }
-      // Build 2096 (post-2095 audit L33): a PARTIAL
-      // document (a hand-made restore, an older backup)
-      // must not reset fields it does not carry to a
-      // reader-side fallback — build 2095's decode sent
-      // an absent 'theme' to ThemeMode.system (the app
-      // default is dark) and an absent 'welcome_done'
-      // re-armed the first run. Absent keys now keep the
-      // field's current (default) value.
-      if (j['theme'] case final String t) {
-        // A PRESENT but unknown value keeps the legacy
-        // tolerance (system — the value may come from a
-        // newer build); only the ABSENT key changed
-        // behaviour in 2096 (it keeps the dark default).
-        themeMode =
-            ThemeMode.values.asNameMap()[t] ?? ThemeMode.system;
-      }
-      closeAction =
-          CloseAction.values.asNameMap()[j['close']] ?? CloseAction.ask;
-      if (j.containsKey('welcome_done')) {
-        firstRun = j['welcome_done'] != true;
-      }
-      showPublicIp = j['show_public_ip'] == true;
-      if (j['dismissed_update'] case final String v) dismissedUpdate = v;
-      if (j['update_version'] case final String v) updateVersion = v;
-      if (j['update_url'] case final String v) updateUrl = v;
-      updateCheckedAt = switch (j['update_checked_at']) {
-        final String t => DateTime.tryParse(t),
-        _ => null,
-      };
-      lowQuotaDismissedAt = switch (j['low_quota_dismissed_at']) {
-        final String t => DateTime.tryParse(t),
-        _ => null,
-      };
-      // Build 2160 (scan-2159 F-A): an ABSENT key reads
-      // OFF for both flags, as with udp_notice below
-      // (2119, F-10). Up to 2159 these read `!= false` —
-      // absent meant ON — so a settings document lacking
-      // the keys (an old or partial backup reaching
-      // load()) silently re-enabled autostart and the
-      // in-app updater against their 2159 OFF defaults.
-      // A stored true is still honoured.
-      autostart = j['autostart'] == true;
-      autoConnect = j['auto_connect'] == true;
-      autoUpdate = j['auto_update'] == true;
-      deltaUpdatesEnabled = j['delta_updates'] == true;
-      if (j['update_channel'] case final String v) {
-        updateChannel = v == 'beta' ? 'beta' : 'stable';
-      }
-      if (j['session_budget_mb'] case final int v) {
-        sessionBudgetMb = v < 0 ? 0 : v;
-      }
-      if (j['chains'] case final List v) {
-        chains = [
-          for (final e in v)
-            if (ChainEntry.fromJson(e) case final c?) c,
-        ];
-      }
-      // Build 2119 (audit F-10): an ABSENT key reads OFF.
-      // Up to 2118 this read `!= false` — absent meant ON —
-      // and only the 2114 reset block below neutralised
-      // stored documents; a crafted partial document
-      // carrying the reset flag but no key re-armed the
-      // notice. A stored true (set by the owner after the
-      // reset) is still honoured.
-      udpNotice = j['udp_notice'] == true;
-      if (j['hidden_connection_columns'] case final List<Object?> v) {
-        hiddenConnectionColumns = {...v.whereType<String>()};
-      }
-      if (j['ember_mode'] case final int v) {
-        // 2024: Lantern is back as mode 3 (its pre-2023 stored
-        // values are valid again); WARP (4) stays gone. A stored
-        // mode pointing outside the valid range falls back to
-        // Mozilla, never a crash or a dead page. Build 2156:
-        // URnetwork joins as mode 8. (The fallback chain below
-        // stays 0..7 — the chain editor offers the classic
-        // engines only.)
-        emberMode = v >= 0 && v <= 8 ? v : 0;
-      }
-      if (j['mozilla_bootstrap'] case final String v
-          when bootstrapChoices.contains(v)) {
-        mozillaBootstrap = v;
-      }
-      ember2DefaultsApplied = j['ember2_defaults'] == true;
-      transportPinned = j['transport_pinned'] == true;
-      upstreamConnectionsPinned = j['upstream_connections_pinned'] == true;
-      fallbackChainEnabled = j['fallback_chain_enabled'] == true;
-      mozillaWarpBackupEnabled = j['mozilla_warp_backup_enabled'] == true;
-      if (j['fallback_chain'] case final List<Object?> v) {
-        final chain = v
-            .whereType<int>()
-            .where((m) => m >= 0 && m <= 7)
-            .toList();
-        if (chain.isNotEmpty) fallbackChain = chain;
-      }
-      emberAutoConnect = j['ember_auto_connect'] == true;
-      if (j['ember_update_checked_ms'] case final int v) {
-        lastEmberUpdateCheckMs = v;
-      }
-      if (j['app_lock_pin_hash'] case final String v) {
-        appLockPinHash = v;
-      }
-      camouflageIcon = j['camouflage_icon'] == true;
-      // Build 2077: a wrong-typed stored value reads false
-      // (the same tolerance as every other bool here) — a
-      // corrupt store can never enable biometrics by itself.
-      // Build 2096 (post-2095 audit L31): the PIN guard
-      // update() enforces applies here too — a RESTORED
-      // document (whose PIN hash was stripped from the
-      // backup, so the live hash above survives) must not
-      // enable biometric unlock when no PIN exists to
-      // fall back to.
-      appLockBiometric =
-          j['app_lock_biometric'] == true && appLockPinHash.isNotEmpty;
-      if (j['app_lock_failed_attempts'] case final int v) {
-        appLockFailedAttempts = v;
-      }
-      if (j['app_lock_cooldown_until_ms'] case final int v) {
-        appLockCooldownUntilMs = v;
-      }
-      // Build 2116 (E-7): a pre-2116 document may still
-      // carry the token in plaintext — load() migrates it
-      // to the Keystore vault and purges the key.
-      _legacySyncTokenPresent = j.containsKey('sync_github_token');
-      if (j['sync_github_token'] case final String v) {
-        syncGithubToken = v;
-      }
-      if (j['sync_gist_id'] case final String v) {
-        syncGistId = v;
-      }
-      if (j['sync_last_ms'] case final int v) {
-        syncLastMs = v;
-      }
-      autoConnectOnBoot = j['auto_connect_boot'] == true;
-      autoConnectOnUntrustedWifi =
-          j['auto_connect_untrusted_wifi'] == true;
-      autoConnectOnNetworkChange =
-          j['auto_connect_network_change'] == true;
-      // Build 2116 (B9-2) defaults reset, the 2114 block's
-      // pattern: the three triggers shipped default-ON and
-      // are written on every save, so a stored ON cannot
-      // be told apart from the shipped default — all three
-      // move to OFF exactly once. A value set afterwards
-      // is kept.
-      defaultsReset2116 = j['defaults_reset_2116'] == true;
-      if (!defaultsReset2116) {
-        autoConnectOnBoot = false;
-        autoConnectOnUntrustedWifi = false;
-        autoConnectOnNetworkChange = false;
-        defaultsReset2116 = true;
-      }
-      // Build 2119 (audit F-10): absent reads OFF, as
-      // with udp_notice above.
-      launcherShortcutsEnabled = j['launcher_shortcuts'] == true;
-      // Build 2114 defaults reset (defaults audit 2026-11-19):
-      // udp_notice and launcher_shortcuts shipped default-ON
-      // and are written on every save, so a stored on is the
-      // shipped default, not a discernible choice — both move
-      // to OFF once, here, after both fields have been read
-      // above. A value set afterwards is kept.
-      defaultsReset2114 = j['defaults_reset_2114'] == true;
-      if (!defaultsReset2114) {
-        udpNotice = false;
-        launcherShortcutsEnabled = false;
-        defaultsReset2114 = true;
-      }
-      // Build 2105: absent keys keep the OFF defaults (a
-      // pre-2105 store must not grow either feature by itself).
-      signinBrowserFallbackOffer = j['signin_browser_fallback_offer'] == true;
-      batteryReportEnabled = j['battery_report_enabled'] == true;
-      // Build 2159 (B11): absent keys keep the OFF defaults.
-      assistantReadsAllowed = j['assistantReadsAllowed'] == true;
-      assistantChangesAllowed = j['assistantChangesAllowed'] == true;
-      if (j['trusted_ssids'] case final List<Object?> v) {
-        trustedSsids = v.whereType<String>().toList();
-      }
-      if (j['ember_en_default'] == true) {
-        emberEnDefaultApplied = true;
-      }
+    if (j['language'] case final String l when supportedLanguages.contains(l)) {
+      language = l;
+    }
+    // Build 2096 (post-2095 audit L33): a PARTIAL
+    // document (a hand-made restore, an older backup)
+    // must not reset fields it does not carry to a
+    // reader-side fallback — build 2095's decode sent
+    // an absent 'theme' to ThemeMode.system (the app
+    // default is dark) and an absent 'welcome_done'
+    // re-armed the first run. Absent keys now keep the
+    // field's current (default) value.
+    if (j['theme'] case final String t) {
+      // A PRESENT but unknown value keeps the legacy
+      // tolerance (system — the value may come from a
+      // newer build); only the ABSENT key changed
+      // behaviour in 2096 (it keeps the dark default).
+      themeMode = ThemeMode.values.asNameMap()[t] ?? ThemeMode.system;
+    }
+    closeAction = CloseAction.values.asNameMap()[j['close']] ?? CloseAction.ask;
+    if (j.containsKey('welcome_done')) {
+      firstRun = j['welcome_done'] != true;
+    }
+    showPublicIp = j['show_public_ip'] == true;
+    if (j['dismissed_update'] case final String v) dismissedUpdate = v;
+    if (j['update_version'] case final String v) updateVersion = v;
+    if (j['update_url'] case final String v) updateUrl = v;
+    updateCheckedAt = switch (j['update_checked_at']) {
+      final String t => DateTime.tryParse(t),
+      _ => null,
+    };
+    lowQuotaDismissedAt = switch (j['low_quota_dismissed_at']) {
+      final String t => DateTime.tryParse(t),
+      _ => null,
+    };
+    // Build 2160 (scan-2159 F-A): an ABSENT key reads
+    // OFF for both flags, as with udp_notice below
+    // (2119, F-10). Up to 2159 these read `!= false` —
+    // absent meant ON — so a settings document lacking
+    // the keys (an old or partial backup reaching
+    // load()) silently re-enabled autostart and the
+    // in-app updater against their 2159 OFF defaults.
+    // A stored true is still honoured.
+    autostart = j['autostart'] == true;
+    autoConnect = j['auto_connect'] == true;
+    autoUpdate = j['auto_update'] == true;
+    deltaUpdatesEnabled = j['delta_updates'] == true;
+    if (j['update_channel'] case final String v) {
+      updateChannel = v == 'beta' ? 'beta' : 'stable';
+    }
+    if (j['session_budget_mb'] case final int v) {
+      sessionBudgetMb = v < 0 ? 0 : v;
+    }
+    if (j['chains'] case final List v) {
+      chains = [
+        for (final e in v)
+          if (ChainEntry.fromJson(e) case final c?) c,
+      ];
+    }
+    // Build 2119 (audit F-10): an ABSENT key reads OFF.
+    // Up to 2118 this read `!= false` — absent meant ON —
+    // and only the 2114 reset block below neutralised
+    // stored documents; a crafted partial document
+    // carrying the reset flag but no key re-armed the
+    // notice. A stored true (set by the owner after the
+    // reset) is still honoured.
+    udpNotice = j['udp_notice'] == true;
+    if (j['hidden_connection_columns'] case final List<Object?> v) {
+      hiddenConnectionColumns = {...v.whereType<String>()};
+    }
+    if (j['ember_mode'] case final int v) {
+      // 2024: Lantern is back as mode 3 (its pre-2023 stored
+      // values are valid again); WARP (4) stays gone. A stored
+      // mode pointing outside the valid range falls back to
+      // Mozilla, never a crash or a dead page. Build 2156:
+      // URnetwork joins as mode 8, Proton as mode 9
+      // (build 2193). (The fallback chain below stays
+      // 0..7 — the chain editor offers the classic
+      // engines only; Proton sign-in may need a captcha,
+      // so it never joins an automatic chain.)
+      emberMode = v >= 0 && v <= 9 ? v : 0;
+    }
+    if (j['mozilla_bootstrap'] case final String v
+        when bootstrapChoices.contains(v)) {
+      mozillaBootstrap = v;
+    }
+    ember2DefaultsApplied = j['ember2_defaults'] == true;
+    transportPinned = j['transport_pinned'] == true;
+    upstreamConnectionsPinned = j['upstream_connections_pinned'] == true;
+    fallbackChainEnabled = j['fallback_chain_enabled'] == true;
+    mozillaWarpBackupEnabled = j['mozilla_warp_backup_enabled'] == true;
+    if (j['fallback_chain'] case final List<Object?> v) {
+      final chain = v.whereType<int>().where((m) => m >= 0 && m <= 7).toList();
+      if (chain.isNotEmpty) fallbackChain = chain;
+    }
+    emberAutoConnect = j['ember_auto_connect'] == true;
+    if (j['ember_update_checked_ms'] case final int v) {
+      lastEmberUpdateCheckMs = v;
+    }
+    if (j['app_lock_pin_hash'] case final String v) {
+      appLockPinHash = v;
+    }
+    camouflageIcon = j['camouflage_icon'] == true;
+    // Build 2077: a wrong-typed stored value reads false
+    // (the same tolerance as every other bool here) — a
+    // corrupt store can never enable biometrics by itself.
+    // Build 2096 (post-2095 audit L31): the PIN guard
+    // update() enforces applies here too — a RESTORED
+    // document (whose PIN hash was stripped from the
+    // backup, so the live hash above survives) must not
+    // enable biometric unlock when no PIN exists to
+    // fall back to.
+    appLockBiometric =
+        j['app_lock_biometric'] == true && appLockPinHash.isNotEmpty;
+    if (j['app_lock_failed_attempts'] case final int v) {
+      appLockFailedAttempts = v;
+    }
+    if (j['app_lock_cooldown_until_ms'] case final int v) {
+      appLockCooldownUntilMs = v;
+    }
+    // Build 2116 (E-7): a pre-2116 document may still
+    // carry the token in plaintext — load() migrates it
+    // to the Keystore vault and purges the key.
+    _legacySyncTokenPresent = j.containsKey('sync_github_token');
+    if (j['sync_github_token'] case final String v) {
+      syncGithubToken = v;
+    }
+    if (j['sync_gist_id'] case final String v) {
+      syncGistId = v;
+    }
+    if (j['sync_last_ms'] case final int v) {
+      syncLastMs = v;
+    }
+    autoConnectOnBoot = j['auto_connect_boot'] == true;
+    autoConnectOnUntrustedWifi = j['auto_connect_untrusted_wifi'] == true;
+    autoConnectOnNetworkChange = j['auto_connect_network_change'] == true;
+    // Build 2116 (B9-2) defaults reset, the 2114 block's
+    // pattern: the three triggers shipped default-ON and
+    // are written on every save, so a stored ON cannot
+    // be told apart from the shipped default — all three
+    // move to OFF exactly once. A value set afterwards
+    // is kept.
+    defaultsReset2116 = j['defaults_reset_2116'] == true;
+    if (!defaultsReset2116) {
+      autoConnectOnBoot = false;
+      autoConnectOnUntrustedWifi = false;
+      autoConnectOnNetworkChange = false;
+      defaultsReset2116 = true;
+    }
+    // Build 2119 (audit F-10): absent reads OFF, as
+    // with udp_notice above.
+    launcherShortcutsEnabled = j['launcher_shortcuts'] == true;
+    // Build 2114 defaults reset (defaults audit 2026-11-19):
+    // udp_notice and launcher_shortcuts shipped default-ON
+    // and are written on every save, so a stored on is the
+    // shipped default, not a discernible choice — both move
+    // to OFF once, here, after both fields have been read
+    // above. A value set afterwards is kept.
+    defaultsReset2114 = j['defaults_reset_2114'] == true;
+    if (!defaultsReset2114) {
+      udpNotice = false;
+      launcherShortcutsEnabled = false;
+      defaultsReset2114 = true;
+    }
+    // Build 2105: absent keys keep the OFF defaults (a
+    // pre-2105 store must not grow either feature by itself).
+    signinBrowserFallbackOffer = j['signin_browser_fallback_offer'] == true;
+    batteryReportEnabled = j['battery_report_enabled'] == true;
+    // Build 2159 (B11): absent keys keep the OFF defaults.
+    assistantReadsAllowed = j['assistantReadsAllowed'] == true;
+    assistantChangesAllowed = j['assistantChangesAllowed'] == true;
+    if (j['trusted_ssids'] case final List<Object?> v) {
+      trustedSsids = v.whereType<String>().toList();
+    }
+    if (j['ember_en_default'] == true) {
+      emberEnDefaultApplied = true;
+    }
   }
 
   /// Applies a restored app-settings document to this
@@ -768,6 +772,7 @@ class AppSettings extends ChangeNotifier {
     // panel up forever after exactly this recovery.
     if (saveError == null) storeDamaged = false;
   }
+
   Future<void> update({
     String? language,
     ThemeMode? themeMode,
@@ -862,8 +867,7 @@ class AppSettings extends ChangeNotifier {
         hiddenConnectionColumns ?? this.hiddenConnectionColumns;
     this.udpNotice = udpNotice ?? this.udpNotice;
     this.autoUpdate = autoUpdate ?? this.autoUpdate;
-    this.deltaUpdatesEnabled =
-        deltaUpdatesEnabled ?? this.deltaUpdatesEnabled;
+    this.deltaUpdatesEnabled = deltaUpdatesEnabled ?? this.deltaUpdatesEnabled;
     this.updateChannel = updateChannel ?? this.updateChannel;
     this.sessionBudgetMb = sessionBudgetMb ?? this.sessionBudgetMb;
     this.chains = chains ?? this.chains;
@@ -925,59 +929,59 @@ class AppSettings extends ChangeNotifier {
   /// it in a backup must strip the secret keys first (the
   /// XrayController backup path does).
   Map<String, Object?> toJson() => {
-        'language': language,
-        'theme': themeMode.name,
-        'close': closeAction.name,
-        'welcome_done': !firstRun,
-        'show_public_ip': showPublicIp,
-        'low_quota_dismissed_at': lowQuotaDismissedAt?.toIso8601String(),
-        'dismissed_update': dismissedUpdate,
-        'update_checked_at': updateCheckedAt?.toIso8601String(),
-        'update_version': updateVersion,
-        'update_url': updateUrl,
-        'autostart': autostart,
-        'auto_connect': autoConnect,
-        'auto_update': autoUpdate,
-        'delta_updates': deltaUpdatesEnabled,
-        'update_channel': updateChannel,
-        'session_budget_mb': sessionBudgetMb,
-        'chains': [for (final c in chains) c.toJson()],
-        'udp_notice': udpNotice,
-        'hidden_connection_columns': hiddenConnectionColumns.toList(),
-        'ember_mode': emberMode,
-        'mozilla_bootstrap': mozillaBootstrap,
-        'ember2_defaults': ember2DefaultsApplied,
-        'ember_en_default': emberEnDefaultApplied,
-        'transport_pinned': transportPinned,
-        'upstream_connections_pinned': upstreamConnectionsPinned,
-        'fallback_chain_enabled': fallbackChainEnabled,
-        'fallback_chain': fallbackChain,
-        'mozilla_warp_backup_enabled': mozillaWarpBackupEnabled,
-        'ember_auto_connect': emberAutoConnect,
-        'ember_update_checked_ms': lastEmberUpdateCheckMs,
-        'app_lock_pin_hash': appLockPinHash,
-        'camouflage_icon': camouflageIcon,
-        'app_lock_biometric': appLockBiometric,
-        'app_lock_failed_attempts': appLockFailedAttempts,
-        'app_lock_cooldown_until_ms': appLockCooldownUntilMs,
-        // Build 2116 (E-7): no 'sync_github_token' key —
-        // the token lives in the Keystore vault, never in
-        // this document (backups strip it too, as before).
-        'sync_gist_id': syncGistId,
-        'sync_last_ms': syncLastMs,
-        'auto_connect_boot': autoConnectOnBoot,
-        'auto_connect_untrusted_wifi': autoConnectOnUntrustedWifi,
-        'auto_connect_network_change': autoConnectOnNetworkChange,
-        'launcher_shortcuts': launcherShortcutsEnabled,
-        'defaults_reset_2114': defaultsReset2114,
-        'defaults_reset_2116': defaultsReset2116,
-        'signin_browser_fallback_offer': signinBrowserFallbackOffer,
-        'battery_report_enabled': batteryReportEnabled,
-        // Build 2159 (B11): the assistant opt-ins.
-        'assistantReadsAllowed': assistantReadsAllowed,
-        'assistantChangesAllowed': assistantChangesAllowed,
-        'trusted_ssids': trustedSsids,
-      };
+    'language': language,
+    'theme': themeMode.name,
+    'close': closeAction.name,
+    'welcome_done': !firstRun,
+    'show_public_ip': showPublicIp,
+    'low_quota_dismissed_at': lowQuotaDismissedAt?.toIso8601String(),
+    'dismissed_update': dismissedUpdate,
+    'update_checked_at': updateCheckedAt?.toIso8601String(),
+    'update_version': updateVersion,
+    'update_url': updateUrl,
+    'autostart': autostart,
+    'auto_connect': autoConnect,
+    'auto_update': autoUpdate,
+    'delta_updates': deltaUpdatesEnabled,
+    'update_channel': updateChannel,
+    'session_budget_mb': sessionBudgetMb,
+    'chains': [for (final c in chains) c.toJson()],
+    'udp_notice': udpNotice,
+    'hidden_connection_columns': hiddenConnectionColumns.toList(),
+    'ember_mode': emberMode,
+    'mozilla_bootstrap': mozillaBootstrap,
+    'ember2_defaults': ember2DefaultsApplied,
+    'ember_en_default': emberEnDefaultApplied,
+    'transport_pinned': transportPinned,
+    'upstream_connections_pinned': upstreamConnectionsPinned,
+    'fallback_chain_enabled': fallbackChainEnabled,
+    'fallback_chain': fallbackChain,
+    'mozilla_warp_backup_enabled': mozillaWarpBackupEnabled,
+    'ember_auto_connect': emberAutoConnect,
+    'ember_update_checked_ms': lastEmberUpdateCheckMs,
+    'app_lock_pin_hash': appLockPinHash,
+    'camouflage_icon': camouflageIcon,
+    'app_lock_biometric': appLockBiometric,
+    'app_lock_failed_attempts': appLockFailedAttempts,
+    'app_lock_cooldown_until_ms': appLockCooldownUntilMs,
+    // Build 2116 (E-7): no 'sync_github_token' key —
+    // the token lives in the Keystore vault, never in
+    // this document (backups strip it too, as before).
+    'sync_gist_id': syncGistId,
+    'sync_last_ms': syncLastMs,
+    'auto_connect_boot': autoConnectOnBoot,
+    'auto_connect_untrusted_wifi': autoConnectOnUntrustedWifi,
+    'auto_connect_network_change': autoConnectOnNetworkChange,
+    'launcher_shortcuts': launcherShortcutsEnabled,
+    'defaults_reset_2114': defaultsReset2114,
+    'defaults_reset_2116': defaultsReset2116,
+    'signin_browser_fallback_offer': signinBrowserFallbackOffer,
+    'battery_report_enabled': batteryReportEnabled,
+    // Build 2159 (B11): the assistant opt-ins.
+    'assistantReadsAllowed': assistantReadsAllowed,
+    'assistantChangesAllowed': assistantChangesAllowed,
+    'trusted_ssids': trustedSsids,
+  };
 
   /// The shared atomic store for this file (build 2054, audit
   /// F-H8), created once so every write for this file goes
@@ -1004,7 +1008,8 @@ class AppSettings extends ChangeNotifier {
       if (!await f.exists()) {
         storeUnreadable = false;
       } else {
-        saveError = 'settings file unreadable — saves are '
+        saveError =
+            'settings file unreadable — saves are '
             'paused so the original is not overwritten';
         return;
       }

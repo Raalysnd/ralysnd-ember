@@ -17,6 +17,8 @@
 /// looks like a Clash document) and from the manual
 /// import path.
 
+import 'dart:convert';
+
 import 'package:yaml/yaml.dart';
 
 import 'profile_validation.dart';
@@ -262,6 +264,21 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final transport = _s(e, 'transport');
       if (transport.isNotEmpty) p.network = transport.toLowerCase();
       return p;
+    case 'trusttunnel':
+      // TrustTunnel (2026-12-13): mihomo's entry shape —
+      // username/password, sni, skip-cert-verify, quic.
+      final p = base(Protocol.trusttunnel);
+      p.username = _s(e, 'username');
+      p.uuidOrPassword = _s(e, 'password');
+      p.security = 'tls';
+      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      if (e['skip-cert-verify'] == true) p.allowInsecure = true;
+      final opts = <String, dynamic>{
+        if (e['quic'] == true) 'quic': true,
+        if (e['anti-dpi'] == true || e['anti_dpi'] == true) 'antiDpi': true,
+      };
+      if (opts.isNotEmpty) p.trustTunnelOptions = jsonEncode(opts);
+      return p;
     case 'socks5':
       final p = base(Protocol.socks);
       p.username = _s(e, 'username');
@@ -276,7 +293,6 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       return null;
   }
 }
-
 
 /// One Clash proxy entry → a profile (the public entry:
 /// the raw per-type mapping plus the cross-type fields

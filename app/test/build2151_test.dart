@@ -144,7 +144,15 @@ void main() {
       // localized now — ARB key
       // emberSettingsConnectedButBlockedAlert (en
       // preserved: 'Connected-but-blocked alert').
-      expect(ui, contains('label: AppLocalizations.of(context).emberSettingsConnectedButBlockedAlert'));
+      // PIN UPDATED by build 2193: formatter split the
+      // label call across lines.
+      expect(
+        ui,
+        contains(
+          'label: AppLocalizations.of(context)\n'
+          '                    .emberSettingsConnectedButBlockedAlert,',
+        ),
+      );
       expect(ui, contains('value: s.blockedAlert'));
     });
   });
@@ -227,7 +235,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2192'),
+        contains('version: 2.2.0+2193'),
       );
     });
   });

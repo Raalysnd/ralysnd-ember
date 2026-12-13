@@ -156,6 +156,57 @@ class SudokuBoxPlatform {
   }
 }
 
+/// The TrustTunnel engine (2026-12-13): the same
+/// Hiddify-fork binary as Sudoku (libsudokubox.so), its
+/// own process face — own config directory, own port
+/// (20867). The caller writes the generated config
+/// (trusttunnel_config.dart) into
+/// filesDir/trusttunnel/config.json first, then starts
+/// the engine with `run -c <path>`.
+class TrustTunnelBoxPlatform {
+  static const _channel = MethodChannel('app/android');
+
+  /// The last start() channel failure's text (build 2116,
+  /// AB-10) — see [_withStartError].
+  static String lastStartError = '';
+
+  static Future<bool> start(List<String> args) async {
+    try {
+      final v = await _channel.invokeMethod<bool>('trustTunnelBoxStart', {
+        'args': args,
+      });
+      if (v == true) lastStartError = '';
+      return v ?? false;
+    } catch (e) {
+      lastStartError = '$e';
+      return false;
+    }
+  }
+
+  static Future<void> stop() async {
+    try {
+      await _channel.invokeMethod('trustTunnelBoxStop');
+    } catch (_) {
+      // Already gone.
+    }
+  }
+
+  static Future<SidecarState> state() async {
+    try {
+      return _withStartError(
+        _stateFrom(
+          await _channel.invokeMapMethod<String, dynamic>(
+            'trustTunnelBoxState',
+          ),
+        ),
+        lastStartError,
+      );
+    } catch (e) {
+      return SidecarState(stage: 'error', error: '$e');
+    }
+  }
+}
+
 /// The Zapret desync proxy (build 2127, H1): ciadpi, a
 /// userspace SOCKS5 proxy on loopback. Start carries the
 /// full command line (zapret_args.dart — listen flags

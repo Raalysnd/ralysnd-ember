@@ -242,7 +242,11 @@ void main() {
       expect(
         src,
         contains(
-            "('ipv6_first', AppLocalizations.of(context).emberSettingsV6First, null)"),
+            // PIN UPDATED by build 2193: formatter split
+            // the tuple across lines.
+            "(\n                        'ipv6_first',\n"
+            '                        AppLocalizations.of(context).emberSettingsV6First,\n'
+            '                        null,'),
       );
       expect(src, contains("dns['ip_version'] = v"));
       expect(src, contains("dns['ip_version']"));
@@ -804,7 +808,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2192'),
+        contains('version: 2.2.0+2193'),
       );
     });
   });

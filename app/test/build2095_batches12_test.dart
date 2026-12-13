@@ -148,10 +148,13 @@ void main() {
     test('every toggle checks for a VPN-permission denial', () {
       expect(
         'context.mounted && _showVpnDenied(context, e)'.allMatches(shell).length,
-        8,
+        // PIN UPDATED by build 2193: 8 -> 9 — the Proton
+        // (mode 9) toggle checks VPN denial like every
+        // other engine toggle.
+        9,
         reason: 'one per engine toggle (Mozilla, Xray, Psiphon, '
-            'Lantern, OpenVPN, WireGuard, Aether, URnetwork) '
-            '— build 2156 re-point for the UR toggle',
+            'Lantern, OpenVPN, WireGuard, Aether, URnetwork, '
+            'Proton) — build 2193 re-point for the Proton toggle',
       );
       expect(shell, contains("e.code == 'vpn_denied'"));
       expect(shell, contains('vpnNotAllowed'));

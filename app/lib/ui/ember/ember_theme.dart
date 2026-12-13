@@ -309,7 +309,7 @@ abstract final class MapUi {
 }
 
 /// Build 2074 (audit item 14): ONE ping rule — [pingColor]
-/// (green at or under 150 ms, yellow to 400, red beyond —
+/// (green at or under 120 ms, yellow to 399, red from 400 —
 /// the red band restored by build 2150, audit E49-16; a
 /// failed test is faint). This name stays for its Map
 /// Control callers but delegates, so every surface colours
@@ -1150,8 +1150,11 @@ String localizedCountryName(
 /// itself stays Ember.red, the Failed word's colour.
 Color pingColor(int ms) {
   if (ms < 0) return Ember.faint;
-  if (ms <= 150) return MapUi.pingGreen;
-  if (ms <= 400) return MapUi.pingYellow;
+  // TrustTunnel build (2026-12-13, owner spec): green at
+  // or under 120 ms, yellow 121-399, red at 400 and
+  // beyond — the one rule for every ping surface.
+  if (ms <= 120) return MapUi.pingGreen;
+  if (ms < 400) return MapUi.pingYellow;
   return Ember.red;
 }
 

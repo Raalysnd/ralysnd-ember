@@ -134,8 +134,12 @@ void main() {
 
   group('S-1 — the pure helpers', () {
     test('the field sets are exactly the audited ones', () {
+      // PIN UPDATED 2026-12-13 (TrustTunnel): username
+      // (credential half) + trustTunnelOptions (subscription
+      // URL / auth key inside) join the vaulted set.
       expect(profileSecretFields, {
         'uuidOrPassword',
+        'username',
         'sshPassword',
         'sshPrivateKey',
         'sshPrivateKeyPassphrase',
@@ -145,6 +149,7 @@ void main() {
         'tailscaleAuthKey',
         'vlessEncryption',
         'sudokuOptions',
+        'trustTunnelOptions',
         'naiveExtraParams',
         'wgExtraKeys',
       });

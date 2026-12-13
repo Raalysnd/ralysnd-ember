@@ -4,6 +4,7 @@
 /// Map Control language, all wired to the persisted settings.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -24,6 +25,8 @@ String emberEngineLabel(int m, [AppLocalizations? l]) => switch (m) {
   5 => l?.emberWireguardPagesWireguard ?? 'WireGuard',
   6 => 'WARP',
   7 => 'MASQUE',
+  8 => 'URnetwork',
+  9 => 'Proton',
   _ => l?.emberAutomationPagesEngine((m).toString()) ?? 'Engine $m',
 };
 
@@ -72,8 +75,10 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
       // say so, instead of the tap silently doing nothing.
       if (chain.length <= 1) {
         ScaffoldMessenger.of(context).showSnackBar(
-           SnackBar(
-            content: Text(AppLocalizations.of(context).emberAutomationPagesAtLeastOneEngine),
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberAutomationPagesAtLeastOneEngine,
+            ),
           ),
         );
         return;
@@ -91,14 +96,21 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
     return _pageShell(
       AppLocalizations.of(context).emberSettingsFallbackChain,
       ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+          16,
+          24,
+        ),
         children: [
           MapSettingsPanel(
-            title: AppLocalizations.of(context).emberAutomationPagesCrossEngineFallback,
+            title: AppLocalizations.of(context)
+                .emberAutomationPagesCrossEngineFallback,
             children: [
               MapSettingRow(
                 label: AppLocalizations.of(context).emberSettingsFallbackChain,
-                subtitle: AppLocalizations.of(context).emberAutomationPagesWhenTheSelectedEngine,
+                subtitle: AppLocalizations.of(context)
+                    .emberAutomationPagesWhenTheSelectedEngine,
                 divider: false,
                 trailing: MapToggle(
                   value: s.fallbackChainEnabled,
@@ -114,7 +126,8 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              AppLocalizations.of(context).emberAutomationPagesTheChainOnlyAdvances,
+              AppLocalizations.of(context)
+                  .emberAutomationPagesTheChainOnlyAdvances,
               style: Ember.caption,
             ),
           ),
@@ -138,13 +151,15 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           IconButton(
-                            tooltip: AppLocalizations.of(context).emberAutomationPagesMoveUp,
+                            tooltip: AppLocalizations.of(context)
+                                .emberAutomationPagesMoveUp,
                             icon: const Icon(Icons.arrow_upward, size: 18),
                             color: MapUi.faint,
                             onPressed: i == 0 ? null : () => _move(i, -1),
                           ),
                           IconButton(
-                            tooltip: AppLocalizations.of(context).emberAutomationPagesMoveDown,
+                            tooltip: AppLocalizations.of(context)
+                                .emberAutomationPagesMoveDown,
                             icon: const Icon(Icons.arrow_downward, size: 18),
                             color: MapUi.faint,
                             onPressed: i == s.fallbackChain.length - 1
@@ -164,7 +179,8 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
             child: IgnorePointer(
               ignoring: !s.fallbackChainEnabled,
               child: MapSettingsPanel(
-                title: AppLocalizations.of(context).emberAutomationPagesEnginesInTheChain,
+                title: AppLocalizations.of(context)
+                    .emberAutomationPagesEnginesInTheChain,
                 children: [
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
@@ -186,7 +202,10 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                                     ? 0.5
                                     : 1,
                                 child: EmberChip(
-                                  label: emberEngineLabel(m, AppLocalizations.of(context)),
+                                  label: emberEngineLabel(
+                                    m,
+                                    AppLocalizations.of(context),
+                                  ),
                                   selected: s.fallbackChain.contains(m),
                                   onTap:
                                       s.fallbackChain.contains(m) &&
@@ -203,7 +222,8 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                         if (s.fallbackChain.length <= 1) ...[
                           const SizedBox(height: 8),
                           Text(
-                            AppLocalizations.of(context).emberAutomationPagesAtLeastOneEngine,
+                            AppLocalizations.of(context)
+                                .emberAutomationPagesAtLeastOneEngine,
                             style: Ember.caption,
                           ),
                         ],
@@ -259,7 +279,12 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
     return _pageShell(
       AppLocalizations.of(context).emberLabelAutoConnect,
       ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+          16,
+          24,
+        ),
         children: [
           // Build 2074 (audit items 7 + 26): the panel is
           // retitled "Triggers" — its first row already reads
@@ -273,7 +298,8 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
             children: [
               MapSettingRow(
                 label: AppLocalizations.of(context).emberLabelAutoConnect,
-                subtitle: AppLocalizations.of(context).emberAutomationPagesConnectByItselfWhen,
+                subtitle: AppLocalizations.of(context)
+                    .emberAutomationPagesConnectByItselfWhen,
                 trailing: MapToggle(
                   value: s.emberAutoConnect,
                   onChanged: (v) {
@@ -288,8 +314,10 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     MapSettingRow(
-                      label: AppLocalizations.of(context).emberAutomationPagesAfterAReboot,
-                      subtitle: AppLocalizations.of(context).emberAutomationPagesConnectsWhenTheApp,
+                      label: AppLocalizations.of(context)
+                          .emberAutomationPagesAfterAReboot,
+                      subtitle: AppLocalizations.of(context)
+                          .emberAutomationPagesConnectsWhenTheApp,
                       trailing: MapToggle(
                         value: s.autoConnectOnBoot,
                         onChanged: s.emberAutoConnect
@@ -301,8 +329,10 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                       ),
                     ),
                     MapSettingRow(
-                      label: AppLocalizations.of(context).emberAutomationPagesOnUntrustedWiFi,
-                      subtitle: AppLocalizations.of(context).emberAutomationPagesAWiFiNetwork,
+                      label: AppLocalizations.of(context)
+                          .emberAutomationPagesOnUntrustedWiFi,
+                      subtitle: AppLocalizations.of(context)
+                          .emberAutomationPagesAWiFiNetwork,
                       trailing: MapToggle(
                         value: s.autoConnectOnUntrustedWifi,
                         onChanged: s.emberAutoConnect
@@ -314,9 +344,10 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                       ),
                     ),
                     MapSettingRow(
-                      label: AppLocalizations.of(context).emberAutomationPagesOnNetworkChange,
-                      subtitle:
-                          AppLocalizations.of(context).emberAutomationPagesWhenThePhoneMoves,
+                      label: AppLocalizations.of(context)
+                          .emberAutomationPagesOnNetworkChange,
+                      subtitle: AppLocalizations.of(context)
+                          .emberAutomationPagesWhenThePhoneMoves,
                       divider: false,
                       trailing: MapToggle(
                         value: s.autoConnectOnNetworkChange,
@@ -335,7 +366,8 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
           ),
           const SizedBox(height: 14),
           MapSettingsPanel(
-            title: AppLocalizations.of(context).emberAutomationPagesTrustedWiFiNetworks,
+            title: AppLocalizations.of(context)
+                .emberAutomationPagesTrustedWiFiNetworks,
             children: [
               for (var i = 0; i < s.trustedSsids.length; i++)
                 MapSettingRow(
@@ -359,12 +391,19 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                       child: TextField(
                         controller: _ssid,
                         style: Ember.body,
-                        decoration: emberField(context, AppLocalizations.of(context).emberAutomationPagesWiFiNameSsid),
+                        decoration: emberField(
+                          context,
+                          AppLocalizations.of(context)
+                              .emberAutomationPagesWiFiNameSsid,
+                        ),
                         onSubmitted: (_) => _addTrusted(),
                       ),
                     ),
                     const SizedBox(width: 8),
-                    EmberButton(label: AppLocalizations.of(context).emberServersAdd, onTap: _addTrusted),
+                    EmberButton(
+                      label: AppLocalizations.of(context).emberServersAdd,
+                      onTap: _addTrusted,
+                    ),
                   ],
                 ),
               ),
@@ -404,9 +443,7 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
     // Build 2074 (audit item 9): try/finally — a throwing
     // probe used to wedge the button on "Running…" forever.
     try {
-      final checks = await runFilteringProbe(
-        l: AppLocalizations.of(context),
-      );
+      final checks = await runFilteringProbe(l: AppLocalizations.of(context));
       if (mounted) {
         setState(() => _checks = checks);
       }
@@ -414,7 +451,11 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
       // Build 2092 (item 43): the catch that pairs with the
       // finally — the failure becomes a line, not silence.
       if (mounted) {
-        setState(() => _error = AppLocalizations.of(context).emberAutomationPagesTheChecksCouldNot);
+        setState(
+          () =>
+              _error = AppLocalizations.of(context)
+                  .emberAutomationPagesTheChecksCouldNot,
+        );
       }
     } finally {
       if (mounted) {
@@ -449,17 +490,23 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
     return _pageShell(
       AppLocalizations.of(context).emberSettingsFilteringProbe,
       ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+          16,
+          24,
+        ),
         children: [
           MapGlass(
-        blur: false,
+            blur: false,
             luminous: true,
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppLocalizations.of(context).emberAutomationPagesMeasuresHowThisNetwork,
+                  AppLocalizations.of(context)
+                      .emberAutomationPagesMeasuresHowThisNetwork,
                   style: Ember.caption,
                 ),
                 const SizedBox(height: 12),
@@ -467,8 +514,10 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
                   label: _running
                       ? 'Running…'
                       : _error != null
-                      ? AppLocalizations.of(context).emberAutomationPagesRetryChecks
-                      : AppLocalizations.of(context).emberAutomationPagesRunChecks,
+                      ? AppLocalizations.of(context)
+                            .emberAutomationPagesRetryChecks
+                      : AppLocalizations.of(context)
+                            .emberAutomationPagesRunChecks,
                   onTap: _running ? null : _run,
                 ),
                 if (_error != null) ...[

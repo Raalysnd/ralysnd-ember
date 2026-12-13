@@ -195,7 +195,10 @@ void main() {
       expect(
           settings,
           contains(
-              'label: AppLocalizations.of(context).emberSettingsBlockQuicAllUdp'));
+              // PIN UPDATED by build 2193: formatter split
+              // the label call across lines.
+              'label: AppLocalizations.of(context)\n'
+              '                    .emberSettingsBlockQuicAllUdp,'));
       expect(settings, contains('emberSettingsDropsEveryUdpPacket'));
     });
   });

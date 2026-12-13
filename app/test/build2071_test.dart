@@ -143,7 +143,7 @@ void main() {
           // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
           // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
           // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-          'version: 2.2.0+2192',
+          'version: 2.2.0+2193',
         ),
         isTrue,
         reason: 'pubspec carries the real build this ships as',
@@ -195,7 +195,9 @@ void main() {
       final aether = dartSrc('aether/aether_controller.dart');
       expect(aether.contains("isWarp ? 'WARP' : 'MASQUE'"), isTrue);
       final settings = dartSrc('ui/ember/ember_settings.dart');
-      expect(settings.contains("name: 'WARP', controller: warp"), isTrue);
+      // PIN UPDATED by build 2193: formatter split the
+      // _WarpSection arguments across lines.
+      expect(settings.contains("name: 'WARP',\n            controller: warp,"), isTrue);
     });
   });
 

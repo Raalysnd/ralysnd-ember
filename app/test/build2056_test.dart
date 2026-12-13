@@ -95,7 +95,12 @@ void main() {
       expect(dart, contains("name: 'WARP'"));
       expect(dart, contains('else if (masqueMode)'));
       expect(dart, contains("name: 'MASQUE'"));
-      expect(dart, contains('_WarpSection(xray: xray,'));
+      // PIN UPDATED by build 2193: formatter split the
+      // _WarpSection call; mode 9 adds its own Proton
+      // settings branch before the Mozilla else.
+      expect(dart, contains('_WarpSection(\n            xray: xray,'));
+      expect(dart, contains('else if (protonMode)'));
+      expect(dart, contains('_ProtonSection(proton: proton)'));
       // The old fallthrough: modes 5-7 silently got Mozilla's
       // section. The final else still serves mode 0 (Mozilla
       // itself) — so the pin is the ordering: the WG/WARP/MASQUE
@@ -103,11 +108,13 @@ void main() {
       final wgAt = dart.indexOf('else if (wgMode)');
       final warpAt = dart.indexOf('else if (warpMode)');
       final masqueAt = dart.indexOf('else if (masqueMode)');
+      final protonAt = dart.indexOf('else if (protonMode)');
       final mozAt = dart.indexOf('else\n          _MozillaSection');
       expect(wgAt, greaterThan(0));
       expect(warpAt, greaterThan(wgAt));
       expect(masqueAt, greaterThan(warpAt));
-      expect(mozAt, greaterThan(masqueAt));
+      expect(protonAt, greaterThan(masqueAt));
+      expect(mozAt, greaterThan(protonAt));
     });
 
     testWidgets('mode matrix: each engine shows its own section', (

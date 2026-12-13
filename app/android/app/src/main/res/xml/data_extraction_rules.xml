@@ -46,6 +46,7 @@
     <exclude domain="file" path="dnstt/" />
     <exclude domain="file" path="wstunnel/" />
     <exclude domain="file" path="zapret/" />
+    <exclude domain="file" path="trusttunnel/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="core/logs/" />
@@ -85,5 +86,6 @@
     <exclude domain="file" path="dnstt/" />
     <exclude domain="file" path="wstunnel/" />
     <exclude domain="file" path="zapret/" />
+    <exclude domain="file" path="trusttunnel/" />
     </device-transfer>
 </data-extraction-rules>

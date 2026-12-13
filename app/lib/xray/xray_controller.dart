@@ -52,6 +52,7 @@ import 'sidecar_platform.dart';
 import 'singbox_config.dart';
 import 'store_secrets.dart';
 import 'sudoku_config.dart';
+import 'trusttunnel_config.dart';
 import 'hwid.dart';
 import '../regionhop/regionhop_client.dart';
 import '../smart_iran/smart_iran.dart';
@@ -2685,6 +2686,8 @@ class XrayController extends ChangeNotifier {
         ? 'mieru'
         : p.protocol.servedBySudokuBox
         ? 'sudoku'
+        : p.protocol.servedByTrustTunnelBox
+        ? 'trusttunnel'
         : p.protocol.servedBySsh
         ? 'sing-box'
         : 'xray';
@@ -4410,6 +4413,8 @@ class XrayController extends ChangeNotifier {
     p.tailscaleAuthKey = pick('tailscaleAuthKey', p.tailscaleAuthKey);
     p.vlessEncryption = pick('vlessEncryption', p.vlessEncryption);
     p.sudokuOptions = pick('sudokuOptions', p.sudokuOptions);
+    p.trustTunnelOptions = pick('trustTunnelOptions', p.trustTunnelOptions);
+    p.username = pick('username', p.username);
     p.naiveExtraParams = pick('naiveExtraParams', p.naiveExtraParams);
     p.wgExtraKeys = pick('wgExtraKeys', p.wgExtraKeys);
   }
@@ -8569,6 +8574,8 @@ class XrayController extends ChangeNotifier {
             ? await MieruPlatform.state()
             : _sessionSidecarKind == 'sudokubox'
             ? await SudokuBoxPlatform.state()
+            : _sessionSidecarKind == 'trusttunnelbox'
+            ? await TrustTunnelBoxPlatform.state()
             : await SingBoxPlatform.state();
         if (!st.running) {
           _sidecarUnreadyTicks = 0;
@@ -11557,13 +11564,19 @@ class XrayController extends ChangeNotifier {
     // (see _providerDnsNoDnsWarned).
     _providerDnsNoDnsWarned.clear();
     awgFallbackNotice = '';
-    final group = profiles
-        .where(
-          (p) =>
-              p.protocol == Protocol.wireguard &&
-              wgGroupKey(p) == wgGroupKey(first),
-        )
-        .toList();
+    // Build 2193 adversarial fix: a Proton managed profile
+    // walks nowhere — not even to a copied profile sharing
+    // its key/address (same wgGroupKey). Singleton by design.
+    final group = isProtonManagedProfile(first)
+        ? [first]
+        : profiles
+              .where(
+                (p) =>
+                    !isProtonManagedProfile(p) &&
+                    p.protocol == Protocol.wireguard &&
+                    wgGroupKey(p) == wgGroupKey(first),
+              )
+              .toList();
     // Build 2147 (feature #10): the profile's own fallback
     // endpoints walk right after the primary — the same
     // profile with a rewritten endpoint (copies, the stored
@@ -15359,6 +15372,15 @@ class XrayController extends ChangeNotifier {
   bool sshServed(Profile p) =>
       settings.sidecarSshEnabled && p.protocol == Protocol.ssh;
 
+  /// TrustTunnel (2026-12-13): true when the TrustTunnel
+  /// sidecar serves [p] — a TrustTunnel profile while the
+  /// TrustTunnel engine setting is on. The Sudoku shape:
+  /// with the setting off the profile is NOT
+  /// sidecar-served (and connect refuses it in plain
+  /// words — see _connectSelected).
+  bool trustTunnelServed(Profile p) =>
+      settings.trustTunnelEnabled && p.protocol == Protocol.trusttunnel;
+
   /// The effective sidecar truth for [p] (build 2126): the
   /// profile's own sidecar routing ([Profile.servedBySidecar])
   /// or the settings-gated ShadowTLS diversion above. Every
@@ -15372,13 +15394,15 @@ class XrayController extends ChangeNotifier {
       p.servedBySidecar ||
       shadowTlsServed(p) ||
       sudokuServed(p) ||
-      sshServed(p);
+      sshServed(p) ||
+      trustTunnelServed(p);
 
   /// The supervision label for the session's sidecar
   /// engine kind (build 2127: a third kind joined).
   String get _sidecarLabel => switch (_sessionSidecarKind) {
     'mieru' => 'Mieru client',
     'sudokubox' => 'Sudoku engine',
+    'trusttunnelbox' => 'TrustTunnel engine',
     _ => 'sing-box engine',
   };
 
@@ -15444,6 +15468,71 @@ class XrayController extends ChangeNotifier {
       );
       _sessionSidecarKind = 'sudokubox';
       return sudokuListenPort;
+    }
+    // TrustTunnel (2026-12-13): its own face on the
+    // Hiddify-fork binary — own config directory, own
+    // port, own supervision kind. Checked with the Sudoku
+    // branch: the protocol sets are disjoint.
+    if (trustTunnelServed(p)) {
+      final err = trustTunnelConfigError(p);
+      if (err != null) throw StateError(err);
+      diagnostics.add(
+        'sidecar',
+        'TrustTunnel: "${p.name}" is served by the '
+            'TrustTunnel engine (Hiddify sing-box fork, '
+            '${p.trustTunnelOpts['quic'] == true ? 'HTTP/3' : 'HTTP/2'}).',
+        ok: true,
+      );
+      final unapplied = trustTunnelUnappliedFields(p);
+      if (unapplied.isNotEmpty) {
+        diagnostics.add(
+          'sidecar',
+          'TrustTunnel: ${unapplied.join(', ')} from the '
+              'link ${unapplied.length == 1 ? 'is' : 'are'} '
+              'stored but not applied by this engine; the '
+              'session connects without '
+              '${unapplied.length == 1 ? 'it' : 'them'}.',
+          ok: false,
+        );
+      }
+      if (InternetAddress.tryParse(p.address) == null) {
+        diagnostics.add(
+          'sidecar',
+          'sidecar DNS note: "${p.name}" is addressed by '
+              'hostname (${p.address}); the TrustTunnel '
+              'engine resolves it through the system '
+              'resolver in plaintext, outside the tunnel.',
+        );
+      }
+      final coreDir = await AndroidCore.dataDir();
+      final dir = Directory('${File(coreDir).parent.path}/trusttunnel');
+      await dir.create(recursive: true);
+      final configFile = File('${dir.path}/config.json');
+      await AtomicJsonStore.writeText(
+        configFile,
+        compactJson(buildTrustTunnelConfig(p, logLevel: settings.logLevel)),
+      );
+      final started = await TrustTunnelBoxPlatform.start([
+        'run',
+        '-c',
+        configFile.path,
+      ]);
+      if (!started) {
+        final st = await TrustTunnelBoxPlatform.state();
+        throw StateError(
+          st.error.isNotEmpty
+              ? st.error
+              : 'The TrustTunnel engine could not start.',
+        );
+      }
+      await _awaitSidecarReady(
+        TrustTunnelBoxPlatform.state,
+        'TrustTunnel engine',
+        stop: TrustTunnelBoxPlatform.stop,
+        isCancelled: isCancelled,
+      );
+      _sessionSidecarKind = 'trusttunnelbox';
+      return trustTunnelListenPort;
     }
     if (p.protocol.servedByMieru) {
       final err = mieruConfigError(p);
@@ -15575,6 +15664,8 @@ class XrayController extends ChangeNotifier {
           await MieruPlatform.stop();
         case 'sudokubox':
           await SudokuBoxPlatform.stop();
+        case 'trusttunnelbox':
+          await TrustTunnelBoxPlatform.stop();
         default:
           await SingBoxPlatform.stop();
       }
@@ -15626,6 +15717,7 @@ class XrayController extends ChangeNotifier {
     await SingBoxPlatform.stop();
     await MieruPlatform.stop();
     await SudokuBoxPlatform.stop();
+    await TrustTunnelBoxPlatform.stop();
     await ZapretPlatform.stop();
   }
 
@@ -16214,6 +16306,12 @@ class XrayController extends ChangeNotifier {
     // protocol the Xray core cannot speak.
     if (p.protocol == Protocol.ssh && !settings.sidecarSshEnabled) {
       throw StateError('ssh-off');
+    }
+    // TrustTunnel (2026-12-13): the engine gate, the
+    // Sudoku shape — plain words, never an Xray config
+    // for a protocol the Xray core cannot speak.
+    if (p.protocol == Protocol.trusttunnel && !settings.trustTunnelEnabled) {
+      throw StateError('trusttunnel-off');
     }
     // Build 2147 (features #20/#21a): a quarantined profile
     // refuses in plain words — it was cut for failing, and
@@ -17622,6 +17720,10 @@ class XrayController extends ChangeNotifier {
     // Build 2147 (feature #6): the test path's SSH gate.
     if (p.protocol == Protocol.ssh && !settings.sidecarSshEnabled) {
       throw StateError('ssh-off');
+    }
+    // TrustTunnel (2026-12-13): the test path's gate.
+    if (p.protocol == Protocol.trusttunnel && !settings.trustTunnelEnabled) {
+      throw StateError('trusttunnel-off');
     }
     if (!servedViaSidecar(p)) {
       // Build 2110 (fugui-hostname diagnosis C1): a test

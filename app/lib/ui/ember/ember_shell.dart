@@ -24,6 +24,7 @@ import '../../net/conflict_facts.dart';
 import '../../net/network_info.dart';
 import '../../openvpn/openvpn_controller.dart';
 import '../../openvpn/ovpn_link.dart';
+import '../../proton/proton_controller.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../warp_country/warp_country.dart';
@@ -50,6 +51,7 @@ import 'lantern_pages.dart';
 import 'map_widgets.dart';
 import 'openvpn_pages.dart';
 import 'profile_country.dart';
+import 'proton_pages.dart';
 import 'psiphon_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'wireguard_pages.dart';
@@ -69,6 +71,26 @@ bool xraySectionActive({
 }) {
   if (!running && !connecting) return false;
   return wireGuardSection == sessionIsWireGuard;
+}
+
+/// Build 2193 adversarial fix: claim re-arbitration adoption.
+/// A Proton session claims natively as wireguard/xray, whose
+/// families also contain modes 5/1 — the old early return
+/// ("family contains the mode on screen, stay") kept a live
+/// Proton session adopted as WireGuard/V2Ray (and vice
+/// versa). When exactly one of {mode on screen, live mode}
+/// is Proton (9), adopt the live mode; otherwise the family
+/// rule stands. Pure, regression-locked in the 2193 tests.
+int? claimAdoptMode({
+  required Set<int> family,
+  required int mode,
+  required int? running,
+}) {
+  if (running == null || !family.contains(running)) return null;
+  if (running == mode) return null;
+  if ((running == 9) != (mode == 9)) return running;
+  if (family.contains(mode)) return null;
+  return running;
 }
 
 /// The app lock's re-lock grace (build 2095, whole-app
@@ -174,6 +196,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   // in the :urnetwork process; the build-2154 accounts are
   // its sign-in — no login UI of its own).
   late final UrEngineController _ur = UrEngineController();
+  // Build 2193: the Proton engine (mode 9) — account login,
+  // free servers, one managed WireGuard profile on the Xray
+  // carrier. Present but off until the user signs in/connects.
+  late final ProtonController _proton = ProtonController();
 
   /// The Mozilla bootstrap helper (build 2034): runs the
   /// one-handoff pass fetch before a Mozilla connect when the
@@ -256,6 +282,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.setForeground(_foreground);
     _masque.setForeground(_foreground);
     _ur.setForeground(_foreground);
+    _proton.setForeground(_foreground);
     core.setForeground(_foreground);
     core.setEngineFocus(mode == 0);
   }
@@ -316,12 +343,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// Lantern's 3 had. Build 2032 adds 5 = WireGuard (the Xray
   /// carrier's own section), 6 = WARP and 7 = MASQUE (the
   /// ralysnd Aether engines). Build 2156 adds 8 = URnetwork
-  /// (the SDK engine). A stored value outside 0..8 reads as
+  /// (the SDK engine). Build 2193 adds 9 = Proton (account
+  /// login over a managed WireGuard profile). A stored value
+  /// outside 0..9 reads as
   /// Mozilla here too (AppSettings.load already clamps it),
   /// never a dead page.
   int get mode {
     final m = widget.settings.emberMode;
-    return m >= 0 && m <= 8 ? m : 0;
+    return m >= 0 && m <= 9 ? m : 0;
   }
 
   set mode(int value) => widget.settings.update(emberMode: value);
@@ -426,7 +455,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _engineActive(4) ||
         _engineActive(6) ||
         _engineActive(7) ||
-        _engineActive(8);
+        _engineActive(8) ||
+        _engineActive(9);
     // Build 2191 (R2191-1 round 9): per-engine
     // identity for the non-snapshot engines — the
     // OR above masks a Mozilla waiting->running
@@ -577,6 +607,23 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // UR TUN takes the SDK's own MTU inside the service.
     _ur.killSwitchEnabled = () => _xray.settings.killSwitch;
     _ur.accountsProvider = () => _xray.urAccounts;
+    // Build 2193: Proton rides the Xray carrier; its own
+    // arbitration stops every other engine (and a non-Proton
+    // Xray session) before it connects.
+    _proton.xray = _xray;
+    _proton.killSwitchEnabled = () => _xray.settings.killSwitch;
+    _proton.stopOtherEngine = () async {
+      await _stopMozilla(cascadeFrom: 'proton');
+      if ((_xray.state.running || _xray.connecting) &&
+          !isProtonProfile(_xray.sessionProfile)) {
+        await _xray.disconnect();
+      }
+      await _stopPsiphon();
+      await _stopLantern();
+      await _stopOpenVpn();
+      await _stopAether();
+      await _stopUr();
+    };
     // Build 2097 (post-2096 audit C7): the kill switch
     // reaches the Aether slots' TUN starts the same way —
     // its Settings copy has promised WARP coverage since
@@ -634,6 +681,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _psiphon.tunnelIpv6 = () => _xray.settings.ipv6Route;
     _psiphon.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'psiphon');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopLantern();
       await _stopOpenVpn();
@@ -642,6 +690,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     };
     _lantern.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'lantern');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopPsiphon();
       await _stopOpenVpn();
@@ -650,6 +699,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     };
     _openvpn.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'openvpn');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopPsiphon();
       await _stopLantern();
@@ -658,6 +708,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     };
     _ur.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'urnetwork');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopPsiphon();
       await _stopLantern();
@@ -669,6 +720,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _openvpn.killSwitchEnabled = () => _xray.settings.killSwitch;
     _warp.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'warp');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopPsiphon();
       await _stopLantern();
@@ -680,6 +732,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     };
     _masque.stopOtherEngine = () async {
       await _stopMozilla(cascadeFrom: 'masque');
+      await _stopProton();
       if (_xray.state.running || _xray.connecting) await _xray.disconnect();
       await _stopPsiphon();
       await _stopLantern();
@@ -719,6 +772,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.load();
     _masque.load();
     _ur.load();
+    _proton.load();
     // Build 2065: per-network winner memory, auto-connect
     // triggers and the scheduled-health tick all ride the
     // platform network callback armed here.
@@ -776,6 +830,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.dispose();
     _masque.dispose();
     _ur.dispose();
+    _proton.dispose();
     super.dispose();
   }
 
@@ -1052,6 +1107,17 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
   }
 
+  /// The Proton engine goes off (build 2193). Disconnecting
+  /// also cancels a connect still in its certificate window.
+  /// The Xray carrier's own stopOtherEngine deliberately does
+  /// NOT call this: Proton connects through that carrier, and
+  /// the hook fires inside the WG walk.
+  Future<void> _stopProton() async {
+    if (_proton.connected || _proton.sessionConnecting) {
+      await _proton.disconnect();
+    }
+  }
+
   /// The Mozilla engine's matching hook, used by the home page:
   /// all other engines go off before Mozilla starts.
   Future<void> stopXray() async {
@@ -1062,6 +1128,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Lab's restore dial so it cannot stop the session
     // started after it.
     await _xray.cancelDpiLabRunForUserAction();
+    await _stopProton();
     if (_xray.state.running || _xray.connecting) await _xray.disconnect();
     await _stopPsiphon();
     await _stopLantern();
@@ -1356,6 +1423,19 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 
   Future<void> _toggleXray(BuildContext context) async {
     final l = AppLocalizations.of(context);
+    // Build 2193: a Proton managed profile left selected must
+    // never connect under the V2Ray section.
+    if (!_xray.state.running && isProtonProfile(_xray.selected)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'A Proton server is selected — connect it from the '
+            'Proton engine, or pick a V2Ray config first.',
+          ),
+        ),
+      );
+      return;
+    }
     try {
       if (_xray.state.running) {
         await _xray.disconnect();
@@ -1389,6 +1469,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // Build 2147 (feature #6): the SSH engine switch is
         // off — the same plain-words refusal.
         'ssh-off' => AppLocalizations.of(context).emberShellSshIsOffEnable,
+        // TrustTunnel (2026-12-13): the engine switch is
+        // off — plain words, literal English like the
+        // other engine-specific refusals.
+        'trusttunnel-off' =>
+          'TrustTunnel is off. Enable the TrustTunnel '
+              'engine in Settings to connect this config.',
         // Build 2162 (item 8): a gateway-mode SOCKS profile
         // on a network that reports no default gateway.
         'gateway-unavailable' => AppLocalizations.of(
@@ -1491,6 +1577,37 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
   }
 
+  /// The Proton engine's toggle (build 2193): the URnetwork
+  /// shape — loud failure with the controller's own words.
+  Future<void> _toggleProton(BuildContext context) async {
+    try {
+      if (_proton.connected || _proton.sessionConnecting) {
+        await _proton.disconnect();
+      } else {
+        await _proton.connect();
+      }
+    } on StateError catch (e) {
+      if (!context.mounted) return;
+      final message = _proton.lastError ?? e.message;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            message.length > 160 ? '${message.substring(0, 160)}…' : message,
+          ),
+        ),
+      );
+      _offerAlternative(context, 9, message);
+    } catch (e) {
+      if (context.mounted && _showVpnDenied(context, e)) return;
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).startFailed)),
+        );
+        _offerAlternative(context, 9, '$e');
+      }
+    }
+  }
+
   Future<void> _toggleOpenVpn(BuildContext context) async {
     try {
       if (_openvpn.state.running) {
@@ -1536,7 +1653,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     try {
       if (_xray.state.running) {
         await _xray.disconnect();
-      } else if (selected != null && selected.protocol == Protocol.wireguard) {
+      } else if (selected != null &&
+          selected.protocol == Protocol.wireguard &&
+          !isProtonProfile(selected)) {
         await _xray.connectWireGuardWithFallback(selected);
       } else {
         // Build 2095 (whole-app journey audit #2): no fall-
@@ -1689,7 +1808,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// Build 2083: the Xray session's section, by the session
   /// profile's protocol — see [xraySectionActive].
   bool get _xraySessionIsWireGuard =>
-      _xray.sessionProfile?.protocol == Protocol.wireguard;
+      _xray.sessionProfile?.protocol == Protocol.wireguard &&
+      !isProtonProfile(_xray.sessionProfile);
+
+  /// Build 2193: the carrier session is Proton's (mode 9),
+  /// told apart by the managed profile's tag — protocol alone
+  /// no longer splits the sections.
+  bool get _xraySessionIsProton => isProtonProfile(_xray.sessionProfile);
 
   bool _engineActive(int m) {
     // Build 2092 (UI audit 2026-11-16 items 5, 35): ACTIVE
@@ -1705,7 +1830,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return core.status?.state.phase == Phase.running;
       case 1:
         return xraySectionActive(
-          running: _xray.state.running && !_xray.warpSession,
+          running:
+              _xray.state.running &&
+              !_xray.warpSession &&
+              !_xraySessionIsProton,
           connecting: false,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: false,
@@ -1729,6 +1857,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _masque.connected;
       case 8:
         return _ur.state.connected;
+      case 9:
+        return _proton.connected;
     }
     return false;
   }
@@ -1762,7 +1892,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 1:
         return xraySectionActive(
           running: false,
-          connecting: _xray.connecting,
+          connecting:
+              _xray.connecting &&
+              !_xraySessionIsProton &&
+              !_proton.sessionConnecting,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: false,
         );
@@ -1783,7 +1916,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 5:
         return xraySectionActive(
           running: false,
-          connecting: _xray.connecting,
+          connecting: _xray.connecting && !_proton.sessionConnecting,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: true,
         );
@@ -1794,6 +1927,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             (_masque.state.running && !_masque.connected);
       case 8:
         return _ur.connecting || (_ur.state.running && !_ur.state.connected);
+      case 9:
+        return _proton.sessionConnecting;
     }
     return false;
   }
@@ -1885,6 +2020,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return t == null ? null : t.up + t.down;
       case 1:
       case 5:
+      case 9:
         return _xray.state.upBytes + _xray.state.downBytes;
       case 2:
         return _psiphon.state.upBytes + _psiphon.state.downBytes;
@@ -1970,7 +2106,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       );
     }
     String? label;
-    for (var m = 0; m <= 8; m++) {
+    for (var m = 0; m <= 9; m++) {
       if (_engineActive(m)) {
         label = _engineLabel(m);
         break;
@@ -2329,6 +2465,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _toggleAether(context, _masque);
       case 8:
         return _toggleUr(context);
+      case 9:
+        return _toggleProton(context);
     }
   }
 
@@ -2343,7 +2481,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _engineActive(5) ||
       _engineActive(6) ||
       _engineActive(7) ||
-      _engineActive(8);
+      _engineActive(8) ||
+      _engineActive(9);
 
   /// Build 2095 (verification loop, third-pass audit 2.2
   /// shell half): an engine CONNECTING counts for the
@@ -2363,7 +2502,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _engineConnecting(5) ||
       _engineConnecting(6) ||
       _engineConnecting(7) ||
-      _engineConnecting(8);
+      _engineConnecting(8) ||
+      _engineConnecting(9);
 
   /// Build 2095 (whole-app journey audit #1): the mode whose
   /// engine is actually carrying (or starting) a session, or
@@ -2381,6 +2521,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_engineActive(0) || _engineConnecting(0)) return 0;
     if (_engineActive(6) || _engineConnecting(6)) return 6;
     if (_engineActive(7) || _engineConnecting(7)) return 7;
+    // Build 2193: Proton before the generic Xray arm — its
+    // session is a WireGuard profile on the same carrier.
+    if (_engineActive(9) || _engineConnecting(9)) return 9;
     if (_xray.state.running || _xray.connecting) {
       if (_xray.warpSession) return 1;
       return _xraySessionIsWireGuard ? 5 : 1;
@@ -2417,14 +2560,18 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (owner == null || !mounted) return;
     const families = <String, Set<int>>{
       'mozilla': {0},
-      'xray': {1, 5, 6, 7},
+      'xray': {1, 5, 6, 7, 9},
       // Build 2119 (audit F-04): the XrayVpnService-hosted
       // kinds claim under their own names now — the
       // standalone WARP session is mode 6's engine, the
       // Aether tunnel serves the WARP/MASQUE modes.
       'warp': {6},
       'aether': {6, 7},
-      'wireguard': {5},
+      // Build 2193: a Proton session claims natively as
+      // wireguard/xray; mode 9 in both families plus
+      // _runningMode's Proton-first order adopts it as
+      // Proton, never as the WireGuard section.
+      'wireguard': {5, 9},
       'psiphon': {2},
       'lantern': {3},
       'openvpn': {4},
@@ -2487,10 +2634,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         }
       }
     }
-    if (family.contains(mode)) return;
     final running = _runningMode;
-    if (running != null && family.contains(running)) {
-      setState(() => mode = running);
+    final adopt = claimAdoptMode(family: family, mode: mode, running: running);
+    if (adopt != null) {
+      setState(() => mode = adopt);
+    } else if (running != null && family.contains(running)) {
+      // Live session already agrees with the screen (or the
+      // same Xray section family) — nothing to adopt.
+      return;
     } else if (running == null) {
       if (owner == 'bridge' && !bridgePositivelyDead) {
         // LC6-1: nothing Dart can see is live, but the
@@ -2640,6 +2791,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     6 => 'WARP',
     7 => 'MASQUE',
     8 => 'URnetwork',
+    9 => 'Proton',
     _ => 'Engine',
   };
 
@@ -2930,6 +3082,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           await _stopAether();
         case 8:
           await _stopUr();
+        case 9:
+          await _stopProton();
       }
     } catch (_) {
       // A failed stop must not wedge the chain; the next engine's
@@ -4095,6 +4249,20 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           connected: c.connected,
           badge: badge,
         );
+      case 9:
+        // Build 2193: the pin is the selected/connected
+        // Proton server's exit country.
+        final code = _proton.selectedCountry.isNotEmpty
+            ? _proton.selectedCountry
+            : null;
+        return (
+          pins: <String>{},
+          selected: code,
+          connected: _proton.connected,
+          badge: _proton.selectedLabel.isEmpty
+              ? null
+              : 'EXIT ${_proton.selectedLabel.toUpperCase()}',
+        );
       case 8:
         // Build 2156: the pin is the SDK device's own exit
         // readback once connected (the Lantern shape).
@@ -4132,6 +4300,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Build 2156: URnetwork gets its own listenable — the
     // wildcard below means MASQUE and must not swallow it.
     8 => _ur,
+    9 => Listenable.merge([_proton, _xray]),
     _ => _masque,
   };
 
@@ -4522,6 +4691,42 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           microLine: 'URNETWORK',
           onToggle: () => unawaited(_powerToggle(context, mode)),
         );
+      case 9:
+        // Build 2193: the Proton bar — carrier telemetry with
+        // the selected server; Connected only on carrier proof.
+        final on = _proton.connected;
+        final busy = _proton.sessionConnecting;
+        final exit = _xray.exitInfo;
+        return (
+          on: on,
+          busy: busy,
+          stateWord: on
+              ? 'Connected via Proton'
+              : busy
+              ? 'Connecting…'
+              : AppLocalizations.of(context).emberShellNotConnected,
+          cells: [
+            (
+              label: 'LOCATION',
+              // Connected names the LIVE server, not a later
+              // selection made while the tunnel is up.
+              value:
+                  (on ? _proton.connectedLabel : _proton.selectedLabel).isEmpty
+                  ? '—'
+                  : (on ? _proton.connectedLabel : _proton.selectedLabel),
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellExitIp,
+              value: on && showIp && exit != null && exit.ip.isNotEmpty
+                  ? exit.ip
+                  : '—',
+            ),
+            (label: 'UP', value: on ? fmtRate(_xray.upRate) : '—'),
+            (label: 'DOWN', value: on ? fmtRate(_xray.downRate) : '—'),
+          ],
+          microLine: 'PROTON',
+          onToggle: () => unawaited(_powerToggle(context, mode)),
+        );
     }
     throw StateError(
       AppLocalizations.of(context).emberShellUnknownMode((mode).toString()),
@@ -4542,12 +4747,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     'MASQUE',
     // Build 2156: the URnetwork engine joins the board.
     'URnetwork',
+    // Build 2193: Proton joins as mode 9.
+    'Proton',
   ];
 
   /// The samples' engine order for the Home switcher
   /// (pro3 line / pro5 chip row), MASQUE last until build
   /// 2156 appended URnetwork after it.
-  static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8];
+  static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8, 9];
 
   /// Home fidelity round R1 (owner order 2026-11-23, restated
   /// 20:17 — functionality preserved, appearance rebuilt 0–100
@@ -4834,6 +5041,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _warp,
         _masque,
         _ur,
+        _proton,
       ]),
       builder: (context, _) {
         // R1 (2026-11-23): the Home tab wears the samples'
@@ -4884,6 +5092,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final warpMode = mode == 6;
     final masqueMode = mode == 7;
     final urMode = mode == 8;
+    final protonMode = mode == 9;
     final pages = [
       EmberHome(
         core: core,
@@ -4894,6 +5103,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         warp: _warp,
         masque: _masque,
         ur: _ur,
+        proton: _proton,
         mode: mode,
         onModeChanged: (m) {
           setState(() => mode = m);
@@ -4926,6 +5136,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         AetherServersView(controller: _masque)
       else if (urMode)
         UrServersView(ur: _ur)
+      else if (protonMode)
+        ProtonServersView(proton: _proton)
       else
         EmberServers(
           core: core,
@@ -4949,6 +5161,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         AetherAboutView(controller: _masque)
       else if (urMode)
         UrAboutView(ur: _ur)
+      else if (protonMode)
+        ProtonAboutView(proton: _proton)
       else
         EmberAccounts(
           core: core,
@@ -4974,6 +5188,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         bootstrap: _bootstrap,
         // Build 2156: the URnetwork engine's Settings section.
         ur: _ur,
+        // Build 2193: the Proton engine's Settings section.
+        proton: _proton,
       ),
     ];
     // Build 2050 (battery): hidden tabs get no tickers.
@@ -5062,6 +5278,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                         _warp,
                         _masque,
                         _ur,
+                        _proton,
                       ]),
                       builder: (context, _) {
                         final bar = _barModel(context);
