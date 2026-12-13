@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2072</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2073</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2072</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2073</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2072 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2073 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -4910,6 +4910,7 @@ async function pingProfileInto(p, el) {
  * refused/failed cycle never kills later taps; the tap's
  * own promise still carries its error to the row's toast. */
 let lanternCycleChain = Promise.resolve();
+let lanternLiveLatencyMs = null; // BUILD 2072 (U-7), reset 2073 (V-4)
 async function cycleLanternServer(valEl) {
   const guard = CTRLS.lantern.cycleGuard();
   const run = async () => {
@@ -4941,6 +4942,7 @@ async function cycleLanternServer(valEl) {
      * keeps working (ADV7-3 guard above is about the stale
      * computation, not the Connected word). */
     await CTRLS.lantern.selectServer(next.id || next.serverId);
+    lanternLiveLatencyMs = null; // BUILD 2073 (V-4): switch resets
     if (valEl) valEl.innerHTML = esc(next.name || next.id || 'Selected') + ' <span class="chev">›</span>';
   };
   const p = lanternCycleChain.then(run, run);
@@ -8267,19 +8269,29 @@ function scrubReportLogLine(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+(?:is|was)\s+|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|mobile|publickey|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
       (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
         ? m : k + sep + '[redacted]'))
     .replace(/\b(key|sig|auth|credential|credentials|pass|pin|code)(\s+)(\S*\d\S*)/gi,
       (m, k, sp, val) => (/^-\d+\]?$/.test(val) ? m : k + sp + '[redacted]'))
+    /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
+     * session/cookie/psk/login/account/phone/mobile/publickey
+     * + value) and OpenSSH key lines leaked — the assignment
+     * rule needs [:=|]. Keyword-allowlist only (never value
+     * shape: version/build/ms numbers survive); diagnostic
+     * value words (login failed, session started) survive. */
+    .replace(/\b(ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-[\w-]+|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
+    .replace(/\b(pwd|otp|session|cookie|psk|login|account|phone|mobile|publickey|privatekey|uid|mfa)(\s+(?:is|was)\s+|\s+)(\S+)/gi,
+      (m, k, sp, val) => ((/^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful)$/i
+        .test(val) || /^[[=]/.test(val)) ? m : k + sp + '[redacted]'))
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
     .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
+    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns|connect|resolved|via)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -8292,9 +8304,9 @@ function scrubReportLogLine(text) {
     .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
       (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
         ? m : scheme + ':[host]' + (port || '')))
-    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|resolving|destination|endpoint|upstream|peer|server|host)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
-      (m, verb, label, port) => (label.toLowerCase() === 'localhost'
-        ? m : verb + ' [host]' + (port || '')))
+    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|connecting|connected|connect|resolving|resolved|destination|endpoint|upstream|peer|server|host|hostname|sni|gateway|dns|dest|via)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
+      (m, verb, label, port) => (/^(?:localhost|failed|failure|error|timeout|timed|refused|closed|reset|ok|success|successfully|established|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown)$/i
+        .test(label) ? m : verb + ' [host]' + (port || '')))
     .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
       (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
         /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
@@ -10230,6 +10242,7 @@ function fmtDurationMin(min) {
 }
 function startLanternSession() {
   if (currentLanternSession) return;
+  lanternLiveLatencyMs = null; // BUILD 2073 (V-4): reconnect resets
   currentLanternSession = { startedAt: new Date().toISOString(), endedAt: null, exit: null, latencyMs: null, downBytes: null, upBytes: null };
   store.lanternSessions = [currentLanternSession, ...lanternSessions()].slice(0, LANTERN_SESSION_CAP);
   persistLanternSessions();
@@ -10244,6 +10257,7 @@ function startLanternSession() {
   }).catch(() => {});
 }
 async function closeLanternSession() {
+  lanternLiveLatencyMs = null; // BUILD 2073 (V-4): disconnect resets
   if (!currentLanternSession) return;
   const s = currentLanternSession; currentLanternSession = null;
   s.endedAt = new Date().toISOString();
@@ -10417,7 +10431,7 @@ function lanternServerLabel(srv) {
  * counters while the page is open — no decorative dashes. */
 let lanternLiveTimer = null;
 let lanternLivePrev = null;
-let lanternLiveLatencyMs = null; // BUILD 2072 (U-7)
+/* lanternLiveLatencyMs declared with the cycle state above (2073). */
 async function paintLanternServers() {
   const mount = document.getElementById('lantern-servers');
   if (!mount) return;
@@ -10466,6 +10480,7 @@ async function paintLanternServers() {
       }
       try {
         await CTRLS.lantern.selectServer(id);
+        lanternLiveLatencyMs = null; // BUILD 2073 (V-4): switch resets
         showSvcNote('Lantern server selected.');
         paintLanternServers().catch(() => {});
         paintEnginePage();
@@ -10478,6 +10493,9 @@ async function paintLanternServers() {
   if (selSrv) {
     set('lantern-exit', lanternServerLabel(selSrv));
     const ms = lanternServerMs(selSrv);
+    /* BUILD 2073 (V-4): a selected server with no measured
+     * latency clears the previous server's live value. */
+    if (ms == null) lanternLiveLatencyMs = null;
     if (ms != null) {
       lanternLiveLatencyMs = Math.round(ms);
       set('lantern-latency', Math.round(ms) + ' ms');

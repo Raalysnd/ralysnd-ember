@@ -1332,7 +1332,204 @@ function normalizeFinalMaskValue(fm) {
   const rangeFieldOk = (x, min, max) => rangeOk(x, min, max) ||
     (Array.isArray(x) && x.length >= 1 && x.length <= 64 &&
       x.every((e) => rangeOk(e, min, max)));
-  const sanitizeSettings = (type, settings) => {
+  /* BUILD 2073 (V-2): every documented mask type now has a
+   * local schema from the shipped core source
+   * (transport_finalmask.go Build() rules, binary-proven vs
+   * patterniha v26.12.8): 2072 preserved unknown-schema
+   * settings verbatim and the core rejected the WHOLE
+   * config (sudoku password:123, xmc hostname:123, realm
+   * id:123, udphop ports:"bogus" with no mode, noise
+   * bogus type/packet/script, header-custom clients
+   * garbage). A mask whose required fields are invalid
+   * drops (generated mask stands, connect never hard-
+   * fails); unknown keys strip (Go ignores them). */
+  const isStr = (x) => typeof x === 'string';
+  const isUint = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
+  const strList = (x) => Array.isArray(x) && x.length <= 256 &&
+    x.every((e) => isStr(e));
+  const ipOk = (x) => {
+    if (!isStr(x)) return false;
+    const bare = x.split('/')[0];
+    if (/^\d+\.\d+\.\d+\.\d+$/.test(bare)) {
+      return bare.split('.').every((o) => Number(o) <= 255) &&
+        (x === bare || /\/\d{1,2}$/.test(x.slice(bare.length)) &&
+          Number(x.slice(bare.length + 1)) <= 32);
+    }
+    return /^[0-9a-fA-F:]+$/.test(bare) && bare.includes(':') &&
+      (x === bare || /\/\d{1,3}$/.test(x.slice(bare.length)) &&
+        Number(x.slice(bare.length + 1)) <= 128);
+  };
+  const portListOk = (x) => {
+    if (Number.isInteger(x)) return x >= 1 && x <= 65535;
+    if (!isStr(x) || !x.trim()) return false;
+    return x.split(',').every((part) => {
+      const m = /^(\d+)(?:-(\d+))?$/.exec(part.trim());
+      if (!m) return false;
+      const lo = Number(m[1]), hi = m[2] == null ? lo : Number(m[2]);
+      return lo >= 1 && hi <= 65535 && lo <= hi;
+    });
+  };
+  /* PraseByteSlice: packet bytes per item type (core). */
+  const byteSliceOk = (packet, type) => {
+    const t = String(type || '').toLowerCase();
+    if (t === '' || t === 'array') {
+      if (packet == null) return true;
+      if (Array.isArray(packet)) {
+        return packet.length <= 65535 &&
+          packet.every((b) => isUint(b, 255));
+      }
+      /* Go []byte also unmarshals from a base64 string. */
+      return isStr(packet) && packet.length % 4 === 0 &&
+        /^[A-Za-z0-9+/]*={0,2}$/.test(packet);
+    }
+    if (t === 'str') return isStr(packet);
+    if (t === 'hex') {
+      return isStr(packet) && packet.length % 2 === 0 &&
+        /^[0-9a-fA-F]*$/.test(packet);
+    }
+    if (t === 'base64') {
+      return isStr(packet) && packet.length % 4 === 0 &&
+        /^[A-Za-z0-9+/]*={0,2}$/.test(packet);
+    }
+    return false;
+  };
+  const varNameOk = (x) => x === '' || x == null ||
+    (isStr(x) && /^[A-Za-z_][A-Za-z0-9_]*$/.test(x));
+  const transformOk = (tr, depth) => {
+    if (!plain(tr) || depth > 8 || !isStr(tr.op) || !tr.op ||
+        !Array.isArray(tr.args) || !tr.args.length ||
+        tr.args.length > 64) return false;
+    return tr.args.every((a) => {
+      if (!plain(a)) return false;
+      const kinds = [a.bytes != null, a.u64 != null,
+        !!a.reuse, !!a.metadata, a.transform != null]
+        .filter(Boolean).length;
+      if (kinds !== 1) return false;
+      if (a.bytes != null) return byteSliceOk(a.bytes, a.type);
+      if (a.u64 != null) return isUint(a.u64, Number.MAX_SAFE_INTEGER);
+      if (a.reuse) return varNameOk(a.reuse);
+      if (a.metadata) return isStr(a.metadata);
+      return transformOk(a.transform, depth + 1);
+    });
+  };
+  /* header-custom item (TCPItem/UDPItem): exactly-one-kind
+   * + var names + randRange 0-255 (core validateCustomItemSpec). */
+  const customItem = (item, tcp) => {
+    if (!plain(item)) return null;
+    const it = {};
+    for (const [k, val] of Object.entries(item)) {
+      if (k === 'delay' && tcp) {
+        if (!rangeOk(val, 0, 1000000)) return null;
+        it.delay = val;
+      } else if (k === 'rand') {
+        if (!Number.isInteger(val) || val < -2147483648 ||
+            val > 2147483647) return null;
+        it.rand = val;
+      } else if (k === 'randRange') {
+        if (!rangeOk(val, 0, 255)) return null;
+        it.randRange = val;
+      } else if (k === 'capture' || k === 'reuse') {
+        if (!varNameOk(val)) return null;
+        it[k] = val;
+      } else if (k === 'type') {
+        if (!isStr(val)) return null;
+        it.type = val;
+      } else if (k === 'packet') {
+        if (!jsonSafe(val, 0)) return null;
+        it.packet = val;
+      } else if (k === 'transform') {
+        if (!transformOk(val, 0)) return null;
+        it.transform = val;
+      }
+      /* unknown item keys strip */
+    }
+    if (!byteSliceOk(it.packet, it.type)) return null;
+    const kinds = [it.packet != null, it.rand > 0,
+      !!it.reuse, it.transform != null].filter(Boolean).length;
+    if (kinds > 1 || (kinds === 0 && it.capture)) return null;
+    return it;
+  };
+  /* TLSConfig scalar fields only: certificates/echSockopt/
+   * masterKeyLog (local paths) never ride an imported mask;
+   * a wrong-typed known field strips, the mask stands. */
+  const tlsConfigSan = (x) => {
+    if (!plain(x)) return null;
+    const out = {};
+    for (const k of ['serverName', 'minVersion', 'maxVersion',
+        'cipherSuites', 'fingerprint', 'pinnedPeerCertSha256',
+        'verifyPeerCertByName', 'echServerKeys', 'echConfigList']) {
+      if (isStr(x[k])) out[k] = x[k];
+    }
+    for (const k of ['allowInsecure', 'enableSessionResumption',
+        'disableSystemRoot', 'rejectUnknownSni', 'useSystemCA']) {
+      if (typeof x[k] === 'boolean') out[k] = x[k];
+    }
+    for (const k of ['alpn', 'curvePreferences']) {
+      if (isStr(x[k]) || strList(x[k])) out[k] = x[k];
+    }
+    return out;
+  };
+  /* QuicParamsConfig (core): brutalUp/Down are Bandwidth
+   * strings — ParseFloat + unit, floor 65536 B/s after /8.
+   * Grammar-validated here (decimal units, conservative);
+   * invalid fields strip, valid tuning survives. */
+  const bandwidthOk = (x) => {
+    if (!isStr(x)) return false;
+    const m = /^(\d+(?:\.\d*)?|\.\d+)\s*(|b|bps|k|kb|kbps|m|mb|mbps|g|gb|gbps|t|tb|tbps)$/i
+      .exec(x.trim());
+    if (!m) return false;
+    const unit = m[2].toLowerCase();
+    const mul = unit.startsWith('t') ? 1e12 : unit.startsWith('g') ? 1e9
+      : unit.startsWith('m') ? 1e6 : unit.startsWith('k') ? 1e3 : 1;
+    const bps = Math.floor(Number(m[1]) * mul / 8);
+    return bps === 0 || bps >= 65536;
+  };
+  const sanitizeQuicParams = (src) => {
+    if (!plain(src)) return null;
+    const qp = {};
+    if (isStr(src.congestion) &&
+        ['', 'brutal', 'reno', 'bbr', 'force-brutal']
+          .includes(src.congestion.toLowerCase()) &&
+        src.congestion) {
+      qp.congestion = src.congestion;
+    }
+    if (isStr(src.bbrProfile) && src.bbrProfile &&
+        ['conservative', 'standard', 'aggressive']
+          .includes(src.bbrProfile.toLowerCase())) {
+      qp.bbrProfile = src.bbrProfile;
+    }
+    for (const k of ['brutalUp', 'brutalDown']) {
+      if (bandwidthOk(src[k])) qp[k] = src[k];
+    }
+    for (const k of ['debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot',
+        'disableGSO', 'disableStatelessReset']) {
+      if (typeof src[k] === 'boolean') qp[k] = src[k];
+    }
+    for (const k of ['initStreamReceiveWindow',
+        'maxStreamReceiveWindow', 'initConnectionReceiveWindow',
+        'maxConnectionReceiveWindow']) {
+      if (Number.isInteger(src[k]) && src[k] >= 16384) qp[k] = src[k];
+    }
+    if (Number.isInteger(src.maxIdleTimeout) &&
+        src.maxIdleTimeout >= 4 && src.maxIdleTimeout <= 120) {
+      qp.maxIdleTimeout = src.maxIdleTimeout;
+    }
+    if (Number.isInteger(src.keepAlivePeriod) &&
+        src.keepAlivePeriod >= 2 && src.keepAlivePeriod <= 60) {
+      qp.keepAlivePeriod = src.keepAlivePeriod;
+    }
+    if (Number.isInteger(src.maxIncomingStreams) &&
+        src.maxIncomingStreams >= 8) {
+      qp.maxIncomingStreams = src.maxIncomingStreams;
+    }
+    if (String(qp.congestion || '').toLowerCase() ===
+        'force-brutal' && !qp.brutalUp) return null;
+    /* V-2: all-invalid quicParams must not emit {} — an
+     * empty object replaced the generated mask wholesale. */
+    return Object.keys(qp).length ? qp : null;
+  };
+  const sanitizeSettings = (type, settings, family) => {
     if (settings == null) return undefined;
     if (!plain(settings)) return null;
     const out = {};
@@ -1396,14 +1593,19 @@ function normalizeFinalMaskValue(fm) {
     }
     if (type === 'noise') {
       /* Shipped-core NoiseMask: {reset Int32Range, noise[]
-       * {rand,randRange,type,packet,delay}, script string}. */
+       * {rand,randRange,type,packet,delay}, script}. BUILD
+       * 2073 (V-2): item type/packet grammar validated
+       * (bogus-type + object packet hard-failed connect);
+       * script is a local Lua FILE path in the core (inline
+       * unavailable) — an imported profile must never point
+       * the core at a local file, so a script mask drops. */
       for (const [k, val] of Object.entries(settings)) {
         if (k === 'reset') {
           if (!rangeOk(val, 0, 1000000)) return null;
           out.reset = val;
         } else if (k === 'script') {
-          if (typeof val !== 'string') return null;
-          out.script = val;
+          if (!isStr(val)) return null;
+          if (val) return null;
         } else if (k === 'noise') {
           if (!Array.isArray(val) || val.length > 256) return null;
           const items = [];
@@ -1411,17 +1613,46 @@ function normalizeFinalMaskValue(fm) {
             if (!plain(item)) return null;
             const it = {};
             for (const [ik, iv] of Object.entries(item)) {
-              if (ik === 'rand' || ik === 'randRange' ||
-                  ik === 'delay') {
+              if (ik === 'rand' || ik === 'delay') {
                 if (!rangeOk(iv, 0, 1000000)) return null;
                 it[ik] = iv;
+              } else if (ik === 'randRange') {
+                if (!rangeOk(iv, 0, 255)) return null;
+                it.randRange = iv;
               } else if (ik === 'type') {
-                if (typeof iv !== 'string') return null;
+                if (!isStr(iv)) return null;
                 it.type = iv;
               } else if (ik === 'packet') {
                 if (!jsonSafe(iv, 0)) return null;
                 it.packet = iv;
               }
+            }
+            const t = String(it.type || '').toLowerCase();
+            if (t === 'exp') {
+              if (!isStr(it.packet) || !it.packet.trim()) return null;
+              const segs = it.packet.match(/<\s*([a-z]+)(?:\s+([^>]*?))?\s*>/g);
+              if (!segs || segs.join('').replace(/\s/g, '') !==
+                  it.packet.replace(/\s/g, '')) return null;
+              for (const seg of segs) {
+                const m = /^<\s*([a-z]+)(?:\s+([^>]*?))?\s*>$/.exec(seg);
+                const key = m[1], arg = (m[2] || '').trim();
+                if (['r', 'rc', 'rd'].includes(key)) {
+                  if (!rangeOk(arg, 0, 65535)) return null;
+                } else if (key === 'b') {
+                  const hex = arg.replace(/\s/g, '')
+                    .replace(/^0[xX]/, '');
+                  if (!hex || hex.length % 2 ||
+                      !/^[0-9a-fA-F]+$/.test(hex)) return null;
+                } else if (['t', 'c', 'n'].includes(key)) {
+                  if (arg) return null;
+                } else return null;
+              }
+            } else if (!byteSliceOk(it.packet, it.type)) {
+              return null;
+            }
+            if (it.packet != null && it.rand &&
+                Number(String(it.rand).split('-').pop()) > 0) {
+              return null; // core: packet + rand together rejects
             }
             items.push(it);
           }
@@ -1429,7 +1660,6 @@ function normalizeFinalMaskValue(fm) {
         }
         /* unknown noise keys strip */
       }
-      if (out.script && out.noise && out.noise.length) return null;
       return out;
     }
     if (type === 'borrow') {
@@ -1454,41 +1684,256 @@ function normalizeFinalMaskValue(fm) {
       return { version: settings.version };
     }
     if (type === 'header-custom') {
-      for (const [k, val] of Object.entries(settings)) {
-        if (k === 'tcp' || k === 'udp' || k === 'clients' ||
-            k === 'servers' || k === 'client' || k === 'server' ||
-            k === 'errors') {
-          if (!jsonSafe(val, 0)) return null;
-          out[k] = val;
+      /* BUILD 2073 (V-2): family schema — TCP clients/
+       * servers/errors are [][]item, UDP client/server are
+       * []item + mode; garbage (clients:{bogus:123}) drops
+       * the mask instead of hard-failing the whole config. */
+      if (family === 'udp') {
+        for (const [k, val] of Object.entries(settings)) {
+          if (k === 'mode') {
+            if (!['', 'prefix', 'standalone'].includes(val)) {
+              return null;
+            }
+            out.mode = val;
+          } else if (k === 'client' || k === 'server') {
+            if (!Array.isArray(val) || val.length > 256) return null;
+            const items = val.map((it) => customItem(it, false));
+            if (items.some((it) => !it)) return null;
+            out[k] = items;
+          }
         }
-        /* unknown keys (header, …) strip */
+        return out;
+      }
+      for (const k of ['clients', 'servers', 'errors']) {
+        if (settings[k] == null) continue;
+        if (!Array.isArray(settings[k]) ||
+            settings[k].length > 256) return null;
+        const seqs = [];
+        for (const seq of settings[k]) {
+          if (!Array.isArray(seq) || seq.length > 256) return null;
+          const items = seq.map((it) => customItem(it, true));
+          if (items.some((it) => !it)) return null;
+          seqs.push(items);
+        }
+        out[k] = seqs;
       }
       return out;
     }
-    /* Documented types without a local schema (sudoku, xmc,
-     * proxy-protocol, filter, xdns, xicmp, realm, udphop):
-     * preserve JSON-safe bounded settings verbatim — the
-     * core is the schema authority, dropping a server-
-     * matched mask is the N1 wrong-wire failure. */
-    return jsonSafe(settings, 0) ? settings : null;
+    if (type === 'sudoku') {
+      for (const [k, val] of Object.entries(settings)) {
+        if (['password', 'ascii', 'customTable', 'custom_table']
+            .includes(k)) {
+          if (!isStr(val)) return null;
+          out[k] = val;
+        } else if (k === 'customTables' || k === 'custom_tables') {
+          if (!strList(val)) return null;
+          out[k] = val;
+        } else if (['paddingMin', 'padding_min', 'paddingMax',
+            'padding_max'].includes(k)) {
+          if (!isUint(val, 4294967295)) return null;
+          out[k] = val;
+        }
+      }
+      return out;
+    }
+    if (type === 'xmc') {
+      /* Core: profiles required, password required, each
+       * profile username/uuid/textures validated. */
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'hostname' || k === 'password') {
+          if (!isStr(val)) return null;
+          out[k] = val;
+        } else if (k === 'profiles') {
+          if (!Array.isArray(val) || !val.length ||
+              val.length > 64) return null;
+          const profiles = [];
+          for (const p of val) {
+            if (!plain(p) ||
+                !/^[A-Za-z0-9_]{3,16}$/.test(p.username || '') ||
+                !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
+                  .test(p.uuid || '') ||
+                !isStr(p.texturesValue) || !p.texturesValue ||
+                !isStr(p.texturesSignature) ||
+                !p.texturesSignature) return null;
+            profiles.push({ username: p.username, uuid: p.uuid,
+              texturesValue: p.texturesValue,
+              texturesSignature: p.texturesSignature });
+          }
+          out.profiles = profiles;
+        }
+      }
+      if (!out.password || !out.profiles) return null;
+      return out;
+    }
+    if (type === 'realm') {
+      /* Core: url realm://token@host/id (or realm+http),
+       * stunServers non-empty host:port list. */
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'url' || k === 'ipMode') {
+          if (!isStr(val)) return null;
+          out[k] = val;
+        } else if (k === 'stunServers') {
+          if (!strList(val) || !val.length) return null;
+          for (const srv of val) {
+            const m = /^(?:\[[^\]]+\]|[^:]+):(\d+)$/.exec(srv);
+            if (!m || Number(m[1]) < 1 || Number(m[1]) > 65535) {
+              return null;
+            }
+          }
+          out.stunServers = val;
+        } else if (k === 'tlsConfig') {
+          const tls = tlsConfigSan(val);
+          if (!tls) return null;
+          out.tlsConfig = tls;
+        } else if (k === 'portMapping') {
+          if (!plain(val)) return null;
+          const pm = {};
+          if (typeof val.enabled === 'boolean') pm.enabled = val.enabled;
+          for (const pk of ['timeout', 'lifetime']) {
+            if (Number.isInteger(val[pk])) pm[pk] = val[pk];
+          }
+          out.portMapping = pm;
+        }
+      }
+      let u = null;
+      try { u = new URL(out.url || ''); } catch { return null; }
+      if ((u.protocol !== 'realm:' && u.protocol !== 'realm+http:') ||
+          !u.hostname || !u.username ||
+          !u.pathname.replace(/^\//, '') || !out.stunServers) {
+        return null;
+      }
+      return out;
+    }
+    if (type === 'udphop') {
+      /* Core: mode tokens required, interval >= 5 (or the
+       * 0/0 default), remoteIPs ip/prefix, remotePorts list. */
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'mode') {
+          if (!isStr(val) || !val.split(',').every((mode) =>
+              ['intervallocal', 'intervalremote', 'perconnremote']
+                .includes(mode.trim().toLowerCase()))) return null;
+          out.mode = val;
+        } else if (k === 'interval') {
+          if (!rangeOk(val, 0, 1000000)) return null;
+          const lo = Number(String(val).split('-')[0]);
+          if (lo !== 0 && lo < 5) return null;
+          out.interval = val;
+        } else if (k === 'remoteIPs') {
+          if (!strList(val) || !val.every(ipOk)) return null;
+          out.remoteIPs = val;
+        } else if (k === 'remotePorts') {
+          if (!portListOk(val)) return null;
+          out.remotePorts = val;
+        }
+      }
+      if (!out.mode) return null;
+      return out;
+    }
+    if (type === 'filter') {
+      for (const k of ['blockedSourceIPs', 'allowedSourceIPs']) {
+        if (settings[k] == null) continue;
+        if (!strList(settings[k]) || !settings[k].every((e) =>
+            ipOk(e) || /^geoip:[a-z0-9_-]+$/i.test(e))) return null;
+        out[k] = settings[k];
+      }
+      return out;
+    }
+    if (type === 'xdns') {
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'extraPoll') {
+          if (!isUint(val, 3)) return null;
+          out.extraPoll = val;
+        } else if (k === 'domains') {
+          if (!Array.isArray(val) || val.length > 256) return null;
+          const domains = [];
+          for (const d of val) {
+            if (!plain(d)) return null;
+            const dom = {};
+            if (d.names != null) {
+              if (!strList(d.names)) return null;
+              dom.names = d.names;
+            }
+            for (const dk of ['lenLimit', 'labelLimit', 'edns0']) {
+              if (d[dk] == null) continue;
+              if (!Number.isInteger(d[dk])) return null;
+              dom[dk] = d[dk];
+            }
+            if (d.types != null) {
+              if (!Array.isArray(d.types) ||
+                  !d.types.every((t) => Number.isInteger(t))) {
+                return null;
+              }
+              dom.types = d.types;
+            }
+            domains.push(dom);
+          }
+          out.domains = domains;
+        } else if (k === 'resolvers') {
+          if (!Array.isArray(val) || val.length > 256) return null;
+          const resolvers = [];
+          for (const r of val) {
+            if (!plain(r)) return null;
+            const res = {};
+            if (r.addrs != null) {
+              if (!strList(r.addrs) || !r.addrs.every((a) =>
+                  /^(tcp|udp|https):\/\/.+/.test(a) ||
+                  /^[^\s/:]+(:\d+)?$/.test(a))) return null;
+              res.addrs = r.addrs;
+            }
+            if (r.worker != null) {
+              if (!Number.isInteger(r.worker)) return null;
+              res.worker = r.worker;
+            }
+            if (r.tlsConfig != null) {
+              const tls = tlsConfigSan(r.tlsConfig);
+              if (!tls) return null;
+              res.tlsConfig = tls;
+            }
+            if (r.quicConfig != null) {
+              const qp = sanitizeQuicParams(r.quicConfig);
+              if (qp) res.quicConfig = qp;
+            }
+            resolvers.push(res);
+          }
+          out.resolvers = resolvers;
+        }
+      }
+      return out;
+    }
+    if (type === 'xicmp') {
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'dgram') {
+          if (typeof val !== 'boolean') return null;
+          out.dgram = val;
+        } else if (k === 'ips') {
+          if (!strList(val) || !val.every((e) =>
+              ipOk(e) && !e.includes('/'))) return null;
+          out.ips = val;
+        }
+      }
+      return out;
+    }
+    /* No documented type reaches here without a schema. */
+    return null;
   };
-  const sanitizeMask = (m, types) => {
+  const sanitizeMask = (m, types, family) => {
     if (!plain(m) || typeof m.type !== 'string' ||
         !types.has(m.type)) return null;
-    const settings = sanitizeSettings(m.type, m.settings);
+    const settings = sanitizeSettings(m.type, m.settings, family);
     if (settings === null) return null;
     const out = { type: m.type };
     if (settings !== undefined) out.settings = settings;
     return out;
   };
-  const validList = (list, types) => {
+  const validList = (list, types, family) => {
     const arr = Array.isArray(list) ? list
       : (plain(list) ? [list] : []); // {tcp:{single}} wraps
-    return arr.map((m) => sanitizeMask(m, types)).filter(Boolean);
+    return arr.map((m) => sanitizeMask(m, types, family))
+      .filter(Boolean);
   };
   if (Array.isArray(v)) {
-    const tcp = validList(v, TCP_MASK_TYPES);
-    const udp = validList(v, UDP_MASK_TYPES);
+    const tcp = validList(v, TCP_MASK_TYPES, 'tcp');
+    const udp = validList(v, UDP_MASK_TYPES, 'udp');
     /* Bare array: udp masks route to udp, tcp masks to tcp;
      * shared types (header-custom/sudoku/filter) ride with
      * the family the rest of the array declares (tcp if
@@ -1497,10 +1942,14 @@ function normalizeFinalMaskValue(fm) {
     const udpOnly = udp.filter((m) => !sharedTypes.has(m.type));
     const tcpOnly = tcp.filter((m) => !sharedTypes.has(m.type));
     const shared = tcp.filter((m) => sharedTypes.has(m.type));
+    /* BUILD 2073 (V-2): header-custom settings are family-
+     * shaped — a udp-declared bare array takes the udp-
+     * sanitized shared masks, not the tcp-sanitized ones. */
+    const sharedUdp = udp.filter((m) => sharedTypes.has(m.type));
     if (tcpOnly.length && udpOnly.length) {
       return { tcp: tcpOnly.concat(shared), udp: udpOnly };
     }
-    if (udpOnly.length) return { udp: udpOnly.concat(shared) };
+    if (udpOnly.length) return { udp: udpOnly.concat(sharedUdp) };
     if (tcp.length) return { tcp };
     return null;
   }
@@ -1511,69 +1960,27 @@ function normalizeFinalMaskValue(fm) {
       !v.udp6 && !v.quicParams && typeof v.type === 'string') {
     if (UDP_MASK_TYPES.has(v.type) &&
         !TCP_MASK_TYPES.has(v.type)) {
-      const m = sanitizeMask(v, UDP_MASK_TYPES);
+      const m = sanitizeMask(v, UDP_MASK_TYPES, 'udp');
       return m ? { udp: [m] } : null;
     }
-    const m = sanitizeMask(v, TCP_MASK_TYPES);
+    const m = sanitizeMask(v, TCP_MASK_TYPES, 'tcp');
     return m ? { tcp: [m] } : null;
   }
   const out = {};
   for (const k of ['tcp', 'tcp4', 'tcp6']) {
-    const list = validList(v[k], TCP_MASK_TYPES);
+    const list = validList(v[k], TCP_MASK_TYPES, 'tcp');
     if (list.length) out[k] = list;
   }
   for (const k of ['udp', 'udp4', 'udp6']) {
-    const list = validList(v[k], UDP_MASK_TYPES);
+    const list = validList(v[k], UDP_MASK_TYPES, 'udp');
     if (list.length) out[k] = list;
   }
   /* N1: quicParams is part of FinalMaskObject — preserve a
    * plain-object value (JSON-safe bounded), alone or beside
    * masks; a garbage quicParams drops, masks stand. */
   if (plain(v.quicParams)) {
-    /* Shipped-core QuicParamsConfig field types/enums/
-     * floors (binary-proven: numeric brutalUp is rejected
-     * whole-config). Invalid fields strip; valid tuning
-     * survives. */
-    const qp = {};
-    const src = v.quicParams;
-    if (['', 'brutal', 'reno', 'bbr', 'force-brutal']
-        .includes(String(src.congestion || '').toLowerCase()) &&
-        typeof src.congestion === 'string') {
-      qp.congestion = src.congestion;
-    }
-    if (typeof src.bbrProfile === 'string' &&
-        ['', 'conservative', 'standard', 'aggressive']
-          .includes(src.bbrProfile.toLowerCase())) {
-      qp.bbrProfile = src.bbrProfile;
-    }
-    for (const k of ['brutalUp', 'brutalDown']) {
-      if (typeof src[k] === 'string' && src[k]) qp[k] = src[k];
-    }
-    for (const k of ['debug', 'brutalDisableLossCompensation',
-        'disablePathMTUDiscovery', 'disableChromeParrot',
-        'disableGSO', 'disableStatelessReset']) {
-      if (typeof src[k] === 'boolean') qp[k] = src[k];
-    }
-    for (const k of ['initStreamReceiveWindow',
-        'maxStreamReceiveWindow', 'initConnectionReceiveWindow',
-        'maxConnectionReceiveWindow']) {
-      if (Number.isInteger(src[k]) && src[k] >= 16384) qp[k] = src[k];
-    }
-    if (Number.isInteger(src.maxIdleTimeout) &&
-        src.maxIdleTimeout >= 4 && src.maxIdleTimeout <= 120) {
-      qp.maxIdleTimeout = src.maxIdleTimeout;
-    }
-    if (Number.isInteger(src.keepAlivePeriod) &&
-        src.keepAlivePeriod >= 2 && src.keepAlivePeriod <= 60) {
-      qp.keepAlivePeriod = src.keepAlivePeriod;
-    }
-    if (Number.isInteger(src.maxIncomingStreams) &&
-        src.maxIncomingStreams >= 8) {
-      qp.maxIncomingStreams = src.maxIncomingStreams;
-    }
-    if (!(qp.congestion === 'force-brutal' && !qp.brutalUp)) {
-      out.quicParams = qp;
-    }
+    const qp = sanitizeQuicParams(v.quicParams);
+    if (qp) out.quicParams = qp;
   }
   return Object.keys(out).length ? out : null;
 }

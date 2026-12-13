@@ -208,6 +208,16 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
      * (tun-star/Lantern/Wintun — known filter drivers off
      * another base stay excluded, suite H). Otherwise
      * refuse by name below. */
+    /* BUILD 2073 (V-3): a bare /tunnel/i description match
+     * bound the Teredo pseudo-interface ("Teredo Tunneling
+     * Pseudo-Interface") beside a foreign tun0 filter
+     * variant — same leak class as the 2072 residual.
+     * Tunnel-shaped now means a Lantern/Wintun/WireGuard
+     * alias or description, never the generic word tunnel,
+     * and Windows pseudo-interfaces (Teredo/ISATAP/6to4)
+     * never identify as Lantern's, corroborated or not. */
+    const pseudo = (r) => /teredo|isatap|6to4|ip-https|pseudo-interface/i
+      .test(String(r.alias || '') + ' ' + String(r.description || ''));
     if (nonFilter.length === 1) {
       const sole = nonFilter[0];
       const soleAlias = String(sole.alias || '');
@@ -217,10 +227,13 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
         /filter/i.test(String(r.alias || '')));
       const tunnelShaped = /^(tun|lantern|wintun|wireguard)/i
         .test(soleAlias) ||
-        /wintun|wireguard|tunnel/i.test(String(sole.description || ''));
-      if (corroborated || tunnelShaped) return sole.index;
+        /wintun|wireguard|lantern/i.test(String(sole.description || ''));
+      if (!pseudo(sole) && (corroborated || tunnelShaped)) {
+        return sole.index;
+      }
     }
-    const bases = fresh.filter((r) => fresh.every((o) => o === r ||
+    const bases = fresh.filter((r) => !pseudo(r) &&
+      fresh.every((o) => o === r ||
       (String(o.alias || '').startsWith(String(r.alias || '') + '-') &&
         /filter/i.test(String(o.alias || '')))));
     if (bases.length === 1) return bases[0].index;
@@ -228,6 +241,15 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
       ' new adapters appeared since the pre-connect baseline (' +
       fresh.map(r => JSON.stringify(r.alias || r.description || r.index)).join(', ') +
       ') — refusing to guess which one is Lantern\'s');
+  }
+  /* BUILD 2073 (V-3): a sole fresh pseudo-interface is not
+   * Lantern's adapter either — named refusal, never a bind. */
+  if (/teredo|isatap|6to4|ip-https|pseudo-interface/i.test(
+      String(fresh[0].alias || '') + ' ' +
+      String(fresh[0].description || ''))) {
+    throw new Error('killswitch: cannot arm for engine "lantern": the only new adapter is a Windows pseudo-interface (' +
+      JSON.stringify(fresh[0].alias || fresh[0].description || fresh[0].index) +
+      '), not Lantern\'s tunnel — refusing to bind the killswitch to it');
   }
   return fresh[0].index;
 }

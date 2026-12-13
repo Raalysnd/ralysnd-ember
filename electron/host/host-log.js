@@ -344,19 +344,29 @@ function scrubLogLineForExport(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+(?:is|was)\s+|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|mobile|publickey|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
       (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
         ? m : k + sep + '[redacted]'))
     .replace(/\b(key|sig|auth|credential|credentials|pass|pin|code)(\s+)(\S*\d\S*)/gi,
       (m, k, sp, val) => (/^-\d+\]?$/.test(val) ? m : k + sp + '[redacted]'))
+    /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
+     * session/cookie/psk/login/account/phone/mobile/publickey
+     * + value) and OpenSSH key lines leaked — the assignment
+     * rule needs [:=|]. Keyword-allowlist only (never value
+     * shape: version/build/ms numbers survive); diagnostic
+     * value words (login failed, session started) survive. */
+    .replace(/\b(ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-[\w-]+|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
+    .replace(/\b(pwd|otp|session|cookie|psk|login|account|phone|mobile|publickey|privatekey|uid|mfa)(\s+(?:is|was)\s+|\s+)(\S+)/gi,
+      (m, k, sp, val) => ((/^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful)$/i
+        .test(val) || /^[[=]/.test(val)) ? m : k + sp + '[redacted]'))
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
     .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
+    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns|connect|resolved|via)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -369,9 +379,9 @@ function scrubLogLineForExport(text) {
     .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
       (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
         ? m : scheme + ':[host]' + (port || '')))
-    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|resolving|destination|endpoint|upstream|peer|server|host)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
-      (m, verb, label, port) => (label.toLowerCase() === 'localhost'
-        ? m : verb + ' [host]' + (port || '')))
+    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|connecting|connected|connect|resolving|resolved|destination|endpoint|upstream|peer|server|host|hostname|sni|gateway|dns|dest|via)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
+      (m, verb, label, port) => (/^(?:localhost|failed|failure|error|timeout|timed|refused|closed|reset|ok|success|successfully|established|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown)$/i
+        .test(label) ? m : verb + ' [host]' + (port || '')))
     .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
       (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
         /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))

@@ -87,13 +87,19 @@ function extractFn(src, marker) {
   };
   const frag = { type: 'fragment',
     settings: { packets: 'tlshello', lengths: ['100'] } };
-  /* N1: documented registry preserved */
+  /* N1: documented registry preserved (BUILD 2073 V-2
+   * re-pin: xmc hostname-only / realm{} / udphop{} are
+   * core-REJECTED shapes — registry preservation now uses
+   * core-valid settings, binary-proven). */
   for (const [fam, type, settings] of [
-      ['tcp', 'sudoku', { password: 'x' }], ['tcp', 'xmc', { hostname: 'h' }],
+      ['tcp', 'sudoku', { password: 'x' }],
+      ['tcp', 'xmc', { hostname: 'h', password: 'pw', profiles: [{ username: 'Steve_1', uuid: UUID, texturesValue: 'v', texturesSignature: 's' }] }],
       ['tcp', 'proxy-protocol', { version: 2 }], ['tcp', 'filter', {}],
       ['tcp', 'borrow', { borrowBytesHex: 'aabb' }], ['tcp', 'merge', { times: 2 }],
       ['udp', 'sudoku', { password: 'x' }], ['udp', 'xdns', {}],
-      ['udp', 'xicmp', {}], ['udp', 'realm', {}], ['udp', 'udphop', {}],
+      ['udp', 'xicmp', {}],
+      ['udp', 'realm', { url: 'realm://token@example.com/myid', stunServers: ['stun.example.com:3478'] }],
+      ['udp', 'udphop', { mode: 'intervalLocal' }],
       ['udp', 'filter', {}]]) {
     const got = fmOf('fm=' + J({ [fam]: [{ type, settings }] }));
     ok(got && got[fam] && got[fam][0].type === type,
@@ -229,11 +235,11 @@ function extractFn(src, marker) {
      /Imported options/.test(appSrc) &&
      /TCP ping/.test(appSrc),
     'U-10: no duplicate Best, Imported ⋮, truthful ping note');
-  ok(appSrc.includes('BUILD 2072') && appSrc.includes('v2072'),
-    'stamps: rail/footer 2072');
+  ok(appSrc.includes('BUILD 2073') && appSrc.includes('v2073'),
+    'stamps: rail/footer 2073 (2073 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2071') && tpl.includes('v2072') && tpl.includes('BUILD 2072'),
-    'stamps: templates 2072');
+  ok(!tpl.includes('2072') && tpl.includes('v2073') && tpl.includes('BUILD 2073'),
+    'stamps: templates 2073 (2073 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
