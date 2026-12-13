@@ -77,7 +77,7 @@ const enginePageChunk = sliceOf(appSrc, 'function paintEnginePage',
   '/* BUILD 2062 (M-4): a boot-adopted');
 const chipChunk = sliceOf(appSrc, 'function wireChipbtns',
   'function wireKrows');
-const rowChunk = sliceOf(appSrc, 'function buildServerRow',
+const rowChunk = sliceOf(appSrc, 'function pingChipHtml', // 2070 chip rides with row
   '/* BUILD 2062 (O-3)');
 const homeChunk = sliceOf(appSrc, 'function paintHome()',
   '/* paintGuardianPanel');
@@ -331,9 +331,8 @@ function makeWorld(opts) {
   {
     const W = makeWorld({ screen: 'v2ray' });
     W.ctx.__enginePage();
-    ok(W.cards.length === 1 && W.cards[0].big === 'Sing Two' &&
-       /Hysteria2/.test(W.cards[0].line) &&
-       /77 ms/.test(W.cards[0].line),
+    ok(W.cards.length === 1 && W.cards[0].big === 'Sing Two \u25cf' &&
+       /Hysteria2/.test(W.cards[0].line), // 2070 sample2: ping is the chip, not the line
       'OA-5 (ADV10-2) V2Ray selected-config card names sing-box profile',
       JSON.stringify(W.cards));
     ok(W.heroSubs[0] &&
@@ -350,7 +349,7 @@ function makeWorld(opts) {
       JSON.stringify(Wp.pings));
     const Wx = makeWorld({ screen: 'v2ray', selectedId: 'x1' });
     Wx.ctx.__enginePage();
-    ok(Wx.cards[0].big === 'Xray One' &&
+    ok(Wx.cards[0].big === 'Xray One \u25cf' &&
        Wx.heroSubs[0].startsWith('2 config(s)'),
       'OA-5d genuine Xray card exact; count still both faces');
   }

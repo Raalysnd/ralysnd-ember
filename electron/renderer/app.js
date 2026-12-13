@@ -2360,6 +2360,7 @@ let v2raySubsUpdating = false;
 async function paintV2raySubs() {
   const mount = document.getElementById('v2ray-subs');
   if (!mount) return;
+  liveProfileIndexAt = 0; // fresh index once per paint, O(1) rows after
   /* BUILD 2060 win-fresh: the picker strip renders into
    * #v2ray-picker (beside the engine seg, as in the sample) and
    * the group cards into #v2ray-subs below it. Without a picker
@@ -2821,7 +2822,7 @@ function paintEnginePage() {
       fmtBytes(profiles.reduce((a, x) => a + (x.downBytes || 0), 0));
     const exitEl = document.getElementById('v2ray-session-exit');
     if (exitEl) exitEl.textContent =
-      (window.__emberExitIp && isConnectedWord(engineState.get('v2ray')))
+      (typeof window !== 'undefined' && window.__emberExitIp && isConnectedWord(engineState.get('v2ray')))
         ? window.__emberExitIp : '\u2014';
     paintV2raySubs().catch(() => {});
     /* BUILD 2062 (appearance): the win-fresh V2Ray sample has ONE
@@ -10261,6 +10262,7 @@ let lanternLivePrev = null;
 async function paintLanternServers() {
   const mount = document.getElementById('lantern-servers');
   if (!mount) return;
+  const guard = CTRLS.lantern.cycleGuard ? CTRLS.lantern.cycleGuard() : null;
   let list = [];
   let sel = null;
   try {
@@ -10296,6 +10298,13 @@ async function paintLanternServers() {
     row.onclick = async () => {
       const id = row.getAttribute('data-lantern-server');
       if (!id) return;
+      /* ADV7-3 shape: a list painted before a connect/disconnect
+       * must not switch the server under the newer session. */
+      if (guard && CTRLS.lantern.cycleGuardStale(guard)) {
+        showSvcNote('Lantern state changed — server list refreshed, tap again.');
+        paintLanternServers().catch(() => {});
+        return;
+      }
       try {
         await CTRLS.lantern.selectServer(id);
         showSvcNote('Lantern server selected.');

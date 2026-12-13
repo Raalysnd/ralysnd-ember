@@ -66,7 +66,9 @@ const flush = async () => { for (let i = 0; i < 12; i++) await new Promise(r => 
 const regionStart = app.indexOf('let mozillaPingInFlight');
 const regionEnd = app.indexOf('async function mozillaPrepare', regionStart);
 assert.ok(regionStart > 0 && regionEnd > regionStart, 'panel region located');
-const region = app.slice(regionStart, regionEnd);
+const chipStart = app.indexOf('function pingChipHtml');
+const chipEnd = app.indexOf('\n}\n', chipStart) + 3;
+const region = app.slice(chipStart, chipEnd) + '\n' + app.slice(regionStart, regionEnd); // 2070 shared chip
 
 // --- source locks (shape) ---
 ok(/let mozillaLocationsPaintGen = 0;/.test(region), 'A-M2: paint generation epoch exists');
