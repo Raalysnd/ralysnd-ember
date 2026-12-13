@@ -198,11 +198,11 @@ function extractFn(src, marker) {
     'W-4: paintLanternLatency repaint/clear wired at switch points');
   const clears = (appSrc.match(/paintLanternLatency\(null\)/g) || []).length;
   ok(clears >= 3, 'W-4: cycle + row-tap + no-ms clears', String(clears));
-  ok(appSrc.includes('BUILD 2075') && appSrc.includes('v2075'),
-    'stamps: rail/footer 2075');
+  ok(appSrc.includes('BUILD 2076') && appSrc.includes('v2076'),
+    'stamps: rail/footer 2076');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2074') && tpl.includes('v2075') && tpl.includes('BUILD 2075'),
-    'stamps: templates 2075');
+  ok(!tpl.includes('2075') && tpl.includes('v2076') && tpl.includes('BUILD 2076'),
+    'stamps: templates 2076');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

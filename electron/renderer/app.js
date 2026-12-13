@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2075</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2076</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2075</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2076</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2075 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2076 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -8290,21 +8290,33 @@ function scrubReportLogLine(text) {
    * multiword labels (seed phrase, exit node <value>) via the
    * phrase/role extensions. Diagnostic value words (exit code
    * -1, node ready, relay failed, recovery mode) survive. */
+  /* BUILD 2076 (Y-1): private/masterkey-class stems + 2fa/jwt/
+   * psw/keypair/vault join the family; the label extension is
+   * a credential CHAIN (private key, auth token, user name,
+   * vault token) so a second label cannot shield the value. */
   const CRED_STEMS = 'mnemonic|seed|recovery|backup|wallet|' +
     'verification|authenticator|token|secret|password|passwd|' +
-    'passphrase|passcode|pass[_-]?word|credential|signature|' +
+    'passphrase|passcode|pass[_-]?word|passw|psw|credential|signature|' +
     'authorization|session|cookie|csrf|nonce|cnonce|salt|response|' +
     'api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|apikey|' +
-    'privatekey|publickey|pwd|otp|psk|login|account|phone|mobile|' +
+    'master[_-]?key|encryption[_-]?key|signing[_-]?key|access[_-]?key|' +
+    'privatekey|publickey|private|keypair|vault|jwt|2fa|refresh|' +
+    'pwd|otp|psk|login|account|phone|mobile|' +
     'email|uid|mfa|pin|auth|user|username|keystore|keys|mykey';
   const CRED_LABEL = String.raw`[\w-]*?(?:${CRED_STEMS})[\w-]*` +
-    String.raw`(?:[\s_-](?:phrase|code|words?))?`;
+    String.raw`(?:[\s_-](?:phrase|code|words?|key|name|${CRED_STEMS})){0,2}`;
   const DEST_WORDS = 'hostname|servername|destination|next[-_]?hop|' +
     'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
     'resolved|dial|via|target|address|remote|domain|through|proxy|' +
     'from|exit|node|relay|egress|ingress|hop|backend|outbound|' +
     'accepted|connecting|connected|resolving|' +
-    'inbound|entry|origin|route|tunnel|bridge';
+    'inbound|entry|origin|route|tunnel|bridge|' +
+    /* BUILD 2076 (Y-1): location/selected-class destinations. */
+    'location|site|region|city|country|selected|current|primary|' +
+    'fallback|using|pop|edge|cluster|downstream|resolver|forwarder|' +
+    'zone|datacenter|colo|shard|replica|instance|machine|box|chosen|' +
+    'active|preferred|standby|leader|follower|worker|agent|client|' +
+    'device|handset|locality|venue|branch|office';
   /* prefix is [\w]*? (no hyphen/dot): ember-host: log prefix
    * and proc.exit event names are not destinations. */
   const DEST_LABEL = String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*`;
@@ -8314,23 +8326,63 @@ function scrubReportLogLine(text) {
     'code|status|count|balance|address|point|header|policy|table|version|' +
     'active|inactive|healthy|unhealthy|online|offline|available|' +
     'completed|complete|done|created|restored|verified|generated|' +
-    'unavailable|reachable|unreachable';
+    'unavailable|reachable|unreachable|' +
+    /* BUILD 2076 (Y-1): diagnostics for the new label families
+     * (selected config, current version, edge case, vault
+     * sealed, password changed/strength, location services). */
+    'config|case|sealed|unsealed|resolution|changed|reset|incorrect|' +
+    'wrong|valid|strength|empty|masked|hidden|prompt|rotation|' +
+    'connections|settings|name|queue|granted|blocked|busy|idle|' +
+    'pending|retry|list|state|total|size|service|services|ping|latency|speed|' +
+    'connected|connecting|disconnected|election|learning|office|lag|' +
+    'language|match|mismatch|low|high|full|open|listening|bound|' +
+    'attached|detached|registered|enrolled|paired|synced|updated|' +
+    'installed|removed|added|deleted|renamed|moved|copied|saved|' +
+    'loaded|imported|exported|main|develop|release|stable|beta|alpha|' +
+    'latest|default|custom|auto|manual';
   const reDiag = new RegExp('^(?:' + DIAG + ')$', 'i');
-  const reCredAssign = new RegExp(String.raw`\b(${CRED_LABEL}` +
-    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)` +
-    String.raw`(\s*["']?\s*[:=|]+\s*|\s+(?:is|was)\s+|\s+-\s+|\s+)` +
+  /* Destination values that are role/protocol words, not a
+   * destination (selected server, using tcp, primary dns) —
+   * dest rules only; the credential EOL rule keeps plain DIAG
+   * so "seed server abc" still redacts to EOL. */
+  const reDiagDest = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+    '|dns|tcp|udp|tls|http|https|grpc|ssh|true|false|null|none)$', 'i');
+  /* BUILD 2076 (Y-1): ONE separator family for every rule site
+   * (assign incl. full-width, ->, >, /, #, ;, is/was, dash,
+   * space) and bracketed labels ([node] myserver, [seed] abc)
+   * — separator drift between sites was the residual class.
+   * The destination role chain is the whole DEST family plus
+   * name/config/version, so server location myserver and
+   * selected config myserver collapse to label + value. */
+  const SEP_ASSIGN = String.raw`\s*["']?\s*[:=|\uFF1A\uFF1D]+\s*`;
+  const SEP_ARROW = String.raw`\s*(?:->|[>/#;])\s*|\[`;
+  const ROLE = String.raw`(?:\s+(?:${DEST_WORDS}|${DIAG}|ping|latency|tcp|udp|tls|http|https|grpc|ssh)){0,3}`;
+  const reCredAssign = new RegExp(String.raw`(?<![\w-])([\[({]?(?:${CRED_LABEL}` +
+    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)[\])}]?)` +
+    String.raw`(${SEP_ASSIGN}|${SEP_ARROW}|\s+(?:is|was)\s+|\s+-\s+|\s+)` +
     String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)`, 'gi');
-  const reDestAssign = new RegExp(String.raw`(?<![\w.-])(${DEST_LABEL})` +
-    String.raw`(\s*["']?\s*[:=|]+\s*(?:-\s+)?)` +
+  const reDestAssign = new RegExp(String.raw`(?<![\w.-])([\[({]?${DEST_LABEL}[\])}]?)` +
+    String.raw`(${SEP_ASSIGN}(?:-\s+)?|${SEP_ARROW})` +
     String.raw`("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)`, 'gi');
   const reDestSpace = new RegExp(String.raw`(?<![\w.-])` +
-    String.raw`((?:connecting|connected|connect|dialing|dial|resolving|` +
-    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})` +
-    String.raw`((?:\s+(?:node|server|relay|host|endpoint|peer|gateway|exit)){0,2})` +
+    String.raw`([\[({]?(?:(?:connecting|connected|connect|dialing|dial|resolving|` +
+    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})[\])}]?)` +
+    String.raw`(${ROLE})` +
     String.raw`(\s+(?:is|was)\s+|\s+-\s+|\s+)(?:(the|a|an)\s+)?` +
     String.raw`[\[(]?(?!(?:tcp|udp):)` +
-    String.raw`([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)[\])]?(:\d+)?`, 'gi');
+    String.raw`([\p{L}\p{N}_][\p{L}\p{N}_-]*(?:\.[\p{L}\p{N}_][\p{L}\p{N}_-]*)*)[\])]?(:\d+)?`, 'gui');
+  const reDestQuoted = new RegExp(String.raw`(?<![\w.-])` +
+    String.raw`([\[({]?${DEST_LABEL}[\])}]?)(${ROLE})(\s+(?:is|was)\s+|\s+-\s+|\s+)` +
+    String.raw`(["'])((?:(?!\4).)*)\4`, 'gi');
+  /* BUILD 2076 (Y-1): phone digit class incl. Persian and
+   * Arabic-Indic digits; slash is a phone separator. Targeted
+   * class (no digit transliteration) keeps survivors
+   * byte-identical. */
+  const DIGITS = '0-9\u06F0-\u06F9\u0660-\u0669';
+  const digitCount = (s) =>
+    (s.match(new RegExp('[' + DIGITS + ']', 'g')) || []).length;
   return rawLine
+    .replace(/[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
     .replace(/%2e/gi, '.')
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
     .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
@@ -8344,26 +8396,49 @@ function scrubReportLogLine(text) {
      * label). Bare local mobile 09xx… and call/whatsapp/sms +
      * digit-sequence (10-15 digits) redact by shape. */
     .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
-    .replace(/\+\d[\d\s().-]{6,}\d/g,
-      (m) => { const d = m.replace(/\D/g, '');
-        return d.length >= 10 && d.length <= 15 ? '[phone]' : m; })
-    .replace(/\b0\d{2,3}[\s-]\d{3,4}[\s-]\d{4}\b/g, '[phone]')
-    .replace(/\b09\d{2}[\s-]?\d{3}[\s-]?\d{4}\b/g, '[phone]')
-    .replace(/\b(call|whatsapp|sms|telegram|signal|contact|tel|phone|mobile|dial)([\s:=]+)(\+?\d[\d\s().-]{8,}\d)/gi,
-      (m, k, sep, val) => { const d = val.replace(/\D/g, '');
-        return d.length >= 10 && d.length <= 15 ? k + sep + '[phone]' : m; })
+    .replace(new RegExp('\\+[' + DIGITS + '][' + DIGITS +
+        '\\s()./-]{6,}[' + DIGITS + ']', 'g'),
+      (m) => { const d = digitCount(m);
+        return d >= 10 && d <= 15 ? '[phone]' : m; })
+    .replace(new RegExp('(?<![' + DIGITS + '])[0\u06F0\u0660][' +
+      DIGITS + ']{2,3}[\\s/-][' + DIGITS + ']{3,4}[\\s/-][' +
+      DIGITS + ']{4}(?![' + DIGITS + '])', 'g'), '[phone]')
+    .replace(new RegExp('(?<![' + DIGITS + '])[0\u06F0\u0660]' +
+      '[9\u06F9\u0669][' + DIGITS + ']{2}[\\s/.-]?[' + DIGITS +
+      ']{3}[\\s/.-]?[' + DIGITS + ']{4}(?![' + DIGITS + '])', 'g'),
+      '[phone]')
+    .replace(new RegExp('\\b(call|whatsapp|sms|telegram|signal|' +
+        'contact|tel|phone|mobile|dial)([\\s:=]+)(\\+?[' + DIGITS +
+        '][' + DIGITS + '\\s()./-]{8,}[' + DIGITS + '])', 'gi'),
+      (m, k, sep, val) => { const d = digitCount(val);
+        return d >= 10 && d <= 15 ? k + sep + '[phone]' : m; })
     .replace(/\b\d{4}[\s-]\d{4}[\s-]\d{4}[\s-]\d{4}\b/g, '[redacted]')
     .replace(/\(\d{3}\)\s?\d{3}[-.]\d{4}\b/g, '[phone]')
+    .replace(/\b1[-. ]\d{3}[-. ]\d{3}[-. ]\d{4}\b/g, '[phone]')
+    /* BUILD 2076 (Y-1): XML pairs before the assign/EOL rules
+     * (the > separator would otherwise eat the closing tag). */
+    .replace(new RegExp(String.raw`<(${CRED_LABEL})>([^<]*)</\1>`, 'gi'),
+      '<$1>[redacted]</$1>')
+    .replace(new RegExp(String.raw`<(${DEST_LABEL})>([^<]*)</\1>`, 'gi'),
+      '<$1>[host]</$1>')
     /* BUILD 2075 (X-1): a seed/mnemonic phrase is multiword —
-     * redact to end of line, diagnostic first word survives. */
-    .replace(/\b(mnemonic|seed|recovery|backup)([\s_-](?:phrase|words?|code))?(\s*[:=]\s*|\s+)(\S.*)$/gi,
+     * redact to end of line, diagnostic first word survives.
+     * BUILD 2076 (Y-1): password/passphrase/passcode join the
+     * EOL family (passphrase: correct horse battery staple);
+     * bracketed labels and arrow separators included. */
+    .replace(new RegExp(String.raw`(?<![\w-])([\[({]?(?:mnemonic|seed|recovery|backup|password|passwd|passphrase|passcode|pass[_-]?word)[\])}]?)` +
+        String.raw`([\s_-](?:phrase|words?|code))?` +
+        String.raw`(${SEP_ASSIGN}|${SEP_ARROW}|\s+)(\S.*)$`, 'gi'),
       (m, k, ext, sep, val) =>
-        (reDiag.test(val.split(/\s+/)[0].replace(/[^a-z]/gi, ''))
+        (reDiag.test(val.split(/\s+/)[0].replace(/[^\p{L}]/gu, '')) ||
+          /^\[(?:redacted|host)\]/.test(val)
           ? m : k + (ext || '') + sep + '[redacted]'))
     .replace(reCredAssign,
-      (m, k, sep, val) => ((!/[:=|]/.test(sep) && reDiag.test(val)) ||
+      (m, k, sep, val) => (((!/^\s*["']?\s*[:=|\uFF1A\uFF1D]/.test(sep) &&
+          reDiag.test(val.replace(/^[\[(]|[^\p{L}]+$/gu, ''))) ||
+        /^["']?(?:true|false|null|none)["']?[\u007d,;]?$/i.test(val) ||
         (/code$/i.test(k) && /^-\d+\]?$/.test(val)) ||
-        /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/.test(val)
+        /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\](?:<\/[\w-]+>)?[\u007d,;\]]?$/.test(val))
         ? m : k + sep + '[redacted]'))
     /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
      * session/cookie/psk/login/account/phone/mobile/publickey
@@ -8388,17 +8463,14 @@ function scrubReportLogLine(text) {
     .replace(new RegExp(String.raw`(["'])(${DEST_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
       '$1$2$1$3[host]')
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
-    .replace(new RegExp(String.raw`<(${CRED_LABEL})>([^<]*)</\1>`, 'gi'),
-      '<$1>[redacted]</$1>')
-    .replace(new RegExp(String.raw`<(${DEST_LABEL})>([^<]*)</\1>`, 'gi'),
-      '<$1>[host]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
     .replace(reDestAssign,
-      (m, k, sep, val) => (/^["']?\d+["']?$/.test(val) ||
-        reDiag.test(val.replace(/^["']|["']$/g, '')) ? m : k + sep + '[host]'))
+      (m, k, sep, val) => (/^["']?\d+["']?[\u007d,;\]]?$/.test(val) ||
+        /^\[(?:host|redacted|ip|ip6|url|path|email|sid|uuid|user|phone)\](?:<\/[\w-]+>)?[\u007d,;\]]?$/.test(val) ||
+        reDiagDest.test(val.replace(/^["']|["'][\u007d,;]?$|[\u007d,;]$/g, '')) ? m : k + sep + '[host]'))
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -8415,8 +8487,15 @@ function scrubReportLogLine(text) {
      * address/remote/domain/servername/through/proxy/from,
      * "via the myserver" (article) and "connected via
      * myserver" (via was eaten as the label) leaked. */
+    /* BUILD 2076 (Y-1): quoted multiword destination
+     * (exit "my server", node 'my server'). */
+    .replace(reDestQuoted,
+      (m, k, role, sep, q, inner) =>
+        (reDiagDest.test(inner.split(/\s+/)[0]) ? m
+          : k + role + sep + '[host]'))
     .replace(reDestSpace,
-      (m, verb, role, sep, article, label, port) => (reDiag.test(label) ||
+      (m, verb, role, sep, article, label, port) => (reDiagDest.test(label) ||
+        /^\d{4}-\d{2}-\d{2}/.test(label) ||
         /^(?:localhost|timed|refused|reset|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown|port|settings|use|via|-?\d+)$/i
         .test(label) ? m : verb + role + sep +
           (article ? article + ' ' : '') + '[host]' + (port || '')))
