@@ -414,7 +414,7 @@ function scrubLogLineForExport(text) {
     String.raw`key[\s_-](?:pair|file|tab|chain|ring)|` +
     String.raw`(?:access|security|unlock|reset|verify|product|cd)[\s_-](?:code|key)|` +
     String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
-    String.raw`multi[\s_-]factor|[\w-]*?(?:${CRED_STEMS})[\w-]*)` +
+    String.raw`multi[\s_-]factor|[\w\u0001-]*?(?:${CRED_STEMS})[\w\u0001-]*)` +
     String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}` +
     String.raw`(?:\.+[\w-]+)*\.*`);
   const DEST_WORDS = zwPat('hostname|servername|destination|next[-_]?hop|' +
@@ -464,8 +464,8 @@ function scrubLogLineForExport(text) {
   const DEST_COMPOUND_PREFIX = zwPat('network|tun|wan|lan|vpn|' +
     'ethernet|wireless|virtual|physical');
   const DEST_LABEL = zwPat(String.raw`(?:\.+|(?:[\w-]+\.+)+)?(?:(?:my|our|your|the|this|that)-)?` +
-    String.raw`(?:(?!ember[-_]+host(?![\w-]))[\w]+(?:[-_]+[\w]+)*[-_]+(?:${DEST_WORDS})|` +
-    String.raw`(?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2})?[\w]*?(?:${DEST_WORDS}))` +
+    String.raw`(?:(?!ember[-_]+host(?![\w-]))[\w\u0001]+(?:[-_\u0001]+[\w\u0001]+)*[-_\u0001]+(?:${DEST_WORDS})|` +
+    String.raw`(?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2})?[\w\u0001]*?(?:${DEST_WORDS}))` +
     String.raw`[\w-]*(?:\.+[\w-]+)*\.*`);
   const DIAG = zwPat('failed|failure|error|expired|invalid|missing|required|' +
     'started|stopped|closed|denied|timeout|ok|success|successfully|' +
@@ -566,7 +566,7 @@ function scrubLogLineForExport(text) {
   const SEP_CLOSE = String.raw`\s*[;)\x7d\]]\s*`;
   const SEP_ARROW = String.raw`\s*(?:->|=>|→|⇒|➜|➔|⟶|[>/#;])\s*`;
   const SEP_OPEN = String.raw`\s*[\[(\x7b<]\s*`;
-  const SEP_QUOTE = String.raw`["'\`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]`;
+  const SEP_QUOTE = String.raw`["'\u0060\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]`;
   const SEP_COMMA = String.raw`\s*,\s*`;
   const SEP_DASH = String.raw`\s+(?:--|[-–—−])\s+|\s*--\s*|\s*[–—−]\s*`;
   const SEP_WORD = String.raw`\s+(?:is|was|equals)\s+`;
@@ -593,8 +593,8 @@ function scrubLogLineForExport(text) {
    * "password" abc) are labels, like bracketed ones. */
   /* BUILD 2079 (AB-2): smart-quoted (‘exit’ “exit” «exit»
    * ‹exit›) and markdown-star (**exit**) labels are labels. */
-  const LBL_OPEN = String.raw`(?:[\[({*]+|["'\`\u2018\u201c\u00ab\u2039\u201a\u201e])?`;
-  const LBL_CLOSE = String.raw`(?:[\])}*]+|["'\`\u2019\u201d\u00bb\u203a])?`;
+  const LBL_OPEN = String.raw`(?:[\[({*]+|["'\u0060\u2018\u201c\u00ab\u2039\u201a\u201e])?`;
+  const LBL_CLOSE = String.raw`(?:[\])}*]+|["'\u0060\u2019\u201d\u00bb\u203a])?`;
   const reCredWhole = new RegExp(zwPat(String.raw`(?<![\w-])(${LBL_OPEN}(?:${CRED_LABEL}` +
     String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)${LBL_CLOSE})`) +
     String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
@@ -608,7 +608,7 @@ function scrubLogLineForExport(text) {
   const tailWords = (tail) => tail.replace(/["'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]/g, ' ')
     .replace(/\u0001/g, '')
     .split(/[\s,;]+/)
-    .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<*_~|>#`]+|[\])\x7d>*_~|>#`.,;:!?]+$/g, '');
+    .flatMap((w) => { const bare = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
       /* BUILD 2081 (AD-1): wrapper-only tokens (|, #, -, ->, **)
        * are not value words — a diagnostic head behind them
        * (exit: | ready, exit: # ready) survives like exit: ready. */
@@ -672,8 +672,11 @@ function scrubLogLineForExport(text) {
     'refused|dropped|lost|heartbeat|later|again|soon|true|false|' +
     'null|none|yes|no|' + DEST_WORDS + '|' + CRED_STEMS +
     '|pass|key|code|phrase|pair|factor|words?)$'), 'i');
-  const weakDiagTail = (label, words) =>
-    /\.$/.test(label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '')) &&
+  /* BUILD 2082 (AE-2): spaced dots are the same malformed
+   * dotted label (seed .. alpha redacts like seed..alpha). */
+  const weakDiagTail = (label, words, tail) =>
+    (/\.$/.test(label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '')) ||
+     /^\s*\.+/.test(tail || '')) &&
     words.some((w) => isDiagWord(w) && !reStrongSeg.test(w));
   const credTailKeep = (label, sep, tail) => {
     const words = tailWords(stripTailComments(tail));
@@ -686,7 +689,7 @@ function scrubLogLineForExport(text) {
      * diagnostic head (password (retry)) is a shield, not a
      * value — BUILD 2080 (AC-1) so it survives as a diagnostic
      * line under a pending label. */
-    if (weakDiagTail(label, words)) return false;
+    if (weakDiagTail(label, words, tail)) return false;
     const allDiag = words.every((w) => isDiagWord(w) ||
       isNumericWord(w) || reLabelWord.test(w));
     if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\\u0002$!?*^]/.test(sep) ||
@@ -712,7 +715,7 @@ function scrubLogLineForExport(text) {
     if (/^(?:locale|language)[_-][A-Za-z]{2,3}$/i.test(bareLabel) &&
         /^[-_]$/.test(sep) &&
         /^[A-Za-z]{2}$/.test(tail.trim())) return true;
-    if (weakDiagTail(label, words)) return false;
+    if (weakDiagTail(label, words, tail)) return false;
     return words.every((w) => isDiagWord(w) || isNumericWord(w) ||
       reDiagDest.test(w) || reLabelWord.test(w));
   };
@@ -741,7 +744,7 @@ function scrubLogLineForExport(text) {
    * word is a compound label with a glued value
    * (wifi-interface-myserver, wifi-host-myserver). */
   const reCompound = new RegExp(zwPat(String.raw`(?<![\w-])` +
-    String.raw`((?:[\w]+(?:[-_]+[\w]+)*[-_]+(?:${DEST_WORDS})|${COMPOUND_FIRST}|${DEST_WORDS}))([_-]+)`) +
+    String.raw`((?:[\w\u0001]+(?:[-_\u0001]+[\w\u0001]+)*[-_\u0001]+(?:${DEST_WORDS})|${COMPOUND_FIRST}|${DEST_WORDS}))([_-]+)`) +
     String.raw`([A-Za-z0-9\u0001]+(?:[_-][A-Za-z0-9\u0001]+)*)` +
     String.raw`((?:[ \t]+${VAL_TAIL})?)`, 'gi');
   const reKnownPart = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
@@ -797,8 +800,8 @@ function scrubLogLineForExport(text) {
   /* BUILD 2081 (AD-2): a compound label (wifi-interface,
    * wifi-password) is a label part-wise even when its prefix
    * word is not a known shield word. */
-  const reCompoundLabel = new RegExp(zwPat('^[\\w]+(?:[-_]+[\\w]+)*[-_]+(?:' +
-    DEST_WORDS + '|' + CRED_STEMS + '|pass|key|code)(?:[-_]+[\\w]+)*$'), 'i');
+  const reCompoundLabel = new RegExp(zwPat('^[\\w\\u0001]+(?:[-_.\\u0001]+[\\w\\u0001]+)*[-_.\\u0001]+(?:' +
+    DEST_WORDS + '|' + CRED_STEMS + '|pass|key|code)(?:[-_.]+[\\w]+)*$'), 'i');
   const gluedDottedScrub = (m, label, dots, value, tail) => {
     const bareValue = value.replace(/^["'\u2018\u201c\u00ab\u2039\[]/, '');
     const keepSeg = reStrongSeg.test(bareValue) || isBoolWord(bareValue) ||
@@ -847,7 +850,7 @@ function scrubLogLineForExport(text) {
     '|pass|key|code|phrase|pair|factor|name|words?|true|false|null|' +
     'none|yes|no|the|a|an|tcp|udp|tls|http|https|grpc|ssh)$'), 'i');
   const shieldWordKeep = (w) => {
-    const bare = w.replace(/^[\[(\x7b<"'`\u2018\u201c\u00ab\u2039*_~|>#]+|[\])\x7d>"'`\u2019\u201d\u00bb\u203a*_~|>#.,;:!?]+$/g, '')
+    const bare = w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
       .replace(/\u0001/g, '');
     if (!bare) return true;
     if (isPlaceholder(bare) || isBoolWord(bare)) return true;
@@ -883,10 +886,10 @@ function scrubLogLineForExport(text) {
     });
   const SHIELD_HEAD_WORD = zwPat(String.raw`(?:\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|` +
     String.raw`-?\d+(?:\.\d+)*(?:ms|s|sec|secs|m|min|mins|h|kb|mb|gb|tb|%|items?|bytes?)?|` +
-    String.raw`["'\`\u2018\u201c\u00ab\u2039]?(?:${DIAG}|${DEST_WORDS}|pass|key|code|phrase|pair|factor|name|words?|` +
+    String.raw`["'\u0060\u2018\u201c\u00ab\u2039]?(?:${DIAG}|${DEST_WORDS}|pass|key|code|phrase|pair|factor|name|words?|` +
     /* BUILD 2081 (AD-1): punctuated quoted head ("ready...") and
      * backtick-quoted head (`ready`) are diagnostic heads. */
-    String.raw`true|false|null|none|yes|no|the|a|an)[.,;!?]*["'\`\u2019\u201d\u00bb\u203a]?(?:-[\w]+)*)`);
+    String.raw`true|false|null|none|yes|no|the|a|an)[.,;!?]*["'\u0060\u2019\u201d\u00bb\u203a]?(?:-[\w]+)*)`);
   const SHIELD_FIELD = String.raw`["'\u2018\u201c\u00ab\u2039]?[\w-]+["'\u2019\u201d\u00bb\u203a]?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|[^\s,;\x7d\])>]+)`;
   /* BUILD 2079 (AB-1): a bracketed diagnostic group is a shield
    * boundary (exit ready (status ok) myserver, [status ok] /
@@ -1157,16 +1160,34 @@ function scrubLogLineForExport(text) {
    * exit ready, exit: (status ok), exit: status=ok,
    * exit: "status ok", exit: <!--x-->). A non-diagnostic
    * word after the label is a same-line value, never pending. */
-  const PENDING_FIELD = String.raw`["'\`\u2018\u201c\u00ab\u2039]?[\w-]+["'\`\u2019\u201d\u00bb\u203a]?[ \t]*[:=][ \t]*(?:${SHIELD_HEAD_WORD}|"[^"]*"|'[^']*'|\`[^\`]*\`)`;
+  /* BUILD 2082 (AE-1): a field head pends whatever its value
+   * (exit: mode=fast, exit: foo=bar) — the value is redacted
+   * same-line by the shield rule, the next line is judged. */
+  const PENDING_FIELD = String.raw`["'\u0060\u2018\u201c\u00ab\u2039]?[\w-]+["'\u0060\u2019\u201d\u00bb\u203a]?[ \t]*[:=][ \t]*(?:${SHIELD_HEAD_WORD}|"[^"]*"|'[^']*'|\u0060[^\u0060]*\u0060|[\w][\w.-]*)`;
   /* BUILD 2081 (AD-1): every separator/wrapper that can surround
    * a diagnostic head at EOL is pending tail — punct runs
    * (ready..., ...), angle/bullet/pipe/hash/underscore wrappers
    * (> ready, - ready, # ready, __ready__), arrows, dashes and
    * the zero-width/control sentinel (ready<ZWSP>, ANSI-tailed
    * head). A head the scrubber keeps must pend. */
-  const PENDING_TAIL = String.raw`(?:[ \t]*(?:[:=|~+&%\\*_>#` + '`' + String.raw`\u0001\u0002$!?^]+|[.,;!?]+|<!--[^]*?-->|${SHIELD_BRACKET.trim()}|${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*|->|=>|\u2192|[-\u2013\u2014\u2212]+))*[ \t]*$`;
+  /* BUILD 2082 (AE-1): ANY run of non-alphanumeric characters
+   * is pending-tail separator — unbalanced brackets ((ready,
+   * ready)), emoji/bullet/CJK-punct wrappers (✅ ready,
+   * • ready, ready。) pend exactly like balanced/quoted heads.
+   * The head word itself must still be diagnostic. */
+  /* BUILD 2082 (AE-1 regression fix): a field/head tail token
+   * must be preceded by a separator (space or symbol run) —
+   * otherwise the any-value field does a label-split itself
+   * (password: abc -> label passwor + field d: abc), every
+   * same-line value pends, and the chain leaks a later
+   * phone/card line judged as a diagnostic mid. */
+  /* BUILD 2082: a diagnostic-start tail (field/head/bracket/
+   * comment first) pends whatever follows it (mode=fast,other,
+   * ready other) — the trailing word is diagnostic-structure
+   * tail, not a same-line value consuming the pending. */
+  const PENDING_TAIL = String.raw`(?:(?:(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*|<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+)|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+(?:[ \t]*(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*))?)))*|(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()})|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|(?:[^\p{L}\p{N}\s]+[ \t]*)+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()}))).*)[ \t]*$`;
   const rePending = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`) +
-    PENDING_TAIL, 'i');
+    PENDING_TAIL, 'iu');
   const rePendingXml = new RegExp(String.raw`<(${CRED_LABEL}|${DEST_LABEL})(?:\s+[^<>]*?)?/?>[ \t]*$`, 'i');
   const pendingLabelOf = (line) => {
     const norm = normalizeScrubInput(line);
@@ -1215,13 +1236,36 @@ function scrubLogLineForExport(text) {
       .replace(/\u0001/g, ' ').replace(/\u0002/g, '...');
     const bare = stripTailComments(norm).trim();
     if (!bare) return true;
-    return bare.split(/\s+/).every((tok) => {
+    /* BUILD 2082 (AE-2): a line of ONLY weak diagnostic nouns
+     * (alpha, config, channel count) is not a diagnostic line —
+     * the pending label judges it (a dotted pending label
+     * redacts it, seed..\nalpha; a plain label keeps it as a
+     * diagnostic-word value). One strong/label/numeric token
+     * makes the line diagnostic. */
+    let strong = false;
+    const allDiag = bare.split(/\s+/).every((tok) => {
       const field = /^["'`\u2018\u201c\u00ab\u2039]?([\w-]+)["'`\u2019\u201d\u00bb\u203a]?\s*[:=]\s*(.+)$/.exec(tok);
-      if (field) return shieldWordKeep(field[1]) &&
-        shieldWordKeep(field[2]);
-      return shieldWordKeep(tok) || isDiagWord(tok.replace(
-        /^[\[(\x7b<*_~|>#`]+|[\])\x7d>*_~|>#`.,;:!?]+$/g, ''));
+      if (field) {
+        const v = field[2].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+        if (reStrongSeg.test(v) || isNumericWord(v)) strong = true;
+        return shieldWordKeep(field[1]) && shieldWordKeep(field[2]);
+      }
+      const bareTok = tok.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '');
+      if (!bareTok) return true;
+      if (reStrongSeg.test(bareTok) || isNumericWord(bareTok) ||
+          isBoolWord(bareTok) || (isDiagWord(bareTok) && /\d/.test(bareTok)))
+        strong = true;
+      return shieldWordKeep(tok) || isDiagWord(bareTok);
     });
+    /* BUILD 2082: a line the scrubber redacts on its own
+     * (bare phone/card under a pending label) is a value,
+     * never a diagnostic mid — numeric tokens alone do
+     * not make it diagnostic. */
+    const alone = scrubOnce(line.trim());
+    if (alone !== line.trim() &&
+        /\[(?:phone|redacted|host|ip|ip6|email|url|path|sid|uuid|user)\]/.test(alone))
+      return false;
+    return allDiag && strong;
   };
   /* BUILD 2081 (AD-1): a middle line with diagnostic structure
    * (a diagnostic word, a diagnostic-keyed field, a comment or
@@ -1235,7 +1279,9 @@ function scrubLogLineForExport(text) {
     if (/<!--/.test(norm) || /[\[(\x7b<]/.test(norm)) return true;
     return norm.split(/\s+/).some((tok) => {
       const field = /^["'`\u2018\u201c\u00ab\u2039]?([\w-]+)["'`\u2019\u201d\u00bb\u203a]?\s*[:=]/.exec(tok);
-      if (field) return shieldWordKeep(field[1]);
+      /* BUILD 2082 (AE-2): any field-shaped mid (foo=bar, x=1)
+       * is diagnostic structure — pending is retained. */
+      if (field) return true;
       return shieldWordKeep(tok) && /[\p{L}\p{N}]/u.test(tok);
     });
   };
@@ -1264,9 +1310,25 @@ function scrubLogLineForExport(text) {
       keptDiagnostic = true;
       scrubbed = line;
     } else if (pending && line.trim()) {
-      const synth = scrubOnce(pending + ' ' + line.trim());
-      const judged = synth.startsWith(pending + ' ')
-        ? synth.slice(pending.length + 1) : scrubOnce(line);
+      /* BUILD 2082 (AE-1): judge via label + ': ' so a pending
+       * label that itself scrubs (wifi-interface-foo, compound
+       * extension redacted) still prefixes the synthetic line;
+       * if it does not, fail closed with a placeholder — never
+       * judge the value line alone (the AE-1 fallback leak). */
+      const synth = scrubOnce(pending + ': ' + line.trim());
+      let judged = synth.startsWith(pending + ': ')
+        ? synth.slice(pending.length + 2)
+        : (new RegExp('(?:' + CRED_STEMS + ')', 'i').test(pending)
+          ? '[redacted]' : '[host]');
+      /* BUILD 2082: judged verbatim but scrubbed alone to a
+       * placeholder ('exit'%3Dmyserver under a pending label)
+       * is a value the synth shielded — use the alone result. */
+      if (judged === line.trim()) {
+        const alone = scrubOnce(line.trim());
+        if (alone !== line.trim() &&
+            /\[(?:phone|redacted|host|ip|ip6|email|url|path|sid|uuid|user)\]/.test(alone))
+          judged = alone;
+      }
       keptDiagnostic = judged === line.trim() ||
         hasDiagnosticStructure(line);
       scrubbed = /^\s*/.exec(line)[0] + judged;
