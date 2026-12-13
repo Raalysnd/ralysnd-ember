@@ -1285,20 +1285,60 @@ function normalizeFinalMaskValue(fm) {
     }
     return null; // unusable: drop mask, never fail connect
   }
+  /* BUILD 2071 (T-3): structural validation at this single
+   * choke point, after every decode path. Strict-2070 proved
+   * garbage shapes ({tcp:"fragment"}, {tcp:[null]}, {tcp:[42]},
+   * ["fragment"], {udp:"x"}, {type:"bogus-mask"}) passed
+   * verbatim into streamSettings.finalmask and xray rejected
+   * them at core start — connect hard-failed one layer later.
+   * Now: tcp/udp must be arrays of plain mask objects whose
+   * type is a mask the bundled core knows (allowlist tied to
+   * the shipped xray finalmask registry; an unknown type is
+   * dropped, never passed to die at the core) and whose
+   * settings, when present, is a plain object. Invalid
+   * entries/keys drop; if nothing valid remains, null — the
+   * generated mask stands. Never throws, never mutates input. */
+  const TCP_MASK_TYPES = new Set(['fragment', 'header-custom']);
+  const UDP_MASK_TYPES = new Set(['mkcp-legacy', 'noise',
+    'salamander', 'header-custom']);
+  const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+  const validMask = (m, types) => plain(m) &&
+    typeof m.type === 'string' && types.has(m.type) &&
+    (m.settings == null || plain(m.settings));
+  const validList = (list, types) => (Array.isArray(list)
+    ? list.filter((m) => validMask(m, types)) : []);
   if (Array.isArray(v)) {
-    if (!v.length) return null;
-    const udpTypes = new Set(['mkcp-legacy', 'noise', 'salamander']);
-    const isUdp = v.some((m) => m && udpTypes.has(String(m.type || '')));
-    return isUdp ? { udp: v } : { tcp: v };
+    const tcp = validList(v, TCP_MASK_TYPES);
+    const udp = validList(v, UDP_MASK_TYPES);
+    /* Bare array: udp masks route to udp, tcp masks to tcp;
+     * header-custom is valid on both — it rides with the
+     * family the rest of the array declares (tcp if alone,
+     * the 2070 wrap). Garbage entries drop. */
+    const udpOnly = udp.filter((m) => m.type !== 'header-custom');
+    const tcpOnly = tcp.filter((m) => m.type !== 'header-custom');
+    const shared = tcp.filter((m) => m.type === 'header-custom');
+    if (tcpOnly.length && udpOnly.length) {
+      return { tcp: tcpOnly.concat(shared), udp: udpOnly };
+    }
+    if (udpOnly.length) return { udp: udpOnly.concat(shared) };
+    if (tcp.length) return { tcp };
+    return null;
   }
-  if (!v || typeof v !== 'object') return null;
-  /* {tcp: [...]} / {udp: [...]} pass verbatim; a bare single
-   * mask object {type: 'fragment', settings: {...}} wraps. */
+  if (!plain(v)) return null;
+  /* A bare single mask object {type: 'fragment', settings:{}}
+   * wraps into its family; an unknown type drops whole. */
   if (!v.tcp && !v.udp && typeof v.type === 'string') {
-    const udpTypes = new Set(['mkcp-legacy', 'noise', 'salamander']);
-    return udpTypes.has(v.type) ? { udp: [v] } : { tcp: [v] };
+    if (UDP_MASK_TYPES.has(v.type) && v.type !== 'header-custom' &&
+        validMask(v, UDP_MASK_TYPES)) return { udp: [v] };
+    if (validMask(v, TCP_MASK_TYPES)) return { tcp: [v] };
+    return null;
   }
-  return v;
+  const out = {};
+  const tcp = validList(v.tcp, TCP_MASK_TYPES);
+  const udp = validList(v.udp, UDP_MASK_TYPES);
+  if (tcp.length) out.tcp = tcp;
+  if (udp.length) out.udp = udp;
+  return (out.tcp || out.udp) ? out : null;
 }
 function finalMaskObject(pr) {
   const fm = pr.finalMask != null && pr.finalMask !== ''

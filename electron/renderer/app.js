@@ -776,6 +776,21 @@ function disableWithReason(el, reason) {
   el.classList.add('dis'); el.title = reason; el.style.cursor = 'not-allowed';
   el.onclick = null;
 }
+/* BUILD 2071 (T-1): the inverse of disableWithReason. A control
+ * its painter (re)binds must not keep the dead affordance an
+ * earlier generic sweep stamped on it (.dis dim + not-allowed
+ * cursor + "no action bound" title) — the V2Ray Add-configs
+ * chips were clickable but presented dead. Clears exactly the
+ * affordances disableWithReason sets, marks the element
+ * painter-owned so later sweeps skip it, and restores the
+ * pointer cursor. */
+function enableBound(el) {
+  if (!el) return;
+  el.classList.remove('dis');
+  el.removeAttribute('title');
+  el.style.cursor = 'pointer';
+  if (el.dataset) el.dataset.emberWired = '1';
+}
 
 /* ---------- profiles ---------- */
 function selectedProfile() {
@@ -1774,7 +1789,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2070</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2071</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1785,7 +1800,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2070</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2071</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1892,7 +1907,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2070 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2071 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2550,7 +2565,7 @@ async function paintV2raySubs() {
        * kebab actions) after the paint, below. */
       const flag = profileFlag(r);
       const health = isSel ? '<div class="h sel">Selected</div>'
-        : (typeof r.ms === 'number') ? (r.ms <= 120 ? '<div class="h h-ok">Fast</div>' : '<div class="h h-slow">Slow</div>')
+        : (typeof r.ms === 'number') ? ('<div class="h ' + pingHealth(r.ms).cls + '">' + pingHealth(r.ms).label + '</div>')
         : r.error ? '<div class="h" style="color:var(--red)">' + esc(String(r.error).slice(0, 40)) + '</div>' : '';
       return '<div data-srvslot="' + esc(r.id) + '"><div class="krow' + (isSel ? ' sel' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
         '<span class="flag">' + esc(flag) + '</span>' +
@@ -4848,8 +4863,14 @@ function wireChipbtns() {
      * core (the owner's 2053 session). Painter-owned chips are
      * skipped here, unconditionally. */
     if (btn.dataset.emberWired) return;
+    /* BUILD 2071 (T-1): data-act / .tbtn chips are painter-bound
+     * by wireV2rayList after this sweep (Add subscription / Add
+     * config / Import file) — claiming them here stamped the
+     * dead affordance the rebind never cleared. Skip them; the
+     * rebind also enableBound()s, so either order is safe. */
+    if (btn.dataset.act || btn.classList.contains('tbtn')) return;
     const label = btn.textContent.trim();
-    const go = fn => { btn.style.cursor = 'pointer'; btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
+    const go = fn => { enableBound(btn); btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
     if (currentScreen === 'v2ray' && /^(connect|disconnect)$/i.test(label)) {
       go(() => toggleConnect('v2ray'));
     } else if (currentScreen === 'v2ray' && /all configs/i.test(label)) {
@@ -8094,7 +8115,9 @@ const REPORT_SECRET_KEY_RE = /pass|secret|token|key|hwid|session|bearer|cookie|s
  * tokens, auth schemes, profile paths, SID/UNC, all IPv6),
  * self-contained inside the function for the report harness
  * that extracts it. Keep the two copies in lockstep; the
- * build2070 suite pins both against one corpus. */
+ * build2070 suite pins both against one corpus. BUILD 2071
+ * (T-2): assignment rules before userinfo, auth/passphrase/
+ * credential/key stems + compound keys, same as host. */
 function scrubReportLogLine(text) {
   const SCRUB_SAFE_EXT = new Set(['log', 'txt', 'json', 'exe', 'dll', 'dat',
     'db', 'ini', 'cfg', 'yaml', 'yml', 'toml', 'png', 'jpg', 'jpeg',
@@ -8130,10 +8153,12 @@ function scrubReportLogLine(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|apikey|privatekey|username)[\w-]*)(\s*["']?\s*[:=]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp)[\w-]*|(?:[\w-]+[_-])?(?:key|sig)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
+    .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
-    .replace(/\b(authorization|proxy-authorization|token|access[_-]?token|refresh[_-]?token|password|passwd|secret|api[_-]?key|private[_-]?key|username)\b(\s*[\"']?\s*[:=]\s*|\s+)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b(pwd|session|cookie|psk|user|response|nonce|cnonce)\b(\s*[\"']?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
     .replace(/\b(?:urn_|sk-|ghp_|github_pat_|xox[bap]-)[\w-]+/g, '[redacted]')
     .replace(/\b(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)([:=])\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
@@ -8454,18 +8479,35 @@ function serverRowMs(p) {
  * (owner: green/yellow/red same on V2Ray, Mozilla, Lantern):
  * <=120 ms green, 121-399 amber, >=400 red, untested grey. */
 function pingChipHtml(ms) {
-  if (ms == null || !Number.isFinite(Number(ms))) {
+  if (ms == null || ms === '' || typeof ms === 'boolean' ||
+      !Number.isFinite(Number(ms))) {
     return '<span class="pingchip n"><i></i>\u2014 ms</span>';
   }
   const v = Math.round(Number(ms));
   const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
   return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
 }
+/* BUILD 2071 (T-4): the SAME thresholds as pingChipHtml for the
+ * text health marks (Home selected-config + fastest rows were
+ * binary <=120 green / else amber, so a 500 ms config painted
+ * amber on Home and red on every engine page). Rounded first,
+ * exactly like the chip, so class and displayed number agree;
+ * unmeasured/non-finite is 'unknown', never green. */
+function pingHealth(ms) {
+  if (ms == null || ms === '' || typeof ms === 'boolean' ||
+      !Number.isFinite(Number(ms))) {
+    return { cls: 'h-no', label: 'Untested' };
+  }
+  const v = Math.round(Number(ms));
+  if (v <= 120) return { cls: 'h-ok', label: 'Fast' };
+  if (v < 400) return { cls: 'h-slow', label: 'Slow' };
+  return { cls: 'h-bad', label: 'Very slow' };
+}
 function buildServerRow(p) {
   const row = document.createElement('div');
   row.className = 'krow srvrow' + (p.id === store.selectedProfileId ? ' sel' : '');
   const rowMs = serverRowMs(p);
-  const pingTxt = rowMs != null ? `${rowMs} ms<small>${rowMs <= 120 ? 'Fast' : 'Slow'}</small>` : '— ms<small>untested</small>';
+  const pingTxt = rowMs != null ? `${rowMs} ms<small>${pingHealth(rowMs).label}</small>` : '— ms<small>untested</small>';
   const pingColor = rowMs == null ? 'var(--faint)' : rowMs <= 120 ? 'var(--green)' : rowMs < 400 ? 'var(--amber)' : 'var(--red)';
   /* BUILD 2064 (M-1): custom rows state what runs; the
    * unencrypted badge never guesses from a derived security. */
@@ -8839,7 +8881,7 @@ function wireV2rayList() {
    * the protocol filter menu (the old protocol chips' job); Import
    * keeps the paste-link / QR / add-subscription menu. */
   document.querySelectorAll('[data-act="addsub"]').forEach(b => {
-    b.style.cursor = 'pointer';
+    enableBound(b); // BUILD 2071 (T-1): rebind clears any dead affordance
     b.onclick = async () => {
       const url = await emberPrompt('Subscription URL:');
       if (!url) return;
@@ -8848,7 +8890,7 @@ function wireV2rayList() {
     };
   });
   document.querySelectorAll('[data-act="filter"]').forEach(b => {
-    b.style.cursor = 'pointer';
+    enableBound(b); // BUILD 2071 (T-1)
     b.onclick = () => {
       const items = [
         { label: 'Sort: subscription order' + (settingGet('serversSort') !== 'fastest' ? ' ✓' : ''),
@@ -8864,7 +8906,9 @@ function wireV2rayList() {
   });
   document.querySelectorAll('.tbtn').forEach(b => {
     const label = b.textContent.trim();
-    b.style.cursor = 'pointer';
+    /* BUILD 2071 (T-1): bound .tbtn chips clear .dis/title on
+     * rebind; the unbound branch below re-disables with reason. */
+    enableBound(b);
     if (/add config|import/i.test(label)) { // BUILD 2069: header button reads Add config (PattNG add flow)
       b.onclick = () => showMenu(b, [
         { label: 'Paste link or JSON…', fn: async () => {
@@ -8977,7 +9021,7 @@ function paintHome() {
     set('home-sel-name', displayNameOf(p));
     set('home-sel-meta', (PROTO_LABEL[p.protocol] || p.protocol) + (p.security ? ' · ' + secLabel(p.security) : '') + (p.address ? ' · ' + p.address + ':' + p.port : ' · verbatim JSON') + ((p.params && p.params.fp) ? ' · fingerprint ' + p.params.fp : ''));
     const pingEl = document.getElementById('home-sel-ping');
-    if (pingEl) pingEl.innerHTML = pingMs != null ? esc(pingMs + ' ms') + ' · <span class="' + (pingMs <= 120 ? 'h-ok' : 'h-slow') + '">' + (pingMs <= 120 ? 'Fast' : 'Slow') + '</span>' : 'Not measured yet';
+    if (pingEl) { const ph = pingHealth(pingMs); pingEl.innerHTML = pingMs != null ? esc(pingMs + ' ms') + ' · <span class="' + ph.cls + '">' + ph.label + '</span>' : 'Not measured yet'; }
     /* BUILD 2062 FIX (matrix MATRIX2-2): the Subscription row used
      * to read only the LIVE subscription groups, so it showed "—"
      * until a refresh populated them in-session — even though the
@@ -9035,9 +9079,9 @@ function paintHome() {
     } catch (e) { /* subs unavailable: store profiles only */ }
     const ranked = [...byId.values()].sort((a, b) => a.ms - b.ms).slice(0, 3);
     host.innerHTML = ranked.length ? ranked.map(r => {
-      const fast = r.ms <= 120;
+      const ph = pingHealth(r.ms); // BUILD 2071 (T-4): shared thresholds on Home too
       const sub = r.group ? ' · ' + (r.builtin ? 'Built-in · ' : '') + r.group : '';
-      return '<div class="srow"><span class="flag">' + esc(profileFlag(r)) + '</span><div><div class="nm">' + esc(r.name) + '</div><div class="mt">' + esc((PROTO_LABEL[r.protocol] || r.protocol) + (r.security ? ' · ' + secLabel(r.security) : '') + sub) + '</div></div><div class="ping"><div class="p ' + (fast ? 'h-ok' : 'h-slow') + '">' + r.ms + ' ms</div><div class="h ' + (fast ? 'h-ok' : 'h-slow') + '">' + (fast ? 'Fast' : 'Slow') + '</div></div></div>';
+      return '<div class="srow"><span class="flag">' + esc(profileFlag(r)) + '</span><div><div class="nm">' + esc(r.name) + '</div><div class="mt">' + esc((PROTO_LABEL[r.protocol] || r.protocol) + (r.security ? ' · ' + secLabel(r.security) : '') + sub) + '</div></div><div class="ping"><div class="p ' + ph.cls + '">' + r.ms + ' ms</div><div class="h ' + ph.cls + '">' + ph.label + '</div></div></div>';
     }).join('') : '<div class="note" style="margin-top:6px">No measured configs yet — ping a subscription on the V2Ray page.</div>';
   }
   const connected = homeConnected;

@@ -288,7 +288,13 @@ function readServiceLogTail(filePath, opts) {
  * every IPv6 form (mapped, numeric-only, ::-compressed) are
  * redacted by shape, not by enumeration. Over-redaction is
  * the accepted cost: a shareable log that hides a filename
- * beats one that leaks a destination. The renderer's
+ * beats one that leaks a destination. BUILD 2071 (T-2): the
+ * assignment rules now run BEFORE user:pass@/email (the old
+ * order ate {"secret":"p@ss w0rd"} up to the @ and leaked the
+ * quoted tail), and the key stems cover auth/passphrase/
+ * credential/key/sig/signature plus compound forms
+ * (client_secret, session_id, x-api-key, privateKey) — the
+ * shapes strict-2070 still leaked. The renderer's
  * scrubReportLogLine (app.js) is the mirror copy — same rules,
  * self-contained there for its extraction harness. */
 const SCRUB_SAFE_EXT = new Set(['log', 'txt', 'json', 'exe', 'dll', 'dat',
@@ -326,10 +332,12 @@ function scrubLogLineForExport(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|apikey|privatekey|username)[\w-]*)(\s*["']?\s*[:=]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp)[\w-]*|(?:[\w-]+[_-])?(?:key|sig)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
+    .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
-    .replace(/\b(authorization|proxy-authorization|token|access[_-]?token|refresh[_-]?token|password|passwd|secret|api[_-]?key|private[_-]?key|username)\b(\s*[\"']?\s*[:=]\s*|\s+)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b(pwd|session|cookie|psk|user|response|nonce|cnonce)\b(\s*[\"']?\s*[:=]\s*)("[^"]*"|'[^']*'|\S+)/gi, '$1$2[redacted]')
     .replace(/\b(?:urn_|sk-|ghp_|github_pat_|xox[bap]-)[\w-]+/g, '[redacted]')
     .replace(/\b(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)([:=])\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
