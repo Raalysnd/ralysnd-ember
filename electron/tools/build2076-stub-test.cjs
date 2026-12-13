@@ -168,20 +168,20 @@ function extractFn(src, marker) {
   for (const [name, src] of [['host', hostSrc], ['report', appSrc]]) {
     ok(/location\|site\|region\|city\|country\|selected/.test(src) &&
        /master\[_-\]\?key/.test(src) && /keypair\|vault\|jwt\|2fa/.test(src) &&
-       /SEP_ARROW/.test(src) && /reDestQuoted/.test(src) &&
+       /SEP_ARROW/.test(src) && /reDestWhole/.test(src) &&
        /DIGITS = '0-9/.test(src) &&
-       /password\|passwd\|passphrase\|passcode/.test(src),
+       /passkey\|pass\[_-\]\?key\|onetimecode/.test(src) && /reCredWhole/.test(src) && /SEP_ANY/.test(src),
       'Y-1 mutation lock: keyword families in ' + name + ' copy');
   }
 }
 
 /* stamps + suite registration parity */
 {
-  ok(appSrc.includes('BUILD 2076') && appSrc.includes('v2076'),
-    'stamps: rail/footer 2076');
+  ok(appSrc.includes('BUILD 2077') && appSrc.includes('v2077'),
+    'stamps: rail/footer 2077');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2075') && tpl.includes('v2076') && tpl.includes('BUILD 2076'),
-    'stamps: templates 2076');
+  ok(!tpl.includes('2076') && tpl.includes('v2077') && tpl.includes('BUILD 2077'),
+    'stamps: templates 2077');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
@@ -191,8 +191,8 @@ function extractFn(src, marker) {
   ok(JSON.stringify(runnerList) ===
      JSON.stringify([...ps1List, 'http-api-contract-suite.cjs', 'contract-suite.cjs']),
     'parity: runner == ps1 + 2 contract');
-  ok(ps1List.includes('build2076-stub-test.cjs'),
-    'parity: build2076 suite registered');
+  ok(ps1List.includes('build2077-stub-test.cjs'),
+    'parity: build2077 suite registered');
 }
 
 console.log(fails ? ('\n' + fails + '/' + count + ' FAILED')

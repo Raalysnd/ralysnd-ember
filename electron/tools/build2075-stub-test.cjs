@@ -118,19 +118,19 @@ function extractFn(src, marker) {
   for (const [name, src] of [['host', hostSrc], ['report', appSrc]]) {
     ok(/CRED_STEMS = 'mnemonic\|seed\|recovery\|backup/.test(src) &&
        /'from\|exit\|node\|relay\|egress/.test(src) &&
-       /reCredAssign/.test(src) && /reDestAssign/.test(src) &&
-       /reDestSpace/.test(src),
+       /reCredWhole/.test(src) && /reDestWhole/.test(src) &&
+       /credTailKeep/.test(src),
       'X-1 mutation lock: keyword families in ' + name + ' copy');
   }
 }
 
 /* stamps + suite registration parity */
 {
-  ok(appSrc.includes('BUILD 2076') && appSrc.includes('v2076'),
-    'stamps: rail/footer 2076');
+  ok(appSrc.includes('BUILD 2077') && appSrc.includes('v2077'),
+    'stamps: rail/footer 2077');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2075') && tpl.includes('v2076') && tpl.includes('BUILD 2076'),
-    'stamps: templates 2076');
+  ok(!tpl.includes('2076') && tpl.includes('v2077') && tpl.includes('BUILD 2077'),
+    'stamps: templates 2077');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
@@ -140,8 +140,8 @@ function extractFn(src, marker) {
   ok(JSON.stringify(runnerList) ===
      JSON.stringify([...ps1List, 'http-api-contract-suite.cjs', 'contract-suite.cjs']),
     'parity: runner == ps1 + 2 contract');
-  ok(ps1List.includes('build2075-stub-test.cjs'),
-    'parity: build2075 suite registered');
+  ok(ps1List.includes('build2076-stub-test.cjs'),
+    'parity: build2076 suite registered');
 }
 
 console.log(fails ? ('\n' + fails + '/' + count + ' FAILED')
