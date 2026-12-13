@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2080, # BUILD 2080 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2081, # BUILD 2081 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -485,6 +485,10 @@ $stubSuites = @(
     # label survives blank/diagnostic lines + diagnostic head at
     # EOL, hyphen-compound synonyms, glued dotted label+value).
     'build2080-stub-test.cjs',
+    # BUILD 2081: strict-2080 AD-1/AD-2 scrub residual (kept
+    # diagnostic head/mid pends/retains, any-chain compound
+    # labels, weak-diag glued segment, ANSI/control separators).
+    'build2081-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
