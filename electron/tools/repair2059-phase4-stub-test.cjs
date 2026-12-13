@@ -452,7 +452,7 @@ async function main() {
     ok(/process\.platform === 'win32' \? createWinService/.test(mainSrc),
       'G4: the SCM seam is win32-only — sc.exe is never spawned off Windows');
     const mig = mainSrc.slice(mainSrc.indexOf('function migratePcFix2059Settings()'));
-    ok(/try \{\s*saveState\(\);\s*\} catch/.test(mig.slice(0, mig.indexOf('\n}\n'))) &&
+    ok(/try \{\s*saveState\(\);[\s\S]*?flushSaveStateSync2084\(\);\s*\} catch/.test(mig.slice(0, mig.indexOf('\n}\n'))) && /* BUILD 2084: async save + sync flush, same guard */
        /will retry next launch/.test(mig),
       'G5: the migration state write is guarded — a disk failure retries next launch instead of exiting the app (F8)');
   }

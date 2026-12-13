@@ -235,10 +235,10 @@ function extractFn(src, marker) {
      /Imported options/.test(appSrc) &&
      /TCP ping/.test(appSrc),
     'U-10: no duplicate Best, Imported ⋮, truthful ping note');
-  ok(appSrc.includes('BUILD 2083') && appSrc.includes('v2083'),
+  ok(appSrc.includes('BUILD 2084') && appSrc.includes('v2084'),
     'stamps: rail/footer 2080 (2080 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2082') && tpl.includes('v2083') && tpl.includes('BUILD 2083'),
+  ok(!tpl.includes('2083') && tpl.includes('v2084') && tpl.includes('BUILD 2084'),
     'stamps: templates 2080 (2080 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]

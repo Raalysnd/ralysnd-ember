@@ -98,7 +98,7 @@ function captureProtector() {
     'D: POST /api/logs/export route');
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   ok(main.includes('async function exportServiceLog') && main.includes("app.getPath('downloads')")
-    && main.includes('exportServiceLogText(hostLog.filePath'), 'D: main export handler, Downloads default');
+    && main.includes('exportServiceLogTextAsync(hostLog.filePath') /* BUILD 2084 freeze: yielding async scrub */, 'D: main export handler, Downloads default');
   const app = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'app.js'), 'utf8');
   ok(app.includes('data-action="logs-export"') && app.includes('data-action="logs-copy"')
     && app.includes("apiPost('/api/logs/export'") && app.includes('navigator.clipboard.writeText(r.text)'),
@@ -129,7 +129,7 @@ function captureProtector() {
   ok(!scrubLogText('proxy 203.0.113.9:443 host example.com token=SECRET9').includes('203.0.113.9')
     && !scrubLogText('token=SECRET9').includes('SECRET9'), 'F: scrubLogText scrubs lantern lines');
   const main = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-  ok(main.includes('scrubLogText(tail.join') && main.includes('slice(-1000)'),
+  ok(main.includes('scrubLogTextAsync(tail.join') /* BUILD 2084 freeze */ && main.includes('slice(-1000)'),
     'F: lanternLogs returns scrubbed 1000-line tail');
   ok(main.includes('Lantern daemon log (') && main.includes('await lanternLogs()'),
     'F: export includes Lantern daemon log section');

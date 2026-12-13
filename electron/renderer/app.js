@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2083</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2084</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2083</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2084</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2083 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2084 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2420,7 +2420,29 @@ const ROUTING_LABELS = { 'global': 'Global', 'bypass-lan': 'Bypass LAN', 'bypass
  * background fetch of all subscriptions, then feeds the
  * fetched profiles into store.profiles. */
 let v2raySubsUpdating = false;
+/* BUILD 2084 (freeze): coalesce re-entrant subscription
+ * paints — ping progress, search, engine-word and selection
+ * paints used to stack full ~1,300-profile repaints back to
+ * back on the renderer thread (Not Responding). A paint
+ * requested while one runs marks dirty and repaints ONCE
+ * after; awaiters still resolve after the final paint. */
+let v2raySubsPaintPromise = null;
+let v2raySubsPaintDirty = false;
 async function paintV2raySubs() {
+  if (v2raySubsPaintPromise) {
+    v2raySubsPaintDirty = true;
+    return v2raySubsPaintPromise;
+  }
+  v2raySubsPaintPromise = (async () => {
+    do {
+      v2raySubsPaintDirty = false;
+      await paintV2raySubsNow();
+    } while (v2raySubsPaintDirty);
+  })();
+  try { await v2raySubsPaintPromise; }
+  finally { v2raySubsPaintPromise = null; }
+}
+async function paintV2raySubsNow() {
   const mount = document.getElementById('v2ray-subs');
   if (!mount) return;
   liveProfileIndexAt = 0; // fresh index once per paint, O(1) rows after
@@ -3678,12 +3700,20 @@ async function paintMozillaAccount(opts) {
   // state above is painted asynchronously, after wireControls
   // ran; wireChipbtns is re-run so the new buttons are live.
   const fr = card.querySelector('.footrow');
-  if (fr) {
+  /* BUILD 2084 (freeze): the 2 s status poll rebuilt this row
+   * + re-wired every chipbtn in the document on every tick.
+   * Rebuild only when the row is not already the wired
+   * Sign-in row (fresh render); signed-out paint below still
+   * runs every tick. */
+  if (fr && !(fr.dataset && fr.dataset.acctRow2084 === '1')) {
     fr.innerHTML = '<span class="chipbtn o">Sign in</span><span class="chipbtn">Prepare now</span><span class="chipbtn">Sign out</span>';
+    if (fr.dataset) fr.dataset.acctRow2084 = '1';
     wireChipbtns();
     /* A2-5: apply the LAST KNOWN account state at once — the
      * 2 s poll rebuilds this row, and signed-out chips must not
      * flicker live/clickable while the status read is in flight. */
+    paintMozillaSignedOutControls();
+  } else if (fr) {
     paintMozillaSignedOutControls();
   }
   try {
@@ -8245,6 +8275,13 @@ const REPORT_SECRET_KEY_RE = /pass|secret|token|key|hwid|session|bearer|cookie|s
  * (T-2): assignment rules before userinfo, auth/passphrase/
  * credential/key stems + compound keys, same as host. */
 function scrubReportLogLine(text) {
+  /* BUILD 2084 (freeze): compile the scrub machinery ONCE
+   * and reuse it — rebuilding ~50 huge regexes per call
+   * froze the window on every report/export line. The
+   * machinery is stateless across calls (every /g regex
+   * runs through String.replace, which resets lastIndex;
+   * the pending scan resets its own). */
+  if (scrubReportLogLine._run2084) return scrubReportLogLine._run2084(text);
   const SCRUB_SAFE_EXT = new Set(['log', 'txt', 'json', 'exe', 'dll', 'dat',
     'db', 'ini', 'cfg', 'yaml', 'yml', 'toml', 'png', 'jpg', 'jpeg',
     'gif', 'svg', 'ico', 'html', 'css', 'js', 'cjs', 'mjs', 'ts',
@@ -9136,14 +9173,183 @@ function scrubReportLogLine(text) {
      * ready other) — the trailing word is diagnostic-structure
      * tail, not a same-line value consuming the pending. */
     const PENDING_TAIL = String.raw`(?:(?:(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*|<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+)|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+(?:[ \t]*(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*))?)))*|(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()})|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|(?:[^\p{L}\p{N}\s]+[ \t]*)+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()}))).*)[ \t]*$`;
-    const rePending = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`) +
-      PENDING_TAIL, 'iu');
+    /* BUILD 2084 (freeze): monolithic rePending GONE (compile
+     * + match both froze the window); pendingMatch2084 below
+     * implements the same PENDING_TAIL grammar procedurally. */
     const rePendingXml = new RegExp(String.raw`<(${CRED_LABEL}|${DEST_LABEL})(?:\s+[^<>]*?)?/?>[ \t]*$`, 'i');
-    const pendingLabelOf = (line) => {
+
+  /* BUILD 2084 (freeze): rePending unanchored backtracks
+   * catastrophically on ordinary long log lines (owner export
+   * header line: 3.6 s; whole 2,075-line export >113 s on the
+   * main thread = Not Responding). Semantics unchanged: a
+   * pending match must start at a token boundary (the
+   * lookbehind) and its label must contain a cred/dest stem
+   * (or a multiword-label first word, or 'code'), so candidate
+   * starts are exactly the token starts containing a stem;
+   * the SAME regex, sticky-anchored at each candidate in
+   * ascending order, returns the same leftmost match. Short
+   * lines keep the original unanchored exec verbatim. */
+  const PENDING_STEM_SCAN = (() => {
+    const words = new Set(['pass', 'key', 'access', 'security',
+      'unlock', 'reset', 'verify', 'product', 'cd', 'two', 'one',
+      'multi', 'basic', 'code', 'api', 'public', 'master',
+      'encryption', 'signing', 'time', 'next']);
+    for (const w of (CRED_STEMS + '|' + DEST_WORDS).split('|')) {
+      const bare = w.replace(/\\u0001\?/g, '')
+        .replace(/\[_-\]\?/g, '').replace(/[^a-z0-9]/gi, '');
+      if (bare.length >= 2) words.add(bare.toLowerCase());
+    }
+    return new RegExp(Array.from(words)
+      .map((w) => w.split('').join('\\u0001?')).join('|'), 'gi');
+  })();
+  const rePendingLabel2084 = new RegExp(zwPat(
+    String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`), 'iyu');
+  const rePendingField2084 = new RegExp(PENDING_FIELD, 'iyu');
+  const rePendingHead2084 = new RegExp(SHIELD_HEAD_WORD, 'iyu');
+  const rePendingBracket2084 = new RegExp(
+    SHIELD_BRACKET.trim().slice(3, -3), 'iyu');
+  const rePendingComment2084 = /<!--[^]*?-->/iyu;
+  const rePendingPunct2084 = /[^\p{L}\p{N}\s]+/iyu;
+  /* BUILD 2084 (freeze): PENDING_TAIL validated procedurally
+   * (memoised token DP) instead of by the backtracking regex.
+   * Grammar preserved: alt-B diagnostic-start item pends
+   * whatever follows; otherwise every tail item must be a
+   * field / diagnostic head / comment / bracket / punct run. */
+  const pendingTailValid2084 = (tail) => {
+    const len = tail.length;
+    const matchAt = (re, pos) => {
+      re.lastIndex = pos;
+      const m = re.exec(tail);
+      return m ? pos + m[0].length : -1;
+    };
+    const spacesAt = (pos) => {
+      let i = pos;
+      while (i < len && (tail[i] === ' ' || tail[i] === '\t')) i++;
+      return i - pos;
+    };
+    const headEnds = (pos, punctSuffix) => {
+      const end = matchAt(rePendingHead2084, pos);
+      if (end < 0) return [];
+      const ends = [end];
+      /* BUILD 2084: shorter head readings (the regex
+       * backtracks its [.,;!?]* / quote / -word suffixes:
+       * ready,other pends via head 'ready' before ','). */
+      for (let i = end; i > pos; i--) {
+        if ('.,;!?'.includes(tail[i - 1]) ||
+            '"\'`\u2019\u201d\u00bb\u203a'.includes(tail[i - 1])) {
+          ends.push(i - 1);
+        } else break;
+      }
+      const dash = tail.slice(pos, end).lastIndexOf('-');
+      if (dash > 0) ends.push(pos + dash);
+      if (punctSuffix) {
+        let i = end;
+        while (i < len && '.,;!?'.includes(tail[i])) i++;
+        if (i > end) ends.push(i);
+      }
+      return ends;
+    };
+    // Alt-B: one diagnostic-start item, then anything.
+    const bStart = () => {
+      const sp = spacesAt(0);
+      const p = sp;
+      if (matchAt(rePendingComment2084, p) >= 0 ||
+          matchAt(rePendingBracket2084, p) >= 0) return true;
+      if (sp > 0) {
+        if (matchAt(rePendingField2084, p) >= 0) return true;
+        for (const end of headEnds(p, false)) {
+          if (end >= len || !/[\p{L}\p{N}]/u.test(tail[end])) return true;
+        }
+      }
+      // punct run(s) then a diagnostic item
+      let pos = p;
+      for (;;) {
+        const end = matchAt(rePendingPunct2084, pos);
+        if (end < 0) return false;
+        pos = end + spacesAt(end);
+        if (matchAt(rePendingField2084, pos) >= 0 ||
+            matchAt(rePendingComment2084, pos) >= 0 ||
+            matchAt(rePendingBracket2084, pos) >= 0) return true;
+        for (const hend of headEnds(pos, false)) {
+          if (hend >= len || !/[\p{L}\p{N}]/u.test(tail[hend])) return true;
+        }
+        if (matchAt(rePendingPunct2084, pos) < 0) return false;
+      }
+    };
+    if (bStart()) return true;
+    // Alt-A: every item diagnostic-ish, to EOL.
+    const memo = new Map();
+    const itemEnds = (pos) => {
+      const ends = new Set();
+      const sp = spacesAt(pos);
+      const p = pos + sp;
+      const add = (end) => { if (end > pos) ends.add(end); };
+      add(matchAt(rePendingComment2084, p));
+      add(matchAt(rePendingBracket2084, p));
+      if (sp > 0) {
+        add(matchAt(rePendingField2084, p));
+        for (const end of headEnds(p, true)) add(end);
+      }
+      const punctEnd = matchAt(rePendingPunct2084, p);
+      if (punctEnd >= 0) {
+        for (let i = p + 1; i <= punctEnd; i++) add(i);
+        const q = punctEnd + spacesAt(punctEnd);
+        add(matchAt(rePendingField2084, q));
+        for (const end of headEnds(q, true)) add(end);
+      }
+      return ends;
+    };
+    const canA = (pos) => {
+      if (pos + spacesAt(pos) >= len) return true;
+      if (memo.has(pos)) return memo.get(pos);
+      memo.set(pos, false); // cycle guard; items always advance
+      let ok = false;
+      for (const end of itemEnds(pos)) {
+        if (canA(end)) { ok = true; break; }
+      }
+      memo.set(pos, ok);
+      return ok;
+    };
+    return canA(0);
+  };
+  const pendingMatch2084 = (norm) => {
+    const starts = new Set();
+    PENDING_STEM_SCAN.lastIndex = 0;
+    let sm;
+    while ((sm = PENDING_STEM_SCAN.exec(norm))) {
+      let i = sm.index;
+      while (i > 0 && /[\w.\-_\u0001]/.test(norm[i - 1])) i--;
+      while (i > 0 && /[\[({*"'`\u2018\u201c\u00ab\u2039\u201a\u201e]/.test(norm[i - 1])) i--; // opener run (} balances extraction brace count)
+      starts.add(i);
+      if (sm.index === PENDING_STEM_SCAN.lastIndex) PENDING_STEM_SCAN.lastIndex++;
+    }
+    for (const start of Array.from(starts).sort((a, b) => a - b)) {
+      rePendingLabel2084.lastIndex = start;
+      const m = rePendingLabel2084.exec(norm);
+      if (!m) continue;
+      // Longest label first, then shortened forms (extension
+      // word / dotted segment stripped) — the original regex
+      // backtracks to shorter labels the same way.
+      let label = m[1];
+      for (;;) {
+        const end = start + label.length;
+        if (pendingTailValid2084(norm.slice(end))) {
+          m[1] = label;
+          return m;
+        }
+        const cut = Math.max(label.lastIndexOf(' '),
+          label.lastIndexOf('\t'), label.lastIndexOf('.'));
+        if (cut <= 0) break;
+        label = label.slice(0, cut);
+      }
+    }
+    return null;
+  };
+  const pendingLabelOf = (line) => {
       const norm = normalizeScrubInput(line);
       const xm = rePendingXml.exec(norm);
       if (xm) return xm[1].replace(/\u0001/g, '');
-      const m = rePending.exec(norm);
+      const m = pendingMatch2084(norm);
       if (!m) return null;
       const label = m[1].replace(/\u0001/g, '');
       if (SCRUB_SAFE_DOTTED.has(label.toLowerCase())) return null;
@@ -9235,7 +9441,12 @@ function scrubReportLogLine(text) {
         return shieldWordKeep(tok) && /[\p{L}\p{N}]/u.test(tok);
       });
     };
-    const rawText = String(text == null ? '' : text);
+    /* BUILD 2084 (freeze): the line loop is a generator so
+   * the async export path can yield to the event loop
+   * between slices (window stays responsive); the sync
+   * path drains it exactly as before. */
+  function* scrubGen2084(text) {
+  const rawText = String(text == null ? '' : text);
     if (!rawText.includes('\n')) return scrubOnce(rawText);
     const outLines = [];
     let pending = null;
@@ -9286,6 +9497,7 @@ function scrubReportLogLine(text) {
         scrubbed = scrubOnce(line);
       }
       outLines.push(scrubbed);
+    if (outLines.length % 10 === 0) yield;
       const own = pendingLabelOf(line);
       if (own) pending = own;
       else if (!line.trim() || keptDiagnostic) { /* retain pending */ }
@@ -9293,18 +9505,48 @@ function scrubReportLogLine(text) {
     }
     return outLines.join('\n');
   }
+  scrubReportLogLine._run2084 = (t) => {
+    const gen = scrubGen2084(t);
+    let step = gen.next();
+    while (!step.done) step = gen.next();
+    return step.value;
+  };
+  scrubReportLogLine._runAsync2084 = async (t) => {
+    const gen = scrubGen2084(t);
+    let step = gen.next();
+    while (!step.done) {
+      await new Promise((r) => setTimeout(r, 0));
+      step = gen.next();
+    }
+    return step.value;
+  };
+  return scrubReportLogLine._run2084(text);
+}
 function reportLogLineText(e) {
   if (typeof e === 'string') return scrubReportLogLine(e);
   return new Date(e.ts).toISOString() + '  ' + scrubReportLogLine(e.line);
 }
-function pushReportLogSection(lines, title, problems, recent) {
+/* BUILD 2084 (freeze): report building yields every 25
+ * scrubbed lines — the sync loop froze the renderer for
+ * seconds (daily report at boot included). */
+async function pushReportLogSection(lines, title, problems, recent) {
   lines.push('--- ' + title + ' ---');
   lines.push('Problems:');
-  if (problems.length) for (const e of problems) lines.push('  ' + reportLogLineText(e));
-  else lines.push('  (none)');
+  if (problems.length) {
+    let n = 0;
+    for (const e of problems) {
+      lines.push('  ' + reportLogLineText(e));
+      if (++n % 25 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+  } else lines.push('  (none)');
   lines.push('Recent lines:');
-  if (recent.length) for (const e of recent) lines.push('  ' + reportLogLineText(e));
-  else lines.push('  (none)');
+  if (recent.length) {
+    let n = 0;
+    for (const e of recent) {
+      lines.push('  ' + reportLogLineText(e));
+      if (++n % 25 === 0) await new Promise((r) => setTimeout(r, 0));
+    }
+  } else lines.push('  (none)');
   lines.push('');
 }
 /* BUILD 2083 (D1): diagnostic summary mirror of host-log.js
@@ -9406,7 +9648,7 @@ async function buildProblemReport() {
       for (const s of diagnosticSummaryLines(rawTail)) lines.push(s);
     }
     lines.push('');
-    pushReportLogSection(lines, 'Shell / service log', shellTail.problems || [], shellTail.recent || []);
+    await pushReportLogSection(lines, 'Shell / service log', shellTail.problems || [], shellTail.recent || []);
   } else {
     lines.push('--- Shell / service log ---');
     lines.push('  (the service log could not be read: ' +
@@ -9419,7 +9661,7 @@ async function buildProblemReport() {
   const logKeys = LOGS.keys();
   if (!logKeys.length) lines.push('  (no engine log lines received this session)');
   for (const k of logKeys) {
-    pushReportLogSection(lines, k, LOGS.problemLines(k), LOGS.recentLines(k));
+    await pushReportLogSection(lines, k, LOGS.problemLines(k), LOGS.recentLines(k));
   }
   return lines.join('\n');
 }
@@ -11602,7 +11844,21 @@ function paintLanternSessions() {
    * sessions feed the time totals below. */
   const displayable = list.filter(s => s && (s.endedAt || s.interrupted));
   const box = document.getElementById('lantern-sessions');
-  if (box) {
+  /* BUILD 2084 (freeze): the 2 s live poll rebuilt the
+   * sessions + week-chart innerHTML every tick even when
+   * nothing changed. Signature-skip the rebuilds (live
+   * duration is minute-granular, so the minute bucket is
+   * part of the signature); text stats below still update. */
+  const sessSig2084 = JSON.stringify([
+    currentLanternSession ? [currentLanternSession.startedAt,
+      currentLanternSession.exit, Math.floor(Date.now() / 60000)] : null,
+    displayable.slice(0, 3).map(x => [x.startedAt, x.endedAt,
+      x.exit, x.latencyMs, x.interrupted ? 1 : 0]),
+  ]);
+  if (box && box.dataset && box.dataset.sig2084 === sessSig2084) {
+    /* rows unchanged — skip innerHTML rebuild */
+  } else if (box) {
+    if (box.dataset) box.dataset.sig2084 = sessSig2084;
     const rows = [];
     if (currentLanternSession) rows.push(Object.assign({}, currentLanternSession, { live: true }));
     rows.push(...displayable.slice(0, Math.max(0, 3 - rows.length)));

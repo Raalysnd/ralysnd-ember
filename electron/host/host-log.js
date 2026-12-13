@@ -329,6 +329,13 @@ function scrubDottedToken(token) {
   return '[host]';
 }
 function scrubLogLineForExport(text) {
+  /* BUILD 2084 (freeze): compile the scrub machinery ONCE
+   * and reuse it — rebuilding ~50 huge regexes per call
+   * froze the window on every report/export line. The
+   * machinery is stateless across calls (every /g regex
+   * runs through String.replace, which resets lastIndex;
+   * the pending scan resets its own). */
+  if (scrubLogLineForExport._run2084) return scrubLogLineForExport._run2084(text);
   /* BUILD 2079 (AB-2): label normalization is structural, not
    * enumerated — NFKD + Latin diacritic strip (fullwidth /
    * circled / accented labels: ｐａｓｓｗｏｒｄ, éxit), Cyrillic/
@@ -1186,14 +1193,187 @@ function scrubLogLineForExport(text) {
    * ready other) — the trailing word is diagnostic-structure
    * tail, not a same-line value consuming the pending. */
   const PENDING_TAIL = String.raw`(?:(?:(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*|<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+)|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|[^\p{L}\p{N}\s]+(?:[ \t]*(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]*))?)))*|(?:[ \t]+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()})|[ \t]*(?:<!--[^]*?-->|${SHIELD_BRACKET.trim()}|(?:[^\p{L}\p{N}\s]+[ \t]*)+(?:${PENDING_FIELD}|${SHIELD_HEAD_WORD}(?![\p{L}\p{N}])|<!--[^]*?-->|${SHIELD_BRACKET.trim()}))).*)[ \t]*$`;
-  const rePending = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`) +
-    PENDING_TAIL, 'iu');
+  /* BUILD 2084 (freeze): the monolithic rePending regex is
+   * GONE — compiling it alone froze the window for seconds
+   * on first export/report, and matching it backtracked
+   * catastrophically on ordinary log lines. pendingMatch2084
+   * below (label regex + procedural tail DP) replaces it
+   * with the same grammar. PENDING_TAIL above stays as the
+   * grammar record the DP implements. */
   const rePendingXml = new RegExp(String.raw`<(${CRED_LABEL}|${DEST_LABEL})(?:\s+[^<>]*?)?/?>[ \t]*$`, 'i');
+
+  /* BUILD 2084 (freeze): rePending unanchored backtracks
+   * catastrophically on ordinary long log lines (owner export
+   * header line: 3.6 s; whole 2,075-line export >113 s on the
+   * main thread = Not Responding). Semantics unchanged: a
+   * pending match must start at a token boundary (the
+   * lookbehind) and its label must contain a cred/dest stem
+   * (or a multiword-label first word, or 'code'), so candidate
+   * starts are exactly the token starts containing a stem;
+   * the SAME regex, sticky-anchored at each candidate in
+   * ascending order, returns the same leftmost match. Short
+   * lines keep the original unanchored exec verbatim. */
+  const PENDING_STEM_SCAN = (() => {
+    const words = new Set(['pass', 'key', 'access', 'security',
+      'unlock', 'reset', 'verify', 'product', 'cd', 'two', 'one',
+      'multi', 'basic', 'code', 'api', 'public', 'master',
+      'encryption', 'signing', 'time', 'next']);
+    for (const w of (CRED_STEMS + '|' + DEST_WORDS).split('|')) {
+      const bare = w.replace(/\\u0001\?/g, '')
+        .replace(/\[_-\]\?/g, '').replace(/[^a-z0-9]/gi, '');
+      if (bare.length >= 2) words.add(bare.toLowerCase());
+    }
+    return new RegExp(Array.from(words)
+      .map((w) => w.split('').join('\\u0001?')).join('|'), 'gi');
+  })();
+  const rePendingLabel2084 = new RegExp(zwPat(
+    String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`), 'iyu');
+  const rePendingField2084 = new RegExp(PENDING_FIELD, 'iyu');
+  const rePendingHead2084 = new RegExp(SHIELD_HEAD_WORD, 'iyu');
+  const rePendingBracket2084 = new RegExp(
+    SHIELD_BRACKET.trim().slice(3, -3), 'iyu');
+  const rePendingComment2084 = /<!--[^]*?-->/iyu;
+  const rePendingPunct2084 = /[^\p{L}\p{N}\s]+/iyu;
+  /* BUILD 2084 (freeze): PENDING_TAIL validated procedurally
+   * (memoised token DP) instead of by the backtracking regex.
+   * Grammar preserved: alt-B diagnostic-start item pends
+   * whatever follows; otherwise every tail item must be a
+   * field / diagnostic head / comment / bracket / punct run. */
+  const pendingTailValid2084 = (tail) => {
+    const len = tail.length;
+    const matchAt = (re, pos) => {
+      re.lastIndex = pos;
+      const m = re.exec(tail);
+      return m ? pos + m[0].length : -1;
+    };
+    const spacesAt = (pos) => {
+      let i = pos;
+      while (i < len && (tail[i] === ' ' || tail[i] === '\t')) i++;
+      return i - pos;
+    };
+    const headEnds = (pos, punctSuffix) => {
+      const end = matchAt(rePendingHead2084, pos);
+      if (end < 0) return [];
+      const ends = [end];
+      /* BUILD 2084: shorter head readings (the regex
+       * backtracks its [.,;!?]* / quote / -word suffixes:
+       * ready,other pends via head 'ready' before ','). */
+      for (let i = end; i > pos; i--) {
+        if ('.,;!?'.includes(tail[i - 1]) ||
+            '"\'`\u2019\u201d\u00bb\u203a'.includes(tail[i - 1])) {
+          ends.push(i - 1);
+        } else break;
+      }
+      const dash = tail.slice(pos, end).lastIndexOf('-');
+      if (dash > 0) ends.push(pos + dash);
+      if (punctSuffix) {
+        let i = end;
+        while (i < len && '.,;!?'.includes(tail[i])) i++;
+        if (i > end) ends.push(i);
+      }
+      return ends;
+    };
+    // Alt-B: one diagnostic-start item, then anything.
+    const bStart = () => {
+      const sp = spacesAt(0);
+      const p = sp;
+      if (matchAt(rePendingComment2084, p) >= 0 ||
+          matchAt(rePendingBracket2084, p) >= 0) return true;
+      if (sp > 0) {
+        if (matchAt(rePendingField2084, p) >= 0) return true;
+        for (const end of headEnds(p, false)) {
+          if (end >= len || !/[\p{L}\p{N}]/u.test(tail[end])) return true;
+        }
+      }
+      // punct run(s) then a diagnostic item
+      let pos = p;
+      for (;;) {
+        const end = matchAt(rePendingPunct2084, pos);
+        if (end < 0) return false;
+        pos = end + spacesAt(end);
+        if (matchAt(rePendingField2084, pos) >= 0 ||
+            matchAt(rePendingComment2084, pos) >= 0 ||
+            matchAt(rePendingBracket2084, pos) >= 0) return true;
+        for (const hend of headEnds(pos, false)) {
+          if (hend >= len || !/[\p{L}\p{N}]/u.test(tail[hend])) return true;
+        }
+        if (matchAt(rePendingPunct2084, pos) < 0) return false;
+      }
+    };
+    if (bStart()) return true;
+    // Alt-A: every item diagnostic-ish, to EOL.
+    const memo = new Map();
+    const itemEnds = (pos) => {
+      const ends = new Set();
+      const sp = spacesAt(pos);
+      const p = pos + sp;
+      const add = (end) => { if (end > pos) ends.add(end); };
+      add(matchAt(rePendingComment2084, p));
+      add(matchAt(rePendingBracket2084, p));
+      if (sp > 0) {
+        add(matchAt(rePendingField2084, p));
+        for (const end of headEnds(p, true)) add(end);
+      }
+      const punctEnd = matchAt(rePendingPunct2084, p);
+      if (punctEnd >= 0) {
+        for (let i = p + 1; i <= punctEnd; i++) add(i);
+        const q = punctEnd + spacesAt(punctEnd);
+        add(matchAt(rePendingField2084, q));
+        for (const end of headEnds(q, true)) add(end);
+      }
+      return ends;
+    };
+    const canA = (pos) => {
+      if (pos + spacesAt(pos) >= len) return true;
+      if (memo.has(pos)) return memo.get(pos);
+      memo.set(pos, false); // cycle guard; items always advance
+      let ok = false;
+      for (const end of itemEnds(pos)) {
+        if (canA(end)) { ok = true; break; }
+      }
+      memo.set(pos, ok);
+      return ok;
+    };
+    return canA(0);
+  };
+  const pendingMatch2084 = (norm) => {
+    const starts = new Set();
+    PENDING_STEM_SCAN.lastIndex = 0;
+    let sm;
+    while ((sm = PENDING_STEM_SCAN.exec(norm))) {
+      let i = sm.index;
+      while (i > 0 && /[\w.\-_\u0001]/.test(norm[i - 1])) i--;
+      while (i > 0 && /[\[({*"'`\u2018\u201c\u00ab\u2039\u201a\u201e]/.test(norm[i - 1])) i--; // opener run (} balances extraction brace count)
+      starts.add(i);
+      if (sm.index === PENDING_STEM_SCAN.lastIndex) PENDING_STEM_SCAN.lastIndex++;
+    }
+    for (const start of Array.from(starts).sort((a, b) => a - b)) {
+      rePendingLabel2084.lastIndex = start;
+      const m = rePendingLabel2084.exec(norm);
+      if (!m) continue;
+      // Longest label first, then shortened forms (extension
+      // word / dotted segment stripped) — the original regex
+      // backtracks to shorter labels the same way.
+      let label = m[1];
+      for (;;) {
+        const end = start + label.length;
+        if (pendingTailValid2084(norm.slice(end))) {
+          m[1] = label;
+          return m;
+        }
+        const cut = Math.max(label.lastIndexOf(' '),
+          label.lastIndexOf('\t'), label.lastIndexOf('.'));
+        if (cut <= 0) break;
+        label = label.slice(0, cut);
+      }
+    }
+    return null;
+  };
   const pendingLabelOf = (line) => {
     const norm = normalizeScrubInput(line);
     const xm = rePendingXml.exec(norm);
     if (xm) return xm[1].replace(/\u0001/g, '');
-    const m = rePending.exec(norm);
+    const m = pendingMatch2084(norm);
     if (!m) return null;
     const label = m[1].replace(/\u0001/g, '');
     if (SCRUB_SAFE_DOTTED.has(label.toLowerCase())) return null;
@@ -1285,6 +1465,11 @@ function scrubLogLineForExport(text) {
       return shieldWordKeep(tok) && /[\p{L}\p{N}]/u.test(tok);
     });
   };
+  /* BUILD 2084 (freeze): the line loop is a generator so
+   * the async export path can yield to the event loop
+   * between slices (window stays responsive); the sync
+   * path drains it exactly as before. */
+  function* scrubGen2084(text) {
   const rawText = String(text == null ? '' : text);
   if (!rawText.includes('\n')) return scrubOnce(rawText);
   const outLines = [];
@@ -1336,12 +1521,30 @@ function scrubLogLineForExport(text) {
       scrubbed = scrubOnce(line);
     }
     outLines.push(scrubbed);
+    if (outLines.length % 10 === 0) yield;
     const own = pendingLabelOf(line);
     if (own) pending = own;
     else if (!line.trim() || keptDiagnostic) { /* retain pending */ }
     else pending = null;
   }
   return outLines.join('\n');
+  }
+  scrubLogLineForExport._run2084 = (t) => {
+    const gen = scrubGen2084(t);
+    let step = gen.next();
+    while (!step.done) step = gen.next();
+    return step.value;
+  };
+  scrubLogLineForExport._runAsync2084 = async (t) => {
+    const gen = scrubGen2084(t);
+    let step = gen.next();
+    while (!step.done) {
+      await new Promise((r) => setTimeout(r, 0));
+      step = gen.next();
+    }
+    return step.value;
+  };
+  return scrubLogLineForExport._run2084(text);
 }
 const EXPORT_COPY_LINES = 500; // clipboard tail cap (file export is whole)
 const LOG_VIEW_LINES = 2000;   // Logs page full-log tail cap
@@ -1441,6 +1644,27 @@ function exportServiceLogText(filePath, opts) {
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
 }
+/* BUILD 2084 (freeze): async twins — same output, but the
+ * scrub yields to the event loop every 10 lines so the main
+ * process (and the window) never stops responding during an
+ * export / copy / Lantern-log read. The sync forms stay for
+ * the stub suites and small tails. */
+async function scrubLogTextAsync(text) {
+  const t = String(text == null ? '' : text);
+  scrubLogLineForExport(t.slice(0, 0) + '\n'); // build machinery once
+  return scrubLogLineForExport._runAsync2084(t);
+}
+async function exportServiceLogTextAsync(filePath, opts) {
+  const o = opts || {};
+  const { found, lines } = readServiceLogLines(filePath);
+  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
+  const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
+  const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
+    'Generated: ' + new Date().toISOString() + '\n' +
+    diagnosticSummaryLines(all).join('\n') + '\n\n';
+  return { ok: true, lines: all.length,
+    text: header + (await scrubLogTextAsync(all.join('\n'))) + '\n' };
+}
 /* BUILD 2069 (Worker C, owner PC photos): the Logs page showed
  * only the in-memory event stream (8 mozilla / 10 total lines
  * on his PC) — not the service.log on disk. serviceLogViewText
@@ -1451,11 +1675,38 @@ function exportServiceLogText(filePath, opts) {
 function serviceLogViewText(filePath, opts) {
   const o = opts || {};
   const cap = o.tailLines || LOG_VIEW_LINES;
-  const { found, lines } = readServiceLogLines(filePath);
+  /* BUILD 2084 (freeze): read only the tail bytes of each
+   * generation (newest LOG_VIEW_LINES live in the last
+   * 1 MiB) instead of sync-reading up to 8 MiB whole on the
+   * main thread. totalLines counts the lines in the read
+   * window; truncated says older lines exist beyond it. */
+  const WINDOW = 1 << 20;
+  let lines = [];
+  let found = false;
+  let byteCut = false;
+  for (const p of [filePath + '.old', filePath]) {
+    let fd = null;
+    try {
+      fd = fs.openSync(p, 'r');
+      const size = fs.fstatSync(fd).size;
+      const start = Math.max(0, size - WINDOW);
+      const buf = Buffer.alloc(size - start);
+      if (buf.length) fs.readSync(fd, buf, 0, buf.length, start);
+      found = true;
+      let text = buf.toString('utf8');
+      if (start > 0) {
+        byteCut = true;
+        const nl = text.indexOf('\n');
+        text = nl >= 0 ? text.slice(nl + 1) : '';
+      }
+      lines = lines.concat(text.split(/\r?\n/).filter((l) => l.length));
+    } catch { /* a missing generation is not an error */ }
+    finally { if (fd !== null) { try { fs.closeSync(fd); } catch {} } }
+  }
   if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
   const tail = lines.length > cap ? lines.slice(-cap) : lines;
   return { ok: true, text: tail.join('\n'), lines: tail.length, totalLines: lines.length,
-    truncated: lines.length > cap };
+    truncated: byteCut || lines.length > cap };
 }
 
 class HostLog {
@@ -1573,5 +1824,5 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
    * builders + probe, scrubbed export. */
   isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
-  scrubLogLineForExport, scrubLogText, exportServiceLogText, EXPORT_COPY_LINES, diagnosticSummaryLines,
+  scrubLogLineForExport, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
   readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };

@@ -379,9 +379,27 @@
    * references, so ping results land on the store copies), with the
    * persisted updatedAt. A subscription with nothing persisted
    * stays empty and the card paints its honest no-servers note. */
+  var hydrateCache2084 = null;
   function hydrateFromStore(profiles, subscriptions) {
     var list = Array.isArray(profiles) ? profiles : [];
     var recs = Array.isArray(subscriptions) ? subscriptions : [];
+    /* BUILD 2084 (freeze): every subscription paint called
+     * hydrate, which rebuilt adopted sets over all members
+     * and re-filtered the whole store per subscription —
+     * O(groups x profiles) per paint at ~1,300 configs.
+     * Same store arrays (identity + length) and same member
+     * shape = nothing new to adopt; skip. Any store replace,
+     * length change, or member-count change re-runs fully. */
+    var memberCount = 0;
+    Object.keys(members).forEach(function (k) {
+      memberCount += ((members[k] && members[k].profiles) || []).length;
+    });
+    if (hydrateCache2084 &&
+        hydrateCache2084.profiles === profiles &&
+        hydrateCache2084.pLen === list.length &&
+        hydrateCache2084.subs === subscriptions &&
+        hydrateCache2084.sLen === recs.length &&
+        hydrateCache2084.memberCount === memberCount) return 0;
     var hydrated = 0;
     /* ADV16-1: adoption dedupes by profile id (identity
      * too) — a store already holding duplicate copies
@@ -429,6 +447,13 @@
       };
       hydrated += mine.length;
     });
+    var memberCountAfter = 0;
+    Object.keys(members).forEach(function (k) {
+      memberCountAfter += ((members[k] && members[k].profiles) || []).length;
+    });
+    hydrateCache2084 = { profiles: profiles, pLen: list.length,
+      subs: subscriptions, sLen: recs.length,
+      memberCount: memberCountAfter };
     return hydrated;
   }
 

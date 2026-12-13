@@ -29,7 +29,7 @@ const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1
  * callback runs inside a per-manager exception boundary and
  * the last-resort policy is log → sync settle → exit (R-01). */
 const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
-  exportServiceLogText, EXPORT_COPY_LINES, serviceLogViewText, scrubLogText } = require('./host/host-log');
+  exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync } = require('./host/host-log');
 /* BUILD 2062 (O-6): thin local binding for the dep-wiring lock (T18/H3
  * only recognises a `function <name>` / `const <name>` binding in this
  * file — a destructured import does not count). Behaviour is the
@@ -745,7 +745,57 @@ function loadState() {
   }
   return stateCache;
 }
+/* BUILD 2084 (freeze): state writes are coalesced + async.
+ * The sync form stringified + wrote the WHOLE store
+ * (~1,300 profiles) on the main thread on every storeSet —
+ * settings toggles, ping persists, traffic persists — each
+ * one a window-message-pump stall (Not Responding). The
+ * in-memory stateCache stays authoritative for every reader;
+ * disk catches up within 150 ms, bursts collapse to one
+ * write, and quit paths flush synchronously so nothing is
+ * lost on a clean exit. A failed async write logs and the
+ * next saveState retries the whole store. */
+let saveStateTimer2084 = null;
+let saveStateInFlight2084 = false;
+let saveStateDirty2084 = false;
 function saveState() {
+  saveStateDirty2084 = true;
+  if (saveStateTimer2084 || saveStateInFlight2084) return;
+  saveStateTimer2084 = setTimeout(() => {
+    saveStateTimer2084 = null;
+    flushSaveStateAsync2084();
+  }, 150);
+  if (saveStateTimer2084.unref) saveStateTimer2084.unref();
+}
+async function flushSaveStateAsync2084() {
+  if (saveStateInFlight2084) return;
+  saveStateInFlight2084 = true;
+  try {
+    while (saveStateDirty2084) {
+      saveStateDirty2084 = false;
+      const f = stateFile(), tmp = f + '.tmp';
+      const text = JSON.stringify(stateCache, null, 1);
+      await fs.promises.mkdir(path.dirname(f), { recursive: true });
+      await fs.promises.writeFile(tmp, text);
+      await fs.promises.rename(tmp, f);
+    }
+  } catch (e) {
+    saveStateDirty2084 = true; // next saveState retries whole store
+    try {
+      hostLog.log('ember-host: state write FAILED (' +
+        String((e && e.message) || e) + ') — will retry on next save');
+    } catch {}
+  } finally {
+    saveStateInFlight2084 = false;
+  }
+}
+function flushSaveStateSync2084() {
+  if (saveStateTimer2084) {
+    clearTimeout(saveStateTimer2084);
+    saveStateTimer2084 = null;
+  }
+  if (!saveStateDirty2084 && !saveStateInFlight2084) return;
+  saveStateDirty2084 = false;
   const f = stateFile(), tmp = f + '.tmp';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(tmp, JSON.stringify(stateCache, null, 1));
@@ -1107,6 +1157,10 @@ function migratePcFix2059Settings() {
   // dying now.
   try {
     saveState();
+    /* BUILD 2084: boot migration is once-ever and its flag
+     * must be durable before anything reads the store back —
+     * flush synchronously here (not a hot path). */
+    flushSaveStateSync2084();
   } catch (e) {
     hostLog.log('ember-host: settings migration (BUILD 2059 Phase 4): state write FAILED (' +
       String((e && e.message) || e) + ') — migration NOT marked applied, will retry next launch');
@@ -1734,7 +1788,10 @@ async function saveTextFile(opts) {
  * only, nothing leaves the machine (privacy law). */
 async function exportServiceLog(opts) {
   const mode = opts && opts.mode === 'text' ? 'text' : 'file';
-  const r = exportServiceLogText(hostLog.filePath,
+  /* BUILD 2084 (freeze): async scrub — the sync export froze
+   * the main process (Not Responding) for tens of seconds on
+   * a real log. */
+  const r = await exportServiceLogTextAsync(hostLog.filePath,
     mode === 'text' ? { tailLines: EXPORT_COPY_LINES } : {});
   if (!r.ok) return { ok: false, error: r.error };
   /* BUILD 2069 (Worker C): lanternd writes only to
@@ -2216,7 +2273,7 @@ async function lanternLogs() {
   } catch (e) { return { logs: '', file: best, lines: 0, note: 'Lantern log file unreadable: ' + String((e && e.message) || e) }; }
   const lines = text.split(/\r?\n/).filter((l) => l.length);
   const tail = lines.slice(-1000);
-  const joined = scrubLogText(tail.join('\n'));
+  const joined = await scrubLogTextAsync(tail.join('\n')); // BUILD 2084 freeze: yielding scrub
   /* BUILD 2059 (L1): lines counts the lines actually returned;
    * truncated covers the tail cut. */
   return { logs: joined, file: best, lines: joined.length ? joined.split('\n').length : 0, truncated: byteCut || lines.length > 1000 };
@@ -2571,6 +2628,7 @@ else {
      * the setting's consumer. Best-effort, sync, last: the log is
      * truncated only after the settle + driver stop above. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
+    try { flushSaveStateSync2084(); } catch {} // BUILD 2084: no state loss on quit
     quitSettled = true;
     app.quit();
   });
@@ -2586,6 +2644,7 @@ else {
     /* BUILD 2062 (appearance/H-4): same clear-on-exit consumer as
      * before-quit — session-end never fires before-quit. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
+    try { flushSaveStateSync2084(); } catch {} // BUILD 2084
   });
   app.whenReady().then(async () => {
     loadState(); migratePcFix2059Settings(); applySettingsSideEffects();

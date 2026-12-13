@@ -196,7 +196,7 @@ try {
     reConst,
     extractFn(appSrc, 'function scrubReportLogLine'), // BUILD 2063 (M-5): report lines scrubbed
     extractFn(appSrc, 'function reportLogLineText'),
-    extractFn(appSrc, 'function pushReportLogSection'),
+    extractFn(appSrc, 'async function pushReportLogSection') /* BUILD 2084 freeze: yielding report builder */,
     extractFn(appSrc, 'async function buildProblemReport'),
   ].join('\n');
   eval(src + '\n;F = { buildProblemReport };');

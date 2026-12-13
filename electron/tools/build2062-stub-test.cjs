@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2083 (templates + app.js) [re-pinned BUILD 2083; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2083/.test(src('renderer/templates.json')) && /BUILD 2083</.test(src('renderer/templates.json')) && /2083 · Windows/.test(src('renderer/templates.json')) && />2083 &middot;/.test(appSrc) && !/v2082|BUILD 2082</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2083 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2083]',
-    /\$BuildNumber = 2083/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2083/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2084 (templates + app.js) [re-pinned BUILD 2084; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2084/.test(src('renderer/templates.json')) && /BUILD 2084</.test(src('renderer/templates.json')) && /2084 · Windows/.test(src('renderer/templates.json')) && />2084 &middot;/.test(appSrc) && !/v2083|BUILD 2083</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2084 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2084]',
+    /\$BuildNumber = 2084/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2084/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2083 (templates + app.js) [re-pinned BUILD 2083;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2083/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2083/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2084/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2084/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -1777,7 +1777,9 @@ function loadSubs(stub) {
             pickSubscriptionQuota: (g, r) => ({ quota: (g && g.quota) || (r && r.quota) || null, source: 'group' }) }, // F2 L-b
         };
         vm.createContext(ctx);
-        vm.runInContext(fixFn('dedupeProfilesById') + '\n' + fixFn('pingChipHtml') + '\n' + fixFn('pingHealth') + '\n' + paintSrc, ctx); // ADV16-1 + 2070 chip + 2071 T-4 health
+        vm.runInContext(fixFn('dedupeProfilesById') + '\n' + fixFn('pingChipHtml') + '\n' + fixFn('pingHealth') + '\n' +
+          'let v2raySubsPaintPromise = null; let v2raySubsPaintDirty = false;\n' + // BUILD 2084 freeze coalesce state
+          paintSrc + '\n' + fixFn('paintV2raySubsNow'), ctx); // ADV16-1 + 2070 chip + 2071 T-4 health + 2084 coalesce
         return { ctx, mount };
       };
       const mkProfiles = (subId, group, n, ping) => Array.from({ length: n }, (_, i) => ({

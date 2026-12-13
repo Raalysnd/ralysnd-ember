@@ -362,6 +362,7 @@ const SYNC_IO_DISPOSITIONS = [
   ['host/host-log.js', 'statSync', '#13', 'startup roll size check, once at surface start'],
   ['host/host-log.js', 'existsSync', '#13', 'HostLog DACL pass (BUILD 2055, W-H2): which of service.log / service.log.old exist to be tightened — once per construction, startup-only, beside the other #13 startup sites'],
   ['host/host-log.js', 'truncateSync', '#26 (BUILD 2062 O-6)', 'clearServiceLog truncates the live service.log to 0 (clear-all rule) — user-invoked cadence only (Logs Clear button / clear-on-exit), never a connect path or a poll; the truncate IS the operation'], 
+  ['host/host-log.js', 'readSync', '#28 (BUILD 2084 freeze)', 'Logs page tail-byte window read (serviceLogViewText): bounded 1 MiB per generation, user-invoked Logs open/refresh only — replaces the whole-file (up to 8 MiB) sync read that froze the main thread'],
   ['host/host-log.js', 'readFileSync', '#21', 'service-log tail reader (BUILD 2056, WS-C): the shell.logTail verb reads service.log.old + service.log for the problem report — user-invoked cadence only (save / daily report), never a connect path; the #17 class'],
   /* host/job-object.js — scope exclusion */
   ['host/job-object.js', 'existsSync', 'scope', 'one-time Linux setpriv probe at backend selection (dev/test analogue); win32 path uses koffi, not fs'],

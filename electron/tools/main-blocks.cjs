@@ -83,11 +83,11 @@ function loadMainBlocks(mainSrc, stubs) {
    * pattern loadMainHandlers already uses for appRoot. */
   /* BUILD 2069: lanternLogs scrubs via host-log scrubLogText —
    * pass the real function (main.js imports it the same way). */
-  const { scrubLogText } = require('../host/host-log');
+  const { scrubLogTextAsync } = require('../host/host-log'); /* BUILD 2084 freeze: yielding scrub */
   const fn = new Function('__dirname', 'app', 'BrowserWindow', 'session', 'hostLog', 'fetch', 'net', 'fs', 'path',
-    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', 'scrubLogText', code);
+    'isMozillaSignInUrl', 'mozillaSignInSuccessResult', 'emitSvcEvent', 'win', 'scrubLogTextAsync', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.BrowserWindow, s.session, s.hostLog, s.fetch, s.net, s.fs, s.path,
-    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win, scrubLogText);
+    s.isMozillaSignInUrl, s.mozillaSignInSuccessResult, s.emitSvcEvent, s.win == null ? null : s.win, scrubLogTextAsync);
 }
 
 module.exports = { loadMainBlocks, loadMainHandlers, sliceOf };
