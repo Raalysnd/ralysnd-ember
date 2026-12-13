@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2071 (templates + app.js) [re-pinned BUILD 2071; history comments in app.js are not stamps]', !/v20(6[123456789]|70)|>20(6[123456789]|70) &middot;|BUILD 20(6[123456789]|70)<|20(6[123456789]|70) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|70)|BUILD 20(6[123456789]|70)<\/div>|>20(6[123456789]|70) &middot;/.test(appSrc) && /v2071/.test(src('renderer/templates.json')) && /BUILD 2071</.test(src('renderer/templates.json')) && /2071 · Windows/.test(src('renderer/templates.json')) && />2071 &middot;/.test(appSrc));
-  check('SCAN M-1 the build stamp is 2071 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2071]',
-    /\$BuildNumber = 2071/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2071/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2072 (templates + app.js) [re-pinned BUILD 2072; history comments in app.js are not stamps]', !/v20(6[123456789]|7[01])|>20(6[123456789]|7[01]) &middot;|BUILD 20(6[123456789]|7[01])<|20(6[123456789]|7[01]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[01])|BUILD 20(6[123456789]|7[01])<\/div>|>20(6[123456789]|7[01]) &middot;/.test(appSrc) && /v2072/.test(src('renderer/templates.json')) && /BUILD 2072</.test(src('renderer/templates.json')) && /2072 · Windows/.test(src('renderer/templates.json')) && />2072 &middot;/.test(appSrc));
+  check('SCAN M-1 the build stamp is 2072 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2072]',
+    /\$BuildNumber = 2072/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2072/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2071 (templates + app.js) [re-pinned BUILD 2071;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2071/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2071/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2072/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2072/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -1941,7 +1941,7 @@ function loadSubs(stub) {
       return null;
     };
     const profCtx = vm.createContext({ console, Buffer, URL, URLSearchParams, TextEncoder, TextDecoder, btoa, atob });
-    for (const fn of ['resolveDnsHosts', 'profileSecretsOf', 'collectExtraSecrets', 'isCredentialKeyName', 'isSecretValue', 'clashEntryToProfile', 'parseLink', 'b64EncodeText', 'b64DecodeText', 'parseVmess', 'normalizeProfile', 'newId', 'safeName', 'validPort', 'parseJsonObjectField', 'streamParamsFromQuery', 'streamParamsToQuery', 'parseVless', 'parseTrojan', 'parseSs', 'parseShadowTlsPlugin', 'parseSocksHttp', 'parseWireguard', 'parseMasque', 'credOf', 'truthyQ', 'singboxBase', 'parseHysteria2', 'parseTuic', 'parseNaive', 'parseSnell', 'parseAnytls']) { // BUILD 2063 (W-D): parseLink's full parser set
+    for (const fn of ['resolveDnsHosts', 'profileSecretsOf', 'collectExtraSecrets', 'isCredentialKeyName', 'isSecretValue', 'clashEntryToProfile', 'parseLink', 'b64EncodeText', 'b64DecodeText', 'parseVmess', 'normalizeProfile', 'newId', 'safeName', 'validPort', 'parseJsonObjectField', 'pickFinalMaskValue', 'normalizeFinalMaskValue', 'looksLikeBase64', 'streamParamsFromQuery', 'streamParamsToQuery', 'parseVless', 'parseTrojan', 'parseSs', 'parseShadowTlsPlugin', 'parseSocksHttp', 'parseWireguard', 'parseMasque', 'credOf', 'truthyQ', 'singboxBase', 'parseHysteria2', 'parseTuic', 'parseNaive', 'parseSnell', 'parseAnytls']) { // BUILD 2063 (W-D): parseLink's full parser set
       const code = extractFrom(profSrc, fn);
       if (code) vm.runInContext(code, profCtx);
     }

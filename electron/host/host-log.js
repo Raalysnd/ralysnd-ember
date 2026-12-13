@@ -317,6 +317,11 @@ function scrubDottedToken(token) {
     return labels.length >= 3 ? '[ip]' : bare; // partial IPv4 vs decimal
   }
   const lower = host.toLowerCase();
+  /* BUILD 2072 (U-1): a dotted token WITH a port is a
+   * destination (accepted tcp:secret.log:443), never a
+   * filename — the safe-extension exception is gated out
+   * of destination context. */
+  if (port) return '[host]' + port[0];
   if (SCRUB_SAFE_DOTTED.has(lower)) return bare;
   if (labels.length === 2 && SCRUB_SAFE_EXT.has(labels[1].toLowerCase())) {
     return bare;
@@ -324,7 +329,14 @@ function scrubDottedToken(token) {
   return '[host]';
 }
 function scrubLogLineForExport(text) {
-  return String(text == null ? '' : text)
+  const rawLine = String(text == null ? '' : text);
+  /* BUILD 2072 (U-1): PEM armour + bare key-body lines. A
+   * BEGIN/END line or a whole-line base64 blob (>= 40 chars,
+   * PEM/OpenSSH body shape) is credential material, never a
+   * log word — fail closed whole-line. */
+  if (/-----BEGIN |-----END /.test(rawLine) ||
+      /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+  return rawLine
     .replace(/%2e/gi, '.')
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
     .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
@@ -332,14 +344,19 @@ function scrubLogLineForExport(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|apikey|privatekey|username)[\w-]*)(\s*["']?\s*[:=]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp)[\w-]*|(?:[\w-]+[_-])?(?:key|sig)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
+      (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
+        ? m : k + sep + '[redacted]'))
+    .replace(/\b(key|sig|auth|credential|credentials|pass|pin|code)(\s+)(\S*\d\S*)/gi,
+      (m, k, sp, val) => (/^-\d+\]?$/.test(val) ? m : k + sp + '[redacted]'))
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
     .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
-    .replace(/\b(?:urn_|sk-|ghp_|github_pat_|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/\b(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)([:=])\S+/gi, '$1$2[host]')
+    .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
+    .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
+    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -349,9 +366,15 @@ function scrubLogLineForExport(text) {
     .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:)+:|::)[0-9a-f:]*(?:\.\d{1,3}){0,3}(?:%[\w-]+)?/gi, '[ip6]')
     .replace(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}(?:\.\d{1,3}){0,3}\b/gi, '[ip6]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
-    .replace(/\b(tcp|udp):([a-z0-9_-]+)(?![\w.-])(:\d+)?/gi,
+    .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
       (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
         ? m : scheme + ':[host]' + (port || '')))
+    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|resolving|destination|endpoint|upstream|peer|server|host)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
+      (m, verb, label, port) => (label.toLowerCase() === 'localhost'
+        ? m : verb + ' [host]' + (port || '')))
+    .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
+      (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
+        /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
     .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDottedToken)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
 }

@@ -173,14 +173,18 @@ for (const [name, fn] of [['host', scrubLogLineForExport],
   const enc = encodeURIComponent;
   const fmObj = { tcp: [{ type: 'fragment',
     settings: { packets: 'tlshello', lengths: '100', delays: '10' } }] };
+  /* BUILD 2072 re-pin: shipped core rejects string lengths/
+   * delays (binary-proven) — normalized to []Int32Range. */
+  const fmWant = { tcp: [{ type: 'fragment',
+    settings: { packets: 'tlshello', lengths: ['100'], delays: ['10'] } }] };
   const shapes = [
-    ['object JSON', enc(JSON.stringify(fmObj)), fmObj],
-    ['double-encoded JSON', enc(JSON.stringify(JSON.stringify(fmObj))), fmObj],
-    ['double-URL-encoded', enc(enc(JSON.stringify(fmObj))), fmObj],
-    ['base64 JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64')), fmObj],
-    ['base64url JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64url')), fmObj],
-    ['bare mask array', enc(JSON.stringify(fmObj.tcp)), fmObj],
-    ['bare single mask', enc(JSON.stringify(fmObj.tcp[0])), fmObj],
+    ['object JSON', enc(JSON.stringify(fmObj)), fmWant],
+    ['double-encoded JSON', enc(JSON.stringify(JSON.stringify(fmObj))), fmWant],
+    ['double-URL-encoded', enc(enc(JSON.stringify(fmObj))), fmWant],
+    ['base64 JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64')), fmWant],
+    ['base64url JSON', enc(Buffer.from(JSON.stringify(fmObj)).toString('base64url')), fmWant],
+    ['bare mask array', enc(JSON.stringify(fmObj.tcp)), fmWant],
+    ['bare single mask', enc(JSON.stringify(fmObj.tcp[0])), fmWant],
     ['udp mask array', enc(JSON.stringify([{ type: 'mkcp-legacy', settings: { value: 'seed1' } }])),
       { udp: [{ type: 'mkcp-legacy', settings: { value: 'seed1' } }] }],
   ];
@@ -214,7 +218,7 @@ for (const [name, fn] of [['host', scrubLogLineForExport],
       enc(JSON.stringify(fmObj)) + '#x');
     const got = P.buildXrayConfig(prof, {}).outbounds
       .find((o) => o.tag === 'proxy').streamSettings.finalmask;
-    ok(JSON.stringify(got) === JSON.stringify(fmObj),
+    ok(JSON.stringify(got) === JSON.stringify(fmWant),
       'G: query spelling ' + key + ' honored');
   }
   const stored = P.parseLink('vless://' + UUID +
@@ -222,7 +226,7 @@ for (const [name, fn] of [['host', scrubLogLineForExport],
   stored.params.finalmask = JSON.stringify(fmObj);
   const gotStored = P.buildXrayConfig(stored, {}).outbounds
     .find((o) => o.tag === 'proxy').streamSettings.finalmask;
-  ok(JSON.stringify(gotStored) === JSON.stringify(fmObj),
+  ok(JSON.stringify(gotStored) === JSON.stringify(fmWant),
     'G: stored params.finalmask string honored');
 }
 

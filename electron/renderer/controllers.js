@@ -2644,6 +2644,16 @@ class LanternEngine {
                 if (w === 'disconnected' || Date.now() >= cleanDeadline) break;
                 await sleep(Math.min(pause, Math.max(0, cleanDeadline - Date.now())));
               }
+              /* BUILD 2072 (U-8): deadline + generation
+               * rechecked in the same synchronous block that
+               * issues the retry POST — cleanup crossing the
+               * budget must not fire a connect under the
+               * Failed word that follows. */
+              if (this._gen.stale(gen)) throw connectCancelledError('Lantern');
+              if (Date.now() >= deadline) {
+                engineState.set('lantern', 'Failed');
+                throw new Error('Lantern stale-TUN cleanup used the whole connect budget — the retry was not issued. Tap Connect again.');
+              }
               watchConnectCall(this._trackedDaemonPost('connect', '/vpn/connect').promise);
               continue;
             }

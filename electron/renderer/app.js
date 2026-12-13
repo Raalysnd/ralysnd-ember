@@ -162,8 +162,11 @@ const ENGINE_LABEL = { v2ray: 'V2Ray', mozilla: 'Mozilla', lantern: 'Lantern' };
  * exactly like the chip, so class and displayed number agree;
  * unmeasured/non-finite is 'unknown', never green. */
 function pingHealth(ms) {
+  /* BUILD 2072 (U-6): 0/negative is no-result, never green
+   * Fast (Mozilla's ms>0 sentinel rule, now shared). */
   if (ms == null || ms === '' || typeof ms === 'boolean' ||
-      !Number.isFinite(Number(ms))) {
+      Array.isArray(ms) || !Number.isFinite(Number(ms)) ||
+      Number(ms) <= 0) {
     return { cls: 'h-no', label: 'Untested' };
   }
   const v = Math.round(Number(ms));
@@ -1629,6 +1632,35 @@ function startSubAutoUpdateScheduler() {
  * the renderer (window.EmberQr, renderer/qr.js + jsQR) and feed the
  * payload — a proxy link, or several one per line — to the same
  * importLinksText flow as Paste link. */
+/* BUILD 2072 (U-2/A3): Import file opens a REAL config-file
+ * picker (.json/.txt/.yaml/.yml/.conf) and feeds the file
+ * text to the same importLinksText path as Paste (links,
+ * Xray JSON, Clash YAML). Size-capped, BOM-stripped; cancel
+ * is a no-op; a bad file errors by name and imports nothing. */
+function pickConfigFile() {
+  let inp = document.getElementById('ember-config-import');
+  if (!inp) {
+    inp = document.createElement('input');
+    inp.type = 'file'; inp.id = 'ember-config-import';
+    inp.accept = '.json,.txt,.yaml,.yml,.conf,text/plain,application/json';
+    inp.style.display = 'none';
+    document.body.appendChild(inp);
+    inp.onchange = async () => {
+      const file = inp.files && inp.files[0];
+      inp.value = '';
+      if (!file) return;
+      try {
+        if (file.size > 10 * 1024 * 1024) {
+          throw new Error('That file is over 10 MB — config files are far smaller; nothing was imported.');
+        }
+        const text = String(await file.text()).replace(/^\uFEFF/, '');
+        if (!text.trim()) throw new Error('That file is empty — nothing was imported.');
+        showSvcNote(await importLinksText(text));
+      } catch (e) { showSvcError(e); }
+    };
+  }
+  inp.click();
+}
 function pickQrImageFile() {
   let inp = document.getElementById('ember-qr-import');
   if (!inp) {
@@ -1805,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2071</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2072</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1816,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2071</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2072</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1923,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2071 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2072 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2486,7 +2518,7 @@ async function paintV2raySubs() {
       ms: (typeof p.ping === 'number') ? p.ping : null,
       error: null, viaTunnel: false, selected: false,
     }));
-    const measured = rows.filter((r) => typeof r.ms === 'number').sort((a, b) => a.ms - b.ms);
+    const measured = rows.filter((r) => typeof r.ms === 'number' && r.ms > 0).sort((a, b) => a.ms - b.ms);
     return Object.assign({}, g, {
       profiles: rows,
       updatedAt: (rec && (rec.updatedAt || rec.lastFetchedAt)) || g.updatedAt || null,
@@ -2546,7 +2578,7 @@ async function paintV2raySubs() {
         ms: (typeof p.ping === 'number') ? p.ping : null,
         error: null, viaTunnel: false, selected: false,
       }));
-      const measured = rows.filter((r) => typeof r.ms === 'number').sort((a, b) => a.ms - b.ms);
+      const measured = rows.filter((r) => typeof r.ms === 'number' && r.ms > 0).sort((a, b) => a.ms - b.ms);
       shown.push({ id: 'imported', name: 'Imported', builtin: false, imported: true,
         profiles: rows, updatedAt: null, error: null,
         best: measured.length ? { name: measured[0].name, ms: measured[0].ms } : null });
@@ -2572,7 +2604,7 @@ async function paintV2raySubs() {
     const rows = list.slice(0, showN).map((r, i) => {
       renderedRows++;
       const isSel = sel && r.id === sel.id;
-      const ms = (typeof r.ms === 'number') ? r.ms + ' ms' : (r.error ? 'Failed' : '\u2014');
+      const ms = (typeof r.ms === 'number' && r.ms > 0) ? r.ms + ' ms' : (r.error ? 'Failed' : '\u2014');
       /* BUILD 2060 win-fresh (P20) + BUILD 2062 (scan M-2):
        * Fast (<=120 ms) / Slow marks; profileFlag gates the
        * country chip on the real ISO set. This plain row is the
@@ -2581,12 +2613,12 @@ async function paintV2raySubs() {
        * kebab actions) after the paint, below. */
       const flag = profileFlag(r);
       const health = isSel ? '<div class="h sel">Selected</div>'
-        : (typeof r.ms === 'number') ? ('<div class="h ' + pingHealth(r.ms).cls + '">' + pingHealth(r.ms).label + '</div>')
+        : (typeof r.ms === 'number' && r.ms > 0) ? ('<div class="h ' + pingHealth(r.ms).cls + '">' + pingHealth(r.ms).label + '</div>')
         : r.error ? '<div class="h" style="color:var(--red)">' + esc(String(r.error).slice(0, 40)) + '</div>' : '';
       return '<div data-srvslot="' + esc(r.id) + '"><div class="krow' + (isSel ? ' sel' : '') + '" data-profile="' + esc(r.id) + '" data-ember-wired="1">' +
         '<span class="flag">' + esc(flag) + '</span>' +
         '<div class="t"><div class="nm">' + esc(r.name) + (isSel ? ' \u25cf' : '') + '</div><div class="ds">' + esc(PROTO_LABEL[r.protocol] || (r.protocol || '').toUpperCase()) + (r.security ? ' \u00b7 ' + esc(secLabel(r.security)) : '') + ' \u00b7 ' + esc(r.address + ':' + r.port) + '</div></div>' +
-        (typeof r.ms === 'number' ? pingChipHtml(r.ms) : '<span class="pingchip n"><i></i>' + esc(r.error ? 'Failed' : '\u2014 ms') + '</span>') +
+        (typeof r.ms === 'number' && r.ms > 0 ? pingChipHtml(r.ms) : '<span class="pingchip n"><i></i>' + esc(r.error ? 'Failed' : '\u2014 ms') + '</span>') +
         '<span class="pingone" data-pingone="' + esc(r.id) + '" data-ember-wired="1">Ping</span></div></div>';
     }).join('');
     const extra = Math.max(0, list.length - showN);
@@ -2630,11 +2662,13 @@ async function paintV2raySubs() {
       : (pingSt.running && pingSt.subId === g.id)
         ? '<span class="btn btn-red" data-substop="' + esc(g.id) + '" data-ember-wired="1">Stop \u00b7 ' + pingSt.done + '/' + pingSt.total + '</span>'
         : '<span class="chipbtn o" data-subping="' + esc(g.id) + '" data-ember-wired="1">Ping</span>';
-    const kebab = g.imported ? ''
-      : '<span class="kebab" data-subkebab="' + esc(g.id) + '" data-ember-wired="1" title="Subscription options">\u22ee</span>';
+    /* BUILD 2072 (U-10): Imported carries its sample2 ⋮ too
+     * (real menu in the subkebab handler below). */
+    const kebab = '<span class="kebab" data-subkebab="' + esc(g.id) + '" data-ember-wired="1" title="' +
+      (g.imported ? 'Imported options' : 'Subscription options') + '">\u22ee</span>';
     return '<div class="grouphead"><div class="t"><div class="nm">' +
       esc((g.builtin ? 'Built-in \u00b7 ' : '') + g.name) + '</div><div class="ds">' + meta +
-      (g.best ? ' \u00b7 Best: ' + esc(g.best.name) + ' \u00b7 ' + g.best.ms + ' ms' : '') + '</div></div>' +
+      '</div></div>' +
       pingBtn + kebab + '</div>' +
       (rows || '<div class="line">No servers yet \u2014 tap Update to fetch this subscription.</div>') + foot;
   }).filter(Boolean).join('');
@@ -2674,6 +2708,27 @@ async function paintV2raySubs() {
       if (p && slot.replaceWith) slot.replaceWith(buildServerRow(p));
     });
   }
+  /* BUILD 2072 (U-5): live-only fallback rows (not upgraded
+   * to buildServerRow) get a real Ping handler — TCP ping
+   * the row's address, write the result back to the live
+   * row, repaint. Never a labelled-but-inert control. */
+  mount.querySelectorAll('[data-pingone]').forEach((el) => {
+    el.style.cursor = 'pointer';
+    el.onclick = async (ev) => {
+      ev.stopPropagation();
+      const id = el.dataset.pingone;
+      let liveRow = null;
+      for (const g of groupById.values()) {
+        liveRow = (g.profiles || []).find((r) => r.id === id) || liveRow;
+        if (liveRow) break;
+      }
+      if (!liveRow) { showSvcError(new Error('That config is no longer in the list — refresh and tap Ping again.')); return; }
+      const probe = { name: liveRow.name, address: liveRow.address, port: liveRow.port };
+      try { await pingProfileInto(probe, el); } catch (e) { showSvcError(e); }
+      if (typeof probe.ping === 'number' && probe.ping > 0) liveRow.ms = probe.ping;
+      paintV2raySubs().catch(() => {});
+    };
+  });
   mount.querySelectorAll('[data-expand]').forEach((el) => {
     el.onclick = () => { serversExpanded.add(el.dataset.expand); paintV2raySubs().catch(() => {}); };
   });
@@ -2689,7 +2744,33 @@ async function paintV2raySubs() {
     el.onclick = (ev) => {
       ev.stopPropagation();
       const g = groupById.get(el.dataset.subkebab);
-      if (!g || typeof subscriptionMenuItems !== 'function' || typeof showMenu !== 'function') return;
+      if (!g || typeof showMenu !== 'function') return;
+      if (g.imported) {
+        const items = [];
+        const measured = (g.profiles || [])
+          .filter((r) => typeof r.ms === 'number' && r.ms > 0)
+          .sort((a, b) => a.ms - b.ms);
+        if (measured.length) items.push({ label: 'Select fastest measured', fn: async () => {
+          store.selectedProfileId = measured[0].id;
+          await storeSet('selectedProfileId', measured[0].id);
+          paintV2raySubs().catch(() => {});
+        } });
+        items.push({ label: 'Import file\u2026', fn: () => pickConfigFile() });
+        items.push({ label: 'Remove all imported configs', fn: async () => {
+          if (!(await emberConfirm('Remove all ' + (g.profiles || []).length + ' imported config(s)?'))) return;
+          const ids = new Set((g.profiles || []).map((r) => r.id));
+          store.profiles = (store.profiles || []).filter((p) => !ids.has(p.id));
+          if (ids.has(store.selectedProfileId)) {
+            store.selectedProfileId = (store.profiles[0] || {}).id || null;
+            await storeSet('selectedProfileId', store.selectedProfileId);
+          }
+          await persistProfiles();
+          renderV2rayList();
+        } });
+        showMenu(el, items);
+        return;
+      }
+      if (typeof subscriptionMenuItems !== 'function') return;
       showMenu(el, subscriptionMenuItems({ subId: g.id, name: g.name, builtin: !!g.builtin,
         profiles: (g.profiles || []).map((r) => storeById.get(r.id) || r) }));
     };
@@ -2839,7 +2920,7 @@ function paintEnginePage() {
       if (chipEl) chipEl.innerHTML = pingChipHtml(pingMs != null ? pingMs : null);
       const noteEl = document.getElementById('v2ray-selected-ping-note');
       if (noteEl) noteEl.textContent = pingMs != null
-        ? 'Measured through the config.' : 'Not measured yet — tap Ping.';
+        ? 'TCP ping \u2014 not through the tunnel.' : 'Not measured yet \u2014 tap Ping.';
     } else {
       const chipEl = document.getElementById('v2ray-selected-ping');
       if (chipEl) chipEl.innerHTML = pingChipHtml(null);
@@ -4884,8 +4965,14 @@ function wireChipbtns() {
      * config / Import file) — claiming them here stamped the
      * dead affordance the rebind never cleared. Skip them; the
      * rebind also enableBound()s, so either order is safe. */
-    if (btn.dataset.act || (btn.classList && btn.classList.contains &&
-        btn.classList.contains('tbtn'))) return;
+    /* BUILD 2072 (N3): skip only the painter-bound shapes
+     * (known data-act addsub/filter; .tbtn on the V2Ray
+     * page wireV2rayList owns). An unknown data-act chip or
+     * a .tbtn elsewhere falls through to label matching /
+     * disableWithReason — unbound never presents live. */
+    if (btn.dataset.act === 'addsub' || btn.dataset.act === 'filter' ||
+        (currentScreen === 'v2ray' && btn.classList &&
+         btn.classList.contains && btn.classList.contains('tbtn'))) return;
     const label = btn.textContent.trim();
     const go = fn => { enableBound(btn); btn.onclick = () => { Promise.resolve().then(fn).catch(e => showSvcError(e)); }; };
     if (currentScreen === 'v2ray' && /^(connect|disconnect)$/i.test(label)) {
@@ -8156,13 +8243,23 @@ function scrubReportLogLine(text) {
       return labels.length >= 3 ? '[ip]' : bare; // partial IPv4 vs decimal
     }
     const lower = host.toLowerCase();
+    /* BUILD 2072 (U-1): a dotted token WITH a port is a
+     * destination (accepted tcp:secret.log:443), never a
+     * filename — the safe-extension exception is gated out
+     * of destination context. */
+    if (port) return '[host]' + port[0];
     if (SCRUB_SAFE_DOTTED.has(lower)) return bare;
     if (labels.length === 2 && SCRUB_SAFE_EXT.has(labels[1].toLowerCase())) {
       return bare;
     }
     return '[host]';
   }
-  return String(text || '')
+  const rawLine = String(text || '');
+  /* BUILD 2072 (U-1): PEM armour + bare key-body lines,
+   * same rule as the host copy. */
+  if (/-----BEGIN |-----END /.test(rawLine) ||
+      /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+  return rawLine
     .replace(/%2e/gi, '.')
     .replace(/\b(?:[a-z][a-z0-9+.-]*):\/\/[^\s'"]+/gi, '[url]')
     .replace(/(?<![\w:])\/\/[^\s'"]+/g, '[path]')
@@ -8170,14 +8267,19 @@ function scrubReportLogLine(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|apikey|privatekey|username)[\w-]*)(\s*["']?\s*[:=]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
-    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp)[\w-]*|(?:[\w-]+[_-])?(?:key|sig)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
+      (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
+        ? m : k + sep + '[redacted]'))
+    .replace(/\b(key|sig|auth|credential|credentials|pass|pin|code)(\s+)(\S*\d\S*)/gi,
+      (m, k, sp, val) => (/^-\d+\]?$/.test(val) ? m : k + sp + '[redacted]'))
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
     .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g, '[email]')
-    .replace(/\b(?:urn_|sk-|ghp_|github_pat_|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/\b(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)([:=])\S+/gi, '$1$2[host]')
+    .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
+    .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
+    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -8187,9 +8289,15 @@ function scrubReportLogLine(text) {
     .replace(/(?<![\w:])(?:(?:[0-9a-f]{1,4}:)+:|::)[0-9a-f:]*(?:\.\d{1,3}){0,3}(?:%[\w-]+)?/gi, '[ip6]')
     .replace(/\b[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){3,7}(?:\.\d{1,3}){0,3}\b/gi, '[ip6]')
     .replace(/\b\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?\b/g, '[ip]')
-    .replace(/\b(tcp|udp):([a-z0-9_-]+)(?![\w.-])(:\d+)?/gi,
+    .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
       (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
         ? m : scheme + ':[host]' + (port || '')))
+    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|resolving|destination|endpoint|upstream|peer|server|host)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
+      (m, verb, label, port) => (label.toLowerCase() === 'localhost'
+        ? m : verb + ' [host]' + (port || '')))
+    .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
+      (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
+        /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
     .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDottedToken)
     .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
 }
@@ -8497,7 +8605,8 @@ function serverRowMs(p) {
  * <=120 ms green, 121-399 amber, >=400 red, untested grey. */
 function pingChipHtml(ms) {
   if (ms == null || ms === '' || typeof ms === 'boolean' ||
-      !Number.isFinite(Number(ms))) {
+      Array.isArray(ms) || !Number.isFinite(Number(ms)) ||
+      Number(ms) <= 0) {
     return '<span class="pingchip n"><i></i>\u2014 ms</span>';
   }
   const v = Math.round(Number(ms));
@@ -8910,8 +9019,12 @@ function wireV2rayList() {
     /* BUILD 2071 (T-1): bound .tbtn chips clear .dis/title on
      * rebind; the unbound branch below re-disables with reason. */
     enableBound(b);
-    if (/add config|import/i.test(label)) { // BUILD 2069: header button reads Add config (PattNG add flow)
+    if (/^import file$/i.test(label)) {
+      /* BUILD 2072 (U-2): the chip does what it says. */
+      b.onclick = () => pickConfigFile();
+    } else if (/add config|import/i.test(label)) { // BUILD 2069: header button reads Add config (PattNG add flow)
       b.onclick = () => showMenu(b, [
+        { label: 'Import file\u2026', fn: () => pickConfigFile() },
         { label: 'Paste link or JSON…', fn: async () => {
             const text = await emberPrompt('Paste config links (vless://, vmess://, trojan://, ss://), a full Xray JSON config, or a single outbound JSON:');
             if (!text) return;
@@ -9065,7 +9178,7 @@ function paintHome() {
       } catch (e) { return null; }
     };
     for (const x of profiles) {
-      if (typeof x.ping === 'number') {
+      if (typeof x.ping === 'number' && x.ping > 0) {
         const g0 = groupOf(x.id);
         byId.set(x.id, { id: x.id, name: x.name, protocol: x.protocol, security: x.security, address: x.address, ms: x.ping, group: g0 ? g0.name : null, builtin: g0 ? !!g0.builtin : false });
       }
@@ -9074,7 +9187,7 @@ function paintHome() {
       const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
       for (const g of (S ? (S.subscriptionGroups() || []) : [])) {
         for (const r of (g.profiles || [])) {
-          if (typeof r.ms === 'number') byId.set(r.id, { id: r.id, name: r.name, protocol: r.protocol, security: r.security, address: r.address, ms: r.ms, group: g.name, builtin: !!g.builtin });
+          if (typeof r.ms === 'number' && r.ms > 0) byId.set(r.id, { id: r.id, name: r.name, protocol: r.protocol, security: r.security, address: r.address, ms: r.ms, group: g.name, builtin: !!g.builtin });
         }
       }
     } catch (e) { /* subs unavailable: store profiles only */ }
@@ -10289,7 +10402,7 @@ function lanternSessionOnWord(eng, word) {
 function lanternServerMs(srv) {
   if (!srv) return null;
   for (const k of ['ping', 'latency', 'delay', 'latencyMs', 'pingMs', 'rtt']) {
-    if (typeof srv[k] === 'number' && Number.isFinite(srv[k])) return srv[k];
+    if (typeof srv[k] === 'number' && Number.isFinite(srv[k]) && srv[k] > 0) return srv[k]; // BUILD 2072 (U-6): 0 = no result
   }
   return null;
 }
@@ -10304,6 +10417,7 @@ function lanternServerLabel(srv) {
  * counters while the page is open — no decorative dashes. */
 let lanternLiveTimer = null;
 let lanternLivePrev = null;
+let lanternLiveLatencyMs = null; // BUILD 2072 (U-7)
 async function paintLanternServers() {
   const mount = document.getElementById('lantern-servers');
   if (!mount) return;
@@ -10365,6 +10479,7 @@ async function paintLanternServers() {
     set('lantern-exit', lanternServerLabel(selSrv));
     const ms = lanternServerMs(selSrv);
     if (ms != null) {
+      lanternLiveLatencyMs = Math.round(ms);
       set('lantern-latency', Math.round(ms) + ' ms');
       set('lantern-last-latency', Math.round(ms) + ' ms');
       const sc = cardByHead(document, /speed/i);
@@ -10382,6 +10497,9 @@ async function paintLanternLive() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   paintLanternSessions();
   const connected = isConnectedWord(engineState.get('lantern'));
+  if (connected && lanternLiveLatencyMs != null) {
+    set('lantern-last-latency', lanternLiveLatencyMs + ' ms');
+  }
   let live = null;
   try { live = await CTRLS.lantern.liveStats(); } catch { live = null; }
   if (currentScreen !== 'lantern') return;
@@ -10446,7 +10564,14 @@ function paintLanternSessions() {
    * adapter could not be identified (never fabricated). */
   set('lantern-last-down', last && last.downBytes != null ? fmtBytes(last.downBytes) : '—');
   set('lantern-last-up', last && last.upBytes != null ? fmtBytes(last.upBytes) : '—');
-  set('lantern-last-latency', last && last.latencyMs != null ? last.latencyMs + ' ms' : '—');
+  /* BUILD 2072 (U-7): while connected the stat is the LIVE
+   * selected-server latency — the 2 s poll must not revert
+   * it to the last closed session. */
+  set('lantern-last-latency',
+    (currentLanternSession && lanternLiveLatencyMs != null)
+      ? lanternLiveLatencyMs + ' ms'
+      : (last && last.latencyMs != null && last.latencyMs > 0
+        ? last.latencyMs + ' ms' : '—'));
   const today = new Date().toDateString();
   const todayMin = closed.filter(s => new Date(s.startedAt).toDateString() === today)
     .reduce((acc, s) => acc + (lanternSessionMinutes(s) || 0), 0);

@@ -89,7 +89,7 @@ function streamParamsFromQuery(q) {
   return {
     mode: q.mode || '', authority: q.authority || '',
     xhttpMode: q.mode || '', xhttpExtra: parseJsonObjectField(q.extra || ''),
-    finalMask: parseJsonObjectField(q.fm || q.finalmask || q.finalMask || ''),
+    finalMask: pickFinalMaskValue([q.fm, q.finalmask, q.finalMask]),
     dialMode: q.dialMode || '',
     tcpUserTimeout: Number(q.tut) > 0 ? Number(q.tut) : 0,
     echConfigList: q.ech || '', echOutbound: parseJsonObjectField(q.echOutbound || ''),
@@ -179,7 +179,7 @@ function parseVmess(link) {
       echConfigList: j.ech || '', mldsa65Verify: j.pqv || '',
       dialMode: j.dialMode || '', tcpUserTimeout: Number(j.tut) > 0 ? Number(j.tut) : 0,
       xhttpMode: j.mode || '', xhttpExtra: parseJsonObjectField(j.extra || ''),
-      finalMask: parseJsonObjectField(j.fm || j.finalmask || j.finalMask || ''),
+      finalMask: pickFinalMaskValue([j.fm, j.finalmask, j.finalMask]),
       allowInsecure: j.insecure === '1',
     },
   };
@@ -1285,38 +1285,218 @@ function normalizeFinalMaskValue(fm) {
     }
     return null; // unusable: drop mask, never fail connect
   }
-  /* BUILD 2071 (T-3): structural validation at this single
-   * choke point, after every decode path. Strict-2070 proved
-   * garbage shapes ({tcp:"fragment"}, {tcp:[null]}, {tcp:[42]},
-   * ["fragment"], {udp:"x"}, {type:"bogus-mask"}) passed
-   * verbatim into streamSettings.finalmask and xray rejected
-   * them at core start — connect hard-failed one layer later.
-   * Now: tcp/udp must be arrays of plain mask objects whose
-   * type is a mask the bundled core knows (allowlist tied to
-   * the shipped xray finalmask registry; an unknown type is
-   * dropped, never passed to die at the core) and whose
-   * settings, when present, is a plain object. Invalid
-   * entries/keys drop; if nothing valid remains, null — the
-   * generated mask stands. Never throws, never mutates input. */
-  const TCP_MASK_TYPES = new Set(['fragment', 'header-custom']);
+  /* BUILD 2072 (N1/N2/U-4): the allowlist is the DOCUMENTED
+   * Xray FinalMask registry (Project X FinalMaskObject,
+   * verified 2026-12-13) — 2071's narrow list silently
+   * dropped valid sudoku/xmc/proxy-protocol/filter (tcp) and
+   * sudoku/xdns/xicmp/realm/udphop/filter (udp) masks and
+   * stripped quicParams, a silent wrong-wire regression.
+   * Settings CONTENTS are validated per type (N2): a mask
+   * whose known settings fields are wrong-typed/grammar-
+   * invalid drops (generated mask stands, connect never
+   * hard-fails at the core); unknown settings keys strip
+   * (Go ignores them — harmless, but never forwarded as
+   * garbage); unknown-schema types keep JSON-safe bounded
+   * settings verbatim. {tcp:{single}} wraps (U-4).
+   * Never throws, never mutates input. */
+  /* Registry verified against the shipped core source
+   * (patterniha v26.12.8 @ 6de03d0, infra/conf/
+   * transport_finalmask.go tcpmaskLoader/udpmaskLoader +
+   * FinalMask{tcp,tcp4,tcp6,udp,udp4,udp6,quicParams}). */
+  const TCP_MASK_TYPES = new Set(['fragment', 'header-custom',
+    'sudoku', 'xmc', 'proxy-protocol', 'filter', 'borrow', 'merge']);
   const UDP_MASK_TYPES = new Set(['mkcp-legacy', 'noise',
-    'salamander', 'header-custom']);
+    'salamander', 'header-custom', 'sudoku', 'xdns', 'xicmp',
+    'realm', 'udphop', 'filter']);
   const plain = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
-  const validMask = (m, types) => plain(m) &&
-    typeof m.type === 'string' && types.has(m.type) &&
-    (m.settings == null || plain(m.settings));
-  const validList = (list, types) => (Array.isArray(list)
-    ? list.filter((m) => validMask(m, types)) : []);
+  const jsonSafe = (x, depth) => {
+    if (depth > 6) return false;
+    if (x == null || typeof x === 'boolean') return true;
+    if (typeof x === 'number') return Number.isFinite(x);
+    if (typeof x === 'string') return x.length <= 8192;
+    if (Array.isArray(x)) return x.length <= 256 &&
+      x.every((e) => jsonSafe(e, depth + 1));
+    if (plain(x)) return Object.keys(x).length <= 64 &&
+      Object.values(x).every((e) => jsonSafe(e, depth + 1));
+    return false;
+  };
+  const rangeOk = (x, min, max) => {
+    if (typeof x !== 'string') return false;
+    const m = /^(\d+)(?:-(\d+))?$/.exec(x.trim());
+    if (!m) return false;
+    const lo = Number(m[1]), hi = m[2] == null ? lo : Number(m[2]);
+    return lo >= min && hi <= max && lo <= hi;
+  };
+  /* lengths/delays: []Int32Range in the core; the src2 string
+   * form ('100') is a shipped shape and stays verbatim. */
+  const rangeFieldOk = (x, min, max) => rangeOk(x, min, max) ||
+    (Array.isArray(x) && x.length >= 1 && x.length <= 64 &&
+      x.every((e) => rangeOk(e, min, max)));
+  const sanitizeSettings = (type, settings) => {
+    if (settings == null) return undefined;
+    if (!plain(settings)) return null;
+    const out = {};
+    if (type === 'fragment') {
+      /* Shipped-core schema (v26.12.8 FragmentMask): packets
+       * string, length/delay/maxSplit Int32Range strings,
+       * lengths/delays []Int32Range. Binary-proven: the src2
+       * string form lengths:"100" is REJECTED by the core
+       * (cannot unmarshal string into []Int32Range) — it
+       * normalizes to ["100"] here; a fragment with no
+       * length(s) is rejected too ("last lengths entry min
+       * can't be 0") and drops. */
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'packets') {
+          const okPackets = typeof val === 'string' &&
+            (val === '' || val.toLowerCase() === 'tlshello' ||
+              rangeOk(val, 1, 65535));
+          if (!okPackets) return null;
+          out.packets = val;
+        } else if (k === 'lengths' || k === 'delays') {
+          const min = k === 'lengths' ? 1 : 0;
+          if (!rangeFieldOk(val, min, 1000000)) return null;
+          out[k] = Array.isArray(val) ? val : [val];
+        } else if (k === 'length' || k === 'delay' ||
+            k === 'maxSplit') {
+          if (!rangeOk(val, k === 'length' ? 1 : 0, 1000000)) {
+            return null;
+          }
+          out[k] = val;
+        }
+        /* unknown fragment keys strip */
+      }
+      if (!out.lengths && !out.length) return null;
+      return out;
+    }
+    if (type === 'salamander') {
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'password') {
+          if (typeof val !== 'string') return null;
+          out.password = val;
+        } else if (k === 'packetSize') {
+          if (!rangeOk(val, 1, 2048)) return null;
+          out.packetSize = val;
+        }
+      }
+      return out;
+    }
+    if (type === 'mkcp-legacy') {
+      const HEADERS = new Set(['none', 'srtp', 'utp', 'wechat',
+        'wechat-video', 'dtls', 'wireguard', 'dns']);
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'value') {
+          if (typeof val !== 'string') return null;
+          out.value = val;
+        } else if (k === 'header') {
+          if (typeof val !== 'string' || !HEADERS.has(val)) return null;
+          out.header = val;
+        }
+      }
+      return out;
+    }
+    if (type === 'noise') {
+      /* Shipped-core NoiseMask: {reset Int32Range, noise[]
+       * {rand,randRange,type,packet,delay}, script string}. */
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'reset') {
+          if (!rangeOk(val, 0, 1000000)) return null;
+          out.reset = val;
+        } else if (k === 'script') {
+          if (typeof val !== 'string') return null;
+          out.script = val;
+        } else if (k === 'noise') {
+          if (!Array.isArray(val) || val.length > 256) return null;
+          const items = [];
+          for (const item of val) {
+            if (!plain(item)) return null;
+            const it = {};
+            for (const [ik, iv] of Object.entries(item)) {
+              if (ik === 'rand' || ik === 'randRange' ||
+                  ik === 'delay') {
+                if (!rangeOk(iv, 0, 1000000)) return null;
+                it[ik] = iv;
+              } else if (ik === 'type') {
+                if (typeof iv !== 'string') return null;
+                it.type = iv;
+              } else if (ik === 'packet') {
+                if (!jsonSafe(iv, 0)) return null;
+                it.packet = iv;
+              }
+            }
+            items.push(it);
+          }
+          out.noise = items;
+        }
+        /* unknown noise keys strip */
+      }
+      if (out.script && out.noise && out.noise.length) return null;
+      return out;
+    }
+    if (type === 'borrow') {
+      const hex = settings.borrowBytesHex;
+      if (typeof hex !== 'string' || !hex ||
+          hex.length % 2 || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+      return { borrowBytesHex: hex };
+    }
+    if (type === 'merge') {
+      for (const k of ['times', 'delayMs', 'maxBytes']) {
+        if (settings[k] == null) continue;
+        if (!Number.isInteger(settings[k])) return null;
+        out[k] = settings[k];
+      }
+      return out;
+    }
+    if (type === 'proxy-protocol') {
+      if (settings.version == null) return {};
+      if (settings.version !== 1 && settings.version !== 2) {
+        return null;
+      }
+      return { version: settings.version };
+    }
+    if (type === 'header-custom') {
+      for (const [k, val] of Object.entries(settings)) {
+        if (k === 'tcp' || k === 'udp' || k === 'clients' ||
+            k === 'servers' || k === 'client' || k === 'server' ||
+            k === 'errors') {
+          if (!jsonSafe(val, 0)) return null;
+          out[k] = val;
+        }
+        /* unknown keys (header, …) strip */
+      }
+      return out;
+    }
+    /* Documented types without a local schema (sudoku, xmc,
+     * proxy-protocol, filter, xdns, xicmp, realm, udphop):
+     * preserve JSON-safe bounded settings verbatim — the
+     * core is the schema authority, dropping a server-
+     * matched mask is the N1 wrong-wire failure. */
+    return jsonSafe(settings, 0) ? settings : null;
+  };
+  const sanitizeMask = (m, types) => {
+    if (!plain(m) || typeof m.type !== 'string' ||
+        !types.has(m.type)) return null;
+    const settings = sanitizeSettings(m.type, m.settings);
+    if (settings === null) return null;
+    const out = { type: m.type };
+    if (settings !== undefined) out.settings = settings;
+    return out;
+  };
+  const validList = (list, types) => {
+    const arr = Array.isArray(list) ? list
+      : (plain(list) ? [list] : []); // {tcp:{single}} wraps
+    return arr.map((m) => sanitizeMask(m, types)).filter(Boolean);
+  };
   if (Array.isArray(v)) {
     const tcp = validList(v, TCP_MASK_TYPES);
     const udp = validList(v, UDP_MASK_TYPES);
     /* Bare array: udp masks route to udp, tcp masks to tcp;
-     * header-custom is valid on both — it rides with the
-     * family the rest of the array declares (tcp if alone,
-     * the 2070 wrap). Garbage entries drop. */
-    const udpOnly = udp.filter((m) => m.type !== 'header-custom');
-    const tcpOnly = tcp.filter((m) => m.type !== 'header-custom');
-    const shared = tcp.filter((m) => m.type === 'header-custom');
+     * shared types (header-custom/sudoku/filter) ride with
+     * the family the rest of the array declares (tcp if
+     * alone, the 2070 wrap). Garbage entries drop. */
+    const sharedTypes = new Set(['header-custom', 'sudoku', 'filter']);
+    const udpOnly = udp.filter((m) => !sharedTypes.has(m.type));
+    const tcpOnly = tcp.filter((m) => !sharedTypes.has(m.type));
+    const shared = tcp.filter((m) => sharedTypes.has(m.type));
     if (tcpOnly.length && udpOnly.length) {
       return { tcp: tcpOnly.concat(shared), udp: udpOnly };
     }
@@ -1327,25 +1507,99 @@ function normalizeFinalMaskValue(fm) {
   if (!plain(v)) return null;
   /* A bare single mask object {type: 'fragment', settings:{}}
    * wraps into its family; an unknown type drops whole. */
-  if (!v.tcp && !v.udp && typeof v.type === 'string') {
-    if (UDP_MASK_TYPES.has(v.type) && v.type !== 'header-custom' &&
-        validMask(v, UDP_MASK_TYPES)) return { udp: [v] };
-    if (validMask(v, TCP_MASK_TYPES)) return { tcp: [v] };
-    return null;
+  if (!v.tcp && !v.tcp4 && !v.tcp6 && !v.udp && !v.udp4 &&
+      !v.udp6 && !v.quicParams && typeof v.type === 'string') {
+    if (UDP_MASK_TYPES.has(v.type) &&
+        !TCP_MASK_TYPES.has(v.type)) {
+      const m = sanitizeMask(v, UDP_MASK_TYPES);
+      return m ? { udp: [m] } : null;
+    }
+    const m = sanitizeMask(v, TCP_MASK_TYPES);
+    return m ? { tcp: [m] } : null;
   }
   const out = {};
-  const tcp = validList(v.tcp, TCP_MASK_TYPES);
-  const udp = validList(v.udp, UDP_MASK_TYPES);
-  if (tcp.length) out.tcp = tcp;
-  if (udp.length) out.udp = udp;
-  return (out.tcp || out.udp) ? out : null;
+  for (const k of ['tcp', 'tcp4', 'tcp6']) {
+    const list = validList(v[k], TCP_MASK_TYPES);
+    if (list.length) out[k] = list;
+  }
+  for (const k of ['udp', 'udp4', 'udp6']) {
+    const list = validList(v[k], UDP_MASK_TYPES);
+    if (list.length) out[k] = list;
+  }
+  /* N1: quicParams is part of FinalMaskObject — preserve a
+   * plain-object value (JSON-safe bounded), alone or beside
+   * masks; a garbage quicParams drops, masks stand. */
+  if (plain(v.quicParams)) {
+    /* Shipped-core QuicParamsConfig field types/enums/
+     * floors (binary-proven: numeric brutalUp is rejected
+     * whole-config). Invalid fields strip; valid tuning
+     * survives. */
+    const qp = {};
+    const src = v.quicParams;
+    if (['', 'brutal', 'reno', 'bbr', 'force-brutal']
+        .includes(String(src.congestion || '').toLowerCase()) &&
+        typeof src.congestion === 'string') {
+      qp.congestion = src.congestion;
+    }
+    if (typeof src.bbrProfile === 'string' &&
+        ['', 'conservative', 'standard', 'aggressive']
+          .includes(src.bbrProfile.toLowerCase())) {
+      qp.bbrProfile = src.bbrProfile;
+    }
+    for (const k of ['brutalUp', 'brutalDown']) {
+      if (typeof src[k] === 'string' && src[k]) qp[k] = src[k];
+    }
+    for (const k of ['debug', 'brutalDisableLossCompensation',
+        'disablePathMTUDiscovery', 'disableChromeParrot',
+        'disableGSO', 'disableStatelessReset']) {
+      if (typeof src[k] === 'boolean') qp[k] = src[k];
+    }
+    for (const k of ['initStreamReceiveWindow',
+        'maxStreamReceiveWindow', 'initConnectionReceiveWindow',
+        'maxConnectionReceiveWindow']) {
+      if (Number.isInteger(src[k]) && src[k] >= 16384) qp[k] = src[k];
+    }
+    if (Number.isInteger(src.maxIdleTimeout) &&
+        src.maxIdleTimeout >= 4 && src.maxIdleTimeout <= 120) {
+      qp.maxIdleTimeout = src.maxIdleTimeout;
+    }
+    if (Number.isInteger(src.keepAlivePeriod) &&
+        src.keepAlivePeriod >= 2 && src.keepAlivePeriod <= 60) {
+      qp.keepAlivePeriod = src.keepAlivePeriod;
+    }
+    if (Number.isInteger(src.maxIncomingStreams) &&
+        src.maxIncomingStreams >= 8) {
+      qp.maxIncomingStreams = src.maxIncomingStreams;
+    }
+    if (!(qp.congestion === 'force-brutal' && !qp.brutalUp)) {
+      out.quicParams = qp;
+    }
+  }
+  return Object.keys(out).length ? out : null;
+}
+/* BUILD 2072 (U-4/A5): fm precedence — a garbage first
+ * spelling must not shadow a valid later one. Candidates
+ * are tried in order; the first that normalizes to a real
+ * mask wins. If none normalize, the first non-empty raw
+ * value is kept (editor/connect drop it as before). */
+function pickFinalMaskValue(candidates) {
+  let firstRaw = '';
+  for (const c of candidates || []) {
+    if (c == null || c === '') continue;
+    if (firstRaw === '') firstRaw = c;
+    const normalized = normalizeFinalMaskValue(
+      parseJsonObjectField(c));
+    if (normalized) return normalized;
+  }
+  return parseJsonObjectField(firstRaw);
 }
 function finalMaskObject(pr) {
-  const fm = pr.finalMask != null && pr.finalMask !== ''
-    ? pr.finalMask : (pr.finalmask != null && pr.finalmask !== ''
-      ? pr.finalmask : pr.fm);
-  if (fm === '' || fm == null) return null;
-  return normalizeFinalMaskValue(fm);
+  for (const c of [pr.finalMask, pr.finalmask, pr.fm]) {
+    if (c == null || c === '') continue;
+    const normalized = normalizeFinalMaskValue(c);
+    if (normalized) return normalized;
+  }
+  return null;
 }
 /* BUILD 2063 fix (H-R4): an ECH outbound tag must never
  * collide with Ember's own tags — a `pool-9` freedom outbound
@@ -7696,6 +7950,17 @@ function profileEditorValues(p) {
     if (f.type === 'json' && values[f.key] && typeof values[f.key] === 'object') {
       values[f.key] = JSON.stringify(values[f.key], null, 1);
     }
+    /* BUILD 2072 (U-3/A4): a stored finalMask in a shipped
+     * shape (base64 / bare array / double-encoded) opens in
+     * the editor as normalized JSON — rename-only save then
+     * works and the mask is preserved, instead of throwing
+     * and forcing the user to clear a working mask. A truly
+     * unusable value stays verbatim (save preserves it
+     * unchanged, below). */
+    if (f.key === 'finalMask' && values[f.key]) {
+      const normalized = normalizeFinalMaskValue(values[f.key]);
+      if (normalized) values[f.key] = JSON.stringify(normalized, null, 1);
+    }
   }
   return values;
 }
@@ -7763,7 +8028,25 @@ function applyProfileEdits(original, values) {
     } else if (f.type === 'json') {
       const t = typeof val === 'string' ? val.trim() : val;
       if (!t) val = '';
-      else {
+      else if (f.key === 'finalMask') {
+        /* BUILD 2072 (U-3/A4): accept every shipped shape on
+         * save (normalized); an unchanged unusable stored
+         * value is preserved verbatim rather than blocking
+         * an unrelated edit; a NEW invalid value still
+         * throws by name (hand-typed strictness). */
+        const normalized = normalizeFinalMaskValue(t);
+        if (normalized) val = normalized;
+        else if (original && original.params &&
+            String(original.params.finalMask == null ? '' :
+              (typeof original.params.finalMask === 'object'
+                ? JSON.stringify(original.params.finalMask)
+                : original.params.finalMask)).trim() ===
+            (typeof t === 'string' ? t : JSON.stringify(t))) {
+          val = original.params.finalMask;
+        } else {
+          throw new Error(f.label + ' is not a valid JSON object');
+        }
+      } else {
         const parsed = parseJsonObjectField(t);
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
           throw new Error(f.label + ' is not a valid JSON object');

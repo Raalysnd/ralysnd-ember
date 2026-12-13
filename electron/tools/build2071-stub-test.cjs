@@ -188,7 +188,8 @@ function extractFn(src, marker) {
       .find((o) => o.tag === 'proxy');
     return out.streamSettings.finalmask || null;
   };
-  const frag = { type: 'fragment', settings: { packets: 'tlshello' } };
+  /* BUILD 2072 re-pin: fragment needs length(s) — binary-proven core rejection without. */
+  const frag = { type: 'fragment', settings: { packets: 'tlshello', lengths: ['100'] } };
   for (const [name, v] of [
     ['tcp string', { tcp: 'fragment' }],
     ['tcp [null]', { tcp: [null] }],
@@ -252,18 +253,18 @@ function extractFn(src, marker) {
 
 /* ---- Stamps + suite parity ---- */
 {
-  ok(appSrc.includes('BUILD 2071') && appSrc.includes('v2071'),
-    'stamps: rail/footer 2071');
+  ok(appSrc.includes('BUILD 2072') && appSrc.includes('v2072'),
+    'stamps: rail/footer 2072 (2072 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2070') && tpl.includes('v2071') && tpl.includes('BUILD 2071'),
-    'stamps: templates v2071, no 2070 stamp remains');
+  ok(!tpl.includes('2071') && tpl.includes('v2072') && tpl.includes('BUILD 2072'),
+    'stamps: templates v2072, no 2071 stamp remains (2072 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
-  ok(ps1.includes('$BuildNumber = 2071'), 'stamps: ps1 default 2071');
+  ok(ps1.includes('$BuildNumber = 2072'), 'stamps: ps1 default 2072 (2072 re-pin)');
   const wf = fs.readFileSync(path.join(electronDir, '..', '.github',
     'workflows', 'windows.yml'), 'utf8');
-  ok((wf.match(/-BuildNumber 2071/g) || []).length === 3 &&
-    !wf.includes('-BuildNumber 2070'), 'stamps: workflow 2071 x3');
+  ok((wf.match(/-BuildNumber 2072/g) || []).length === 3 &&
+    !wf.includes('-BuildNumber 2071'), 'stamps: workflow 2072 x3 (2072 re-pin)');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');

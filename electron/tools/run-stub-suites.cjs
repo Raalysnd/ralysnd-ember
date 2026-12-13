@@ -143,6 +143,7 @@ const SUITES = [
   'build2069-c-stub-test.cjs', // BUILD 2069 Worker C service.log shareable locks
   'build2070-stub-test.cjs', // BUILD 2070 S-1/S-2/S-3 locks
   'build2071-stub-test.cjs', // BUILD 2071 strict-2070 T-1..T-4 locks
+  'build2072-stub-test.cjs', // BUILD 2072 strict-2071 6M/7L locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the stub count; the matrix

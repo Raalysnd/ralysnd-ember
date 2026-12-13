@@ -62,7 +62,10 @@ o = out(`vless://${UUID}@h.example.net:443?security=reality&type=tcp&pbk=PK&sid=
 check('C-5 mldsa65Verify', o.streamSettings.realitySettings.mldsa65Verify === 'MLDSA');
 const fm = { tcp: [{ type: 'fragment', settings: { packets: 'tlshello', lengths: '100', delays: '10' } }] };
 o = out(`trojan://pw@h.example.net:443?security=tls&type=tcp&fm=${enc(JSON.stringify(fm))}#x`);
-check('C-5 per-profile finalmask', eq(o.streamSettings.finalmask, fm));
+/* BUILD 2072 re-pin: string lengths/delays normalize to
+ * []Int32Range arrays (shipped core rejects the string form). */
+check('C-5 per-profile finalmask', eq(o.streamSettings.finalmask,
+  { tcp: [{ type: 'fragment', settings: { packets: 'tlshello', lengths: ['100'], delays: ['10'] } }] }));
 check('C-5 invalid fm never hard-fails connect (BUILD 2070 re-pin: owner PC instant-fail; mask dropped, config builds)',
   (() => { try { const oo = out(`trojan://pw@h.example.net:443?security=tls&fm=notjson#x`);
     return !oo.streamSettings.finalmask; } catch { return false; } })());

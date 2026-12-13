@@ -198,7 +198,28 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
     const nonFilter = fresh.filter((r) =>
       !/wiresock|winpkfilter|filter driver|lightweight filter/i.test(
         String(r.alias || '') + ' ' + String(r.description || '')));
-    if (nonFilter.length === 1) return nonFilter[0].index;
+    /* BUILD 2072 (adapter residual): sole-non-filter trust
+     * needs corroboration. Ethernet 2 + a tun0-WireSock
+     * variant with the tun0 base ABSENT returned the
+     * physical adapter — a killswitch bound to the NIC is
+     * a leak class. Trust the sole non-filter only when
+     * every filter variant is its own variant
+     * ("<alias>-…Filter…") or it is itself tunnel-shaped
+     * (tun-star/Lantern/Wintun — known filter drivers off
+     * another base stay excluded, suite H). Otherwise
+     * refuse by name below. */
+    if (nonFilter.length === 1) {
+      const sole = nonFilter[0];
+      const soleAlias = String(sole.alias || '');
+      const variants = fresh.filter((r) => r !== sole);
+      const corroborated = variants.every((r) =>
+        String(r.alias || '').startsWith(soleAlias + '-') &&
+        /filter/i.test(String(r.alias || '')));
+      const tunnelShaped = /^(tun|lantern|wintun|wireguard)/i
+        .test(soleAlias) ||
+        /wintun|wireguard|tunnel/i.test(String(sole.description || ''));
+      if (corroborated || tunnelShaped) return sole.index;
+    }
     const bases = fresh.filter((r) => fresh.every((o) => o === r ||
       (String(o.alias || '').startsWith(String(r.alias || '') + '-') &&
         /filter/i.test(String(o.alias || '')))));
