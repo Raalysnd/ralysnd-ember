@@ -1347,6 +1347,32 @@ function normalizeFinalMaskValue(fm) {
   const isUint = (x, max) => Number.isInteger(x) && x >= 0 && x <= max;
   const strList = (x) => Array.isArray(x) && x.length <= 256 &&
     x.every((e) => isStr(e));
+  /* BUILD 2074 (W-2): strict IPv6 — the old hex/colon shape
+   * admitted 1:2:3:4:5:6:7:8:9, :::, :::/64, 12345::,
+   * 1::2::3, all rejected by the shipped core. RFC 4291:
+   * at most one ::, 1-4 hex per group, <=8 groups (embedded
+   * IPv4 counts as two), no zone id. */
+  const ipv6Ok = (s) => {
+    if (!s || s.includes('%')) return false;
+    let rest = s, v4Groups = 0;
+    const v4 = /(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(s);
+    if (v4) {
+      if (!v4.slice(1).every((o) => Number(o) <= 255 &&
+          String(Number(o)) === o)) return false;
+      rest = s.slice(0, v4.index);
+      if (!rest.endsWith(':')) return false;
+      rest = rest.slice(0, -1);
+      v4Groups = 2;
+      if (rest === '') return false;
+    } else if (s.includes('.')) return false;
+    const halves = rest.split('::');
+    if (halves.length > 2) return false;
+    const groups = (h) => h === '' ? [] : h.split(':');
+    const all = halves.flatMap(groups);
+    if (!all.every((g) => /^[0-9a-fA-F]{1,4}$/.test(g))) return false;
+    const total = all.length + v4Groups;
+    return halves.length === 2 ? total < 8 : total === 8;
+  };
   const ipOk = (x) => {
     if (!isStr(x)) return false;
     const bare = x.split('/')[0];
@@ -1355,7 +1381,7 @@ function normalizeFinalMaskValue(fm) {
         (x === bare || /\/\d{1,2}$/.test(x.slice(bare.length)) &&
           Number(x.slice(bare.length + 1)) <= 32);
     }
-    return /^[0-9a-fA-F:]+$/.test(bare) && bare.includes(':') &&
+    return ipv6Ok(bare) &&
       (x === bare || /\/\d{1,3}$/.test(x.slice(bare.length)) &&
         Number(x.slice(bare.length + 1)) <= 128);
   };
@@ -1456,9 +1482,26 @@ function normalizeFinalMaskValue(fm) {
     if (!plain(x)) return null;
     const out = {};
     for (const k of ['serverName', 'minVersion', 'maxVersion',
-        'cipherSuites', 'fingerprint', 'pinnedPeerCertSha256',
-        'verifyPeerCertByName', 'echServerKeys', 'echConfigList']) {
+        'cipherSuites', 'verifyPeerCertByName', 'echServerKeys',
+        'echConfigList']) {
       if (isStr(x[k])) out[k] = x[k];
+    }
+    /* BUILD 2074 (W-2): bogus fingerprint/pinnedPeerCertSha256
+     * in a realm/xdns tlsConfig hard-fail the shipped core
+     * (binary-proven v26.12.8). Fingerprint = uTLS allowlist
+     * (+ hello<name>_<ver>), pcs = 64-hex; invalid strips,
+     * the mask stands. */
+    if (isStr(x.fingerprint) && (!x.fingerprint ||
+        /^(chrome|firefox|safari|ios|android|edge|360|qq|random|randomized|hellorandomized)$/i
+          .test(x.fingerprint) ||
+        /^hello(chrome|firefox|safari|ios|android|edge|360|qq|random)_[0-9]+$/i
+          .test(x.fingerprint))) {
+      out.fingerprint = x.fingerprint;
+    }
+    if (isStr(x.pinnedPeerCertSha256) &&
+        (!x.pinnedPeerCertSha256 ||
+         /^[0-9a-fA-F]{64}$/.test(x.pinnedPeerCertSha256))) {
+      out.pinnedPeerCertSha256 = x.pinnedPeerCertSha256;
     }
     for (const k of ['allowInsecure', 'enableSessionResumption',
         'disableSystemRoot', 'rejectUnknownSni', 'useSystemCA']) {
@@ -1506,10 +1549,14 @@ function normalizeFinalMaskValue(fm) {
         'disableGSO', 'disableStatelessReset']) {
       if (typeof src[k] === 'boolean') qp[k] = src[k];
     }
+    /* BUILD 2074 (W-2): 1e20 windows/maxIncomingStreams
+     * overflow uint64 decode in the core; cap at
+     * MAX_SAFE_INTEGER (binary-proven OK), strip above. */
     for (const k of ['initStreamReceiveWindow',
         'maxStreamReceiveWindow', 'initConnectionReceiveWindow',
         'maxConnectionReceiveWindow']) {
-      if (Number.isInteger(src[k]) && src[k] >= 16384) qp[k] = src[k];
+      if (Number.isInteger(src[k]) && src[k] >= 16384 &&
+          src[k] <= Number.MAX_SAFE_INTEGER) qp[k] = src[k];
     }
     if (Number.isInteger(src.maxIdleTimeout) &&
         src.maxIdleTimeout >= 4 && src.maxIdleTimeout <= 120) {
@@ -1520,7 +1567,8 @@ function normalizeFinalMaskValue(fm) {
       qp.keepAlivePeriod = src.keepAlivePeriod;
     }
     if (Number.isInteger(src.maxIncomingStreams) &&
-        src.maxIncomingStreams >= 8) {
+        src.maxIncomingStreams >= 8 &&
+        src.maxIncomingStreams <= Number.MAX_SAFE_INTEGER) {
       qp.maxIncomingStreams = src.maxIncomingStreams;
     }
     if (String(qp.congestion || '').toLowerCase() ===
@@ -1815,8 +1863,13 @@ function normalizeFinalMaskValue(fm) {
           out.mode = val;
         } else if (k === 'interval') {
           if (!rangeOk(val, 0, 1000000)) return null;
-          const lo = Number(String(val).split('-')[0]);
-          if (lo !== 0 && lo < 5) return null;
+          /* BUILD 2074 (W-2): interval 0-3/0-5 rejected by
+           * the core — only 0/0-0 (default) or lo>=5 stands
+           * (binary-proven). */
+          const parts = String(val).split('-');
+          const lo = Number(parts[0]);
+          const hi = parts.length > 1 ? Number(parts[1]) : lo;
+          if (!((lo === 0 && hi === 0) || lo >= 5)) return null;
           out.interval = val;
         } else if (k === 'remoteIPs') {
           if (!strList(val) || !val.every(ipOk)) return null;
@@ -1832,8 +1885,13 @@ function normalizeFinalMaskValue(fm) {
     if (type === 'filter') {
       for (const k of ['blockedSourceIPs', 'allowedSourceIPs']) {
         if (settings[k] == null) continue;
+        /* BUILD 2074 (W-2): geoip:zzqq (and geoip:us — the
+         * shipped geoip.dat carries only cn/ir/ru + named
+         * lists, all 676 two-letter codes binary-probed)
+         * hard-fails the core; unknown codes drop the mask. */
         if (!strList(settings[k]) || !settings[k].every((e) =>
-            ipOk(e) || /^geoip:[a-z0-9_-]+$/i.test(e))) return null;
+            ipOk(e) || /^geoip:(cn|ir|ru|private|cloudflare|google|facebook|twitter|telegram|netflix|fastly|tor|blacklist-ir|blacklist-ru)$/i
+              .test(e))) return null;
         out[k] = settings[k];
       }
       return out;
@@ -1853,9 +1911,15 @@ function normalizeFinalMaskValue(fm) {
               if (!strList(d.names)) return null;
               dom.names = d.names;
             }
+            /* BUILD 2074 (W-2): xdns limits unbounded
+             * (lenLimit -5/999999 etc.) rejected by the
+             * core; bounds binary-proven v26.12.8:
+             * lenLimit 0-255, labelLimit 0-63, edns0 0-4096. */
+            const limMax = { lenLimit: 255, labelLimit: 63,
+              edns0: 4096 };
             for (const dk of ['lenLimit', 'labelLimit', 'edns0']) {
               if (d[dk] == null) continue;
-              if (!Number.isInteger(d[dk])) return null;
+              if (!isUint(d[dk], limMax[dk])) return null;
               dom[dk] = d[dk];
             }
             if (d.types != null) {

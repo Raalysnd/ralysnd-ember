@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2073</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2074</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2073</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2074</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2073 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2074 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -4911,6 +4911,25 @@ async function pingProfileInto(p, el) {
  * own promise still carries its error to the row's toast. */
 let lanternCycleChain = Promise.resolve();
 let lanternLiveLatencyMs = null; // BUILD 2072 (U-7), reset 2073 (V-4)
+/* BUILD 2074 (W-4): one repaint for every latency-bearing
+ * node — cycle-switch and no-ms row-tap reset the variable
+ * but left the previous server's ms in the DOM. null
+ * clears lantern-latency, lantern-last-latency and the
+ * speed-card latency statnum to the honest dash. */
+function paintLanternLatency(ms) {
+  if (typeof document === 'undefined') return; // extraction harnesses
+  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  const txt = ms == null ? '\u2014' : Math.round(ms) + ' ms';
+  set('lantern-latency', txt);
+  set('lantern-last-latency', txt);
+  const sc = cardByHead(document, /speed/i);
+  if (sc) sc.querySelectorAll('.statlbl').forEach(l => {
+    if (l.textContent.trim().toLowerCase() === 'latency') {
+      const n = l.parentElement && l.parentElement.querySelector('.statnum');
+      if (n) n.textContent = txt;
+    }
+  });
+}
 async function cycleLanternServer(valEl) {
   const guard = CTRLS.lantern.cycleGuard();
   const run = async () => {
@@ -4943,6 +4962,7 @@ async function cycleLanternServer(valEl) {
      * computation, not the Connected word). */
     await CTRLS.lantern.selectServer(next.id || next.serverId);
     lanternLiveLatencyMs = null; // BUILD 2073 (V-4): switch resets
+    paintLanternLatency(null); // BUILD 2074 (W-4): repaint/clear DOM
     if (valEl) valEl.innerHTML = esc(next.name || next.id || 'Selected') + ' <span class="chev">›</span>';
   };
   const p = lanternCycleChain.then(run, run);
@@ -8269,7 +8289,10 @@ function scrubReportLogLine(text) {
     .replace(/\b(proxy-authorization|authorization)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(set-cookie|cookie)(\s*:\s*).*/gi, '$1$2[redacted]')
     .replace(/\b(Basic|Bearer|Digest|NTLM|Negotiate|GSSAPI|SPNEGO)\s+\S+/gi, '$1 [redacted]')
-    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+(?:is|was)\s+|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi, '$1$2[redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|pass[_-]?word|presharedkey|apikey|privatekey|username|pass(?=[\s:=|]|$)|user(?=\s))[\w-]*)(\s*["']?\s*[:=|]\s*|\s+(?:is|was)\s+|\s+)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
+      (m, k, sep, val) => (/^\s+$/.test(sep) &&
+        /^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful)$/i.test(val)
+        ? m : k + sep + '[redacted]'))
     .replace(/\b([\w-]*?(?:credential|auth|signature|pwd|session|cookie|psk|user|response|nonce|cnonce|csrf|salt|otp|login|uid|account|phone|mobile|publickey|pin|mfa|code|keystore|keys|mykey)[\w-]*|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?)(\s*["']?\s*[:=|]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/gi,
       (m, k, sep, val) => (/code$/i.test(k) && /^-\d+$/.test(val)
         ? m : k + sep + '[redacted]'))
@@ -8281,17 +8304,34 @@ function scrubReportLogLine(text) {
      * rule needs [:=|]. Keyword-allowlist only (never value
      * shape: version/build/ms numbers survive); diagnostic
      * value words (login failed, session started) survive. */
-    .replace(/\b(ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-[\w-]+|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
-    .replace(/\b(pwd|otp|session|cookie|psk|login|account|phone|mobile|publickey|privatekey|uid|mfa)(\s+(?:is|was)\s+|\s+)(\S+)/gi,
-      (m, k, sp, val) => ((/^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful)$/i
-        .test(val) || /^[[=]/.test(val)) ? m : k + sp + '[redacted]'))
+    /* BUILD 2074 (W-1): OpenSSH cert key types
+     * (ssh-ed25519-cert-v01@openssh.com, ecdsa-…-cert-v01@…)
+     * and cert-authority lines leaked the key body. */
+    .replace(/\b(?:cert-authority[^\s]*\s+)?(ssh-(?:ed25519|rsa|dss)(?:-cert-v01@openssh\.com)?|ecdsa-sha2-[\w-]+(?:@openssh\.com)?|sk-[\w@.-]+)\s+\S+(?:\s+\S+)?/gi, '$1 [redacted]')
+    /* BUILD 2074 (W-1): underscore compounds (session_id,
+     * api_key, private_key, public_key) and space forms
+     * (authorization/signature/nonce/csrf + value) leaked;
+     * pwd - secret / pwd [secret] / "pwd" "secret" too.
+     * Diagnostic value words still survive. */
+    /* BUILD 2074 (W-1): spaced/bare phone shapes (phone +98
+     * 912 345 6789, mobile 0912 345 6789, call +989…) —
+     * plausibility-gated (+ or trunk-0 grouped, 10-15
+     * digits) so build/version/ms numbers survive. */
+    .replace(/\+\d[\d\s().-]{6,}\d/g,
+      (m) => { const d = m.replace(/\D/g, '');
+        return d.length >= 10 && d.length <= 15 ? '[phone]' : m; })
+    .replace(/\b0\d{2,3}[\s-]\d{3,4}[\s-]\d{4}\b/g, '[phone]')
+    .replace(/(["'])(pwd|password|passwd|passphrase|secret|token|api[_-]?key|session[_-]?id)\1(\s+)(["'])(?:(?!\4).)*\4/gi, '$1$2$1$3[redacted]')
+    .replace(/\b([\w-]*?(?:token|secret|password|passwd|passphrase|passcode|credential|signature|authorization|session|cookie|csrf|nonce|cnonce|salt|response|api[_-]?key|private[_-]?key|public[_-]?key|presharedkey|pwd|otp|psk|login|account|phone|mobile|uid|mfa|auth)[\w-]*)(\s+(?:is|was)\s+|\s+-\s+|\s+)(\S+)/gi,
+      (m, k, sp, val) => ((/^(?:failed|failure|error|expired|invalid|missing|required|started|stopped|closed|denied|timeout|ok|success|established|locked|successful|enabled|disabled|mode|check|required)$/i
+        .test(val) || /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user)\]/.test(val) || /^=/.test(val)) ? m : k + sp + '[redacted]'))
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
     .replace(/<(password|passwd|passphrase|secret|token|credential|auth|api[_-]?key)>([^<]*)<\/\1>/gi, '<$1>[redacted]</$1>')
     .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
     .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
     .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
-    .replace(/(?<![\w-])(host|hostname|sni|server|peer|endpoint|dest|destination|upstream|gateway|dns|connect|resolved|via)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
+    .replace(/(?<![\w-])(host|hostname|sni|server|servername|peer|endpoint|dest|destination|upstream|gateway|dns|connect|resolved|via|target|address|remote|domain|through|proxy|from)(\s*[:=]\s*)\S+/gi, '$1$2[host]')
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -8304,9 +8344,13 @@ function scrubReportLogLine(text) {
     .replace(/\b(tcp|udp):([a-z0-9_.-]+)(:\d+)?(?:\/[^\s'"]*)?/gi,
       (m, scheme, label, port) => (label.toLowerCase() === 'localhost'
         ? m : scheme + ':[host]' + (port || '')))
-    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|connecting|connected|connect|resolving|resolved|destination|endpoint|upstream|peer|server|host|hostname|sni|gateway|dns|dest|via)\s+(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)(:\d+)?/gi,
-      (m, verb, label, port) => (/^(?:localhost|failed|failure|error|timeout|timed|refused|closed|reset|ok|success|successfully|established|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown)$/i
-        .test(label) ? m : verb + ' [host]' + (port || '')))
+    /* BUILD 2074 (W-1): destination synonyms target/
+     * address/remote/domain/servername/through/proxy/from,
+     * "via the myserver" (article) and "connected via
+     * myserver" (via was eaten as the label) leaked. */
+    .replace(/(?<![\w-])(accepted|dialing|dial|connecting to|connected to|connect to|connecting via|connected via|connecting|connected|connect|resolving|resolved|destination|endpoint|upstream|peer|server|servername|host|hostname|sni|gateway|dns|dest|via|target|address|remote|domain|through|proxy|from)\s+(?:(the|a|an)\s+)?\[?(?!(?:tcp|udp):)([a-z0-9_-]+(?:\.[a-z0-9_-]+)*)\]?(:\d+)?/gi,
+      (m, verb, article, label, port) => (/^(?:localhost|failed|failure|error|timeout|timed|refused|closed|reset|ok|success|successfully|established|dropped|lost|tcp|udp|tls|http|https|in|to|the|a|an|is|was|not|no|yes|true|false|null|none|unknown|port|mode|settings|enabled|disabled|use|via)$/i
+        .test(label) ? m : verb + ' ' + (article ? article + ' ' : '') + '[host]' + (port || '')))
     .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
       (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
         /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
@@ -10481,6 +10525,7 @@ async function paintLanternServers() {
       try {
         await CTRLS.lantern.selectServer(id);
         lanternLiveLatencyMs = null; // BUILD 2073 (V-4): switch resets
+        paintLanternLatency(null); // BUILD 2074 (W-4): repaint/clear DOM
         showSvcNote('Lantern server selected.');
         paintLanternServers().catch(() => {});
         paintEnginePage();
@@ -10494,19 +10539,15 @@ async function paintLanternServers() {
     set('lantern-exit', lanternServerLabel(selSrv));
     const ms = lanternServerMs(selSrv);
     /* BUILD 2073 (V-4): a selected server with no measured
-     * latency clears the previous server's live value. */
-    if (ms == null) lanternLiveLatencyMs = null;
-    if (ms != null) {
+     * latency clears the previous server's live value.
+     * BUILD 2074 (W-4): and repaints/clears the DOM nodes
+     * (lantern-latency + speed statnum stayed stale). */
+    if (ms == null) {
+      lanternLiveLatencyMs = null;
+      paintLanternLatency(null);
+    } else {
       lanternLiveLatencyMs = Math.round(ms);
-      set('lantern-latency', Math.round(ms) + ' ms');
-      set('lantern-last-latency', Math.round(ms) + ' ms');
-      const sc = cardByHead(document, /speed/i);
-      if (sc) sc.querySelectorAll('.statlbl').forEach(l => {
-        if (l.textContent.trim().toLowerCase() === 'latency') {
-          const n = l.parentElement && l.parentElement.querySelector('.statnum');
-          if (n) n.textContent = Math.round(ms) + ' ms';
-        }
-      });
+      paintLanternLatency(ms);
     }
   }
 }

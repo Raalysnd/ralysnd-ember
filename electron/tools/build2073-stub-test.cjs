@@ -162,13 +162,13 @@ function extractFn(src, marker) {
 {
   const resets = (appSrc.match(/lanternLiveLatencyMs = null; \/\/ BUILD 2073 \(V-4\)/g) || []).length;
   ok(resets >= 4, 'V-4: latency reset on switch x2/reconnect/disconnect', String(resets));
-  ok(/if \(ms == null\) lanternLiveLatencyMs = null;/.test(appSrc),
+  ok(/if \(ms == null\) \{\s*lanternLiveLatencyMs = null;/.test(appSrc),
     'V-4: selected server with no ms clears stale latency');
-  ok(appSrc.includes('BUILD 2073') && appSrc.includes('v2073'),
-    'stamps: rail/footer 2073');
+  ok(appSrc.includes('BUILD 2074') && appSrc.includes('v2074'),
+    'stamps: rail/footer 2074 (2074 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2072') && tpl.includes('v2073') && tpl.includes('BUILD 2073'),
-    'stamps: templates 2073');
+  ok(!tpl.includes('2073') && tpl.includes('v2074') && tpl.includes('BUILD 2074'),
+    'stamps: templates 2074 (2074 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

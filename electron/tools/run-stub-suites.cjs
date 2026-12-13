@@ -145,6 +145,7 @@ const SUITES = [
   'build2071-stub-test.cjs', // BUILD 2071 strict-2070 T-1..T-4 locks
   'build2072-stub-test.cjs', // BUILD 2072 strict-2071 6M/7L locks
   'build2073-stub-test.cjs', // BUILD 2073 strict-2072 3M/1L locks
+  'build2074-stub-test.cjs', // BUILD 2074 strict-2073 3M/1L locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
   // separately, deliberately outside the stub count; the matrix

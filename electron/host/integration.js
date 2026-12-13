@@ -218,21 +218,24 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
      * never identify as Lantern's, corroborated or not. */
     const pseudo = (r) => /teredo|isatap|6to4|ip-https|pseudo-interface/i
       .test(String(r.alias || '') + ' ' + String(r.description || ''));
+    /* BUILD 2074 (W-3): corroborate strictly — a WireGuard
+     * description beside a foreign tun0 filter variant was
+     * trusted as Lantern's. Tunnel-shaped now means ONLY a
+     * tun-star/lantern/wintun alias or lantern/wintun
+     * description (suite H + owner tun0 shapes), and it is
+     * required on EVERY identification path, corroborated
+     * own-filter variants included. */
+    const tunnelShaped = (r) => /^(tun|lantern|wintun)/i
+        .test(String(r.alias || '')) ||
+      /wintun|lantern/i.test(String(r.description || ''));
     if (nonFilter.length === 1) {
       const sole = nonFilter[0];
       const soleAlias = String(sole.alias || '');
-      const variants = fresh.filter((r) => r !== sole);
-      const corroborated = variants.every((r) =>
-        String(r.alias || '').startsWith(soleAlias + '-') &&
-        /filter/i.test(String(r.alias || '')));
-      const tunnelShaped = /^(tun|lantern|wintun|wireguard)/i
-        .test(soleAlias) ||
-        /wintun|wireguard|lantern/i.test(String(sole.description || ''));
-      if (!pseudo(sole) && (corroborated || tunnelShaped)) {
+      if (!pseudo(sole) && tunnelShaped(sole)) {
         return sole.index;
       }
     }
-    const bases = fresh.filter((r) => !pseudo(r) &&
+    const bases = fresh.filter((r) => !pseudo(r) && tunnelShaped(r) &&
       fresh.every((o) => o === r ||
       (String(o.alias || '').startsWith(String(r.alias || '') + '-') &&
         /filter/i.test(String(o.alias || '')))));
@@ -243,13 +246,23 @@ function identifyLanternAdapter(table, baseline, pinnedIdentity) {
       ') — refusing to guess which one is Lantern\'s');
   }
   /* BUILD 2073 (V-3): a sole fresh pseudo-interface is not
-   * Lantern's adapter either — named refusal, never a bind. */
+   * Lantern's adapter either — named refusal, never a bind.
+   * BUILD 2074 (W-3): same for a sole fresh NON-tunnel
+   * adapter (Ethernet 2, no/hardware description) — it was
+   * pinned as Lantern's. Only a tun-star/lantern/wintun alias
+   * or lantern/wintun description identifies. */
   if (/teredo|isatap|6to4|ip-https|pseudo-interface/i.test(
       String(fresh[0].alias || '') + ' ' +
       String(fresh[0].description || ''))) {
     throw new Error('killswitch: cannot arm for engine "lantern": the only new adapter is a Windows pseudo-interface (' +
       JSON.stringify(fresh[0].alias || fresh[0].description || fresh[0].index) +
       '), not Lantern\'s tunnel — refusing to bind the killswitch to it');
+  }
+  if (!(/^(tun|lantern|wintun)/i.test(String(fresh[0].alias || '')) ||
+        /wintun|lantern/i.test(String(fresh[0].description || '')))) {
+    throw new Error('killswitch: cannot arm for engine "lantern": the only new adapter (' +
+      JSON.stringify(fresh[0].alias || fresh[0].description || fresh[0].index) +
+      ') has no Lantern/Wintun tunnel shape — refusing to bind the killswitch to a non-tunnel adapter');
   }
   return fresh[0].index;
 }
