@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2079</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2080</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2079</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2080</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2079 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2080 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -8390,7 +8390,14 @@ function scrubReportLogLine(text) {
      * log prefix, not a destination (prefix class is possessive
      * only, and a dotted token of label words alone is kept by
      * scrubDotted below so proc.exit survives). */
+    /* BUILD 2080 (AC-2): hyphen/underscore-compound destination
+     * labels (network-interface, tun-interface, network-adapter,
+     * wan-path) are labels — the compound prefix is a closed
+     * network-role family, so ember-host stays a log prefix. */
+    const DEST_COMPOUND_PREFIX = zwPat('network|tun|wan|lan|vpn|' +
+      'ethernet|wireless|virtual|physical');
     const DEST_LABEL = zwPat(String.raw`(?:\.+|(?:[\w-]+\.+)+)?(?:(?:my|our|your|the|this|that)-)?` +
+      String.raw`(?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2})?` +
       String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*(?:\.+[\w-]+)*\.*`);
     const DIAG = zwPat('failed|failure|error|expired|invalid|missing|required|' +
       'started|stopped|closed|denied|timeout|ok|success|successfully|' +
@@ -8533,7 +8540,7 @@ function scrubReportLogLine(text) {
     const tailWords = (tail) => tail.replace(/["'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]/g, ' ')
       .replace(/\u0001/g, '')
       .split(/[\s,;]+/)
-      .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<*]+|[\])\x7d>.,;:*]+$/g, '');
+      .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<*]+|[\])\x7d>.,;:*!?]+$/g, '');
         return /^[A-Za-z]+(?:-[A-Za-z]+)+$/.test(bare) ? bare.split('-') : [bare]; })
       .filter(Boolean);
     const isPlaceholder = (w) =>
@@ -8561,18 +8568,32 @@ function scrubReportLogLine(text) {
      * output, not a label ([email] extra is idempotent). */
     const isPlaceholderLabel = (k) =>
       /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/i.test(k);
+    /* BUILD 2080 (AC-1): an HTML comment in the tail is a
+     * diagnostic boundary, not a value (exit: <!--x--> survives
+     * byte-identical; exit: <!--x--> myserver still redacts). */
+    const stripTailComments = (tail) => tail
+      .replace(/<!--[^]*?(?:-->|$)/g, ' ')
+      /* the '<' of a comment can be eaten as SEP_OPEN, leaving
+       * a '!--x--' tail fragment (exit <!--x--> at EOL) */
+      .replace(/^!--[^]*?(?:-->|$)/, ' ');
     const credTailKeep = (label, sep, tail) => {
-      const words = tailWords(tail);
+      const words = tailWords(stripTailComments(tail));
       if (!words.length) return true;
       if (words.every(isBoolWord)) return true;
       const codeLabel = /^[\[(\x7b*"'\u2018\u201c\u00ab\u2039]?code[\])\x7d*"'\u2019\u201d\u00bb\u203a]?$/i.test(label);
       if (codeLabel && !/[:=|]/.test(sep) &&
           words.every(isNumericWord)) return true;
-      /* assign/quoted/bracket credential values fail closed */
+      /* assign/quoted credential values fail closed; a bracketed
+       * diagnostic head (password (retry)) is a shield, not a
+       * value — BUILD 2080 (AC-1) so it survives as a diagnostic
+       * line under a pending label. */
+      const allDiag = words.every((w) => isDiagWord(w) ||
+        isNumericWord(w) || reLabelWord.test(w));
       if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\\u0002$!?*^]/.test(sep) ||
           /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;|<!--/i.test(sep) ||
-          /[\[(\x7b<"'`\u2018\u201c\u00ab\u2039]/.test(sep) ||
-          /^["'`\u2018\u201c\u00ab\u2039]/.test(tail)) return false;
+          (/["'`\u2018\u201c\u00ab\u2039]/.test(sep) && !allDiag) ||
+          (/[\[(\x7b<]/.test(sep) && !allDiag) ||
+          (/^["'`\u2018\u201c\u00ab\u2039]/.test(tail) && !allDiag)) return false;
       let diagSeen = false;
       for (const w of words) {
         if (isDiagWord(w)) { diagSeen = true; continue; }
@@ -8582,7 +8603,7 @@ function scrubReportLogLine(text) {
       return diagSeen;
     };
     const destTailKeep = (label, sep, tail) => {
-      const words = tailWords(tail);
+      const words = tailWords(stripTailComments(tail));
       if (!words.length) return true;
       const bareLabel = label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '');
       if (/^(?:locale|language)$/i.test(bareLabel) &&
@@ -8612,8 +8633,11 @@ function scrubReportLogLine(text) {
       /* BUILD 2078 (AA-2): new synonym stems compound too. */
       'combination|cipher|keyfile|keytab|keychain|keyring|accesscode|' +
       'securitycode|unlockcode|resetcode|verifycode|productkey|cdkey');
+    /* BUILD 2080 (AC-2): a compound destination label with a
+     * glued hyphen/underscore value (network-interface-myserver)
+     * is label+value, like exit-myserver. */
     const reCompound = new RegExp(zwPat(String.raw`(?<![\w-])` +
-      String.raw`((?:${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})`) +
+      String.raw`((?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2}(?:interface|adapter|path|outlet|circuit)|${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})`) +
       String.raw`([A-Za-z0-9\u0001]+(?:[_-][A-Za-z0-9\u0001]+)*)` +
       String.raw`((?:[ \t]+${VAL_TAIL})?)`, 'gi');
     const reKnownPart = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
@@ -8633,8 +8657,10 @@ function scrubReportLogLine(text) {
           keep += (i === 0 ? sep : parts[i - 1]) + part;
           continue;
         }
-        const destFirst = new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
-          .test(first) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
+        const destFirst = (new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
+          .test(first) || new RegExp('^(?:' + DEST_COMPOUND_PREFIX +
+          ')[-_]{1,2}(?:interface|adapter|path|outlet|circuit)$', 'i')
+          .test(first)) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
           .test(first);
         return keep + (i === 0 ? sep : parts[i - 1]) +
           (destFirst ? '[host]' : '[redacted]'); /* tail consumed */
@@ -8644,14 +8670,41 @@ function scrubReportLogLine(text) {
         const keepTail = words.every((w) => isDiagWord(w) ||
           isNumericWord(w) || reDiagDest.test(w) || reLabelWord.test(w));
         if (!keepTail) {
-          const destFirst = new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
-            .test(first) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
+          const destFirst = (new RegExp('^(?:' + DEST_WORDS + ')$', 'i')
+            .test(first) || new RegExp('^(?:' + DEST_COMPOUND_PREFIX +
+            ')[-_]{1,2}(?:interface|adapter|path|outlet|circuit)$', 'i')
+            .test(first)) && !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i')
             .test(first);
           return first + sep + suffix + ' ' +
             (destFirst ? '[host]' : '[redacted]');
         }
       }
       return m;
+    };
+    /* BUILD 2080 (AC-2): glued dotted label+value
+     * (exit..myserver, exit...myserver, password...abc123secret,
+     * and the single-dot tail form exit.myserver correct horse
+     * where the value hid inside the label token) — a dotted
+     * value segment that is not diagnostic/label/placeholder/
+     * numeric is split off with a space so the whole-value
+     * rules judge it (and its tail) as the label's value.
+     * Diagnostic segments stay glued (exit..node, exit..ready,
+     * password..required, proc.exit survive byte-identical). */
+    const reGluedDotted = new RegExp(zwPat(String.raw`(?<![\w.@/-])(?<!tcp:|udp:)` +
+      String.raw`((?:[\w-]+\.+)*?[\w-]*?(?:${CRED_STEMS}|${DEST_WORDS}|pass|key|code)[\w-]*)` +
+      String.raw`(\.+)(["'\u2018\u201c\u00ab\u2039\[]?[\w][\w-]*)`), 'gi');
+    const gluedDottedScrub = (m, label, dots, value) => {
+      if (shieldWordKeep(value)) return m;
+      /* the label part must be only known label/diagnostic
+       * segments — a hostname segment that merely contains a
+       * stem (myserver.home.arpa) is a destination token for
+       * the dotted rule, not a glued label+value */
+      const parts = label.replace(/\u0001/g, '').split(/[.\s_-]+/)
+        .filter(Boolean);
+      if (!parts.length || !parts.every((part) =>
+        reShieldWord.test(part) || reLabelWord.test(part) ||
+        /^(?:my|our|your|the|this|that|wan|lan|vpn|ethernet|wireless|virtual|physical)$/i.test(part))) return m;
+      return label + dots + ' ' + value;
     };
     /* BUILD 2078 (AA-1): DELIMITER / FIELD-BOUNDARY SHIELD.
      * The whole-value tail stops at a delimiter and before the next
@@ -8670,7 +8723,7 @@ function scrubReportLogLine(text) {
       '|pass|key|code|phrase|pair|factor|name|words?|true|false|null|' +
       'none|yes|no|the|a|an|tcp|udp|tls|http|https|grpc|ssh)$'), 'i');
     const shieldWordKeep = (w) => {
-      const bare = w.replace(/^[\[(\x7b<"'\u2018\u201c\u00ab\u2039*]+|[\])\x7d>"'\u2019\u201d\u00bb\u203a.,;:*]+$/g, '')
+      const bare = w.replace(/^[\[(\x7b<"'\u2018\u201c\u00ab\u2039*]+|[\])\x7d>"'\u2019\u201d\u00bb\u203a.,;:*!?]+$/g, '')
         .replace(/\u0001/g, '');
       if (!bare) return true;
       if (isPlaceholder(bare) || isBoolWord(bare)) return true;
@@ -8681,7 +8734,13 @@ function scrubReportLogLine(text) {
         reShieldWord.test(part) || reLabelWord.test(part) ||
         isNumericWord(part) || isDiagWord(part));
     };
+    /* BUILD 2080 (AC-1): HTML comments inside a shield boundary
+     * survive byte-identical; the parts around them are judged. */
     const scrubShieldRest = (rest, placeholder) => rest
+      .split(/(<!--[^]*?-->)/g)
+      .map((part) => (/^<!--/.test(part) ? part : scrubShieldPart(part, placeholder)))
+      .join('');
+    const scrubShieldPart = (rest, placeholder) => rest
       .replace(/^(\s*[:=]\s*)("[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|[^\s,;\x7d\])>]+)/,
         (m, eq, v) => eq + (shieldWordKeep(v.replace(/^["'\u2018\u201c\u00ab\u2039]|["'\u2019\u201d\u00bb\u203a]$/g, ''))
           ? v : placeholder))
@@ -8748,7 +8807,9 @@ function scrubReportLogLine(text) {
     const scrubDotted = (token) => {
       if (/^[A-Za-z]{1,3}(?:[-_][A-Za-z]{2})?\.UTF-8$/i.test(token)) return token;
       if (!token.includes('/') && !/:\d+$/.test(token)) {
-        const segs = token.split('.');
+        /* BUILD 2080 (AC-2): empty segments (exit..node) judge
+         * by their non-empty segments. */
+        const segs = token.split('.').filter(Boolean);
         if (segs.length >= 2 && segs.every((seg) => reLabelSeg.test(seg) ||
             reLabelWord.test(seg))) return token;
       }
@@ -8886,6 +8947,7 @@ function scrubReportLogLine(text) {
       /* BUILD 2077 (Z-1): compound label+value, then whole-value
        * credential consumption (diag-shield only when the whole
        * tail is diagnostic; see credTailKeep). */
+      .replace(reGluedDotted, gluedDottedScrub)
       .replace(reCompound, compoundScrub)
       .replace(reCredWhole,
         (m, k, sep, tail) => (isPlaceholderLabel(k) || tailFieldStart(tail) ? m
@@ -8950,7 +9012,7 @@ function scrubReportLogLine(text) {
       .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
         (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
           /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
-      .replace(/[\p{L}\p{N}_\u0001-]+(?:\.[\p{L}\p{N}_\u0001-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDotted)
+      .replace(/[\p{L}\p{N}_\u0001-]+(?:\.+[\p{L}\p{N}_\u0001-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDotted)
       .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]')
       .replace(/\u0001/g, ' ').replace(/\u0002/g, '\u2026');
     };
@@ -8962,9 +9024,17 @@ function scrubReportLogLine(text) {
      * XML label) makes the next line be judged as that label's
      * value via a synthetic label+line scrub; diagnostic next
      * lines survive. Export routes through here (scrubLogText). */
-    const PENDING_HEAD = String.raw`(?:[ \t]+(?:${SHIELD_HEAD_WORD}|${SHIELD_BRACKET.trim()}))*`;
+    /* BUILD 2080 (AC-1): a diagnostic head at EOL is pending
+     * too — separators and diagnostic heads (shield word,
+     * bracketed group, diagnostic field, HTML comment) may
+     * interleave in any order after the label (exit: ready,
+     * exit ready, exit: (status ok), exit: status=ok,
+     * exit: "status ok", exit: <!--x-->). A non-diagnostic
+     * word after the label is a same-line value, never pending. */
+    const PENDING_FIELD = String.raw`["'\u2018\u201c\u00ab\u2039]?[\w-]+["'\u2019\u201d\u00bb\u203a]?[ \t]*[:=][ \t]*(?:${SHIELD_HEAD_WORD}|"[^"]*"|'[^']*')`;
+    const PENDING_TAIL = String.raw`(?:[ \t]*(?:[:=|~+&%\\\u0002$!?*^]+|<!--[^]*?-->|${SHIELD_BRACKET.trim()}|${PENDING_FIELD}|${SHIELD_HEAD_WORD}[.,;!?]?))*[ \t]*$`;
     const rePending = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`) +
-      String.raw`(?:${PENDING_HEAD}[ \t]*(?:[:=|~+&%\\\u0002$!?*^]+|<!--[^]*?-->)[ \t]*|[ \t]*)$`, 'i');
+      PENDING_TAIL, 'i');
     const rePendingXml = new RegExp(String.raw`<(${CRED_LABEL}|${DEST_LABEL})(?:\s+[^<>]*?)?/?>[ \t]*$`, 'i');
     const pendingLabelOf = (line) => {
       const norm = normalizeScrubInput(line);
@@ -8982,7 +9052,7 @@ function scrubReportLogLine(text) {
         .split(/[.\s_-]+/).filter(Boolean);
       if (!parts.length || !parts.every((part) =>
         reShieldWord.test(part) || reLabelWord.test(part) ||
-        /^(?:my|our|your|the|this|that)$/i.test(part))) return null;
+        /^(?:my|our|your|the|this|that|wan|lan|vpn|ethernet|wireless|virtual|physical)$/i.test(part))) return null;
       return label;
     };
     const rawText = String(text == null ? '' : text);
@@ -8991,16 +9061,33 @@ function scrubReportLogLine(text) {
     let pending = null;
     for (const line of rawText.split(/\r?\n/)) {
       let scrubbed;
-      if (pending && line.trim()) {
+      /* BUILD 2080 (AC-1): pending survives blank and diagnostic
+       * lines until a value is judged — a blank line, or a line
+       * the pending label keeps byte-identical (ready,
+       * (status ok), status=ok, <!--x-->, [redacted]), does not
+       * clear it; diagnostic lines survive. A judged value (or
+       * any other line) clears it; a line that is itself a
+       * pending label replaces it. */
+      let keptDiagnostic = false;
+      if (pending && line.trim() && !/[\p{L}\p{N}]/u.test(line)) {
+        /* a punctuation-only separator line (---, ***, ===) is
+         * diagnostic: it survives and pending is retained */
+        keptDiagnostic = true;
+        scrubbed = line;
+      } else if (pending && line.trim()) {
         const synth = scrubOnce(pending + ' ' + line.trim());
         const judged = synth.startsWith(pending + ' ')
           ? synth.slice(pending.length + 1) : scrubOnce(line);
+        keptDiagnostic = judged === line.trim();
         scrubbed = /^\s*/.exec(line)[0] + judged;
       } else {
         scrubbed = scrubOnce(line);
       }
       outLines.push(scrubbed);
-      pending = pendingLabelOf(line);
+      const own = pendingLabelOf(line);
+      if (own) pending = own;
+      else if (!line.trim() || keptDiagnostic) { /* retain pending */ }
+      else pending = null;
     }
     return outLines.join('\n');
   }
