@@ -367,7 +367,15 @@ function createSvcRouter(deps) {
       case 'lantern.call': {
         const path = String(p.path || '');
         if (path === '/vpn/connect' && !lanternBaseline) snapshotLanternBaseline();
-        return m.lantern.call(p);
+        const result = await m.lantern.call(p);
+        /* BUILD 2083 (L1): a disconnect ends the pin's life —
+         * the next session re-identifies against the baseline
+         * instead of trusting an identity pinned in a previous
+         * session (or by a stray stats poll). Baseline is kept
+         * (radiance may keep its adapter while the daemon
+         * lives); only the pin clears. */
+        if (path === '/vpn/disconnect') lanternPinnedIdentity = null;
+        return result;
       }
       default: throw new Error('unknown lantern method ' + String(method));
     }

@@ -224,11 +224,11 @@ function extractFn(src, marker) {
 
 /* stamps + suite registration parity */
 {
-  ok(appSrc.includes('BUILD 2082') && appSrc.includes('v2082'),
-    'stamps: rail/footer 2082');
+  ok(appSrc.includes('BUILD 2083') && appSrc.includes('v2083'),
+    'stamps: rail/footer 2083');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2081') && tpl.includes('v2082') && tpl.includes('BUILD 2082'),
-    'stamps: templates 2082');
+  ok(!tpl.includes('2082') && tpl.includes('v2083') && tpl.includes('BUILD 2083'),
+    'stamps: templates 2083');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

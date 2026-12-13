@@ -1368,13 +1368,77 @@ function scrubLogText(text) {
 /* exportServiceLogText(filePath, opts) → { ok, text, lines }
  * | { ok:false, error }. Scrubbed (shareable). opts.tailLines
  * caps to the newest N. */
+/* BUILD 2083 (D1): the fail-closed scrub (2070-2082) makes the
+ * export body near-unreadable on a real PC log (timestamps,
+ * exit codes, stage names, error classes all redacted) — the
+ * owner's gj.txt could not support diagnosis. Privacy does not
+ * weaken: the body scrub is unchanged. Diagnosability comes
+ * from this structured summary parsed from the RAW lines but
+ * emitting ONLY allowlisted fields: counts, engine names,
+ * stage names from a fixed vocabulary, HTTP status codes,
+ * numeric exit/adapter/residue values, timestamps. No
+ * destinations, hostnames, IPs, paths, usernames, credentials,
+ * profile names or free text ever enter the summary. */
+const DIAG_STAGES = ['tun-service-start', 'tun-settings',
+  'core-tun-on', 'wait-core-tun', 'traffic-proof'];
+function diagnosticSummaryLines(rawLines) {
+  const lines = Array.isArray(rawLines) ? rawLines : [];
+  const out = ['--- diagnostic summary (allowlisted fields only) ---'];
+  const stamps = [];
+  for (const l of lines) {
+    const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/.exec(String(l));
+    if (m) stamps.push(m[1]);
+  }
+  out.push('log lines: ' + lines.length +
+    (stamps.length ? ' · time range: ' + stamps[0] + ' .. ' +
+      stamps[stamps.length - 1] : ''));
+  for (const engine of ['v2ray', 'mozilla', 'lantern']) {
+    const fails = lines.filter((l) =>
+      String(l).includes('FAILED engine=' + engine)).length;
+    out.push(engine + ' FAILED count: ' + fails);
+  }
+  const stages = DIAG_STAGES.filter((s) =>
+    lines.some((l) => String(l).includes('mozilla connect stage: ' + s)));
+  out.push('mozilla stages reached: ' + (stages.join(', ') || 'none'));
+  const http = {};
+  for (const l of lines) {
+    for (const m of String(l).matchAll(/\b(?:status=|HTTP )(\d{3})\b/g)) {
+      http[m[1]] = (http[m[1]] || 0) + 1;
+    }
+  }
+  const httpKeys = Object.keys(http).sort();
+  out.push('http status codes: ' + (httpKeys.length
+    ? httpKeys.map((k) => k + 'x' + http[k]).join(', ') : 'none'));
+  const nums = (re) => {
+    const seen = [];
+    for (const l of lines) {
+      for (const m of String(l).matchAll(re)) {
+        if (!seen.includes(m[1])) seen.push(m[1]);
+      }
+    }
+    return seen.slice(0, 12);
+  };
+  out.push('tun-residue values: ' +
+    (nums(/tun-residue=(\d+)/g).join(', ') || 'none'));
+  out.push('adapter indices: ' +
+    (nums(/\bindex=(\d+)\b/g).join(', ') || 'none'));
+  out.push('socks ports: ' +
+    (nums(/socksPort=(\d+)/g).join(', ') || 'none'));
+  out.push('proof failures: ' + lines.filter((l) =>
+    /proof FAILED|proof-fail|Traffic proof timed/i.test(String(l))).length);
+  out.push('stale-tun signals: ' + lines.filter((l) =>
+    /already exists|tun interface/i.test(String(l))).length);
+  out.push('--- end diagnostic summary ---');
+  return out;
+}
 function exportServiceLogText(filePath, opts) {
   const o = opts || {};
   const { found, lines } = readServiceLogLines(filePath);
   if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
   const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Generated: ' + new Date().toISOString() + '\n\n';
+    'Generated: ' + new Date().toISOString() + '\n' +
+    diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
 }
 /* BUILD 2069 (Worker C, owner PC photos): the Logs page showed
@@ -1509,5 +1573,5 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
    * builders + probe, scrubbed export. */
   isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
-  scrubLogLineForExport, scrubLogText, exportServiceLogText, EXPORT_COPY_LINES,
+  scrubLogLineForExport, scrubLogText, exportServiceLogText, EXPORT_COPY_LINES, diagnosticSummaryLines,
   readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };

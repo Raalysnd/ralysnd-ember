@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2082</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2083</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2082</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2083</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2082 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2083 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -9307,6 +9307,57 @@ function pushReportLogSection(lines, title, problems, recent) {
   else lines.push('  (none)');
   lines.push('');
 }
+/* BUILD 2083 (D1): diagnostic summary mirror of host-log.js
+ * diagnosticSummaryLines — allowlisted fields only (counts,
+ * engine/stage vocabulary, status codes, numeric values,
+ * timestamps); no destinations/credentials/free text. */
+function diagnosticSummaryLines(rawLines) {
+  const lines = Array.isArray(rawLines) ? rawLines : [];
+  const out = ['--- diagnostic summary (allowlisted fields only) ---'];
+  const stamps = [];
+  for (const l of lines) {
+    const m = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})/.exec(String(l));
+    if (m) stamps.push(m[1]);
+  }
+  out.push('log lines: ' + lines.length +
+    (stamps.length ? ' \u00b7 time range: ' + stamps[0] + ' .. ' +
+      stamps[stamps.length - 1] : ''));
+  for (const engine of ['v2ray', 'mozilla', 'lantern']) {
+    out.push(engine + ' FAILED count: ' + lines.filter((l) =>
+      String(l).includes('FAILED engine=' + engine)).length);
+  }
+  const stages = ['tun-service-start', 'tun-settings', 'core-tun-on',
+    'wait-core-tun', 'traffic-proof'].filter((s) =>
+    lines.some((l) => String(l).includes('mozilla connect stage: ' + s)));
+  out.push('mozilla stages reached: ' + (stages.join(', ') || 'none'));
+  const http = {};
+  for (const l of lines) {
+    for (const m of String(l).matchAll(/\b(?:status=|HTTP )(\d{3})\b/g)) {
+      http[m[1]] = (http[m[1]] || 0) + 1;
+    }
+  }
+  const httpKeys = Object.keys(http).sort();
+  out.push('http status codes: ' + (httpKeys.length
+    ? httpKeys.map((k) => k + 'x' + http[k]).join(', ') : 'none'));
+  const nums = (re) => {
+    const seen = [];
+    for (const l of lines) {
+      for (const m of String(l).matchAll(re)) {
+        if (!seen.includes(m[1])) seen.push(m[1]);
+      }
+    }
+    return seen.slice(0, 12);
+  };
+  out.push('tun-residue values: ' + (nums(/tun-residue=(\d+)/g).join(', ') || 'none'));
+  out.push('adapter indices: ' + (nums(/\bindex=(\d+)\b/g).join(', ') || 'none'));
+  out.push('socks ports: ' + (nums(/socksPort=(\d+)/g).join(', ') || 'none'));
+  out.push('proof failures: ' + lines.filter((l) =>
+    /proof FAILED|proof-fail|Traffic proof timed/i.test(String(l))).length);
+  out.push('stale-tun signals: ' + lines.filter((l) =>
+    /already exists|tun interface/i.test(String(l))).length);
+  out.push('--- end diagnostic summary ---');
+  return out;
+}
 async function buildProblemReport() {
   const lines = [];
   lines.push('Ralysnd Ember — problem report');
@@ -9349,6 +9400,12 @@ async function buildProblemReport() {
   try { shellTail = await svc('shell.logTail', {}); }
   catch (e) { shellTailError = e; }
   if (shellTail && !shellTail.error) {
+    const rawTail = [...(shellTail.problems || []), ...(shellTail.recent || [])]
+      .map((e) => (typeof e === 'string' ? e : String((e && e.line) || '')));
+    if (typeof diagnosticSummaryLines === 'function') {
+      for (const s of diagnosticSummaryLines(rawTail)) lines.push(s);
+    }
+    lines.push('');
     pushReportLogSection(lines, 'Shell / service log', shellTail.problems || [], shellTail.recent || []);
   } else {
     lines.push('--- Shell / service log ---');
@@ -11495,8 +11552,16 @@ async function paintLanternLive() {
   if (connected && lanternLiveLatencyMs != null) {
     set('lantern-last-latency', lanternLiveLatencyMs + ' ms');
   }
+  /* BUILD 2083 (L1): adapterStats identification PINS the
+   * adapter host-side. Polling it while disconnected/connecting
+   * (2070) could pin a foreign/stale TUN (another engine's, a
+   * residue adapter) as Lantern's, after which the proof counter
+   * lane read the wrong counters and disconnected a working
+   * tunnel. Live stats only while Connected. */
   let live = null;
-  try { live = await CTRLS.lantern.liveStats(); } catch { live = null; }
+  if (connected) {
+    try { live = await CTRLS.lantern.liveStats(); } catch { live = null; }
+  }
   if (currentScreen !== 'lantern') return;
   const speedCard = cardByHead(document, /speed/i);
   if (connected && live && live.ok) {
@@ -11832,6 +11897,18 @@ async function toggleConnect(engine) {
           }
         }
         try {
+          /* BUILD 2083 (V1/V2): pre-flight the EXACT connect
+           * config with the real core (`xray run -test`) BEFORE
+           * raising TUN. Owner PC: TUN up -> xray spawn -> TUN
+           * down, xray silent (lastError="") — an invalid config
+           * disturbed routes then failed unnamed. Now the core's
+           * own rejection is the named connect error and no TUN
+           * is raised for a config that cannot run. */
+          const preflightText = customBuilt
+            ? JSON.stringify(customBuilt.config, null, 1) : null;
+          if (preflightText) {
+            await svc('v2ray.validateConfig', { configText: preflightText, engine: 'xray' });
+          }
           if (customBuilt) {
             await c.start([], JSON.stringify(customBuilt.config, null, 1), { proxyMode, mtu: Number(settingGet('tunnelMtu')) || 0, perApp: perAppOpts(), ...v2rayProofOpts(toggleSocksPort) });
             noteCustomConnected(p, customBuilt);
@@ -11842,6 +11919,7 @@ async function toggleConnect(engine) {
               hop,
             }, p); // BUILD 2063 (F-1/F-5)
             const cfg = EP.buildXrayConfig(p, connectOpts);
+            await svc('v2ray.validateConfig', { configText: JSON.stringify(cfg, null, 1), engine: 'xray' });
             await c.start([], JSON.stringify(cfg, null, 1), { proxyMode, mtu: Number(settingGet('tunnelMtu')) || 0, perApp: perAppOpts(), ...v2rayProofOpts(toggleSocksPort) });
             noteMetricsPortConnected(connectOpts.trafficAccounting === false ? 0 : connectOpts.metricsPort); // M-R8; 0 = counters off by setting
           }

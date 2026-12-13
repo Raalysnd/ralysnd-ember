@@ -2626,8 +2626,13 @@ class LanternEngine {
              * wait for its disconnected word, retry connect
              * ONCE inside the same budget. No host netsh
              * guessing, nothing left behind. */
+            /* BUILD 2083 (L3): the owner-PC shape is HTTP 500
+             * "connecting tunnel: ... tun interface: ... address"
+             * — broader than the 2070 exact strings, which never
+             * matched it, so no cleanup retry fired. Any daemon
+             * tun/address/already-exists failure class retries. */
             const staleTun = !staleTunRetried && connectError &&
-              /set ipv4 address|object already exists/i.test(
+              /set ipv4 address|object already exists|already exists|tun interface|configure tun|address.*(exists|in use)|interface.*address/i.test(
                 String((connectError && connectError.message) || connectError));
             if (staleTun && Date.now() < deadline) {
               staleTunRetried = true;
@@ -2649,6 +2654,11 @@ class LanternEngine {
                * issues the retry POST — cleanup crossing the
                * budget must not fire a connect under the
                * Failed word that follows. */
+              /* BUILD 2083 (L3): adapter teardown is async on
+               * Windows — settle briefly after the disconnected
+               * word so the retry does not race the old TUN
+               * address still being released. */
+              await sleep(Math.min(2000, Math.max(0, deadline - Date.now())));
               if (this._gen.stale(gen)) throw connectCancelledError('Lantern');
               if (Date.now() >= deadline) {
                 engineState.set('lantern', 'Failed');
@@ -4157,15 +4167,38 @@ class MozillaController extends ProcEngine {
               '": ' + String((e && e.message) || e));
           }
         };
-        await stage('tun-service-start', () => svc('tun.service-start', {}));
+        /* BUILD 2083 (M2): a crashed/failed TUN session can
+         * leave system_proxy.mode=tun + a stale adapter in the
+         * core; starting from that poisoned state fails every
+         * retry identically (install-over-previous PC class).
+         * Clear stale mode first (best-effort), and on a
+         * wait-core-tun failure clear + retry the TUN stages
+         * ONCE — transient stale-adapter teardown then
+         * recovers inside the same connect instead of needing
+         * a manual retry that starts poisoned again. */
+        try { await this._arman().setSystemProxy('clear'); } catch {}
         const programs = ['Ralysnd Ember.exe'];
         if (perApp && perApp.mode === 'exclude') {
           for (const a of perApp.apps || []) programs.push(String(a));
         }
-        await stage('tun-settings', () => apiPost('/api/mozilla/tun-settings',
-          { programs, mtu: this._connectMtu || 0 }));
-        await stage('core-tun-on', () => this._arman().setSystemProxy('tun'));
-        await stage('wait-core-tun', () => this._waitCoreTunOn());
+        let tunAttempt = 0;
+        for (;;) {
+          tunAttempt += 1;
+          try {
+            await stage('tun-service-start', () => svc('tun.service-start', {}));
+            await stage('tun-settings', () => apiPost('/api/mozilla/tun-settings',
+              { programs, mtu: this._connectMtu || 0 }));
+            await stage('core-tun-on', () => this._arman().setSystemProxy('tun'));
+            await stage('wait-core-tun', () => this._waitCoreTunOn());
+            break;
+          } catch (e) {
+            try { await this._arman().setSystemProxy('clear'); } catch {}
+            if (tunAttempt >= 2) throw e;
+            shellLogSvc('shell mozilla connect stage: tun retry after clear (' +
+              String((e && e.message) || e) + ')');
+            await sleep(1500);
+          }
+        }
       }
     }
     if (this._connectProxyMode) {

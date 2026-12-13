@@ -1955,6 +1955,13 @@ async function partB() {
       const v2rayProofOpts = () => ({});
       const newClashSecret = () => 'stub-secret';
       const secretsGet = async () => null;
+      /* BUILD 2083 (V2): funnel pre-flights the exact config
+       * via svc('v2ray.validateConfig') before c.start — stub
+       * the host verb valid (named harness re-pin). */
+      const svc = async (method) => {
+        if (method === 'v2ray.validateConfig') return { valid: true };
+        throw new Error('unstubbed svc ' + method);
+      };
       let trafficSession = null;
       let v2rayAttemptProfile = null; // ADV11-1
       const clearV2rayAttemptProfile = (t) => { if (v2rayAttemptProfile && v2rayAttemptProfile.token === t) v2rayAttemptProfile = null; };
