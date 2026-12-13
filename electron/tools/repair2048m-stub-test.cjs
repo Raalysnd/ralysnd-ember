@@ -145,11 +145,10 @@ ok(!/engineLabel\s*\(/.test(appSrcCode),
    * #v2ray-subs; row actions live in each row's kebab menu. The
    * old markers must NOT return. */
   ok(!('servers' in tpl) && tpl.v2ray.includes('class="search"') && tpl.v2ray.includes('id="v2ray-subs"')
-    && tpl.v2ray.includes('id="srv-chips"')
-    && tpl.v2ray.includes('data-act="filter"') && tpl.v2ray.includes('data-act="addsub"')
+        && tpl.v2ray.includes('data-act="filter"') && tpl.v2ray.includes('data-act="addsub"')
     && !tpl.v2ray.includes('srvlist') && !tpl.v2ray.includes('fchip') && !tpl.v2ray.includes('insp')
     && !tpl.v2ray.includes('srvgroups'),
-    'A-5/2069: one V2Ray page ships search + FILTER + #srv-chips + grouped list in #v2ray-subs, no Servers page / flat list / static chips / inspector');
+    'A-5/2070 sample2: one V2Ray page ships search + FILTER + grouped list in #v2ray-subs, no Servers page / flat list / static chips / inspector (srv-chips retired by owner-approved sample2)');
 
   /* The real render path under a string-backed DOM stub: the
    * stub answers class queries by scanning the painted HTML, so

@@ -112,7 +112,7 @@ check('B-4 no silent auto-fetch of built-ins on first V2Ray visit', !/first-pain
 const templates = JSON.parse(src('renderer/templates.json'));
 check('B-5/2069 no servers template; v2ray carries the grouped list mount', !('servers' in templates) && templates.v2ray.includes('id="v2ray-subs"'));
 check('B-5 v2ray template has Add subscription', templates.v2ray.includes('Add subscription') && templates.v2ray.includes('data-act="addsub"'));
-check('B-5 v2ray template has search + Filter + chips', templates.v2ray.includes('srv-chips') && templates.v2ray.includes('data-act="filter"'));
+check('B-5/2070 sample2 v2ray template has search + Filter (chips retired by owner-approved sample2)', templates.v2ray.includes('class="search"') && templates.v2ray.includes('data-act="filter"') && !templates.v2ray.includes('srv-chips'));
 check('B-5/2069 renderer builds the grouped single list', appSrc.includes('async function paintV2raySubs') && appSrc.includes('function buildServerRow') && appSrc.includes('function renderV2rayList') && !appSrc.includes('function serverGroups'));
 check('B-5 grouped panels carry per-group best latency', /Best\s/.test(appSrc) && appSrc.includes('serverRowMs'));
 
@@ -1766,7 +1766,7 @@ function loadSubs(stub) {
               pingInFlight: () => false,
             },
           },
-          document: { getElementById: (id) => (id === 'v2ray-subs' ? mount : null) },
+          document: { getElementById: (id) => (id === 'v2ray-subs' ? mount : null), querySelector: () => null }, // 2070: Update btn lookup
           store: { profiles: storeProfiles, subscriptions: storeSubs },
           selectedProfile: () => null,
           esc: (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'),
@@ -1777,7 +1777,7 @@ function loadSubs(stub) {
             pickSubscriptionQuota: (g, r) => ({ quota: (g && g.quota) || (r && r.quota) || null, source: 'group' }) }, // F2 L-b
         };
         vm.createContext(ctx);
-        vm.runInContext(fixFn('dedupeProfilesById') + '\n' + paintSrc, ctx); // ADV16-1
+        vm.runInContext(fixFn('dedupeProfilesById') + '\n' + fixFn('pingChipHtml') + '\n' + paintSrc, ctx); // ADV16-1 + 2070 chip
         return { ctx, mount };
       };
       const mkProfiles = (subId, group, n, ping) => Array.from({ length: n }, (_, i) => ({

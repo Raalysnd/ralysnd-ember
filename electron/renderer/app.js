@@ -8449,6 +8449,17 @@ function serverRowMs(p) {
   if (typeof p.lastPingMs === 'number') return p.lastPingMs;
   return (p.ping != null) ? p.ping : null;
 }
+/* BUILD 2070: ONE ping-chip shape + thresholds for every page
+ * (owner: green/yellow/red same on V2Ray, Mozilla, Lantern):
+ * <=120 ms green, 121-399 amber, >=400 red, untested grey. */
+function pingChipHtml(ms) {
+  if (ms == null || !Number.isFinite(Number(ms))) {
+    return '<span class="pingchip n"><i></i>\u2014 ms</span>';
+  }
+  const v = Math.round(Number(ms));
+  const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
+  return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
+}
 function buildServerRow(p) {
   const row = document.createElement('div');
   row.className = 'krow srvrow' + (p.id === store.selectedProfileId ? ' sel' : '');
@@ -10228,17 +10239,6 @@ function lanternSessionOnWord(eng, word) {
   if (eng !== 'lantern') return;
   if (isConnectedWord(word)) { startLanternSession(); return; }
   if (currentLanternSession) closeLanternSession().catch(() => {});
-}
-/* BUILD 2070: ONE ping-chip shape + thresholds for every page
- * (owner: green/yellow/red same on V2Ray, Mozilla, Lantern):
- * <=120 ms green, 121-399 amber, >=400 red, untested grey. */
-function pingChipHtml(ms) {
-  if (ms == null || !Number.isFinite(Number(ms))) {
-    return '<span class="pingchip n"><i></i>\u2014 ms</span>';
-  }
-  const v = Math.round(Number(ms));
-  const cls = v <= 120 ? 'g' : v < 400 ? 'y' : 'r';
-  return '<span class="pingchip ' + cls + '"><i></i>' + v + ' ms</span>';
 }
 function lanternServerMs(srv) {
   if (!srv) return null;

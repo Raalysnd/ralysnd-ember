@@ -333,8 +333,8 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
      profilesSrc.includes("id: 'builtin-ermao'") && profilesSrc.includes("name: 'Ermao'") &&
      profilesSrc.includes('https://www.ermao.net/sub/v2ray/ermao.net'),
     'W-7: built-in subs are DarkPX + Ermao (subs2 content, baked into profiles.js)');
-  ok(tpl.v2ray.includes('id="v2ray-picker"') && tpl.v2ray.includes('id="v2ray-subs"'),
-    'W-7: V2Ray page carries the picker mount + the groups mount');
+  ok(tpl.v2ray.includes('id="v2ray-subs"') && tpl.v2ray.includes('data-subupdate'),
+    'W-7/2070 sample2: V2Ray page carries groups mount + Update (picker strip retired by owner-approved sample2)');
   ok(appSrc.includes("getElementById('v2ray-picker')") && appSrc.includes('[data-subupdate]'),
     'W-7: paintV2raySubs renders the picker beside the seg and the groups below, with UPDATE');
   /* BUILD 2069 (owner: two V2Ray pages were confusing — one page):
@@ -343,10 +343,10 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
    * (search + chips + Filter + Add subscription + Import). */
   ok(!('servers' in tpl) && !Object.values(tpl).some(h => h.includes('data-screen="servers"')),
     'W-7/2069: no Servers page/template/rail item — V2Ray is one page');
-  ok(tpl.v2ray.includes('class="search"') && tpl.v2ray.includes('id="srv-chips"') &&
+  ok(tpl.v2ray.includes('class="search"') &&
      tpl.v2ray.includes('data-act="filter"') && tpl.v2ray.includes('data-act="addsub"') &&
      tpl.v2ray.includes('>Add config<') && tpl.v2ray.includes('id="route-connect"'),
-    'W-7/2069: merged V2Ray page carries search/chips/Filter/Add subscription/Add config/Connect');
+    'W-7/2070 sample2: merged V2Ray page carries search/Filter/Add subscription/Add config/Connect');
   ok(appSrc.includes("if (h === 'servers') return 'v2ray';") &&
      !appSrc.includes("location.hash = '#/servers'") &&
      !appSrc.includes('util-servers') && !indexSrc.includes('util-servers'),

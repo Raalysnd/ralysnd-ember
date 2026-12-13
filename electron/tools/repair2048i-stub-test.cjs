@@ -478,7 +478,7 @@ async function part2(EC) {
     CTRLS.singbox.running = false; CTRLS.v2ray.running = true;
     trafficSession = { engine: 'v2ray', profileId: 'xr1', bytes: 0, down: 0, lastPersist: 0 };
     renderV2rayList();
-    const xrRow = serverRows().find(r => r.innerHTML.includes('>XR<'));
+    const xrRow = serverRows().find(r => r.innerHTML.includes('>XR \u25cf<') || r.innerHTML.includes('>XR<'));
     t2(!!xrRow, 'Kebab: the live Xray profile renders a row', 'rows=' + serverRows().length);
     xrRow.querySelector('.kebab').click();
     const kebabMenu = lastMenu();
@@ -492,7 +492,7 @@ async function part2(EC) {
     t2(xrP.upBytes === 0 && xrP.downBytes === 0 && has(c => c[0] === 'store.set' && c[1] === 'profiles'),
       'Kebab Reset traffic: counters zeroed AND persisted');
     // Kebab Ping (TCP) — re-open the menu (each click closes it) and re-find the row (Reset re-rendered it)
-    serverRows().find(r => r.innerHTML.includes('>XR<')).querySelector('.kebab').click();
+    serverRows().find(r => r.innerHTML.includes('>XR \u25cf<') || r.innerHTML.includes('>XR<')).querySelector('.kebab').click();
     const kebabMenu2 = lastMenu();
     menuItem(kebabMenu2, 'Ping (TCP)').click(); await tick();
     t2(has(c => c[0] === 'tcpPing' && c[1] === 'de.example.net' && c[2] === 443) && (store.profiles.find(x => x.id === 'xr1') || {}).ping === 33,
