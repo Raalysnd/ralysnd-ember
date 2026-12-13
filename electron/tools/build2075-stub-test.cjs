@@ -116,7 +116,7 @@ function extractFn(src, marker) {
    * removing a stem from either copy fails here even before the
    * behavioural corpus above bites. */
   for (const [name, src] of [['host', hostSrc], ['report', appSrc]]) {
-    ok(/CRED_STEMS = 'mnemonic\|seed\|recovery\|backup/.test(src) &&
+    ok(/CRED_STEMS = (?:zwPat\()?'mnemonic\|seed\|recovery\|backup/.test(src) &&
        /'from\|exit\|node\|relay\|egress/.test(src) &&
        /reCredWhole/.test(src) && /reDestWhole/.test(src) &&
        /credTailKeep/.test(src),
@@ -126,11 +126,11 @@ function extractFn(src, marker) {
 
 /* stamps + suite registration parity */
 {
-  ok(appSrc.includes('BUILD 2078') && appSrc.includes('v2078'),
-    'stamps: rail/footer 2078');
+  ok(appSrc.includes('BUILD 2079') && appSrc.includes('v2079'),
+    'stamps: rail/footer 2079');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2077') && tpl.includes('v2078') && tpl.includes('BUILD 2078'),
-    'stamps: templates 2078');
+  ok(!tpl.includes('2078') && tpl.includes('v2079') && tpl.includes('BUILD 2079'),
+    'stamps: templates 2079');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

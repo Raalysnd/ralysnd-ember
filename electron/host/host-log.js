@@ -329,13 +329,36 @@ function scrubDottedToken(token) {
   return '[host]';
 }
 function scrubLogLineForExport(text) {
-  const rawLine = String(text == null ? '' : text);
-  /* BUILD 2072 (U-1): PEM armour + bare key-body lines. A
-   * BEGIN/END line or a whole-line base64 blob (>= 40 chars,
-   * PEM/OpenSSH body shape) is credential material, never a
-   * log word — fail closed whole-line. */
-  if (/-----BEGIN |-----END /.test(rawLine) ||
-      /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+  /* BUILD 2079 (AB-2): label normalization is structural, not
+   * enumerated — NFKD + Latin diacritic strip (fullwidth /
+   * circled / accented labels: ｐａｓｓｗｏｒｄ, éxit), Cyrillic/
+   * Greek homoglyph folding (pаssword), and zero-width / soft-
+   * hyphen / bidi controls become a sentinel (\u0001) that may
+   * sit between the letters of any label/diagnostic word
+   * (zwPat transforms every word-list pattern) AND is itself a
+   * separator (exit<ZWSP>myserver) — the two readings that
+   * removal-only or space-only handling each leaked. The
+   * ellipsis is protected from NFKD (… -> ...) behind \u0002
+   * so it stays a separator and survives byte-identical. */
+  const zwPat = (pat) => pat.replace(
+    /\\u[0-9a-fA-F]{4}|\\x[0-9a-fA-F]{2}|\\.|([A-Za-z0-9])(?=[A-Za-z0-9])/g,
+    (m, ch) => (ch ? ch + '\u0001?' : m));
+  const HOMOGLYPH = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p',
+    'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's',
+    'һ': 'h', 'ԁ': 'd', 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K',
+    'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T',
+    'Х': 'X', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'α': 'a', 'ε': 'e',
+    'ι': 'i', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't',
+    'χ': 'x', 'υ': 'u', 'ω': 'w', 'Α': 'A', 'Β': 'B', 'Ε': 'E',
+    'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O',
+    'Ρ': 'P', 'Τ': 'T', 'Χ': 'X', 'Ζ': 'Z', 'օ': 'o', 'ս': 'u' };
+  const normalizeScrubInput = (line) => line
+    .replace(/\u2026/g, '\u0002').normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[аеорсхуіјѕһԁАВЕКМНОРСТХІЈЅαειικνορτχυωΑΒΕΗΙΚΜΝΟΡΤΧΖօս]/g,
+      (ch) => HOMOGLYPH[ch] || ch)
+    .replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
+      '\u0001');
   /* BUILD 2075 (X-1): keyword FAMILIES defined once, driving
    * every rule site (space / [:=|] / quoted-pair / JSON / XML)
    * in both copies — the synonym whack-a-mole (exit/node/relay
@@ -349,7 +372,7 @@ function scrubLogLineForExport(text) {
    * psw/keypair/vault join the family; the label extension is
    * a credential CHAIN (private key, auth token, user name,
    * vault token) so a second label cannot shield the value. */
-  const CRED_STEMS = 'mnemonic|seed|recovery|backup|wallet|' +
+  const CRED_STEMS = zwPat('mnemonic|seed|recovery|backup|wallet|' +
     'verification|authenticator|token|secret|password|passwd|' +
     'passphrase|passcode|pass[_-]?word|passw|psw|credential|signature|' +
     'authorization|session|cookie|csrf|nonce|cnonce|salt|response|' +
@@ -365,7 +388,7 @@ function scrubLogLineForExport(text) {
      * accesscode/productkey-class credential synonyms. */
     'combination|cipher|key[_-]?(?:file|tab|chain|ring)|' +
     'access[_-]?code|security[_-]?code|unlock[_-]?code|' +
-    'reset[_-]?code|verify[_-]?code|product[_-]?key|cd[_-]?key';
+    'reset[_-]?code|verify[_-]?code|product[_-]?key|cd[_-]?key');
   /* BUILD 2077 (Z-1): label normalization — multiword credential
    * compounds are ONE label (pass phrase / key pair / pass code /
    * basic auth / two factor / one time code), so the second word
@@ -374,16 +397,19 @@ function scrubLogLineForExport(text) {
    * are one label too, and a label may be a dotted token whose
    * segment is the credential word (config.password, my.token)
    * — the dotted token no longer shields the value behind it. */
-  const CRED_LABEL = String.raw`(?:[\w-]+\.)*?(?:pass[\s_-](?:phrase|code|key)|` +
-    String.raw`(?:pass|key|access|security|unlock|reset|verify|product|cd|two|one)\.` +
+  /* BUILD 2079 (AB-2): malformed dotted labels (.password,
+   * password..x, password., my..password) are labels too —
+   * leading/repeated/trailing dots in prefix and suffix. */
+  const CRED_LABEL = zwPat(String.raw`(?:\.+|(?:[\w-]+\.+)+)?(?:pass[\s_-](?:phrase|code|key)|` +
+    String.raw`(?:pass|key|access|security|unlock|reset|verify|product|cd|two|one)\.+` +
     String.raw`(?:word|phrase|code|key|pair|factor|file|tab|chain|ring|time)|` +
     String.raw`key[\s_-](?:pair|file|tab|chain|ring)|` +
     String.raw`(?:access|security|unlock|reset|verify|product|cd)[\s_-](?:code|key)|` +
     String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
     String.raw`multi[\s_-]factor|[\w-]*?(?:${CRED_STEMS})[\w-]*)` +
     String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}` +
-    String.raw`(?:\.[\w-]+)*`;
-  const DEST_WORDS = 'hostname|servername|destination|next[-_]?hop|' +
+    String.raw`(?:\.+[\w-]+)*\.*`);
+  const DEST_WORDS = zwPat('hostname|servername|destination|next[-_]?hop|' +
     'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
     'resolved|dial|via|target|address|remote|domain|through|proxy|' +
     'from|exit|node|relay|egress|ingress|hop|backend|outbound|' +
@@ -401,7 +427,11 @@ function scrubLogLineForExport(text) {
     'cdn|mirror|cache|socks|frontend|pool|group|town|county|' +
     'borough|suburb|metro|datacentre|language|' +
     /* BUILD 2078 (AA-2): realm/uplink/channel/link/switch. */
-    'realm|uplink|downlink|channel|link|switch';
+    'realm|uplink|downlink|channel|link|switch|' +
+    /* BUILD 2079 (AB-2): interface/adapter/path/outlet/circuit
+     * destinations (interface up / adapter ready / circuit
+     * breaker / path MTU survive via DIAG). */
+    'interface|adapter|path|outlet|circuit');
   /* prefix is [\w]*? (no hyphen/dot): ember-host: log prefix
    * and proc.exit event names are not destinations. */
   /* BUILD 2078 (AA-1): dotted destination labels (exit.node,
@@ -410,9 +440,9 @@ function scrubLogLineForExport(text) {
    * log prefix, not a destination (prefix class is possessive
    * only, and a dotted token of label words alone is kept by
    * scrubDotted below so proc.exit survives). */
-  const DEST_LABEL = String.raw`(?:[\w-]+\.)*?(?:(?:my|our|your|the|this|that)-)?` +
-    String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*(?:\.[\w-]+)*`;
-  const DIAG = 'failed|failure|error|expired|invalid|missing|required|' +
+  const DEST_LABEL = zwPat(String.raw`(?:\.+|(?:[\w-]+\.+)+)?(?:(?:my|our|your|the|this|that)-)?` +
+    String.raw`[\w]*?(?:${DEST_WORDS})[\w-]*(?:\.+[\w-]+)*\.*`);
+  const DIAG = zwPat('failed|failure|error|expired|invalid|missing|required|' +
     'started|stopped|closed|denied|timeout|ok|success|successfully|' +
     'established|locked|successful|enabled|disabled|mode|check|ready|' +
     'code|status|count|balance|address|point|header|policy|table|version|' +
@@ -469,14 +499,16 @@ function scrubLogLineForExport(text) {
      * under whole-value consumption. */
     'heartbeat|suite|suites|down|up|field|fields|later|again|soon|' +
     'tun|xray|lantern|' +
-    'mozilla|v2ray|ember|net|proc';
-  const reDiag = new RegExp('^(?:' + DIAG + ')$', 'i');
+    'mozilla|v2ray|ember|net|proc|' +
+    /* BUILD 2079 (AB-2): circuit breaker / path MTU survivors. */
+    'breaker|mtu');
+  const reDiag = new RegExp(zwPat('^(?:' + DIAG + ')$'), 'i');
   /* Destination values that are role/protocol words, not a
    * destination (selected server, using tcp, primary dns) —
    * dest rules only; the credential EOL rule keeps plain DIAG
    * so "seed server abc" still redacts to EOL. */
-  const reDiagDest = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
-    '|dns|tcp|udp|tls|http|https|grpc|ssh|true|false|null|none)$', 'i');
+  const reDiagDest = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
+    '|dns|tcp|udp|tls|http|https|grpc|ssh|true|false|null|none)$'), 'i');
   /* BUILD 2076 (Y-1): ONE separator family for every rule site
    * (assign incl. full-width, ->, >, /, #, ;, is/was, dash,
    * space) and bracketed labels ([node] myserver, [seed] abc)
@@ -494,20 +526,26 @@ function scrubLogLineForExport(text) {
    * &equals; assign-form, %20/&#32;/&nbsp; space-form) and
    * punct separators (~ + & % \) join the uniform class —
    * separator drift was the residual class again. */
-  const SEP_ASSIGN = String.raw`\s*["']?\s*(?::=|::|=>|[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A]+)\s*`;
+  const SEP_ASSIGN = String.raw`\s*["'\u2018\u201c\u00ab\u2039]?\s*(?::=|::|=>|[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A]+)\s*`;
   const SEP_ENCODED = String.raw`\s*(?:%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;)\s*` +
     String.raw`|\s*(?:%20|%09|&#(?:32|9);|&nbsp;)\s*`;
-  const SEP_PUNCT = String.raw`\s*[~+&%\\\u30FB\u00B7\u2022]\s*`;
+  /* BUILD 2079 (AB-2): …(\u0002-protected) $ ! ? * ^ join the
+   * punct separators as a run (exit** myserver); an HTML
+   * comment is a separator (exit<!--x-->myserver); the
+   * zero-width sentinel is a separator (exit<ZWSP>myserver). */
+  const SEP_PUNCT = String.raw`\s*[~+&%\\\u30FB\u00B7\u2022\u0002$!?*^]+\s*`;
+  const SEP_COMMENT = String.raw`\s*<!--[^]*?-->\s*`;
+  const SEP_SENTINEL = String.raw`\s*\u0001+\s*`;
   /* BUILD 2078 (AA-1): a closing delimiter directly after the
    * label is a separator too (exit ) myserver, seed ] bravo). */
   const SEP_CLOSE = String.raw`\s*[;)\x7d\]]\s*`;
   const SEP_ARROW = String.raw`\s*(?:->|=>|→|⇒|➜|➔|⟶|[>/#;])\s*`;
   const SEP_OPEN = String.raw`\s*[\[(\x7b<]\s*`;
-  const SEP_QUOTE = String.raw`["'\`]`;
+  const SEP_QUOTE = String.raw`["'\`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]`;
   const SEP_COMMA = String.raw`\s*,\s*`;
   const SEP_DASH = String.raw`\s+(?:--|[-–—−])\s+|\s*--\s*|\s*[–—−]\s*`;
   const SEP_WORD = String.raw`\s+(?:is|was|equals)\s+`;
-  const SEP_ANY = `(?:${SEP_ASSIGN}|${SEP_ENCODED}|${SEP_ARROW}|${SEP_OPEN}|` +
+  const SEP_ANY = `(?:${SEP_COMMENT}|${SEP_SENTINEL}|${SEP_ASSIGN}|${SEP_ENCODED}|${SEP_ARROW}|${SEP_OPEN}|` +
     `${SEP_QUOTE}|${SEP_COMMA}|${SEP_DASH}|${SEP_WORD}|${SEP_PUNCT}|${SEP_CLOSE}|[-_]|\\s+)`;
   /* BUILD 2077 (Z-1): WHOLE-VALUE consumption. A credential or
    * destination label consumes its entire value tail (quoted
@@ -521,24 +559,31 @@ function scrubLogLineForExport(text) {
    * values redact unless bool/null/placeholder (existing
    * fail-closed rule); destination tails may also be role/
    * protocol words (selected server, using tcp). */
-  const VAL_TOKEN = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s,;\x7d\])>]+`;
+  const VAL_TOKEN = String.raw`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|` +
+    String.raw`\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|` +
+    String.raw`\u00ab[^\u00bb]*\u00bb|[^\s,;\x7d\])>]+`;
   const VAL_TAIL = String.raw`(?:${VAL_TOKEN})` +
     String.raw`(?:(?:\s+|,\s*)(?![\w-]+\s*[:=])(?!["'][\w-]+["']\s*[:=])(?![,;\x7d\])>])(?:${VAL_TOKEN}))*`;
   /* BUILD 2078 (AA-1): quoted labels ('exit' myserver,
    * "password" abc) are labels, like bracketed ones. */
-  const reCredWhole = new RegExp(String.raw`(?<![\w-])((?:[\[({]|["'\`])?(?:${CRED_LABEL}` +
-    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)(?:[\])}]|["'\`])?)` +
+  /* BUILD 2079 (AB-2): smart-quoted (‘exit’ “exit” «exit»
+   * ‹exit›) and markdown-star (**exit**) labels are labels. */
+  const LBL_OPEN = String.raw`(?:[\[({*]+|["'\`\u2018\u201c\u00ab\u2039\u201a\u201e])?`;
+  const LBL_CLOSE = String.raw`(?:[\])}*]+|["'\`\u2019\u201d\u00bb\u203a])?`;
+  const reCredWhole = new RegExp(zwPat(String.raw`(?<![\w-])(${LBL_OPEN}(?:${CRED_LABEL}` +
+    String.raw`|(?:[\w-]+[_-])?(?:key|sig|pass)(?:[_-][\w-]+|\d+)?|code)${LBL_CLOSE})`) +
     String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
-  const reDestWhole = new RegExp(String.raw`(?<![\w.-])((?:[\[({]|["'\`])?(?:(?:connecting|connected|connect|dialing|dial|resolving|` +
-    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})(?:[\])}]|["'\`])?)` +
+  const reDestWhole = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:(?:connecting|connected|connect|dialing|dial|resolving|` +
+    String.raw`resolved|accepted)(?:\s+(?:to|via|through))?|${DEST_LABEL})${LBL_CLOSE})`) +
     String.raw`(${SEP_ANY})(${VAL_TAIL})`, 'gi');
   /* BUILD 2078 (AA-1): trailing sentence punctuation is not
    * part of a word (exit ready. node ready survives) and a
    * hyphenated tail word is judged by its parts (tun-xray is
    * engine words; correct-horse still redacts). */
-  const tailWords = (tail) => tail.replace(/["'`]/g, ' ')
+  const tailWords = (tail) => tail.replace(/["'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a]/g, ' ')
+    .replace(/\u0001/g, '')
     .split(/[\s,;]+/)
-    .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<]+|[\])\x7d>.,;:]+$/g, '');
+    .flatMap((w) => { const bare = w.replace(/^[\[(\x7b<*]+|[\])\x7d>.,;:*]+$/g, '');
       return /^[A-Za-z]+(?:-[A-Za-z]+)+$/.test(bare) ? bare.split('-') : [bare]; })
     .filter(Boolean);
   const isPlaceholder = (w) =>
@@ -560,19 +605,24 @@ function scrubLogLineForExport(text) {
   /* A following label word is not a value (accepted localhost
    * auth failed, password auth failed): tails made only of
    * diagnostic/label words survive; any other word redacts. */
-  const reLabelWord = new RegExp('^(?:' + CRED_STEMS +
-    '|pass|key|code|phrase|pair|factor|name|words?)$', 'i');
+  const reLabelWord = new RegExp(zwPat('^(?:' + CRED_STEMS +
+    '|pass|key|code|phrase|pair|factor|name|words?)$'), 'i');
+  /* BUILD 2079 (AB-2): a bracketed placeholder is our own
+   * output, not a label ([email] extra is idempotent). */
+  const isPlaceholderLabel = (k) =>
+    /^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/i.test(k);
   const credTailKeep = (label, sep, tail) => {
     const words = tailWords(tail);
     if (!words.length) return true;
     if (words.every(isBoolWord)) return true;
-    const codeLabel = /^[\[(\x7b]?code[\])\x7d]?$/i.test(label);
+    const codeLabel = /^[\[(\x7b*"'\u2018\u201c\u00ab\u2039]?code[\])\x7d*"'\u2019\u201d\u00bb\u203a]?$/i.test(label);
     if (codeLabel && !/[:=|]/.test(sep) &&
         words.every(isNumericWord)) return true;
     /* assign/quoted/bracket credential values fail closed */
-    if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\]/.test(sep) ||
-        /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;/i.test(sep) ||
-        /[\[(\x7b<"'`]/.test(sep) || /^["'`]/.test(tail)) return false;
+    if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\\u0002$!?*^]/.test(sep) ||
+        /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;|<!--/i.test(sep) ||
+        /[\[(\x7b<"'`\u2018\u201c\u00ab\u2039]/.test(sep) ||
+        /^["'`\u2018\u201c\u00ab\u2039]/.test(tail)) return false;
     let diagSeen = false;
     for (const w of words) {
       if (isDiagWord(w)) { diagSeen = true; continue; }
@@ -584,7 +634,7 @@ function scrubLogLineForExport(text) {
   const destTailKeep = (label, sep, tail) => {
     const words = tailWords(tail);
     if (!words.length) return true;
-    const bareLabel = label.replace(/[\[({\]})"'`]/g, '');
+    const bareLabel = label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '');
     if (/^(?:locale|language)$/i.test(bareLabel) &&
         /^[A-Za-z]{1,3}(?:[-_][A-Za-z]{2})?(?:\.UTF-8)?$/i.test(tail.trim())) return true;
     /* locale_en-US: greedy label ate locale_en, sep -, tail US */
@@ -599,7 +649,7 @@ function scrubLogLineForExport(text) {
    * (password_abc, exit-myserver, selected_config_myserver);
    * known suffix words stay compound labels (seed_phrase,
    * exit_code, session_id, group_policy, locale_en-US). */
-  const COMPOUND_FIRST = 'masterkey|privatekey|publickey|' +
+  const COMPOUND_FIRST = zwPat('masterkey|privatekey|publickey|' +
     'encryptionkey|signingkey|accesskey|apikey|presharedkey|' +
     'mnemonic|seed|recovery|backup|wallet|' +
     'verification|authenticator|token|secret|password|passwd|' +
@@ -611,16 +661,18 @@ function scrubLogLineForExport(text) {
     'sig|yubikey|fido|biometric|webauthn|smartcard|onetimecode|data|next|' +
     /* BUILD 2078 (AA-2): new synonym stems compound too. */
     'combination|cipher|keyfile|keytab|keychain|keyring|accesscode|' +
-    'securitycode|unlockcode|resetcode|verifycode|productkey|cdkey';
-  const reCompound = new RegExp(String.raw`(?<![\w-])` +
-    String.raw`((?:${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})` +
-    String.raw`([A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*)` +
+    'securitycode|unlockcode|resetcode|verifycode|productkey|cdkey');
+  const reCompound = new RegExp(zwPat(String.raw`(?<![\w-])` +
+    String.raw`((?:${COMPOUND_FIRST}|${DEST_WORDS}))([_-]{1,2})`) +
+    String.raw`([A-Za-z0-9\u0001]+(?:[_-][A-Za-z0-9\u0001]+)*)` +
     String.raw`((?:[ \t]+${VAL_TAIL})?)`, 'gi');
-  const reKnownPart = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+  const reKnownPart = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
     '|phrase|words?|key|name|pair|factor|id|hash|fingerprint|cert|' +
     'token|secret|password|auth|code|time|public|private|' +
-    'file|tab|chain|ring)$', 'i');
-  const compoundScrub = (m, first, sep, suffix, tail) => {
+    'file|tab|chain|ring)$'), 'i');
+  const compoundScrub = (m, first0, sep, suffix0, tail) => {
+    const first = first0.replace(/\u0001/g, '');
+    const suffix = suffix0.replace(/\u0001/g, '');
     if (/^(?:locale|language)$/i.test(first) &&
         /^[A-Za-z]{2,3}(?:[_-][A-Za-z]{2})?$/.test(suffix)) return m;
     const parts = suffix.split(/([_-])/);
@@ -664,11 +716,12 @@ function scrubLogLineForExport(text) {
    * when diagnostic/label/numeric/placeholder; anything else
    * is replaced. Survivors (exit ready status=ok, exit code
    * -1; node ready, JSON status field) stay byte-identical. */
-  const reShieldWord = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+  const reShieldWord = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
     '|pass|key|code|phrase|pair|factor|name|words?|true|false|null|' +
-    'none|yes|no|the|a|an|tcp|udp|tls|http|https|grpc|ssh)$', 'i');
+    'none|yes|no|the|a|an|tcp|udp|tls|http|https|grpc|ssh)$'), 'i');
   const shieldWordKeep = (w) => {
-    const bare = w.replace(/^[\[(\x7b<"']+|[\])\x7d>"'.,;:]+$/g, '');
+    const bare = w.replace(/^[\[(\x7b<"'\u2018\u201c\u00ab\u2039*]+|[\])\x7d>"'\u2019\u201d\u00bb\u203a.,;:*]+$/g, '')
+      .replace(/\u0001/g, '');
     if (!bare) return true;
     if (isPlaceholder(bare) || isBoolWord(bare)) return true;
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(bare)) return false; // IPv4
@@ -679,44 +732,56 @@ function scrubLogLineForExport(text) {
       isNumericWord(part) || isDiagWord(part));
   };
   const scrubShieldRest = (rest, placeholder) => rest
-    .replace(/^(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)/,
-      (m, eq, v) => eq + (shieldWordKeep(v.replace(/^["']|["']$/g, ''))
+    .replace(/^(\s*[:=]\s*)("[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|[^\s,;\x7d\])>]+)/,
+      (m, eq, v) => eq + (shieldWordKeep(v.replace(/^["'\u2018\u201c\u00ab\u2039]|["'\u2019\u201d\u00bb\u203a]$/g, ''))
         ? v : placeholder))
-    .replace(/(["']?)([\w-]+)\1(\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)/g,
-      (m, q, k, eq, v) => {
+    .replace(/(["'\u2018\u201c\u00ab\u2039]?)([\w-]+)(["'\u2019\u201d\u00bb\u203a]?)(\s*[:=]\s*)("[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|[^\s,;\x7d\])>]+)/g,
+      (m, q, k, q2, eq, v) => {
         if (v.includes('::') || v.startsWith(':')) return m; // IPv6, later rule
-        const bare = v.replace(/^["']|["']$/g, '');
-        return shieldWordKeep(bare) ? m : q + k + q + eq + placeholder;
+        const bare = v.replace(/^["'\u2018\u201c\u00ab\u2039]|["'\u2019\u201d\u00bb\u203a]$/g, '');
+        return shieldWordKeep(bare) ? m : q + k + q2 + eq + placeholder;
       })
-    .replace(/"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+/g, (tok) => {
+    .replace(/"[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|\u2018[^\u2019]*\u2019|[^\s,;\x7d\])>]+/g, (tok) => {
       if (/[:=]/.test(tok)) return tok; // field handled above
-      const bare = tok.replace(/^["']|["']$/g, '');
+      const bare = tok.replace(/^["'\u2018\u201c\u00ab\u2039]|["'\u2019\u201d\u00bb\u203a]$/g, '');
       if (/^[\[(\x7b<]+$/.test(tok) || /^[\])\x7d>]+$/.test(tok)) return tok;
+      if (/^<\/?[\w.-]+$/.test(tok)) return tok; // XML tag in shield boundary
       return shieldWordKeep(bare) ? tok : placeholder;
     });
-  const SHIELD_HEAD_WORD = String.raw`(?:\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|` +
+  const SHIELD_HEAD_WORD = zwPat(String.raw`(?:\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|` +
     String.raw`-?\d+(?:\.\d+)*(?:ms|s|sec|secs|m|min|mins|h|kb|mb|gb|tb|%|items?|bytes?)?|` +
-    String.raw`["']?(?:${DIAG}|${DEST_WORDS}|pass|key|code|phrase|pair|factor|name|words?|` +
-    String.raw`true|false|null|none|yes|no|the|a|an)["']?(?:-[\w]+)*)`;
-  const SHIELD_FIELD = String.raw`["']?[\w-]+["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)`;
-  const SHIELD_BOUNDARY = String.raw`(?:\s*[;,)\x7d\]]\s*|\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)|\s+${SHIELD_FIELD}|\s*,\s*${SHIELD_FIELD})+`;
+    String.raw`["'\u2018\u201c\u00ab\u2039]?(?:${DIAG}|${DEST_WORDS}|pass|key|code|phrase|pair|factor|name|words?|` +
+    String.raw`true|false|null|none|yes|no|the|a|an)["'\u2019\u201d\u00bb\u203a]?(?:-[\w]+)*)`);
+  const SHIELD_FIELD = String.raw`["'\u2018\u201c\u00ab\u2039]?[\w-]+["'\u2019\u201d\u00bb\u203a]?\s*[:=]\s*(?:"[^"]*"|'[^']*'|\u201c[^\u201d]*\u201d|[^\s,;\x7d\])>]+)`;
+  /* BUILD 2079 (AB-1): a bracketed diagnostic group is a shield
+   * boundary (exit ready (status ok) myserver, [status ok] /
+   * {status ok} / <status ok>, seed alpha (beta) gamma,
+   * password required (retry) correct horse) and the
+   * placeholder group is one too (exit [redacted] myserver) —
+   * the group content and the remainder are re-judged whole;
+   * one nesting level is allowed ((status ok)). */
+  const SHIELD_BRACKET = String.raw`\s*(?:\((?:[^()]|\([^()]*\))*\)|` +
+    String.raw`\[(?:[^\[\]]|\[[^\[\]]*\])*\]|` +
+    String.raw`\{(?:[^{}]|\{[^{}]*\})*\}|` +
+    String.raw`<(?:[^<>]|<[^<>]*>)*>)\s*`;
+  const SHIELD_BOUNDARY = String.raw`(?:${SHIELD_BRACKET}|\s*[;,)\x7d\]]\s*|\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;\x7d\])>]+)|\s+${SHIELD_FIELD}|\s*,\s*${SHIELD_FIELD})+`;
   /* A tail that STARTS with a diagnostic-named field
    * (exit status=ok myserver, [host] status=ok [host]) is
    * the shield rule's, not whole-value's — consuming it
    * whole broke idempotence. A value:port tail is not a
    * diagnostic field name and still redacts whole. */
   const tailFieldStart = (tail) => {
-    const fm = /^["']?([\w-]+)["']?\s*[:=]/.exec(tail);
+    const fm = /^["'\u2018\u201c\u00ab\u2039]?([\w-]+)["'\u2019\u201d\u00bb\u203a]?\s*[:=]/.exec(tail);
     return !!fm && (reDiag.test(fm[1]) || reLabelWord.test(fm[1]) ||
       reDiagDest.test(fm[1]));
   };
-  const reCredShield = new RegExp(String.raw`(?<![\w-])((?:[\[({]|["'\`])?(?:${CRED_LABEL}` +
-    String.raw`|code)(?:[\])}]|["'\`])?)(${SEP_ANY})` +
-    String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)` +
+  const reCredShield = new RegExp(zwPat(String.raw`(?<![\w-])(${LBL_OPEN}(?:${CRED_LABEL}` +
+    String.raw`|code)${LBL_CLOSE})`) + String.raw`(${SEP_ANY})` +
+    String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)?` +
     String.raw`(${SHIELD_BOUNDARY})(.*)$`, 'gi');
-  const reDestShield = new RegExp(String.raw`(?<![\w.-])((?:[\[({]|["'\`])?(?:${DEST_LABEL})` +
-    String.raw`(?:[\])}]|["'\`])?)(${SEP_ANY})` +
-    String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)` +
+  const reDestShield = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${DEST_LABEL})` +
+    String.raw`${LBL_CLOSE})`) + String.raw`(${SEP_ANY})` +
+    String.raw`(${SHIELD_HEAD_WORD}(?:[ \t]+${SHIELD_HEAD_WORD})*)?` +
     String.raw`(${SHIELD_BOUNDARY})(.*)$`, 'gi');
   /* BUILD 2078 (AA-1): a dotted token made only of label /
    * diagnostic / filename words is a label or event name, not
@@ -724,12 +789,12 @@ function scrubLogLineForExport(text) {
    * it so the redacted value behind it stays idempotent.
    * Any non-label segment (exit.myserver, secret.example.com)
    * still fails closed to [host]. */
-  const reLabelSeg = new RegExp('^(?:' + DIAG + '|' + DEST_WORDS +
+  const reLabelSeg = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
     '|pass|key|code|phrase|pair|factor|name|words?|my|our|your|' +
     'this|that|start|stop|state|states|output|write|close-stdin|' +
     'service-start|service-stop|call|old|log|txt|json|exe|dll|dat|' +
     'db|ini|cfg|yaml|yml|toml|png|jpg|jpeg|gif|svg|ico|html|css|' +
-    'js|cjs|mjs|ts|ps1|bat|cmd|tmp|bak|sys|msi|asar|pak)$', 'i');
+    'js|cjs|mjs|ts|ps1|bat|cmd|tmp|bak|sys|msi|asar|pak)$'), 'i');
   const scrubDotted = (token) => {
     if (/^[A-Za-z]{1,3}(?:[-_][A-Za-z]{2})?\.UTF-8$/i.test(token)) return token;
     if (!token.includes('/') && !/:\d+$/.test(token)) {
@@ -751,8 +816,12 @@ function scrubLogLineForExport(text) {
   const EIGHT = '8\u06F8\u0668\uFF18';
   const digitCount = (s) =>
     (s.match(new RegExp('[' + DIGITS + ']', 'g')) || []).length;
-  return rawLine
-    .replace(/[\u200B-\u200D\uFEFF\u202A-\u202E\u2066-\u2069]/g, '')
+  const scrubOnce = (inputLine) => {
+    const rawLine = normalizeScrubInput(String(inputLine == null ? '' : inputLine));
+    /* BUILD 2072 (U-1): PEM armour + bare key-body lines. */
+    if (/-----BEGIN |-----END /.test(rawLine) ||
+        /^[A-Za-z0-9+/=]{40,}$/.test(rawLine.trim())) return '[redacted]';
+    return rawLine
     .replace(/%2e/gi, '.')
     /* BUILD 2078 (AA-2): percent-encoded label letters
      * (%70assword=...) decode so the label rules see them;
@@ -849,18 +918,27 @@ function scrubLogLineForExport(text) {
       '<$1>[redacted]</$1>')
     .replace(new RegExp(String.raw`<(${DEST_LABEL})(?:\s+[^<>]*?)?>([^<]*)</\1>`, 'gi'),
       '<$1>[host]</$1>')
-    .replace(new RegExp(String.raw`<(${CRED_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)`, 'gi'),
-      (m, k, slash, body) => '<' + k + slash + '>' +
-        (body ? '[redacted]' : ''))
-    .replace(new RegExp(String.raw`<(${DEST_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)`, 'gi'),
-      (m, k, slash, body) => '<' + k + slash + '>' +
-        (body ? '[host]' : ''))
+    /* BUILD 2079 (AB-2): self-closing/unpaired XML + space
+     * (<exit/> myserver, <password/> abc) — the following tail
+     * is the value and is judged (diagnostic tails survive,
+     * field boundaries preserved); a body token's following
+     * tail is judged the same way. */
+    .replace(new RegExp(String.raw`<(${CRED_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)((?:[ \t]+${VAL_TAIL})?)`, 'gi'),
+      (m, k, slash, body, tail) => '<' + k + slash + '>' +
+        (body ? '[redacted]' : '') +
+        (tail && tail.trim()
+          ? (credTailKeep(k, ' ', tail.trim()) ? tail : ' [redacted]') : ''))
+    .replace(new RegExp(String.raw`<(${DEST_LABEL})(?:\s+[^<>]*?)?(/?)>([^\s<]*)((?:[ \t]+${VAL_TAIL})?)`, 'gi'),
+      (m, k, slash, body, tail) => '<' + k + slash + '>' +
+        (body ? '[host]' : '') +
+        (tail && tail.trim()
+          ? (destTailKeep(k, ' ', tail.trim()) ? tail : ' [host]') : ''))
     /* BUILD 2077 (Z-1): compound label+value, then whole-value
      * credential consumption (diag-shield only when the whole
      * tail is diagnostic; see credTailKeep). */
     .replace(reCompound, compoundScrub)
     .replace(reCredWhole,
-      (m, k, sep, tail) => (tailFieldStart(tail) ? m
+      (m, k, sep, tail) => (isPlaceholderLabel(k) || tailFieldStart(tail) ? m
         : credTailKeep(k, sep, tail) ? m : k + sep + '[redacted]'))
     /* BUILD 2073 (V-1): space-form credential keys (pwd/otp/
      * session/cookie/psk/login/account/phone/mobile/publickey
@@ -885,25 +963,28 @@ function scrubLogLineForExport(text) {
     .replace(new RegExp(String.raw`(["'])(${DEST_LABEL})\1(\s+)(["'])(?:(?!\4).)*\4`, 'gi'),
       '$1$2$1$3[host]')
     .replace(/\b([\w-]*[a-z]Key[\w-]*)(\s*["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\S+)/g, '$1$2[redacted]')
-    .replace(/\b[^\s/@:]+:[^\s/@]+@[^\s/]+/g, '[redacted]')
-    .replace(/[\w.+-]+@\[[^\]]*\](?::\d+)?/g, '[email]')
-    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
+    .replace(/\b[^\s/@:]+:[^\s/@]+\u0001?@[^\s/]+/g, '[redacted]')
+    .replace(/[\w.+-]+\u0001?@\[[^\]]*\](?::\d+)?/g, '[email]')
+    .replace(/\b[\w.+-]+\u0001?@[\w-]+(?:\.[\w-]+)*\b/g, '[email]')
     .replace(/\b(?:urn_|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|glpat-|xox[bap]-)[\w-]+/g, '[redacted]')
     /* BUILD 2077 (Z-1): whole-value destination consumption
      * (diag/role/protocol tails survive whole; any other word
      * in the tail redacts the whole value). */
     .replace(reDestWhole,
-      (m, k, sep, tail) => (tailFieldStart(tail) ? m
+      (m, k, sep, tail) => (isPlaceholderLabel(k) || tailFieldStart(tail) ? m
         : destTailKeep(k, sep, tail) ? m : k + sep + '[host]'))
     /* BUILD 2078 (AA-1): delimiter/field-boundary shield —
      * re-judge boundary + remainder behind a diagnostic head. */
     .replace(reCredShield,
-      (m, k, sep, head, boundary, rest) =>
-        k + sep + head + scrubShieldRest(boundary + rest, '[redacted]'))
+      (m, k, sep, head, boundary, rest) => (isPlaceholderLabel(k) ? m
+        : k + sep + (head || '') +
+          scrubShieldRest(boundary + rest, '[redacted]')))
     .replace(reDestShield,
       (m, k, sep, head, boundary, rest) =>
-        (/^["'`\[({]?localhost["'`\])}]?$/i.test(k) ? m
-          : k + sep + head + scrubShieldRest(boundary + rest, '[host]')))
+        (isPlaceholderLabel(k) ||
+         /^["'`\u2018\u201c\u00ab\u2039\[({*]?localhost["'`\u2019\u201d\u00bb\u203a\])}*]?$/i.test(k) ? m
+          : k + sep + (head || '') +
+            scrubShieldRest(boundary + rest, '[host]')))
     .replace(/\bHK(?:CU|LM|CR|U|CC)\\[^\s'"]+/g, '[path]')
     .replace(/@[\w-]+/g, '@[host]')
     .replace(/(\\Users\\)[^\\]+?(?=\\)/gi, '$1[user]')
@@ -919,8 +1000,59 @@ function scrubLogLineForExport(text) {
     .replace(/\b([a-z][a-z0-9_-]*):(\d{2,5})\b/gi,
       (m, label, port) => (/^(?:level|pid|status|port|code|exit|line|version|build|count|total|size|bytes|ms|sec|timeout|attempt|retry|id|type|mode|state|word|engine|protocol|network|security|method|http|https|tcp|udp|ws|grpc|localhost)$/i.test(label) ||
         /^[a-z]\d+$/i.test(label) ? m : '[host]:' + port))
-    .replace(/[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDotted)
-    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]');
+    .replace(/[\p{L}\p{N}_\u0001-]+(?:\.[\p{L}\p{N}_\u0001-]+)+(?::\d+)?(?:\/[^\s'"]*)?/gu, scrubDotted)
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]')
+    .replace(/\u0001/g, ' ').replace(/\u0002/g, '\u2026');
+  };
+  /* BUILD 2079 (AB-1): multi-line split — a label at end of
+   * line with the value on the next line (exit:\nmyserver,
+   * password:\nabc123secret) leaked both, scrub being
+   * per-line. A line ending in a cred/dest label (optionally
+   * + diagnostic/bracketed head + separator, or a self-closing
+   * XML label) makes the next line be judged as that label's
+   * value via a synthetic label+line scrub; diagnostic next
+   * lines survive. Export routes through here (scrubLogText). */
+  const PENDING_HEAD = String.raw`(?:[ \t]+(?:${SHIELD_HEAD_WORD}|${SHIELD_BRACKET.trim()}))*`;
+  const rePending = new RegExp(zwPat(String.raw`(?<![\w.-])(${LBL_OPEN}(?:${CRED_LABEL}|${DEST_LABEL}|code)${LBL_CLOSE})`) +
+    String.raw`(?:${PENDING_HEAD}[ \t]*(?:[:=|~+&%\\\u0002$!?*^]+|<!--[^]*?-->)[ \t]*|[ \t]*)$`, 'i');
+  const rePendingXml = new RegExp(String.raw`<(${CRED_LABEL}|${DEST_LABEL})(?:\s+[^<>]*?)?/?>[ \t]*$`, 'i');
+  const pendingLabelOf = (line) => {
+    const norm = normalizeScrubInput(line);
+    const xm = rePendingXml.exec(norm);
+    if (xm) return xm[1].replace(/\u0001/g, '');
+    const m = rePending.exec(norm);
+    if (!m) return null;
+    const label = m[1].replace(/\u0001/g, '');
+    if (SCRUB_SAFE_DOTTED.has(label.toLowerCase())) return null;
+    if (isPlaceholderLabel(label)) return null;
+    /* a glued value token (abc123secret, myserver) is not a
+     * pending label: every label part must be a known
+     * label/diagnostic word. */
+    const parts = label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*]/g, '')
+      .split(/[.\s_-]+/).filter(Boolean);
+    if (!parts.length || !parts.every((part) =>
+      reShieldWord.test(part) || reLabelWord.test(part) ||
+      /^(?:my|our|your|the|this|that)$/i.test(part))) return null;
+    return label;
+  };
+  const rawText = String(text == null ? '' : text);
+  if (!rawText.includes('\n')) return scrubOnce(rawText);
+  const outLines = [];
+  let pending = null;
+  for (const line of rawText.split(/\r?\n/)) {
+    let scrubbed;
+    if (pending && line.trim()) {
+      const synth = scrubOnce(pending + ' ' + line.trim());
+      const judged = synth.startsWith(pending + ' ')
+        ? synth.slice(pending.length + 1) : scrubOnce(line);
+      scrubbed = /^\s*/.exec(line)[0] + judged;
+    } else {
+      scrubbed = scrubOnce(line);
+    }
+    outLines.push(scrubbed);
+    pending = pendingLabelOf(line);
+  }
+  return outLines.join('\n');
 }
 const EXPORT_COPY_LINES = 500; // clipboard tail cap (file export is whole)
 const LOG_VIEW_LINES = 2000;   // Logs page full-log tail cap
@@ -940,7 +1072,9 @@ function readServiceLogLines(filePath) {
   return { found, lines: all };
 }
 function scrubLogText(text) {
-  return String(text == null ? '' : text).split(/\r?\n/).map(scrubLogLineForExport).join('\n');
+  /* BUILD 2079 (AB-1): whole-text scrub so a label at EOL
+   * judges the next line's value (multi-line split). */
+  return scrubLogLineForExport(String(text == null ? '' : text));
 }
 /* exportServiceLogText(filePath, opts) → { ok, text, lines }
  * | { ok:false, error }. Scrubbed (shareable). opts.tailLines
@@ -952,7 +1086,7 @@ function exportServiceLogText(filePath, opts) {
   const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
     'Generated: ' + new Date().toISOString() + '\n\n';
-  return { ok: true, lines: all.length, text: header + all.map(scrubLogLineForExport).join('\n') + '\n' };
+  return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
 }
 /* BUILD 2069 (Worker C, owner PC photos): the Logs page showed
  * only the in-memory event stream (8 mozilla / 10 total lines

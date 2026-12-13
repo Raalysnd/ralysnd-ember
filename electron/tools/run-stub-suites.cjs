@@ -149,6 +149,7 @@ const SUITES = [
   'build2075-stub-test.cjs', // BUILD 2075 strict-2074 X-1 scrub locks
   'build2077-stub-test.cjs', // BUILD 2077 strict-2076 Z-1 scrub locks
   'build2078-stub-test.cjs', // BUILD 2078 strict-2077 AA-1/AA-2 scrub locks
+  'build2079-stub-test.cjs', // BUILD 2079 strict-2078 AB-1/AB-2 scrub locks
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
 
   // HTTP contract suites (the ps1 runs http-api-contract
