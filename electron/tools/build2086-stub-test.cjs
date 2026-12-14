@@ -96,6 +96,17 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
   ok(ctrlSrc.includes('lastErrorLine'), 'delta: waitProcRunning names core error');
 }
 
+
+/* Adversarial locks B1/B2/H1/H2 */
+{
+  const main = read(electronDir, 'main.js');
+  ok(main.includes('dnsHijack2086MigrationApplied'), 'B1: dnsHijack migration flag');
+  const prof = read(electronDir, 'renderer', 'profiles.js');
+  ok(prof.includes('if (!remote.length) remote = dnsServers.slice()'), 'B2: never empty dns.servers');
+  ok(ctrlSrc.includes('attemptStarted < 20000'), 'H1: retry fast-fail class only');
+  ok(intSrc.includes('lanternPinLost'), 'H2: pin-lost latch for arm refusal');
+}
+
 /* Stamps + registration parity */
 {
   ok(appSrc.includes('v2086') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2086');

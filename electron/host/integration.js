@@ -321,7 +321,13 @@ function createSvcRouter(deps) {
    * reconcile disarms any stale static block (app.js). */
   let lanternBaseline = null;
   let lanternPinnedIdentity = null; // L-R5
+  /* BUILD 2086 (H2): pin-lost latch. The stats poll clears a
+   * gone pin so counters can re-identify, but ARM must keep
+   * refusing (baseline-fresh could bind a foreign adapter).
+   * Latch clears on stop/disconnect/new baseline snapshot. */
+  let lanternPinLost = false;
   const snapshotLanternBaseline = () => {
+    lanternPinLost = false;
     try {
       const rows = ifTable();
       lanternBaseline = new Map((Array.isArray(rows) ? rows : [])
@@ -348,7 +354,7 @@ function createSvcRouter(deps) {
         if (!running || !lanternBaseline) snapshotLanternBaseline();
         return m.lantern.start(withExeKey(p, corePaths));
       }
-      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; return m.lantern.stop();
+      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; lanternPinLost = false; return m.lantern.stop();
       case 'lantern.state': return m.lantern.state();
       case 'lantern.adapterStats': {
         /* BUILD 2063 (H-6): real session bytes for Lantern.
@@ -383,6 +389,7 @@ function createSvcRouter(deps) {
         } catch (e) {
           if (e && /no longer present/.test(String(e.message || e))) {
             lanternPinnedIdentity = null;
+            lanternPinLost = true; // H2: arm keeps refusing
           }
           return { ok: false, interfaceIndex: 0, upBytes: null, downBytes: null };
         }
@@ -397,7 +404,7 @@ function createSvcRouter(deps) {
          * session (or by a stray stats poll). Baseline is kept
          * (radiance may keep its adapter while the daemon
          * lives); only the pin clears. */
-        if (path === '/vpn/disconnect') lanternPinnedIdentity = null;
+        if (path === '/vpn/disconnect') { lanternPinnedIdentity = null; lanternPinLost = false; }
         return result;
       }
       default: throw new Error('unknown lantern method ' + String(method));
@@ -453,6 +460,9 @@ function createSvcRouter(deps) {
     if (typeof run !== 'function') throw new Error(KILLSWITCH_NO_HELPER_REASON);
     switch (method) {
       case 'killswitch.arm': {
+        if (p.engine === 'lantern' && lanternPinLost) {
+          throw new Error('killswitch: cannot arm for engine "lantern": the previously identified Lantern adapter is no longer present — restart Lantern from Ember so its adapter can be re-identified');
+        }
         const target = resolveKillSwitchTarget(p.engine, {
           tunManager: m.tun, ifTable, corePaths, lanternBaseline, lanternPinnedIdentity,
         });

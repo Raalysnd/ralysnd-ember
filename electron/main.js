@@ -741,6 +741,16 @@ function loadState() {
    * so it is always explicit and never migrated. The flag
    * persists on the next saveState; until then the
    * migration simply re-runs idempotently. */
+  /* BUILD 2086 (PattNG delta B1): one-time dnsHijack53
+   * migration — pre-2086 builds persisted the merged settings
+   * incl. dnsHijack53:false, so flipping the default alone
+   * never reaches existing installs. First load without the
+   * flag: stored false -> true (PattNG shape); later explicit
+   * opt-out is respected. */
+  if (stateCache.dnsHijack2086MigrationApplied !== true) {
+    if (stateCache.settings.dnsHijack53 === false) stateCache.settings.dnsHijack53 = true;
+    stateCache.dnsHijack2086MigrationApplied = true;
+  }
   if (stateCache.domainStrategy2064MigrationApplied !== true) {
     if (stateCache.settings.domainStrategy === 'IPIfNonMatch') {
       stateCache.settings.domainStrategy = 'AsIs';

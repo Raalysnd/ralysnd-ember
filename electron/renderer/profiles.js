@@ -5862,7 +5862,11 @@ function buildXrayConfig(profile, opts) {
      * servers stay the resolved list minus the local fallback
      * entry, which becomes the domestic server instead. */
     const domestic = String(o.domesticDns || o.localDns || 'localhost').trim() || 'localhost';
-    const remote = dnsServers.filter(x => x !== domestic);
+    let remote = dnsServers.filter(x => x !== domestic);
+    /* BUILD 2086 (B2): never emit dns.servers: [] — when the
+     * remote list equals the domestic resolver (udp transport
+     * plain preset, empty custom remote), keep it as server. */
+    if (!remote.length) remote = dnsServers.slice();
     const servers = [];
     if (dnsSplit) {
       const directDomains = [];
@@ -5884,7 +5888,9 @@ function buildXrayConfig(profile, opts) {
     const dnsRules = [];
     if (dnsSplit) dnsRules.push({ type: 'field', inboundTag: ['domestic-dns'], outboundTag: 'direct' });
     dnsRules.push({ type: 'field', inboundTag: ['dns'],
-      outboundTag: preset === 'direct-all' ? 'direct' : 'proxy' });
+      /* BUILD 2086 (M2): inTunnelDnsOnly explicit guarantee
+       * wins even on direct-all. */
+      outboundTag: (preset === 'direct-all' && o.inTunnelDnsOnly !== true) ? 'direct' : 'proxy' });
     if (dnsHijack) dnsRules.push({ type: 'field', inboundTag: ['socks-in'], port: '53', outboundTag: 'dns-out' });
     const metricsAt = rules.findIndex(r => Array.isArray(r.inboundTag) && r.inboundTag.includes('metrics'));
     rules.splice(metricsAt >= 0 ? metricsAt + 1 : 0, 0, ...dnsRules);

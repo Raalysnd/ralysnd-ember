@@ -638,7 +638,10 @@ async function fetchThroughSocksProof(socksPort, label) {
     }
     lastError = (r && r.error) || 'unknown error';
     stageLog(attempt, 'fail', Date.now() - attemptStarted);
-    if (attempt < 3 && traceGen === socksProofGeneration) {
+    /* BUILD 2086 (H1): retry only the fast-fail class — an
+     * attempt that burned its bounds (>20 s) is a dead tunnel,
+     * not a DPI RST; retrying it triples blackhole time. */
+    if (attempt < 3 && Date.now() - attemptStarted < 20000 && traceGen === socksProofGeneration) {
       await proofSleep(attempt === 1 ? 2000 : 4000);
       if (traceGen === socksProofGeneration) continue;
     }
@@ -792,13 +795,20 @@ async function fetchThroughTunProof(label, opts) {
     }
     return { ok: true, ms: Date.now() - started, exitIp: verdict.exitIp, via: verdict.via };
   };
+  /* BUILD 2086 (H1): generation-gated + fast-fail-only retry,
+   * same contract as the SOCKS proof — a disconnect bump or
+   * a slow (bound-burning) attempt stops retrying. */
+  const tunGen = socksProofGeneration;
   for (let attempt = 1; attempt <= 3; attempt++) {
     const attemptStarted = Date.now();
     const r = await tunProofAttempt();
     stageLog(attempt, r.ok ? 'ok' : 'fail', Date.now() - attemptStarted);
     if (r.ok) return r;
-    if (attempt < 3) await proofSleep(attempt === 1 ? 2000 : 4000);
-    else throw r.error;
+    if (attempt < 3 && Date.now() - attemptStarted < 20000 && tunGen === socksProofGeneration) {
+      await proofSleep(attempt === 1 ? 2000 : 4000);
+      if (tunGen === socksProofGeneration) continue;
+    }
+    throw r.error;
   }
 }
 /* shell.log from the controllers (app.js's shellLog is the same
