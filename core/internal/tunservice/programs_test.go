@@ -465,3 +465,48 @@ func TestPerAppOnlyModeInvertsTheProgramList(t *testing.T) {
 		t.Error("skip mode verdicts changed")
 	}
 }
+
+// A skipped program whose path the client named is trusted past the DNS
+// filters, beside the service and the client: it resolves names itself,
+// outside the TUN, with plain DNS (a skipped xray.exe resolving its
+// upstreams), which the filters would otherwise block or hijack. A
+// program named without a path adds nothing, and in only mode nothing is
+// trusted: listed programs use the VPN, so their DNS stays filtered.
+func TestSkipProgramPathIsTrustedForDNSButOnlyModeIsNot(t *testing.T) {
+	const xray = `C:\Apps\Ember\engines\xray.exe`
+	for _, c := range []struct {
+		mode string
+		want bool
+	}{
+		{tunapi.ProgramsSkip, true},
+		{"", true}, // no mode is skip, the original shape
+		{tunapi.ProgramsOnly, false},
+	} {
+		h := newHarness(t, Config{})
+		conn := h.dial(t)
+		hello(t, conn)
+		open := openMessage
+		open.Programs = []tunapi.Program{{Name: "xray.exe", Path: xray}, {Name: "steam.exe"}}
+		open.ProgramsMode = c.mode
+		if reply := roundTrip(t, conn, open); reply.Type != tunapi.TypeOpened {
+			t.Fatalf("mode %q: open: %+v", c.mode, reply)
+		}
+		<-h.devices
+		h.s.mu.Lock()
+		sess := h.s.session
+		h.s.mu.Unlock()
+		if got := slices.Contains(sess.trusted, xray); got != c.want {
+			t.Errorf("mode %q: trusted %v, want xray.exe trusted=%v", c.mode, sess.trusted, c.want)
+		}
+		// The service and the client are always trusted; the pathless
+		// program adds no entry of its own.
+		wantLen := 2
+		if c.want {
+			wantLen = 3
+		}
+		if len(sess.trusted) != wantLen {
+			t.Errorf("mode %q: trusted %v, want %d entries", c.mode, sess.trusted, wantLen)
+		}
+		roundTrip(t, conn, tunapi.Message{Type: tunapi.TypeClose})
+	}
+}

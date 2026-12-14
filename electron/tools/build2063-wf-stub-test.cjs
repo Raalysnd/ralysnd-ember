@@ -97,9 +97,12 @@ check('F-5 pool+chain: every member dials through the hop',
     .every(o => o.streamSettings.sockopt.dialerProxy === 'chain-hop'));
 
 /* ---- NEW-2 in-tunnel DNS wiring ---- */
-const dnsOn = P.buildXrayConfig(prof, { inTunnelDnsOnly: true });
-const dnsOff = P.buildXrayConfig(prof, {});
-check('NEW-2 inTunnelDnsOnly changes the generated config (effect)',
+/* BUILD 2086: the dns-out hijack default ON supersedes the
+ * inTunnelDnsOnly port-53 rule, so the on/off effect contrast is
+ * exercised under the explicit dnsHijack53:false opt-out. */
+const dnsOn = P.buildXrayConfig(prof, { inTunnelDnsOnly: true, dnsHijack53: false });
+const dnsOff = P.buildXrayConfig(prof, { dnsHijack53: false });
+check('NEW-2 inTunnelDnsOnly changes the generated config (effect, dnsHijack53:false opt-out) [re-pinned BUILD 2086 PattNG DNS default]',
   JSON.stringify(dnsOn) !== JSON.stringify(dnsOff));
 check('NEW-2 both connect sites pass it via xrayConnectOpts',
   /inTunnelDnsOnly: settingGet\('inTunnelDnsOnly'\) === true/.test(appSrc) &&
@@ -208,9 +211,9 @@ check('LOW WebDAV https-only, encrypted envelope only, vault password',
   !/webdavPass: /.test(mainSrc));
 
 /* ---- version bump ---- */
-check('WF stamps are 2085 everywhere pinned [re-pinned BUILD 2085]',
-  /v2085/.test(JSON.stringify(tpl)) && !/v2084|v2083|v2082|v2081|v2080|v2079|v2078|v2074|v2073|v2072|v2071|v2070|v2069|v2068|v2067|v2066|v2065|v2063|v2062|BUILD 2062/.test(JSON.stringify(tpl)) &&
-  /WINDOWS &middot; v2085/.test(appSrc) && /Ralysnd-Ember\/2085/.test(mgrSrc));
+check('WF stamps are 2086 everywhere pinned [re-pinned BUILD 2086]',
+  /v2086/.test(JSON.stringify(tpl)) && !/v2085|v2083|v2082|v2081|v2080|v2079|v2078|v2074|v2073|v2072|v2071|v2070|v2069|v2068|v2067|v2066|v2065|v2063|v2062|BUILD 2062/.test(JSON.stringify(tpl)) &&
+  /WINDOWS &middot; v2086/.test(appSrc) && /Ralysnd-Ember\/2086/.test(mgrSrc));
 
 
 /* ---------- BUILD 2063 fix round locks (M-R7/M-R8) ---------- */

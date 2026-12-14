@@ -152,7 +152,7 @@ const proxyOut = cfgFragHop.outbounds.find(o => o.tag === 'proxy');
 check('T4 fragment+hop: mask on proxy, proxy still dials through hop', proxyOut.streamSettings.finalmask.tcp[0].type === 'fragment' && proxyOut.streamSettings.sockopt.dialerProxy === 'byedpi-hop' && cfgFragHop.outbounds.some(o => o.tag === 'byedpi-hop'));
 check('T4 fragment random geometry', eq(proxyOut.streamSettings.finalmask.tcp[0].settings.lengths, ['60-240']) && eq(proxyOut.streamSettings.finalmask.tcp[0].settings.delays, ['6-24']));
 const cfgRules = P.buildXrayConfig(pv, { customRules: [{ type: 'field', domain: ['geosite:category-ads-all'], outboundTag: 'block' }] });
-check('T4 custom rule before preset, after internal metrics (BUILD 2063 F-1)', cfgRules.routing.rules[0].outboundTag === 'metrics' && cfgRules.routing.rules[1].outboundTag === 'block' && cfgRules.routing.rules[1].domain[0] === 'geosite:category-ads-all' && cfgRules.routing.rules[cfgRules.routing.rules.length - 1].outboundTag === 'proxy');
+check('T4 custom rule before preset, after internal metrics + DNS-module rules (BUILD 2063 F-1) [re-pinned BUILD 2086 PattNG DNS default]', cfgRules.routing.rules[0].outboundTag === 'metrics' && cfgRules.routing.rules[1].inboundTag[0] === 'dns' && cfgRules.routing.rules[1].outboundTag === 'proxy' && cfgRules.routing.rules[2].inboundTag[0] === 'socks-in' && cfgRules.routing.rules[2].port === '53' && cfgRules.routing.rules[2].outboundTag === 'dns-out' && cfgRules.routing.rules[3].outboundTag === 'block' && cfgRules.routing.rules[3].domain[0] === 'geosite:category-ads-all' && cfgRules.routing.rules[cfgRules.routing.rules.length - 1].outboundTag === 'proxy');
 check('T4 malformed custom rule throws (never silently dropped)', throws(() => P.buildXrayConfig(pv, { customRules: [{ type: 'field' }] }), /outboundTag/));
 const pvQuic = P.parseLink('vless://11111111-2222-3333-4444-555555555555@q.example.net:443?security=aes-128-gcm&key=QUICKEY&type=quic#QUIC');
 const cfgQuic = P.buildXrayConfig(pvQuic, {});
@@ -163,7 +163,7 @@ check('T4 bad logLevel falls back to warning', P.buildXrayConfig(pv, { logLevel:
 check('T4 logLevel debug honoured', P.buildXrayConfig(pv, { logLevel: 'debug' }).log.loglevel === 'debug');
 check('T4 fakeDNS shape', P.buildXrayConfig(pv, { fakeDns: true }).fakedns[0].ipPool === '198.18.0.0/15' && P.buildXrayConfig(pv, { fakeDns: true }).dns.servers[0] === 'fakedns');
 check('T4 routing bypass-iran', P.buildXrayConfig(pv, { routingPreset: 'bypass-iran' }).routing.rules.some(r => r.ip && r.ip.includes('geoip:ir')));
-check('T4 routing direct-all (non-metrics rules)', P.buildXrayConfig(pv, { routingPreset: 'direct-all' }).routing.rules.filter(r => r.outboundTag !== 'metrics').every(r => r.outboundTag === 'direct'));
+check('T4 routing direct-all (non-metrics rules; dns-module → direct, port-53 → dns-out hijack excepted) [re-pinned BUILD 2086 PattNG DNS default]', (() => { const rs = P.buildXrayConfig(pv, { routingPreset: 'direct-all' }).routing.rules; return rs.some(r => r.port === '53' && r.outboundTag === 'dns-out') && rs.filter(r => r.outboundTag !== 'metrics' && r.outboundTag !== 'dns-out').every(r => r.outboundTag === 'direct'); })());
 
 /* ---------- T5: sing-box ShadowTLS pair ---------- */
 const cfgSb = P.buildSingboxConfig(pss, {}, {});

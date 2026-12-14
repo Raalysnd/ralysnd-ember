@@ -49,21 +49,24 @@ const rules = [
 ];
 const cfg = P.buildXrayConfig(prof, { customRules: rules, routingPreset: 'bypass-iran' });
 const rr = cfg.routing.rules;
-check('F-1 order metrics -> user rules -> preset',
-  rr[0].outboundTag === 'metrics' && rr[1].outboundTag === 'block' &&
-  rr[2].outboundTag === 'direct' && rr[3].balancerTag === 'pool-1' &&
-  rr[rr.length - 1].outboundTag === 'proxy' && rr[4].ip.includes('geoip:private'));
-check('F-1 bare domain compiles to domain: suffix, geosite verbatim',
-  eq(rr[1].domain, ['domain:ads.example.com', 'geosite:category-ads-all']));
+check('F-1 order metrics -> DNS-module rules -> user rules -> preset [re-pinned BUILD 2086 PattNG DNS default]',
+  rr[0].outboundTag === 'metrics' &&
+  eq(rr[1].inboundTag, ['dns']) && rr[1].outboundTag === 'proxy' &&
+  eq(rr[2].inboundTag, ['socks-in']) && rr[2].port === '53' && rr[2].outboundTag === 'dns-out' &&
+  rr[3].outboundTag === 'block' &&
+  rr[4].outboundTag === 'direct' && rr[5].balancerTag === 'pool-1' &&
+  rr[rr.length - 1].outboundTag === 'proxy' && rr[6].ip.includes('geoip:private'));
+check('F-1 bare domain compiles to domain: suffix, geosite verbatim [re-pinned BUILD 2086 PattNG DNS default]',
+  eq(rr[3].domain, ['domain:ads.example.com', 'geosite:category-ads-all']));
 check('F-1 balancer emitted with single-outbound selector',
   eq(cfg.routing.balancers, [{ tag: 'pool-1', selector: ['proxy'], strategy: { type: 'random' } }]));
 const cfgDns = P.buildXrayConfig(prof, { customRules: rules, dnsSplit: true });
 const dnsAt = cfgDns.routing.rules.findIndex(r => (r.inboundTag || []).includes('dns'));
 const userAt = cfgDns.routing.rules.findIndex(r => r.outboundTag === 'block');
 check('F-1 DNS-module rules stay ahead of user rules (no DNS hijack)', dnsAt >= 0 && userAt > dnsAt);
-check('F-1 raw 2060 field rule still compiles verbatim',
+check('F-1 raw 2060 field rule still compiles verbatim [re-pinned BUILD 2086 PattNG DNS default]',
   P.buildXrayConfig(prof, { customRules: [{ type: 'field', domain: ['geosite:category-ads-all'], outboundTag: 'block' }] })
-    .routing.rules[1].domain[0] === 'geosite:category-ads-all');
+    .routing.rules[3].domain[0] === 'geosite:category-ads-all');
 check('F-1 validateRoutingRules normalizes (bare domain, port spec)',
   eq(P.validateRoutingRules([{ name: 'x', domain: 'example.com', port: '443, 1000-2000', outboundTag: 'direct' }])[0].domain, ['domain:example.com']));
 

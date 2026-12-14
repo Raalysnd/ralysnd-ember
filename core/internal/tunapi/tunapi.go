@@ -154,6 +154,14 @@ const (
 
 type Program struct {
 	Name string `json:"name"`
+	// Path is the executable's absolute path, when the client knows it.
+	// In skip mode the service also trusts it past the DNS filters: a
+	// skipped engine core (xray.exe) resolves its upstream names with
+	// plain DNS outside the TUN, and untrusted that DNS is blocked or
+	// hijacked by the filters. Additive and omitempty, so an older peer
+	// that ignores it keeps the previous behaviour; in only mode the
+	// service does not trust it (listed programs use the VPN, DNS too).
+	Path string `json:"path,omitempty"`
 	// UDPOnly: only its UDP (calls, games) skips the VPN; its TCP still goes
 	// to the core.
 	UDPOnly bool `json:"udp_only,omitempty"`

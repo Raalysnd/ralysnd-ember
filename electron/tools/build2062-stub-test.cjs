@@ -136,8 +136,8 @@ check('O-4 resolveDnsHosts host with no address throws', throws(() => P.resolveD
 const dnsCfg = P.buildXrayConfig(P.parseLink('vless://11111111-2222-3333-4444-555555555555@de1.example.net:443?encryption=none&type=tcp#DNS'), { dnsHosts: [{ host: 'example.com', addresses: '1.2.3.4' }] });
 /* A single address is emitted as a plain string (valid Xray
  * dns.hosts form); two or more stay an array — see resolveDnsHosts. */
-check('O-4 buildXrayConfig emits dns.hosts (single address as string)', dnsCfg.dns && eq(dnsCfg.dns.hosts, { 'example.com': '1.2.3.4' }));
-check('O-4 no dnsHosts → no hosts block', !('hosts' in P.buildXrayConfig(P.parseLink('vless://11111111-2222-3333-4444-555555555555@de1.example.net:443?encryption=none&type=tcp#DNS2'), {}).dns));
+check('O-4 buildXrayConfig emits dns.hosts (single address as string, merged over the DoH host pins) [re-pinned BUILD 2086 PattNG DNS default]', dnsCfg.dns && dnsCfg.dns.hosts['example.com'] === '1.2.3.4' && eq(dnsCfg.dns.hosts['dns.google'], P.DOH_HOST_PINS['dns.google']));
+check('O-4 no dnsHosts → hosts block is the DoH pins only (no custom entry) [re-pinned BUILD 2086 PattNG DNS default]', (() => { const h = P.buildXrayConfig(P.parseLink('vless://11111111-2222-3333-4444-555555555555@de1.example.net:443?encryption=none&type=tcp#DNS2'), {}).dns.hosts; return !!h && eq(h['dns.google'], P.DOH_HOST_PINS['dns.google']) && !('example.com' in h); })());
 
 /* ---------- Appearance-A: small deltas (fmtBytes, footer, stamps, exit IP, V2Ray card) ---------- */
 check('APP-A fmtBytes(0) is "0 MB" (sample session form)', /if \(n === 0\) return '0 MB'/.test(appSrc));
@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2085 (templates + app.js) [re-pinned BUILD 2085; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2085/.test(src('renderer/templates.json')) && /BUILD 2085</.test(src('renderer/templates.json')) && /2085 · Windows/.test(src('renderer/templates.json')) && />2085 &middot;/.test(appSrc) && !/v2084|BUILD 2084</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2085 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2085]',
-    /\$BuildNumber = 2085/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2085/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2086 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2086/.test(src('renderer/templates.json')) && /BUILD 2086</.test(src('renderer/templates.json')) && /2086 · Windows/.test(src('renderer/templates.json')) && />2086 &middot;/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2086 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
+    /\$BuildNumber = 2086/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2085 (templates + app.js) [re-pinned BUILD 2085;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2085/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2085/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -456,14 +456,14 @@ function loadSubs(stub) {
   }
   // inTunnelDnsOnly builder rule functional (port 53 -> proxy, ahead of the direct-all catch-all)
   const dnsProfile = P.parseLink('vless://11111111-2222-3333-4444-555555555555@de1.example.net:443?encryption=none&type=tcp#ITD');
-  const itdCfg = P.buildXrayConfig(dnsProfile, { inTunnelDnsOnly: true, routingPreset: 'direct-all' });
+  const itdCfg = P.buildXrayConfig(dnsProfile, { inTunnelDnsOnly: true, routingPreset: 'direct-all', dnsHijack53: false }); // BUILD 2086: hijack default ON supersedes this rule; explicit opt-out preserves the H-4 contrast
   const itdRules = (itdCfg.routing && itdCfg.routing.rules) || [];
   const p53 = itdRules.findIndex(r => r.port === '53' && r.outboundTag === 'proxy');
   const directAll = itdRules.findIndex(r => r.network === 'tcp,udp' && r.outboundTag === 'direct');
-  check('H-4 inTunnelDnsOnly emits a port-53 → proxy rule', p53 !== -1);
-  check('H-4 port-53 rule sits ahead of the direct-all catch-all', p53 !== -1 && directAll !== -1 && p53 < directAll, 'p53=' + p53 + ' direct=' + directAll);
-  const noItdCfg = P.buildXrayConfig(dnsProfile, { routingPreset: 'direct-all' });
-  check('H-4 no inTunnelDnsOnly → no port-53 rule', !((noItdCfg.routing.rules || []).some(r => r.port === '53')));
+  check('H-4 inTunnelDnsOnly emits a port-53 → proxy rule (dnsHijack53:false opt-out) [re-pinned BUILD 2086 PattNG DNS default]', p53 !== -1);
+  check('H-4 port-53 rule sits ahead of the direct-all catch-all (dnsHijack53:false opt-out) [re-pinned BUILD 2086 PattNG DNS default]', p53 !== -1 && directAll !== -1 && p53 < directAll, 'p53=' + p53 + ' direct=' + directAll);
+  const noItdCfg = P.buildXrayConfig(dnsProfile, { routingPreset: 'direct-all', dnsHijack53: false }); // BUILD 2086 opt-out, see above
+  check('H-4 no inTunnelDnsOnly → no port-53 rule (dnsHijack53:false opt-out) [re-pinned BUILD 2086 PattNG DNS default]', !((noItdCfg.routing.rules || []).some(r => r.port === '53')));
   // parseDnsHostsText functional
   check('H-4 parseDnsHostsText parses host=ip[,ip]; host2=ip', eq(P.parseDnsHostsText('example.com=1.2.3.4,2001:db8::1; other.net=9.9.9.9'), [{ host: 'example.com', addresses: ['1.2.3.4', '2001:db8::1'] }, { host: 'other.net', addresses: ['9.9.9.9'] }]));
   check('H-4 parseDnsHostsText empty → []', eq(P.parseDnsHostsText(''), []));

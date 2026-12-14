@@ -172,9 +172,13 @@ check('parseConfigJson legacy nested config verbatim', P.parseConfigJson(legacyC
 const cfgDef = P.buildXrayConfig(P.parseLink(`vless://${UUID}@h.example.net:443#x`), {});
 check('C-1 domainStrategy default AsIs', cfgDef.routing.domainStrategy === 'AsIs');
 check('C-2 DNS default 8.8.8.8 literal', eq(cfgDef.dns.servers, ['https://8.8.8.8/dns-query']));
-check('C-3 default OFF: no dns-out/tag/disableFallback/pins',
-  !cfgDef.outbounds.some(x => x.tag === 'dns-out') && !('tag' in cfgDef.dns) &&
-  !('disableFallbackIfMatch' in cfgDef.dns) && !cfgDef.dns.hosts);
+check('C-3 default ON: dns-out/tag/disableFallback/pins/policy-12 [re-pinned BUILD 2086 PattNG DNS default]',
+  cfgDef.outbounds.some(x => x.protocol === 'dns' && x.tag === 'dns-out' && x.settings.userLevel === 12) &&
+  cfgDef.dns.tag === 'dns' && cfgDef.dns.disableFallbackIfMatch === true &&
+  eq(cfgDef.dns.hosts['dns.google'], P.DOH_HOST_PINS['dns.google']) &&
+  cfgDef.policy.levels['12'].connIdle === 12 &&
+  cfgDef.routing.rules.some(r => eq(r.inboundTag, ['dns']) && r.outboundTag === 'proxy') &&
+  cfgDef.routing.rules.some(r => eq(r.inboundTag, ['socks-in']) && r.port === '53' && r.outboundTag === 'dns-out'));
 
 /* C-3 opt-in structure */
 const cfgSplit = P.buildXrayConfig(P.parseLink(`vless://${UUID}@h.example.net:443#x`),
@@ -219,9 +223,9 @@ check('K-1 pin v26.12.8 commit+hashes in ps1',
 check('K-2 tunProof wired after waitTunUp + exported',
   ctrlSrc.includes('fetchThroughTunProof') && ctrlSrc.includes('opts.tunProof') &&
   appSrc.includes('tunProof:'));
-check('C-3 settings default OFF in app+main',
-  appSrc.includes('dnsSplit: false, dnsHijack53: false') &&
-  mainSrc.includes('dnsSplit: false, dnsHijack53: false'));
+check('C-3 settings: split OFF, hijack ON in app+main [re-pinned BUILD 2086 PattNG DNS default]',
+  appSrc.includes('dnsSplit: false, dnsHijack53: true') &&
+  mainSrc.includes('dnsSplit: false, dnsHijack53: true'));
 
 
 /* ---------- BUILD 2063 fix round locks (H-R6/M-R6/labels) ---------- */
@@ -231,12 +235,12 @@ check('C-3 settings default OFF in app+main',
     ctrl.includes('tunProofVerdict') && ctrl.includes('systemIp === o.socksIp') &&
     ctrl.includes("via: 'socks+bridge'") && appSrc.includes('perAppShellDirect()'));
   const tpl2 = JSON.parse(fs.readFileSync(path.join(ROOT, 'renderer', 'templates.json'), 'utf8'));
-  check('M-R6 DNS split/hijack toggles exist in Settings (default OFF) + bound',
+  check('M-R6 DNS split/hijack toggles exist in Settings (hijack default ON) + bound [re-pinned BUILD 2086 PattNG DNS default]',
     tpl2.settings.includes('DNS split (domestic / remote)') &&
     tpl2.settings.includes('Hijack port 53 DNS') &&
     appSrc.includes("return { key: 'dnsSplit' }") &&
     appSrc.includes("return { key: 'dnsHijack53' }") &&
-    appSrc.includes('dnsSplit: false, dnsHijack53: false'));
+    appSrc.includes('dnsSplit: false, dnsHijack53: true'));
   check('matrix labels: V2Ray eyebrow v26.12.8, Guardian relay baked',
     tpl2.v2ray.includes('v26.12.8') && !tpl2.v2ray.includes('v26.11.9') &&
     tpl2.mozilla.includes('Guardian relay') && !tpl2.mozilla.includes('451 relay'));

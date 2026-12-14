@@ -20,7 +20,11 @@
 // The proxy's own process must not be routed into its own tunnel:
 // -skip names the executables the service sends directly, outside
 // the TUN (the tunapi programs mechanism, protocol 2). For Xray that
-// is xray.exe itself; for Psiphon, psiphon-core.exe.
+// is xray.exe itself; for Psiphon, psiphon-core.exe. -trust gives a
+// skipped executable's absolute path, which the service also trusts
+// past its DNS filters: the core resolves its upstream names with
+// plain DNS outside the TUN, and untrusted that DNS is blocked or
+// hijacked, so the core never connects.
 //
 // Stdout is a tiny line protocol for the parent: "UP <adapter>
 // index=<i> luid=<l> proxy=<addr> service=<version> protocol=<n>"
@@ -45,6 +49,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/tunapi"
@@ -63,16 +68,18 @@ func main() {
 	mtu := flag.Int("mtu", 0, "the TUN adapter MTU (0 = automatic, 1400)")
 	var skips stringList
 	flag.Var(&skips, "skip", "an executable file name the service sends outside the TUN (repeatable)")
+	var trusts stringList
+	flag.Var(&trusts, "trust", "the absolute path of a skipped executable, also trusted past the DNS filters (repeatable)")
 	// BUILD 2063 (O-2, per-app include): with -only, the -skip
 	// list is inverted — ONLY those executables go through the
 	// TUN and every other program is sent directly.
 	only := flag.Bool("only", false, "only the -skip executables use the TUN; all other programs go direct")
 	flag.Parse()
 	if *proxy == "" {
-		fmt.Fprintln(os.Stderr, "usage: ember-tun-bridge -proxy host:port [-mtu N] [-only] [-skip exe.exe ...]")
+		fmt.Fprintln(os.Stderr, "usage: ember-tun-bridge -proxy host:port [-mtu N] [-only] [-skip exe.exe ...] [-trust C:\\path\\exe.exe ...]")
 		os.Exit(2)
 	}
-	os.Exit(run(*proxy, []string(skips), *mtu, *only))
+	os.Exit(run(*proxy, []string(skips), []string(trusts), *mtu, *only))
 }
 
 type stringList []string
@@ -83,8 +90,49 @@ func (s *stringList) Set(v string) error {
 	return nil
 }
 
-func run(proxy string, skips []string, mtu int, only bool) int {
-	fmt.Fprintf(os.Stderr, "ember-tun-bridge %s: start proxy=%s skip=%v mtu=%d\n", version.Current, proxy, skips, mtu)
+// mergePrograms is the session's program list: the -skip names, with
+// each -trust path merged in as {Name: its file name, Path: the path} —
+// onto the -skip entry of the same name (without case) when there is
+// one, so the engine core is listed once, with its path; otherwise as
+// its own entry, which still skips the TUN by name.
+func mergePrograms(skips, trusts []string) []tunapi.Program {
+	programs := make([]tunapi.Program, 0, len(skips)+len(trusts))
+	for _, name := range skips {
+		programs = append(programs, tunapi.Program{Name: name})
+	}
+	for _, path := range trusts {
+		path = strings.TrimSpace(path)
+		name := programBase(path)
+		if name == "" {
+			continue
+		}
+		merged := false
+		for i := range programs {
+			if strings.EqualFold(programs[i].Name, name) {
+				programs[i].Path = path
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			programs = append(programs, tunapi.Program{Name: name, Path: path})
+		}
+	}
+	return programs
+}
+
+// programBase is the file name of an executable's path, whichever
+// separator it uses (the host hands over Windows paths).
+func programBase(path string) string {
+	path = strings.TrimRight(path, `/\`)
+	if i := strings.LastIndexAny(path, `/\`); i >= 0 {
+		return path[i+1:]
+	}
+	return path
+}
+
+func run(proxy string, skips, trusts []string, mtu int, only bool) int {
+	fmt.Fprintf(os.Stderr, "ember-tun-bridge %s: start proxy=%s skip=%v trust=%v mtu=%d\n", version.Current, proxy, skips, trusts, mtu)
 	if err := ensureService(); err != nil {
 		fmt.Printf("ERROR service-missing %s\n", err)
 		return 1
@@ -97,16 +145,17 @@ func run(proxy string, skips []string, mtu int, only bool) int {
 	protocol := tunapi.Common(peer.Protocol, peer.MinProtocol)
 	fmt.Fprintf(os.Stderr, "hello ok: service=%s protocol=%d\n", peer.Version, protocol)
 
-	programs := make([]tunapi.Program, 0, len(skips))
-	for _, name := range skips {
-		programs = append(programs, tunapi.Program{Name: name})
-	}
+	programs := mergePrograms(skips, trusts)
 	mode := tunapi.ProgramsSkip
 	if only {
 		mode = tunapi.ProgramsOnly
 	}
 	reply, err := ask(conn, tunapi.Message{
 		Type: tunapi.TypeOpen, Proxy: proxy, Programs: programs, ProgramsMode: mode, MTU: mtu,
+		// BUILD 2086 (PattNG delta): carry UDP through the core
+		// (SOCKS UDP associate), as PattNG's TUN does. Without
+		// UDPPorts the service refused every non-skip UDP flow.
+		UDPPorts: []tunapi.PortRange{{From: 1, To: 65535}},
 	})
 	if err == nil && (reply.Type != tunapi.TypeOpened || reply.Interface == nil) {
 		err = fmt.Errorf("unexpected reply %q", reply.Type)
@@ -118,7 +167,7 @@ func run(proxy string, skips []string, mtu int, only bool) int {
 	}
 	iface := reply.Interface
 	fmt.Fprintf(os.Stderr, "session opened: adapter=%q index=%d luid=%d proxy=%s programs=%v\n",
-		iface.Name, iface.Index, iface.LUID, proxy, skips)
+		iface.Name, iface.Index, iface.LUID, proxy, programs)
 	if reply, err = ask(conn, tunapi.Message{Type: tunapi.TypeRoute}); err == nil && reply.Type != tunapi.TypeRouted {
 		err = fmt.Errorf("unexpected reply %q", reply.Type)
 	}

@@ -32,7 +32,8 @@ type session struct {
 	udpPorts  atomic.Pointer[[]tunapi.PortRange]
 	// protocol is the protocol version the core speaks.
 	protocol int
-	// trusted pass the DNS filters: the service and the core.
+	// trusted pass the DNS filters: the service, the core, and (in skip
+	// mode) each skipped program whose path the client named.
 	trusted []string
 	// programs skip the VPN (programs.go); owners keeps UDP ports' ones.
 	programs atomic.Pointer[programSet]
@@ -102,6 +103,19 @@ func newSession(s *Server, owner *tunapi.Conn, client string, protocol int, m tu
 		trusted:  []string{s.cfg.Self, client},
 		ctx:      ctx,
 		cancel:   cancel,
+	}
+	// A program that skips the VPN also skips its DNS handling: it
+	// resolves names itself, outside the TUN, with plain DNS. Trust
+	// its path past the DNS filters, or that DNS is blocked/hijacked
+	// and a skipped engine core (xray.exe resolving its upstreams)
+	// never connects. Only mode is the opposite: listed programs use
+	// the VPN, so their DNS stays filtered like everyone else's.
+	if m.ProgramsMode == "" || m.ProgramsMode == tunapi.ProgramsSkip {
+		for _, p := range m.Programs {
+			if p.Path != "" {
+				sess.trusted = append(sess.trusted, p.Path)
+			}
+		}
 	}
 	sess.setPrograms(m.Programs, m.ProgramsMode)
 	sess.setUDPPorts(m.UDPPorts)

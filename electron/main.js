@@ -173,7 +173,11 @@ const processSeam = createProcessSeam({ log: hostLog });
  * other platform the managers run without it (skip-and-log),
  * so sc.exe is never spawned off Windows. */
 const winService = process.platform === 'win32' ? createWinService({ log: hostLog }) : null;
-const tunManager = new TunManager({ proc: procManager, log: hostLog, emit: emitSvcEvent,
+/* BUILD 2086: corePaths lets the TUN manager resolve a skip
+ * name that is a known core binary to its absolute path for
+ * the bridge's -trust arg (the TUN service trusts that core's
+ * DNS); see tun-manager _startClaimed. */
+const tunManager = new TunManager({ proc: procManager, corePaths, log: hostLog, emit: emitSvcEvent,
   appExeName: path.basename(process.execPath), tunService: winService });
 const lanternManager = new LanternManager({ corePaths, log: hostLog, procManager });
 /* R-39 quit settle: Lantern disconnect-then-stop, then
@@ -640,7 +644,7 @@ const DEFAULT_STATE = {
     routingPreset: 'global', domainStrategy: 'AsIs', // BUILD 2063 (C-1): v2rayNG/PattNG default
     // DNS defaults = v2rayNG's own, verbatim.
     remoteDns: 'https://8.8.8.8/dns-query', // BUILD 2063 (C-2): v2rayNG verbatim (AppConfig DNS_PROXY)
-    dnsSplit: false, dnsHijack53: false, // BUILD 2063 (C-3): opt-in DNS structure, DEFAULT OFF; consumer: app.js connect opts -> profiles.js buildXrayConfig
+    dnsSplit: false, dnsHijack53: true, // BUILD 2086 (PattNG delta): DEFAULT ON; consumer: app.js connect opts -> profiles.js buildXrayConfig
     customRules: [],         // BUILD 2063 (F-1): user routing rules [{id,name,enabled,domain,ip,port,network,protocol,inboundTag,outboundTag,balancerTag}]; consumer: app.js connect opts -> profiles.js compileRoutingRules/compileSingboxRules; empty = preset only, default config unchanged
     localDns: '8.8.8.8',
     socksPort: 10808,

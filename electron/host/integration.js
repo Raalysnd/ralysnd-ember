@@ -356,13 +356,36 @@ function createSvcRouter(deps) {
          * does (GetIfEntry2 In/OutOctets, the tun-manager
          * counters shape). The adapter is the same
          * baseline-identified one the kill switch arms on;
-         * unidentified = named refusal, never guessed bytes.
-         * deps.adapterBytes is the test seam. */
-        const idx = identifyAndPinLantern();
-        const read = typeof deps.adapterBytes === 'function' ? deps.adapterBytes : defaultAdapterBytes();
-        const r = read(idx);
-        if (!r || !r.ok) throw new Error('lantern: adapter counters unavailable for interface ' + idx);
-        return { interfaceIndex: idx, upBytes: r.up, downBytes: r.down };
+         * unidentified = never guessed bytes.
+         * deps.adapterBytes is the test seam.
+         * BUILD 2086: this path FAILS SOFT. It is polled every
+         * 2 s for live stats, so an identification/counter
+         * throw (killswitch-prefixed, even with the kill
+         * switch OFF) reached the host boundary and logged a
+         * PANIC + stack per poll (256 in the owner report).
+         * Unavailable counters are a normal poll outcome, not
+         * a panic: return the unavailable shape the renderer
+         * already treats as unusable (lanternAdapterStatsUsable
+         * requires index > 0 and integer counters), exactly as
+         * its catch-to-null did. The kill-switch ARM path
+         * (resolveKillSwitchTarget) keeps its named refusal —
+         * arming on a guessed adapter is a leak, reading
+         * counters is not. A pinned identity that is gone is
+         * cleared here so a later poll can re-identify against
+         * the baseline instead of failing on the stale pin
+         * forever. */
+        try {
+          const idx = identifyAndPinLantern();
+          const read = typeof deps.adapterBytes === 'function' ? deps.adapterBytes : defaultAdapterBytes();
+          const r = read(idx);
+          if (!r || !r.ok) throw new Error('lantern: adapter counters unavailable for interface ' + idx);
+          return { interfaceIndex: idx, upBytes: r.up, downBytes: r.down };
+        } catch (e) {
+          if (e && /no longer present/.test(String(e.message || e))) {
+            lanternPinnedIdentity = null;
+          }
+          return { ok: false, interfaceIndex: 0, upBytes: null, downBytes: null };
+        }
       }
       case 'lantern.call': {
         const path = String(p.path || '');

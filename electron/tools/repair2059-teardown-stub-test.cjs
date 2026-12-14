@@ -241,7 +241,7 @@ function lockL4() {
   check(!rules.some((r) => Array.isArray(r.ip) && r.ip.indexOf('geoip:private') !== -1 && r.outboundTag !== 'direct'),
     'no rule sends geoip:private anywhere but direct');
   /* First-match walk for the relay flow: inboundTag
-   * socks-in, destination 127.0.0.1 (private), TCP. A rule
+   * socks-in, destination 127.0.0.1:18099 (private), TCP. A rule
    * matches the flow when every constraint it carries is
    * satisfied (no constraint = matches); domain rules never
    * match an IP destination. The metrics rule is
@@ -253,10 +253,14 @@ function lockL4() {
     if (Array.isArray(r.domain)) continue;
     if (Array.isArray(r.ip) && r.ip.indexOf('geoip:private') === -1) continue;
     if (typeof r.network === 'string' && r.network.indexOf('tcp') === -1) continue;
+    /* BUILD 2086: the default socks-in port-53 → dns-out hijack
+     * rule is port-constrained; the relay flow (:18099) never
+     * matches it, so a port rule only matches its own port. */
+    if (r.port !== undefined && String(r.port) !== '18099') continue;
     firstMatch = r.outboundTag;
     break;
   }
-  check(firstMatch === 'direct', 'first-match walk sends the 127.0.0.1 relay flow to direct (got ' + firstMatch + ')');
+  check(firstMatch === 'direct', 'first-match walk sends the 127.0.0.1:18099 relay flow to direct, past the port-53 dns-out hijack (got ' + firstMatch + ') [re-pinned BUILD 2086 PattNG DNS default]');
   /* Control: the OLD feed (no preset — default 'global')
    * emits no private → direct rule, which is exactly why
    * the relay could never answer on run 48414202703. */

@@ -5521,7 +5521,13 @@ function buildXrayConfig(profile, opts) {
    *   opts.domesticDns domestic resolver (default PattNG
    *     DNS_DIRECT 'localhost'); opts.dohHostPins pins alone. */
   const dnsSplit = o.dnsSplit === true;
-  const dnsHijack = dnsSplit || o.dnsHijack53 === true;
+  /* BUILD 2086 (PattNG delta): the dns-out hijack + dns.tag +
+   * dns-module routing rule are PattNG/v2rayNG's DEFAULT shape
+   * (configureLocalDns/configureDns always run), not an opt-in.
+   * Ember had them default-off, so port-53 entering the SOCKS
+   * inbound fell through preset rules and the DNS module had
+   * no tagged egress. Default ON now; explicit false opts out. */
+  const dnsHijack = dnsSplit || o.dnsHijack53 !== false;
   if (o.inTunnelDnsOnly && !dnsHijack) rules.push({ type: 'field', port: '53', outboundTag: 'proxy' });
   /* BUILD 2063 (H-4): Block QUIC is a real switch now —
    * UDP/443 to the blackhole so apps fall back to TCP.

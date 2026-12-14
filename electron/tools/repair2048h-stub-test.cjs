@@ -100,12 +100,17 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
   cfg = EP.buildXrayConfig(prof, { ...base, dnsPreset: 'custom', remoteDns: '9.9.9.9', dnsTransport: 'tcp', localDns: '' });
   ok(cfg.dns.servers.length === 1 && cfg.dns.servers[0] === '9.9.9.9',
     'A Remote DNS: a typed plain-IP resolver over TCP is emitted verbatim', JSON.stringify(cfg.dns));
-  // Local DNS fieldbox + chips (System '' / Google 8.8.8.8 / Cloudflare 1.1.1.1) → appended resolver.
+  // Local DNS fieldbox + chips (System '' / Google 8.8.8.8 / Cloudflare 1.1.1.1).
+  // BUILD 2086: with the PattNG dns-out hijack default ON, a plain
+  // localDns becomes the domestic resolver and is filtered OUT of
+  // dns.servers (remote DoH only, dns.tag 'dns') — no longer appended.
   cfg = EP.buildXrayConfig(prof, { ...base, localDns: '9.9.9.9' });
-  ok(cfg.dns.servers.includes('9.9.9.9') && cfg.dns.servers[cfg.dns.servers.length - 1] === '9.9.9.9',
-    'A Local DNS: a typed local resolver is appended as the additional resolver', JSON.stringify(cfg.dns));
+  ok(!cfg.dns.servers.includes('9.9.9.9') && cfg.dns.servers.length === 1 &&
+    cfg.dns.servers[0] === 'https://8.8.8.8/dns-query' && cfg.dns.tag === 'dns',
+    'A Local DNS: a typed local resolver is the domestic resolver, filtered out of dns.servers [re-pinned BUILD 2086 PattNG DNS default]', JSON.stringify(cfg.dns));
   cfg = EP.buildXrayConfig(prof, { ...base, localDns: '1.1.1.1' });
-  ok(cfg.dns.servers.includes('1.1.1.1'), 'A Local DNS chips: the Cloudflare chip value (1.1.1.1) lands in the config');
+  ok(!cfg.dns.servers.includes('1.1.1.1') && cfg.dns.servers.length === 1,
+    'A Local DNS chips: the Cloudflare chip value (1.1.1.1) is domestic-only, not appended to dns.servers [re-pinned BUILD 2086 PattNG DNS default]');
   cfg = EP.buildXrayConfig(prof, { ...base, localDns: '' });
   ok(cfg.dns.servers.length === 1, 'A Local DNS chips: the System chip value (empty) appends nothing', JSON.stringify(cfg.dns));
   // FakeDNS toggle → fakedns block present/absent.

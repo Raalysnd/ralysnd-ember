@@ -567,29 +567,83 @@ let socksProofGeneration = 0;
  * Exported so the boot engineState listener (app.js) expires the
  * generation in the same branch that deletes the proof globals. */
 function bumpSocksProofGeneration() { socksProofGeneration++; }
+/* BUILD 2086 (proof resilience + stage logging): one allowlisted
+ * stage line per proof attempt, emitted through shellLogSvc
+ * (the controllers' shell.log seam into service.log, below).
+ * The shape is fixed — engine label, stage, attempt, verdict,
+ * elapsed ms — and carries NO hosts, IPs, ports or URLs, so a
+ * problem report shows exactly which proof stage failed, on
+ * which attempt, and how fast, without leaking destinations.
+ * Pure formatter (exported for the stub tests); every field is
+ * clamped to its allowlist, anything else degrades to a safe
+ * token instead of echoing caller text into the log. */
+function formatConnectStage(engine, stage, attempt, result, ms) {
+  const eng = /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(String(engine || '')) ? String(engine) : 'unknown';
+  const stg = stage === 'tun-proof' ? 'tun-proof' : 'socks-proof';
+  const att = Number.isInteger(attempt) && attempt > 0 ? attempt : 1;
+  const res = result === 'ok' ? 'ok' : 'fail';
+  const elapsed = Number.isFinite(ms) && ms > 0 ? Math.round(ms) : 0;
+  return 'connect-stage engine=' + eng + ' stage=' + stg +
+    ' attempt=' + att + ' result=' + res + ' ms=' + elapsed;
+}
+function logConnectStage(engine, stage, attempt, result, ms) {
+  try { shellLogSvc(formatConnectStage(engine, stage, attempt, result, ms)); } catch { /* instrumentation only */ }
+}
 async function fetchThroughSocksProof(socksPort, label) {
   const traceGen = ++socksProofGeneration;
-  /* BUILD 2062 FIX (review W-8): the proof fetch is bounded to
-   * 10 s (a 1 KB download through a live tunnel; the 60 s
-   * default belongs to real speed tests, not the proof). */
-  let r = await apiPost('/api/net/speed-test', { socksPort, url: SOCKS_PROOF_URL, timeoutMs: 10000 })
-    .catch(e => ({ ok: false, error: String(e.message || e) }));
-  if (!r || !r.ok) {
-    /* BUILD 2062 FIX (review W-1): the proof was single-vendor —
-     * a Cloudflare outage or block failed the proof even with a
-     * working tunnel, and the 60 s bound was spent on one host.
-     * Before declaring the tunnel unproven, try a second vendor's
-     * generate_204 through the SAME SOCKS port (a real HTTPS
-     * round-trip, 15 s bound via fetch-text-via-socks). Only when
-     * BOTH vendors fail is the tunnel unproven. */
-    const started = Date.now();
-    const f = await apiPost('/api/net/fetch-text-via-socks', { socksPort, url: SOCKS_PROOF_FALLBACK_URL })
-      .catch(() => null);
-    if (f && f.ok) r = { ok: true, bytes: 0, ms: Date.now() - started, mbps: 0, via: 'fallback' };
-  }
-  if (!r || !r.ok) {
+  /* BUILD 2086 (proof resilience): the proof was a SINGLE
+   * attempt — on the owner PC a fast-fail (DPI RST class)
+   * tore the whole connect down in ~4 s even though the
+   * tunnel itself was up. The both-vendors attempt below now
+   * retries up to 3 attempts total, backoff ~2 s then ~4 s,
+   * ONLY on failure; success returns immediately, and the
+   * final failure throws the same error shape as before.
+   * Cancel safety: a retry is issued only while this proof
+   * is still the live generation — checked before AND after
+   * the backoff, so a disconnect (bumpSocksProofGeneration)
+   * or a newer proof landing mid-backoff stops the retry
+   * instead of fetching through a dead/superseded session.
+   * The typeof guards keep this function runnable when a
+   * stub harness extracts it without the module seams
+   * (sleep/logConnectStage); production always has both. */
+  const stageLog = (attempt, result, ms) => {
+    try { if (typeof logConnectStage === 'function') logConnectStage(label, 'socks-proof', attempt, result, ms); } catch { /* instrumentation only */ }
+  };
+  const proofSleep = (ms) => (typeof sleep === 'function' ? sleep(ms) : Promise.resolve());
+  let r = null;
+  let lastError = 'unknown error';
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const attemptStarted = Date.now();
+    /* BUILD 2062 FIX (review W-8): the proof fetch is bounded to
+     * 10 s (a 1 KB download through a live tunnel; the 60 s
+     * default belongs to real speed tests, not the proof). */
+    r = await apiPost('/api/net/speed-test', { socksPort, url: SOCKS_PROOF_URL, timeoutMs: 10000 })
+      .catch(e => ({ ok: false, error: String(e.message || e) }));
+    if (!r || !r.ok) {
+      /* BUILD 2062 FIX (review W-1): the proof was single-vendor —
+       * a Cloudflare outage or block failed the proof even with a
+       * working tunnel, and the 60 s bound was spent on one host.
+       * Before declaring the tunnel unproven, try a second vendor's
+       * generate_204 through the SAME SOCKS port (a real HTTPS
+       * round-trip, 15 s bound via fetch-text-via-socks). Only when
+       * BOTH vendors fail is the tunnel unproven. */
+      const started = Date.now();
+      const f = await apiPost('/api/net/fetch-text-via-socks', { socksPort, url: SOCKS_PROOF_FALLBACK_URL })
+        .catch(() => null);
+      if (f && f.ok) r = { ok: true, bytes: 0, ms: Date.now() - started, mbps: 0, via: 'fallback' };
+    }
+    if (r && r.ok) {
+      stageLog(attempt, 'ok', Date.now() - attemptStarted);
+      break;
+    }
+    lastError = (r && r.error) || 'unknown error';
+    stageLog(attempt, 'fail', Date.now() - attemptStarted);
+    if (attempt < 3 && traceGen === socksProofGeneration) {
+      await proofSleep(attempt === 1 ? 2000 : 4000);
+      if (traceGen === socksProofGeneration) continue;
+    }
     throw new Error(label + ' reported its tunnel up, but a real HTTPS fetch through its SOCKS (127.0.0.1:' +
-      socksPort + ') failed on both proof hosts (Cloudflare, Google): ' + ((r && r.error) || 'unknown error'));
+      socksPort + ') failed on both proof hosts (Cloudflare, Google): ' + lastError);
   }
   /* BUILD 2062 (appearance, B-2): the proof also learns the exit IP —
    * a second small fetch through the SAME SOCKS port, to Cloudflare's
@@ -694,29 +748,58 @@ async function fetchThroughTunProof(label, opts) {
     }
     return null;
   };
-  let socksIp = null;
-  if (o.socksPort) socksIp = await socksExitIp();
-  if (o.shellDirect) {
-    const verdict = tunProofVerdict({ shellDirect: true, socksIp });
-    if (!verdict.ok) throw new Error(label + ' TUN proof failed: ' + verdict.reason + '.');
+  /* BUILD 2086 (proof resilience): same retry contract as
+   * fetchThroughSocksProof — up to 3 attempts total, backoff
+   * ~2 s then ~4 s, ONLY on failure; success returns
+   * immediately and the final failure throws the same error
+   * shape as before. Each attempt re-reads BOTH exit IPs
+   * from scratch, so a transient fast-fail (DPI RST class)
+   * on either route no longer tears the connect down; the
+   * verdict itself is unchanged (tunProofVerdict — a retry
+   * can only pass on a real IP comparison, never by
+   * wearing the proof down). No generation token exists on
+   * this path: the caller's connect-generation checks run
+   * as soon as this returns or throws, exactly as before.
+   * The typeof guards keep this function runnable when a
+   * stub harness extracts it without the module seams
+   * (sleep/logConnectStage); production always has both. */
+  const stageLog = (attempt, result, ms) => {
+    try { if (typeof logConnectStage === 'function') logConnectStage(label, 'tun-proof', attempt, result, ms); } catch { /* instrumentation only */ }
+  };
+  const proofSleep = (ms) => (typeof sleep === 'function' ? sleep(ms) : Promise.resolve());
+  const tunProofAttempt = async () => {
+    let socksIp = null;
+    if (o.socksPort) socksIp = await socksExitIp();
+    if (o.shellDirect) {
+      const verdict = tunProofVerdict({ shellDirect: true, socksIp });
+      if (!verdict.ok) return { ok: false, error: new Error(label + ' TUN proof failed: ' + verdict.reason + '.') };
+      return { ok: true, ms: Date.now() - started, exitIp: verdict.exitIp, via: verdict.via };
+    }
+    let systemIp = null;
+    let systemOk = false;
+    let systemError = '';
+    for (const url of [EXIT_IP_TRACE_URL, EXIT_IP_FALLBACK_URL]) {
+      const r = await apiPost('/api/net/fetch-text', { url })
+        .catch(e => ({ ok: false, error: String(e.message || e) }));
+      if (r && r.ok) systemOk = true;
+      else if (r && r.error) systemError = (systemError ? systemError + '; ' : '') + r.error;
+      systemIp = traceIp(r);
+      if (systemIp) break;
+    }
+    const verdict = tunProofVerdict({ systemOk, systemIp, socksIp, systemError });
+    if (!verdict.ok) {
+      return { ok: false, error: new Error(label + ' TUN bridge reported up, but the through-TUN proof failed: ' + verdict.reason + '.') };
+    }
     return { ok: true, ms: Date.now() - started, exitIp: verdict.exitIp, via: verdict.via };
+  };
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const attemptStarted = Date.now();
+    const r = await tunProofAttempt();
+    stageLog(attempt, r.ok ? 'ok' : 'fail', Date.now() - attemptStarted);
+    if (r.ok) return r;
+    if (attempt < 3) await proofSleep(attempt === 1 ? 2000 : 4000);
+    else throw r.error;
   }
-  let systemIp = null;
-  let systemOk = false;
-  let systemError = '';
-  for (const url of [EXIT_IP_TRACE_URL, EXIT_IP_FALLBACK_URL]) {
-    const r = await apiPost('/api/net/fetch-text', { url })
-      .catch(e => ({ ok: false, error: String(e.message || e) }));
-    if (r && r.ok) systemOk = true;
-    else if (r && r.error) systemError = (systemError ? systemError + '; ' : '') + r.error;
-    systemIp = traceIp(r);
-    if (systemIp) break;
-  }
-  const verdict = tunProofVerdict({ systemOk, systemIp, socksIp, systemError });
-  if (!verdict.ok) {
-    throw new Error(label + ' TUN bridge reported up, but the through-TUN proof failed: ' + verdict.reason + '.');
-  }
-  return { ok: true, ms: Date.now() - started, exitIp: verdict.exitIp, via: verdict.via };
 }
 /* shell.log from the controllers (app.js's shellLog is the same
  * verb): fire-and-forget instrumentation into service.log. */
@@ -840,8 +923,12 @@ function captureProxyMode(opts) {
 /* Feed a config text to a just-started proc, line by line, then close
  * its stdin — the service's config-fed flow (B-1). */
 async function feedConfig(name, configText) {
-  const lines = String(configText).replace(/\r\n/g, '\n').split('\n');
-  for (const line of lines) await svc('proc.write', { name, line });
+  /* BUILD 2086 (PattNG delta): one write, not one HTTP post per
+   * config line — PattNG feeds the whole config in-memory;
+   * per-line posts stretched core start to ~2.8 s after TUN-up
+   * on the owner's PC (blackhole gap). Host proc.write appends
+   * the newline; embedded newlines ride through verbatim. */
+  await svc('proc.write', { name, line: String(configText).replace(/\r\n/g, '\n') });
   await svc('proc.close-stdin', { name });
 }
 
@@ -867,7 +954,8 @@ async function waitProcRunning(name, timeoutMs) {
     } else {
       firstRunningAt = 0;
       if (last && last.running === false && (last.exitCode !== undefined && last.exitCode !== null)) {
-        throw new Error('process exited during start (code ' + last.exitCode + ')');
+        throw new Error('process exited during start (code ' + last.exitCode + ')' +
+          ((last.lastError || last.lastErrorLine) ? ': ' + (last.lastError || last.lastErrorLine) : '')); /* BUILD 2086: name the core error */
       }
     }
     await sleep(400);
@@ -5643,6 +5731,8 @@ function wireServiceEvents() {
   subscribePush('proc.exit', data => handleSvcEvent({ event: 'proc.exit', data }));
 }
 window.EmberControllers = { controllers, engineState, wireServiceEvents, ENGINE_CFG, isConnectedWord, reconcile, captureProxyMode, exePath, dirPath, feedConfig, waitProcRunning, waitSocksAnswer, waitTunUp, ProcEngine, fetchThroughSocksProof, fetchThroughTunProof, tunProofVerdict, bumpSocksProofGeneration,
+  /* BUILD 2086: allowlisted connect-stage line formatter. */
+  formatConnectStage,
   /* BUILD 2062 (M-4): boot adoption left a running engine painted
    * Idle with no explanation — the record + its banner in app.js. */
   unprovenAdoptions, recordUnprovenAdoption, clearUnprovenAdoption,

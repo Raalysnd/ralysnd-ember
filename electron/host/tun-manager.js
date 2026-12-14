@@ -271,7 +271,7 @@ function normalizePerApp(perApp) {
 
 class TunManager {
   /* deps: { proc, log, emit, adapterBytes, now, appExeName,
-   * tunService } —
+   * tunService, corePaths } —
    * proc is the host proc-manager (R-05); emit is the R-33
    * event sink with payloads {v:1, event, data}; now() →
    * epoch ms; appExeName is the client app's own executable
@@ -280,10 +280,15 @@ class TunManager {
    * seam (win-service.js: { startService, stopService }) —
    * null on hosts without one (non-win32, the contract
    * suite), where start() skips the ensure-and-logs and
-   * stop() skips the service stop. */
+   * stop() skips the service stop; corePaths is the BUILD
+   * 2086 core-paths table used to resolve a skip name that
+   * is a known core binary to its absolute path for the
+   * bridge's -trust arg — null when unwired (the contract
+   * suite), where no -trust arg is emitted. */
   constructor(deps) {
     deps = deps || {};
     this.proc = deps.proc || null;
+    this.corePaths = deps.corePaths || null;
     this.log = deps.log || { log: () => {} };
     this.emit = deps.emit || (() => {});
     this.appExeName = typeof deps.appExeName === 'string' ? deps.appExeName : '';
@@ -422,6 +427,30 @@ class TunManager {
       for (const app of perApp.apps) args.push('-skip', app);
     } else {
       for (const s of skip) args.push('-skip', String(s));
+      /* BUILD 2086: a name-only -skip exempts a core binary
+       * from the tunnel but does not make the TUN service
+       * trust that core's DNS, so a skip name that is a
+       * KNOWN core binary also rides as -trust <absolute exe
+       * path>, resolved from the core-paths table (never a
+       * renderer-supplied path); an arbitrary skip name gets
+       * no trust. Skip mode only: in per-app include mode the
+       * listed apps are the ones TUNNELLED, not skipped
+       * cores. No corePaths wired (the contract suite) = no
+       * -trust args, the pre-2086 arg shape. */
+      if (this.corePaths) {
+        const trusted = new Set();
+        for (const s of skip) {
+          const want = String(s).toLowerCase();
+          for (const key of this.corePaths.keys()) {
+            if (this.corePaths.exeName(key).toLowerCase() !== want) continue;
+            if (!trusted.has(key)) {
+              trusted.add(key);
+              args.push('-trust', this.corePaths.path(key));
+            }
+            break;
+          }
+        }
+      }
     }
     const procName = this.procLabel(p.name);
     try {
