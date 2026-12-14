@@ -180,6 +180,21 @@ function httpsViaSocks(deps, socksHost, socksPort, url, timeoutMs) {
     }));
 }
 
+/* BUILD 2085: the core's own error line from stdout+stderr.
+ * xray: "Failed to start: ..." / "[Error] ..." on stdout.
+ * sing-box: "FATAL ..." / "ERROR ..." on stderr. Prefer the
+ * last such line; else the trimmed tail. Bounded 500 chars. */
+function coreErrorDetail(stdout, stderr) {
+  const lines = (String(stdout || '') + '\n' + String(stderr || ''))
+    .split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const errLines = lines.filter(l =>
+    /^(Failed to start:|panic:|FATAL\b)/.test(l) || /\[Error\]/.test(l) ||
+    /\bERROR\b/.test(l));
+  const pick = errLines.length ? errLines[errLines.length - 1]
+    : (lines.length ? lines[lines.length - 1] : '');
+  return pick.slice(0, 500);
+}
+
 function createV2rayManager(deps) {
   deps = deps || {};
   const corePaths = deps.corePaths || null;
@@ -375,11 +390,15 @@ function createV2rayManager(deps) {
     }
     if (tmp) childTemp.set(child, tmp);
     assignToJob(child);
+    /* BUILD 2085: stdout too — xray errors are stdout-only. */
     let stderr = '';
-    if (child.stderr) child.stderr.on('data', (d) => { stderr += String(d).slice(-2000); });
+    let stdout = '';
+    if (child.stderr) child.stderr.on('data', (d) => { stderr = (stderr + String(d)).slice(-2000); });
+    if (child.stdout) child.stdout.on('data', (d) => { stdout = (stdout + String(d)).slice(-4000); });
     const coreName = engine === 'singbox' ? 'sing-box' : 'xray';
     const ready = waitForPort(socksPort, child, 10000).catch((e) => {
-      if (stderr.trim()) e.message += ' — ' + coreName + ' said: ' + stderr.trim().slice(0, 300);
+      const detail = coreErrorDetail(stdout, stderr);
+      if (detail) e.message += ' — ' + coreName + ' said: ' + detail.slice(0, 300);
       throw e;
     });
     if (engine !== 'singbox') {
@@ -506,7 +525,7 @@ function createV2rayManager(deps) {
     const fallbackPin = normalizePin(p && p.fallbackPin);
     if (p && p.fallbackPin && !/^[0-9a-f]{64}$/.test(fallbackPin)) throw new Error('subscription fallback certificate pin is not a SHA-256 fingerprint (64 hex chars)');
     const hwid = String((p && p.hwid) || '');
-    const headers = { 'User-Agent': 'Ralysnd-Ember/2084' }; // BUILD 2083: build stamp
+    const headers = { 'User-Agent': 'Ralysnd-Ember/2085' }; // BUILD 2083: build stamp
     if (hwid) headers['x-hwid'] = hwid;
     /* BUILD 2062 FIX (review W-3): one pin for BOTH URLs was
      * wrong — the fallback is a different host with a different
@@ -868,16 +887,23 @@ function createV2rayManager(deps) {
         const child = spawnImpl(exe, engine === 'singbox' ? ['check', '-c', tmp] : ['run', '-test', '-config', tmp], { windowsHide: true, env: xraySpawnEnv(engine), cwd: require('path').dirname(exe) } /* BUILD 2069: engine-folder cwd, never inherited (packaged layout) */);
         childTemp.set(child, tmp);
         assignToJob(child); // H-R3
+        /* BUILD 2085: xray reports config rejections on STDOUT
+         * ("Failed to start: ...", stderr empty — proven on
+         * v26.12.8 firsthand). Reading stderr only made every
+         * pre-flight rejection end "no detail". Capture both;
+         * surface the core's own error line. */
+        let stdout = '';
         let stderr = '';
+        if (child.stdout) child.stdout.on('data', (d) => { stdout = (stdout + String(d)).slice(-4000); });
         if (child.stderr) child.stderr.on('data', (d) => { stderr += String(d); });
         const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } reject(new Error('xray config test timed out')); }, 15000);
         child.once('error', (e) => { clearTimeout(timer); reject(new Error('could not start xray: ' + e.message)); });
         child.once('close', (code) => {
           clearTimeout(timer);
-          resolve({ code, stderr: stderr.slice(-2000) });
+          resolve({ code, detail: coreErrorDetail(stdout, stderr) });
         });
       });
-      if (out.code !== 0) throw new Error((engine === 'singbox' ? 'sing-box' : 'xray') + ' rejected the config (exit ' + out.code + '): ' + (out.stderr.trim().slice(0, 500) || 'no detail'));
+      if (out.code !== 0) throw new Error((engine === 'singbox' ? 'sing-box' : 'xray') + ' rejected the config (exit ' + out.code + '): ' + (out.detail || 'no detail'));
       return { valid: true };
     } finally {
       unlinkTemp(tmp);
@@ -905,4 +931,4 @@ function createV2rayManager(deps) {
   return { fetchSubscription, pingProfile, pingBatch, pingBatchState, cancelPingRun, cancelPingRunSync, activePingChildren, speedTest, validateConfig, readStats, sweepStaleTempConfigs, tempFileCount: () => tempFiles.size };
 }
 
-module.exports = { createV2rayManager, parseMetricsVars, DELAY_TEST_URL, METRICS_PORT, FETCH_TIMEOUT_MS, PING_TIMEOUT_MS, PING_CONCURRENCY_DEFAULT };
+module.exports = { createV2rayManager, parseMetricsVars, coreErrorDetail, DELAY_TEST_URL, METRICS_PORT, FETCH_TIMEOUT_MS, PING_TIMEOUT_MS, PING_CONCURRENCY_DEFAULT };

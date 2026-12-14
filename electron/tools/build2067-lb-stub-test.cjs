@@ -118,18 +118,19 @@ async function hostCall(method, params) {
       if (p === '/servers') {
         S.serversCalls++;
         if (S.holdServers) await S.holdServers.promise;
+        /* BUILD 2085: radiance wire shape {tag,type,location}. */
         return { status: 200, body: JSON.stringify([
-          { id: 'srv-a', name: 'Alpha' },
-          { id: 'srv-b', name: 'Beta' },
-          { id: 'srv-c', name: 'Gamma' },
+          { tag: 'srv-a', type: 'samizdat', isLantern: true, location: { city: 'Alpha', country: 'Aland' } },
+          { tag: 'srv-b', type: 'samizdat', isLantern: true, location: { city: 'Beta', country: 'Bland' } },
+          { tag: 'srv-c', type: 'samizdat', isLantern: true, location: { city: 'Gamma', country: 'Gland' } },
         ]) };
       }
       if (p === '/server/selected' && params.method === 'GET') {
-        return { status: 200, body: JSON.stringify({ id: S.selected }) };
+        return { status: 200, body: JSON.stringify({ server: { tag: S.selected, type: 'samizdat', isLantern: true, location: {} }, exists: true }) }; /* BUILD 2085 */
       }
       if (p === '/server/selected' && params.method === 'POST') {
-        S.selectedPosts.push(params.body && params.body.id);
-        S.selected = params.body && params.body.id;
+        S.selectedPosts.push(params.body && params.body.tag); /* BUILD 2085 TagRequest */
+        S.selected = params.body && params.body.tag;
         return { status: 200, body: JSON.stringify({ ok: true }) };
       }
       return { status: 200, body: JSON.stringify({}) };

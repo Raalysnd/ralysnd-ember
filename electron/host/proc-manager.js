@@ -365,7 +365,21 @@ class ProcManager {
     } else if (name === 'mozilla') {
       this._log('ember-service: ' + name + ' stdout: ' + line);
     }
-    if (stream === 'stderr' || line.startsWith('ERROR')) rec.state.lastErrorLine = line;
+    /* BUILD 2085 (owner PC: xray died silent, lastError=""):
+     * xray writes ALL output incl. "Failed to start: ..." and
+     * "[Error] ..." to STDOUT (proven firsthand on v26.12.8,
+     * stderr empty on a rejected config). Capture those stdout
+     * error lines as lastErrorLine and log them, or every core
+     * rejection is undiagnosable again. */
+    const stdoutError = stream === 'stdout' &&
+      (/^(Failed to start:|panic:|\[Error\])/.test(line) ||
+       / \[Error\] /.test(line));
+    if (stdoutError && !isTunProc(name) && name !== 'mozilla') {
+      this._log('ember-service: ' + name + ' stdout: ' + line);
+    }
+    if (stream === 'stderr' || line.startsWith('ERROR') || stdoutError) {
+      rec.state.lastErrorLine = line;
+    }
     for (const h of this.hooks.slice()) {
       if (this.boundary) this.boundary.run('proc-manager', 'lineHook', () => h(name, stream, line));
       else { try { h(name, stream, line); } catch {} }

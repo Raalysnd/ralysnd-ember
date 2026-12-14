@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2084</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2085</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2084</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2085</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2084 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2085 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2999,7 +2999,7 @@ function paintEnginePage() {
       card.className = 'panel';
       card.innerHTML = '<div class="phead"><span class="ptitle">Servers</span></div>' +
         '<div class="note">Tap a server to select it. Ping chips use the same colours as Mozilla and V2Ray.</div>' +
-        '<div id="lantern-servers"><div class="note">Loading servers\u2026</div></div>' +
+        '<div id="lantern-servers" class="scroll" style="max-height:300px;overflow-y:auto;padding-right:4px"><div class="note">Loading servers\u2026</div></div>' +
         '<div class="kv"><span class="k">Live speed</span><span class="v" id="lantern-speed">\u2014</span></div>';
       if (speedCard && speedCard.parentNode) speedCard.parentNode.insertBefore(card, speedCard);
       else if (sess && sess.parentNode) sess.parentNode.appendChild(card);

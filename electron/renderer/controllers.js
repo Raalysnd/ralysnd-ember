@@ -1431,6 +1431,46 @@ function lanternPaintWord(word) {
     default: return '';
   }
 }
+/* BUILD 2085 (owner PC 2084: Lantern connects, server list does
+ * not load/show): radiance's real wire shape, read firsthand at
+ * the shipped pin e28b971 — GET /servers is []*servers.Server
+ * {tag, type, isLantern, outbound|endpoint, location:{country,
+ * city, country_code}}; GET /server/selected is
+ * {server, exists}; POST /server/selected takes TagRequest{tag}.
+ * The 2070 renderer assumed {id, name, city, country} and POSTed
+ * {id}: every row rendered 'Server' with an empty id and a dead
+ * click. Normalize ONCE here to the shell's {id, name, country,
+ * city, protocol} so every consumer (list, cycle, connect pick)
+ * sees real values. No latency field exists on the wire — ping
+ * stays honestly unmeasured (neutral chip), never invented. */
+function lanternServerNormalize(srv) {
+  if (!srv || typeof srv !== 'object') return null;
+  const loc = (srv.location && typeof srv.location === 'object') ? srv.location : {};
+  const id = String(srv.tag || srv.id || srv.serverId || '');
+  if (!id) return null;
+  const city = String(loc.city || srv.city || '');
+  const country = String(loc.country || srv.country || '');
+  const name = String(srv.name || '') ||
+    (city && country ? city + ' · ' + country : (city || country || id));
+  return { id, name, city, country,
+    countryCode: String(loc.country_code || loc.countryCode || ''),
+    protocol: String(srv.type || srv.protocol || ''),
+    isLantern: srv.isLantern === true };
+}
+function lanternServersNormalize(body) {
+  const list = Array.isArray(body) ? body
+    : (body && (body.servers || body.data)) || [];
+  return (Array.isArray(list) ? list : [])
+    .map(lanternServerNormalize).filter(Boolean);
+}
+function lanternSelectedNormalize(body) {
+  if (!body || typeof body !== 'object') return null;
+  if ('exists' in body || 'server' in body) {
+    return body.exists && body.server
+      ? lanternServerNormalize(body.server) : null;
+  }
+  return lanternServerNormalize(body);
+}
 /* BUILD 2063 (W-E, H-6): Lantern through-tunnel proof. The
  * daemon's "connected" word alone is the proof class that
  * failed V2Ray (B-2) — Connected now requires traffic proof:
@@ -2145,8 +2185,13 @@ class LanternEngine {
     const { st } = await this._statusRead();
     return st;
   }
-  async servers() { await this.startDaemon(); return this.call('GET', '/servers'); }
-  async selected() { return this.call('GET', '/server/selected'); }
+  async servers() {
+    await this.startDaemon();
+    return lanternServersNormalize(await this.call('GET', '/servers'));
+  }
+  async selected() {
+    return lanternSelectedNormalize(await this.call('GET', '/server/selected'));
+  }
   /* BUILD 2070 (owner photo: Lantern page was decoration —
    * SPEED & DATA dashes while Connected): live session bytes
    * from the identified TUN adapter counters minus the proof-
@@ -2174,7 +2219,9 @@ class LanternEngine {
    * session, switching its server. Both pick sites (the
    * connect path and the cycle row) go through here. */
   selectServer(id) {
-    return this._trackedDaemonPost('selected', '/server/selected', { id }).promise;
+    /* BUILD 2085: radiance decodes TagRequest{tag} — the old
+     * {id} body selected tag '' on the real daemon. */
+    return this._trackedDaemonPost('selected', '/server/selected', { tag: String(id || '') }).promise;
   }
   /* BUILD 2067 fix ADV7-3 (adversarial round-7 Medium): the
    * cycle pick's server choice is computed from untracked
@@ -5603,7 +5650,7 @@ window.EmberControllers = { controllers, engineState, wireServiceEvents, ENGINE_
   apiGet, apiPost, apiPut, apiDelete, svc, subscribePush, onWsDrop, isWsOpen, mozillaSignInView, mozillaSignInViewId, __longPollSignInViewResult, openExternalUrl, apiDashboardStream,
   /* BUILD 2049: Item 1 (Mozilla bootstrap predicate), Item 4 (the real-state
    * re-read + the Lantern wire-shape parser). */
-  MOZILLA_FRESH_PASS_MARGIN_MS, mozillaPassFreshEnough, mozillaProxyOn, mozillaConfirmedBy, lanternStatusWord, lanternPaintWord, lanternProofVerdict, lanternAdapterStatsUsable, normalizeExitIp, readRealState,
+  MOZILLA_FRESH_PASS_MARGIN_MS, mozillaPassFreshEnough, mozillaProxyOn, mozillaConfirmedBy, lanternStatusWord, lanternPaintWord, lanternProofVerdict, lanternAdapterStatsUsable, lanternServerNormalize, lanternServersNormalize, lanternSelectedNormalize, normalizeExitIp, readRealState,
   /* BUILD 2056: WS-C log-line classes (C3). */
   isProblemLogLine, isAccessLogLine,
   LANTERN_CONNECT_BUDGET_MS, LANTERN_DISCONNECT_BUDGET_MS,

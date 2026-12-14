@@ -113,7 +113,7 @@ async function svcImpl(method, params) {
       let body = {};
       if (p === '/servers') body = [{ id: 'srv-a', name: 'Alpha' }, { id: 'srv-b', name: 'Beta' }];
       else if (p === '/server/selected' && params.method === 'GET') body = { id: S.lanternSelected || 'srv-a' };
-      else if (p === '/server/selected' && params.method === 'POST') { S.lanternSelected = params.body && params.body.id; body = { ok: true }; }
+      else if (p === '/server/selected' && params.method === 'POST') { S.lanternSelected = params.body && params.body.tag /* BUILD 2085: radiance TagRequest{tag} */; body = { ok: true }; }
       /* BUILD 2049 (D-1): the radiance-TRUE shape — the status
        * answer is a bare JSON string driven by the fake's VPN
        * state, never an object. */

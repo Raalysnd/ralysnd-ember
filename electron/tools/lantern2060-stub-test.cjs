@@ -340,7 +340,7 @@ async function svcImpl(method, params) {
       if (p === '/server/selected' && params.method === 'GET') return { status: 200, body: JSON.stringify({ id: S.selected || 'srv-a' }) };
       if (p === '/server/selected' && params.method === 'POST') {
         if (S.holdSelected) await new Promise((resolve) => { S.selectedReleases.push(resolve); });
-        S.selected = params.body && params.body.id; return { status: 200, body: JSON.stringify({ ok: true }) };
+        S.selected = params.body && params.body.tag /* BUILD 2085: radiance TagRequest{tag} */; return { status: 200, body: JSON.stringify({ ok: true }) };
       }
       return { status: 200, body: JSON.stringify({}) };
     }
@@ -1692,7 +1692,7 @@ async function partB() {
      * cycle row bypasses selectServer again. */
     reset();
     S.holdSelected = true;
-    const pick41c = lan.call('POST', '/server/selected', { id: 'srv-b' })
+    const pick41c = lan.call('POST', '/server/selected', { tag: 'srv-b' }) /* BUILD 2085 */
       .then((r) => ({ r }), (e) => ({ e }));
     for (let i = 0; i < 100 && S.selectedReleases.length < 1; i++) await sleep(20);
     const untracked41c = lan._unsettledDaemonPosts('selected').length === 0;
@@ -2184,7 +2184,7 @@ function partC() {
   ok(!/\.call\('POST'/.test(appSrc) &&
      /await CTRLS\.lantern\.selectServer\(next\.id \|\| next\.serverId\);/.test(appSrc),
     'L2067-S11 (ADV2-2) app.js issues no direct mutating daemon POST; the cycle pick goes through selectServer');
-  ok(/selectServer\(id\) \{\s*\n\s*return this\._trackedDaemonPost\('selected', '\/server\/selected', \{ id \}\)\.promise;/.test(ctrlSrc),
+  ok(/selectServer\(id\) \{[\s\S]{0,200}?return this\._trackedDaemonPost\('selected', '\/server\/selected', \{ tag: String\(id \|\| ''\) \}\)\.promise;/.test(ctrlSrc),
     'L2067-S11a (ADV2-2) selectServer is settlement-tracked via _trackedDaemonPost');
   ok(/function paintCancelledIdle\(engine, token\)/.test(appSrc) &&
      /if \(!toggleAttemptCurrent\(engine, attemptToken\)\) \{/.test(appSrc) &&
