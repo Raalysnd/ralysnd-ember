@@ -375,6 +375,14 @@ const vaultSettingsSecretKeys = <String>{
   'regionHopRelays',
   'lanSharePass',
   'deviceHwid',
+  // Build 2194 (analysis H3): same-class variants that
+  // never joined the list — the olcrtc shared key/token,
+  // the local-proxy password, and the RegionHop panel URL
+  // (its secret path prefix is part of the secret).
+  'olcrtcKey',
+  'olcrtcToken',
+  'localProxyPass',
+  'regionHopPanelUrl',
 };
 
 /// The vault key a settings secret rides under.
@@ -7214,6 +7222,34 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Build 2194 (owner order): the Proton engine is removed.
+  /// Purge everything it left behind — its managed profiles
+  /// (id prefix / subscription tag), its SecretStore vault
+  /// entries, and its options file. Runs once per launch
+  /// after [load]; idempotent and silent when nothing is
+  /// there. A live session on a managed profile is
+  /// disconnected by [deleteProfile]'s own guard.
+  Future<void> purgeRemovedProton2194() async {
+    final doomed = profiles
+        .where(
+          (p) => p.id.startsWith('proton-') || p.subscriptionId == 'proton',
+        )
+        .toList();
+    for (final p in doomed) {
+      await deleteProfile(p);
+    }
+    await SecretStore.delete('proton_session_v1');
+    await SecretStore.delete('proton_wg_v1');
+    try {
+      final filesDir = File(await AndroidCore.dataDir()).parent.path;
+      final options = File('$filesDir/proton_options.json');
+      if (await options.exists()) await options.delete();
+    } catch (_) {
+      // Best-effort: a failed options delete must not block
+      // the start; the file holds no secrets.
+    }
+  }
+
   Future<void> deleteProfile(Profile p) async {
     // Build 2096 (post-2095 audit L20): the guard covers
     // the CONNECTING window and the live session profile,
@@ -11564,19 +11600,13 @@ class XrayController extends ChangeNotifier {
     // (see _providerDnsNoDnsWarned).
     _providerDnsNoDnsWarned.clear();
     awgFallbackNotice = '';
-    // Build 2193 adversarial fix: a Proton managed profile
-    // walks nowhere — not even to a copied profile sharing
-    // its key/address (same wgGroupKey). Singleton by design.
-    final group = isProtonManagedProfile(first)
-        ? [first]
-        : profiles
-              .where(
-                (p) =>
-                    !isProtonManagedProfile(p) &&
-                    p.protocol == Protocol.wireguard &&
-                    wgGroupKey(p) == wgGroupKey(first),
-              )
-              .toList();
+    final group = profiles
+        .where(
+          (p) =>
+              p.protocol == Protocol.wireguard &&
+              wgGroupKey(p) == wgGroupKey(first),
+        )
+        .toList();
     // Build 2147 (feature #10): the profile's own fallback
     // endpoints walk right after the primary — the same
     // profile with a rewritten endpoint (copies, the stored

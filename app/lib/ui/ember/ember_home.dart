@@ -14,7 +14,6 @@ import '../../lantern/lantern_controller.dart';
 import '../../l10n/app_localizations.dart';
 import '../../openvpn/openvpn_controller.dart';
 import '../../psiphon/psiphon_controller.dart';
-import '../../proton/proton_controller.dart';
 import '../../psiphon/psiphon_platform.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../xray/xray_controller.dart';
@@ -30,7 +29,6 @@ import 'lantern_pages.dart';
 import 'map_widgets.dart';
 import 'quick_presets.dart';
 import 'openvpn_pages.dart';
-import 'proton_pages.dart';
 import 'psiphon_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'warp_settings_page.dart';
@@ -47,7 +45,6 @@ class EmberHome extends StatelessWidget {
     required this.warp,
     required this.masque,
     this.ur,
-    this.proton,
     required this.mode,
     required this.onModeChanged,
     required this.onOpenServers,
@@ -70,9 +67,6 @@ class EmberHome extends StatelessWidget {
   /// crashing.
   final UrEngineController? ur;
 
-  /// The Proton engine (build 2193, mode 9). Optional like
-  /// [ur]: mode 9 without a controller falls back to Mozilla.
-  final ProtonController? proton;
   final int mode;
   final ValueChanged<int> onModeChanged;
   final VoidCallback onOpenServers;
@@ -112,7 +106,6 @@ class EmberHome extends StatelessWidget {
         6 => warp,
         7 => masque,
         8 => ur ?? core,
-        9 => proton ?? core,
         _ => core,
       },
       builder: (context, _) => switch (mode) {
@@ -136,10 +129,6 @@ class EmberHome extends StatelessWidget {
           ur == null
               ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
               : UrHomePage(ur: ur!),
-        9 =>
-          proton == null
-              ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
-              : ProtonHomePage(proton: proton!),
         _ => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
       },
     );

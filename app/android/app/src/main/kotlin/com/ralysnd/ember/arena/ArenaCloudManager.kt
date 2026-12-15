@@ -652,10 +652,19 @@ class CloudManager(private val context: Context) {
             // 7. Setup BPB panel password via KV directly
             onProgress(95, "Setting up panel...")
             val finalUrl = "https://$workerName.$subdomain.workers.dev"
+            // Build 2194: random per-account panel password;
+            // the donor's fixed published one is rotated away.
+            val bpbPass = account.bpbAdminPass?.takeIf { it.isNotEmpty() && it != "Admin123!" }
+                ?: run {
+                    val abc = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+                    val rnd = java.security.SecureRandom()
+                    (1..24).map { abc[rnd.nextInt(abc.length)] }.joinToString("")
+                }
+            account.bpbAdminPass = bpbPass
             val setPassReq = Request.Builder()
                 .url("https://api.cloudflare.com/client/v4/accounts/${account.accountId}/storage/kv/namespaces/$namespaceId/values/pwd")
                 .headers(authHeaders)
-                .put("Admin123!".toRequestBody("text/plain".toMediaTypeOrNull()))
+                .put(bpbPass.toRequestBody("text/plain".toMediaTypeOrNull()))
                 .build()
             client.newCall(setPassReq).execute().use {}
             

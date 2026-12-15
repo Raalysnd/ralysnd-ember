@@ -606,12 +606,12 @@ class AppSettings extends ChangeNotifier {
       // values are valid again); WARP (4) stays gone. A stored
       // mode pointing outside the valid range falls back to
       // Mozilla, never a crash or a dead page. Build 2156:
-      // URnetwork joins as mode 8, Proton as mode 9
-      // (build 2193). (The fallback chain below stays
+      // URnetwork joins as mode 8. Build 2194 removes the
+      // Proton mode 9 (owner order) — a stored 9 falls
+      // back to Mozilla. (The fallback chain below stays
       // 0..7 — the chain editor offers the classic
-      // engines only; Proton sign-in may need a captcha,
-      // so it never joins an automatic chain.)
-      emberMode = v >= 0 && v <= 9 ? v : 0;
+      // engines only.)
+      emberMode = v >= 0 && v <= 8 ? v : 0;
     }
     if (j['mozilla_bootstrap'] case final String v
         when bootstrapChoices.contains(v)) {

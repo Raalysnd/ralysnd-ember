@@ -476,7 +476,7 @@ void main() {
       expect(shell, contains("8 => 'URnetwork'"));
       expect(shell, contains('return _toggleUr(context);'));
       expect(shell, contains("'URnetwork',"));
-      expect(shell, contains('2, 4, 7, 8, 9]')); // 2193: Proton joins
+      expect(shell, contains('2, 4, 7, 8]')); // 2194: Proton removed
     });
 
     test('starting UR stops the others; starting others stops UR', () {
@@ -500,7 +500,7 @@ void main() {
 
     test('the stored mode clamp admits 8', () {
       final settings = dartSrc('app_settings.dart');
-      expect(settings, contains('v >= 0 && v <= 9 ? v : 0')); // 2193: Proton mode 9
+      expect(settings, contains('v >= 0 && v <= 8 ? v : 0')); // 2194: Proton removed
     });
   });
 
@@ -549,7 +549,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2193'),
+        contains('version: 2.2.0+2194'),
       );
     });
   });

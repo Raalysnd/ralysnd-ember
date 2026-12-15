@@ -1047,13 +1047,6 @@ class _V2rayServersState extends State<_V2rayServers> {
   }
 
   List<Profile> _shown(Iterable<Profile> all) => all.where((p) {
-    // Build 2193 adversarial fix: Proton's managed profile
-    // never appears in the V2Ray list — its row actions
-    // (share/QR/edit/delete/connect) would leak the derived
-    // WireGuard private key and light the wrong section.
-    if (p.id.startsWith('proton-') || p.subscriptionId == 'proton') {
-      return false;
-    }
     if (_filter != null && p.protocol != _filter) return false;
     if (_query.isEmpty) return true;
     final q = _query.toLowerCase();

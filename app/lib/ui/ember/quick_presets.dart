@@ -94,13 +94,7 @@ class QuickPresetsCard extends StatelessWidget {
       final group = xray.fallbackGroupMembers(sel);
       if (group.length > 1) return group;
     }
-    // Build 2193: never quick-connect Proton's managed
-    // profile from a V2Ray preset.
-    return xray.profiles
-        .where(
-          (p) => !p.id.startsWith('proton-') && p.subscriptionId != 'proton',
-        )
-        .toList();
+    return xray.profiles.toList();
   }
 
   /// Build 2096 (post-2095 audit L10): walk the

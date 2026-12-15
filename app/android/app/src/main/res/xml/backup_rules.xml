@@ -85,4 +85,11 @@
     <!-- Build 2193: TrustTunnel engine config dir
          (config.json carries profile credentials). -->
     <exclude domain="file" path="trusttunnel/" />
+    <!-- Build 2194 (analysis H2): arena panel credentials
+         in SharedPreferences never ride a backup. -->
+    <exclude domain="sharedpref" path="gozargah_panel.xml" />
+    <exclude domain="sharedpref" path="nova_panel.xml" />
+    <exclude domain="sharedpref" path="netra_panel.xml" />
+    <exclude domain="sharedpref" path="spider_panel.xml" />
+    <exclude domain="sharedpref" path="edge_gateway.xml" />
 </full-backup-content>

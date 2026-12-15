@@ -286,7 +286,7 @@ class CfWorkers {
   }
 
   /// Write one plain-text value into a KV namespace (donor BPB
-  /// deploy: PUT `values/pwd` = `Admin123!` after the upload).
+  /// deploy: PUT `values/pwd` = the random panel password).
   Future<void> kvPut(
     CloudAccount account,
     String namespaceId,

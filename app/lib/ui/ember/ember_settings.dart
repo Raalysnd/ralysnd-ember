@@ -26,7 +26,6 @@ import 'dns_presets_page.dart';
 import 'iran_pages_2147.dart';
 import 'smart_iran_page.dart';
 import '../../platform.dart';
-import '../../proton/proton_controller.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../xray/config_builder.dart'
     show primaryResolver, dnsGroupMembers, resolverUnderTransport;
@@ -60,7 +59,6 @@ import 'ember_theme.dart';
 import 'lantern_pages.dart';
 import 'map_widgets.dart';
 import 'openvpn_pages.dart';
-import 'proton_pages.dart';
 import 'psiphon_pages.dart';
 import 'dpi_lab_page.dart';
 import 'assistant_page.dart';
@@ -91,7 +89,6 @@ class EmberSettings extends StatelessWidget {
     this.masque,
     this.bootstrap,
     this.ur,
-    this.proton,
   });
 
   final CoreController core;
@@ -105,9 +102,6 @@ class EmberSettings extends StatelessWidget {
   /// URnetwork mode could only fall through to Mozilla's
   /// section. Null in tests that do not cover the mode.
   final UrEngineController? ur;
-
-  /// The Proton engine (build 2193, mode 9). Null in tests.
-  final ProtonController? proton;
 
   /// The Aether engines (build 2056, audit A-H5): without them
   /// the WARP/MASQUE modes could only fall through to Mozilla's
@@ -131,7 +125,6 @@ class EmberSettings extends StatelessWidget {
     final warpMode = settings.emberMode == 6;
     final masqueMode = settings.emberMode == 7;
     final urMode = settings.emberMode == 8;
-    final protonMode = settings.emberMode == 9;
     return ListView(
       // Build 2074 (audit item 26): the bottom padding was
       // 8 dp — the last rows and the credit sat flush against
@@ -180,8 +173,6 @@ class EmberSettings extends StatelessWidget {
           )
         else if (urMode)
           _UrSection(ur: ur)
-        else if (protonMode)
-          _ProtonSection(proton: proton)
         else
           _MozillaSection(core: core, bootstrap: bootstrap, settings: settings),
         // Build 2147: the Iran-features panel — every gate
@@ -1225,72 +1216,6 @@ class _LanternSection extends StatelessWidget {
 /// _LanternSection shape. The accounts themselves are
 /// managed on the build-2154 URnetwork page (in the
 /// general list below); this section is the ENGINE's.
-/// The Proton engine's section (build 2193): account state and
-/// the way into the account page. No Ember-added Proton
-/// behaviour exists to gate — sign-in/connect are manual only.
-class _ProtonSection extends StatelessWidget {
-  const _ProtonSection({required this.proton});
-  final ProtonController? proton;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final controller = proton;
-    if (controller == null) {
-      return MapSettingsPanel(
-        title: l.connectionSection,
-        children: [
-          MapSettingRow(
-            label: 'Proton',
-            trailing: _valueTrailing(l.statusDisconnected),
-            divider: false,
-          ),
-        ],
-      );
-    }
-    return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => MapSettingsPanel(
-        title: l.connectionSection,
-        children: [
-          MapSettingRow(
-            label: 'Proton',
-            subtitle: controller.signedIn
-                ? controller.username
-                : 'Not signed in',
-            trailing: _valueTrailing(
-              controller.connected
-                  ? l.statusConnected
-                  : controller.sessionConnecting
-                  ? l.stateConnecting
-                  : l.statusDisconnected,
-            ),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => Scaffold(
-                  backgroundColor: MapUi.baseBottom,
-                  appBar: AppBar(
-                    backgroundColor: Colors.transparent,
-                    elevation: 0,
-                  ),
-                  body: ProtonAboutView(proton: controller),
-                ),
-              ),
-            ),
-          ),
-          if (controller.signedIn)
-            MapSettingRow(
-              label: 'Sign out of Proton',
-              trailing: _navChevron,
-              divider: false,
-              onTap: () => controller.signOut(),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
 class _UrSection extends StatelessWidget {
   const _UrSection({required this.ur});
   final UrEngineController? ur;

@@ -47,6 +47,13 @@
     <exclude domain="file" path="wstunnel/" />
     <exclude domain="file" path="zapret/" />
     <exclude domain="file" path="trusttunnel/" />
+    <!-- Build 2194 (analysis H2): arena panel credentials
+         in SharedPreferences never ride a backup. -->
+    <exclude domain="sharedpref" path="gozargah_panel.xml" />
+    <exclude domain="sharedpref" path="nova_panel.xml" />
+    <exclude domain="sharedpref" path="netra_panel.xml" />
+    <exclude domain="sharedpref" path="spider_panel.xml" />
+    <exclude domain="sharedpref" path="edge_gateway.xml" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="core/logs/" />
@@ -87,5 +94,12 @@
     <exclude domain="file" path="wstunnel/" />
     <exclude domain="file" path="zapret/" />
     <exclude domain="file" path="trusttunnel/" />
+    <!-- Build 2194 (analysis H2): arena panel credentials
+         in SharedPreferences never ride a backup. -->
+    <exclude domain="sharedpref" path="gozargah_panel.xml" />
+    <exclude domain="sharedpref" path="nova_panel.xml" />
+    <exclude domain="sharedpref" path="netra_panel.xml" />
+    <exclude domain="sharedpref" path="spider_panel.xml" />
+    <exclude domain="sharedpref" path="edge_gateway.xml" />
     </device-transfer>
 </data-extraction-rules>

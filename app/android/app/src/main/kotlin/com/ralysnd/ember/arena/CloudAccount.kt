@@ -12,6 +12,7 @@ data class CloudAccount(
     var uuid: String? = null,
     var trPass: String? = null,
     var subPath: String? = null,
+    var bpbAdminPass: String? = null,
     /**
      * The KV namespace this account's BPB worker is bound to.
      *

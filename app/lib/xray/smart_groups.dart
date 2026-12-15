@@ -122,11 +122,7 @@ List<Profile> smartGroupMembers(
 }) {
   return [
     for (final p in profiles)
-      // Build 2193: Proton's managed profile belongs to
-      // mode 9 only, never a V2Ray smart group.
-      if (!p.id.startsWith('proton-') &&
-          p.subscriptionId != 'proton' &&
-          smartGroupMatches(rule, p, subscriptionName: subscriptionNameOf(p)))
+      if (smartGroupMatches(rule, p, subscriptionName: subscriptionNameOf(p)))
         p,
   ];
 }

@@ -256,11 +256,10 @@ void main() {
       // failure path offers the alternative too (the
       // Mozilla-connect failure shows the real WARP error
       // plus the alternative offer).
-      // PIN UPDATED by build 2193: 14 -> 16 — the Proton
-      // (mode 9) toggle adds its two branches (mode 9)
-      // like every toggle.
-      expect('_offerAlternative(context'.allMatches(shell).length, 16);
-      expect('_offerAlternative(context, 9,'.allMatches(shell).length, 2);
+      // PIN UPDATED by build 2194: 16 -> 14 — Proton mode
+      // removed by owner order.
+      expect('_offerAlternative(context'.allMatches(shell).length, 14);
+      expect('_offerAlternative(context, 9,'.allMatches(shell).length, 0);
     });
   });
 

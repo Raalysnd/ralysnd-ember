@@ -60,6 +60,13 @@ const profileSecretFields = <String>{
   'trustTunnelOptions',
   'naiveExtraParams',
   'wgExtraKeys',
+  // Build 2194 (analysis H3): transportHeaders can carry an
+  // Authorization header; plugin holds shadow-tls options;
+  // wgPreUp/wgPostUp are shell scripts that can embed keys.
+  'transportHeaders',
+  'plugin',
+  'wgPreUp',
+  'wgPostUp',
 };
 
 /// The WarpProfile JSON fields whose values are SECRETS

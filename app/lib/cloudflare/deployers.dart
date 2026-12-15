@@ -89,7 +89,10 @@ Future<PanelHttpResponse> _defaultPanelHttp(
       req.write(body);
     }
     final resp = await req.close().timeout(const Duration(seconds: 30));
-    final text = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+    final text = await resp
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 30));
     var cookie = '';
     final raw = resp.headers[HttpHeaders.setCookieHeader];
     if (raw != null && raw.isNotEmpty) {
@@ -121,7 +124,8 @@ class GithubFetcher {
   // default left Gozargah/Spider/Nova/Netra dying on filtered lines
   // before any Cloudflare call ran. The tunnel-proxy half itself is
   // Kotlin-only and stays out of Dart's reach (see the build log).
-  GithubFetcher({CloudflareHttp? http}) : _http = http ?? PluginCloudflareHttp();
+  GithubFetcher({CloudflareHttp? http})
+    : _http = http ?? PluginCloudflareHttp();
 
   final CloudflareHttp _http;
 
@@ -144,7 +148,9 @@ class GithubFetcher {
       throw StateError('Could not fetch $url (HTTP ${r.status}).');
     }
     if (utf8.encode(r.body).length > maxBytes) {
-      throw StateError('Response from $url is larger than the $maxBytes-byte cap.');
+      throw StateError(
+        'Response from $url is larger than the $maxBytes-byte cap.',
+      );
     }
     return r.body;
   }
@@ -179,7 +185,10 @@ class GithubFetcher {
     String repo,
     String assetName,
   ) async {
-    final text = await fetchText('$_api/repos/$owner/$repo/releases/latest', 1024 * 1024);
+    final text = await fetchText(
+      '$_api/repos/$owner/$repo/releases/latest',
+      1024 * 1024,
+    );
     final parsed = jsonDecode(text);
     if (parsed is Map<String, dynamic>) {
       final assets = parsed['assets'];
@@ -239,18 +248,17 @@ class DeployerContext {
     this.loadAsset,
     PanelHttpFunction? panelHttp,
     this.claimRetryDelay = const Duration(seconds: 3),
-  })  : http = http ?? PluginCloudflareHttp(),
-        workers = workers ?? CfWorkers(http: http),
-        github = github ?? GithubFetcher(http: http),
-        panelHttp = panelHttp ?? _defaultPanelHttp,
-        // Build 2175 fix C (sibling-fallout repair, not a finding):
-        // `registry` is final, so it must be initialised in the
-        // initializer list — the constructor body assignment did
-        // not compile. The registry shares the context's workers
-        // surface (or builds its own from the same http, exactly
-        // as the body assignment did through the defaulted field).
-        registry =
-            registry ?? PanelRegistry(workers: workers, http: http);
+  }) : http = http ?? PluginCloudflareHttp(),
+       workers = workers ?? CfWorkers(http: http),
+       github = github ?? GithubFetcher(http: http),
+       panelHttp = panelHttp ?? _defaultPanelHttp,
+       // Build 2175 fix C (sibling-fallout repair, not a finding):
+       // `registry` is final, so it must be initialised in the
+       // initializer list — the constructor body assignment did
+       // not compile. The registry shares the context's workers
+       // surface (or builds its own from the same http, exactly
+       // as the body assignment did through the defaulted field).
+       registry = registry ?? PanelRegistry(workers: workers, http: http);
 
   final CloudAccount account;
   final Future<void> Function(CloudAccount account) saveAccount;
@@ -296,18 +304,21 @@ class DeployerContext {
     String url, {
     Map<String, String>? headers,
     String? body,
-  }) =>
-      panelHttp(method, Uri.parse(url), headers: headers, body: body);
+  }) => panelHttp(method, Uri.parse(url), headers: headers, body: body);
 }
 
 String _randomHex(int bytes) {
   final rnd = Random.secure();
-  return List.generate(bytes, (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  return List.generate(
+    bytes,
+    (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
 }
 
 String _randomUuid() {
   final rnd = Random.secure();
-  String h(int n) => List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
+  String h(int n) =>
+      List.generate(n, (_) => rnd.nextInt(16).toRadixString(16)).join();
   return '${h(8)}-${h(4)}-4${h(3)}-${'89ab'[rnd.nextInt(4)]}${h(3)}-${h(12)}';
 }
 
@@ -376,7 +387,9 @@ abstract class PanelDeployer {
   String? get registryCode => null;
 
   String scriptName(CloudAccount account) {
-    final prev = CloudAccount.scriptNameFor(PanelBuild.workerUrl(account, engine));
+    final prev = CloudAccount.scriptNameFor(
+      PanelBuild.workerUrl(account, engine),
+    );
     if (prev != null && prev.isNotEmpty) return prev;
     return '${generateSafeWorkerName()}$scriptSuffix';
   }
@@ -481,7 +494,8 @@ class MlmPanelDeployer extends PanelDeployer {
     // — the old `$script-db` name never matched the prefix, so every
     // failed deploy orphaned a database and walked the account to
     // its 10-D1 free cap, after which no D1 deploy could succeed.
-    final dbId = account.mlmDbId ??
+    final dbId =
+        account.mlmDbId ??
         await ctx.workers.d1IdByNamePrefix(account, 'mlm_db_') ??
         await _d1WithQuotaGuidance(ctx, 'mlm_db_${_randomHex(3)}', 'Ralysnd');
     final cur = account.mlmAdminPassword;
@@ -528,15 +542,21 @@ class MlmPanelDeployer extends PanelDeployer {
     }
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    return _finish(ctx, account, script, url,
-        d1Id: dbId,
-        adminPassword: admin,
-        secrets: {'password': admin},
-        stamp: (a) => a.copyWith(
-            mlmVersion: version,
-            mlmDbId: dbId,
-            mlmAdminPassword: admin,
-            mlmStatus: 'deployed'));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      d1Id: dbId,
+      adminPassword: admin,
+      secrets: {'password': admin},
+      stamp: (a) => a.copyWith(
+        mlmVersion: version,
+        mlmDbId: dbId,
+        mlmAdminPassword: admin,
+        mlmStatus: 'deployed',
+      ),
+    );
   }
 }
 
@@ -577,31 +597,37 @@ class NahanPanelDeployer extends PanelDeployer {
     // — the old `$script-db` name never matched it, so every failed
     // Nahan deploy orphaned a database and walked the account to its
     // 10-D1 free cap, after which Nahan could never deploy again.
-    final dbId = account.nahanDbId ??
+    final dbId =
+        account.nahanDbId ??
         await ctx.workers.d1IdByNamePrefix(account, 'nhn_db_') ??
         await _d1WithQuotaGuidance(ctx, 'nhn_db_${_randomHex(3)}', 'Nahan');
-    await ctx.workers.upload(
-      account,
-      script,
-      code,
-      [CfWorkers.d1Binding('IOT_DB', dbId)],
-      compatibilityDate: '2024-03-03',
-    );
+    await ctx.workers.upload(account, script, code, [
+      CfWorkers.d1Binding('IOT_DB', dbId),
+    ], compatibilityDate: '2024-03-03');
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    final masterKey =
-        (account.nahanMasterKey?.isNotEmpty ?? false) ? account.nahanMasterKey! : 'admin';
-    final apiRoute = account.nahanApiRoute.isNotEmpty ? account.nahanApiRoute : 'sync';
-    return _finish(ctx, account, script, url,
-        d1Id: dbId,
-        adminPassword: masterKey,
-        secrets: {'masterKey': masterKey, 'apiRoute': apiRoute},
-        stamp: (a) => a.copyWith(
-            nahanVersion: version,
-            nahanDbId: dbId,
-            nahanMasterKey: masterKey,
-            nahanApiRoute: apiRoute,
-            nahanStatus: 'deployed'));
+    final masterKey = (account.nahanMasterKey?.isNotEmpty ?? false)
+        ? account.nahanMasterKey!
+        : 'admin';
+    final apiRoute = account.nahanApiRoute.isNotEmpty
+        ? account.nahanApiRoute
+        : 'sync';
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      d1Id: dbId,
+      adminPassword: masterKey,
+      secrets: {'masterKey': masterKey, 'apiRoute': apiRoute},
+      stamp: (a) => a.copyWith(
+        nahanVersion: version,
+        nahanDbId: dbId,
+        nahanMasterKey: masterKey,
+        nahanApiRoute: apiRoute,
+        nahanStatus: 'deployed',
+      ),
+    );
   }
 }
 
@@ -622,8 +648,7 @@ class SubGenPanelDeployer extends PanelDeployer {
   String get urlField => 'subgenWorkerUrl';
 
   @override
-  String scriptName(CloudAccount account) =>
-      'sub-generator-${_randomHex(3)}';
+  String scriptName(CloudAccount account) => 'sub-generator-${_randomHex(3)}';
 
   @override
   Future<DeployedPanel> deploy(DeployerContext ctx) async {
@@ -641,9 +666,14 @@ class SubGenPanelDeployer extends PanelDeployer {
     );
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        stamp: (a) => a.copyWith(subgenVersion: version, subgenKvId: kvId));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      stamp: (a) => a.copyWith(subgenVersion: version, subgenKvId: kvId),
+    );
   }
 }
 
@@ -685,19 +715,20 @@ class EdgeGatewayDeployer extends PanelDeployer {
     for (final m in modules) {
       files.add((m, await ctx.asset('assets/cloudflare/edge_gateway/$m')));
     }
-    await ctx.workers.uploadModules(
-      account,
-      script,
-      'worker.js',
-      files,
-      [CfWorkers.secretBinding('UUID', uuid)],
-    );
+    await ctx.workers.uploadModules(account, script, 'worker.js', files, [
+      CfWorkers.secretBinding('UUID', uuid),
+    ]);
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    return _finish(ctx, account, script, url,
-        uuid: uuid,
-        stamp: (a) => a.copyWith(
-            edgeGatewayVersion: version, edgeGatewayUuid: uuid));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      uuid: uuid,
+      stamp: (a) =>
+          a.copyWith(edgeGatewayVersion: version, edgeGatewayUuid: uuid),
+    );
   }
 }
 
@@ -781,23 +812,26 @@ class SpiderPanelDeployer extends PanelDeployer {
       throw StateError("The code received is not Spider's Worker.");
     }
     final code = injectSpiderCode(template, token, host);
-    final kvId = account.spiderKvId ?? await ctx.workers.kv(account, '$script-db');
-    await ctx.workers.upload(
-      account,
-      script,
-      code,
-      [CfWorkers.kvBinding('SPIDER_KV', kvId)],
-      compatibilityDate: '2024-09-23',
-    );
+    final kvId =
+        account.spiderKvId ?? await ctx.workers.kv(account, '$script-db');
+    await ctx.workers.upload(account, script, code, [
+      CfWorkers.kvBinding('SPIDER_KV', kvId),
+    ], compatibilityDate: '2024-09-23');
     await ctx.workers.enableWorkersDev(account, script);
     final url = 'https://$host';
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        secrets: {'token': token},
-        stamp: (a) => a.copyWith(
-            spiderVersion: version,
-            spiderPanelToken: token,
-            spiderKvId: kvId));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      secrets: {'token': token},
+      stamp: (a) => a.copyWith(
+        spiderVersion: version,
+        spiderPanelToken: token,
+        spiderKvId: kvId,
+      ),
+    );
   }
 }
 
@@ -848,7 +882,8 @@ class NovaPanelDeployer extends PanelDeployer {
         novaKvId: live.kvId,
       );
     }
-    final prev = (account.novaWorkerUrl?.isNotEmpty ?? false) &&
+    final prev =
+        (account.novaWorkerUrl?.isNotEmpty ?? false) &&
         (account.novaAdminPassword?.isNotEmpty ?? false);
     final script = scriptName(account);
     final sub = await ctx.workers.subdomain(account);
@@ -868,7 +903,8 @@ class NovaPanelDeployer extends PanelDeployer {
         "Nova's code does not match the developer's own SHA-256; not installed.",
       );
     }
-    final d1 = account.novaDbId ??
+    final d1 =
+        account.novaDbId ??
         await _d1WithQuotaGuidance(ctx, '$script-db', 'Nova');
     final kv = account.novaKvId ?? await ctx.workers.kv(account, '$script-kv');
     await ctx.workers.upload(
@@ -897,9 +933,7 @@ class NovaPanelDeployer extends PanelDeployer {
             body: jsonEncode({'password': password}),
           );
           final o = _jsonObject(r.body);
-          if (r.status >= 200 &&
-              r.status < 300 &&
-              o?['success'] == true) {
+          if (r.status >= 200 && r.status < 300 && o?['success'] == true) {
             claimed = true;
           } else {
             lastError = _errorOf(o, r.status);
@@ -915,16 +949,22 @@ class NovaPanelDeployer extends PanelDeployer {
         );
       }
     }
-    return _finish(ctx, account, script, url,
-        kvId: kv,
-        d1Id: d1,
-        adminPassword: password,
-        secrets: {'password': password},
-        stamp: (a) => a.copyWith(
-            novaVersion: version,
-            novaAdminPassword: password,
-            novaDbId: d1,
-            novaKvId: kv));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kv,
+      d1Id: d1,
+      adminPassword: password,
+      secrets: {'password': password},
+      stamp: (a) => a.copyWith(
+        novaVersion: version,
+        novaAdminPassword: password,
+        novaDbId: d1,
+        novaKvId: kv,
+      ),
+    );
   }
 
   /// The `worker_sha256` the same commit publishes in `version.json`,
@@ -1020,7 +1060,8 @@ class NetraPanelDeployer extends PanelDeployer {
     if (!looksLikeNetra(code)) {
       throw StateError('The code received is not Netra.');
     }
-    final kvId = account.netraKvId ?? await ctx.workers.kv(account, '$script-kv');
+    final kvId =
+        account.netraKvId ?? await ctx.workers.kv(account, '$script-kv');
     await ctx.workers.upload(
       account,
       script,
@@ -1035,16 +1076,22 @@ class NetraPanelDeployer extends PanelDeployer {
     );
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.workerUrl(script);
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        uuid: uuid,
-        secrets: {'uuid': uuid, 'trPass': trPass, 'subPath': subPath},
-        stamp: (a) => a.copyWith(
-            netraVersion: version,
-            netraUuid: uuid,
-            netraTrPass: trPass,
-            netraSubPath: subPath,
-            netraKvId: kvId));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      uuid: uuid,
+      secrets: {'uuid': uuid, 'trPass': trPass, 'subPath': subPath},
+      stamp: (a) => a.copyWith(
+        netraVersion: version,
+        netraUuid: uuid,
+        netraTrPass: trPass,
+        netraSubPath: subPath,
+        netraKvId: kvId,
+      ),
+    );
   }
 }
 
@@ -1111,17 +1158,15 @@ class GozargahPanelDeployer extends PanelDeployer {
     if (!looksLikeGozargah(code)) {
       throw StateError('The code received is not Gozargah.');
     }
-    final d1 = account.gozargahDbId ??
+    final d1 =
+        account.gozargahDbId ??
         await _d1WithQuotaGuidance(ctx, '$script-db', 'Gozargah');
-    await ctx.workers.upload(
-      account,
-      script,
-      code,
-      [CfWorkers.d1Binding('GZ_DB', d1)],
-      compatibilityDate: '2025-01-15',
-    );
+    await ctx.workers.upload(account, script, code, [
+      CfWorkers.d1Binding('GZ_DB', d1),
+    ], compatibilityDate: '2025-01-15');
     await ctx.workers.enableWorkersDev(account, script);
-    final secured = (account.gozargahAdminPassword?.isNotEmpty ?? false) &&
+    final secured =
+        (account.gozargahAdminPassword?.isNotEmpty ?? false) &&
         account.gozargahAdminPassword != defaultPassword;
     final String panelPath;
     final String subPath;
@@ -1179,20 +1224,26 @@ class GozargahPanelDeployer extends PanelDeployer {
         );
       }
     }
-    return _finish(ctx, account, script, url,
-        d1Id: d1,
-        adminPassword: password,
-        secrets: {
-          'panelPath': panelPath,
-          'subPath': subPath,
-          'password': password,
-        },
-        stamp: (a) => a.copyWith(
-            gozargahVersion: version,
-            gozargahPanelPath: panelPath,
-            gozargahSubPath: subPath,
-            gozargahAdminPassword: password,
-            gozargahDbId: d1));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      d1Id: d1,
+      adminPassword: password,
+      secrets: {
+        'panelPath': panelPath,
+        'subPath': subPath,
+        'password': password,
+      },
+      stamp: (a) => a.copyWith(
+        gozargahVersion: version,
+        gozargahPanelPath: panelPath,
+        gozargahSubPath: subPath,
+        gozargahAdminPassword: password,
+        gozargahDbId: d1,
+      ),
+    );
   }
 }
 
@@ -1207,7 +1258,9 @@ class GozargahPanelDeployer extends PanelDeployer {
 /// `dohUrl: ''`, `mainDomain` — and ONLY the KV binding named `kv`
 /// under the `nodejs_compat` flag, compat `2024-09-23`. v5 THROWS on
 /// `UUID`/`TR_PASS` bindings, so none are sent. The panel password
-/// is set to `Admin123!` in KV (`values/pwd`) after the upload. A
+/// is a random per-account password in KV (`values/pwd`) after
+/// the upload (build 2194: the donor's fixed published password
+/// is rotated away on redeploy). A
 /// redeploy reuses the registry's UUID/password/path and the `mlmvpn`
 /// KV namespace, so the configs handed out keep working.
 class BpbDeployer extends PanelDeployer {
@@ -1221,8 +1274,6 @@ class BpbDeployer extends PanelDeployer {
   String get urlField => 'workerUrl';
   @override
   String? get registryCode => 'BPB';
-
-  static const String panelPassword = 'Admin123!';
 
   @override
   Future<DeployedPanel> deploy(DeployerContext ctx) async {
@@ -1255,7 +1306,8 @@ class BpbDeployer extends PanelDeployer {
     final subPath = (keep && (account.subPath?.isNotEmpty ?? false))
         ? account.subPath!
         : _randomUuid().substring(0, 8);
-    final kvId = account.kvNamespaceId ?? await ctx.workers.kv(account, 'mlmvpn');
+    final kvId =
+        account.kvNamespaceId ?? await ctx.workers.kv(account, 'mlmvpn');
     final settings = {
       'accID': account.accountId,
       'accEmail': account.email.toLowerCase(),
@@ -1282,23 +1334,35 @@ class BpbDeployer extends PanelDeployer {
     );
     await ctx.workers.enableWorkersDev(account, script);
     final url = 'https://$mainDomain';
+    final panelPassword =
+        (account.bpbAdminPass?.isNotEmpty ?? false) &&
+            account.bpbAdminPass != 'Admin123!'
+        ? account.bpbAdminPass!
+        : _randomAdminPassword();
     try {
       await ctx.workers.kvPut(account, kvId, 'pwd', panelPassword);
     } catch (_) {
       // Best effort in the donor too (the response is ignored there).
     }
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      uuid: uuid,
+      adminPassword: panelPassword,
+      secrets: {'uuid': uuid, 'trPass': trPass, 'subPath': subPath},
+      stamp: (a) => a.copyWith(
+        bpbVersion: version,
+        kvNamespaceId: kvId,
         uuid: uuid,
-        adminPassword: panelPassword,
-        secrets: {'uuid': uuid, 'trPass': trPass, 'subPath': subPath},
-        stamp: (a) => a.copyWith(
-            bpbVersion: version,
-            kvNamespaceId: kvId,
-            uuid: uuid,
-            trPass: trPass,
-            subPath: subPath,
-            status: 'deployed'));
+        trPass: trPass,
+        subPath: subPath,
+        bpbAdminPass: panelPassword,
+        status: 'deployed',
+      ),
+    );
   }
 }
 
@@ -1341,34 +1405,35 @@ class EdgDeployer extends PanelDeployer {
     final admin = (account.edgAdminPass?.isNotEmpty ?? false)
         ? account.edgAdminPass!
         : _randomUuid().substring(0, 8);
-    final kvId = account.edgKvNamespaceId ??
+    final kvId =
+        account.edgKvNamespaceId ??
         await ctx.workers.kvNamespaceIdByTitlePrefix(account, 'edg_') ??
         await ctx.workers.kv(account, 'edg_${_randomHex(4)}');
-    await ctx.workers.upload(
-      account,
-      script,
-      code,
-      [
-        CfWorkers.plainTextBinding('UUID', uuid),
-        CfWorkers.plainTextBinding('PROXYIP', proxyIp),
-        CfWorkers.plainTextBinding('ADMIN', admin),
-        CfWorkers.kvBinding('KV', kvId),
-      ],
-      compatibilityDate: '2025-11-04',
-    );
+    await ctx.workers.upload(account, script, code, [
+      CfWorkers.plainTextBinding('UUID', uuid),
+      CfWorkers.plainTextBinding('PROXYIP', proxyIp),
+      CfWorkers.plainTextBinding('ADMIN', admin),
+      CfWorkers.kvBinding('KV', kvId),
+    ], compatibilityDate: '2025-11-04');
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        uuid: uuid,
-        adminPassword: admin,
-        secrets: {'uuid': uuid},
-        stamp: (a) => a.copyWith(
-            edgVersion: version,
-            edgKvNamespaceId: kvId,
-            edgUuid: uuid,
-            edgAdminPass: admin,
-            edgStatus: 'deployed'));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      uuid: uuid,
+      adminPassword: admin,
+      secrets: {'uuid': uuid},
+      stamp: (a) => a.copyWith(
+        edgVersion: version,
+        edgKvNamespaceId: kvId,
+        edgUuid: uuid,
+        edgAdminPass: admin,
+        edgStatus: 'deployed',
+      ),
+    );
   }
 }
 
@@ -1394,24 +1459,24 @@ class DnsWorkerDeployer extends PanelDeployer {
     final script = scriptName(account);
     final code = await ctx.asset('assets/cloudflare/dns_worker.js');
     final kvId = await ctx.workers.kv(account, 'dns_${_randomHex(4)}');
-    await ctx.workers.upload(
-      account,
-      script,
-      code,
-      [
-        CfWorkers.plainTextBinding('DEFAULT_REGION', 'AE'),
-        CfWorkers.kvBinding('KV', kvId),
-      ],
-      compatibilityDate: '2024-03-03',
-    );
+    await ctx.workers.upload(account, script, code, [
+      CfWorkers.plainTextBinding('DEFAULT_REGION', 'AE'),
+      CfWorkers.kvBinding('KV', kvId),
+    ], compatibilityDate: '2024-03-03');
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.ensureWorkerUrl(script);
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        stamp: (a) => a.copyWith(
-            dnsVersion: version,
-            dnsKvNamespaceId: kvId,
-            dnsStatus: 'deployed'));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      stamp: (a) => a.copyWith(
+        dnsVersion: version,
+        dnsKvNamespaceId: kvId,
+        dnsStatus: 'deployed',
+      ),
+    );
   }
 }
 
@@ -1444,8 +1509,13 @@ class VpnGateRelayDeployer extends PanelDeployer {
     );
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.workerUrl(script);
-    return _finish(ctx, account, script, url,
-        stamp: (a) => a.copyWith(relayVersion: version, relayStatus: 'deployed'));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      stamp: (a) => a.copyWith(relayVersion: version, relayStatus: 'deployed'),
+    );
   }
 }
 
@@ -1530,13 +1600,19 @@ class GeminiExitDeployer extends PanelDeployer {
     }
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.workerUrl(script);
-    return _finish(ctx, account, script, url,
-        stamp: (a) => a.copyWith(
-            geminiExitStatus: 'deployed',
-            geminiExitId: exitId,
-            geminiExitPath: exitPath,
-            geminiExitDoTag: doTag,
-            geminiExitVersion: exitVersion));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      stamp: (a) => a.copyWith(
+        geminiExitStatus: 'deployed',
+        geminiExitId: exitId,
+        geminiExitPath: exitPath,
+        geminiExitDoTag: doTag,
+        geminiExitVersion: exitVersion,
+      ),
+    );
   }
 }
 
@@ -1575,32 +1651,36 @@ class MlmPoolDeployer extends PanelDeployer {
     final account = ctx.account;
     final script = scriptName(account);
     final code = await ctx.asset('assets/cloudflare/mlmvpn_pool_worker.js');
-    final dbId = account.poolDbId ??
+    final dbId =
+        account.poolDbId ??
         await ctx.workers.d1IdByNamePrefix(account, 'mlmvpn_pool_') ??
         await ctx.workers.d1(account, 'mlmvpn_pool_${_randomHex(3)}');
-    final kvId = account.poolKvId ??
-        await ctx.workers.kv(account, 'mlmvpn_pool_cache');
+    final kvId =
+        account.poolKvId ?? await ctx.workers.kv(account, 'mlmvpn_pool_cache');
     await ctx.workers.upload(
       account,
       script,
       code,
-      [
-        CfWorkers.d1Binding('DB', dbId),
-        CfWorkers.kvBinding('POOL', kvId),
-      ],
+      [CfWorkers.d1Binding('DB', dbId), CfWorkers.kvBinding('POOL', kvId)],
       compatibilityDate: '2024-03-03',
       keepBindings: const ['secret_text'],
     );
     await ctx.workers.enableWorkersDev(account, script);
     final url = await ctx.workerUrl(script);
-    return _finish(ctx, account, script, url,
-        kvId: kvId,
-        d1Id: dbId,
-        stamp: (a) => a.copyWith(
-            poolVersion: version,
-            poolStatus: 'deployed',
-            poolDbId: dbId,
-            poolKvId: kvId));
+    return _finish(
+      ctx,
+      account,
+      script,
+      url,
+      kvId: kvId,
+      d1Id: dbId,
+      stamp: (a) => a.copyWith(
+        poolVersion: version,
+        poolStatus: 'deployed',
+        poolDbId: dbId,
+        poolKvId: kvId,
+      ),
+    );
   }
 }
 

@@ -152,6 +152,11 @@ void main() {
         'trustTunnelOptions',
         'naiveExtraParams',
         'wgExtraKeys',
+        // PIN UPDATED 2194 (analysis H3).
+        'transportHeaders',
+        'plugin',
+        'wgPreUp',
+        'wgPostUp',
       });
       expect(subscriptionSecretFields, {
         'url',

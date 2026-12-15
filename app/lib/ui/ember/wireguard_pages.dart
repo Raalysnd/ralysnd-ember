@@ -31,17 +31,8 @@ import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'wg_scan_page.dart';
 
-/// Build 2193: Proton's managed profile rides the same store
-/// but is mode 9's, not this section's — excluded by its
-/// `proton-` id / `proton` tag so it never lights WireGuard.
-List<Profile> wgProfilesOf(XrayController xray) => xray.profiles
-    .where(
-      (p) =>
-          p.protocol == Protocol.wireguard &&
-          !p.id.startsWith('proton-') &&
-          p.subscriptionId != 'proton',
-    )
-    .toList();
+List<Profile> wgProfilesOf(XrayController xray) =>
+    xray.profiles.where((p) => p.protocol == Protocol.wireguard).toList();
 
 /// Batch 4 (pro6 fidelity rollout): the flat hairline panel —
 /// a solid card fill and a 1 px hairline edge, no blur, no

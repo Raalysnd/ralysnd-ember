@@ -875,7 +875,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2193'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2194'));
     });
   });
 
@@ -3196,9 +3196,9 @@ void main() {
         rearbitrate,
         contains(
           'const families = <String, Set<int>>{ '
-          "'mozilla': {0}, 'xray': {1, 5, 6, 7, 9}, "
+          "'mozilla': {0}, 'xray': {1, 5, 6, 7}, "
           "'warp': {6}, 'aether': {6, 7}, "
-          "'wireguard': {5, 9}, 'psiphon': {2}, "
+          "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
           "'urnetwork': {8}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
@@ -3469,9 +3469,9 @@ void main() {
           'final owner = await EngineClaimChannel.owner(); '
           'if (owner == null || !mounted) return; '
           'const families = <String, Set<int>>{ '
-          "'mozilla': {0}, 'xray': {1, 5, 6, 7, 9}, "
+          "'mozilla': {0}, 'xray': {1, 5, 6, 7}, "
           "'warp': {6}, 'aether': {6, 7}, "
-          "'wireguard': {5, 9}, 'psiphon': {2}, "
+          "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
           "'urnetwork': {8}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '

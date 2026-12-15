@@ -235,13 +235,7 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
 
   @override
   Widget build(BuildContext context) {
-    // Build 2193: Proton's managed profile is not a chain
-    // exit the user picks here (mode 9 owns it).
-    final profiles = widget.xray.profiles
-        .where(
-          (p) => !p.id.startsWith('proton-') && p.subscriptionId != 'proton',
-        )
-        .toList();
+    final profiles = widget.xray.profiles.toList();
     return Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,

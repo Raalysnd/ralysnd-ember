@@ -25,28 +25,13 @@ import 'xray_models.dart';
 /// recovers rejoins the group on its own.
 const fallbackCooldown = Duration(minutes: 10);
 
-/// Build 2193 adversarial fix: Proton's managed profile is
-/// never an automatic-failover candidate, and a Proton
-/// session never walks to another profile. The managed
-/// profile is a singleton by design (the user picks the
-/// server); with adaptive failover on, the generic walk
-/// otherwise connected an unrelated store config behind a
-/// failed Proton connect and left that tunnel running.
-bool isProtonManagedProfile(Profile p) =>
-    p.id.startsWith('proton-') || p.subscriptionId == 'proton';
-
 /// The members of [current]'s group, in display order: tested
 /// members first by delay (fastest first), then untested members
 /// in list order. Includes [current] itself and members the core
 /// cannot run (the card shows them as unavailable, not hidden).
 List<Profile> fallbackGroupMembersOf(List<Profile> all, Profile current) {
-  if (isProtonManagedProfile(current)) return [current];
   final members = all
-      .where(
-        (p) =>
-            !isProtonManagedProfile(p) &&
-            p.subscriptionId == current.subscriptionId,
-      )
+      .where((p) => p.subscriptionId == current.subscriptionId)
       .toList();
   members.sort(_memberOrder);
   return members;
@@ -77,8 +62,6 @@ List<Profile> fallbackOrder({
 }) {
   final excludedCountryCodes2171 = upperCountrySet(excludedCountryCodes);
   bool eligible(Profile p) =>
-      !isProtonManagedProfile(current) &&
-      !isProtonManagedProfile(p) &&
       p.id != current.id &&
       p.protocol.connectable &&
       !coolingDownIds.contains(p.id) &&
@@ -118,8 +101,6 @@ List<Profile> priorityFallbackOrder({
 }) {
   final excludedCountryCodes2171 = upperCountrySet(excludedCountryCodes);
   bool eligible(Profile p) =>
-      !isProtonManagedProfile(current) &&
-      !isProtonManagedProfile(p) &&
       p.id != current.id &&
       p.protocol.connectable &&
       !coolingDownIds.contains(p.id) &&
@@ -152,9 +133,7 @@ Profile? priorityHead2162({
   Set<String> excludedCountryCodes = const {},
 }) {
   final excludedCountryCodes2171 = upperCountrySet(excludedCountryCodes);
-  if (isProtonManagedProfile(current)) return null;
   for (final p in all) {
-    if (isProtonManagedProfile(p)) continue;
     if (p.subscriptionId != current.subscriptionId) continue;
     if (!p.protocol.connectable) continue;
     if (p.quarantined) continue;
@@ -184,12 +163,11 @@ List<Profile> priorityEarlierMembers(
 }) {
   final currentIndex = all.indexWhere((p) => p.id == current.id);
   final excludedCountryCodes2171 = upperCountrySet(excludedCountryCodes);
-  if (currentIndex < 0 || isProtonManagedProfile(current)) return const [];
+  if (currentIndex < 0) return const [];
   return all
       .take(currentIndex)
       .where(
         (p) =>
-            !isProtonManagedProfile(p) &&
             p.subscriptionId == current.subscriptionId &&
             p.protocol.connectable &&
             !coolingDownIds.contains(p.id) &&
@@ -205,17 +183,13 @@ List<Profile> priorityEarlierMembers(
 /// profile sharing its group key (the peers of one imported
 /// .conf — see wgGroupKey), in list order, [current]
 /// included (build 2106, journey audit F-03).
-List<Profile> wgPeerGroupOf(List<Profile> all, Profile current) =>
-    isProtonManagedProfile(current)
-    ? [current]
-    : all
-          .where(
-            (p) =>
-                !isProtonManagedProfile(p) &&
-                p.protocol == Protocol.wireguard &&
-                wgGroupKey(p) == wgGroupKey(current),
-          )
-          .toList();
+List<Profile> wgPeerGroupOf(List<Profile> all, Profile current) => all
+    .where(
+      (p) =>
+          p.protocol == Protocol.wireguard &&
+          wgGroupKey(p) == wgGroupKey(current),
+    )
+    .toList();
 
 /// The peer a "switch server" step takes from [current]:
 /// the NEXT member of its WireGuard peer group, cyclically

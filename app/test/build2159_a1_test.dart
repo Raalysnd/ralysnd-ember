@@ -130,12 +130,12 @@ void main() {
       expect(connected, contains('onTap: () => _chipTap(_homeEngineOrder[k])'));
     });
 
-    test('the order list carries all ten engines (2193: Proton)', () {
+    test('the order list carries all nine engines (2194: Proton removed)', () {
       final src = _shellSrc();
       expect(
           src,
           contains(
-              'static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8, 9];'));
+              'static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8];'));
     });
   });
 

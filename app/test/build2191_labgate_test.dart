@@ -2544,12 +2544,10 @@ void main() {
       ]);
       expect(_treeRegexCount(dartTree, r'\bsetMode\s*\('), 4);
       expect(_treeRegexCount(dartTree, r'\bsetMode\b'), 4);
-      // PIN UPDATED by build 2193: 36 -> 37 —
-      // lib/proton/proton_controller.dart imports
-      // android_core.dart for AndroidCore.dataDir()
-      // (options-file location; no setOn entry — the
-      // setOn censuses above are unchanged).
-      expect(_treeCount(dartTree, 'android_core.dart'), 37);
+      // PIN UPDATED by build 2194: 37 -> 36 — Proton
+      // engine removed (its android_core.dart import went
+      // with it).
+      expect(_treeCount(dartTree, 'android_core.dart'), 36);
       expect(_treeCount(dartTree, 'core_controller.dart'), 22);
       // The serialization flag: declaration + set +
       // clear in AndroidCore, the one shell read.
@@ -7677,7 +7675,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2193',
+        'top/version: 2.2.0+2194',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

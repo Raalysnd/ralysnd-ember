@@ -1009,7 +1009,7 @@ void main() {
         h.fake.requests.any((r) =>
             r.method == 'PUT' &&
             r.url.contains('/values/pwd') &&
-            r.body == 'Admin123!'),
+            (r.body?.length ?? 0) == 24 && r.body != 'Admin123!'),
         isTrue,
         reason: 'BPB panel password set in KV',
       );
@@ -1018,7 +1018,8 @@ void main() {
       expect(h.saved.subPath, isNotEmpty);
       expect(h.saved.kvNamespaceId, 'kv-1');
       expect(h.saved.status, 'deployed');
-      expect(result.adminPassword, 'Admin123!');
+      expect(result.adminPassword, isNot('Admin123!'));
+      expect(result.adminPassword!.length, 24);
     });
 
     test('BPB: redeploy reuses the UUID, password and path', () async {
