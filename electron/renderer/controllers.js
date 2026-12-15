@@ -1263,12 +1263,36 @@ class ProcEngine {
       await waitProcRunning(this.cfg.proc, 8000);
       if (this.cfg.socksPort) {
         if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
-        if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
-        if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
-        if (!proxyMode && opts && typeof opts.tunProof === 'function') {
-          await opts.tunProof();
+        /* BUILD 2087 (owner order: proof gate removed, PattNG
+         * shape): the traffic proof no longer tears a live core
+         * down. PattNG/v2rayNG stamp connected on core+TUN up and
+         * treat delay as measurement; Ember keeps honesty in the
+         * WORD only — 'Connected' (full orange) is earned by
+         * proven traffic, a proof failure leaves core+TUN running
+         * under 'Unproven' and a bounded background re-proof
+         * upgrades the word when traffic proves. A core accepting
+         * proxy traffic is never killed by our proof again. */
+        let proofError = null;
+        try {
+          if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
           if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
+          if (!proxyMode && opts && typeof opts.tunProof === 'function') {
+            await opts.tunProof();
+            if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
+          }
+        } catch (e) {
+          if ((e && e.cancelled) || this._gen.stale(gen)) throw e;
+          proofError = e;
         }
+        if (proofError) {
+          this.running = true;
+          this.proofError = String(proofError.message || proofError);
+          engineState.set(this.engine, 'Unproven');
+          try { shellLogSvc('connect-stage engine=' + this.engine + ' stage=proof-gate result=unproven-kept-up'); } catch {}
+          this._scheduleReproof(gen, opts, proxyMode);
+          return;
+        }
+        this.proofError = null;
       }
       if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
     } catch (e) {
@@ -1312,6 +1336,31 @@ class ProcEngine {
       throw e;
     }
     this.running = true; engineState.set(this.engine, 'Connected');
+  }
+  /* BUILD 2087: bounded background re-proof for an Unproven
+   * session — every ~15 s, up to 20 rounds (~5 min), generation-
+   * gated (stop/new start bumps the gen and the loop dies).
+   * Success stamps Connected; exhaustion leaves Unproven with
+   * the core still up (user disconnects deliberately). */
+  _scheduleReproof(gen, opts, proxyMode) {
+    const round = async (n) => {
+      await sleep(this._reproofDelayMs || 15000);
+      if (this._gen.stale(gen) || !this.running) return;
+      try {
+        if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
+        if (this._gen.stale(gen) || !this.running) return;
+        if (!proxyMode && opts && typeof opts.tunProof === 'function') await opts.tunProof();
+        if (this._gen.stale(gen) || !this.running) return;
+        this.proofError = null;
+        engineState.set(this.engine, 'Connected');
+        try { shellLogSvc('connect-stage engine=' + this.engine + ' stage=proof-gate result=proven-late'); } catch {}
+      } catch (e) {
+        if (this._gen.stale(gen) || !this.running) return;
+        this.proofError = String((e && e.message) || e);
+        if (n < 20) round(n + 1);
+      }
+    };
+    round(1);
   }
   async stop() {
     /* ADV3-2 audit sibling: the stop's own teardown is a

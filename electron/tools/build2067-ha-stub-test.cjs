@@ -272,11 +272,14 @@ const firstIdxAfter = (method, idx) =>
       const a = await settle(eng.start([], '{"cfg":1}', {
         extraProof: async () => { throw new Error('proof failed'); },
       }));
-      ok(!!a.e && !a.e.cancelled && EC.engineState.get('v2ray') === 'Failed' &&
-         eng.running === false && S.procRunning[eng.cfg.proc] === false &&
-         S.tunUp === false && eng.tunRaised === false &&
-         callsOf('tun.stop') >= 1 && callsOf('proc.stop') >= 1,
-        'HA-3 (ADV3-2 NEG) genuine failure tears down TUN+proc fully, Failed, nothing leaked');
+      /* BUILD 2087 re-pin: proof failure no longer tears down
+       * (owner order, PattNG shape) — Unproven, core+TUN up. */
+      ok(a.ok === true && EC.engineState.get('v2ray') === 'Unproven' &&
+         eng.running === true && S.procRunning[eng.cfg.proc] === true &&
+         S.tunUp === true && eng.tunRaised === true &&
+         callsOf('tun.stop') === 0 && callsOf('proc.stop') === 0,
+        'HA-3 (ADV3-2 NEG) proof failure keeps TUN+proc up, Unproven [re-pinned BUILD 2087]');
+      await eng.stop();
     }
 
     /* ---- HA-4 gate expiry: Failed may-live, nothing issued,

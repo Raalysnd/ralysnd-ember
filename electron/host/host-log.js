@@ -1642,7 +1642,7 @@ function exportServiceLogText(filePath, opts) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2086\n' +
+    'Build: 2087\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
@@ -1664,7 +1664,7 @@ async function exportServiceLogTextAsync(filePath, opts) {
   const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
   /* BUILD 2086: same build stamp as the sync twin above. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2086\n' +
+    'Build: 2087\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length,

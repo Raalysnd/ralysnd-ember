@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2086 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2086/.test(src('renderer/templates.json')) && /BUILD 2086</.test(src('renderer/templates.json')) && /2086 · Windows/.test(src('renderer/templates.json')) && />2086 &middot;/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2086 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2086/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2087 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2087/.test(src('renderer/templates.json')) && /BUILD 2087</.test(src('renderer/templates.json')) && /2087 · Windows/.test(src('renderer/templates.json')) && />2087 &middot;/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2087 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
+    /\$BuildNumber = 2087/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2087/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2086 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2086/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2087/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2087/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -2188,7 +2188,7 @@ function loadSubs(stub) {
   check('REVIEW W-8 the proof fetch is bounded to 10 s (not the 60 s speed-test default)',
     /apiPost\('\/api\/net\/speed-test', \{ socksPort, url: SOCKS_PROOF_URL, timeoutMs: 10000 \}\)/.test(ctrlSrc));
   check('REVIEW W-8 speedTestNet honours opts.timeoutMs (default stays 60 s for real speed tests)',
-    /const timeoutMs = \(opts && Number\.isInteger\(opts\.timeoutMs\) && opts\.timeoutMs > 0\) \? opts\.timeoutMs : 60000;/.test(mainSrc) && /setTimeout\(\(\) => ctl\.abort\(\), timeoutMs\)/.test(mainSrc));
+    /const timeoutMs = \(opts && Number\.isInteger\(opts\.timeoutMs\) && opts\.timeoutMs > 0\) \? opts\.timeoutMs : 60000;/.test(mainSrc) && /socksHttpsGet\(\{ socksPort: port, url, timeoutMs \}\)/.test(mainSrc));
   check('REVIEW W-8 the trace fetch is not awaited in the proof path (fire-and-forget, lands into the globals + onExitIp)',
     /apiPost\('\/api\/net\/fetch-text-via-socks', \{ socksPort, url: EXIT_IP_TRACE_URL \}\)\s*\n\s*\.catch/.test(ctrlSrc) && !/await apiPost\('\/api\/net\/fetch-text-via-socks', \{ socksPort, url: EXIT_IP_TRACE_URL/.test(ctrlSrc));
   check('REVIEW W-8 app.js repaints the strip when the background trace lands (onExitIp)',
@@ -2282,7 +2282,7 @@ function loadSubs(stub) {
           // on the live session's proof globals).
           return lastConnected >= 0 && !words.slice(lastConnected + 1).includes('Idle');
         })());
-      check('FIX3 R3-W3 a current-generation proof failure still settles Failed (the guard is stale-only)',
+      check('FIX3 R3-W3 a current-generation proof failure settles Unproven, core kept up [re-pinned BUILD 2087 proof gate removed]',
         await (async () => {
           const ctx = mkCtx();
           // A proof that throws a non-cancelled error with no
@@ -2292,7 +2292,7 @@ function loadSubs(stub) {
           const p = vm.runInContext("__eng.start(undefined, undefined, { proofBeforeTun: true, extraProof: async () => { throw new Error('proof host down'); } })", ctx);
           p.then(() => {}, () => {});
           await p.catch(() => {});
-          return vm.runInContext('__words[__words.length - 1]', ctx) === 'Failed';
+          return vm.runInContext('__words[__words.length - 1]', ctx) === 'Unproven';
         })());
     }
     check('FIX3 R3-W3 the stale catch skips the Idle set when its generation is stale',

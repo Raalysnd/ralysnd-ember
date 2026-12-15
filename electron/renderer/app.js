@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2086</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2087</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2086</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2087</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2086 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2087 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -3851,7 +3851,10 @@ function paintRouteBar(barEng) {
     if (btn.style) btn.style.pointerEvents = signOutBlocksConnect ? 'none' : '';
   }
   const w = document.getElementById('route-connect-word');
-  if (w) w.textContent = connected ? 'Disconnect' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : (barEng === 'lantern' ? 'Connect with Lantern' : 'Connect')));
+  /* BUILD 2087: Unproven = core live, traffic not yet proven —
+   * tap stops it (Disconnect), but never orange-lit. */
+  const unproven = String(word || '').trim().toLowerCase() === 'unproven';
+  if (w) w.textContent = (connected || unproven) ? 'Disconnect' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : (barEng === 'lantern' ? 'Connect with Lantern' : 'Connect')));
   const s = document.getElementById('route-connect-sub');
   if (s) {
     /* ADV11-1: connected/in-flight the sub-line names the
@@ -3869,8 +3872,8 @@ function paintRouteBar(barEng) {
    * same proof word — full orange only on Connected. */
   const pill = document.getElementById('home-pill');
   if (pill) {
-    pill.className = connected ? 'pill ok' : ((inFlight || bootstrapPreparing) ? 'pill warn' : 'pill off');
-    pill.innerHTML = '<span class="dot"></span>' + (connected ? 'Traffic proven' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : 'No tunnel')));
+    pill.className = connected ? 'pill ok' : ((inFlight || bootstrapPreparing || unproven) ? 'pill warn' : 'pill off');
+    pill.innerHTML = '<span class="dot"></span>' + (connected ? 'Traffic proven' : (unproven ? 'Traffic unproven' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : 'No tunnel'))));
   }
   const statusPanel = document.getElementById('home-status-panel');
   if (statusPanel) statusPanel.classList.toggle('lit', connected);
@@ -3930,6 +3933,8 @@ function refreshConnectBar() {
         ? 'Preparing Guardian pass via V2Ray bootstrap donor…'
         : connected
         ? 'Tunnel proven live — real traffic passed through the exit. Full orange only because the proof is in.'
+        : String(word || '').trim().toLowerCase() === 'unproven'
+        ? 'Core is up and accepting traffic — proof has not passed yet, so no full orange. Tap to disconnect.'
         : 'No traffic is routed. Pick an engine and connect — nothing leaves this machine until the tunnel is proven.';
   });
   paintBarCells(eng, connected, inFlight || bootstrapPreparing); // ADV13-3 + ADV14-3
@@ -9607,7 +9612,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2086');
+  lines.push('Build: 2087');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the

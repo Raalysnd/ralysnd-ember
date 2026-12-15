@@ -135,7 +135,7 @@ function loadMainHandlers(mainSrc, stubs) {
     sliceOf(mainSrc, 'const DEFAULT_STATE = {', 'function parseSemver'),
     sliceOf(mainSrc, 'function parseSemver', '/* ---------- window / tray ---------- */'),
     sliceOf(mainSrc, 'function tcpPingProbe(opts)', '/* ---------- UI-S-B2 loopback + diagnostics ---------- */'),
-    sliceOf(mainSrc, 'async function speedTestNet(opts)', '/* Through-proxy DNS probe'),
+    sliceOf(mainSrc, 'function socksHttpsGet(opts)', '/* Through-proxy DNS probe'),
     sliceOf(mainSrc, 'function dnsProbeNet(opts)', '/* Problem-report files'),
     sliceOf(mainSrc, 'async function saveTextFile(opts)', '/* Global shortcut'),
     sliceOf(mainSrc, 'let shortcutRegistered = false;', 'function storeGet(key)'),
@@ -155,7 +155,7 @@ function loadMainHandlers(mainSrc, stubs) {
     'secretGet, secretSet, secretDelete, secretHas, storeGet, storeSet, ' +
     'parseSemver, parseCurrentVersion, isNewerVersion, windowsAssetVersion, ' +
     'checkUpdates, applySettingsSideEffects, applyShortcut, applyShortcutRoute, ' +
-    'tcpPingProbe, fetchTextNet, speedTestNet, dnsProbeNet, ' +
+    'tcpPingProbe, fetchTextNet, speedTestNet, fetchTextViaSocksNet, socksHttpsGet, dnsProbeNet, ' +
     'saveTextFile, saveDailyReport, backupExport, backupImport, writeEngineConfig, ' +
     'windowMinimize, windowMaximizeToggle, windowClose, windowIsMaximized, ' +
     'shellOpen, appMeta, setProtection };';
@@ -163,9 +163,9 @@ function loadMainHandlers(mainSrc, stubs) {
    * '..') in dev); a `new Function` body has no module scope, so
    * pass the real electron dir as a parameter of the same name. */
   const fn = new Function('__dirname', 'app', 'dialog', 'safeStorage', 'session', 'shell', 'globalShortcut',
-    'fetch', 'net', 'fs', 'path', 'https', 'emitSvcEvent', 'refreshTray', 'win', 'SHOOT',
+    'fetch', 'net', 'fs', 'path', 'https', 'tls', 'emitSvcEvent', 'refreshTray', 'win', 'SHOOT',
     'mozillaDashboardPort', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.dialog, s.safeStorage, s.session, s.shell, s.globalShortcut,
-    s.fetch, s.net, s.fs, s.path, s.https, s.emitSvcEvent, s.refreshTray,
+    s.fetch, s.net, s.fs, s.path, s.https, s.tls || require('tls'), s.emitSvcEvent, s.refreshTray,
     s.win == null ? null : s.win, !!s.SHOOT, s.mozillaDashboardPort);
 }

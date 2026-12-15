@@ -83,7 +83,7 @@ check('_moveApi actually moves (search above current port)',
 
 /* --- V2Ray/sing-box TUN-first (v2rayNG shape) --- */
 const attStart = ctrl.indexOf('BUILD 2069 (owner PC 2068; v2rayNG/PattNG shape)');
-const att = ctrl.slice(attStart, attStart + 2600);
+const att = ctrl.slice(attStart, attStart + 5200);
 check('ProcEngine TUN rises before core spawn',
   att.indexOf("svc('tun.start'") >= 0 &&
   att.indexOf("svc('tun.start'") < att.indexOf("svc('proc.start'"));

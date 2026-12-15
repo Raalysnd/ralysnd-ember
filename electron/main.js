@@ -15,6 +15,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
+const tls = require('tls');
 if (process.env.EMBER_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox');
 
 const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1';
@@ -1671,64 +1672,119 @@ async function mozillaDashboardStream(opts, onLine) {
     return { status: 0, error: String(e.message || e) };
   }
 }
-/* Speed test through a live SOCKS port (UI-S-B2 task 3a): download
- * the URL through socks5://127.0.0.1:<socksPort> counting bytes +
- * elapsed. FIX-ADV H1: the measurement runs on a THROWAWAY
- * session (a dedicated partition, cache off) whose proxy is set
- * to the test SOCKS — session.defaultSession, which renders the
- * app itself, is NEVER mutated, so there is no capture/restore
- * of its proxy at all (the old code "restored" resolveProxy's
- * per-URL result as if it were the configured rules, freezing
- * one PAC decision as a global static rule) and overlapping
- * tests cannot corrupt anything shared. */
+/* Speed test through a live SOCKS port (BUILD 2087 proof transport, PattNG/v2rayNG real-delay shape):
+ * HTTPS through a live SOCKS port via a manual SOCKS5 domain-form
+ * CONNECT + Node TLS + HTTP/1.1 GET. The old transport fetched via
+ * an Electron session partition with setProxy — Chromium local DNS
+ * and the shared partition meant proof fetches could die before
+ * ever reaching the core SOCKS while real system traffic flowed
+ * (owner screenshot 2026-12-15: accepted proxy traffic, proof
+ * killed the core). Domain-form CONNECT lets the core resolve;
+ * no browser session, no setProxy race. Cert verification stays
+ * on (servername = URL host). */
+function socksHttpsGet(opts) {
+  return new Promise((resolve) => {
+    const port = Number(opts && opts.socksPort);
+    const url = String((opts && opts.url) || '');
+    const timeoutMs = (opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 15000;
+    const capBytes = (opts && Number.isInteger(opts.capBytes) && opts.capBytes > 0) ? opts.capBytes : 0;
+    let u;
+    try { u = new URL(url); } catch { return resolve({ ok: false, error: 'bad URL' }); }
+    if (u.protocol !== 'https:') return resolve({ ok: false, error: 'https URL required' });
+    const host = u.hostname;
+    const hostPort = Number(u.port) || 443;
+    const started = Date.now();
+    let sock = null, tlsSock = null, done = false, stage = 0, buf = Buffer.alloc(0);
+    const finish = (r) => {
+      if (done) return; done = true;
+      try { if (tlsSock) tlsSock.destroy(); } catch {}
+      try { if (sock) sock.destroy(); } catch {}
+      resolve(r);
+    };
+    const timer = setTimeout(() => finish({ ok: false, error: 'SOCKS HTTPS fetch timed out after ' + timeoutMs + ' ms.' }), timeoutMs);
+    const finishT = (r) => { clearTimeout(timer); finish(r); };
+    try { sock = net.connect({ host: '127.0.0.1', port }); }
+    catch (e) { return finishT({ ok: false, error: String(e.message || e) }); }
+    sock.once('error', (e) => finishT({ ok: false, error: String(e.message || e) }));
+    sock.once('connect', () => sock.write(Buffer.from([5, 1, 0])));
+    sock.on('data', (d) => {
+      if (stage === 2) return; // TLS owns the socket now
+      buf = Buffer.concat([buf, d]);
+      if (stage === 0) {
+        if (buf.length < 2) return;
+        if (buf[0] !== 5 || buf[1] !== 0) return finishT({ ok: false, error: 'SOCKS proxy refused no-auth.' });
+        buf = buf.slice(2); stage = 1;
+        const hb = Buffer.from(host, 'utf8');
+        sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, hb.length]), hb,
+          Buffer.from([(hostPort >> 8) & 255, hostPort & 255])]));
+      }
+      if (stage === 1) {
+        if (buf.length < 4) return;
+        if (buf[1] !== 0) return finishT({ ok: false, error: 'SOCKS connect failed (reply ' + buf[1] + ').' });
+        const atyp = buf[3];
+        const addrLen = atyp === 1 ? 4 : atyp === 4 ? 16 : atyp === 3 ? (buf.length > 4 ? buf[4] + 1 : -1) : -1;
+        if (addrLen < 0 || buf.length < 4 + addrLen + 2) return;
+        const rest = buf.slice(4 + addrLen + 2);
+        stage = 2;
+        tlsSock = tls.connect({ socket: sock, servername: host, ALPNProtocols: ['http/1.1'] });
+        tlsSock.once('error', (e) => finishT({ ok: false, error: String(e.message || e) }));
+        tlsSock.once('secureConnect', () => {
+          tlsSock.write('GET ' + (u.pathname || '/') + (u.search || '') + ' HTTP/1.1\r\n' +
+            'Host: ' + host + '\r\nUser-Agent: RalysndEmber/2.2\r\n' +
+            'Accept: */*\r\nConnection: close\r\n\r\n');
+        });
+        let raw = rest;
+        tlsSock.on('data', (chunk) => {
+          raw = Buffer.concat([raw, chunk]);
+          if (capBytes && raw.length > capBytes + 65536) {
+            finishT({ ok: true, status: 200, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
+          }
+        });
+        tlsSock.once('end', () => {
+          const headEnd = raw.indexOf('\r\n\r\n');
+          const head = headEnd >= 0 ? raw.slice(0, headEnd).toString('latin1') : '';
+          const m = /^HTTP\/1\.[01] (\d{3})/.exec(head);
+          const status = m ? Number(m[1]) : 0;
+          let body = headEnd >= 0 ? raw.slice(headEnd + 4) : Buffer.alloc(0);
+          if (/transfer-encoding:\s*chunked/i.test(head)) {
+            const parts = []; let off = 0;
+            while (off < body.length) {
+              const eol = body.indexOf('\r\n', off); if (eol < 0) break;
+              const size = parseInt(body.slice(off, eol).toString('latin1'), 16);
+              if (!Number.isFinite(size) || size <= 0) break;
+              parts.push(body.slice(eol + 2, eol + 2 + size));
+              off = eol + 2 + size + 2;
+            }
+            body = Buffer.concat(parts);
+          }
+          if (!status) return finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
+          finishT({ ok: status >= 200 && status < 400, status, bytes: body.length,
+            text: body.toString('utf8'), ms: Date.now() - started,
+            error: status >= 200 && status < 400 ? undefined : 'HTTP ' + status });
+        });
+      }
+    });
+  });
+}
 async function speedTestNet(opts) {
   const port = Number(opts && opts.socksPort);
   const url = String((opts && opts.url) || '');
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: 'net:speedTest needs a valid socksPort.' };
   if (!/^https:\/\//i.test(url)) return { ok: false, error: 'net:speedTest needs an https URL.' };
-  /* BUILD 2062 FIX (review W-8): the caller may bound the fetch —
-   * the B-2 proof passes 10 s (a 1 KB fetch through a live tunnel
-   * answers in far less); the default 60 s stays for real speed
-   * tests, which need it. */
   const timeoutMs = (opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 60000;
-  const ses = session.fromPartition('ember-speedtest', { cache: false });
-  const started = Date.now();
-  try {
-    await ses.setProxy({ proxyRules: 'socks5://127.0.0.1:' + port });
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), timeoutMs);
-    const res = await ses.fetch(url, { signal: ctl.signal });
-    if (!res.ok) { clearTimeout(timer); return { ok: false, error: 'Speed test HTTP ' + res.status }; }
-    let bytes = 0;
-    const reader = res.body.getReader();
-    for (;;) { const { done, value } = await reader.read(); if (done) break; bytes += value.length; }
-    clearTimeout(timer);
-    const ms = Date.now() - started;
-    return { ok: true, bytes, ms, mbps: ms > 0 ? (bytes * 8 / (ms / 1000) / 1e6) : 0 };
-  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  const r = await socksHttpsGet({ socksPort: port, url, timeoutMs });
+  if (!r.ok) return { ok: false, error: r.error || 'Speed test failed.' };
+  return { ok: true, bytes: r.bytes, ms: r.ms, mbps: r.ms > 0 ? (r.bytes * 8 / (r.ms / 1000) / 1e6) : 0 };
 }
-/* BUILD 2062 (appearance, B-2): fetch a small text body through a
- * live SOCKS port — the exit-IP probe (cdn-cgi/trace) for the
- * through-tunnel proof. Same ember-speedtest partition + setProxy
- * shape as speedTestNet; 15 s bound, 4 KB cap, text only. A failure
- * is an honest {ok:false} — the proof never depends on this call. */
 async function fetchTextViaSocksNet(opts) {
   const port = Number(opts && opts.socksPort);
   const url = String((opts && opts.url) || '');
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: 'net:fetchTextViaSocks needs a valid socksPort.' };
   if (!/^https:\/\//i.test(url)) return { ok: false, error: 'net:fetchTextViaSocks needs an https URL.' };
-  const ses = session.fromPartition('ember-speedtest', { cache: false });
-  try {
-    await ses.setProxy({ proxyRules: 'socks5://127.0.0.1:' + port });
-    const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 15000);
-    const res = await ses.fetch(url, { signal: ctl.signal });
-    clearTimeout(timer);
-    if (!res.ok) return { ok: false, error: 'Fetch HTTP ' + res.status };
-    const text = await res.text();
-    if (text.length > 4096) return { ok: false, error: 'Fetch body exceeds the 4 KB cap.' };
-    return { ok: true, text };
-  } catch (e) { return { ok: false, error: String(e.message || e) }; }
+  const r = await socksHttpsGet({ socksPort: port, url, timeoutMs: 15000, capBytes: 4096 });
+  if (!r.ok) return { ok: false, error: r.error || 'Fetch failed.' };
+  if (r.text.length > 4096) return { ok: false, error: 'Fetch body exceeds the 4 KB cap.' };
+  return { ok: true, text: r.text };
 }
 /* Through-proxy DNS probe (UI-S-B2 task 3c): manual SOCKS5 TCP
  * connect through the live proxy to <dnsServer>:53, then a minimal

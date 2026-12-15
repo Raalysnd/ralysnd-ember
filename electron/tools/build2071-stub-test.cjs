@@ -253,18 +253,18 @@ function extractFn(src, marker) {
 
 /* ---- Stamps + suite parity ---- */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2086'),
-    'stamps: rail/footer 2086 (2086 re-pin)');
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2087'),
+    'stamps: rail/footer 2087 (2086 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('2085') && tpl.includes('v2086') && tpl.includes('BUILD 2086'),
+  ok(!tpl.includes('v2086') && tpl.includes('v2087') && tpl.includes('BUILD 2087'),
     'stamps: templates v2072, no 2071 stamp remains (2072 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts',
     'build-windows.ps1'), 'utf8');
-  ok(ps1.includes('$BuildNumber = 2086'), 'stamps: ps1 default 2086 (2086 re-pin)');
+  ok(ps1.includes('$BuildNumber = 2087'), 'stamps: ps1 default 2087 (2086 re-pin)');
   const wf = fs.readFileSync(path.join(electronDir, '..', '.github',
     'workflows', 'windows.yml'), 'utf8');
-  ok((wf.match(/-BuildNumber 2086/g) || []).length === 3 &&
-    !wf.includes('-BuildNumber 2085'), 'stamps: workflow 2086 x3 (2086 re-pin)');
+  ok((wf.match(/-BuildNumber 2087/g) || []).length === 3 &&
+    !wf.includes('-BuildNumber 2085'), 'stamps: workflow 2087 x3 (2086 re-pin)');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
