@@ -1631,6 +1631,30 @@ function diagnosticSummaryLines(rawLines) {
     /proof FAILED|proof-fail|Traffic proof timed/i.test(String(l))).length);
   out.push('stale-tun signals: ' + lines.filter((l) =>
     /already exists|tun interface/i.test(String(l))).length);
+  /* BUILD 2088: connect-stage lines verbatim from the RAW log,
+   * re-emitted ONLY in the allowlisted shape (engine/stage/
+   * attempt/result/ms/err-class from fixed vocabularies) — the
+   * body scrub ate stage+result+error class, so the 2087 owner
+   * log could not say WHICH proof stage failed or why. No
+   * destinations, IPs, paths or free text can enter: every
+   * field is regex-clamped to its vocabulary. */
+  const stageLines = [];
+  for (const l of lines) {
+    const m = /connect-stage engine=([A-Za-z0-9_-]+) stage=(socks-proof|tun-proof|proof-gate)(?: attempt=(\d+))? result=(ok|fail|unproven-kept-up|proven-late)(?: ms=(\d+))?(?: err=([a-z-]+))?/.exec(String(l));
+    if (m) stageLines.push('connect-stage engine=' + m[1].toLowerCase() +
+      ' stage=' + m[2] + (m[3] ? ' attempt=' + m[3] : '') +
+      ' result=' + m[4] + (m[5] ? ' ms=' + m[5] : '') +
+      (m[6] ? ' err=' + m[6] : ''));
+  }
+  out.push('connect stages (last 12): ' +
+    (stageLines.slice(-12).join(' | ') || 'none'));
+  const toggleWords = [];
+  for (const l of lines) {
+    const m = /toggleConnect engine=(v2ray|mozilla|lantern) state=(Idle|Starting|Connecting|Connected|Unproven|Stopping|Failed) running=(true|false)/.exec(String(l));
+    if (m) toggleWords.push(m[1] + ':' + m[2] + ':running=' + m[3]);
+  }
+  out.push('toggle entries (last 8): ' +
+    (toggleWords.slice(-8).join(' | ') || 'none'));
   out.push('--- end diagnostic summary ---');
   return out;
 }
@@ -1642,7 +1666,7 @@ function exportServiceLogText(filePath, opts) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2087\n' +
+    'Build: 2088\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
@@ -1664,7 +1688,7 @@ async function exportServiceLogTextAsync(filePath, opts) {
   const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
   /* BUILD 2086: same build stamp as the sync twin above. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2087\n' +
+    'Build: 2088\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length,

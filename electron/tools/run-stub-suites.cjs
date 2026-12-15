@@ -158,6 +158,7 @@ const SUITES = [
   'build2085-stub-test.cjs', // BUILD 2085 owner-PC 2084 locks
   'build2086-stub-test.cjs', // BUILD 2086 owner report locks
   'build2087-stub-test.cjs', // BUILD 2087 proof-gate removal locks
+  'build2088-stub-test.cjs', // BUILD 2088 owner-log locks
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
 
   // HTTP contract suites (the ps1 runs http-api-contract

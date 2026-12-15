@@ -586,6 +586,21 @@ function formatConnectStage(engine, stage, attempt, result, ms) {
   return 'connect-stage engine=' + eng + ' stage=' + stg +
     ' attempt=' + att + ' result=' + res + ' ms=' + elapsed;
 }
+/* BUILD 2088: allowlisted proof error class for the stage log —
+ * class only, never the message (no hosts/IPs/creds). */
+function proofErrorClass(e) {
+  const m = String((e && e.message) || e || '').toLowerCase();
+  if (/timed out|timeout/.test(m)) return 'timeout';
+  if (/socks port .* did not answer/.test(m)) return 'socks-silent';
+  if (/socks connect failed|socks proxy refused/.test(m)) return 'socks-refused';
+  if (/certificate|tls|ssl|handshake/.test(m)) return 'tls';
+  if (/http \d{3}/.test(m)) return 'http-status';
+  if (/different ip|bypassing/.test(m)) return 'tun-bypass';
+  if (/exit ip could not be read/.test(m)) return 'exit-ip-unread';
+  if (/econnrefused|connection refused/.test(m)) return 'refused';
+  if (/econnreset|socket hang up|connection reset/.test(m)) return 'reset';
+  return 'other';
+}
 function logConnectStage(engine, stage, attempt, result, ms) {
   try { shellLogSvc(formatConnectStage(engine, stage, attempt, result, ms)); } catch { /* instrumentation only */ }
 }
@@ -1262,7 +1277,10 @@ class ProcEngine {
       if (params.stdin && configText !== undefined && configText !== null) await feedConfig(this.cfg.proc, configText);
       await waitProcRunning(this.cfg.proc, 8000);
       if (this.cfg.socksPort) {
-        if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
+        /* BUILD 2088: waitSocksAnswer was OUTSIDE the proof try —
+         * a slow/silent SOCKS tore down TUN+core even though the
+         * core was up (the last teardown-on-proof leg). It is a
+         * proof stage now: failure = Unproven kept-up. */
         /* BUILD 2087 (owner order: proof gate removed, PattNG
          * shape): the traffic proof no longer tears a live core
          * down. PattNG/v2rayNG stamp connected on core+TUN up and
@@ -1274,6 +1292,7 @@ class ProcEngine {
          * proxy traffic is never killed by our proof again. */
         let proofError = null;
         try {
+          if (this.cfg.verifySocks) await waitSocksAnswer(this.cfg.socksPort, VERIFY_TIMEOUT_MS);
           if (opts && typeof opts.extraProof === 'function') await opts.extraProof();
           if (this._gen.stale(gen)) throw connectCancelledError(this.engine);
           if (!proxyMode && opts && typeof opts.tunProof === 'function') {
@@ -1288,7 +1307,7 @@ class ProcEngine {
           this.running = true;
           this.proofError = String(proofError.message || proofError);
           engineState.set(this.engine, 'Unproven');
-          try { shellLogSvc('connect-stage engine=' + this.engine + ' stage=proof-gate result=unproven-kept-up'); } catch {}
+          try { shellLogSvc('connect-stage engine=' + this.engine + ' stage=proof-gate result=unproven-kept-up err=' + proofErrorClass(proofError)); } catch {}
           this._scheduleReproof(gen, opts, proxyMode);
           return;
         }

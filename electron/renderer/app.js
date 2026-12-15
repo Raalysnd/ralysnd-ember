@@ -1837,7 +1837,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2087</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2088</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1848,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2087</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2088</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1955,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2087 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2088 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -9602,6 +9602,30 @@ function diagnosticSummaryLines(rawLines) {
     /proof FAILED|proof-fail|Traffic proof timed/i.test(String(l))).length);
   out.push('stale-tun signals: ' + lines.filter((l) =>
     /already exists|tun interface/i.test(String(l))).length);
+  /* BUILD 2088: connect-stage lines verbatim from the RAW log,
+   * re-emitted ONLY in the allowlisted shape (engine/stage/
+   * attempt/result/ms/err-class from fixed vocabularies) — the
+   * body scrub ate stage+result+error class, so the 2087 owner
+   * log could not say WHICH proof stage failed or why. No
+   * destinations, IPs, paths or free text can enter: every
+   * field is regex-clamped to its vocabulary. */
+  const stageLines = [];
+  for (const l of lines) {
+    const m = /connect-stage engine=([A-Za-z0-9_-]+) stage=(socks-proof|tun-proof|proof-gate)(?: attempt=(\d+))? result=(ok|fail|unproven-kept-up|proven-late)(?: ms=(\d+))?(?: err=([a-z-]+))?/.exec(String(l));
+    if (m) stageLines.push('connect-stage engine=' + m[1].toLowerCase() +
+      ' stage=' + m[2] + (m[3] ? ' attempt=' + m[3] : '') +
+      ' result=' + m[4] + (m[5] ? ' ms=' + m[5] : '') +
+      (m[6] ? ' err=' + m[6] : ''));
+  }
+  out.push('connect stages (last 12): ' +
+    (stageLines.slice(-12).join(' | ') || 'none'));
+  const toggleWords = [];
+  for (const l of lines) {
+    const m = /toggleConnect engine=(v2ray|mozilla|lantern) state=(Idle|Starting|Connecting|Connected|Unproven|Stopping|Failed) running=(true|false)/.exec(String(l));
+    if (m) toggleWords.push(m[1] + ':' + m[2] + ':running=' + m[3]);
+  }
+  out.push('toggle entries (last 8): ' +
+    (toggleWords.slice(-8).join(' | ') || 'none'));
   out.push('--- end diagnostic summary ---');
   return out;
 }
@@ -9612,7 +9636,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2087');
+  lines.push('Build: 2088');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the

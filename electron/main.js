@@ -1733,35 +1733,62 @@ function socksHttpsGet(opts) {
             'Host: ' + host + '\r\nUser-Agent: RalysndEmber/2.2\r\n' +
             'Accept: */*\r\nConnection: close\r\n\r\n');
         });
-        let raw = rest;
-        tlsSock.on('data', (chunk) => {
-          raw = Buffer.concat([raw, chunk]);
-          if (capBytes && raw.length > capBytes + 65536) {
-            finishT({ ok: true, status: 200, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
-          }
-        });
-        tlsSock.once('end', () => {
+        /* BUILD 2088: finish on HTTP body-complete semantics,
+         * never wait for TLS 'end' — proof hosts/CDNs may keep
+         * the connection alive despite Connection: close, and
+         * a 204/chunked/content-length-complete answer then
+         * hung until the proof timeout and failed a working
+         * tunnel (PattNG real-delay succeeds on the response,
+         * not on socket close). Bytes coalesced with the SOCKS
+         * reply (rest) are TLS stream bytes: unshift them back
+         * instead of discarding them from the handshake. */
+        if (rest.length) sock.unshift(rest);
+        let raw = Buffer.alloc(0);
+        const tryFinish = (ended) => {
           const headEnd = raw.indexOf('\r\n\r\n');
-          const head = headEnd >= 0 ? raw.slice(0, headEnd).toString('latin1') : '';
+          if (headEnd < 0) {
+            if (ended) finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
+            return;
+          }
+          const head = raw.slice(0, headEnd).toString('latin1');
           const m = /^HTTP\/1\.[01] (\d{3})/.exec(head);
           const status = m ? Number(m[1]) : 0;
-          let body = headEnd >= 0 ? raw.slice(headEnd + 4) : Buffer.alloc(0);
+          if (!status) return finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
+          let body = raw.slice(headEnd + 4);
+          let complete = ended || status === 204 || status === 304;
           if (/transfer-encoding:\s*chunked/i.test(head)) {
-            const parts = []; let off = 0;
+            const parts = []; let off = 0; complete = ended;
             while (off < body.length) {
               const eol = body.indexOf('\r\n', off); if (eol < 0) break;
               const size = parseInt(body.slice(off, eol).toString('latin1'), 16);
-              if (!Number.isFinite(size) || size <= 0) break;
+              if (!Number.isFinite(size) || size < 0) break;
+              if (size === 0) { complete = true; break; }
+              if (body.length < eol + 2 + size) break;
               parts.push(body.slice(eol + 2, eol + 2 + size));
               off = eol + 2 + size + 2;
             }
             body = Buffer.concat(parts);
+          } else {
+            const cl = /content-length:\s*(\d+)/i.exec(head);
+            if (cl && body.length >= Number(cl[1])) {
+              body = body.slice(0, Number(cl[1])); complete = true;
+            }
           }
-          if (!status) return finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
+          if (!complete) return;
           finishT({ ok: status >= 200 && status < 400, status, bytes: body.length,
             text: body.toString('utf8'), ms: Date.now() - started,
             error: status >= 200 && status < 400 ? undefined : 'HTTP ' + status });
+        };
+        tlsSock.on('data', (chunk) => {
+          raw = Buffer.concat([raw, chunk]);
+          if (capBytes && raw.length > capBytes + 65536) {
+            finishT({ ok: true, status: 200, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
+            return;
+          }
+          tryFinish(false);
         });
+        tlsSock.once('end', () => tryFinish(true));
+        tlsSock.once('close', () => tryFinish(true));
       }
     });
   });
