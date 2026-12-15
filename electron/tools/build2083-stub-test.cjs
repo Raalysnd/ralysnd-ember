@@ -33,8 +33,8 @@ function extractFn(src, marker) {
   ok(live.includes('if (connected)') &&
      live.indexOf('if (connected)') < live.indexOf('liveStats()'),
     'L1: liveStats polled only while Connected (no disconnected pin)');
-  ok(intSrc.includes("if (path === '/vpn/disconnect') lanternPinnedIdentity = null;"),
-    'L1: pin cleared on lantern disconnect');
+  ok(intSrc.includes("if (path === '/vpn/disconnect') { lanternPinnedIdentity = null; lanternPinLost = false; }"),
+    'L1: pin cleared on lantern disconnect [re-pinned BUILD 2086 H2 latch]');
 }
 /* L3: stale-TUN class + settle */
 {
