@@ -670,6 +670,14 @@ class XrayController extends ChangeNotifier {
   /// instead of every change being lost silently, forever.
   String? storeError;
 
+  /// Build 2195 (analysis M5): true while the last save's
+  /// vault write failed and the document on disk therefore
+  /// carries secrets in plaintext (the no-loss fallback).
+  /// Surfaced via [storeError] + a journal line on the
+  /// transition; cleared by the next cleanly-vaulted save.
+  /// Never silent again.
+  bool vaultWriteFailed = false;
+
   /// Build 2095 (third-pass audit 1.4): the on-disk store
   /// belongs to a newer build — saves are refused so its
   /// fields survive until the app is updated.
@@ -3534,7 +3542,10 @@ class XrayController extends ChangeNotifier {
       'report',
       'Detailed logging on for 10 minutes: problems are '
           'being recorded for the report and the core log '
-          'level is debug from the next connect.',
+          'level is debug from the next connect. At debug '
+          'level the core log records connection '
+          'destinations; clear the logs after sending the '
+          'report if you do not want them kept.',
     );
     await _save();
     notifyListeners();
@@ -3555,7 +3566,8 @@ class XrayController extends ChangeNotifier {
     diagnostics.add(
       'report',
       'Detailed logging ended — the core log level is '
-          'back to ${settings.logLevel}.',
+          'back to ${settings.logLevel}. The debug log '
+          'from the window stays until you clear the logs.',
     );
     await _save();
     notifyListeners();
@@ -4249,6 +4261,31 @@ class XrayController extends ChangeNotifier {
       // document, and the next save retries the migration.
       final storeScrubbed = await _vaultStoreSecrets();
       final scrubbed = settingsScrubbed && storeScrubbed;
+      // Build 2195 (analysis M5): the plaintext fallback is
+      // surfaced, never silent — flag + journal + error
+      // surface on the transition into failure, cleared
+      // (with a journal line) when a save vaults cleanly.
+      if (!scrubbed && !vaultWriteFailed) {
+        vaultWriteFailed = true;
+        diagnostics.add(
+          'store',
+          'Vault write failed: credentials are saved '
+              'unencrypted on this device until a save '
+              'reaches the vault again.',
+          ok: false,
+        );
+        if (storeError == null) storeError = vaultWriteFailedMessage;
+        if (!_disposed) notifyListeners();
+      } else if (scrubbed && vaultWriteFailed) {
+        vaultWriteFailed = false;
+        diagnostics.add(
+          'store',
+          'Vault write recovered: credentials are back in '
+              'the device vault.',
+        );
+        if (storeError == vaultWriteFailedMessage) storeError = null;
+        if (!_disposed) notifyListeners();
+      }
       await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
       await tmp.writeAsString(
@@ -4303,10 +4340,16 @@ class XrayController extends ChangeNotifier {
       if (!await SecretStore.store(vaultKey, value)) ok = false;
     }
 
-    await put('regionHopPanelPassword', settings.regionHopPanelPassword);
-    await put('regionHopRelays', settings.regionHopRelays);
-    await put('lanSharePass', settings.lanSharePass);
-    await put('deviceHwid', settings.deviceHwid);
+    // Build 2195 (M5): iterate the ONE key list — the
+    // 2194 H3 keys (olcrtcKey/olcrtcToken/localProxyPass/
+    // regionHopPanelUrl) were scrubbed from the document
+    // but never vaulted or overlaid, so they would have
+    // been lost on reload. Values read off the settings
+    // JSON, the same shape the scrub blanks.
+    final json = settings.toJson();
+    for (final key in vaultSettingsSecretKeys) {
+      await put(key, (json[key] as String?) ?? '');
+    }
     return ok;
   }
 
@@ -4342,6 +4385,18 @@ class XrayController extends ChangeNotifier {
     );
     settings.lanSharePass = await pick(settings.lanSharePass, 'lanSharePass');
     settings.deviceHwid = await pick(settings.deviceHwid, 'deviceHwid');
+    // Build 2195 (M5): the 2194 H3 keys join the overlay
+    // (see _vaultSettingsSecrets).
+    settings.olcrtcKey = await pick(settings.olcrtcKey, 'olcrtcKey');
+    settings.olcrtcToken = await pick(settings.olcrtcToken, 'olcrtcToken');
+    settings.localProxyPass = await pick(
+      settings.localProxyPass,
+      'localProxyPass',
+    );
+    settings.regionHopPanelUrl = await pick(
+      settings.regionHopPanelUrl,
+      'regionHopPanelUrl',
+    );
     return foundPlaintext;
   }
 
@@ -6889,6 +6944,10 @@ class XrayController extends ChangeNotifier {
       subscriptions.where((s) => s.failedAttempts > 0).length;
 
   Future<void> _autoUpdateStaleInner() async {
+    // Build 2195 (analysis L3): no master opt-in, no
+    // automatic refresh — neither subscriptions nor
+    // URnetwork accounts, on the timer or at launch.
+    if (!settings.autoRefreshOptIn) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     final periodMs = settings.subAutoUpdateHours * 3600 * 1000;
     var attempted = false;
@@ -18789,8 +18848,8 @@ class XrayController extends ChangeNotifier {
     // Build 2183 (diag bundle, per-session xray.log):
     // xray.log.old joins too — the >1 MB rotation moves a
     // failed session's evidence here, and the export must
-    // still reach it. Clear leaves it alone, like the
-    // other .old archives.
+    // still reach it. Build 2195 (M3): Clear empties it
+    // like every other displayed file (2171 M-1 rule).
     // Build 2183 (diag bundle F8): the per-file tail widens
     // 64 KB → 128 KB, so the export keeps the evidence the
     // rotation now retains.
@@ -18877,6 +18936,16 @@ class XrayController extends ChangeNotifier {
     // capture file, same workDir group as awg.log) joins it.
     for (final name in [
       'xray.log',
+      // Build 2195 (analysis M3): xray.log.old is displayed
+      // by readLogs, so Clear empties it too — the 2171
+      // M-1 rule ("displayed => Clear empties it") applied
+      // consistently; 2183 had reintroduced the exception
+      // for the file most likely to hold destinations.
+      // NOTE: the owner's held M-1 decision (2100 rotated
+      // archive = evidence, never cleared vs 2171 rule)
+      // is flagged in build2195-progress.md; this follows
+      // the 2171 rule the Clear code itself cites.
+      'xray.log.old',
       'tunlink.log',
       'awg.log',
       'awg-stderr.log',

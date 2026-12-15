@@ -146,7 +146,15 @@ class _RegionHopPageState extends State<RegionHopPage> {
     // built-in defaults — build 2141, leg 2) re-login
     // silently on open; the cookie itself is
     // memory-only and never persisted.
-    if (_url.text.trim().isNotEmpty && _password.text.isNotEmpty) {
+    // Build 2195 (M7): never silent-connect with the
+    // placeholder defaults (example.invalid) — only real
+    // stored values or the restored baked defaults.
+    final placeholderOnly =
+        regionHopDefaultsArePlaceholder &&
+        widget.xray.settings.regionHopPanelUrl.isEmpty;
+    if (!placeholderOnly &&
+        _url.text.trim().isNotEmpty &&
+        _password.text.isNotEmpty) {
       unawaited(_connectToPanel(silent: true));
     }
   }

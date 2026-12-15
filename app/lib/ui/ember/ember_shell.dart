@@ -2406,6 +2406,43 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// reported as 1 so a chip switch or the power capsule
   /// stops it instead of leaving it running behind another
   /// screen's "Not connected" bar.
+  /// Build 2195 (analysis L5): whether the running
+  /// engine's traffic is PROVEN, per the same evidence
+  /// the bottom bar's state word uses — Mozilla's
+  /// confirmation, Xray's verified flag (WireGuard's
+  /// handshake is its proof), the other engines'
+  /// connected state. The header must not claim
+  /// PROTECTED for a session the bar calls
+  /// "Connected — not answering".
+  bool _trafficProven(int m) {
+    switch (m) {
+      case 0:
+        final status = core.status;
+        return status != null &&
+            status.state.phase == Phase.running &&
+            status.confirmedBy(core.lastTest);
+      case 1:
+      case 5:
+        final p = _xray.sessionProfile ?? _xray.selected;
+        return _xray.state.running &&
+            (_xray.state.verified || p?.protocol == Protocol.wireguard);
+      case 2:
+        return _psiphon.state.connected;
+      case 3:
+        return _lantern.state.connected;
+      case 4:
+        return _openvpn.state.connected;
+      case 6:
+        return _warp.connected;
+      case 7:
+        return _masque.connected;
+      case 8:
+        return _ur.state.connected;
+      default:
+        return false;
+    }
+  }
+
   int? get _runningMode {
     if (_engineActive(0) || _engineConnecting(0)) return 0;
     if (_engineActive(6) || _engineConnecting(6)) return 6;
@@ -4593,7 +4630,19 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// same _chipTap as the rail; the rail itself is untouched
   /// on every other tab.
   Widget _homeHeader({bool backToHome = false}) {
-    final protectedNow = _runningMode != null;
+    // Build 2195 (L5): PROTECTED only when traffic is
+    // proven; a running-but-unproven session reads NOT
+    // ANSWERING (the bar's word), a connecting one
+    // CONNECTING — never a protection claim the bar denies.
+    final running = _runningMode;
+    final protectedNow = running != null && _trafficProven(running);
+    final headerWord = protectedNow
+        ? 'PROTECTED'
+        : running != null
+        ? (_engineConnecting(running) && !_engineActive(running)
+              ? 'CONNECTING'
+              : 'NOT ANSWERING')
+        : AppLocalizations.of(context).emberShellNotProtected;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Row(
@@ -4665,6 +4714,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             decoration: BoxDecoration(
               color: protectedNow
                   ? const Color(0xFF3DDC84)
+                  : running != null
+                  ? Ember.amber
                   : const Color(0xFF6E6E73),
               shape: BoxShape.circle,
             ),
@@ -4674,12 +4725,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                protectedNow
-                    ? 'PROTECTED'
-                    : AppLocalizations.of(context).emberShellNotProtected,
-                style: Ember.microLabel,
-              ),
+              Text(headerWord, style: Ember.microLabel),
               // Fidelity repair (post-batch-3, widget_test):
               // R1's header recomposition retired the legacy
               // header wholesale, and with it the Mozilla

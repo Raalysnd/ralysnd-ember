@@ -3549,6 +3549,14 @@ class XraySettings {
   /// is kept.
   bool subUpdateOnLaunch = false;
 
+  /// Build 2195 (analysis L3, defaults-OFF law): the
+  /// MASTER opt-in for automatic refresh — the 30-minute
+  /// sweep (subscriptions with per-sub autoUpdate on,
+  /// and URnetwork accounts) and the launch refresh run
+  /// only while this is on. Default OFF; per-sub toggles
+  /// keep their v2rayNG-parity meaning underneath it.
+  bool autoRefreshOptIn = false;
+
   /// The one-time A26-26 migration stamp (the
   /// defaultsReset2125 pattern).
   bool defaultsReset2126 = false;
@@ -3758,6 +3766,7 @@ class XraySettings {
     'subAutoUpdateHours': subAutoUpdateHours,
     'fallbackFailedAtMs': fallbackFailedAtMs,
     'subUpdateOnLaunch': subUpdateOnLaunch,
+    'autoRefreshOptIn': autoRefreshOptIn,
     'looseLastPingMs': looseLastPingMs,
     'looseBestPingName': looseBestPingName,
     'looseBestPingMs': looseBestPingMs,
@@ -4411,6 +4420,11 @@ class XraySettings {
       j,
       'subUpdateOnLaunch',
       s.subUpdateOnLaunch,
+    );
+    s.autoRefreshOptIn = _storedBool(
+      j,
+      'autoRefreshOptIn',
+      s.autoRefreshOptIn,
     );
     // Build 2126 (audit A26-26) defaults reset, the
     // 2125 pattern: subUpdateOnLaunch shipped default-ON

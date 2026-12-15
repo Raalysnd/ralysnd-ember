@@ -171,15 +171,19 @@ void main() {
     test('the mapping', () {
       expect(singBoxLogLevel('warning'), 'warn');
       expect(singBoxLogLevel('warn'), 'warn');
-      expect(singBoxLogLevel('debug'), 'debug');
-      expect(singBoxLogLevel('info'), 'info');
+      // PIN UPDATED by build 2195 (analysis M2, privacy
+      // law): debug/info cap at warn — the fork logs
+      // destinations at those levels.
+      expect(singBoxLogLevel('debug'), 'warn');
+      expect(singBoxLogLevel('info'), 'warn');
       expect(singBoxLogLevel('error'), 'error');
       expect(singBoxLogLevel('bogus'), 'warn');
     });
 
     test('the config carries the mapped level; none disables', () {
       expect(buildSingBoxConfig(p)['log']['level'], 'warn');
-      expect(buildSingBoxConfig(p, logLevel: 'debug')['log']['level'], 'debug');
+      // PIN UPDATED 2195 M2: debug caps at warn.
+      expect(buildSingBoxConfig(p, logLevel: 'debug')['log']['level'], 'warn');
       final none = buildSingBoxConfig(p, logLevel: 'none')['log'] as Map;
       expect(none['disabled'], isTrue);
       expect(none.containsKey('level'), isFalse);

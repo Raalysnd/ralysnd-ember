@@ -442,7 +442,14 @@ class MozillaBootstrap extends ChangeNotifier {
     try {
       await core.call((api) => api.saveBootstrapRelay(trimmedUrl, trimmedKey));
       if (trimmedKey.isNotEmpty) {
-        await SecretStore.store(relayKeyVaultKey, trimmedKey);
+        // Build 2195 (analysis M5): a failed vault write is
+        // surfaced, not discarded — otherwise the key
+        // vanishes at the next core restart silently.
+        final stored = await SecretStore.store(relayKeyVaultKey, trimmedKey);
+        if (!stored) {
+          return 'The device vault could not store the relay '
+              'key, so it was not saved. Try again.';
+        }
         await pushRelayKey();
       } else if (trimmedUrl.isEmpty) {
         await SecretStore.delete(relayKeyVaultKey);

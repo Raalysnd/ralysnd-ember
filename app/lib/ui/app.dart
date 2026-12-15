@@ -182,13 +182,20 @@ class VpnApp extends StatelessWidget {
                       Brightness.dark,
               };
         // Build 2092 (UI audit 2026-11-16 item 20): clamp the
-        // text scale at 1.3 app-wide — surfaces hard-code row
-        // and bar heights, and an unbounded system font scale
+        // text scale app-wide — surfaces hard-code row and
+        // bar heights, and an unbounded system font scale
         // clipped them with no recourse.
+        // Build 2195 (analysis L1): the clamp rises 1.3 ->
+        // 2.0 (the WCAG resize-text bound). The scale
+        // matrices already exercise 2.0 cells across the
+        // engine pages (build2150: 411x915/1.3 and
+        // 360x800/2.0, all passing in 2195), so low-vision
+        // users' system scale is honoured to 200% instead
+        // of being silently capped at 130%.
         final media = MediaQuery.of(context);
         return MediaQuery(
           data: media.copyWith(
-            textScaler: media.textScaler.clamp(maxScaleFactor: 1.3),
+            textScaler: media.textScaler.clamp(maxScaleFactor: 2.0),
           ),
           child: Theme(
             data: _theme(dark ? Brightness.dark : Brightness.light, locale),

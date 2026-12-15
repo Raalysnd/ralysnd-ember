@@ -124,6 +124,19 @@ void main() {
 
     test('the embedded certificate is a well-formed PEM '
         'that a SecurityContext accepts', () {
+      // Build 2195 (M7): placeholder defaults carry no
+      // real certificate; pinning must stay off instead.
+      if (regionHopDefaultsArePlaceholder) {
+        expect(
+          regionHopUsesPinnedContext(RegionHopDefaults.panelUrl),
+          isFalse,
+        );
+        expect(
+          regionHopSecurityContextFor(RegionHopDefaults.panelUrl),
+          isNull,
+        );
+        return;
+      }
       final pem = RegionHopDefaults.panelCertificatePem;
       expect(pem, startsWith('-----BEGIN CERTIFICATE-----'));
       expect(pem.trimRight(), endsWith('-----END CERTIFICATE-----'));
@@ -139,6 +152,18 @@ void main() {
       'endpoint only', () {
     test('the baked https URL pins; the context is built '
         'once and cached', () {
+      // Build 2195 (M7): placeholder defaults never pin.
+      if (regionHopDefaultsArePlaceholder) {
+        expect(
+          regionHopUsesPinnedContext(RegionHopDefaults.panelUrl),
+          isFalse,
+        );
+        expect(
+          regionHopSecurityContextFor(RegionHopDefaults.panelUrl),
+          isNull,
+        );
+        return;
+      }
       expect(regionHopUsesPinnedContext(RegionHopDefaults.panelUrl), isTrue);
       final first = regionHopSecurityContextFor(RegionHopDefaults.panelUrl);
       expect(first, isNotNull);
@@ -329,7 +354,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2194'),
+        contains('version: 2.2.0+2195'),
       );
     });
   });

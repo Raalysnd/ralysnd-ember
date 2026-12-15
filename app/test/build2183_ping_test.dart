@@ -177,10 +177,11 @@ void main() {
         app(EmberAccounts(core: core(), xray: xray, v2ray: true)),
       );
       await tester.pump();
-      // Default selection: the first subscription, never pinged.
+      // Build 2195 (M4): EVERY band renders with its own
+      // Ping + summary — two subscriptions, two summaries.
       expect(find.text('Alpha Sub'), findsOneWidget);
-      expect(find.text('Not tested yet'), findsOneWidget);
-      await tester.tap(find.text('Ping'));
+      expect(find.text('Not tested yet'), findsNWidgets(2));
+      await tester.tap(find.text('Ping').first);
       await tester.pump();
       await tester.pump();
       // Third pump: the record + save each cost a microtask
@@ -196,7 +197,8 @@ void main() {
       // so the finds are substring matches, not whole-text.
       expect(find.textContaining('Best: Alpha One · 50 ms'), findsOneWidget);
       expect(find.textContaining('Last ping:'), findsOneWidget);
-      expect(find.text('Not tested yet'), findsNothing);
+      // Beta's band still reads Not tested yet.
+      expect(find.text('Not tested yet'), findsOneWidget);
     });
 
     testWidgets('Servers: Ping this group is visible on group select, '
@@ -216,14 +218,13 @@ void main() {
         ),
       );
       await tester.pump();
-      // All scope: no group ping, no summary.
-      expect(find.text('Ping this group'), findsNothing);
-      expect(find.text('Not tested yet'), findsNothing);
-      await tester.tap(find.text('Beta Sub · 1'));
-      await tester.pump();
-      expect(find.text('Ping this group'), findsOneWidget);
-      expect(find.text('Not tested yet'), findsOneWidget);
-      await tester.tap(find.text('Ping this group'));
+      // Build 2195 (M4): each subscription card carries
+      // its own Ping + summary in the All view already —
+      // no chip selection needed first.
+      expect(find.text('Ping'), findsNWidgets(2));
+      expect(find.text('Not tested yet'), findsNWidgets(2));
+      // Beta's card is the second Ping.
+      await tester.tap(find.text('Ping').at(1));
       await tester.pump();
       await tester.pump();
       // Third pump: same microtask-hop shape as the band's
@@ -251,7 +252,7 @@ void main() {
         app(EmberAccounts(core: core(), xray: xray, v2ray: true)),
       );
       await tester.pump();
-      await tester.tap(find.text('Ping'));
+      await tester.tap(find.text('Ping').first);
       await tester.pump();
       expect(
         find.text('Stopping the previous scan — tap again to ping'),
@@ -330,7 +331,8 @@ void main() {
       expect(servers.contains('_runPingSweep2147'), isFalse);
       expect(servers.contains('_sweeping2147'), isFalse);
       // The visible group action calls the same scoped funnel.
-      expect(servers.contains('emberServersPingThisGroup'), isTrue);
+      // PIN UPDATED 2195 (M4): the card's button reads Ping.
+      expect(servers.contains('l.pingLabel'), isTrue);
       expect(servers.contains('_pingGroup('), isTrue);
       // OpenVPN Ping all.
       expect(openvpn.contains('label: l.pingAll'), isFalse);

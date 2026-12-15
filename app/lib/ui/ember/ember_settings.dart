@@ -4265,6 +4265,22 @@ class _XraySection extends StatelessWidget {
           MapSettingsPanel(
             title: l.subscriptionsTitle,
             children: [
+              // Build 2195 (analysis L3): the master opt-in
+              // for automatic subscription / URnetwork
+              // refresh. Default OFF; the per-subscription
+              // toggles and the launch switch below only
+              // take effect while this is on.
+              MapSettingRow(
+                label: 'Automatic refresh',
+                subtitle: 'Master switch: periodically refresh subscriptions (and URnetwork accounts) in the background. Off means nothing refreshes on its own.',
+                trailing: MapToggle(
+                  value: s.autoRefreshOptIn,
+                  onChanged: (v) async {
+                    s.autoRefreshOptIn = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
               MapSettingRow(
                 label: l.updateOnLaunch,
                 trailing: MapToggle(

@@ -182,17 +182,20 @@ void main() {
         // summary band, and the rows are lazy sliver
         // slices of the shared dense row (build 2055's
         // A-H4 guarantee survives in the flat list).
-        final at = servers.indexOf('pingRecord = (name, ms) {');
+        // PIN UPDATED by build 2195 (analysis M4): the
+        // card is back — each subscription's own Ping card
+        // records on the sub through its record closure.
+        final at = servers.indexOf('record: (name, ms) {');
         expect(at, greaterThanOrEqualTo(0));
-        final body = servers.substring(at, at + 1600);
+        final body = servers.substring(at, at + 700);
         expect(body, contains('sub.lastPingMs ='));
         expect(body, contains('sub.bestPingName = name;'));
         expect(body, contains('sub.bestPingMs = ms;'));
         final accounts = read('lib/ui/ember/ember_accounts.dart');
-        expect(accounts, contains('onUpdate: () => _updateSub(sel)'));
+        expect(accounts, contains('onUpdate: () => _updateSub(sub)'));
         expect(
           accounts,
-          contains('onPrune: () => unawaited(_keepFastestFlow(sel))'),
+          contains('onPrune: () => unawaited(_keepFastestFlow(sub))'),
         );
         expect(servers, contains('SliverList('));
         expect(servers, contains('DenseProfileRow('));
@@ -207,12 +210,13 @@ void main() {
         // Manual chip selected) runs over the loose
         // profiles and records on settings, through the
         // same build()-computed record closure.
-        final at = servers.indexOf('pingMembers = _shown(xray.looseProfiles)');
+        // PIN UPDATED by build 2195 (M4): the Manual card.
+        final at = servers.indexOf('members: xray.looseProfiles,');
         expect(at, greaterThanOrEqualTo(0));
-        final body = servers.substring(at, at + 700);
-        expect(body, contains('settings.looseLastPingMs ='));
-        expect(body, contains('settings.looseBestPingName = name;'));
-        expect(body, contains('settings.looseBestPingMs = ms;'));
+        final body = servers.substring(at, at + 900);
+        expect(body, contains('xray.settings.looseLastPingMs ='));
+        expect(body, contains('xray.settings.looseBestPingName = name;'));
+        expect(body, contains('xray.settings.looseBestPingMs = ms;'));
       },
     );
 
@@ -334,6 +338,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2194'));
+    expect(pubspec, contains('version: 2.2.0+2195'));
   });
 }

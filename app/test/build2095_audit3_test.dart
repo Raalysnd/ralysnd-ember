@@ -158,6 +158,8 @@ void main() {
         ..autoUpdate = false
         ..lastUpdatedMs = 0;
       c.subscriptions.addAll([stale, fresh, optedOut]);
+      // Build 2195 (L3): the master opt-in gates the sweep.
+      c.settings.autoRefreshOptIn = true;
       await c.testAutoUpdateStale();
       expect(fetches, 1);
     });

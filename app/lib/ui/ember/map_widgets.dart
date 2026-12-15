@@ -1339,10 +1339,11 @@ class MapBarCell extends StatelessWidget {
             // 9.5 px, colour lifted.
             // Build 2074 (audit item 23): floored at 11 px,
             // colour lifted one step to dim.
-            // Build 2083 (owner order, 2026-11-15): 11 -> 10 —
-            // the bottom bar's type read too large on his phone;
-            // still above the 9.5 micro-type floor.
-            fontSize: 10,
+            // Build 2083 (owner order, 2026-11-15): 11 -> 10.
+            // Build 2195 (analysis L2, owner order): back to
+            // a readable 11 — the FittedBox scale-down above
+            // keeps narrow cells whole.
+            fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.9,
             color: Color(0xFF9A9A9E),
@@ -1361,9 +1362,9 @@ class MapBarCell extends StatelessWidget {
           child: Text(
             value,
             style: const TextStyle(
-              // Build 2083 (owner order, 2026-11-15): 11.5 -> 10.5,
-              // same bottom-bar tightening as the label above.
-              fontSize: 10.5,
+              // Build 2083: 11.5 -> 10.5. Build 2195 (L2):
+              // back to 11.5, FittedBox-guarded as above.
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: MapUi.text,
               fontFeatures: [FontFeature.tabularFigures()],
@@ -1467,10 +1468,10 @@ class MobileMapBar extends StatelessWidget {
                               // longest state word, "Connected via
                               // OpenVPN", fits its two lines whole
                               // instead of dropping "OpenVPN".
-                              // Build 2083 (owner order, 2026-11-15):
-                              // 11.5 -> 10 — the bottom bar's type
-                              // read too large on his phone.
-                              fontSize: 10,
+                              // Build 2083: 11.5 -> 10. Build
+                              // 2195 (L2): 11 — readable, still
+                              // two-line ellipsized in its flex.
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
                               height: 1.15,
                               // Build 2092 (UI audit item 12):

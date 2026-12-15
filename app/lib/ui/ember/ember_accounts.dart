@@ -744,8 +744,10 @@ class _V2raySubsState extends State<_V2raySubs> {
   String? _selectedSubId;
 
   /// The band Ping's run state (the delay funnel is global;
-  /// while it runs the band's Ping reads Stop).
-  bool _bandPinging = false;
+  /// while it runs that band's Ping reads Stop). Build
+  /// 2195 (M4): keyed by subscription id — every band is
+  /// rendered with its own Ping now.
+  String? _bandPingingId;
 
   /// Subscription ids with a refresh in flight — one guard
   /// for the band's refresh button and its Update action.
@@ -855,7 +857,7 @@ class _V2raySubsState extends State<_V2raySubs> {
       // other scan and SAY so; the next tap runs this
       // subscription. Our own run still toggles off silently
       // (the button reads Stop while it runs).
-      final ownRun = _bandPinging;
+      final ownRun = _bandPingingId == sub.id;
       xray.stopTestAll();
       if (!ownRun && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -871,7 +873,7 @@ class _V2raySubsState extends State<_V2raySubs> {
     }
     final members = xray.profilesOf(sub);
     if (members.isEmpty) return;
-    setState(() => _bandPinging = true);
+    setState(() => _bandPingingId = sub.id);
     try {
       final cancelled = await xray.testAllDelays(only: members);
       if (!cancelled) {
@@ -887,7 +889,7 @@ class _V2raySubsState extends State<_V2raySubs> {
         await xray.save();
       }
     } finally {
-      if (mounted) setState(() => _bandPinging = false);
+      if (mounted) setState(() => _bandPingingId = null);
     }
   }
 
@@ -980,6 +982,40 @@ class _V2raySubsState extends State<_V2raySubs> {
         selected ??= subs.isEmpty ? null : subs.first;
         if (selected != null) _selectedSubId = selected.id;
         final sel = selected;
+        // Build 2195 (M4) + verifier fix: every band with
+        // its own Ping, selected band carries its rows —
+        // as lazy item closures for ListView.builder, so a
+        // subscription with thousands of profiles does not
+        // build every row on every frame (pre-2195 was a
+        // builder; eager children regressed that).
+        final bandItems = <Widget Function()>[
+          for (final sub in subs) ...[
+            () => _SubBand(
+              xray: xray,
+              sub: sub,
+              pinging: _bandPingingId == sub.id,
+              onUpdate: () => _updateSub(sub),
+              onPing: () => unawaited(_pingSub(sub)),
+              onPrune: () => unawaited(_keepFastestFlow(sub)),
+              onToggleBalancer: () => unawaited(_toggleBalancer(sub)),
+              onMenu: (v) => _subMenu(sub, v),
+            ),
+            if (sel != null && sub.id == sel.id) ...[
+              if (xray.profilesOf(sub).isEmpty)
+                () => Padding(
+                  padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
+                  child: Text(
+                    subEmptyStateText2170(l, sub, 0) ?? l.noProfilesYet,
+                    style: Ember.caption,
+                  ),
+                )
+              else
+                for (final profile in xray.profilesOf(sub))
+                  () => DenseProfileRow(xray: xray, profile: profile),
+              () => const SizedBox(height: 12),
+            ],
+          ],
+        ];
         return MapListFrost(
           // Build 2096 (post-2095 audit L22): frost region,
           // as the config lists got in build 2095.
@@ -1108,49 +1144,17 @@ class _V2raySubsState extends State<_V2raySubs> {
                           ],
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      if (sel != null)
-                        _SubBand(
-                          xray: xray,
-                          sub: sel,
-                          pinging: _bandPinging,
-                          onUpdate: () => _updateSub(sel),
-                          onPing: () => unawaited(_pingSub(sel)),
-                          onPrune: () => unawaited(_keepFastestFlow(sel)),
-                          onToggleBalancer: () =>
-                              unawaited(_toggleBalancer(sel)),
-                          onMenu: (v) => _subMenu(sel, v),
-                        ),
                     ],
                   ],
                 ),
               ),
-              if (sel != null)
+              if (subs.isNotEmpty)
                 Expanded(
-                  child: xray.profilesOf(sel).isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Align(
-                            alignment: Alignment.topLeft,
-                            // Build 2170 (F3): an empty group
-                            // states WHY from the sub's stamps
-                            // (never updated / update failed)
-                            // before the generic words.
-                            child: Text(
-                              subEmptyStateText2170(l, sel, 0) ??
-                                  l.noProfilesYet,
-                              style: Ember.caption,
-                            ),
-                          ),
-                        )
-                      : ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                          itemCount: xray.profilesOf(sel).length,
-                          itemBuilder: (context, i) => DenseProfileRow(
-                            xray: xray,
-                            profile: xray.profilesOf(sel)[i],
-                          ),
-                        ),
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                    itemCount: bandItems.length,
+                    itemBuilder: (context, i) => bandItems[i](),
+                  ),
                 ),
             ],
           ),

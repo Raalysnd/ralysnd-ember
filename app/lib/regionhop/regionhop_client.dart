@@ -180,7 +180,23 @@ const regionHopBrowserUserAgent =
 /// the baked endpoint exactly and matches nothing else —
 /// a user-entered URL on another host or port, an http
 /// URL, or a loopback test fake never qualifies.
+/// Build 2195 (analysis M7, verifier fix): true when the
+/// baked defaults are the public placeholders. Derived
+/// HERE, never as a member of RegionHopDefaults — CI
+/// restores that whole file from a secret (the real
+/// defaults), so lib code must compile against the
+/// secret file's shape, which predates any new member.
+/// Placeholder builds must not pin the placeholder
+/// certificate (not a real PEM — building the pinned
+/// context throws) and must not silent-connect to
+/// example.invalid.
+bool get regionHopDefaultsArePlaceholder =>
+    RegionHopDefaults.panelUrl.contains('example.invalid');
+
 bool regionHopUsesPinnedContext(String baseUrl) {
+  // Build 2195 (M7): placeholder defaults carry no real
+  // certificate to pin.
+  if (regionHopDefaultsArePlaceholder) return false;
   final uri = Uri.tryParse(baseUrl.trim());
   final baked = Uri.tryParse(RegionHopDefaults.panelUrl);
   if (uri == null || baked == null) return false;

@@ -255,6 +255,16 @@ class _DetailedLogSectionState extends State<_DetailedLogSection> {
             style: Ember.caption,
           ),
           const SizedBox(height: 10),
+          // Build 2195 (analysis M2): the window raises the
+          // core log to debug, which records connection
+          // destinations — say so before it is armed.
+          Text(
+            'While it runs, the core log records connection '
+            'destinations. Clear the logs after sending the '
+            'report if you do not want them kept.',
+            style: Ember.caption,
+          ),
+          const SizedBox(height: 10),
           MapActionPill(
             icon: Icons.timer_outlined,
             label: AppLocalizations.of(context).emberDailyReportPageCollectDetailedLogsFor,

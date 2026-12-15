@@ -48,7 +48,7 @@ void _showImportResult(
   // Build 2074 (audit item 6): the parser's raw error never
   // reaches the SnackBar — a plain sentence for the user, the
   // detail to diagnostics only (the build 2070 pattern).
-  if (failed) debugPrint(AppLocalizations.of(context).emberQrPagesEmberImportFailed((result.errors.first).toString()));
+  // Build 2195 (L4): no debugPrint of import errors.
   final subNote = result.subscriptions
       .map(
         (s) =>

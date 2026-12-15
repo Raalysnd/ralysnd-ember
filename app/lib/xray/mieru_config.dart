@@ -39,12 +39,14 @@ String? mieruConfigError(Profile p) {
 /// 'none' maps to its quietest, ERROR. Anything
 /// unrecognised keeps the long-standing behaviour, INFO.
 /// Mirrors singBoxLogLevel's contract for sing-box.
+// Build 2195 (analysis M2, privacy law): capped at WARN
+// like the sing-box family — Mieru's INFO/DEBUG log
+// records connection destinations, and neither a raised
+// app log level nor a detailed-logging window may write
+// them to disk. Unknown settings read WARN, not INFO.
 String mieruLogLevel(String setting) => switch (setting.trim().toLowerCase()) {
-  'debug' => 'DEBUG',
-  'info' => 'INFO',
-  'warn' || 'warning' => 'WARN',
   'error' || 'none' => 'ERROR',
-  _ => 'INFO',
+  _ => 'WARN',
 };
 
 /// The full client config JSON for [p] (see the file
@@ -55,7 +57,7 @@ String mieruLogLevel(String setting) => switch (setting.trim().toLowerCase()) {
 /// F-08): the client's log verbosity follows it, mapped by
 /// [mieruLogLevel]; the default preserves the hard-coded
 /// 'INFO' this builder shipped with up to 2118.
-Map<String, dynamic> buildMieruConfig(Profile p, {String logLevel = 'info'}) {
+Map<String, dynamic> buildMieruConfig(Profile p, {String logLevel = 'warning'}) {
   final isIp = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(p.address) ||
       p.address.contains(':');
   final transport = p.network.toLowerCase() == 'udp' ? 'UDP' : 'TCP';

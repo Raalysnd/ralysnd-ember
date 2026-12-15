@@ -175,6 +175,19 @@ void main() {
         fields[2].controller!.text,
         RegionHopDefaults.bridgeCredentials,
       );
+      // Build 2195 (M7): with placeholder defaults the
+      // page must NOT silent-connect to example.invalid;
+      // the journal stays empty. Real defaults keep the
+      // original assertion below.
+      if (regionHopDefaultsArePlaceholder) {
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          xray.diagnostics.entries.where((e) => e.source == 'regionhop'),
+          isEmpty,
+        );
+        await tester.pumpWidget(const SizedBox());
+        return;
+      }
       // The silent auto-login fired with those values:
       // the binding's mock HttpClient answers 400 to the
       // login probe, so the attempt lands in the journal
@@ -234,6 +247,15 @@ void main() {
       expect(RegionHopDefaults.panelUrl, isNotEmpty);
       expect(RegionHopDefaults.panelPassword, isNotEmpty);
       expect(RegionHopDefaults.bridgeCredentials, isNotEmpty);
+      // Build 2195 (M7): placeholder defaults are the
+      // public stand-ins (real values restore from a CI
+      // secret); assert their shape instead of the real
+      // relay block.
+      if (regionHopDefaultsArePlaceholder) {
+        expect(RegionHopDefaults.panelUrl, contains('example.invalid'));
+        expect(RegionHopDefaults.panelPassword, 'placeholder');
+        return;
+      }
       // The credentials block parses in the form's line
       // format — three relays, no malformed lines.
       final block = parseRegionHopRelays(
@@ -622,7 +644,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2194'),
+        contains('version: 2.2.0+2195'),
       );
     });
   });

@@ -92,4 +92,35 @@
     <exclude domain="sharedpref" path="netra_panel.xml" />
     <exclude domain="sharedpref" path="spider_panel.xml" />
     <exclude domain="sharedpref" path="edge_gateway.xml" />
+    <!-- Build 2195 (analysis M1): the Dart-created stores and
+         the arena subdir the 2161 census could not see —
+         operational metadata / session history / per-app
+         choices / engine options, excluded like the engine
+         dirs; core/updates/ holds downloaded APKs. The
+         operational SharedPreferences (network-derived
+         winners, widget/boot/intent state) join the 2194
+         panel-credential excludes. -->
+    <exclude domain="file" path="arena/" />
+    <exclude domain="file" path="cfnet/" />
+    <exclude domain="file" path="warp/" />
+    <exclude domain="file" path="smart_iran.json" />
+    <exclude domain="file" path="battery-log.json" />
+    <exclude domain="file" path="lantern_options.json" />
+    <exclude domain="file" path="aether_cfwarp_options.json" />
+    <exclude domain="file" path="aether_masque_options.json" />
+    <exclude domain="file" path="urnetwork_engine_options.json" />
+    <exclude domain="file" path="openvpn/openvpn.log" />
+    <exclude domain="file" path="openvpn/breadcrumbs.log" />
+    <exclude domain="file" path="core/updates/" />
+    <exclude domain="file" path="proton_options.json" />
+    <exclude domain="sharedpref" path="arena_prefs.xml" />
+    <exclude domain="sharedpref" path="group_manager_prefs.xml" />
+    <exclude domain="sharedpref" path="cf_edge.xml" />
+    <exclude domain="sharedpref" path="nat64_exit.xml" />
+    <exclude domain="sharedpref" path="aether_register.xml" />
+    <exclude domain="sharedpref" path="masque_carrier.xml" />
+    <exclude domain="sharedpref" path="aether_slots.xml" />
+    <exclude domain="sharedpref" path="psiphon_strategy.xml" />
+    <exclude domain="sharedpref" path="ember_autoconnect.xml" />
+    <exclude domain="sharedpref" path="ember_intents.xml" />
 </full-backup-content>

@@ -315,6 +315,8 @@ void main() {
       addTearDown(c.dispose);
       final sub = await c.addSubscription('https://panel.example.com/s');
       sub.lastUpdatedMs = 0;
+      // Build 2195 (L3): the master opt-in gates the sweep.
+      c.settings.autoRefreshOptIn = true;
       fetches = 0;
       await Future.wait([c.testAutoUpdateStale(), c.testAutoUpdateStale()]);
       expect(fetches, 1,

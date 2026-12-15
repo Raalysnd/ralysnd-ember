@@ -136,7 +136,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2194'),
+        contains('version: 2.2.0+2195'),
       );
     });
   });
@@ -196,18 +196,21 @@ void main() {
 
   group('F-08 Mieru log level follows the setting', () {
     test('the mapping speaks Mieru names, none is its quietest', () {
-      expect(mieruLogLevel('debug'), 'DEBUG');
-      expect(mieruLogLevel('info'), 'INFO');
+      // PIN UPDATED by build 2195 (analysis M2, privacy
+      // law): DEBUG/INFO cap at WARN (destination logging).
+      expect(mieruLogLevel('debug'), 'WARN');
+      expect(mieruLogLevel('info'), 'WARN');
       expect(mieruLogLevel('warning'), 'WARN');
       expect(mieruLogLevel('error'), 'ERROR');
       expect(mieruLogLevel('none'), 'ERROR');
-      expect(mieruLogLevel('bogus'), 'INFO');
+      expect(mieruLogLevel('bogus'), 'WARN'); // 2195 M2 cap
     });
 
     test('the built config carries the mapped level', () {
       final p = parseLink('mieru://user:pass@mi.example.com:2023#M')!;
-      expect(buildMieruConfig(p)['loggingLevel'], 'INFO');
-      expect(buildMieruConfig(p, logLevel: 'debug')['loggingLevel'], 'DEBUG');
+      // PIN UPDATED 2195 M2: default caps at WARN.
+      expect(buildMieruConfig(p)['loggingLevel'], 'WARN');
+      expect(buildMieruConfig(p, logLevel: 'debug')['loggingLevel'], 'WARN');
       expect(buildMieruConfig(p, logLevel: 'none')['loggingLevel'], 'ERROR');
     });
   });

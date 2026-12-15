@@ -77,6 +77,12 @@ class LanternController extends ChangeNotifier {
   /// quietly reverted on the next launch.
   String? storeError;
 
+  /// Build 2195 (analysis M5): true while the private key
+  /// sits in the plaintext options document because the
+  /// vault write failed — surfaced via [storeError],
+  /// never silent.
+  bool vaultWriteFailed = false;
+
   Future<void> Function()? stopOtherEngine;
 
   /// Set by the shell: the global tunnel MTU (build 2038, queue 2f) —
@@ -218,6 +224,16 @@ class LanternController extends ChangeNotifier {
       } else {
         includeKeyInDoc = true;
       }
+      // Build 2195 (M5): surface the plaintext fallback.
+      if (includeKeyInDoc && !vaultWriteFailed) {
+        vaultWriteFailed = true;
+        storeError = vaultWriteFailedMessage;
+        notifyListeners();
+      } else if (!includeKeyInDoc && vaultWriteFailed) {
+        vaultWriteFailed = false;
+        if (storeError == vaultWriteFailedMessage) storeError = null;
+        notifyListeners();
+      }
       final store = await _optionsStore();
       await store.write({
         'privateMode': privateMode,
@@ -233,7 +249,7 @@ class LanternController extends ChangeNotifier {
       // throws, so read its outcome: a failure surfaces on
       // the error surface and stays until a save succeeds.
       if (store.lastWriteError != null) {
-        if (storeError != storeSaveFailedMessage) {
+        if (storeError != storeSaveFailedMessage && !vaultWriteFailed) {
           storeError = storeSaveFailedMessage;
           notifyListeners();
         }

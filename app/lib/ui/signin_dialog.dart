@@ -233,7 +233,8 @@ class _SignInDialogState extends State<_SignInDialog> {
       // Build 2074 (audit item 19): a generic plain sentence —
       // the core's raw text (e.message) goes to diagnostics
       // only, never into the dialog.
-      debugPrint(AppLocalizations.of(context).emberSigninDialogEmberSignInFailed((e.message).toString()));
+      // Build 2195 (analysis L4): no debugPrint of the
+      // sign-in error — the dialog sentence is the surface.
       if (mounted) {
         setState(() => _error = AppLocalizations.of(context).signInFailed);
       }

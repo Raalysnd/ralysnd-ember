@@ -36,6 +36,15 @@ android {
     // installs the app, which takes a little more room on the phone. The
     // files themselves do not change.
     packaging {
+        // Build 2195 (analysis M6, safe size only): drop
+        // packaging metadata that ships in every AAR and
+        // serves nothing at runtime.
+        resources {
+            excludes += setOf(
+                "META-INF/*.version",
+                "META-INF/DEPENDENCIES",
+            )
+        }
         jniLibs {
             useLegacyPackaging = true
             // Build 2069 (Psiphon transplant): libpgjni.so
@@ -114,6 +123,22 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Build 2195 (analysis M6): the shipped APK is
+        // arm64-v8a only (CI strips the other ABIs after
+        // the build; every engine .so except libxray/
+        // libaether/libtunlink exists only for arm64).
+        // Declaring the filter makes the build itself
+        // arm64-only — same shipped bytes, no fat
+        // intermediate, and a future ABI cannot sneak in.
+        // NOT done, deliberately: no core.aar go.*
+        // stripping (2181 launch crash), no R8 minify
+        // enablement (2028 JNI-by-name lesson), no geo
+        // dedupe (assets/geo and assets/mozilla-geo are
+        // genuinely different data — different hashes and
+        // tag sets; see pubspec.yaml).
+        ndk {
+            abiFilters += "arm64-v8a"
+        }
     }
 
     // Build 2180: the unit-test JVM needs the same egress proxy +

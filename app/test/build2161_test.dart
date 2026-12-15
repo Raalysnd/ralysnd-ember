@@ -69,6 +69,12 @@ const _dispositions = <String, (String, List<String>)>{
   'senpai-resume': ('dir', []),
   'senpai-work': ('dir', []),
   'secrets': ('dir', []), // Keystore-sealed today; excluded anyway (2161)
+  // Build 2195 (analysis M1): the Dart-created stores and
+  // the arena subdir — whole-dir exclusions like the
+  // Kotlin engine dirs.
+  'arena': ('dir', []),
+  'cfnet': ('dir', []),
+  'warp': ('dir', []),
   // Partially covered dirs: the secret members are excluded.
   'core': (
     'members',
@@ -81,12 +87,17 @@ const _dispositions = <String, (String, List<String>)>{
       'core/config.json',
       'core/accounts/',
       'core/app-settings.json',
+      // Build 2195 (M1): downloaded update APKs.
+      'core/updates/',
     ],
   ),
   'openvpn': (
     'members',
     [
       'openvpn/state.json',
+      // Build 2195 (M1): the session logs beside it.
+      'openvpn/openvpn.log',
+      'openvpn/breadcrumbs.log',
       // openvpn/vault/ rides a backup only as Android-Keystore
       // ciphertext (OpenVpnVault, AES under a Keystore key that
       // never leaves the device) — undecryptable off-device.
@@ -136,6 +147,50 @@ const _dispositions = <String, (String, List<String>)>{
   // so the whole-dir exclusion covers it; the scan only sees
   // the bare const.
   'service.log': ('allow', []),
+  // Build 2195 (M1): Dart-created files at the filesDir
+  // root (the dir excludes do not cover root files).
+  'smart_iran.json': ('file', []),
+  'battery-log.json': ('file', []),
+  'lantern_options.json': ('file', []),
+  'aether_cfwarp_options.json': ('file', []),
+  'aether_masque_options.json': ('file', []),
+  'urnetwork_engine_options.json': ('file', []),
+  // The purge target for the removed Proton options file
+  // (2194): a restored copy must not resurrect it.
+  'proton_options.json': ('file', []),
+};
+
+/// Build 2195 (analysis M1): every SharedPreferences file
+/// the Kotlin sources open, and its backup disposition.
+/// `exclude` = must be excluded (sharedpref domain) in
+/// both rules files / both sections; `allow` = may ride,
+/// reason recorded. The 2194 panel files carry panel
+/// credentials; the 2195 operational files carry
+/// network-derived winners, boot/widget/intent state and
+/// the intent nonce. ember_widget stays allowed: it
+/// holds lock_enabled (build 2191 SA-5, pinned below).
+const _prefDispositions = <String, String>{
+  'gozargah_panel': 'exclude',
+  'nova_panel': 'exclude',
+  'netra_panel': 'exclude',
+  'spider_panel': 'exclude',
+  'edge_gateway': 'exclude',
+  'arena_prefs': 'exclude',
+  'group_manager_prefs': 'exclude',
+  'cf_edge': 'exclude',
+  'nat64_exit': 'exclude',
+  'aether_register': 'exclude',
+  'masque_carrier': 'exclude',
+  'aether_slots': 'exclude',
+  'psiphon_strategy': 'exclude',
+  'ember_autoconnect': 'exclude',
+  'ember_intents': 'exclude',
+  // User settings with no credentials: language choice,
+  // and the Mozilla VPN settings (kill switch, per-app
+  // lists) a restored phone should keep.
+  'app_locale_prefs': 'allow',
+  'vpn': 'allow',
+  'ember_widget': 'allow',
 };
 
 Set<String> _discoverFilesDirEntries() {
@@ -146,13 +201,72 @@ Set<String> _discoverFilesDirEntries() {
   final dirNameArg = RegExp(r'dirName\s*=\s*"([^"]+)"');
   final dirConst = RegExp(r'const val DIR_NAME\s*=\s*"([^"]+)"');
   final fileConst = RegExp(r'const val FILE_NAME\s*=\s*"([^"]+)"');
-  for (final entity in Directory(_ktDir).listSync()) {
+  // Build 2195 (M1): recursive — the arena/ subdir's
+  // stores (ArenaStore's filesDir/arena/history.json)
+  // were invisible to the top-level scan.
+  for (final entity in Directory(_ktDir).listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.kt')) continue;
     final src = entity.readAsStringSync();
     for (final re in [fileLiteral, dirNameArg, dirConst, fileConst]) {
       for (final m in re.allMatches(src)) {
         final first = m.group(1)!.split('/').first;
         if (first.isNotEmpty) found.add(first);
+      }
+    }
+  }
+  // Build 2195 (M1): the Dart-created stores. Every
+  // $filesDir/<entry> literal in lib/ (the dataDir-parent
+  // shape every Dart store uses) must carry a disposition
+  // above; the interpolated aether slot file expands to
+  // its two real slot names, and the kSmartIranStoreFile
+  // const resolves to its value.
+  final dartLiteral = RegExp(r"\$filesDir/([^\x27\x22/]+)");
+  final dartPathLiteral = RegExp(r"filesDir\.path\}/([^\x27\x22/]+)");
+  for (final entity in Directory('lib').listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.dart')) continue;
+    final src = entity.readAsStringSync();
+    for (final re in [dartLiteral, dartPathLiteral]) {
+      for (final m in re.allMatches(src)) {
+        var first = m.group(1)!;
+        if (first == r'$kSmartIranStoreFile') first = 'smart_iran.json';
+        if (first == r'aether_${slot}_options.json') {
+          found.addAll([
+            'aether_cfwarp_options.json',
+            'aether_masque_options.json',
+          ]);
+          continue;
+        }
+        if (first.startsWith(r'$')) continue;
+        if (first.isNotEmpty) found.add(first);
+      }
+    }
+  }
+  // battery-log.json rides a dataDir parameter whose
+  // caller passes the filesDir root (BatteryLog.loadDefault).
+  if (File('lib/ui/ember/battery_report.dart')
+      .readAsStringSync()
+      .contains('battery-log.json')) {
+    found.add('battery-log.json');
+  }
+  return found;
+}
+
+/// Build 2195 (M1): every SharedPreferences name the
+/// Kotlin sources open — literal getSharedPreferences
+/// names plus PREFS/PREFS_NAME consts (recursive, so the
+/// arena panels are seen).
+Set<String> _discoverPrefNames() {
+  final found = <String>{};
+  final literal = RegExp(r'getSharedPreferences\(\s*"([^"]+)"');
+  final constRe = RegExp(
+    r'const val (?:PREFS|PREFS_NAME)\s*=\s*"([^"]+)"',
+  );
+  for (final entity in Directory(_ktDir).listSync(recursive: true)) {
+    if (entity is! File || !entity.path.endsWith('.kt')) continue;
+    final src = entity.readAsStringSync();
+    for (final re in [literal, constRe]) {
+      for (final m in re.allMatches(src)) {
+        found.add(m.group(1)!);
       }
     }
   }
@@ -259,6 +373,48 @@ void main() {
           for (var i = 0; i < sections.length; i++) {
             mustExclude(sections[i], path, 'data_extraction_rules section $i');
           }
+        }
+      });
+    });
+
+    test('2195 M1: every SharedPreferences file has a '
+        'disposition and excludes are honoured', () {
+      final discovered = _discoverPrefNames();
+      expect(
+        discovered,
+        containsAll(['gozargah_panel', 'arena_prefs', 'vpn']),
+        reason: 'prefs scan sanity — discovered: $discovered',
+      );
+      for (final name in discovered) {
+        expect(
+          _prefDispositions.containsKey(name),
+          isTrue,
+          reason:
+              'SharedPreferences "$name" has NO backup disposition '
+              'in build2161_test.dart — exclude it or allowlist '
+              'it with a reason.',
+        );
+      }
+      final backup = _read('$_xmlDir/backup_rules.xml');
+      final extraction = _read('$_xmlDir/data_extraction_rules.xml');
+      final sections = [
+        backup,
+        for (final section in ['cloud-backup', 'device-transfer'])
+          extraction.substring(
+            extraction.indexOf('<$section>'),
+            extraction.indexOf('</$section>'),
+          ),
+      ];
+      _prefDispositions.forEach((name, disp) {
+        if (disp != 'exclude') return;
+        for (final xml in sections) {
+          expect(
+            xml.contains(
+              '<exclude domain="sharedpref" path="$name.xml" />',
+            ),
+            isTrue,
+            reason: 'sharedpref $name.xml must be excluded',
+          );
         }
       });
     });
@@ -539,7 +695,7 @@ void main() {
         // the band's refresh reaches updateSubscription and
         // the band renders the updated-ago line.
         final servers = _read('lib/ui/ember/ember_accounts.dart');
-        expect(servers.contains('onUpdate: () => _updateSub(sel)'), isTrue);
+        expect(servers.contains('onUpdate: () => _updateSub(sub)'), isTrue);
         // PIN UPDATED by build 2167 (WS4): _subUpdatedAgo gained
         // the localization handle its ago strings render
         // through — exact new call shape in ember_accounts.dart.

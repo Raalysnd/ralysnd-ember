@@ -1026,6 +1026,73 @@ class _V2rayServersState extends State<_V2rayServers> {
     }
   }
 
+  /// Build 2195 (analysis M4, approved 2026-11-22 v5
+  /// design): one subscription's own ping card — the
+  /// subscription name, its recorded Best/Last-ping
+  /// summary UNDER the name (results under its own card),
+  /// and its own Ping / Stop button, visible in every
+  /// view (no chip selection needed first). The Manual
+  /// group gets the same card. Mechanics are _pingGroup's
+  /// scoped funnel (ping-16 pool); there is no Ping All.
+  Widget _groupPingCard({
+    required String keyName,
+    required String title,
+    required List<Profile> members,
+    required String summary,
+    required void Function(String bestName, int bestMs) record,
+  }) {
+    final l = AppLocalizations.of(context);
+    return Container(
+      key: ValueKey('group-ping-card-$keyName'),
+      margin: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: MapUi.card,
+        border: Border.all(color: MapUi.line),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Ember.body,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                Text(
+                  summary,
+                  style: Ember.caption,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          if (members.isNotEmpty)
+            TextButton(
+              onPressed: () => unawaited(
+                _pingGroup(key: keyName, members: members, record: record),
+              ),
+              style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                minimumSize: const Size(0, 40),
+              ),
+              child: Text(
+                _pingGroupKey == keyName
+                    ? l.emberServersStopPing
+                    : l.pingLabel,
+                style: _headerActionStyle,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   /// The funnel's honest progress line (build 2026): which
   /// stage is running, how far it got, and — in the real-test
   /// stage — how many profiles have answered so far.
@@ -1075,43 +1142,11 @@ class _V2rayServersState extends State<_V2rayServers> {
         }
         final items = _flatItems();
         final hasRows = items.any((i) => i is _ServersProfileItem);
-        // The scoped ping behind the Sort menu's 'Ping this
-        // group' item: the selected subscription chip (or the
-        // Manual chip) — the build 2133 _pingGroup mechanics
-        // and record writes, unchanged.
-        String? pingKey;
-        List<Profile>? pingMembers;
-        void Function(String, int)? pingRecord;
-        if (!_groupByCountry && _groupSel != null) {
-          if (_groupSel == _manualGroupKey) {
-            pingKey = _manualGroupKey;
-            pingMembers = _shown(xray.looseProfiles);
-            final settings = xray.settings;
-            pingRecord = (name, ms) {
-              settings.looseLastPingMs = DateTime.now().millisecondsSinceEpoch;
-              settings.looseBestPingName = name;
-              settings.looseBestPingMs = ms;
-            };
-          } else {
-            final id = _groupSel!.substring(4);
-            final sub = xray.subscriptions.where((s) => s.id == id).firstOrNull;
-            if (sub != null) {
-              pingKey = _subGroupKey(sub);
-              pingMembers = _shown(xray.profilesOf(sub));
-              pingRecord = (name, ms) {
-                sub.lastPingMs = DateTime.now().millisecondsSinceEpoch;
-                sub.bestPingName = name;
-                sub.bestPingMs = ms;
-              };
-            }
-          }
-        }
-        final pingKeyF = pingKey;
-        final pingMembersF = pingMembers;
-        final pingRecordF = pingRecord;
         // Build 2170 (F2): the selected subscription itself,
         // for the Sort menu's 'Update this subscription'
-        // item (same resolution as the scoped ping above).
+        // item. Build 2195 (M4): the per-subscription ping
+        // no longer resolves from this selection — each
+        // subscription card below carries its own Ping.
         final Subscription? selSubF =
             (!_groupByCountry &&
                 _groupSel != null &&
@@ -1120,32 +1155,6 @@ class _V2rayServersState extends State<_V2rayServers> {
                   .where((s) => 'sub:${s.id}' == _groupSel)
                   .firstOrNull
             : null;
-        // Build 2183: the selected group's recorded ping
-        // summary (the same line as the Accounts band) —
-        // the Manual group reads the loose fields on
-        // settings. Null when no group is selected, so the
-        // row below renders only in the scoped-ping state.
-        final String? groupPingSummary = pingKeyF == null
-            ? null
-            : selSubF != null
-            ? pingSummaryText(
-                l,
-                selSubF.bestPingName,
-                selSubF.bestPingMs,
-                selSubF.lastPingMs,
-                // Build 2184 (Low 6): derive from this
-                // group's own stored delays (the rows'
-                // source), scoped to the group — never the
-                // whole store, never a global ping.
-                profiles: xray.profilesOf(selSubF),
-              )
-            : pingSummaryText(
-                l,
-                xray.settings.looseBestPingName,
-                xray.settings.looseBestPingMs,
-                xray.settings.looseLastPingMs,
-                profiles: xray.looseProfiles,
-              );
         // The pushed page's top row state (pageLead mode):
         // derived exactly like _StatusStrip below.
         final stripOn = xray.state.running && !xray.warpSession;
@@ -1539,56 +1548,56 @@ class _V2rayServersState extends State<_V2rayServers> {
                           ],
                         ),
                       ),
-                      // Build 2183: the selected group's ping,
-                      // visible — the summary the group ping
-                      // records (the same line as the Accounts
-                      // band) plus its own Ping / Stop action.
-                      // The Sort menu used to bury this behind
-                      // ⋮, and the only always-visible ping was
-                      // the global sweep, removed below. The
-                      // button hides when the group has nothing
-                      // to ping — an empty group is not a dead
-                      // button; the summary still says so.
-                      // pingKeyF / pingMembersF / pingRecordF
-                      // are all set exactly when
-                      // groupPingSummary is non-null.
-                      if (groupPingSummary != null) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                groupPingSummary,
-                                style: Ember.caption,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                      // Build 2195 (analysis M4): each
+                      // subscription's own Ping card, always
+                      // visible — the approved v5 placement.
+                      // Before this the per-sub ping appeared
+                      // only after selecting the chip, which
+                      // read on device as "only Ping All
+                      // works". Results record under each
+                      // card; no Ping All / Test All here.
+                      if (!_groupByCountry)
+                        for (final sub in xray.subscriptions)
+                          _groupPingCard(
+                            keyName: _subGroupKey(sub),
+                            title:
+                                '${sub.name} · ${latDigits(xray.profilesOf(sub).length)}',
+                            members: xray.profilesOf(sub),
+                            summary: pingSummaryText(
+                              l,
+                              sub.bestPingName,
+                              sub.bestPingMs,
+                              sub.lastPingMs,
+                              profiles: xray.profilesOf(sub),
                             ),
-                            if (pingMembersF != null && pingMembersF.isNotEmpty)
-                              TextButton(
-                                onPressed: () => unawaited(
-                                  _pingGroup(
-                                    key: pingKeyF!,
-                                    members: pingMembersF,
-                                    record: pingRecordF!,
-                                  ),
-                                ),
-                                style: TextButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                  ),
-                                  minimumSize: const Size(0, 40),
-                                ),
-                                child: Text(
-                                  _pingGroupKey == pingKeyF
-                                      ? AppLocalizations.of(context)
-                                            .emberServersStopPing
-                                      : AppLocalizations.of(context)
-                                            .emberServersPingThisGroup,
-                                  style: _headerActionStyle,
-                                ),
-                              ),
-                          ],
+                            record: (name, ms) {
+                              sub.lastPingMs =
+                                  DateTime.now().millisecondsSinceEpoch;
+                              sub.bestPingName = name;
+                              sub.bestPingMs = ms;
+                            },
+                          ),
+                      if (!_groupByCountry &&
+                          xray.looseProfiles.isNotEmpty)
+                        _groupPingCard(
+                          keyName: _manualGroupKey,
+                          title:
+                              '${l.manualConfigsGroup} · ${latDigits(xray.looseProfiles.length)}',
+                          members: xray.looseProfiles,
+                          summary: pingSummaryText(
+                            l,
+                            xray.settings.looseBestPingName,
+                            xray.settings.looseBestPingMs,
+                            xray.settings.looseLastPingMs,
+                            profiles: xray.looseProfiles,
+                          ),
+                          record: (name, ms) {
+                            xray.settings.looseLastPingMs =
+                                DateTime.now().millisecondsSinceEpoch;
+                            xray.settings.looseBestPingName = name;
+                            xray.settings.looseBestPingMs = ms;
+                          },
                         ),
-                      ],
                       const SizedBox(height: 8),
                       // The protocol chips, slimmed to one compact row so
                       // the config rows get the panel's height.

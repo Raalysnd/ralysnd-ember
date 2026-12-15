@@ -478,8 +478,18 @@ class _V2rayHome extends StatelessWidget {
             // content width — at 360 dp and font scale 1.3
             // it takes two lines, and the drop must pay for
             // both.
+            // Build 2195 (L5): measure the word actually
+            // rendered — the not-answering headline wraps
+            // to two lines and the drop must pay for both.
+            final heroWord =
+                (xray.state.verified ||
+                    p.protocol == Protocol.wireguard)
+                ? l.emberHomeConnected
+                : xray.connecting
+                ? 'Connecting…'
+                : l.emberShellConnectedNotAnswering;
             final wordH = measure(
-              l.emberHomeConnected,
+              heroWord,
               Ember.hero,
               maxW: contentW,
             ).height;
@@ -1795,8 +1805,18 @@ class _ConnectedHero extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        // Build 2195 (analysis L5): the headline follows
+        // the bar's proof rule — bare "Connected" only
+        // when traffic is proven (verified, or WireGuard's
+        // handshake); otherwise the honest not-answering
+        // word, never a claim the bar contradicts.
         Text(
-          AppLocalizations.of(context).emberHomeConnected,
+          (xray.state.verified || profile.protocol == Protocol.wireguard)
+              ? AppLocalizations.of(context).emberHomeConnected
+              : xray.connecting
+              ? 'Connecting…'
+              : AppLocalizations.of(context)
+                    .emberShellConnectedNotAnswering,
           style: Ember.hero,
         ),
         if (exit != null) ...[

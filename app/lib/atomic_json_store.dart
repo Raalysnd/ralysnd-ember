@@ -48,6 +48,16 @@ const storeUnreadableMessage =
     'kept in memory only — the original file is not '
     'overwritten.';
 
+/// Build 2195 (analysis M5, privacy law): a Keystore vault
+/// write failed, so the save fell back to the plaintext
+/// document to avoid losing the secret. That fallback is
+/// never silent: the controller surfaces this sentence
+/// (and a journal line) until a save vaults cleanly again.
+const vaultWriteFailedMessage =
+    'The device vault could not store your credentials, so '
+    'they are saved unencrypted on this device for now. '
+    'Saving again will retry the vault.';
+
 class AtomicJsonStore {
   AtomicJsonStore(this.file);
 

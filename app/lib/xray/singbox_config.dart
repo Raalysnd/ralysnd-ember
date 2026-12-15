@@ -249,11 +249,16 @@ bool _naiveTruthy(String? v) =>
 /// vocabulary (debug/info/warning/error/none); sing-box
 /// wants warn for warning and a disabled log for none.
 /// Anything unrecognised keeps today's behaviour, 'warn'.
+// Build 2195 (analysis M2, privacy law): capped at warn
+// for EVERY sing-box-family sidecar (sing-box, Sudoku,
+// TrustTunnel) — the fork's outbound logs every
+// destination at info/debug, so a raised app log level
+// or a detailed-logging window must never write
+// destinations to a sidecar log on disk. The cap lived
+// only in the TrustTunnel emitter; it now lives in the
+// shared mapping so no sibling can re-open it.
 String singBoxLogLevel(String setting) => switch (setting.trim().toLowerCase()) {
-  'debug' => 'debug',
-  'info' => 'info',
   'error' => 'error',
-  'warn' || 'warning' => 'warn',
   _ => 'warn',
 };
 
