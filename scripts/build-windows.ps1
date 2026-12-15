@@ -505,7 +505,8 @@ $stubSuites = @(
     # BUILD 2086: owner report locks (Lantern stats fail-soft,
     # build stamp, TUN DNS trust, proof retry + stage log).
     'build2086-stub-test.cjs',
-    'build2087-stub-test.cjs', // BUILD 2087 proof-gate removal locks
+    # BUILD 2087: proof-gate removal locks.
+    'build2087-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
