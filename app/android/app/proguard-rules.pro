@@ -131,3 +131,13 @@
 -keep class com.ralysnd.ember.arena.MlmProxySettingsRequest { *; }
 -keep class com.ralysnd.ember.arena.MlmSuccessResponse { *; }
 -keep class com.ralysnd.ember.arena.MlmLoginRequest { *; }
+-keep class com.google.gson.annotations.SerializedName { *; }
+-keepclassmembers class com.ralysnd.ember.arena.*Dto {
+    <fields>;
+}
+-keepclassmembers class com.ralysnd.ember.arena.StudioHttpApi$Pool*Dto {
+    <fields>;
+}
+-keepclassmembers class com.ralysnd.ember.arena.Mlm* {
+    <fields>;
+}
