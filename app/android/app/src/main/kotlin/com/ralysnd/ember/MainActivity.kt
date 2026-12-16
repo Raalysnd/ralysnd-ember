@@ -1807,7 +1807,7 @@ class MainActivity : FlutterActivity() {
                         ConcordCore.start(
                             this,
                             path,
-                            overlay?.let { ConcordCore.toJson(it) },
+                            overlay?.let { ConcordCore.overlayJson(it) },
                         )
                     }
                 }

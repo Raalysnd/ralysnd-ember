@@ -94,6 +94,9 @@ object ConcordCore {
         vpnService = service?.let { WeakReference(it) }
     }
 
+    fun overlayJson(map: Map<*, *>): JSONObject =
+        toJson(map) as JSONObject
+
     /** MethodChannel map/list -> JSONObject (overlay). */
     fun toJson(value: Any?): Any? = when (value) {
         is Map<*, *> -> JSONObject().apply {
