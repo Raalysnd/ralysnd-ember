@@ -81,7 +81,10 @@ void main() {
     test('the proof target is the exit-identity family, bridge-grade', () {
       expect(proofBridgeFetchUrl, 'https://www.cloudflare.com/cdn-cgi/trace');
       expect(proofBridgeFetchMinBytes, 32);
-      expect(proofBridgeFetchTimeoutMs, 12000);
+      // PIN UPDATED by build 2199 (proof budgeting):
+      // per-attempt cap 4000 inside the 12000 window.
+      expect(proofBridgeFetchTimeoutMs, 4000);
+      expect(proofWindowMs, 12000);
     });
   });
 
@@ -251,10 +254,15 @@ void main() {
     });
 
     test('every verdict routes through the bridge-crossing fetch', () {
-      // freshProof, the window loop, the post-window exit
-      // signal, the post-window tunnel check and the grace
-      // re-check: five call sites, all with checkAlive.
-      expect('_bridgeProofPass(checkAlive)'.allMatches(seg).length, 5);
+      // freshProof, the post-window exit signal, the
+      // post-window tunnel check and the grace re-check:
+      // four plain call sites, all with checkAlive. PIN
+      // UPDATED by build 2199 (proof budgeting): the
+      // window loop's call now carries its deadline-sized
+      // budgetMs, so it no longer matches the plain shape;
+      // it is pinned separately below.
+      expect('_bridgeProofPass(checkAlive)'.allMatches(seg).length, 4);
+      expect(seg, contains('budgetMs: proofAttemptBudgetMs('));
       expect(controller, contains('XrayPlatform.realPathFetch('));
       // PIN UPDATED by build 2192: bridge fetch first; the
       // counter-evidence fallback runs only after it fails
@@ -280,12 +288,22 @@ void main() {
           '    }',
         ),
       );
+      // PIN UPDATED by build 2199 (core start): the
+      // problem-sequence baseline read sits between the
+      // stamps and setOn; the stamps still land
+      // immediately before the start they describe.
       expect(
         controller,
         contains(
           '_sessionLanShare = settings.lanShareEnabled;\n'
-          '      _sessionLanStamped = true;\n'
-          '      await XrayPlatform.setOn(',
+          '      _sessionLanStamped = true;\n',
+        ),
+      );
+      expect(
+        controller,
+        contains(
+          'final coreProblemSeqBefore = '
+          '(await XrayPlatform.state()).coreProblemSeq;',
         ),
       );
       expect(controller, contains('if (after >= core.bytes + 65536)'));

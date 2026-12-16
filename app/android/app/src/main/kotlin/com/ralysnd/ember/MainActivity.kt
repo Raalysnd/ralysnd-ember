@@ -1329,6 +1329,17 @@ class MainActivity : FlutterActivity() {
                         "down" to down,
                         "coreRestarts" to XrayVpnService.coreRestarts,
                         "coreProblem" to XrayVpnService.coreProblem,
+                        // Build 2199: the Xray problem sequence
+                        // (the awgProblemSeq shape) — the Dart
+                        // adoption poll compares it against its
+                        // pre-start baseline, so a NEW start
+                        // failure is a terminal state at once
+                        // and a stale problem never is. The AWG
+                        // merge branches below override it to 0:
+                        // their coreProblem text is the AWG
+                        // engine's, never this sequence's.
+                        "coreProblemSeq" to
+                            XrayVpnService.coreProblemSeq,
                         // Build 2054 (audit F-H2): the rotation
                         // generation — the Dart side waits for
                         // it to advance before believing a
@@ -1463,6 +1474,7 @@ class MainActivity : FlutterActivity() {
                                 "down" to awgSnap.down,
                                 "coreRestarts" to 0,
                                 "coreProblem" to awgSnap.coreProblem,
+                                "coreProblemSeq" to 0,
                                 "awgProblemSeq" to awgSnap.problemSeq,
                                 "awgUserStopSeq" to awgSnap.userStopSeq,
                                 // An AWG session has no chain
@@ -1522,6 +1534,7 @@ class MainActivity : FlutterActivity() {
                                     "name" to awgSnap.name,
                                     "sinceMs" to awgSnap.sinceMs,
                                     "coreProblem" to awgSnap.coreProblem,
+                                    "coreProblemSeq" to 0,
                                     "awgProblemSeq" to awgSnap.problemSeq,
                                     "awgUserStopSeq" to awgSnap.userStopSeq,
                                     // A start failure or a drop
@@ -3262,12 +3275,23 @@ class MainActivity : FlutterActivity() {
     private val pingPool = Executors.newFixedThreadPool(16)
     private val main = Handler(Looper.getMainLooper())
 
-    /** Runs [work] off the UI thread and answers with its value. */
+    /** Runs [work] off the UI thread and answers with its value.
+     *
+     *  Build 2199 (crash-proof connect): the net is Throwable,
+     *  not Exception. Every sidecar start rides this funnel
+     *  (Concord included), and a native-load / JNI-registration
+     *  failure is an Error — it escaped the worker thread and
+     *  killed the process on a connect tap, with the Dart
+     *  future never answered. The throwable is journaled to
+     *  crash.log and the call answers null, exactly as an
+     *  Exception always did; Dart's state poll then names the
+     *  failure instead of the app dying. */
     private fun inBackground(result: Result, work: () -> Any?) {
         worker.execute {
             val value = try {
                 work()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                CrashLog.append(this, "MainActivity.inBackground", e)
                 null
             }
             main.post { result.success(value) }
@@ -3275,12 +3299,16 @@ class MainActivity : FlutterActivity() {
     }
 
     /** Like [inBackground] on the 16-thread ping pool (build
-     *  2187) — delay tests only, never stateful ops. */
+     *  2187) — delay tests only, never stateful ops. Build
+     *  2199: the same Throwable net as [inBackground] — a
+     *  throwaway-core Error on a pool thread killed the
+     *  process the same way. */
     private fun inPingPool(result: Result, work: () -> Any?) {
         pingPool.execute {
             val value = try {
                 work()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                CrashLog.append(this, "MainActivity.inPingPool", e)
                 null
             }
             main.post { result.success(value) }
@@ -3298,7 +3326,12 @@ class MainActivity : FlutterActivity() {
             try {
                 val value = work()
                 main.post { result.success(value) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Build 2199: Throwable, not Exception (see
+                // inBackground) — an Error still answers the
+                // Dart future with the caller's code instead
+                // of killing the process unanswered.
+                CrashLog.append(this, "MainActivity.inBackgroundErr", e)
                 main.post { result.error(code, e.message, null) }
             }
         }

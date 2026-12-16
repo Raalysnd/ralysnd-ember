@@ -1439,17 +1439,39 @@ class XrayVpnService : VpnService() {
             .redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(xrayLog))
             .start()
-        if (!waitForPort(socksPort, 15000)) {
-            Log.e(TAG, "xray did not open its SOCKS port")
-            fail("the V2Ray core did not open its local port in time")
+        // Build 2199: the wait reports HOW it ended — a
+        // core that exited on an invalid config fails here
+        // at once, named by its exit code and its own last
+        // (sanitised) log line, instead of reading as a
+        // 15 s timeout it never took.
+        val spawned = xrayProcess
+        val wait = waitForCorePort(socksPort, 15000, spawned)
+        if (wait != CorePortWait.OPEN) {
+            val reason = coreStartFailureReason(
+                wait,
+                exitCodeOf(spawned),
+                lastSanitisedXrayLogLine(),
+            )
+            Log.e(TAG, "xray did not open its SOCKS port: $reason")
+            fail(reason)
             return false
         }
         // The port answering is not enough: it must be OUR core
-        // answering (a stale listener satisfies waitForPort too).
-        val spawned = xrayProcess
+        // answering (a stale listener satisfies the wait too).
         if (spawned == null || !spawned.isAlive || !probeSocks(socksPort)) {
             Log.e(TAG, "xray SOCKS port answered but the spawned core is not serving it")
-            fail("the local port answered but the spawned core is not the one serving it")
+            fail(
+                if (spawned != null && !spawned.isAlive) {
+                    coreStartFailureReason(
+                        CorePortWait.CORE_EXITED,
+                        exitCodeOf(spawned),
+                        lastSanitisedXrayLogLine(),
+                    )
+                } else {
+                    "the local port answered but the spawned " +
+                        "core is not the one serving it"
+                },
+            )
             return false
         }
         return true
@@ -2069,228 +2091,247 @@ class XrayVpnService : VpnService() {
      */
     private fun watchProcesses() {
         worker.execute {
-            var probeFails = 0
-            var tick = 0
-            // Build 2081 (verification V-8): the notification
-            // speed line measures from this session's start —
-            // sessionTraffic() is ~0 here (base captured in the
-            // start body just before), so the first tick already
-            // has a 5 s rate.
-            lastSpeedSample = sessionTraffic()
-            lastSpeedAtMs = System.currentTimeMillis()
-            shownSpeed = ""
-            while (!stopping.get() && running) {
-                // Build 2055 (audit B-H5): the loop ticks at 5 s,
-                // not 1 s — every probe below is already a
-                // modulo-5 check, so each now runs once per
-                // tick instead of every fifth 1 s tick. The
-                // three-failure budgets stay ~15 s, and a dead
-                // process is noticed within 5 s. Nothing
-                // visible moves: notifications already re-post
-                // only on change.
-                tick++
-                // Build 2081 (verification V-8): the live speed
-                // line, sampled every tick (5 s) and re-posted
-                // only when the line changed.
-                refreshSpeedLine()
-                val x = xrayProcess
-                val t = tunProcess
-                if (!rotating) {
-                    if (x != null && !x.isAlive) {
-                        Log.e(TAG, "xray exited (${x.exitValue()})")
-                        // Build 2161 (core crash auto-recovery;
-                        // the owner's gate, default OFF — off,
-                        // this branch is the pre-2161 teardown,
-                        // unchanged): a dead core gets the same
-                        // counted in-place restart a wedged core
-                        // gets below. restartCore's budget and
-                        // its fail() path govern — when it
-                        // returns false the session is already
-                        // ended, so this branch just stops.
-                        var recovered2161 = false
-                        if (sessionCoreAutoRestart) {
-                            recovered2161 = restartCore()
-                            if (!recovered2161) return@execute
-                        }
-                        if (!recovered2161) {
-                            onSessionDied("the V2Ray core exited (${x.exitValue()})")
-                            return@execute
-                        }
+            // Build 2199 (crash-proof connect): the watch
+            // loop gets the same Throwable net the start
+            // bodies have (startFailed). An Error inside a
+            // tick — a native call in a probe, a class-init
+            // failure in a supervisor branch — escaped this
+            // worker thread and killed the process
+            // mid-session; now it is recorded and lands in
+            // fail() (fail-closed teardown, kill-switch
+            // hold included), exactly as a start-body
+            // escape does. The loop's own logic is
+            // unchanged in watchProcessesLoop.
+            try {
+                watchProcessesLoop()
+            } catch (e: Throwable) {
+                watchFailed(e)
+            }
+        }
+    }
+
+    private fun watchProcessesLoop() {
+        var probeFails = 0
+        var tick = 0
+        // Build 2081 (verification V-8): the notification
+        // speed line measures from this session's start —
+        // sessionTraffic() is ~0 here (base captured in the
+        // start body just before), so the first tick already
+        // has a 5 s rate.
+        lastSpeedSample = sessionTraffic()
+        lastSpeedAtMs = System.currentTimeMillis()
+        shownSpeed = ""
+        while (!stopping.get() && running) {
+            // Build 2055 (audit B-H5): the loop ticks at 5 s,
+            // not 1 s — every probe below is already a
+            // modulo-5 check, so each now runs once per
+            // tick instead of every fifth 1 s tick. The
+            // three-failure budgets stay ~15 s, and a dead
+            // process is noticed within 5 s. Nothing
+            // visible moves: notifications already re-post
+            // only on change.
+            tick++
+            // Build 2081 (verification V-8): the live speed
+            // line, sampled every tick (5 s) and re-posted
+            // only when the line changed.
+            refreshSpeedLine()
+            val x = xrayProcess
+            val t = tunProcess
+            if (!rotating) {
+                if (x != null && !x.isAlive) {
+                    Log.e(TAG, "xray exited (${x.exitValue()})")
+                    // Build 2161 (core crash auto-recovery;
+                    // the owner's gate, default OFF — off,
+                    // this branch is the pre-2161 teardown,
+                    // unchanged): a dead core gets the same
+                    // counted in-place restart a wedged core
+                    // gets below. restartCore's budget and
+                    // its fail() path govern — when it
+                    // returns false the session is already
+                    // ended, so this branch just stops.
+                    var recovered2161 = false
+                    if (sessionCoreAutoRestart) {
+                        recovered2161 = restartCore()
+                        if (!recovered2161) return
                     }
-                    if (t != null && !t.isAlive) {
-                        Log.e(TAG, "tunlink exited (${t.exitValue()})")
-                        onSessionDied("the tunnel bridge exited (${t.exitValue()})")
-                        return@execute
+                    if (!recovered2161) {
+                        onSessionDied("the V2Ray core exited (${x.exitValue()})")
+                        return
                     }
-                    // Build 2155: a hev session has no bridge
-                    // subprocess to poll (t is null there, and
-                    // only there — the WARP / SOCKS sessions
-                    // always carry one) — the bridge's own
-                    // running flag is its liveness proof.
-                    if (t == null && sessionBridge == "hev" &&
-                        !sessionWarpMode && !sessionSocksMode &&
-                        !HevTunManager.isRunning
-                    ) {
-                        Log.e(TAG, "hev bridge stopped")
-                        onSessionDied("the tunnel bridge stopped")
-                        return@execute
+                }
+                if (t != null && !t.isAlive) {
+                    Log.e(TAG, "tunlink exited (${t.exitValue()})")
+                    onSessionDied("the tunnel bridge exited (${t.exitValue()})")
+                    return
+                }
+                // Build 2155: a hev session has no bridge
+                // subprocess to poll (t is null there, and
+                // only there — the WARP / SOCKS sessions
+                // always carry one) — the bridge's own
+                // running flag is its liveness proof.
+                if (t == null && sessionBridge == "hev" &&
+                    !sessionWarpMode && !sessionSocksMode &&
+                    !HevTunManager.isRunning
+                ) {
+                    Log.e(TAG, "hev bridge stopped")
+                    onSessionDied("the tunnel bridge stopped")
+                    return
+                }
+                // A real greeting every tick (~5 s): process
+                // liveness alone does not prove the inbound.
+                if (x != null) {
+                    if (probeSocks(sessionPort)) {
+                        probeFails = 0
+                    } else if (++probeFails >= 3) {
+                        probeFails = 0
+                        if (!restartCore()) return
                     }
-                    // A real greeting every tick (~5 s): process
-                    // liveness alone does not prove the inbound.
-                    if (x != null) {
-                        if (probeSocks(sessionPort)) {
-                            probeFails = 0
-                        } else if (++probeFails >= 3) {
-                            probeFails = 0
-                            if (!restartCore()) return@execute
-                        }
+                }
+                // The ChainSupervisor (build 2029A, gener-
+                // alized in 2030): every ~5 s the underlay
+                // must be alive, connected AND answering its
+                // SOCKS port — Psiphon by its service state,
+                // EmberWarp by its core state (running +
+                // data-plane ready). Three failed checks
+                // respawn it while tun0 stays open (flows
+                // stall, they do not reroute); a revival
+                // budget of 3 bounds the loop, after which
+                // the session is torn down cleanly rather
+                // than left "Connected" over a dead chain.
+                if (chainUnderlay &&
+                    System.currentTimeMillis() > chainGraceUntilMs
+                ) {
+                    val healthy = when (sessionUnderlay) {
+                        // Build 2080: a core still in its
+                        // FIRST scan is exempt — counting
+                        // failures against it respawned
+                        // (killed) it mid-scan and restarted
+                        // the very clock being measured.
+                        // The exemption is bounded by the
+                        // core's own greeting wait, after
+                        // which its stage leaves "starting"
+                        // and full supervision applies.
+                        "warp" -> EmberWarpCore.scanInProgress() ||
+                            (EmberWarpCore.running &&
+                                EmberWarpCore.ready &&
+                                probeSocks(EmberWarpCore.SOCKS_PORT))
+                        // DNSTT (build 2072): the client is
+                        // a plain port forward, not a SOCKS
+                        // server — the health proof is the
+                        // process, its readiness flag, and
+                        // its TCP listener accepting. The
+                        // tunnel above it is proven by the
+                        // Xray core's own traffic checks.
+                        "dnstt" -> DnsttCore.running &&
+                            DnsttCore.ready &&
+                            probeTcp(DnsttCore.PORT)
+                        // OLCRTC (build 2134): the client
+                        // IS a SOCKS5 server, and its
+                        // listener opens only after the
+                        // WebRTC link is up — the process,
+                        // its readiness flag, and a SOCKS
+                        // handshake on its port are the
+                        // health proof.
+                        "olcrtc" -> OlcrtcCore.running &&
+                            OlcrtcCore.ready &&
+                            probeSocks(OlcrtcCore.PORT)
+                        // Build 2073: the Psiphon service runs
+                        // in its own process — its state is the
+                        // published snapshot, not the companion
+                        // statics (which live in :psiphon). The
+                        // SOCKS probe below stays the live proof.
+                        else -> PsiphonVpnService.publishedRunning(this@XrayVpnService) &&
+                            PsiphonVpnService.publishedConnected(this@XrayVpnService) &&
+                            probeSocks(PsiphonConstants.SOCKS_PORT)
                     }
-                    // The ChainSupervisor (build 2029A, gener-
-                    // alized in 2030): every ~5 s the underlay
-                    // must be alive, connected AND answering its
-                    // SOCKS port — Psiphon by its service state,
-                    // EmberWarp by its core state (running +
-                    // data-plane ready). Three failed checks
-                    // respawn it while tun0 stays open (flows
-                    // stall, they do not reroute); a revival
-                    // budget of 3 bounds the loop, after which
-                    // the session is torn down cleanly rather
-                    // than left "Connected" over a dead chain.
-                    if (chainUnderlay &&
-                        System.currentTimeMillis() > chainGraceUntilMs
-                    ) {
-                        val healthy = when (sessionUnderlay) {
-                            // Build 2080: a core still in its
-                            // FIRST scan is exempt — counting
-                            // failures against it respawned
-                            // (killed) it mid-scan and restarted
-                            // the very clock being measured.
-                            // The exemption is bounded by the
-                            // core's own greeting wait, after
-                            // which its stage leaves "starting"
-                            // and full supervision applies.
-                            "warp" -> EmberWarpCore.scanInProgress() ||
-                                (EmberWarpCore.running &&
-                                    EmberWarpCore.ready &&
-                                    probeSocks(EmberWarpCore.SOCKS_PORT))
-                            // DNSTT (build 2072): the client is
-                            // a plain port forward, not a SOCKS
-                            // server — the health proof is the
-                            // process, its readiness flag, and
-                            // its TCP listener accepting. The
-                            // tunnel above it is proven by the
-                            // Xray core's own traffic checks.
-                            "dnstt" -> DnsttCore.running &&
-                                DnsttCore.ready &&
-                                probeTcp(DnsttCore.PORT)
-                            // OLCRTC (build 2134): the client
-                            // IS a SOCKS5 server, and its
-                            // listener opens only after the
-                            // WebRTC link is up — the process,
-                            // its readiness flag, and a SOCKS
-                            // handshake on its port are the
-                            // health proof.
-                            "olcrtc" -> OlcrtcCore.running &&
-                                OlcrtcCore.ready &&
-                                probeSocks(OlcrtcCore.PORT)
-                            // Build 2073: the Psiphon service runs
-                            // in its own process — its state is the
-                            // published snapshot, not the companion
-                            // statics (which live in :psiphon). The
-                            // SOCKS probe below stays the live proof.
-                            else -> PsiphonVpnService.publishedRunning(this@XrayVpnService) &&
-                                PsiphonVpnService.publishedConnected(this@XrayVpnService) &&
-                                probeSocks(PsiphonConstants.SOCKS_PORT)
-                        }
-                        if (healthy) {
-                            chainFails = 0
-                            // Build 2163: adopt the live
-                            // underlay generation — a
-                            // mid-session respawn starts a NEW
-                            // generation, and the session's
-                            // end-of-life reap must address
-                            // the generation actually serving,
-                            // not the one that died.
-                            if (sessionUnderlay == "psiphon") {
-                                val liveSince =
-                                    PsiphonVpnService.publishedSinceMs(
-                                        this@XrayVpnService,
-                                    )
-                                if (liveSince > 0) {
-                                    sessionUnderlaySinceMs = liveSince
-                                }
+                    if (healthy) {
+                        chainFails = 0
+                        // Build 2163: adopt the live
+                        // underlay generation — a
+                        // mid-session respawn starts a NEW
+                        // generation, and the session's
+                        // end-of-life reap must address
+                        // the generation actually serving,
+                        // not the one that died.
+                        if (sessionUnderlay == "psiphon") {
+                            val liveSince =
+                                PsiphonVpnService.publishedSinceMs(
+                                    this@XrayVpnService,
+                                )
+                            if (liveSince > 0) {
+                                sessionUnderlaySinceMs = liveSince
                             }
-                        } else if (++chainFails >= 3) {
-                            chainFails = 0
-                            if (!respawnUnderlay()) return@execute
                         }
-                    }
-                    // wstunnel supervision (build 2072): a
-                    // WireGuard session whose forwarder died is
-                    // a blackhole — the WG outbound dials a dead
-                    // loopback port — so a dead forwarder is
-                    // respawned within a budget of 3, after
-                    // which the session is torn down cleanly
-                    // (fail-closed, same rule as the chain).
-                    if (sessionWgWstunnel) {
-                        val healthy = WstunnelCore.running &&
-                            WstunnelCore.ready
-                        if (healthy) {
-                            wstunnelFails = 0
-                        } else if (++wstunnelFails >= 3) {
-                            wstunnelFails = 0
-                            if (!respawnWstunnel()) return@execute
-                        }
-                    }
-                    // Standalone WARP supervision (build 2030):
-                    // there is no Xray above the core — if it
-                    // dies, the tunnel is a blackhole, so the
-                    // session ends (fail-closed) instead of
-                    // showing Connected over nothing.
-                    if (sessionWarpMode) {
-                        val healthy = EmberWarpCore.running &&
-                            EmberWarpCore.ready
-                        if (healthy) {
-                            warpFails = 0
-                        } else if (++warpFails >= 3) {
-                            coreProblem =
-                                "the EmberWarp core stopped; the WARP " +
-                                    "session was closed"
-                            Log.e(TAG, "standalone warp core unhealthy")
-                            onSessionDied(coreProblem)
-                            return@execute
-                        }
-                    }
-                    // Aether-engine supervision (build 2032): the
-                    // slot must be running, CONNECTED and answering
-                    // its SOCKS port; three failed checks close the
-                    // session (fail-closed, same rule as WARP).
-                    if (sessionSocksMode) {
-                        val slot = AetherCore.slot(sessionSocksEngine)
-                        // Build 2080: isConnected() is demotion-
-                        // aware — a data-plane retry after
-                        // CONNECTED withdraws readiness, so a
-                        // hollow session now fails this check and
-                        // is closed instead of sitting green.
-                        val healthy = slot.isConnected() &&
-                            probeSocks(sessionPort)
-                        if (healthy) {
-                            socksFails = 0
-                        } else if (++socksFails >= 3) {
-                            coreProblem =
-                                "the engine stopped answering; the " +
-                                    "session was closed"
-                            Log.e(TAG, "aether slot $sessionSocksEngine unhealthy")
-                            onSessionDied(coreProblem)
-                            return@execute
-                        }
+                    } else if (++chainFails >= 3) {
+                        chainFails = 0
+                        if (!respawnUnderlay()) return
                     }
                 }
-                try {
-                    Thread.sleep(5000)
-                } catch (e: InterruptedException) {
-                    return@execute
+                // wstunnel supervision (build 2072): a
+                // WireGuard session whose forwarder died is
+                // a blackhole — the WG outbound dials a dead
+                // loopback port — so a dead forwarder is
+                // respawned within a budget of 3, after
+                // which the session is torn down cleanly
+                // (fail-closed, same rule as the chain).
+                if (sessionWgWstunnel) {
+                    val healthy = WstunnelCore.running &&
+                        WstunnelCore.ready
+                    if (healthy) {
+                        wstunnelFails = 0
+                    } else if (++wstunnelFails >= 3) {
+                        wstunnelFails = 0
+                        if (!respawnWstunnel()) return
+                    }
                 }
+                // Standalone WARP supervision (build 2030):
+                // there is no Xray above the core — if it
+                // dies, the tunnel is a blackhole, so the
+                // session ends (fail-closed) instead of
+                // showing Connected over nothing.
+                if (sessionWarpMode) {
+                    val healthy = EmberWarpCore.running &&
+                        EmberWarpCore.ready
+                    if (healthy) {
+                        warpFails = 0
+                    } else if (++warpFails >= 3) {
+                        coreProblem =
+                            "the EmberWarp core stopped; the WARP " +
+                                "session was closed"
+                        Log.e(TAG, "standalone warp core unhealthy")
+                        onSessionDied(coreProblem)
+                        return
+                    }
+                }
+                // Aether-engine supervision (build 2032): the
+                // slot must be running, CONNECTED and answering
+                // its SOCKS port; three failed checks close the
+                // session (fail-closed, same rule as WARP).
+                if (sessionSocksMode) {
+                    val slot = AetherCore.slot(sessionSocksEngine)
+                    // Build 2080: isConnected() is demotion-
+                    // aware — a data-plane retry after
+                    // CONNECTED withdraws readiness, so a
+                    // hollow session now fails this check and
+                    // is closed instead of sitting green.
+                    val healthy = slot.isConnected() &&
+                        probeSocks(sessionPort)
+                    if (healthy) {
+                        socksFails = 0
+                    } else if (++socksFails >= 3) {
+                        coreProblem =
+                            "the engine stopped answering; the " +
+                                "session was closed"
+                        Log.e(TAG, "aether slot $sessionSocksEngine unhealthy")
+                        onSessionDied(coreProblem)
+                        return
+                    }
+                }
+            }
+            try {
+                Thread.sleep(5000)
+            } catch (e: InterruptedException) {
+                return
             }
         }
     }
@@ -2694,9 +2735,25 @@ class XrayVpnService : VpnService() {
             return false
         }
         xrayProcess = spawned
-        if (!waitForPort(sessionPort, 15000) || !spawned.isAlive || !probeSocks(sessionPort)) {
-            Log.e(TAG, "restarted xray is not serving its SOCKS port")
-            fail()
+        // Build 2199: the restart wait splits its endings
+        // like the fresh spawn's, and the failure publishes
+        // its reason as coreProblem (fail() with no reason
+        // keeps it) instead of dying silent.
+        val wait = waitForCorePort(sessionPort, 15000, spawned)
+        if (wait != CorePortWait.OPEN ||
+            !spawned.isAlive || !probeSocks(sessionPort)
+        ) {
+            val reason = coreStartFailureReason(
+                if (wait == CorePortWait.OPEN && !spawned.isAlive) {
+                    CorePortWait.CORE_EXITED
+                } else {
+                    wait
+                },
+                exitCodeOf(spawned),
+                lastSanitisedXrayLogLine(),
+            )
+            Log.e(TAG, "restarted xray is not serving its SOCKS port: $reason")
+            fail(reason)
             return false
         }
         coreProblem = ""
@@ -2841,26 +2898,87 @@ class XrayVpnService : VpnService() {
         return result
     }
 
-    private fun waitForPort(port: Int, timeoutMs: Long): Boolean {
+    /**
+     * Build 2199: waits for the spawned core's SOCKS port,
+     * reporting HOW the wait ended ([CorePortWait]) instead
+     * of one Boolean for every ending. A core that exits
+     * (invalid config) is CORE_EXITED the moment it dies —
+     * the caller fails fast with the exit code and the last
+     * sanitised xray.log line; a live-but-silent core is
+     * TIMED_OUT only when the window truly expires.
+     */
+    private fun waitForCorePort(
+        port: Int,
+        timeoutMs: Long,
+        process: Process?,
+    ): CorePortWait {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
-            val x = xrayProcess
-            if (x != null && !x.isAlive) return false
+            if (process != null && !process.isAlive) {
+                return CorePortWait.CORE_EXITED
+            }
             try {
                 Socket().use { s ->
                     s.connect(InetSocketAddress("127.0.0.1", port), 300)
-                    return true
+                    return CorePortWait.OPEN
                 }
             } catch (e: Exception) {
                 try {
                     Thread.sleep(120)
                 } catch (ie: InterruptedException) {
-                    return false
+                    return CorePortWait.INTERRUPTED
                 }
             }
         }
-        return false
+        // The window expired: a core that died in the last
+        // poll gap is still an exit, not a timeout.
+        return if (process != null && !process.isAlive) {
+            CorePortWait.CORE_EXITED
+        } else {
+            CorePortWait.TIMED_OUT
+        }
     }
+
+    /** Build 2199: the last meaningful xray.log line,
+     *  sanitised for publication in a start-failure reason
+     *  (see [sanitiseCoreLogLine]). Reads only the tail;
+     *  session markers and blank lines are skipped, so an
+     *  invalid config's own error line is what surfaces.
+     *  "" when the log holds nothing usable. */
+    private fun lastSanitisedXrayLogLine(): String {
+        return try {
+            val file = File(workDir(this), "xray.log")
+            if (!file.exists()) return ""
+            val tailBytes = 8192L
+            val len = file.length()
+            val skip = if (len > tailBytes) len - tailBytes else 0L
+            val text = file.inputStream().use { input ->
+                if (skip > 0) input.skip(skip)
+                input.readBytes().toString(Charsets.UTF_8)
+            }
+            text.lineSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("——") }
+                .lastOrNull()
+                ?.let { sanitiseCoreLogLine(it) }
+                ?: ""
+        } catch (e: Throwable) {
+            ""
+        }
+    }
+
+    /** Build 2199: the exit code of a dead core, or null
+     *  while it lives / cannot be read. */
+    private fun exitCodeOf(process: Process?): Int? =
+        try {
+            if (process != null && !process.isAlive) {
+                process.exitValue()
+            } else {
+                null
+            }
+        } catch (e: Throwable) {
+            null
+        }
 
     /**
      * Kill switch (build 2063, feature queue #3): holds a dead
@@ -2935,6 +3053,35 @@ class XrayVpnService : VpnService() {
             fail(StartFailureReason.START_EXCEPTION.reason)
         } catch (e2: Throwable) {
             CrashLog.append(this, "$where.fail", e2)
+        }
+    }
+
+    /**
+     * Build 2199: the watch loop's Throwable net landing —
+     * [startFailed]'s shape for a mid-session escape:
+     * recorded into xray.log and crash.log, then [fail]
+     * with its own plain-words reason (a supervisor death
+     * is not a start failure and must not read as one).
+     * A throw landing while the session is already
+     * stopping/down is recorded only — tearing down again
+     * could land on a successor session.
+     */
+    private fun watchFailed(e: Throwable) {
+        CrashLog.appendToFile(
+            File(workDir(this), "xray.log"),
+            "XrayVpnService.watchProcesses",
+            e,
+        )
+        CrashLog.append(this, "XrayVpnService.watchProcesses", e)
+        if (stopping.get() || !running) return
+        try {
+            CrashLog.breadcrumb(this, "xray:watch-failed")
+            fail(
+                "the tunnel supervisor failed unexpectedly; " +
+                    "the session was closed",
+            )
+        } catch (e2: Throwable) {
+            CrashLog.append(this, "XrayVpnService.watchProcesses.fail", e2)
         }
     }
 
@@ -3609,7 +3756,109 @@ class XrayVpnService : VpnService() {
         /** The last watchdog event, for the UI; empty when healthy. */
         @Volatile
         var coreProblem = ""
-            internal set
+            internal set(value) {
+                field = value
+                // Build 2199: every NEW problem advances the
+                // sequence (the WgTunnelEngine.problemSeq
+                // shape), even when its text repeats the
+                // previous failure's. Clearing to "" does
+                // not advance it — the Dart adoption poll
+                // baselines the sequence before a start and
+                // treats an advance with a non-empty problem
+                // as that start's terminal failure, so a
+                // stale problem can never end a fresh start
+                // and a fresh failure never waits out a
+                // fixed poll window.
+                if (value.isNotEmpty()) {
+                    coreProblemSeqCounter.incrementAndGet()
+                }
+            }
+
+        private val coreProblemSeqCounter =
+            java.util.concurrent.atomic.AtomicInteger(0)
+
+        /** Build 2199: see [coreProblem]'s setter. Reported
+         *  in xrayState as coreProblemSeq. */
+        val coreProblemSeq: Int get() = coreProblemSeqCounter.get()
+
+        /** Build 2199: how a core-port wait ended. The old
+         *  Boolean conflated "the core exited" (an invalid
+         *  config — fail fast, name the exit) with "the
+         *  window expired" (a slow/wedged core), so every
+         *  start failure read the same "did not open its
+         *  local port in time" even when the core had died
+         *  in the first second with its reason in xray.log. */
+        enum class CorePortWait { OPEN, CORE_EXITED, TIMED_OUT, INTERRUPTED }
+
+        /**
+         * Build 2199: the plain-words start-failure reason
+         * for a core that never served its port, naming
+         * WHICH ending it was: an exit carries its exit
+         * code and the last sanitised xray.log line (the
+         * invalid-config reason the core itself printed);
+         * a timeout says the core stayed alive but silent.
+         * Pure, so the wording is lockable. [logLine] must
+         * already be sanitised ([sanitiseCoreLogLine]) —
+         * this reason is published as coreProblem and
+         * recorded in the problem journal.
+         */
+        fun coreStartFailureReason(
+            wait: CorePortWait,
+            exitCode: Int?,
+            logLine: String,
+        ): String {
+            val tail = if (logLine.isNotEmpty()) ": $logLine" else ""
+            return when (wait) {
+                CorePortWait.CORE_EXITED ->
+                    "the V2Ray core exited" +
+                        (exitCode?.let { " (code $it)" } ?: "") +
+                        " before opening its local port$tail"
+                CorePortWait.TIMED_OUT ->
+                    "the V2Ray core did not open its local " +
+                        "port in time$tail"
+                CorePortWait.INTERRUPTED ->
+                    "the V2Ray core start was interrupted$tail"
+                CorePortWait.OPEN ->
+                    "the V2Ray core did not serve its local port$tail"
+            }
+        }
+
+        /**
+         * Build 2199: one xray.log line made safe to
+         * publish as a start-failure reason (privacy law:
+         * no host, link, credential, or path leaves in a
+         * problem record). URLs, UUIDs, IPs, file paths,
+         * quoted strings and long opaque tokens are
+         * blanked; the error's own words — the part that
+         * names an invalid config — survive. Bounded to
+         * one short line. Pure.
+         */
+        fun sanitiseCoreLogLine(raw: String): String {
+            var s = raw.trim()
+            if (s.isEmpty()) return ""
+            s = s.replace(
+                Regex("""[a-zA-Z][a-zA-Z0-9+.-]*://\S+"""), "<url>",
+            )
+            s = s.replace(
+                Regex(
+                    """[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-""" +
+                        """[0-9a-fA-F]{4}-[0-9a-fA-F]{12}""",
+                ),
+                "<id>",
+            )
+            s = s.replace(
+                Regex("""(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?"""), "<ip>",
+            )
+            s = s.replace(
+                Regex("""\[[0-9a-fA-F:]{2,}\](?::\d+)?"""), "<ip>",
+            )
+            s = s.replace(Regex("""(?:/[\w.\-]+){2,}"""), "<path>")
+            s = s.replace(Regex("\"[^\"]*\""), "<quoted>")
+            s = s.replace(Regex("""'[^']*'"""), "<quoted>")
+            s = s.replace(Regex("""\b[A-Za-z0-9+/=_-]{24,}\b"""), "<token>")
+            s = s.replace(Regex("""\s+"""), " ").trim()
+            return if (s.length > 180) s.substring(0, 180).trimEnd() + "…" else s
+        }
 
         /** An underlay (Psiphon, or EmberWarp since build
          * 2030) is chained under the live session. */

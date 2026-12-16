@@ -47,10 +47,10 @@ void main() {
         ),
       );
       expect(controller, contains('const proofBridgeFetchMinBytes = 32;'));
-      expect(
-        controller,
-        contains('const proofBridgeFetchTimeoutMs = 12000;'),
-      );
+      // PIN UPDATED by build 2199 (proof budgeting): the
+      // per-attempt cap is 4000, not the whole 12 s window
+      // — one hung fetch consumed the entire proof.
+      expect(controller, contains('const proofBridgeFetchTimeoutMs = 4000;'));
       // The pure verdict: null (could not run) never passes.
       expect(
         controller,
@@ -73,7 +73,10 @@ void main() {
     test('WS3: wins carry their class and the gates read it', () {
       final lab = _read('lib/xray/dpi_lab.dart');
       expect(lab, contains('String dpiLabClassKey(Profile p)'));
-      expect(lab, contains('bool dpiLabWinAppliesTo(DpiLabWin win, Profile p)'));
+      expect(
+        lab,
+        contains('bool dpiLabWinAppliesTo(DpiLabWin win, Profile p)'),
+      );
       expect(lab, contains("'cls': classKey"));
       final controller = _read('lib/xray/xray_controller.dart');
       // Filed at both record sites.
@@ -111,7 +114,8 @@ void main() {
       // where the original copy carries ’, …, —, ⋯, ▴, ▾
       // ('Renameu2026' was user-visible). The values are
       // fixed; this lock keeps the class out.
-      final en = jsonDecode(_read('lib/l10n/app_en.arb')) as Map<String, dynamic>;
+      final en =
+          jsonDecode(_read('lib/l10n/app_en.arb')) as Map<String, dynamic>;
       final mangled = RegExp(r'u(?:2019|2026|2014|22ef|25b4|25be)');
       for (final e in en.entries) {
         if (e.key.startsWith('@') || e.value is! String) continue;

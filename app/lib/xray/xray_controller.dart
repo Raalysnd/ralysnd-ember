@@ -504,7 +504,61 @@ bool adoptionProofDue({
 /// real traffic flowed (10.10.34.35 accepts in xray.log).
 const proofBridgeFetchUrl = 'https://www.cloudflare.com/cdn-cgi/trace';
 const proofBridgeFetchMinBytes = 32;
-const proofBridgeFetchTimeoutMs = 12000;
+
+/// Build 2199 (proof budgeting): ONE bridge-proof attempt's
+/// cap. It was 12000 — the whole [awaitXrayCarries] window —
+/// so a single hung fetch consumed the entire proof and no
+/// second attempt ever ran; a slow first byte read as a
+/// dead tunnel. An attempt (bridge fetch + its counter-
+/// evidence fallback together) now caps at ~4 s, so the
+/// 12 s window always holds at least two attempts.
+const proofBridgeFetchTimeoutMs = 4000;
+
+/// Build 2199: the adoption proof's total window
+/// ([XrayController.awaitXrayCarries]'s non-fresh path).
+const proofWindowMs = 12000;
+
+/// Build 2199: one proof attempt's budget inside the
+/// window — the per-attempt cap, never more than the time
+/// actually remaining, 0 when the deadline has passed (no
+/// attempt starts). Pure, so the budgeting is unit-locked:
+/// a 12 s window yields attempts of 4000 + 4000 + 4000 ms
+/// at worst, never one 12000 ms fetch.
+int proofAttemptBudgetMs({
+  required int remainingMs,
+  int capMs = proofBridgeFetchTimeoutMs,
+}) {
+  if (remainingMs <= 0) return 0;
+  return remainingMs < capMs ? remainingMs : capMs;
+}
+
+/// Build 2199 (core start): how long the connect adoption
+/// poll waits for the native start's TERMINAL state —
+/// running, or a NEW coreProblem (sequence advanced past
+/// the pre-start baseline). The old poll was a flat
+/// 40 × 250 ms = 10 s, shorter than the native worst case
+/// it was waiting on (3 s orphan-sweep port wait + 15 s
+/// core-port wait + 15 s TUN handoff accept), so a slow
+/// but healthy start was declared 'start-failed' while the
+/// service went on to bring the tunnel up behind the
+/// failure. 45 s covers that worst case with headroom;
+/// a terminal problem still ends the poll at once, so the
+/// cap is only ever spent on a start genuinely still in
+/// flight.
+const coreStartAdoptionCapMs = 45000;
+
+/// Build 2199: whether one adoption-poll sample is the
+/// native start's terminal state. Running is terminal-
+/// success; a non-empty problem whose sequence advanced
+/// past [seqBefore] (the pre-start baseline) is terminal-
+/// failure. A stale problem (sequence not advanced) is
+/// neither — the start is still in flight. Pure.
+bool coreStartTerminal({
+  required bool running,
+  required String coreProblem,
+  required int coreProblemSeq,
+  required int seqBefore,
+}) => running || (coreProblem.isNotEmpty && coreProblemSeq > seqBefore);
 
 /// Build 2167 (WS1, scan finding A-H1): whether one
 /// bridge-crossing fetch result PROVES the data plane —
@@ -1010,6 +1064,17 @@ class XrayController extends ChangeNotifier {
   /// unverified, and the re-proof cadence keeps
   /// retrying — the alert only stops the failure from
   /// being silent.
+  /// Build 2199: which dialer the live session's proof
+  /// actually exercised — 'concord' when the Concord
+  /// sidecar dials behind the Xray tunnel, 'xray' when
+  /// the core dials itself. Recorded in the proof problem
+  /// event and the blocked alert: a proof failure on a
+  /// Concord-dialed session and one on a plain Xray
+  /// session are different defects, and the journal could
+  /// not tell them apart.
+  String get _proofDialerKind =>
+      _sessionSidecarKind == 'concord' ? 'concord' : 'xray';
+
   @visibleForTesting
   void journalBlockedAlert(int sinceMs) {
     if (!settings.blockedAlert) return;
@@ -1018,7 +1083,8 @@ class XrayController extends ChangeNotifier {
     diagnostics.add(
       'connect',
       'Connected but blocked — the tunnel is up, but no '
-          'traffic is getting through this config.'
+          'traffic is getting through this config '
+          '(dialer: $_proofDialerKind).'
           '${_lastProofFetchError.isEmpty ? '' : ' '
                     '(proof fetch failed at the '
                     '$_lastProofFetchError stage)'}',
@@ -7586,7 +7652,7 @@ class XrayController extends ChangeNotifier {
         p.id != _connectedProfileId) {
       _cancelDpiLabRunForConnect();
       _releaseLabPhaseConnecting();
-      unawaited(_switchOrConnect(p));
+      _guardSwitchOrConnect(p);
       return;
     }
     if (state.running &&
@@ -7596,7 +7662,7 @@ class XrayController extends ChangeNotifier {
       // Build 2190: a user switch mid-Lab-run cancels the
       // run cleanly first.
       _cancelDpiLabRunForConnect();
-      unawaited(_switchOrConnect(p));
+      _guardSwitchOrConnect(p);
     }
   }
 
@@ -8023,63 +8089,80 @@ class XrayController extends ChangeNotifier {
     _adoptionProofFor = state.sinceMs;
     final sinceMs = state.sinceMs;
     unawaited(
-      awaitXrayCarries(() {}).then((carried) {
-        // Build 2164 tail: this completion is
-        // fire-and-forget and can land after disposal —
-        // the codebase's _disposed convention applies.
-        if (_disposed) return;
-        if (carried &&
-            state.running &&
-            state.sinceMs == sinceMs &&
-            _connectedProfileId == profile.id) {
-          _proofVerifiedSinceMs = sinceMs;
-          // Build 2125 (A25-11): the re-proof
-          // cadence starts from this proof.
-          _proofVerifiedAtMs = DateTime.now().millisecondsSinceEpoch;
-          state = state.withVerified(true);
-          notifyListeners();
-        } else if (state.running &&
-            state.sinceMs == sinceMs &&
-            _connectedProfileId == profile.id) {
-          // Build 2126 (audit A26-07): a failed
-          // adoption proof arms the re-proof retry.
-          // Up to 2125 nothing set the retry time
-          // for an adopted session, so one that
-          // started unlatched stayed unlatched —
-          // and unstamped — for its whole life even
-          // when the data plane was fine. The
-          // poll's re-proof now retries it on the
-          // normal cadence.
-          _reproofNextAtMs =
-              DateTime.now().millisecondsSinceEpoch + _reproofCadenceMs;
-          // Build 2149 (expansion 4): the day's
-          // report counts it — an adopted session
-          // whose proof has not landed.
-          recordProblem(
-            type: ProblemTypes.proofUnverified,
-            profile: profile,
-            stage: 'session proof',
-            reason: _lastProofFetchError.isEmpty
-                ? 'the session has not answered a proof yet'
-                : 'the session has not answered a proof yet '
-                      '(failed at the $_lastProofFetchError stage)',
-          );
-          // Build 2151 (item D): the proof window
-          // closed with nothing carried — say so
-          // plainly in the journal (once per
-          // session; the toggle gates it).
-          journalBlockedAlert(sinceMs);
-          // Build 2183 (diag bundle F2): the adoption
-          // proof failed — ask the live tunnel per domain
-          // now, while the session is fresh, so the export
-          // carries the per-domain evidence the 2026-12-11
-          // export lacked. The blocked-alert behaviour
-          // above is untouched.
-          // Build 2183 (W-REVIEWFIX M-5): automatic, so
-          // once per session (see the re-proof site above).
-          unawaited(runLiveDomainProbe(oncePerSession: true));
-        }
-      }),
+      awaitXrayCarries(() {})
+          .then((carried) {
+            // Build 2164 tail: this completion is
+            // fire-and-forget and can land after disposal —
+            // the codebase's _disposed convention applies.
+            if (_disposed) return;
+            if (carried &&
+                state.running &&
+                state.sinceMs == sinceMs &&
+                _connectedProfileId == profile.id) {
+              _proofVerifiedSinceMs = sinceMs;
+              // Build 2125 (A25-11): the re-proof
+              // cadence starts from this proof.
+              _proofVerifiedAtMs = DateTime.now().millisecondsSinceEpoch;
+              state = state.withVerified(true);
+              notifyListeners();
+            } else if (state.running &&
+                state.sinceMs == sinceMs &&
+                _connectedProfileId == profile.id) {
+              // Build 2126 (audit A26-07): a failed
+              // adoption proof arms the re-proof retry.
+              // Up to 2125 nothing set the retry time
+              // for an adopted session, so one that
+              // started unlatched stayed unlatched —
+              // and unstamped — for its whole life even
+              // when the data plane was fine. The
+              // poll's re-proof now retries it on the
+              // normal cadence.
+              _reproofNextAtMs =
+                  DateTime.now().millisecondsSinceEpoch + _reproofCadenceMs;
+              // Build 2149 (expansion 4): the day's
+              // report counts it — an adopted session
+              // whose proof has not landed.
+              recordProblem(
+                type: ProblemTypes.proofUnverified,
+                profile: profile,
+                stage: 'session proof',
+                // Build 2199: the dialer kind rides the event
+                // (see _proofDialerKind) — constant strings
+                // only, the journal's privacy contract holds.
+                reason: _lastProofFetchError.isEmpty
+                    ? 'the session has not answered a proof yet '
+                          '(dialer: $_proofDialerKind)'
+                    : 'the session has not answered a proof yet '
+                          '(failed at the $_lastProofFetchError stage, '
+                          'dialer: $_proofDialerKind)',
+              );
+              // Build 2151 (item D): the proof window
+              // closed with nothing carried — say so
+              // plainly in the journal (once per
+              // session; the toggle gates it).
+              journalBlockedAlert(sinceMs);
+              // Build 2183 (diag bundle F2): the adoption
+              // proof failed — ask the live tunnel per domain
+              // now, while the session is fresh, so the export
+              // carries the per-domain evidence the 2026-12-11
+              // export lacked. The blocked-alert behaviour
+              // above is untouched.
+              // Build 2183 (W-REVIEWFIX M-5): automatic, so
+              // once per session (see the re-proof site above).
+              unawaited(runLiveDomainProbe(oncePerSession: true));
+            }
+          })
+          .catchError((Object e) {
+            // Build 2199 (crash-proof connect): the adoption
+            // proof's future had no error net — a throw out of
+            // the proof was an unhandled async error. Journal
+            // it; the session stays adopted and unverified,
+            // the re-proof cadence retries (the re-proof
+            // site's catchError shape).
+            if (!_disposed) {
+              diagnostics.add('connect', 'Session proof failed: $e', ok: false);
+            }
+          }),
     );
   }
 
@@ -10890,7 +10973,10 @@ class XrayController extends ChangeNotifier {
   Future<WarpAttemptParams?> _warpWinner2159() async {
     try {
       final rt = _warpLearningRuntime2159 ??= WarpLearningRuntime();
-      return await rt.winnerFor(_warpNetworkKey2159, engine: 'emberwarp'); // 2198 H10
+      return await rt.winnerFor(
+        _warpNetworkKey2159,
+        engine: 'emberwarp',
+      ); // 2198 H10
     } catch (_) {
       return null;
     }
@@ -13287,6 +13373,33 @@ class XrayController extends ChangeNotifier {
       return;
     }
     await connect();
+  }
+
+  /// Build 2199 (crash-proof connect): [select]'s fire-and-
+  /// forget switch/connect, netted the way the shell's
+  /// _toggleXray nets its awaited connect. The unawaited
+  /// future had NO catch: any throw out of the switch or
+  /// the connect it fell back to (a native Error surfaced
+  /// as a platform throw, a config-build throw) became an
+  /// unhandled async error on a plain server-row tap —
+  /// with Concord OFF too, since this path never loads it.
+  /// The failure now lands where _toggleXray's does: the
+  /// technical detail in the diagnostics journal, the
+  /// plain reason on the home card (switchFailureReason),
+  /// and lastError — never an unhandled error. A
+  /// superseded attempt (_ConnectCancelled) stays silent,
+  /// as everywhere.
+  void _guardSwitchOrConnect(Profile next) {
+    unawaited(
+      _switchOrConnect(next).catchError((Object e) {
+        if (e is _ConnectCancelled || _disposed) return;
+        lastError = e.toString();
+        diagnostics.add('start', '$e', ok: false);
+        _noteSwitchRefusal(
+          'Switch to ${next.name} failed; the tunnel did not start.',
+        );
+      }),
+    );
   }
 
   /// The generic connect path (build 2057, audit F-M10): a
@@ -15930,7 +16043,13 @@ class XrayController extends ChangeNotifier {
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
         configFile,
-        compactJson(buildTrustTunnelConfig(p, logLevel: settings.logLevel, sidecarTlsFragment: settings.sidecarTlsFragment)), // 2198
+        compactJson(
+          buildTrustTunnelConfig(
+            p,
+            logLevel: settings.logLevel,
+            sidecarTlsFragment: settings.sidecarTlsFragment,
+          ),
+        ), // 2198
       );
       final started = await TrustTunnelBoxPlatform.start([
         'run',
@@ -16416,11 +16535,25 @@ class XrayController extends ChangeNotifier {
   /// the proof did not land instead of hiding it.
   String _lastProofFetchError = '';
 
-  Future<bool> _bridgeProofPass(void Function() checkAlive) async {
+  /// Build 2199 (proof budgeting): [budgetMs] caps the
+  /// WHOLE attempt — bridge fetch plus counter-evidence
+  /// fallback together — at ~4 s by default
+  /// ([proofBridgeFetchTimeoutMs]), and the caller sizes
+  /// it to the proof window's remaining time
+  /// ([proofAttemptBudgetMs]). One hung fetch can no
+  /// longer consume the 12 s window; at least two
+  /// attempts always fit. A non-positive budget starts
+  /// no attempt.
+  Future<bool> _bridgeProofPass(
+    void Function() checkAlive, {
+    int budgetMs = proofBridgeFetchTimeoutMs,
+  }) async {
+    if (budgetMs <= 0) return false;
+    final attemptWatch = Stopwatch()..start();
     final r = await XrayPlatform.realPathFetch(
       url: proofBridgeFetchUrl,
       minBytes: proofBridgeFetchMinBytes,
-      timeoutMs: proofBridgeFetchTimeoutMs,
+      timeoutMs: budgetMs,
       socksPort: settings.socksPort,
       socksUser: _socksUser,
       socksPass: _socksPass,
@@ -16455,13 +16588,21 @@ class XrayController extends ChangeNotifier {
     if (!_sessionLanStamped || _sessionLanShare || settings.lanShareEnabled) {
       return false;
     }
+    // Build 2199: the fallback spends only what the
+    // attempt's budget has left — it used to add its own
+    // 8 s on top of the bridge fetch, so one attempt
+    // could run 20 s inside a 12 s window. Under a second
+    // left is not a fair fetch; the next attempt retries
+    // with a fresh budget.
+    final fallbackMs = budgetMs - attemptWatch.elapsedMilliseconds;
+    if (fallbackMs < 1000) return false;
     await _proofDownlinkDelta();
     checkAlive();
     final core = await XrayPlatform.liveSocksFetch(
       socksPort: settings.socksPort,
       url: dpiLabRealCheckUrl,
       minBytes: dpiLabRealCheckMinBytes,
-      timeoutMs: 8000,
+      timeoutMs: fallbackMs,
       socksUser: _socksUser,
       socksPass: _socksPass,
     );
@@ -16562,10 +16703,30 @@ class XrayController extends ChangeNotifier {
       );
       checkAlive();
       if (ms < 0) return false;
-      return _bridgeProofPass(checkAlive);
+      // Build 2199 (proof budgeting): at least two
+      // attempts, each capped at ~4 s — one hung fetch
+      // used to be the whole verdict.
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (await _bridgeProofPass(checkAlive)) return true;
+        checkAlive();
+        if (!state.running) return false;
+        if (attempt == 0 &&
+            !await _proofDelay(const Duration(milliseconds: 800))) {
+          return false;
+        }
+      }
+      return false;
     }
     _fetchExitInfo();
-    final deadline = DateTime.now().add(const Duration(seconds: 12));
+    // Build 2199 (proof budgeting): the 12 s window holds
+    // at least two attempts by construction — each
+    // attempt's budget is the per-attempt cap bounded by
+    // the time remaining ([proofAttemptBudgetMs]), so no
+    // single fetch can consume the window and no attempt
+    // starts past the deadline.
+    final deadline = DateTime.now().add(
+      const Duration(milliseconds: proofWindowMs),
+    );
     while (DateTime.now().isBefore(deadline)) {
       checkAlive();
       await refreshState();
@@ -16575,9 +16736,21 @@ class XrayController extends ChangeNotifier {
       // loopback SOCKS, so the bridge-crossing fetch
       // decides. A failed fetch keeps the window open: the
       // loop polls again, exactly as it did while waiting
-      // for the exit lookup itself.
-      if (exitInfo != null && await _bridgeProofPass(checkAlive)) {
-        return true;
+      // for the exit lookup itself. Build 2199: the
+      // attempt also runs while exitInfo has not landed
+      // yet once the window is half spent — gating every
+      // attempt on the exit lookup could leave the whole
+      // window with zero attempts when the lookup itself
+      // was the slow part, and the bridge fetch is the
+      // verdict either way.
+      final remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
+      if (exitInfo != null || remainingMs <= proofWindowMs ~/ 2) {
+        if (await _bridgeProofPass(
+          checkAlive,
+          budgetMs: proofAttemptBudgetMs(remainingMs: remainingMs),
+        )) {
+          return true;
+        }
       }
       // Build 2183 (W-CLOCKLEAK): cancellable wait (see
       // [_proofDelay]) — a dispose / session end mid-proof
@@ -17637,6 +17810,16 @@ class XrayController extends ChangeNotifier {
       }
       _sessionLanShare = settings.lanShareEnabled;
       _sessionLanStamped = true;
+      // Build 2199 (core start): baseline the native
+      // problem sequence BEFORE issuing the start, from a
+      // fresh sample — the adoption poll below ends on
+      // this start's terminal state (running, or a problem
+      // recorded after this baseline), never on a stale
+      // problem and never on a fixed 10 s guess shorter
+      // than the native start's own worst case. The AWG
+      // walk's problemSeqBefore shape.
+      final coreProblemSeqBefore = (await XrayPlatform.state()).coreProblemSeq;
+      checkAlive();
       await XrayPlatform.setOn(
         config: config,
         name: p.name,
@@ -17684,8 +17867,23 @@ class XrayController extends ChangeNotifier {
         coreAutoRestart: settings.coreAutoRestart,
       );
       startIssued = true;
-      // The service reports itself once the tunnel is really up.
-      for (var i = 0; i < 40; i++) {
+      // Build 2199 (core start): poll for the native
+      // start's TERMINAL state, not a flat 10 s. The old
+      // 40 × 250 ms window was shorter than the native
+      // worst case (3 s sweep port wait + 15 s core-port
+      // wait + 15 s TUN handoff), so a slow healthy start
+      // was declared failed while the service brought the
+      // tunnel up behind the failure. Now: running ends
+      // the poll in success, a NEW coreProblem (sequence
+      // advanced past the pre-start baseline) ends it in
+      // failure at once with the native reason, and
+      // coreStartAdoptionCapMs bounds a start that reports
+      // neither. The service reports itself once the
+      // tunnel is really up.
+      final adoptionDeadline = DateTime.now().add(
+        const Duration(milliseconds: coreStartAdoptionCapMs),
+      );
+      while (DateTime.now().isBefore(adoptionDeadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 250));
         state = await XrayPlatform.state();
         // Build 2097 (post-2096 audit C2): the aliveness
@@ -17695,14 +17893,26 @@ class XrayController extends ChangeNotifier {
         // (setting _connectedProfileId/_expectRunning and
         // starting polling for it below).
         checkAlive();
-        if (state.running) break;
+        if (coreStartTerminal(
+          running: state.running,
+          coreProblem: state.coreProblem,
+          coreProblemSeq: state.coreProblemSeq,
+          seqBefore: coreProblemSeqBefore,
+        )) {
+          break;
+        }
       }
       if (!state.running) {
         // Build 2095 (third-pass audit 3-1): the native
         // service publishes WHY a start failed in
         // coreProblem — carry it instead of the bare code,
         // and journal it so the diagnostics show the cause.
-        final problem = state.coreProblem;
+        // Build 2199: only THIS start's problem (sequence
+        // advanced) is carried; a stale one is not this
+        // attempt's reason.
+        final problem = state.coreProblemSeq > coreProblemSeqBefore
+            ? state.coreProblem
+            : '';
         if (problem.isNotEmpty) {
           diagnostics.add('connect', 'Start failed: $problem', ok: false);
           throw StateError('start-failed: $problem');

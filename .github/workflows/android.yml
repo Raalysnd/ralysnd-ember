@@ -164,7 +164,20 @@ jobs:
           BINDGEN_EXTRA_CLANG_ARGS: --target=aarch64-linux-android26 --sysroot=${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/sysroot
         run: |
           set -eu
-          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$GITHUB_WORKSPACE=/build"
+          # Build 2199 (2198 native-lane proof): libconcord.so
+          # shipped with NO SONAME and a DT_NEEDED on
+          # libc++_shared.so that only an old Lantern copy in
+          # the APK happened to satisfy — Concord's load
+          # depended on another engine's leftover. Now:
+          # an explicit SONAME on both libraries (so the
+          # shim's DT_NEEDED names libconcord.so, never a
+          # path), and libc++ static-linked into libconcord
+          # (-static-libstdc++ through the NDK clang driver)
+          # so no libc++_shared.so is needed at all. The
+          # readelf assertions below FAIL the build if either
+          # regresses — a silent return to the Lantern-copy
+          # dependency cannot ship.
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libconcord.so -C link-arg=-static-libstdc++ --remap-path-prefix=$GITHUB_WORKSPACE=/build"
           cargo build --release --locked \
             --manifest-path concord-src/Cargo.toml \
             --target aarch64-linux-android -p concord-android
@@ -175,6 +188,7 @@ jobs:
             app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so
           "$NDK_BIN/aarch64-linux-android26-clang" -shared -fPIC -O2 \
             -Wl,-z,max-page-size=16384 \
+            -Wl,-soname,libconcordjni.so \
             -I"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
             app/android/app/src/main/cpp/concord_jni.c \
             -Lapp/android/app/src/main/jniLibs/arm64-v8a -lconcord \
@@ -183,8 +197,28 @@ jobs:
             app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
           sha256sum app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
             app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
+          for lib in libconcord.so libconcordjni.so; do
+            echo "== $lib dynamic section =="
+            "$NDK_BIN/llvm-readelf" -d \
+              "app/android/app/src/main/jniLibs/arm64-v8a/$lib" \
+              | grep -E "SONAME|NEEDED" || true
+          done
           "$NDK_BIN/llvm-readelf" -d \
-            app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so | grep NEEDED || true
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
+            | grep -q "Library soname: \[libconcord.so\]"
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so \
+            | grep -q "Library soname: \[libconcordjni.so\]"
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so \
+            | grep -q "Shared library: \[libconcord.so\]"
+          if "$NDK_BIN/llvm-readelf" -d \
+              app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
+              app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so \
+              | grep -q "libc++_shared.so"; then
+            echo "Concord still needs libc++_shared.so (static link failed)" >&2
+            exit 1
+          fi
           "$NDK_BIN/llvm-nm" -D \
             app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
             | grep -E "concord_(start|set_platform_host|open_callback|send|close)$"
@@ -247,6 +281,17 @@ jobs:
       # 2181 failure mode). Exit 0 is required.
       - name: Gate (2182 gomobile packaging)
         run: scripts/check-2182-gomobile.sh pkg/RalysndEmber2.apk
+
+      # Build 2199 (2198 packaged-dex proof): R8 renamed
+      # ConcordCore's JNI callbacks in 2198 (no keep rule),
+      # so the shim's GetMethodID lookups returned null and
+      # Concord could never start. The keep rule is in
+      # proguard-rules.pro; this gate asserts the exact
+      # contract strings in the packaged APK's main dexes
+      # BEFORE publish, so a rename/strip fails CI instead
+      # of shipping.
+      - name: Gate (Concord JNI dex contract)
+        run: python3 scripts/check-concord-dex.py pkg/RalysndEmber2.apk
 
       # Build 2186 (H-1): the packaged APK must DISPLAY the
       # pubspec build — libapp.so carries "(build N)" from

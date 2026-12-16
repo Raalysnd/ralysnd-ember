@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -71,9 +72,69 @@ Future<void> main(List<String> args) async {
   runApp(VpnApp(core: core, settings: settings, navigatorKey: navigatorKey));
 }
 
+/// Build 2199 (crash-proof connect): where the Android
+/// uncaught-error net journals — the diagnostics journal's
+/// own file, set once the data dir is known. Null until
+/// then (the net still swallows; it just cannot journal).
+String? _androidErrorJournalPath;
+
+/// Build 2199: one uncaught-error journal line, appended
+/// synchronously and best-effort. Synchronous because the
+/// error may be the last thing this process does; wrapped
+/// because the recorder must never become a failure of its
+/// own (the CrashLog rule, Dart side).
+void _journalAndroidError(String where, Object error, StackTrace? stack) {
+  try {
+    final path = _androidErrorJournalPath;
+    if (path == null) return;
+    final file = File(path);
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      '${DateTime.now().toIso8601String()} \u2717 [uncaught] '
+      '$where: $error\n${stack ?? ''}\n',
+      mode: FileMode.append,
+      flush: true,
+    );
+  } catch (_) {
+    // Evidence is best-effort; staying alive is the point.
+  }
+}
+
 /// Android: the core runs in this app's process, in a foreground service
 /// that keeps the proxy up while the UI is closed.
+///
+/// Build 2199 (crash-proof connect): the whole Android app
+/// runs inside a guarded zone with a PlatformDispatcher
+/// error handler. An unhandled async error — an unawaited
+/// connect future throwing on a row tap, a platform Error
+/// surfaced as a throw — used to kill the process (or, in
+/// release, take the isolate down with it). Now it is
+/// journaled to diagnostics.log and the app stays up: the
+/// connect that failed reports through its own surfaces,
+/// and the evidence survives for the export. FlutterError
+/// (framework/build errors) journals the same way and
+/// still presents, so debug behaviour is unchanged.
 Future<void> runAndroid() async {
+  // No binding init here: the binding is ensured inside
+  // the guarded zone (_runAndroidBody), so binding and
+  // runApp share the zone — an out-of-zone init is the
+  // zone-mismatch shape Flutter asserts on in debug.
+  FlutterError.onError = (details) {
+    _journalAndroidError('FlutterError', details.exception, details.stack);
+    FlutterError.presentError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    _journalAndroidError('PlatformDispatcher', error, stack);
+    // Handled: journaled, never fatal.
+    return true;
+  };
+  await runZonedGuarded<Future<void>>(
+    _runAndroidBody,
+    (error, stack) => _journalAndroidError('zone', error, stack),
+  );
+}
+
+Future<void> _runAndroidBody() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Edge to edge: the home page's hero colors the status bar.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -84,6 +145,11 @@ Future<void> runAndroid() async {
     ),
   );
   final dataDir = await AndroidCore.dataDir();
+  // Build 2199: the uncaught-error journal lives beside
+  // the diagnostics journal (xray/diagnostics.log under
+  // filesDir, the controller's workDir shape).
+  _androidErrorJournalPath =
+      '${File(dataDir).parent.path}/xray/diagnostics.log';
   final settings = await AppSettings.load(dataDir);
   await AndroidCore.loadMode();
   final core = CoreController(

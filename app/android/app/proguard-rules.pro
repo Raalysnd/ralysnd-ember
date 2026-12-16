@@ -68,3 +68,19 @@
 # shaded package); this is the belt-and-braces copy.
 -keep class com.bringyour.sdk.** { *; }
 -keep class ur.** { *; }
+
+# Build 2199 (2198 packaged-dex proof): the Concord JNI
+# shim (cpp/concord_jni.c) resolves ConcordCore's callbacks
+# BY NAME from native code — GetMethodID on hostProtect /
+# hostResolveUid / hostResolvePackage / onConcordMessage,
+# and the nativeStart/nativeOpen/nativeSend/nativeClose
+# entry points bind by class+method name. No keep rule
+# existed, so R8 renamed every callback in the packaged
+# 2198 dex (0 occurrences of any of the four names):
+# nativeStart's GetMethodID returned null and Concord
+# could never start, on any device, however healthy the
+# .so. The OpenVpnNative pattern above is the proven
+# shape; scripts/check-concord-dex.py gates the packaged
+# APK on these exact strings so the class cannot regress
+# silently again.
+-keep class com.ralysnd.ember.ConcordCore { *; }

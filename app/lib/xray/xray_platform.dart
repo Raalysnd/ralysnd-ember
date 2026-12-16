@@ -17,6 +17,18 @@ class XrayState {
   final int coreRestarts;
   final String coreProblem;
 
+  /// Build 2199: the Xray engine's problem sequence — the
+  /// [awgProblemSeq] shape for the plain core. Incremented
+  /// natively on every NEW coreProblem, even when its text
+  /// repeats the previous failure's. The connect adoption
+  /// poll baselines it before the start and treats an
+  /// advance (with a non-empty problem) as that start's
+  /// terminal failure, so a fresh failure surfaces at once
+  /// with its reason and a stale problem never ends a
+  /// fresh start. 0 in samples whose coreProblem text is
+  /// the AWG engine's (the merge branches report 0).
+  final int coreProblemSeq;
+
   /// Chain state (build 2029A): a Psiphon underlay is chained
   /// under this session, and the ChainSupervisor's last word
   /// about it (a revival, or the reason the session was torn
@@ -174,6 +186,7 @@ class XrayState {
     required this.downBytes,
     this.coreRestarts = 0,
     this.coreProblem = '',
+    this.coreProblemSeq = 0,
     this.chainUnderlay = false,
     this.chainProblem = '',
     this.awg = false,
@@ -207,6 +220,7 @@ class XrayState {
     downBytes: downBytes,
     coreRestarts: coreRestarts,
     coreProblem: coreProblem,
+    coreProblemSeq: coreProblemSeq,
     chainUnderlay: chainUnderlay,
     chainProblem: chainProblem,
     awg: awg,
@@ -692,6 +706,7 @@ class XrayPlatform {
       downBytes: (m['down'] as num?)?.toInt() ?? 0,
       coreRestarts: (m['coreRestarts'] as num?)?.toInt() ?? 0,
       coreProblem: m['coreProblem'] as String? ?? '',
+      coreProblemSeq: (m['coreProblemSeq'] as num?)?.toInt() ?? 0,
       chainUnderlay: m['chainUnderlay'] as bool? ?? false,
       chainProblem: m['chainProblem'] as String? ?? '',
       awg: awg,

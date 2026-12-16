@@ -211,19 +211,43 @@ object ConcordCore {
     @Synchronized
     private fun ensureCore(context: Context): Boolean {
         appContext = context.applicationContext
+        // Build 2199 (crash-proof connect): EVERY native
+        // step below is Throwable-netted, not Exception-
+        // netted. A broken/absent .so, a JNI registration
+        // failure (the 2198 R8 rename: GetMethodID found
+        // no hostProtect & friends), or a class-init Error
+        // surfaces as an Error (UnsatisfiedLinkError,
+        // NoSuchMethodError, ExceptionInInitializerError),
+        // which the old Exception-only catches let escape
+        // the start thread and kill the process on a
+        // connect tap. Breadcrumbs land BEFORE each native
+        // call so even a native abort (no Java handler
+        // runs) leaves the dying step named in crash.log —
+        // the Psiphon trail's shape (CrashLog).
         if (!libLoaded) {
+            CrashLog.breadcrumb(context, "concord:loadLibrary")
             try {
                 System.loadLibrary("concord")
                 System.loadLibrary("concordjni")
                 libLoaded = true
-            } catch (e: UnsatisfiedLinkError) {
+            } catch (e: Throwable) {
+                CrashLog.append(context, "ConcordCore.loadLibrary", e)
                 lastError = "$LABEL library is missing: ${e.message}"
                 stage = "error"
                 return false
             }
         }
         if (!coreStarted) {
-            if (nativeStart() != 0) {
+            CrashLog.breadcrumb(context, "concord:nativeStart")
+            val rc = try {
+                nativeStart()
+            } catch (e: Throwable) {
+                CrashLog.append(context, "ConcordCore.nativeStart", e)
+                lastError = "$LABEL could not start: ${e.message}"
+                stage = "error"
+                return false
+            }
+            if (rc != 0) {
                 lastError = "$LABEL could not start"
                 stage = "error"
                 return false
@@ -231,7 +255,15 @@ object ConcordCore {
             coreStarted = true
         }
         if (session == 0L) {
-            session = nativeOpen()
+            CrashLog.breadcrumb(context, "concord:nativeOpen")
+            session = try {
+                nativeOpen()
+            } catch (e: Throwable) {
+                CrashLog.append(context, "ConcordCore.nativeOpen", e)
+                lastError = "$LABEL session could not open: ${e.message}"
+                stage = "error"
+                return false
+            }
             if (session == 0L) {
                 lastError = "$LABEL session could not open"
                 stage = "error"
@@ -259,10 +291,15 @@ object ConcordCore {
                         .put("sdkInt", Build.VERSION.SDK_INT),
                     5_000,
                 )
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Build 2199: Throwable, not Exception — the
+                // hello/init RPC rides nativeSend, whose JNI
+                // failure is an Error. The close is netted
+                // too: it must not re-throw over the record.
+                CrashLog.append(context, "ConcordCore.init", e)
                 lastError = e.message ?: "$LABEL init failed"
                 stage = "error"
-                nativeClose(session)
+                runCatching { nativeClose(session) }
                 session = 0
                 return false
             }
@@ -365,7 +402,15 @@ object ConcordCore {
                 runCatching { rpc("engine.stop", JSONObject(), 3_000) }
                 running = false
                 if (stage == "starting") stage = "idle"
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Build 2199 (crash-proof connect): Throwable,
+                // not Exception — nativeSend/nativeStart/
+                // nativeOpen Errors escaped this thread and
+                // killed the process. Record stage + error
+                // (state() is Dart's verdict surface) and
+                // journal the throwable; the app stays up
+                // and the connect fails in plain words.
+                CrashLog.append(appCtx, "ConcordCore.start", e)
                 if (gen == generation.get()) {
                     lastError = e.message ?: "$LABEL could not start"
                     stage = "error"
