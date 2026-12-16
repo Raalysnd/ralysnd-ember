@@ -131,7 +131,7 @@ const R2 = {};
 })();
 check('harness: in-flight words recognised, Connected/Idle/Disconnected are not', R2.inFlight === true);
 check('harness: unresolved connect renders the card button pulse class', R2.ringConnecting === true);
-check('harness: unresolved connect renders bar word Connecting…', R2.pillWord === 'Connecting…', R2.pillWord);
+check('harness: unresolved connect renders bar word Cancel connect (BUILD 2089 re-pin: label = tap action)', R2.pillWord === 'Cancel connect', R2.pillWord);
 check('harness: unresolved connect renders explicit status "Connecting… V2Ray"',
   R2.statusText === 'Connecting… V2Ray', R2.statusText);
 check('harness: hero word carries the Connecting word', R2.heroWord === 'Connecting', R2.heroWord);

@@ -236,7 +236,7 @@ function makeWorld(opts) {
        W.ctx.__engineOf('home') === 'mozilla' &&
        W.heroWord.textContent === 'Connecting' &&
        W.heroSub.textContent === 'Connecting… Mozilla' &&
-       W.els['route-connect-word'].textContent === 'Connecting…' &&
+       W.els['route-connect-word'].textContent === 'Cancel connect' /* BUILD 2089 re-pin: label = tap action */ &&
        W.els['route-connect-sub'].textContent === 'Mozilla' &&
        !W.els['route-connect'].classList.contains('lit') &&
        /Connecting/.test(W.els['home-pill'].innerHTML),
@@ -299,7 +299,7 @@ function makeWorld(opts) {
       scaffold: SCAFFOLD, screen: 'servers',
       trafficSession: { engine: 'v2ray', profileId: 'x1' } });
     T.ctx.__refresh();
-    ok(T.els['route-connect-word'].textContent === 'Connecting…' &&
+    ok(T.els['route-connect-word'].textContent === 'Cancel connect' /* BUILD 2089 re-pin: label = tap action */ &&
        T.els['route-connect-sub'].textContent === 'Mozilla' &&
        T.els['route-exit'].textContent === '— · No tunnel',
       'RB-1i tab-page chrome derives Mozilla attempt like Home');
@@ -429,7 +429,7 @@ function makeWorld(opts) {
       selectedId: 'gone', stamp: { profileId: 's1', token: {} },
       screen: 'servers' });
     T.ctx.__refresh();
-    ok(T.els['route-connect-word'].textContent === 'Connecting…' &&
+    ok(T.els['route-connect-word'].textContent === 'Cancel connect' /* BUILD 2089 re-pin: label = tap action */ &&
        T.els['route-connect-sub'].textContent === 'V2Ray · Sing Two' &&
        T.els['route-session'].textContent === '3000 B up · 4000 B down',
       'RB-3h tab chrome in-flight: attempt identity, no fallback invention');

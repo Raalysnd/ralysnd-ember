@@ -287,7 +287,7 @@ ok(ps1Src.includes("'build2067-tb-stub-test.cjs'"),
     W.ctx.__refresh(); W.ctx.__rail();
     ok(W.ctx.__yield() === null &&
        W.ctx.__homeWord() === 'mozilla' &&
-       W.els['route-connect-word'].textContent === 'Connecting…' &&
+       W.els['route-connect-word'].textContent === 'Cancel connect' /* BUILD 2089 re-pin: label = tap action */ &&
        W.els['rail-status-word'].textContent === 'CONNECTING' &&
        W.els['rail-status-sub'].textContent ===
          'Mozilla · connecting via V2Ray bootstrap donor',

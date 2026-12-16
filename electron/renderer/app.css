@@ -447,3 +447,17 @@ input.fieldbox:focus{border-color:var(--orange)}
 #v2ray-subs .sgfoot{display:flex;justify-content:space-between;gap:12px;
  padding:7px 2px 2px;font-size:12px;color:var(--dim)}
 .v2ray-subs-panel .search{flex:none;margin-bottom:6px}
+
+/* ---- BUILD 2089 connect-button states (one mapping, both buttons) ----
+   Unproven Disconnect = amber outline (core live, proof pending —
+   never the idle solid-orange Connect face, never Connected red).
+   Stopping = dim + no pulse. Chip mirrors route button exactly. */
+#route-connect.unproven{border-color:rgba(255,179,71,.75);color:#FFB347;
+    background:rgba(255,179,71,.08);}
+#route-connect.stopping{opacity:.55;animation:none;}
+.chipbtn.lit{border-color:rgba(255,107,94,.6);color:var(--red);
+    background:rgba(255,107,94,.07);}
+.chipbtn.unproven{border-color:rgba(255,179,71,.75);color:#FFB347;
+    background:rgba(255,179,71,.08);}
+.chipbtn.connecting{animation:ember-dot-blink 1.05s ease-in-out infinite;}
+.chipbtn.stopping{opacity:.55;}

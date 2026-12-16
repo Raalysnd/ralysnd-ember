@@ -754,6 +754,12 @@ function homeWordEngine() {
   if (mozillaBootstrapAttempt()) return 'mozilla'; // ADV13-2
   const live = liveWordEngine();
   if (live) return live;
+  /* BUILD 2089: an Unproven engine's core is LIVE — Home must
+   * paint its Disconnect, never another engine's Connect over
+   * the running core (owner: buttons unclear when connected). */
+  const unproven = ENGINES.find(e =>
+    String(engineState.get(e) || '').trim().toLowerCase() === 'unproven');
+  if (unproven) return unproven;
   const sel = selectedWordEngine();
   if (isInFlightWord(engineState.get(sel))) return sel;
   return ENGINES.find(e => isInFlightWord(engineState.get(e))) || sel;
@@ -1837,7 +1843,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2088</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2089</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1848,7 +1854,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2088</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2089</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -1955,7 +1961,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2088 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">2089 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -2031,6 +2037,8 @@ function render() {
   if (window.__shootConnected) {
     engineState.set('v2ray', currentScreen === 'home-connected' ? 'Connected' : 'Idle');
   }
+  /* BUILD 2089 shoot hook: force one engine word for state renders. */
+  if (window.__shootWord) engineState.set(window.__shootWord.engine, window.__shootWord.word);
   fitStage();
   document.querySelectorAll('.map img').forEach(img => { img.src = 'assets/map_backdrop_home.webp'; });
   wireRail(); wireTopbar(); wireWindowControls(); wireControls(); refreshRailStates(); refreshConnectBar(); refreshServiceBar();
@@ -2219,14 +2227,29 @@ function refreshRailStates() {
   const bootstrapConnected = bootstrap && mozillaWord === 'connected';
   const bootstrapPreparing = bootstrap && !bootstrapConnected &&
     !isInFlightWord(engineState.get('mozilla'));
+  /* BUILD 2089: rail word follows the same live fact as the
+   * buttons — Unproven core up reads UNPROVEN (amber), an
+   * in-flight attempt CONNECTING/STOPPING, never DISCONNECTED
+   * over a running core/attempt. */
+  const railUnproven = !live && ENGINES.some(e =>
+    String(engineState.get(e) || '').trim().toLowerCase() === 'unproven');
+  const railFlight = !live && !railUnproven
+    ? ENGINES.map(e => String(engineState.get(e) || '').trim().toLowerCase())
+        .find(w => isInFlightWord(w)) : null;
   const wEl = document.getElementById('rail-status-word');
   if (wEl) {
     wEl.textContent = bootstrapConnected ? 'CONNECTED'
       : bootstrapStopping ? 'STOPPING'
       : bootstrapPreparing ? 'PREPARING'
-      : bootstrap ? 'CONNECTING' : (live ? 'CONNECTED' : 'DISCONNECTED');
+      : bootstrap ? 'CONNECTING'
+      : live ? 'CONNECTED'
+      : railUnproven ? 'UNPROVEN'
+      : railFlight ? (railFlight === 'stopping' ? 'STOPPING' : 'CONNECTING')
+      : 'DISCONNECTED';
     wEl.style.color = bootstrap && !bootstrapConnected ? '#FF7A29'
-      : (live ? '#3ED598' : '#8E8E94');
+      : live ? '#3ED598'
+      : railUnproven ? '#FFB347'
+      : railFlight ? '#FF7A29' : '#8E8E94';
     wEl.classList.toggle('lit', live && (!bootstrap || bootstrapConnected));
   }
   const sEl = document.getElementById('rail-status-sub');
@@ -2947,9 +2970,7 @@ function paintEnginePage() {
       const chipEl = document.getElementById('v2ray-selected-ping');
       if (chipEl) chipEl.innerHTML = pingChipHtml(null);
     }
-    const connectChip = document.getElementById('v2ray-connect-chip');
-    if (connectChip) connectChip.textContent =
-      isConnectedWord(engineState.get('v2ray')) ? 'Disconnect' : 'Connect';
+    paintV2rayConnectChip(); // BUILD 2089: same mapping as route button
     const bytesEl = document.getElementById('v2ray-session-bytes');
     if (bytesEl) bytesEl.textContent =
       fmtBytes(profiles.reduce((a, x) => a + (x.upBytes || 0), 0)) + ' / ' +
@@ -3817,6 +3838,50 @@ function paintConnectStatus(eng, word) {
  * engine of their own (Servers / Settings / Account / Logs)
  * the card follows the selected engine, as the samples show it
  * present on every page. */
+/* BUILD 2089 (owner verdict: buttons unclear when connected):
+ * ONE state→button mapping for EVERY connect surface (route
+ * button on Home/V2Ray/Mozilla/Lantern + the V2Ray page chip).
+ * The label names what a tap DOES, never just the state:
+ *   Idle/Failed   Connect (tap connects)      solid orange
+ *   Connecting…   Cancel connect (tap cancels) pulsing
+ *   Stopping      Stopping… (tap refused)      dim, disabled
+ *   Unproven      Disconnect (tap stops core)  amber outline
+ *   Connected     Disconnect (tap disconnects) red outline (.lit)
+ * Pre-2089 the chip only knew Connected (Unproven/Connecting
+ * read Connect while a tap disconnected/cancelled, and it went
+ * stale — repainted only on render, never on state change),
+ * Stopping read "Connecting…", and Unproven Disconnect wore
+ * the idle solid-orange Connect face. */
+function connectButtonState(word, eng) {
+  const w = String(word || '').trim().toLowerCase();
+  if (w === 'connected') return { label: 'Disconnect', cls: 'lit', enabled: true };
+  if (w === 'unproven') return { label: 'Disconnect', cls: 'unproven', enabled: true };
+  if (w === 'stopping') return { label: 'Stopping…', cls: 'stopping', enabled: false };
+  if (isInFlightWord(w)) return { label: 'Cancel connect', cls: 'connecting', enabled: true };
+  return { label: eng === 'lantern' ? 'Connect with Lantern' : 'Connect', cls: '', enabled: true };
+}
+/* The V2Ray page's second connect surface, painted from the
+ * same mapping on every refreshConnectBar (state-change
+ * listener included) — the two buttons can never disagree. */
+function paintV2rayConnectChip() {
+  const chip = document.getElementById('v2ray-connect-chip');
+  if (!chip) return;
+  const st = connectButtonState(engineState.get('v2ray'), 'v2ray');
+  chip.textContent = st.label;
+  chip.classList.toggle('lit', st.cls === 'lit');
+  chip.classList.toggle('unproven', st.cls === 'unproven');
+  chip.classList.toggle('connecting', st.cls === 'connecting');
+  chip.classList.toggle('stopping', st.cls === 'stopping');
+  chip.classList.toggle('fill', st.cls === '');
+  if (typeof chip.setAttribute === 'function') {
+    if (st.enabled) { if (typeof chip.removeAttribute === 'function') chip.removeAttribute('aria-disabled'); }
+    else chip.setAttribute('aria-disabled', 'true');
+  }
+  if (chip.style) {
+    chip.style.pointerEvents = st.enabled ? '' : 'none';
+    chip.style.cursor = st.enabled ? 'pointer' : 'default';
+  }
+}
 function paintRouteBar(barEng) {
   if (!barEng) return;
   const word = engineState.get(barEng);
@@ -3840,21 +3905,25 @@ function paintRouteBar(barEng) {
    * honest face. mozillaSigningOut is declared with the panel
    * state below; this painter only runs after boot. */
   const signOutBlocksConnect = barEng === 'mozilla' && mozillaSigningOut && !connected;
+  /* BUILD 2089: label/colour/enabled from the one mapping;
+   * bootstrapPreparing keeps its Preparing… face (tap joins
+   * the prepare as a Mozilla connect). */
+  const bst = connectButtonState(word, barEng);
+  const unproven = String(word || '').trim().toLowerCase() === 'unproven';
   if (btn) {
-    btn.classList.toggle('lit', connected);
-    btn.classList.toggle('connecting', inFlight || bootstrapPreparing);
-    btn.classList.toggle('dis', signOutBlocksConnect);
+    btn.classList.toggle('lit', bst.cls === 'lit');
+    btn.classList.toggle('unproven', bst.cls === 'unproven');
+    btn.classList.toggle('stopping', bst.cls === 'stopping');
+    btn.classList.toggle('connecting', bst.cls === 'connecting' || bootstrapPreparing);
+    btn.classList.toggle('dis', signOutBlocksConnect || !bst.enabled);
     if (typeof btn.setAttribute === 'function') {
-      if (signOutBlocksConnect) btn.setAttribute('aria-disabled', 'true');
+      if (signOutBlocksConnect || !bst.enabled) btn.setAttribute('aria-disabled', 'true');
       else if (typeof btn.removeAttribute === 'function') btn.removeAttribute('aria-disabled');
     }
-    if (btn.style) btn.style.pointerEvents = signOutBlocksConnect ? 'none' : '';
+    if (btn.style) btn.style.pointerEvents = (signOutBlocksConnect || !bst.enabled) ? 'none' : '';
   }
   const w = document.getElementById('route-connect-word');
-  /* BUILD 2087: Unproven = core live, traffic not yet proven —
-   * tap stops it (Disconnect), but never orange-lit. */
-  const unproven = String(word || '').trim().toLowerCase() === 'unproven';
-  if (w) w.textContent = (connected || unproven) ? 'Disconnect' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : (barEng === 'lantern' ? 'Connect with Lantern' : 'Connect')));
+  if (w) w.textContent = bootstrapPreparing ? 'Preparing…' : bst.label;
   const s = document.getElementById('route-connect-sub');
   if (s) {
     /* ADV11-1: connected/in-flight the sub-line names the
@@ -3873,7 +3942,7 @@ function paintRouteBar(barEng) {
   const pill = document.getElementById('home-pill');
   if (pill) {
     pill.className = connected ? 'pill ok' : ((inFlight || bootstrapPreparing || unproven) ? 'pill warn' : 'pill off');
-    pill.innerHTML = '<span class="dot"></span>' + (connected ? 'Traffic proven' : (unproven ? 'Traffic unproven' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : 'No tunnel'))));
+    pill.innerHTML = '<span class="dot"></span>' + (connected ? 'Traffic proven' : (unproven ? 'Traffic unproven' : (String(word || '').trim().toLowerCase() === 'stopping' ? 'Stopping…' : (inFlight ? 'Connecting…' : (bootstrapPreparing ? 'Preparing…' : 'No tunnel')))));
   }
   const statusPanel = document.getElementById('home-status-panel');
   if (statusPanel) statusPanel.classList.toggle('lit', connected);
@@ -3892,6 +3961,7 @@ function refreshConnectBar() {
       isInFlightWord(engineState.get(sel)) ||
       (sel === 'mozilla' && mozillaBootstrapAttempt())); // ADV13-3 + ADV14-3
     paintRouteBar(sel);
+    paintV2rayConnectChip(); // BUILD 2089: chip follows state, never stale
     return;
   }
   const word = engineState.get(eng);
@@ -3947,6 +4017,7 @@ function refreshConnectBar() {
   // in-flight words get .connecting there. One control, one
   // paint path.
   paintRouteBar(eng);
+  paintV2rayConnectChip(); // BUILD 2089: both buttons, one mapping
 }
 
 /* BUILD 2044 (F5 fidelity): the frame wiring that replaces the
@@ -9636,7 +9707,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2088');
+  lines.push('Build: 2089');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -10744,6 +10815,16 @@ function wireControls() {
      * engine (Disconnect/cancel), engine pages their own,
      * pre-connect the selected engine. */
     routeBtn.onclick = () => toggleConnect(engineOf(currentScreen) || homeWordEngine());
+  }
+  /* BUILD 2089: the V2Ray chip binds by ID, not by label —
+   * its label is state-driven (Connect / Cancel connect /
+   * Stopping… / Disconnect) and a label-matched binding died
+   * in every non-Connect state. Same toggleConnect funnel. */
+  const chipBtn = document.getElementById('v2ray-connect-chip');
+  if (chipBtn) {
+    chipBtn.dataset.emberWired = '1';
+    chipBtn.onclick = () => { Promise.resolve().then(() => toggleConnect('v2ray')).catch(e => showSvcError(e)); };
+    paintV2rayConnectChip();
   }
   /* BUILD 2060 win-fresh: the sample header actions. Each one is
    * bound to a real effect here — nothing in the new header is a

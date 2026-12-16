@@ -71,7 +71,7 @@ const railChunk = sliceOf(appSrc, 'function refreshRailStates',
   '/* ---------- honest page painting');
 const barChunk = sliceOf(appSrc, 'function paintBarCells',
   'const ROUTING_LABELS');
-const routeChunk = sliceOf(appSrc, 'function paintRouteBar',
+const routeChunk = sliceOf(appSrc, 'function connectButtonState', 'function paintRouteBar') + sliceOf(appSrc, 'function paintRouteBar', /* BUILD 2089 one mapping */
   'function refreshConnectBar');
 const enginePageChunk = sliceOf(appSrc, 'function paintEnginePage',
   '/* BUILD 2062 (M-4): a boot-adopted');

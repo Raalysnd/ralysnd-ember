@@ -45,8 +45,8 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
 
 /* B-stamp */
 {
-  ok(appSrc.includes("lines.push('Build: 2088')"), 'B-stamp: problem report Build line');
-  ok((hostLogSrc.match(/Build: 2088/g) || []).length >= 2,
+  ok(appSrc.includes("lines.push('Build: 2089')"), 'B-stamp: problem report Build line');
+  ok((hostLogSrc.match(/Build: 2089/g) || []).length >= 2,
     'B-stamp: both service-log export headers stamped');
 }
 
@@ -109,15 +109,15 @@ const tpl = read(electronDir, 'renderer', 'templates.json');
 
 /* Stamps + registration parity */
 {
-  ok(appSrc.includes('v2088') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2088');
-  ok(tpl.includes('v2088') && !tpl.includes('v2087'), 'stamps: templates 2088, no 2087');
+  ok(appSrc.includes('v2089') && appSrc.includes('BUILD 2086'), 'stamps: app.js 2089');
+  ok(tpl.includes('v2089') && !tpl.includes('v2087'), 'stamps: templates 2089, no 2087');
   const ps1 = read(rootDir, 'scripts', 'build-windows.ps1');
-  ok(ps1.includes('$BuildNumber = 2088'), 'stamps: ps1 default 2088');
+  ok(ps1.includes('$BuildNumber = 2089'), 'stamps: ps1 default 2089');
   ok(ps1.includes("'build2086-stub-test.cjs'"), 'registration: ps1 lists build2086 suite');
   const runner = read(electronDir, 'tools', 'run-stub-suites.cjs');
   ok(runner.includes("'build2086-stub-test.cjs'"), 'registration: runner lists build2086 suite');
   const wf = read(rootDir, '.github', 'workflows', 'windows.yml');
-  ok((wf.match(/-BuildNumber 2088/g) || []).length === 3, 'stamps: workflow 2088 x3');
+  ok((wf.match(/-BuildNumber 2089/g) || []).length === 3, 'stamps: workflow 2089 x3');
 }
 console.log(count + ' checks, ' + fails + ' fails');
 process.exit(fails ? 1 : 0);

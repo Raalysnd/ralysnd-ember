@@ -58,7 +58,7 @@ const railChunk = sliceOf(appSrc, 'function refreshRailStates',
   '/* ---------- honest page painting');
 const barChunk = sliceOf(appSrc, 'function paintBarCells',
   'const ROUTING_LABELS');
-const routeChunk = sliceOf(appSrc, 'function paintRouteBar',
+const routeChunk = sliceOf(appSrc, 'function connectButtonState', '/* The V2Ray page') + sliceOf(appSrc, 'function paintRouteBar', /* BUILD 2089 one mapping */
   'function refreshConnectBar');
 const homeChunk = sliceOf(appSrc, 'function paintHome()',
   '/* paintGuardianPanel');

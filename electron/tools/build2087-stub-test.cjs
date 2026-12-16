@@ -120,8 +120,8 @@ const ctrlSrc = read(rendererDir, 'controllers.js');
 
   /* --- paint + stamps --- */
   ok(appSrc.includes("'Traffic unproven'"), 'paint: pill Traffic unproven');
-  ok(appSrc.includes("(connected || unproven) ? 'Disconnect'"), 'paint: Unproven button Disconnect, not lit');
-  ok(appSrc.includes('v2088') && appSrc.includes('BUILD 2087'), 'stamps: app 2088');
+  ok(appSrc.includes("if (w === 'unproven') return { label: 'Disconnect', cls: 'unproven'"), 'paint: Unproven button Disconnect, not lit (BUILD 2089 mapping re-pin)');
+  ok(appSrc.includes('v2089') && appSrc.includes('BUILD 2089'), 'stamps: app 2089');
   ok(ctrlSrc.includes('proof gate removed'), 'controllers: 2087 gate comment');
 
   console.log(fails ? ('\n' + fails + ' FAILURES') : '\nALL BUILD2087 STUB TESTS PASS (' + count + ')');

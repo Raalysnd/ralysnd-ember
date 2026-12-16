@@ -215,6 +215,7 @@ const stripComments = s => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\
   const selectedProfileFor = () => ({ name: 'DE · Frankfurt — Reality 01' });
   const connectedProfileFor = selectedProfileFor; // ADV11-1 session=selected here
   const ENGINE_LABEL = { v2ray: 'V2Ray' };
+  const connectButtonState = eval('(' + extractFn(appSrc, 'connectButtonState') + ')'); // BUILD 2089: one mapping
   const paintRouteBar = eval('(' + src + ')');
   const btn = () => els['route-connect'];
   words.v2ray = 'Connected';

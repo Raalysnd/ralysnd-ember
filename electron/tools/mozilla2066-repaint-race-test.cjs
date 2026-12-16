@@ -111,7 +111,7 @@ ok(/\(accountKnown && stale\)/.test(region) && /e\.mozillaCoreUnreachable/.test(
 ok(/if \(engine === 'mozilla' && !wasConnected && mozillaSigningOut\) \{[\s\S]{0,300}sign-out is still in progress/.test(app),
   'M-1R: toggleConnect Mozilla connect refuses during sign-out (funnel guard, honest note)');
 ok(/const signOutBlocksConnect = barEng === 'mozilla' && mozillaSigningOut && !connected;/.test(app) &&
-   /btn\.classList\.toggle\('dis', signOutBlocksConnect\);/.test(app) &&
+   /btn\.classList\.toggle\('dis', signOutBlocksConnect \|\| !bst\.enabled\);/ /* BUILD 2089 re-pin: Stopping also disables */.test(app) &&
    /Sign-out in progress — Connect waits for it to finish/.test(app),
   'M-1R: hero Connect disabled (dis + aria + pointer-events + sub-line) during sign-out, Disconnect stays live');
 ok((app.match(/if \(eng === 'mozilla' && mozillaSigningOut\) return;/g) || []).length === 2,
@@ -1087,7 +1087,7 @@ async function pingInFlight(src) {
     const paintRouteBar = vm.runInContext(src + '\n;paintRouteBar;', sandbox);
     return { paintRouteBar, els, sandbox };
   }
-  const routeBarSrc = extractFn('function paintRouteBar(barEng)', 'function refreshConnectBar()');
+  const routeBarSrc = extractFn('function connectButtonState(word, eng)', '/* The V2Ray page') + extractFn('function paintRouteBar(barEng)', 'function refreshConnectBar()'); // BUILD 2089: one mapping
   {
     const h = routeBarHarness(routeBarSrc);
     h.sandbox.mozillaSigningOut = true;

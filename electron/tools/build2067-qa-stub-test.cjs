@@ -357,7 +357,7 @@ const settle = async (p) => {
        W.heroWord.textContent === 'Connecting' &&
        W.heroSub.textContent === 'Connecting… V2Ray' &&
        W.els['connect-status'].textContent === 'Connecting… V2Ray' &&
-       W.els['route-connect-word'].textContent === 'Connecting…' &&
+       W.els['route-connect-word'].textContent === 'Cancel connect' /* BUILD 2089 re-pin: label = tap action */ &&
        W.els['route-connect-sub'].textContent === 'V2Ray · Sing Two' &&
        /Connecting/.test(W.els['home-pill'].innerHTML) &&
        W.els['cs-exit'].textContent === '— · No tunnel' &&
