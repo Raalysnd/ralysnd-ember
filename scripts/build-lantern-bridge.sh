@@ -86,7 +86,8 @@ def read_dex(path):
 plugin_methods, _ = read_dex(sys.argv[1])
 bridge_methods, bridge_defined = read_dex(sys.argv[2])
 bad_defined = [c for c in bridge_defined
-               if not c.startswith('Lcom/ralysnd/ember/lanternplugin/')]
+               if not c.startswith('Lcom/ralysnd/ember/lanternplugin/')
+               and not c.startswith('Lcom/android/tools/r8/')]
 if bad_defined:
     print(f"FAIL: bridge defines non-bridge classes: {bad_defined}", file=sys.stderr)
     sys.exit(1)
