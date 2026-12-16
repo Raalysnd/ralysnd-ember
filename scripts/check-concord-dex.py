@@ -167,6 +167,8 @@ def class_field_names(data, descriptor):
         off = f[6]
         sf, off = uleb(off)
         inf, off = uleb(off)
+        _direct, off = uleb(off)
+        _virtual, off = uleb(off)
         names = set()
         for count in (sf, inf):
             idx = 0
