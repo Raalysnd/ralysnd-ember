@@ -21,7 +21,7 @@
 <p align="center">
   <a href="#download"><b>⬇ Download</b></a>
   &nbsp;·&nbsp; <a href="README.fa.md">🇮🇷 فارسی</a>
-  &nbsp;·&nbsp; Android 2.2.0 (build 2158) &nbsp;·&nbsp; Windows 2.2.0 (build 2044)
+  &nbsp;·&nbsp; Android 2.2.0 (build 2198) &nbsp;·&nbsp; Windows 2.2.0 (build 2089)
 </p>
 
 ---
@@ -42,34 +42,44 @@ defaults you already know from v2rayNG — including its DNS — stay verbatim u
 
 | Platform | Get it | Notes |
 |---|---|---|
-| **Android** | [**RalysndEmber2.apk**](https://github.com/Mojdee12/ralysnd-ember/releases/download/v2160/RalysndEmber2.apk) (build 2160) | Android 8.0+, arm64. The in-app updater follows the [latest release](https://github.com/Mojdee12/ralysnd-ember/releases/latest). |
-| **Windows** | [**Ralysnd-Ember-2.2.0-Windows-Setup-x64.exe**](https://github.com/Mojdee12/ralysnd-ember/releases/download/v2048-windows/Ralysnd-Ember-2.2.0-Windows-Setup-x64.exe) (build 2048) | Windows 10/11 x64 installer — no extraction needed, just run it. Installs the app plus the Ember engine service. |
+| **Android** | [**RalysndEmber2.apk**](https://github.com/Raalysnd/ralysnd-ember/releases/download/v2198/RalysndEmber2.apk) (build 2198) | Android 8.0+, arm64. The in-app updater follows the [latest release](https://github.com/Mojdee12/ralysnd-ember/releases/latest). |
+| **Windows** | [**Ralysnd-Ember-2.2.0-Windows-Setup-x64.exe**](https://github.com/Raalysnd/ralysnd-ember/releases/tag/v2089-windows) (build 2089) | Windows 10/11 x64 installer — no extraction needed, just run it. Installs the app plus the Ember engine service. |
 
 All releases: [github.com/Mojdee12/ralysnd-ember/releases](https://github.com/Mojdee12/ralysnd-ember/releases)
 
 ## Screenshots
 
-### Android — the actual app (build 2150 screens)
+### Android — current UI (2026-12-16)
 
 <p align="center">
-  <img src="assets/screenshots/home.png" width="270" alt="Home — Map Control over the dotted world map, engine chips, connect pill">
-  <img src="assets/screenshots/v2ray-configs.png" width="270" alt="V2Ray configurations with per-config ping and speed-test results">
-  <img src="assets/screenshots/subscriptions.png" width="270" alt="Subscriptions with traffic quota and expiry">
+  <img src="assets/screenshots-20261216/home-2026-12-16.png" width="270" alt="Home — Map Control over the dotted world map, engine chips, connect pill">
+  <img src="assets/screenshots-20261216/v2ray-2026-12-16.png" width="270" alt="V2Ray configurations with per-config ping and speed-test results">
+  <img src="assets/screenshots-20261216/subscriptions-2026-12-16.png" width="270" alt="Subscriptions with traffic quota and expiry">
 </p>
 <p align="center">
   <img src="assets/screenshots/dpi-lab.png" width="270" alt="DPI Strategy Lab — per-config strategy discovery with honest verdicts">
   <img src="assets/screenshots/dns-presets.png" width="270" alt="DNS presets — global resolvers and Iran anti-sanctions resolvers">
 </p>
 
-### Windows — the actual packaged app (build 2044)
+### Windows — current UI (build 2089, V2Ray working, connect-button states fixed)
 
 <p align="center">
-  <img src="assets/screenshots-win/home-connected.png" width="620" alt="Windows — Map Control home, connected, engine dock">
+  <img src="assets/screenshots-20261216/windows-home-2026-12-16.png" width="620" alt="Windows — Map Control home, connected, engine dock">
 </p>
 <p align="center">
   <img src="assets/screenshots-win/v2ray.png" width="620" alt="Windows — V2Ray engine page with per-config traffic counters">
   <img src="assets/screenshots-win/settings.png" width="620" alt="Windows — full Settings; the engine section follows the selected engine">
 </p>
+
+## New in 2196–2198 (2026-12-16)
+
+- **Concord engine** (optional, default OFF): the Concord Rust core (concord-net, GPL-3.0) built from source in CI as an arm64 sidecar dialer for V2Ray profiles, MITM off, credited in-app.
+- **MASQUE tested SNI**: SNI candidates are probe-tested with real TLS handshakes, the fastest answering one connects, and a filtered SNI auto-rotates to the next working one (remembered per network, shown with ping in the UI).
+- **WireGuard identity fix**: the registered identity is now actually read by the tunnel run.
+- **Battery fixes**: stacked periodic wakeups removed (probe downloads, fsync loops, notification re-posts).
+- **2196 features** (all default OFF): import quarantine, usage ranking, streaming delay results, editable templates, outbound quality dashboard, DNSTT smart resolver pool, gRPC path preservation, routing-data hash skip.
+- **Full-audit fixes** across Lantern, Mozilla, Psiphon, WARP/MASQUE, Concord/sidecars, URnetwork, AmneziaWG and import paths.
+- **Windows**: V2Ray connects on the owner's PC (proof-gate teardown removed, PattNG-shaped), connect buttons show the tap action.
 
 ## Engines
 
@@ -77,6 +87,7 @@ All releases: [github.com/Mojdee12/ralysnd-ember/releases](https://github.com/Mo
 |---|---|
 | **Mozilla** | Firefox IP Protection (Guardian) — Firefox Account sign-in, locations fetched live from Mozilla with real through-tunnel delay tests, multi-account quota failover, Guardian pass renewal through the live tunnel |
 | **V2Ray** | Full Xray-core client: VLESS / VMess / Trojan / Shadowsocks / WireGuard / Hysteria2 / SOCKS5 / HTTP, REALITY (incl. `mldsa65Verify`), XHTTP, gRPC, WebSocket, HTTPUpgrade, mKCP, QUIC, ECH, uTLS fingerprints, fragment, mux, fakeDNS. On Android the TUN bridge is **hev-socks5-tunnel** (legacy tunlink kept as an option); on Windows a system TUN service owns the adapter |
+| **Concord** | Optional Rust core (concord-net) sidecar dialer, default OFF |
 | **Sidecar (sing-box / Mieru)** | TUIC, Hysteria2, AnyTLS, Snell, NaiveProxy and Mieru profiles connect through the bundled sing-box sidecar instead of being refused |
 | **WireGuard** | WireGuard + AmneziaWG obfuscation (Jc/Jmin/Jmax, S1/S2, H1–H4, I1), per-peer handshake/traffic stats, profile MTU honoured, endpoint scanner |
 | **OpenVPN** | .ovpn profiles (file, paste, or `ovpn://` links) with real LZO compression and an encrypted credential vault |
