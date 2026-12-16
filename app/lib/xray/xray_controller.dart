@@ -26,6 +26,7 @@ import 'effective_json.dart';
 import 'problem_report.dart';
 import 'dnscrypt_config.dart';
 import 'dnstt_args.dart';
+import 'features_2196.dart';
 import 'dnstt_platform.dart';
 import 'olcrtc_args.dart';
 import 'olcrtc_platform.dart';
@@ -1145,6 +1146,12 @@ class XrayController extends ChangeNotifier {
   /// process per call, so _pollStats runs it on a 12 s
   /// sub-cadence inside the 2 s poll instead of on every
   /// busy tick (~1,800 spawns/hour while streaming).
+  /// Build 2196 (battery): backgrounded, the sub-cadence
+  /// stretches to 120 s (xrayStatsQueryPeriod) — up to 2195
+  /// the 30 s background poll tick still spawned the stats
+  /// process and fsynced the sidecar on effectively every
+  /// tick. The poll tick itself stays 30 s backgrounded;
+  /// only this spawn+write pair stretches.
   /// Lossless: since build 2125 (audit A25-06) the query
   /// no longer resets the core's counters — deltas are
   /// computed from cumulative values, so the counters
@@ -1219,6 +1226,39 @@ class XrayController extends ChangeNotifier {
   /// The loaded history store, for the chart page — null when
   /// nothing has been recorded this process.
   TrafficHistoryStore? get trafficHistory => _trafficHistory;
+
+  /// Build 2196 (#11): fold one DNSTT start outcome into
+  /// the picked resolver's persisted score.
+  Future<void> _scorePoolResolver(String resolver, bool success) async {
+    settings.dnsttResolverScores[resolver] = resolverScoreAfter(
+      settings.dnsttResolverScores[resolver] ?? 0,
+      success: success,
+    );
+    await _save();
+  }
+
+  /// Build 2196 (#6): every profile's recorded delay
+  /// outcomes across networks, oldest first — the
+  /// outbound-quality dashboard's data. Read-only view of
+  /// the 2159 history; nothing new is recorded.
+  Map<String, List<DelayOutcome>> delayOutcomesByProfile2196() {
+    final out = <String, List<DelayOutcome>>{};
+    for (final byProfile in _delayHistory2159.values) {
+      byProfile.forEach((id, outcomes) {
+        (out[id] ??= []).addAll(outcomes);
+      });
+    }
+    for (final list in out.values) {
+      list.sort((a, b) => a.atMs.compareTo(b.atMs));
+    }
+    return out;
+  }
+
+  /// Build 2196 (#15): the routing-data state the
+  /// settings row shows after the last geo install —
+  /// 'already up to date', 'updated', or '' before the
+  /// first install of this process.
+  String geoDataState2196 = '';
 
   /// Build 2105: the provider-DNS pins of the live session,
   /// computed at connect (and at a seamless switch) and reused
@@ -4101,14 +4141,41 @@ class XrayController extends ChangeNotifier {
         // whatever already landed whole).
         if (_disposed) return;
         final target = File('${dir.path}/${entry.key}');
-        if (await target.exists() && await target.length() == entry.value) {
-          continue;
+        // Build 2196 (#15): with the hash check on, an
+        // installed file whose SHA-256 matches the bundled
+        // one is already up to date — the multi-megabyte
+        // rewrite is skipped — and a same-length file with
+        // different bytes (invisible to the length check)
+        // is replaced. Gate off: the length rule, exactly
+        // as before, and the asset is not even loaded.
+        if (!settings.routingDataHashCheckEnabled) {
+          if (await target.exists() && await target.length() == entry.value) {
+            if (geoDataState2196 != 'updated') {
+              geoDataState2196 = 'already up to date';
+            }
+            continue;
+          }
         }
         final data = await rootBundle.load('assets/geo/${entry.key}');
+        final bundled = data.buffer.asUint8List();
+        if (settings.routingDataHashCheckEnabled &&
+            await target.exists() &&
+            geoFileAction(
+                  hashCheckEnabled: true,
+                  installedBytes: await target.readAsBytes(),
+                  bundledBytes: bundled,
+                ) ==
+                GeoFileAction.alreadyUpToDate) {
+          if (geoDataState2196 != 'updated') {
+            geoDataState2196 = 'already up to date';
+          }
+          continue;
+        }
         // tmp + flush + rename: a kill mid-write leaves the
         // previous file (or nothing), never a torn one that
         // passes the length check.
-        await AtomicJsonStore.writeBytes(target, data.buffer.asUint8List());
+        await AtomicJsonStore.writeBytes(target, bundled);
+        geoDataState2196 = 'updated';
       }
     } catch (_) {
       // Without them only the geo presets fail, and the core says so.
@@ -6094,6 +6161,17 @@ class XrayController extends ChangeNotifier {
         if (carried[identityOf(f)] case final List<Profile> queue)
           for (final c in queue) c.id,
     };
+    // Build 2196 (#5): locally edited template profiles
+    // the refresh must not overwrite (gate on). A fetched
+    // copy matching one is dropped in favour of the local
+    // form below; one the provider no longer lists is
+    // re-added after the merge.
+    final protectedOld = <Profile>[
+      if (settings.protectLocalEditsEnabled)
+        for (final queue in carried.values)
+          for (final old in queue)
+            if (old.localEditsProtected) old,
+    ];
     final usedIds = <String>{};
     for (final p in storeFetched) {
       p.subscriptionId = sub.id;
@@ -6131,6 +6209,12 @@ class XrayController extends ChangeNotifier {
             }
           }
         }
+      }
+      if (old != null && protectedOld.contains(old)) {
+        // Build 2196 (#5): the local template stands; the
+        // provider's copy of this node is set aside.
+        profiles.add(old);
+        continue;
       }
       if (old != null) {
         p.totalDownBytes = old.totalDownBytes;
@@ -6201,7 +6285,24 @@ class XrayController extends ChangeNotifier {
         p.dnsPingMs = old.dnsPingMs;
         p.dnsPingAtMs = old.dnsPingAtMs;
       }
+      // Build 2196 (#2): a fetched profile the core
+      // cannot run as fetched is quarantined with its
+      // reason (visible in the quarantine list) instead
+      // of importing as a normal-looking dead row. The
+      // rest of the import proceeds either way.
+      if (settings.importQuarantineEnabled) {
+        final reason = importQuarantineReason(p);
+        if (reason != null) {
+          p.quarantined = true;
+          p.quarantineReason = reason;
+        }
+      }
       profiles.add(p);
+    }
+    // Build 2196 (#5): protected templates the provider
+    // no longer lists survive the refresh untouched.
+    for (final old in protectedOld) {
+      if (!profiles.any((p) => p.id == old.id)) profiles.add(old);
     }
     // Build 2095 (third-pass audit 4c-3 + feature 3): the
     // userinfo values are kept when the response carries
@@ -6266,6 +6367,20 @@ class XrayController extends ChangeNotifier {
         ok: false,
       );
     }
+    // Build 2196 (#2): the set-aside items become a
+    // VISIBLE warning on the subscription (card + import
+    // quarantine page), not journal-only accounting.
+    // Gate off, the stored warning clears so a stale one
+    // never outlives the feature.
+    sub.lastImportWarning = settings.importQuarantineEnabled
+        ? importQuarantineWarning(
+            unsupportedSchemes: result.unsupportedSchemes,
+            corruptSchemes: result.corruptSchemes,
+            quarantinedCount: profilesOf(sub)
+                .where((p) => p.quarantined && p.quarantineReason.isNotEmpty)
+                .length,
+          )
+        : '';
     if (settings.importSafetyFilter) {
       for (final p in fetchedProfiles) {
         for (final w in importSafetyWarnings(p)) {
@@ -8250,8 +8365,13 @@ class XrayController extends ChangeNotifier {
     // _lastStatsQueryMs. A skipped tick loses nothing (the
     // counters keep accumulating until the next read); a
     // failed read likewise only defers the accounting.
+    // Build 2196 (battery): 12 s foregrounded, 120 s
+    // backgrounded (poll_policy) — the sidecar fsync below
+    // rides this same gate, so both stretch together.
     final queryNowMs = DateTime.now().millisecondsSinceEpoch;
-    if (queryNowMs - _lastStatsQueryMs < 12000) return;
+    final statsPeriodMs = xrayStatsQueryPeriod(foreground: _foreground)
+        .inMilliseconds;
+    if (queryNowMs - _lastStatsQueryMs < statsPeriodMs) return;
     _lastStatsQueryMs = queryNowMs;
     _statsBusy = true;
     try {
@@ -10583,9 +10703,18 @@ class XrayController extends ChangeNotifier {
     required String resolver,
     required String domain,
     required String pubkey,
+    // Build 2196 (#11): the resolver pool, comma-separated
+    // in the form; null keeps the stored pool.
+    List<String>? resolverPool,
   }) async {
     settings.dnsttResolverType = resolverType;
     settings.dnsttResolver = resolver.trim();
+    if (resolverPool != null) {
+      settings.dnsttResolverPool = [
+        for (final r in resolverPool)
+          if (r.trim().isNotEmpty) r.trim(),
+      ];
+    }
     settings.dnsttDomain = domain.trim();
     settings.dnsttPubkey = pubkey.trim();
     await _save();
@@ -11214,13 +11343,25 @@ class XrayController extends ChangeNotifier {
       );
       throw StateError('dnstt-not-configured');
     }
-    final args = buildDnsttArgs(settings);
+    // Build 2196 (#11): the smart resolver pool picks the
+    // best-scored resolver for this start; gate off (or
+    // an empty pool) the single configured resolver rides
+    // exactly as before. The outcome is scored below.
+    final poolPick = settings.smartResolverPoolEnabled
+        ? pickPoolResolver(settings)
+        : null;
+    final effectiveSettings = poolPick == null
+        ? settings
+        : (XraySettings.fromJson(settings.toJson())..dnsttResolver = poolPick);
+    final args = buildDnsttArgs(effectiveSettings);
     diagnostics.add(
       'chain',
       'Starting the DNSTT underlay (${settings.dnsttDomain} '
-          'via ${settings.dnsttResolver})…',
+          'via ${effectiveSettings.dnsttResolver}'
+          '${poolPick == null ? '' : ', picked by the resolver pool'})…',
     );
     if (!await DnsttPlatform.start(args)) {
+      if (poolPick != null) await _scorePoolResolver(poolPick, false);
       final st = await DnsttPlatform.state();
       diagnostics.add(
         'chain',
@@ -11235,6 +11376,7 @@ class XrayController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 250));
       final st = await DnsttPlatform.state();
       if (st.ready) {
+        if (poolPick != null) await _scorePoolResolver(poolPick, true);
         diagnostics.add(
           'chain',
           'The DNSTT client is listening on '
@@ -11244,6 +11386,7 @@ class XrayController extends ChangeNotifier {
         return args;
       }
       if (!st.running || st.stage == 'error') {
+        if (poolPick != null) await _scorePoolResolver(poolPick, false);
         diagnostics.add(
           'chain',
           'The DNSTT client stopped during start'
@@ -11253,6 +11396,7 @@ class XrayController extends ChangeNotifier {
         throw StateError('underlay-failed');
       }
     }
+    if (poolPick != null) await _scorePoolResolver(poolPick, false);
     diagnostics.add(
       'chain',
       'The DNSTT client did not open its listener in time; '
@@ -11533,6 +11677,18 @@ class XrayController extends ChangeNotifier {
         includePackages: bridgeLists.include,
         excludePackages: bridgeLists.exclude,
         smartIranEnabled: bridgeSmartIran,
+        // Build 2196: the bridge DNS dials the user's
+        // configured resolver — the WireGuard profile's own
+        // DNS when it carries one, else the stored remote
+        // resolver under its transport (primaryResolvers
+        // applies the ad-block preset + DoH/DoQ/TCP choice).
+        // bridgeDnsServerFor falls back to the design
+        // constant when the value names no usable resolver
+        // (unset, fakedns, the DNSCrypt loopback sidecar…).
+        // The Xray path's DNS is untouched.
+        dnsServer: p.wgDns.trim().isNotEmpty
+            ? p.wgDns
+            : primaryResolvers(settings).first,
       );
       final started = await BridgePlatform.start(
         jsonEncode(config),
@@ -14932,7 +15088,26 @@ class XrayController extends ChangeNotifier {
           settings.balancerPoolReserveIds[members.first.subscriptionId] ??
           const <String>[];
       final memberIds = {for (final m in members) m.id};
-      final reserves = <Profile>[];
+      // Build 2196: a picked reserve is a profile of this
+      // same subscription (the card's reserve picker), so it
+      // arrives inside [members] — partition it OUT of the
+      // active pool, held back for promotion. Before this,
+      // a same-group reserve id was skipped below and rode
+      // as an ordinary member: promotion was unreachable
+      // even with a stored pick. The partition keeps at
+      // least two active members (stale picks return).
+      final partition = partitionBalancerPoolMembers(
+        memberIds: [for (final m in members) m.id],
+        reserveIds: reserveIds,
+      );
+      final activeMembers = [
+        for (final id in partition.activeIds)
+          members.firstWhere((m) => m.id == id),
+      ];
+      final reserves = <Profile>[
+        for (final id in partition.reserveIds)
+          members.firstWhere((m) => m.id == id),
+      ];
       for (final id in reserveIds) {
         if (memberIds.contains(id)) continue;
         for (final p in profiles) {
@@ -14945,9 +15120,9 @@ class XrayController extends ChangeNotifier {
           }
         }
       }
-      final all = [...members, ...reserves];
+      final all = [...activeMembers, ...reserves];
       final definition = BalancerPoolDefinition(
-        memberIds: [for (final m in members) m.id],
+        memberIds: partition.activeIds,
         reserveIds: [for (final r in reserves) r.id],
       );
       final pool = BalancerPool(
@@ -18039,6 +18214,14 @@ class XrayController extends ChangeNotifier {
   int _scanNotifyLastMs = 0;
 
   void _notifyScanProgress() {
+    // Build 2196 (#4): streaming delay results — every
+    // result notifies at once, so rows land one by one in
+    // a large group instead of in 200 ms batches.
+    if (settings.streamingDelayResultsEnabled) {
+      _scanNotifyLastMs = DateTime.now().millisecondsSinceEpoch;
+      notifyListeners();
+      return;
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _scanNotifyLastMs < 200) return;
     _scanNotifyLastMs = now;

@@ -88,8 +88,19 @@ class CoreService : VpnService() {
                 mobile.Mobile.running() -> mobile.Mobile.exitCountry()
                 else -> ""
             }
-            connected = on && code.length == 2
-            ConnectWidget.updateAll(this@CoreService)
+            // Build 2196 (battery): the widget is refreshed
+            // only when the connected state actually flips,
+            // not on every 5–10 s poll. While this watcher
+            // runs the widget can only be CONNECTED or
+            // CONNECTING (on is true here), so the flip is
+            // the only widget-visible change this loop can
+            // produce; every other transition already calls
+            // updateAll at its own site.
+            val nowConnected = on && code.length == 2
+            if (nowConnected != connected) {
+                connected = nowConnected
+                ConnectWidget.updateAll(this@CoreService)
+            }
             // Proxy mode names the address apps connect to; the VPN needs none.
             val proxy = if (usesVpn(this@CoreService) || !mobile.Mobile.running()) "" else mobile.Mobile.proxyAddress()
             val speed = if (showSpeed(this@CoreService) && !offline && mobile.Mobile.running()) speedText(mobile.Mobile.speed()) else ""

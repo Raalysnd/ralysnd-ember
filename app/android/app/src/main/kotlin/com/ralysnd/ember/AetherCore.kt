@@ -2371,6 +2371,37 @@ class AetherSlot(
         return tx + rx
     }
 
+    /** Build 2196 (battery): the supervision watch's LIGHT
+     *  leg — one HTTPS generate_204 through this slot's
+     *  SOCKS (TLS handshake inside the tunnel, exactly 204),
+     *  instead of the full four-leg [dataProbe] every 30 s.
+     *  A pass is real data through the tunnel, so it clears
+     *  a pending data-plane demotion like a genuine
+     *  dataProbe pass does. A failure is NOT a verdict: the
+     *  caller falls back to the full [dataProbe] (its
+     *  endpoint fallbacks, validation-stamp override and
+     *  counter corroboration decide), so a single dead
+     *  204 endpoint can never close a working session.
+     *  Blocking, bounded by probeIoTimeoutMs; never throws
+     *  for a network failure. Deliberately does not touch
+     *  lastProbeError, so it cannot clobber a concurrent
+     *  full probe's failure detail. */
+    fun supervisionProbeOk(): Boolean {
+        val ok = try {
+            probeRequest(
+                "GET",
+                https204Urls.first(),
+                null,
+                null,
+                0,
+            ).status == 204
+        } catch (_: Exception) {
+            false
+        }
+        if (ok) dataPlaneStale = false
+        return ok
+    }
+
     fun dataProbe(): Map<String, Any> {
         val started = System.currentTimeMillis()
         val deadline = started + DATA_PROBE_TOTAL_MS

@@ -639,6 +639,12 @@ void _applyTransport(Profile p, Map<String, String> q) {
   p.headerType = q['headerType'] ?? p.headerType;
   p.host = q['host'] ?? p.host;
   p.path = q['path'] ?? p.path;
+  // Build 2196 (#9): mKCP links in the wild carry the
+  // seed as `seed=` as often as `path=`; the builder
+  // reads the seed from path, so fold it in here.
+  if (p.network == 'kcp' && p.path.isEmpty) {
+    p.path = q['seed'] ?? p.path;
+  }
   p.serviceName = q['serviceName'] ?? p.serviceName;
   p.mode = q['mode'] ?? p.mode;
   // XHTTP `extra` (build 2116, audit G-02): the parameter

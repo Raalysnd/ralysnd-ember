@@ -1848,8 +1848,21 @@ class XrayVpnService : VpnService() {
             // Bound: the first check runs 30 s after TUN-up,
             // then every 30 s (sequentially on this thread);
             // dataProbe's own 45 s ceiling bounds each check;
-            // 2 consecutive failures close the session. The
-            // check rides its OWN thread, never the watch
+            // 2 consecutive failures close the session.
+            // Build 2196 (battery): a check is traffic-aware
+            // and light first. If the session counters moved
+            // in BOTH directions by a real transfer's worth
+            // since the last check, the tunnel demonstrably
+            // carried user traffic and no probe runs at all;
+            // otherwise ONE HTTPS 204 leg runs
+            // (AetherSlot.supervisionProbeOk), and the full
+            // four-leg dataProbe runs only after that light
+            // leg fails (the connect-time proof is unchanged).
+            // Dead-session detection is preserved: a dead
+            // tunnel's retry traffic is one-directional (tx
+            // without rx), so it never earns the skip, and
+            // the failure count / close below are untouched.
+            // The check rides its OWN thread, never the watch
             // loop's single-thread `worker` — submitting or
             // blocking there would stall all supervision for
             // up to a proof's length. No cost for non-SOCKS
@@ -1861,6 +1874,12 @@ class XrayVpnService : VpnService() {
             Thread {
                 var transferFails = 0
                 var alive = true
+                // Build 2196 (battery): the session-traffic
+                // sample the next check's movement is judged
+                // against. Re-based after every probe so the
+                // probe's own bytes never count as user
+                // traffic at the following check.
+                var lastTraffic = sessionTraffic()
                 while (alive) {
                     try {
                         Thread.sleep(30_000)
@@ -1878,8 +1897,51 @@ class XrayVpnService : VpnService() {
                     // Not connected: the watch loop's existing
                     // greeting branch owns that state — skip
                     // the check and do not double-count it.
-                    if (!watchedSlot.isConnected()) continue
-                    val probeOk = try {
+                    // Re-base the traffic sample too, so
+                    // movement from before a reconnect cannot
+                    // earn the first check after it a skip.
+                    if (!watchedSlot.isConnected()) {
+                        lastTraffic = sessionTraffic()
+                        continue
+                    }
+                    // Build 2196 (battery): traffic-aware
+                    // skip. Both directions must have moved
+                    // (a dead tunnel's retries move tx alone)
+                    // and by at least the counter-corroboration
+                    // threshold (keepalive noise is ~100 B an
+                    // exchange; 1500 B is real payload — see
+                    // AetherProofDecision). Unsupported
+                    // counters read 0/0 and never skip.
+                    val traffic = sessionTraffic()
+                    val movedUp = traffic.first - lastTraffic.first
+                    val movedDown = traffic.second - lastTraffic.second
+                    if (movedUp > 0 && movedDown > 0 &&
+                        movedUp + movedDown >=
+                        AetherProofDecision.PROBE_COUNTER_MOVE_MIN_BYTES
+                    ) {
+                        // User traffic just crossed the tunnel:
+                        // the same evidence a passed probe is,
+                        // so the failure count resets with it.
+                        transferFails = 0
+                        lastTraffic = traffic
+                        continue
+                    }
+                    // Light leg first; the full proof only
+                    // after it fails. A light-leg exception is
+                    // a light failure, never a verdict — the
+                    // full probe still runs and decides.
+                    val lightOk = try {
+                        watchedSlot.supervisionProbeOk()
+                    } catch (e: Throwable) {
+                        Log.e(TAG, "aether supervisionProbe threw", e)
+                        CrashLog.append(
+                            this,
+                            "XrayVpnService.aetherSupervisionProbe",
+                            e,
+                        )
+                        false
+                    }
+                    val probeOk = if (lightOk) true else try {
                         watchedSlot.dataProbe()["ok"] as? Boolean
                             ?: false
                     } catch (e: Throwable) {
@@ -1890,6 +1952,9 @@ class XrayVpnService : VpnService() {
                         CrashLog.append(this, "XrayVpnService.aetherDataProbe", e)
                         false
                     }
+                    // The probe's own bytes are not user
+                    // traffic: re-base past them.
+                    lastTraffic = sessionTraffic()
                     if (probeOk) {
                         transferFails = 0
                         continue
@@ -3068,9 +3133,28 @@ class XrayVpnService : VpnService() {
      * session is down, and notification() renders from the
      * live flags, so a stale post can only ever show the
      * Paused text.
+     *
+     * Build 2196 (battery): gated on the same showSpeed
+     * preference Mozilla's notification uses
+     * (CoreService.showSpeed — readable here, the same
+     * SharedPreferences this service already reads through
+     * CoreService.appMode). Off (the default), no sampling
+     * and no re-posts happen at all; a line already shown
+     * is cleared with one final re-post, and the sample
+     * baseline is dropped so turning it back on starts
+     * from a fresh sample instead of a stale interval.
      */
     private fun refreshSpeedLine() {
         if (paused || !running) return
+        if (!CoreService.showSpeed(this)) {
+            if (shownSpeed.isNotEmpty()) {
+                shownSpeed = ""
+                updateNotification(profileName)
+            }
+            lastSpeedSample = null
+            lastSpeedAtMs = 0L
+            return
+        }
         val now = System.currentTimeMillis()
         val sample = sessionTraffic()
         val last = lastSpeedSample

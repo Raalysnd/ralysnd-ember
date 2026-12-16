@@ -2095,9 +2095,21 @@
   "emberDpiLabPageSortedByPing": "مرتب‌شده بر اساس پینگ — سریع‌ترین تأییدشده اول.",
   "emberDpiLabPageDisabledWhileRunning": "حین اجرای تست لب در دسترس نیست — اول تست را متوقف کن.",
   "emberDpiLabPageRealFailedStage": "بررسی واقعی در مرحلهٔ {stage} ناموفق بود — یوتیوب لود نشد",
-  "@emberDpiLabPageRealFailedStage": {"placeholders": {"stage": {"type": "String"}}},
+  "@emberDpiLabPageRealFailedStage": {
+    "placeholders": {
+      "stage": {
+        "type": "String"
+      }
+    }
+  },
   "emberDpiLabPageQuickMs": "تست سریع {ms} میلی‌ثانیه",
-  "@emberDpiLabPageQuickMs": {"placeholders": {"ms": {"type": "String"}}},
+  "@emberDpiLabPageQuickMs": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
   "emberDpiLabPageBlockedUseThis": "این استراتژی اصلاً جواب نداده، چیزی برای استفاده نیست. دوباره تستش کن یا یکی را انتخاب کن که جواب داده.",
   "emberDpiLabPageRealChecking": "بررسی واقعی: در حال لود یوتیوب با این استراتژی…",
   "emberDpiLabPageHeldForRealCheck": "تست سریع را گذراند — منتظر بررسی واقعی",
@@ -2920,5 +2932,42 @@
   "cfnetStrategiesCount": "{count} استراتژی در کاتالوگ",
   "cfnetMethodsSkipped": "روش‌ها در این بیلد سنجیده نمی‌شوند — هیچ اندازه‌گیری با هستهٔ یک‌بارمصرف وصل نیست، پس SKIPPED گزارش می‌شوند.",
   "cfnetNoLearned": "هنوز چیزی در این شبکه یاد گرفته نشده — اول یک تشخیص اجرا کنید.",
-  "emberXraySwitchKeepsTunnelRestartsConnections": "تعویض سرور تونل را فعال نگه می‌دارد، اما اتصال‌های فعلی از نو شروع می‌شوند."
+  "emberXraySwitchKeepsTunnelRestartsConnections": "تعویض سرور تونل را فعال نگه می‌دارد، اما اتصال‌های فعلی از نو شروع می‌شوند.",
+  "ember2196PanelTitle": "قابلیت‌های جدید (2196)",
+  "ember2196ImportQuarantine": "قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی",
+  "ember2196ImportQuarantineSub": "موارد خراب اشتراک با هشدار آشکار کنار گذاشته می‌شوند، نه اینکه کل ورود را خراب کنند یا ناپدید شوند",
+  "ember2196ImportQuarantinePage": "هشدارهای ورود",
+  "ember2196ImportQuarantinePageSub": "آنچه تازه‌سازی‌های اخیر کنار گذاشته‌اند و چرا",
+  "ember2196UsageRanking": "رتبه‌بندی مصرف",
+  "ember2196UsageRankingSub": "سرورها بر اساس مجموع ترافیک رتبه‌بندی می‌شوند (مصرف برنامه/دامنه هرگز ثبت نمی‌شود)",
+  "ember2196UsageRankingPage": "باز کردن رتبه‌بندی مصرف",
+  "ember2196UsageRankingPageSub": "مجموع روزانه، هفتگی، ماهانه و کلی سرورها با سهم هرکدام",
+  "ember2196StreamingDelay": "نمایش زندهٔ نتایج پینگ",
+  "ember2196StreamingDelaySub": "نتایج پینگ در گروه‌های بزرگ ردیف‌به‌ردیف همان لحظه نمایش داده می‌شوند",
+  "ember2196ProtectEdits": "محافظت از ویرایش‌های محلی",
+  "ember2196ProtectEditsSub": "به‌روزرسانی اشتراک هرگز کانفیگ‌هایی را که خودتان ویرایش کرده‌اید بازنویسی نمی‌کند",
+  "ember2196OutboundQuality": "داشبورد کیفیت سرورها",
+  "ember2196OutboundQualitySub": "نرخ موفقیت، تأخیر و نوسان هر سرور از سابقهٔ تست‌ها",
+  "ember2196OutboundQualityPage": "باز کردن داشبورد کیفیت",
+  "ember2196OutboundQualityPageSub": "بهترین سرورها اول، از تست‌های تأخیر ثبت‌شده",
+  "ember2196ResolverPool": "استخر هوشمند رزولور تونل DNS",
+  "ember2196ResolverPoolSub": "DNSTT بهترین رزولور امتیازدار را از استخر شما انتخاب می‌کند (تنظیمات DNSTT)",
+  "ember2196ResolverPoolField": "استخر رزولور (با ویرگول جدا کنید)",
+  "ember2196ResolverPoolHint": "رزولورهای اضافه، با همان نوع انتقال بالا",
+  "ember2196GrpcPath": "حفظ مسیرهای سفارشی gRPC",
+  "ember2196GrpcPathSub": "مسیرهای /service/stream به سبک Xray از لینک‌ها رعایت می‌شوند",
+  "ember2196RoutingHash": "بررسی هش داده‌های مسیریابی",
+  "ember2196RoutingHashSub": "فایل‌های geo با SHA-256 بررسی می‌شوند؛ فایل‌های بدون تغییر بازنویسی نمی‌شوند",
+  "ember2196RoutingHashUpToDate": "داده‌های مسیریابی از قبل به‌روز است",
+  "ember2196RoutingHashUpdated": "داده‌های مسیریابی به‌روزرسانی شد",
+  "ember2196WindowDay": "روز",
+  "ember2196WindowWeek": "هفته",
+  "ember2196WindowMonth": "ماه",
+  "ember2196WindowAllTime": "همهٔ زمان‌ها",
+  "ember2196NoUsageYet": "هنوز ترافیکی ثبت نشده — با یک سرور وصل شوید تا مجموعش اینجا رتبه‌بندی شود.",
+  "ember2196NoUsageInWindow": "در این بازه ترافیکی ثبت نشده. بازه‌های محدود به روشن بودن سابقهٔ ترافیک نیاز دارند.",
+  "ember2196NoQualityYet": "هنوز تست تأخیری ثبت نشده — یک گروه را پینگ بگیرید تا کیفیتش اینجا رتبه‌بندی شود.",
+  "ember2196QualityLine": "{tests} تست · میانگین {mean} ms · بهترین {best} · بدترین {worst} · نوسان {jitter}",
+  "ember2196NothingSetAside": "چیزی کنار گذاشته نشده. موارد پشتیبانی‌نشده یا خرابِ یک تازه‌سازی اینجا فهرست می‌شوند.",
+  "ember2196Subscription": "اشتراک"
 }

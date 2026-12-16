@@ -53,7 +53,9 @@ class CoreController extends ChangeNotifier {
   /// Mozilla off, another engine on screen, app backgrounded.
   /// Now: 2 s only while foregrounded AND the Mozilla engine
   /// is on stage (the shell says so via [setEngineFocus]) or
-  /// the proxy is on; a 30 s heartbeat otherwise. A poll that
+  /// the proxy is on; a 30 s heartbeat otherwise — 120 s when
+  /// backgrounded AND inactive (build 2196, poll_policy).
+  /// A poll that
   /// changes nothing also skips its notifyListeners, so an
   /// idle app stops rebuilding the shell at poll rate.
   bool _foreground = true;
@@ -229,8 +231,20 @@ class CoreController extends ChangeNotifier {
   CoreApi? get api => _api;
   bool get connected => _api != null && unavailable == null;
 
+  /// The period [_timer] was armed with (build 2196): the
+  /// active half of the cadence can flip without a
+  /// foreground/focus event (a session starting or ending
+  /// while backgrounded), and the timer must follow it —
+  /// otherwise a backgrounded session that starts under the
+  /// 120 s idle heartbeat would stay supervised at 120 s
+  /// instead of the 30 s active heartbeat.
+  Duration? _timerPeriod;
+
   void start() {
-    _timer ??= Timer.periodic(_currentPeriod, (_) => refresh());
+    if (_timer == null) {
+      _timerPeriod = _currentPeriod;
+      _timer = Timer.periodic(_timerPeriod!, (_) => refresh());
+    }
     refresh();
   }
 
@@ -248,7 +262,8 @@ class CoreController extends ChangeNotifier {
   void _restartTimer() {
     if (_timer == null) return;
     _timer!.cancel();
-    _timer = Timer.periodic(_currentPeriod, (_) => refresh());
+    _timerPeriod = _currentPeriod;
+    _timer = Timer.periodic(_timerPeriod!, (_) => refresh());
   }
 
   /// The shell's lifecycle feed (build 2050).
@@ -382,6 +397,13 @@ class CoreController extends ChangeNotifier {
           _lastPollSignature = signature;
           notifyListeners();
         }
+        // Build 2196 (battery): follow an active-state flip
+        // this poll just observed (session started/ended
+        // while backgrounded) — see _timerPeriod. A refresh
+        // just ran, so re-arming delays nothing.
+        if (_timer != null && _currentPeriod != _timerPeriod) {
+          _restartTimer();
+        }
         if ((unavailable?.problem == CoreProblem.starting || _failures > 0) &&
             _timer != null) {
           _quick?.cancel();
@@ -395,7 +417,8 @@ class CoreController extends ChangeNotifier {
   /// cannot be swallowed — the DPI Lab run start
   /// judges the external-engine leg on [status], a
   /// poll cache whose heartbeat is 30 s while Mozilla
-  /// is unfocused, and [refresh] returns at once when
+  /// is unfocused (120 s backgrounded+inactive since
+  /// build 2196), and [refresh] returns at once when
   /// a poll is already in flight (that poll's request
   /// may predate the native tap being judged, so
   /// merely awaiting it proves nothing). This waits
@@ -671,6 +694,7 @@ class CoreController extends ChangeNotifier {
   void stopPolling() {
     _timer?.cancel();
     _timer = null;
+    _timerPeriod = null;
   }
 
   Future<void> activate(Account a) =>

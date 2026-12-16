@@ -276,6 +276,22 @@ object UrStateStore {
     private var connectGen = 0L
     private var lastPublishedConnected = false
 
+    // Build 2196 (battery): the last snapshot actually
+    // written (state fields only — traffic counters and
+    // publishedAtMs excluded) and when. publish() is
+    // called by every setter, and the 3.5 s status watch
+    // re-assigns the same exit identity every poll, so
+    // without this every poll paid an fsync'd atomic write
+    // of an unchanged snapshot. An unchanged state now
+    // writes at most once per REPUBLISH_MS (the 30 s loop
+    // below still refreshes traffic + publishedAtMs, well
+    // inside the 120 s stale bound); any state change
+    // writes at once, exactly as before. Updated only
+    // after a successful write, so a failed write is
+    // retried by the next publish call, same value or not.
+    private var lastPublishedState: String? = null
+    private var lastPublishedAtMs = 0L
+
     private fun publish() {
         try {
             val context = appContext ?: return
@@ -284,7 +300,6 @@ object UrStateStore {
                     connectGen++
                     lastPublishedConnected = connected
                 }
-                val traffic = sessionTraffic()
                 val json = JSONObject()
                     .put("running", running)
                     .put("connected", connected)
@@ -299,16 +314,28 @@ object UrStateStore {
                     .put("reqName", reqName)
                     .put("reqCode", reqCode)
                     .put("sinceMs", startedAtMs)
-                    .put("up", traffic.first)
-                    .put("down", traffic.second)
                     .apply {
                         serviceError?.let { put("error", it) }
                     }
-                    .put("publishedAtMs", System.currentTimeMillis())
-                AtomicFile.writeText(
-                    File(workDir(context), STATE_FILE),
-                    json.toString(),
-                )
+                // Build 2196 (battery): skip the fsync'd
+                // write when the state is unchanged and the
+                // last write is younger than REPUBLISH_MS.
+                val stateKey = json.toString()
+                val nowMs = System.currentTimeMillis()
+                if (stateKey != lastPublishedState ||
+                    nowMs - lastPublishedAtMs >= REPUBLISH_MS
+                ) {
+                    val traffic = sessionTraffic()
+                    json.put("up", traffic.first)
+                        .put("down", traffic.second)
+                        .put("publishedAtMs", nowMs)
+                    AtomicFile.writeText(
+                        File(workDir(context), STATE_FILE),
+                        json.toString(),
+                    )
+                    lastPublishedState = stateKey
+                    lastPublishedAtMs = nowMs
+                }
             }
             if (running || killSwitchHeld) armRepublish()
         } catch (_: Throwable) {
@@ -317,8 +344,11 @@ object UrStateStore {
         }
     }
 
-    /** Forces a snapshot now (traffic counters move without
-     *  a state change to trigger one). */
+    /** Publishes a snapshot now. Build 2196 (battery): an
+     *  unchanged state whose last write is younger than
+     *  REPUBLISH_MS is not rewritten (see publish) — the
+     *  file already carries it; traffic counters and
+     *  publishedAtMs refresh on the 30 s loop. */
     fun republish() = publish()
 
     // -- reading (any process) --
@@ -1057,7 +1087,11 @@ class UrVpnService : VpnService() {
                         return@Thread
                     }
                 }
-                UrStateStore.republish()
+                // Build 2196 (battery): no unconditional
+                // republish per 3.5 s poll — state changes
+                // publish through their setters (deduped in
+                // publish), and the store's 30 s loop keeps
+                // traffic counters + publishedAtMs fresh.
                 try {
                     Thread.sleep(STATUS_POLL_MS)
                 } catch (e: InterruptedException) {
@@ -1088,7 +1122,9 @@ class UrVpnService : VpnService() {
             if (country.isNotEmpty()) UrStateStore.exitCountry = country
             if (code.isNotEmpty()) UrStateStore.exitCode = code
             if (region.isNotEmpty()) UrStateStore.exitRegion = region
-            UrStateStore.republish()
+            // Build 2196 (battery): no explicit republish —
+            // the setters above publish any real change
+            // (deduped in publish when nothing changed).
         } catch (_: Throwable) {
             // The readback is display only.
         }

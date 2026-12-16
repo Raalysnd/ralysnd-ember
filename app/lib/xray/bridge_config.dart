@@ -19,7 +19,10 @@
 /// own `dns` block routed THROUGH the WireGuard/Tailscale
 /// endpoint (design §1.7) — this is a new path's DNS, not a
 /// change to v2rayNG's DNS on the Xray path, which this file
-/// never touches. The WG private key travels the in-memory
+/// never touches. Since build 2196 the block dials the
+/// user's configured resolver ([bridgeDnsServerFor]) instead
+/// of a hardcoded one, falling back to the design constant
+/// when the configured value names none. The WG private key travels the in-memory
 /// Profile (vault-overlaid by the controller, store_secrets
 /// S-1) — this file writes no secret anywhere; the emitted
 /// map is handed to the bridge service over the platform
@@ -29,6 +32,8 @@
 /// bridge dispatch (XraySettings.l3BridgeEnabled) routes a
 /// WireGuard/Tailscale connect through it; gate OFF = the
 /// Xray pipeline byte-identical to 2180.
+
+import 'dart:io' show InternetAddress;
 
 import '../smart_iran/smart_iran.dart';
 import 'xray_models.dart';
@@ -41,8 +46,105 @@ const bridgeTunAddressV6 = 'fdfe:dcba:9876::1/126';
 const bridgeTunDnsAddress = '172.19.0.2';
 
 /// The bridge-mode DNS server, reached through the endpoint
-/// (design §3.3 shape F/I).
+/// (design §3.3 shape F/I). Build 2196: this is the
+/// FALLBACK — the user's configured resolver rides instead
+/// whenever it names one (see [bridgeDnsServerFor]).
 const bridgeDnsServer = '8.8.8.8';
+
+/// Build 2196: well-known resolver hostnames → the plain-DNS
+/// address of the same provider (the config builder's
+/// `_dnsHostPins` / `_tcpResolverIpOverride` values, projected
+/// to the one address the bridge's UDP server field takes).
+/// A configured DoH/DoQ hostname is not itself a plain-DNS
+/// server the validated sing-box shape can dial (a domain
+/// `server` would need a domain resolver the shape does not
+/// carry), so the provider's own resolver address stands in
+/// — same provider, reached through the endpoint.
+const _bridgeDnsHostIps = <String, String>{
+  'cloudflare-dns.com': '1.1.1.1',
+  'one.one.one.one': '1.1.1.1',
+  'dns.google': '8.8.8.8',
+  'dns.quad9.net': '9.9.9.9',
+  'dns.adguard-dns.com': '94.140.14.14',
+  'doh.pub': '1.12.12.12',
+  'dot.pub': '1.12.12.12',
+  'dns.sb': '45.11.45.11',
+  'common.dot.dns.yandex.net': '77.88.8.8',
+};
+
+/// Build 2196: the bridge-mode DNS server for the user's
+/// configured resolver [configured] — the WireGuard
+/// profile's own DNS when it carries one, else the stored
+/// remote resolver under its transport
+/// (`primaryResolvers(settings).first`, so the ad-block
+/// preset and the DoH/DoQ/TCP choice are already applied;
+/// the controller passes it at the call site). The bridge
+/// has no Xray core, so this only picks WHICH resolver the
+/// sing-box `dns` block dials through the endpoint; the
+/// Xray path's DNS (v2rayNG's) is untouched.
+///
+/// Accepted shapes (first entry of a comma list wins, as in
+/// v2rayNG's stored list): a bare IP, `IP:port`,
+/// `tcp://`/`udp://`/`tls://` IP-or-known-host, a DoH URL or
+/// `quic+local://` host naming a well-known provider (mapped
+/// to that provider's resolver address). Everything else —
+/// unset, empty, `fakedns`, `localhost`, a loopback or
+/// unspecified address (the DNSCrypt sidecar's
+/// `127.0.0.1:20530` cannot ride the endpoint detour), an
+/// unknown hostname, garbage — falls back to
+/// [bridgeDnsServer] on port 53, exactly the pre-2196
+/// behaviour.
+({String server, int port}) bridgeDnsServerFor(String? configured) {
+  const fallback = (server: bridgeDnsServer, port: 53);
+  if (configured == null) return fallback;
+  var entry = '';
+  for (final raw in configured.split(',')) {
+    if (raw.trim().isNotEmpty) {
+      entry = raw.trim();
+      break;
+    }
+  }
+  if (entry.isEmpty) return fallback;
+  // A URL form (https://host/path, tcp://host, quic+local://
+  // host): the host is the resolver's identity.
+  var host = entry;
+  var port = 53;
+  if (entry.contains('://')) {
+    final uri = Uri.tryParse(entry);
+    if (uri == null || uri.host.isEmpty) return fallback;
+    host = uri.host;
+    if (uri.hasPort && uri.port >= 1 && uri.port <= 65535) {
+      // A DoH URL's 443 is the HTTPS port, not a DNS port —
+      // only the plain-DNS schemes carry a usable port.
+      if (uri.scheme == 'tcp' || uri.scheme == 'udp') port = uri.port;
+    }
+  } else {
+    // Bare `IP:port` (IPv4 only — a bare IPv6 literal's
+    // colons are the address itself).
+    final colon = entry.lastIndexOf(':');
+    if (colon > 0 && entry.indexOf(':') == colon) {
+      final maybePort = int.tryParse(entry.substring(colon + 1));
+      final maybeIp = entry.substring(0, colon);
+      if (maybePort != null &&
+          maybePort >= 1 &&
+          maybePort <= 65535 &&
+          InternetAddress.tryParse(maybeIp) != null) {
+        host = maybeIp;
+        port = maybePort;
+      }
+    }
+  }
+  final ip = InternetAddress.tryParse(host);
+  if (ip != null) {
+    if (ip.isLoopback || host == '0.0.0.0' || host == '::') {
+      return fallback;
+    }
+    return (server: host, port: port);
+  }
+  final mapped = _bridgeDnsHostIps[host.toLowerCase()];
+  if (mapped != null) return (server: mapped, port: 53);
+  return fallback;
+}
 
 /// The WireGuard endpoint's MTU (design §3.3 — the profile
 /// MTU feeds the TUN inbound instead, clamped 1280..1500).
@@ -199,6 +301,11 @@ Map<String, dynamic> buildBridgeConfig(
   // [smartIranTransportDirect] — rides the sing-box route
   // rules as a domain_suffix rule to a direct outbound.
   bool smartIranEnabled = false,
+  // Build 2196: the user's configured resolver (profile DNS
+  // or the stored remote resolver — see [bridgeDnsServerFor]).
+  // Null/unset/invalid keeps the pre-2196 constant, so a
+  // caller that passes nothing emits the identical config.
+  String? dnsServer,
 }) {
   final error = bridgeConfigError(p);
   if (error != null) throw StateError(error);
@@ -215,6 +322,11 @@ Map<String, dynamic> buildBridgeConfig(
   final smartIranSuffixes = smartIranDirect
       .map((d) => d.startsWith('*.') ? d.substring(2) : d)
       .toList();
+  // Build 2196: the configured resolver, or the constant
+  // fallback — resolved once, here, so the dns block below
+  // stays the validated shape with only the server value
+  // (and a plain-DNS port, when configured) changed.
+  final dns = bridgeDnsServerFor(dnsServer);
   // The include/exclude lists arrive already resolved by the
   // caller through [bridgePackageLists] (from
   // AndroidCore.appRouting()); exactly one is populated.
@@ -251,8 +363,8 @@ Map<String, dynamic> buildBridgeConfig(
         {
           'type': 'udp',
           'tag': 'dns-remote',
-          'server': bridgeDnsServer,
-          'server_port': 53,
+          'server': dns.server,
+          'server_port': dns.port,
           'detour': endpointTag,
         },
       ],

@@ -10505,4 +10505,140 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get emberXraySwitchKeepsTunnelRestartsConnections =>
       'تعویض سرور تونل را فعال نگه می‌دارد، اما اتصال‌های فعلی از نو شروع می‌شوند.';
+
+  @override
+  String get ember2196PanelTitle => 'قابلیت‌های جدید (2196)';
+
+  @override
+  String get ember2196ImportQuarantine => 'قرنطینهٔ موارد پشتیبانی‌نشدهٔ ورودی';
+
+  @override
+  String get ember2196ImportQuarantineSub =>
+      'موارد خراب اشتراک با هشدار آشکار کنار گذاشته می‌شوند، نه اینکه کل ورود را خراب کنند یا ناپدید شوند';
+
+  @override
+  String get ember2196ImportQuarantinePage => 'هشدارهای ورود';
+
+  @override
+  String get ember2196ImportQuarantinePageSub =>
+      'آنچه تازه‌سازی‌های اخیر کنار گذاشته‌اند و چرا';
+
+  @override
+  String get ember2196UsageRanking => 'رتبه‌بندی مصرف';
+
+  @override
+  String get ember2196UsageRankingSub =>
+      'سرورها بر اساس مجموع ترافیک رتبه‌بندی می‌شوند (مصرف برنامه/دامنه هرگز ثبت نمی‌شود)';
+
+  @override
+  String get ember2196UsageRankingPage => 'باز کردن رتبه‌بندی مصرف';
+
+  @override
+  String get ember2196UsageRankingPageSub =>
+      'مجموع روزانه، هفتگی، ماهانه و کلی سرورها با سهم هرکدام';
+
+  @override
+  String get ember2196StreamingDelay => 'نمایش زندهٔ نتایج پینگ';
+
+  @override
+  String get ember2196StreamingDelaySub =>
+      'نتایج پینگ در گروه‌های بزرگ ردیف‌به‌ردیف همان لحظه نمایش داده می‌شوند';
+
+  @override
+  String get ember2196ProtectEdits => 'محافظت از ویرایش‌های محلی';
+
+  @override
+  String get ember2196ProtectEditsSub =>
+      'به‌روزرسانی اشتراک هرگز کانفیگ‌هایی را که خودتان ویرایش کرده‌اید بازنویسی نمی‌کند';
+
+  @override
+  String get ember2196OutboundQuality => 'داشبورد کیفیت سرورها';
+
+  @override
+  String get ember2196OutboundQualitySub =>
+      'نرخ موفقیت، تأخیر و نوسان هر سرور از سابقهٔ تست‌ها';
+
+  @override
+  String get ember2196OutboundQualityPage => 'باز کردن داشبورد کیفیت';
+
+  @override
+  String get ember2196OutboundQualityPageSub =>
+      'بهترین سرورها اول، از تست‌های تأخیر ثبت‌شده';
+
+  @override
+  String get ember2196ResolverPool => 'استخر هوشمند رزولور تونل DNS';
+
+  @override
+  String get ember2196ResolverPoolSub =>
+      'DNSTT بهترین رزولور امتیازدار را از استخر شما انتخاب می‌کند (تنظیمات DNSTT)';
+
+  @override
+  String get ember2196ResolverPoolField => 'استخر رزولور (با ویرگول جدا کنید)';
+
+  @override
+  String get ember2196ResolverPoolHint =>
+      'رزولورهای اضافه، با همان نوع انتقال بالا';
+
+  @override
+  String get ember2196GrpcPath => 'حفظ مسیرهای سفارشی gRPC';
+
+  @override
+  String get ember2196GrpcPathSub =>
+      'مسیرهای /service/stream به سبک Xray از لینک‌ها رعایت می‌شوند';
+
+  @override
+  String get ember2196RoutingHash => 'بررسی هش داده‌های مسیریابی';
+
+  @override
+  String get ember2196RoutingHashSub =>
+      'فایل‌های geo با SHA-256 بررسی می‌شوند؛ فایل‌های بدون تغییر بازنویسی نمی‌شوند';
+
+  @override
+  String get ember2196RoutingHashUpToDate =>
+      'داده‌های مسیریابی از قبل به‌روز است';
+
+  @override
+  String get ember2196RoutingHashUpdated => 'داده‌های مسیریابی به‌روزرسانی شد';
+
+  @override
+  String get ember2196WindowDay => 'روز';
+
+  @override
+  String get ember2196WindowWeek => 'هفته';
+
+  @override
+  String get ember2196WindowMonth => 'ماه';
+
+  @override
+  String get ember2196WindowAllTime => 'همهٔ زمان‌ها';
+
+  @override
+  String get ember2196NoUsageYet =>
+      'هنوز ترافیکی ثبت نشده — با یک سرور وصل شوید تا مجموعش اینجا رتبه‌بندی شود.';
+
+  @override
+  String get ember2196NoUsageInWindow =>
+      'در این بازه ترافیکی ثبت نشده. بازه‌های محدود به روشن بودن سابقهٔ ترافیک نیاز دارند.';
+
+  @override
+  String get ember2196NoQualityYet =>
+      'هنوز تست تأخیری ثبت نشده — یک گروه را پینگ بگیرید تا کیفیتش اینجا رتبه‌بندی شود.';
+
+  @override
+  String ember2196QualityLine(
+    String tests,
+    String mean,
+    String best,
+    String worst,
+    String jitter,
+  ) {
+    return '$tests تست · میانگین $mean ms · بهترین $best · بدترین $worst · نوسان $jitter';
+  }
+
+  @override
+  String get ember2196NothingSetAside =>
+      'چیزی کنار گذاشته نشده. موارد پشتیبانی‌نشده یا خرابِ یک تازه‌سازی اینجا فهرست می‌شوند.';
+
+  @override
+  String get ember2196Subscription => 'اشتراک';
 }

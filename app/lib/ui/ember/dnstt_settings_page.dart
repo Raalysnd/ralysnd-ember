@@ -9,6 +9,7 @@
 /// proxy there.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -55,6 +56,7 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
     super.initState();
     final s = widget.xray.settings;
     _field('resolver', s.dnsttResolver);
+    _field('pool', s.dnsttResolverPool.join(', '));
     _field('domain', s.dnsttDomain);
     _field('pubkey', s.dnsttPubkey);
     unawaited(_refreshState());
@@ -95,9 +97,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
         isDnsttPubkey(_v('pubkey'));
     if (!complete) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
+        SnackBar(
           content: Text(
-            AppLocalizations.of(context).emberDnsttSettingsPageFillInTheResolver,
+            AppLocalizations.of(context)
+                .emberDnsttSettingsPageFillInTheResolver,
           ),
         ),
       );
@@ -111,6 +114,7 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
         resolver: _v('resolver'),
         domain: _v('domain'),
         pubkey: _v('pubkey'),
+        resolverPool: _v('pool').split(','),
       );
       if (mounted) Navigator.of(context).pop();
     } finally {
@@ -127,7 +131,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
       onChanged: (_) => setState(() {}),
       decoration: emberField(context, hint ?? label).copyWith(
         labelText: label,
-        labelStyle: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
+        labelStyle: const TextStyle(
+          color: Ember.faint,
+          fontSize: Ember.fontBody,
+        ),
         floatingLabelStyle: const TextStyle(color: Ember.orange),
       ),
     ),
@@ -181,7 +188,7 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
   Widget _section(String title, List<Widget> children) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: MapGlass(
-        blur: false,
+      blur: false,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -211,11 +218,15 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
     final stateLine = !_state.available
         ? AppLocalizations.of(context).emberDnsttSettingsPageTheDnsttClientIs
         : _state.ready
-        ? AppLocalizations.of(context).emberDnsttSettingsPageClientRunningListeningOn((latDigits(dnsttListenPort)).toString())
+        ? AppLocalizations.of(context)
+              .emberDnsttSettingsPageClientRunningListeningOn(
+                (latDigits(dnsttListenPort)).toString(),
+              )
         : _state.running
         ? AppLocalizations.of(context).emberDnsttSettingsPageClientIsStarting
         : _state.stage == 'error'
-        ? AppLocalizations.of(context).emberDnsttSettingsPageClientStoppedUnexpectedly
+        ? AppLocalizations.of(context)
+              .emberDnsttSettingsPageClientStoppedUnexpectedly
         : AppLocalizations.of(context).emberDnsttSettingsPageClientIsNotRunning;
     return Scaffold(
       extendBodyBehindAppBar: true,
@@ -224,7 +235,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberHomeDnsttSettings, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberHomeDnsttSettings,
+          style: Ember.heading,
+        ),
         actions: [
           IconButton(
             onPressed: _saving ? null : () => unawaited(_save()),
@@ -250,37 +264,85 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
         child: ListenableBuilder(
           listenable: widget.xray,
           builder: (context, _) => ListView(
-            padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+            padding: EdgeInsets.fromLTRB(
+              18,
+              MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+              18,
+              24,
+            ),
             children: [
-              _section(AppLocalizations.of(context).emberDnsttSettingsPageHowDnsttWorks, [
-                Text(
-                  AppLocalizations.of(context).emberDnsttSettingsPageDnsttTunnelsThroughDns((latDigits(dnsttListenPort)).toString()),
-                  style: Ember.caption,
-                ),
-              ]),
+              _section(
+                AppLocalizations.of(context)
+                    .emberDnsttSettingsPageHowDnsttWorks,
+                [
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberDnsttSettingsPageDnsttTunnelsThroughDns(
+                          (latDigits(dnsttListenPort)).toString(),
+                        ),
+                    style: Ember.caption,
+                  ),
+                ],
+              ),
               _section(AppLocalizations.of(context).sectionBasic, [
-                _dropdown(AppLocalizations.of(context).emberDnsttSettingsPageResolverTransport, _resolverType,  [
-                  ('doh', AppLocalizations.of(context).emberDnsttSettingsPageDnsOverHttps),
-                  ('dot', AppLocalizations.of(context).emberDnsttSettingsPageDnsOverTls),
-                  ('udp', AppLocalizations.of(context).emberDnsttSettingsPagePlainUdpDns),
-                ], (v) => setState(() => _resolverType = v)),
-                _text('resolver', AppLocalizations.of(context).emberLabelResolver, hint: resolverHint),
+                _dropdown(
+                  AppLocalizations.of(context)
+                      .emberDnsttSettingsPageResolverTransport,
+                  _resolverType,
+                  [
+                    (
+                      'doh',
+                      AppLocalizations.of(context)
+                          .emberDnsttSettingsPageDnsOverHttps,
+                    ),
+                    (
+                      'dot',
+                      AppLocalizations.of(context)
+                          .emberDnsttSettingsPageDnsOverTls,
+                    ),
+                    (
+                      'udp',
+                      AppLocalizations.of(context)
+                          .emberDnsttSettingsPagePlainUdpDns,
+                    ),
+                  ],
+                  (v) => setState(() => _resolverType = v),
+                ),
+                _text(
+                  'resolver',
+                  AppLocalizations.of(context).emberLabelResolver,
+                  hint: resolverHint,
+                ),
+                // Build 2196 (#11): the smart resolver pool —
+                // used only while its settings toggle is on.
+                _text(
+                  'pool',
+                  AppLocalizations.of(context).ember2196ResolverPoolField,
+                  hint: AppLocalizations.of(context).ember2196ResolverPoolHint,
+                ),
                 _text(
                   'domain',
-                  AppLocalizations.of(context).emberDnsttSettingsPageTunnelDomain,
-                  hint: AppLocalizations.of(context).emberDnsttSettingsPageDelegatedHint,
+                  AppLocalizations.of(context)
+                      .emberDnsttSettingsPageTunnelDomain,
+                  hint: AppLocalizations.of(context)
+                      .emberDnsttSettingsPageDelegatedHint,
                 ),
                 _text(
                   'pubkey',
-                  AppLocalizations.of(context).emberDnsttSettingsPageServerPublicKey,
-                  hint: AppLocalizations.of(context).emberDnsttSettingsPage64HexDigitsFrom,
+                  AppLocalizations.of(context)
+                      .emberDnsttSettingsPageServerPublicKey,
+                  hint: AppLocalizations.of(context)
+                      .emberDnsttSettingsPage64HexDigitsFrom,
                 ),
                 Text(
                   _v('pubkey').isEmpty
-                      ? AppLocalizations.of(context).emberDnsttSettingsPageThePublicKeyIs
+                      ? AppLocalizations.of(context)
+                            .emberDnsttSettingsPageThePublicKeyIs
                       : pubkeyOk
-                      ? AppLocalizations.of(context).emberDnsttSettingsPagePublicKeyLooksValid
-                      : AppLocalizations.of(context).emberDnsttSettingsPageNotAValidKey,
+                      ? AppLocalizations.of(context)
+                            .emberDnsttSettingsPagePublicKeyLooksValid
+                      : AppLocalizations.of(context)
+                            .emberDnsttSettingsPageNotAValidKey,
                   style: Ember.caption.copyWith(
                     color: _v('pubkey').isNotEmpty && !pubkeyOk
                         ? Ember.orange
@@ -346,8 +408,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           );
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                               SnackBar(
-                                content: Text(AppLocalizations.of(context).emberDnsttSettingsPageClientLogCopied),
+                              SnackBar(
+                                content: Text(
+                                  AppLocalizations.of(context)
+                                      .emberDnsttSettingsPageClientLogCopied,
+                                ),
                               ),
                             );
                           }
@@ -357,7 +422,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           size: 16,
                           color: Ember.dim,
                         ),
-                        label: Text(AppLocalizations.of(context).emberDnsttSettingsPageCopy, style: Ember.caption),
+                        label: Text(
+                          AppLocalizations.of(context)
+                              .emberDnsttSettingsPageCopy,
+                          style: Ember.caption,
+                        ),
                       ),
                       TextButton.icon(
                         // Build 2092 (item 51): 48 dp floor.
@@ -374,7 +443,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           color: Ember.dim,
                         ),
                         label: Text(
-                          _logExpanded ? AppLocalizations.of(context).emberSettingsShowLess : AppLocalizations.of(context).emberSettingsShowMore,
+                          _logExpanded
+                              ? AppLocalizations.of(context)
+                                    .emberSettingsShowLess
+                              : AppLocalizations.of(context)
+                                    .emberSettingsShowMore,
                           style: Ember.caption,
                         ),
                       ),
@@ -384,8 +457,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                 const SizedBox(height: 4),
                 Text(
                   complete
-                      ? AppLocalizations.of(context).emberDnsttSettingsPageReadyTheNextV2ray
-                      : AppLocalizations.of(context).emberDnsttSettingsPageFillInAllThree,
+                      ? AppLocalizations.of(context)
+                            .emberDnsttSettingsPageReadyTheNextV2ray
+                      : AppLocalizations.of(context)
+                            .emberDnsttSettingsPageFillInAllThree,
                   style: Ember.caption,
                 ),
               ]),

@@ -562,6 +562,14 @@ class Profile {
   String quarantineReason;
   bool quarantined;
 
+  /// Build 2196 (editable templates): the user edited this
+  /// subscription profile in the editor, so its local form
+  /// is a template the provider's copy must not overwrite
+  /// while XraySettings.protectLocalEditsEnabled is on.
+  /// Set by the editor save; default false = provider copy
+  /// wins on refresh, exactly as before.
+  bool localEditsProtected;
+
   /// Shadowsocks 2022 / plugin.
   String plugin;
 
@@ -586,9 +594,7 @@ class Profile {
   /// XrayController.shadowTlsServed); while it is off the
   /// plugin stays unapplied, exactly as before.
   ShadowTlsPlugin? get shadowTlsPlugin =>
-      protocol == Protocol.shadowsocks
-      ? parseShadowTlsPlugin(plugin)
-      : null;
+      protocol == Protocol.shadowsocks ? parseShadowTlsPlugin(plugin) : null;
 
   /// True when this Hysteria2 profile's obfs type is one
   /// no engine in the app applies (build 2095, fourth-pass
@@ -720,6 +726,7 @@ class Profile {
   /// Hysteria2.
   String obfs;
   String obfsPassword;
+
   /// Hysteria2 port-hopping range from the source link
   /// or Clash entry (build 2095, fourth-pass audit 3.4).
   /// Builds ≤2115 carried it so the drop was VISIBLE —
@@ -928,7 +935,8 @@ class Profile {
       if (parts.length == 2) {
         final lo = int.tryParse(parts[0].trim());
         final hi = int.tryParse(parts[1].trim());
-        if (lo != null && hi != null) return !(lo == standard && hi == standard);
+        if (lo != null && hi != null)
+          return !(lo == standard && hi == standard);
       }
       return true;
     }
@@ -1009,8 +1017,7 @@ class Profile {
       final decoded = jsonDecode(naiveExtraParams);
       if (decoded is Map) {
         return {
-          for (final e in decoded.entries)
-            e.key.toString(): e.value.toString(),
+          for (final e in decoded.entries) e.key.toString(): e.value.toString(),
         };
       }
     } catch (_) {
@@ -1269,9 +1276,8 @@ class Profile {
   /// [name] is never the address again (the pre-2103 import
   /// fallback stored it, which poisoned share links and
   /// dedupe; see healAddressDerivedNames).
-  String get displayName => localName.isNotEmpty
-      ? localName
-      : (name.isNotEmpty ? name : address);
+  String get displayName =>
+      localName.isNotEmpty ? localName : (name.isNotEmpty ? name : address);
 
   Profile({
     required this.id,
@@ -1323,6 +1329,7 @@ class Profile {
     this.quarantineNetwork = '',
     this.quarantineReason = '',
     this.quarantined = false,
+    this.localEditsProtected = false,
     this.plugin = '',
     this.secretKey = '',
     this.peerPublicKey = '',
@@ -1459,6 +1466,7 @@ class Profile {
     'quarantineNetwork': quarantineNetwork,
     'quarantineReason': quarantineReason,
     'quarantined': quarantined,
+    'localEditsProtected': localEditsProtected,
     'plugin': plugin,
     'secretKey': secretKey,
     'peerPublicKey': peerPublicKey,
@@ -1542,168 +1550,170 @@ class Profile {
     'localName': localName,
   };
 
-  factory Profile.fromJson(Map<String, dynamic> j) =>
-      sanitizeImportedProfile(Profile(
-    id: j['id'] as String,
-    name: _storedStr(j, 'name', ''),
-    protocol: Protocol.values.firstWhere(
-      (p) => p.name == _storedStr(j, 'protocol', 'vless'),
-      orElse: () => Protocol.vless,
+  factory Profile.fromJson(Map<String, dynamic> j) => sanitizeImportedProfile(
+    Profile(
+      id: j['id'] as String,
+      name: _storedStr(j, 'name', ''),
+      protocol: Protocol.values.firstWhere(
+        (p) => p.name == _storedStr(j, 'protocol', 'vless'),
+        orElse: () => Protocol.vless,
+      ),
+      address: _storedStr(j, 'address', ''),
+      port: _storedInt(j, 'port', 443),
+      // Build 2162 (item 8): absent key (every pre-2162 store)
+      // and any garbage value read as 'fixed' — the feature
+      // is off unless a profile explicitly carries 'gateway'.
+      addressMode: _storedStr(j, 'addressMode', 'fixed') == 'gateway'
+          ? 'gateway'
+          : 'fixed',
+      uuidOrPassword: _storedStr(j, 'uuidOrPassword', ''),
+      method: _storedStr(j, 'method', ''),
+      username: _storedStr(j, 'username', ''),
+      network: _storedStr(j, 'network', 'tcp'),
+      headerType: _storedStr(j, 'headerType', ''),
+      host: _storedStr(j, 'host', ''),
+      path: _storedStr(j, 'path', ''),
+      serviceName: _storedStr(j, 'serviceName', ''),
+      mode: _storedStr(j, 'mode', ''),
+      // Build 2116 (audit G-02/G-03/G-17): tolerant reads —
+      // a profile stored by an older build has none of these.
+      xhttpExtra: _storedStr(j, 'xhttpExtra', ''),
+      wsEarlyData: _storedInt(j, 'wsEarlyData', 0),
+      transportHeaders: _storedStr(j, 'transportHeaders', ''),
+      security: _storedStr(j, 'security', ''),
+      sni: _storedStr(j, 'sni', ''),
+      alpn: _storedStr(j, 'alpn', ''),
+      fingerprint: _storedStr(j, 'fingerprint', ''),
+      cipherSuites: _storedStr(j, 'cipherSuites', ''),
+      dialMode: _storedStr(j, 'dialMode', ''),
+      finalMask: _storedStr(j, 'finalMask', ''),
+      publicKey: _storedStr(j, 'publicKey', ''),
+      shortId: _storedStr(j, 'shortId', ''),
+      spiderX: _storedStr(j, 'spiderX', ''),
+      flow: _storedStr(j, 'flow', ''),
+      // Build 2057: the `is`-check read for the new fields — a
+      // wrong-typed stored value reads as the default, never throws.
+      pqv: _storedStr(j, 'pqv', ''),
+      aid: _storedInt(j, 'aid', 0),
+      scy: _storedStr(j, 'scy', ''),
+      grpcAuthority: _storedStr(j, 'grpcAuthority', ''),
+      // Build 2046: the `is`-check read (the 2043 lesson) — a
+      // non-string stored value reads as no encryption, never throws.
+      vlessEncryption: _storedStr(j, 'vlessEncryption', ''),
+      // Build 2047: same `is`-check read for the certificate pin.
+      tlsCertPin: _storedStr(j, 'tlsCertPin', ''),
+      sshUser: _storedStr(j, 'sshUser', ''),
+      sshPassword: _storedStr(j, 'sshPassword', ''),
+      sshPrivateKey: _storedStr(j, 'sshPrivateKey', ''),
+      sshPrivateKeyPassphrase: _storedStr(j, 'sshPrivateKeyPassphrase', ''),
+      sshHostKeyPin: _storedStr(j, 'sshHostKeyPin', ''),
+      xdnsDomain: _storedStr(j, 'xdnsDomain', ''),
+      xdnsResolver: _storedStr(j, 'xdnsResolver', ''),
+      xicmpEnabled: _storedBool(j, 'xicmpEnabled', false),
+      xicmpDgram: _storedBool(j, 'xicmpDgram', false),
+      wgFallbackEndpoints: _storedStr(j, 'wgFallbackEndpoints', ''),
+      quarantineStrikes: _storedInt(j, 'quarantineStrikes', 0),
+      quarantineNetwork: _storedStr(j, 'quarantineNetwork', ''),
+      quarantineReason: _storedStr(j, 'quarantineReason', ''),
+      quarantined: _storedBool(j, 'quarantined', false),
+      localEditsProtected: _storedBool(j, 'localEditsProtected', false),
+      plugin: _storedStr(j, 'plugin', ''),
+      secretKey: _storedStr(j, 'secretKey', ''),
+      peerPublicKey: _storedStr(j, 'peerPublicKey', ''),
+      preSharedKey: _storedStr(j, 'preSharedKey', ''),
+      localAddress: _storedStr(j, 'localAddress', ''),
+      reserved: _storedStr(j, 'reserved', ''),
+      mtu: _storedInt(j, 'mtu', 1420),
+      keepAlive: _storedInt(j, 'keepAlive', 0),
+      wgAllowedIPs: _storedStr(j, 'wgAllowedIPs', ''),
+      wgDns: _storedStr(j, 'wgDns', ''),
+      wgPreUp: _storedStr(j, 'wgPreUp', ''),
+      wgPostUp: _storedStr(j, 'wgPostUp', ''),
+      wgPreDown: _storedStr(j, 'wgPreDown', ''),
+      wgPostDown: _storedStr(j, 'wgPostDown', ''),
+      wgExtraKeys: _storedStr(j, 'wgExtraKeys', ''),
+      obfs: _storedStr(j, 'obfs', ''),
+      hyMport: _storedStr(j, 'hyMport', ''),
+      geckoMinPacketSize: _storedInt(j, 'geckoMinPacketSize', 0),
+      geckoMaxPacketSize: _storedInt(j, 'geckoMaxPacketSize', 0),
+      obfsPassword: _storedStr(j, 'obfsPassword', ''),
+      upMbps: _storedInt(j, 'upMbps', 0),
+      downMbps: _storedInt(j, 'downMbps', 0),
+      hyCongestion: _storedStr(j, 'hyCongestion', ''),
+      muxOverride: _storedStr(j, 'muxOverride', ''),
+      echConfigList: _storedStr(j, 'echConfigList', ''),
+      awgJc: _storedStr(j, 'awgJc', ''),
+      awgJmin: _storedStr(j, 'awgJmin', ''),
+      awgJmax: _storedStr(j, 'awgJmax', ''),
+      awgS1: _storedStr(j, 'awgS1', ''),
+      awgS2: _storedStr(j, 'awgS2', ''),
+      awgS3: _storedStr(j, 'awgS3', ''),
+      awgS4: _storedStr(j, 'awgS4', ''),
+      awgH1: _storedStr(j, 'awgH1', ''),
+      awgH2: _storedStr(j, 'awgH2', ''),
+      awgH3: _storedStr(j, 'awgH3', ''),
+      awgH4: _storedStr(j, 'awgH4', ''),
+      awgI1: _storedStr(j, 'awgI1', ''),
+      awgI2: _storedStr(j, 'awgI2', ''),
+      awgI3: _storedStr(j, 'awgI3', ''),
+      awgI4: _storedStr(j, 'awgI4', ''),
+      awgI5: _storedStr(j, 'awgI5', ''),
+      awgJ1: _storedStr(j, 'awgJ1', ''),
+      awgJ2: _storedStr(j, 'awgJ2', ''),
+      awgJ3: _storedStr(j, 'awgJ3', ''),
+      congestionControl: _storedStr(j, 'congestionControl', ''),
+      zeroRttHandshake: _storedBool(j, 'zeroRttHandshake', false),
+      tuicHeartbeat: _storedStr(j, 'tuicHeartbeat', ''),
+      udpOverStream: _storedBool(j, 'udpOverStream', false),
+      disableSni: _storedBool(j, 'disableSni', false),
+      tuicAllowInsecure: _storedBool(j, 'tuicAllowInsecure', false),
+      allowInsecure: _storedBool(j, 'allowInsecure', false),
+      naiveExtraParams: _storedStr(j, 'naiveExtraParams', ''),
+      sudokuOptions: _storedStr(j, 'sudokuOptions', ''),
+      trustTunnelOptions: _storedStr(j, 'trustTunnelOptions', ''),
+      udpRelayMode: _storedStr(j, 'udpRelayMode', ''),
+      // Build 2075 sidecar fields: `is`-check reads like every
+      // field added after 2043 — a wrong-typed stored value
+      // reads as the default, never throws.
+      snellVersion: _storedInt(j, 'snellVersion', 4),
+      tailscaleAuthKey: _storedStr(j, 'tailscaleAuthKey', ''),
+      tcpPingMs: _storedInt(j, 'tcpPingMs', -1),
+      lastSpeedBps: _storedInt(j, 'lastSpeedBps', -1),
+      lastSpeedUpBps: _storedInt(j, 'lastSpeedUpBps', -1),
+      speedTestedAtMs: _storedInt(j, 'speedTestedAtMs', 0),
+      dnsPingMs: _storedIntMap(j, 'dnsPingMs'),
+      dnsPingAtMs: _storedInt(j, 'dnsPingAtMs', 0),
+      tcpPingFailed: _storedBool(j, 'tcpPingFailed', false),
+      afUnfilter: _storedBool(j, 'afUnfilter', false),
+      afEch: _storedBool(j, 'afEch', false),
+      afFragment: _storedStr(j, 'afFragment', ''),
+      afMixedSni: _storedBool(j, 'afMixedSni', false),
+      afTcpNoise: _storedBool(j, 'afTcpNoise', false),
+      subscriptionId: _storedStr(j, 'subscriptionId', ''),
+      delayMs: _storedInt(j, 'delayMs', -1),
+      warmDelayMs: _storedInt(j, 'warmDelayMs', -1),
+      delayFailed: _storedBool(j, 'delayFailed', false),
+      delayStage: _storedStr(j, 'delayStage', ''),
+      totalDownBytes: _storedInt(j, 'totalDown', 0),
+      totalUpBytes: _storedInt(j, 'totalUp', 0),
+      statsUpdatedMs: _storedInt(j, 'statsUpdatedMs', 0),
+      exitIp: _storedStr(j, 'exitIp', ''),
+      exitCountryCode: _storedStr(j, 'exitCountryCode', ''),
+      // Build 2043's lesson: a bare `as bool?` throws on a
+      // non-bool stored value, so a corrupt store must read
+      // as unstarred instead of crashing the load. The same
+      // `is`-check read guards the label (build 2045).
+      starred: _storedBool(j, 'starred', false),
+      // Build 2096 (post-2095 audit M5): localName is the
+      // name actually displayed, and it bypassed the name
+      // sanitizer entirely (raw read here, raw writes in
+      // rename/editor) — a restored or renamed profile
+      // could carry control/bidi characters into every
+      // list. Sanitize at this read choke point; the write
+      // paths sanitize too.
+      localName: sanitizeProfileName(_storedStr(j, 'localName', '')),
     ),
-    address: _storedStr(j, 'address', ''),
-    port: _storedInt(j, 'port', 443),
-    // Build 2162 (item 8): absent key (every pre-2162 store)
-    // and any garbage value read as 'fixed' — the feature
-    // is off unless a profile explicitly carries 'gateway'.
-    addressMode: _storedStr(j, 'addressMode', 'fixed') == 'gateway'
-        ? 'gateway'
-        : 'fixed',
-    uuidOrPassword: _storedStr(j, 'uuidOrPassword', ''),
-    method: _storedStr(j, 'method', ''),
-    username: _storedStr(j, 'username', ''),
-    network: _storedStr(j, 'network', 'tcp'),
-    headerType: _storedStr(j, 'headerType', ''),
-    host: _storedStr(j, 'host', ''),
-    path: _storedStr(j, 'path', ''),
-    serviceName: _storedStr(j, 'serviceName', ''),
-    mode: _storedStr(j, 'mode', ''),
-    // Build 2116 (audit G-02/G-03/G-17): tolerant reads —
-    // a profile stored by an older build has none of these.
-    xhttpExtra: _storedStr(j, 'xhttpExtra', ''),
-    wsEarlyData: _storedInt(j, 'wsEarlyData', 0),
-    transportHeaders: _storedStr(j, 'transportHeaders', ''),
-    security: _storedStr(j, 'security', ''),
-    sni: _storedStr(j, 'sni', ''),
-    alpn: _storedStr(j, 'alpn', ''),
-    fingerprint: _storedStr(j, 'fingerprint', ''),
-    cipherSuites: _storedStr(j, 'cipherSuites', ''),
-    dialMode: _storedStr(j, 'dialMode', ''),
-    finalMask: _storedStr(j, 'finalMask', ''),
-    publicKey: _storedStr(j, 'publicKey', ''),
-    shortId: _storedStr(j, 'shortId', ''),
-    spiderX: _storedStr(j, 'spiderX', ''),
-    flow: _storedStr(j, 'flow', ''),
-    // Build 2057: the `is`-check read for the new fields — a
-    // wrong-typed stored value reads as the default, never throws.
-    pqv: _storedStr(j, 'pqv', ''),
-    aid: _storedInt(j, 'aid', 0),
-    scy: _storedStr(j, 'scy', ''),
-    grpcAuthority: _storedStr(j, 'grpcAuthority', ''),
-    // Build 2046: the `is`-check read (the 2043 lesson) — a
-    // non-string stored value reads as no encryption, never throws.
-    vlessEncryption: _storedStr(j, 'vlessEncryption', ''),
-    // Build 2047: same `is`-check read for the certificate pin.
-    tlsCertPin: _storedStr(j, 'tlsCertPin', ''),
-    sshUser: _storedStr(j, 'sshUser', ''),
-    sshPassword: _storedStr(j, 'sshPassword', ''),
-    sshPrivateKey: _storedStr(j, 'sshPrivateKey', ''),
-    sshPrivateKeyPassphrase: _storedStr(j, 'sshPrivateKeyPassphrase', ''),
-    sshHostKeyPin: _storedStr(j, 'sshHostKeyPin', ''),
-    xdnsDomain: _storedStr(j, 'xdnsDomain', ''),
-    xdnsResolver: _storedStr(j, 'xdnsResolver', ''),
-    xicmpEnabled: _storedBool(j, 'xicmpEnabled', false),
-    xicmpDgram: _storedBool(j, 'xicmpDgram', false),
-    wgFallbackEndpoints: _storedStr(j, 'wgFallbackEndpoints', ''),
-    quarantineStrikes: _storedInt(j, 'quarantineStrikes', 0),
-    quarantineNetwork: _storedStr(j, 'quarantineNetwork', ''),
-    quarantineReason: _storedStr(j, 'quarantineReason', ''),
-    quarantined: _storedBool(j, 'quarantined', false),
-    plugin: _storedStr(j, 'plugin', ''),
-    secretKey: _storedStr(j, 'secretKey', ''),
-    peerPublicKey: _storedStr(j, 'peerPublicKey', ''),
-    preSharedKey: _storedStr(j, 'preSharedKey', ''),
-    localAddress: _storedStr(j, 'localAddress', ''),
-    reserved: _storedStr(j, 'reserved', ''),
-    mtu: _storedInt(j, 'mtu', 1420),
-    keepAlive: _storedInt(j, 'keepAlive', 0),
-    wgAllowedIPs: _storedStr(j, 'wgAllowedIPs', ''),
-    wgDns: _storedStr(j, 'wgDns', ''),
-    wgPreUp: _storedStr(j, 'wgPreUp', ''),
-    wgPostUp: _storedStr(j, 'wgPostUp', ''),
-    wgPreDown: _storedStr(j, 'wgPreDown', ''),
-    wgPostDown: _storedStr(j, 'wgPostDown', ''),
-    wgExtraKeys: _storedStr(j, 'wgExtraKeys', ''),
-    obfs: _storedStr(j, 'obfs', ''),
-        hyMport: _storedStr(j, 'hyMport', ''),
-        geckoMinPacketSize: _storedInt(j, 'geckoMinPacketSize', 0),
-        geckoMaxPacketSize: _storedInt(j, 'geckoMaxPacketSize', 0),
-    obfsPassword: _storedStr(j, 'obfsPassword', ''),
-    upMbps: _storedInt(j, 'upMbps', 0),
-    downMbps: _storedInt(j, 'downMbps', 0),
-    hyCongestion: _storedStr(j, 'hyCongestion', ''),
-    muxOverride: _storedStr(j, 'muxOverride', ''),
-    echConfigList: _storedStr(j, 'echConfigList', ''),
-    awgJc: _storedStr(j, 'awgJc', ''),
-    awgJmin: _storedStr(j, 'awgJmin', ''),
-    awgJmax: _storedStr(j, 'awgJmax', ''),
-    awgS1: _storedStr(j, 'awgS1', ''),
-    awgS2: _storedStr(j, 'awgS2', ''),
-    awgS3: _storedStr(j, 'awgS3', ''),
-    awgS4: _storedStr(j, 'awgS4', ''),
-    awgH1: _storedStr(j, 'awgH1', ''),
-    awgH2: _storedStr(j, 'awgH2', ''),
-    awgH3: _storedStr(j, 'awgH3', ''),
-    awgH4: _storedStr(j, 'awgH4', ''),
-    awgI1: _storedStr(j, 'awgI1', ''),
-    awgI2: _storedStr(j, 'awgI2', ''),
-    awgI3: _storedStr(j, 'awgI3', ''),
-    awgI4: _storedStr(j, 'awgI4', ''),
-    awgI5: _storedStr(j, 'awgI5', ''),
-    awgJ1: _storedStr(j, 'awgJ1', ''),
-    awgJ2: _storedStr(j, 'awgJ2', ''),
-    awgJ3: _storedStr(j, 'awgJ3', ''),
-    congestionControl: _storedStr(j, 'congestionControl', ''),
-    zeroRttHandshake: _storedBool(j, 'zeroRttHandshake', false),
-    tuicHeartbeat: _storedStr(j, 'tuicHeartbeat', ''),
-    udpOverStream: _storedBool(j, 'udpOverStream', false),
-    disableSni: _storedBool(j, 'disableSni', false),
-    tuicAllowInsecure: _storedBool(j, 'tuicAllowInsecure', false),
-    allowInsecure: _storedBool(j, 'allowInsecure', false),
-    naiveExtraParams: _storedStr(j, 'naiveExtraParams', ''),
-    sudokuOptions: _storedStr(j, 'sudokuOptions', ''),
-    trustTunnelOptions: _storedStr(j, 'trustTunnelOptions', ''),
-    udpRelayMode: _storedStr(j, 'udpRelayMode', ''),
-    // Build 2075 sidecar fields: `is`-check reads like every
-    // field added after 2043 — a wrong-typed stored value
-    // reads as the default, never throws.
-    snellVersion: _storedInt(j, 'snellVersion', 4),
-    tailscaleAuthKey: _storedStr(j, 'tailscaleAuthKey', ''),
-    tcpPingMs: _storedInt(j, 'tcpPingMs', -1),
-    lastSpeedBps: _storedInt(j, 'lastSpeedBps', -1),
-    lastSpeedUpBps: _storedInt(j, 'lastSpeedUpBps', -1),
-    speedTestedAtMs: _storedInt(j, 'speedTestedAtMs', 0),
-    dnsPingMs: _storedIntMap(j, 'dnsPingMs'),
-    dnsPingAtMs: _storedInt(j, 'dnsPingAtMs', 0),
-    tcpPingFailed: _storedBool(j, 'tcpPingFailed', false),
-    afUnfilter: _storedBool(j, 'afUnfilter', false),
-    afEch: _storedBool(j, 'afEch', false),
-    afFragment: _storedStr(j, 'afFragment', ''),
-    afMixedSni: _storedBool(j, 'afMixedSni', false),
-    afTcpNoise: _storedBool(j, 'afTcpNoise', false),
-    subscriptionId: _storedStr(j, 'subscriptionId', ''),
-    delayMs: _storedInt(j, 'delayMs', -1),
-    warmDelayMs: _storedInt(j, 'warmDelayMs', -1),
-    delayFailed: _storedBool(j, 'delayFailed', false),
-    delayStage: _storedStr(j, 'delayStage', ''),
-    totalDownBytes: _storedInt(j, 'totalDown', 0),
-    totalUpBytes: _storedInt(j, 'totalUp', 0),
-    statsUpdatedMs: _storedInt(j, 'statsUpdatedMs', 0),
-    exitIp: _storedStr(j, 'exitIp', ''),
-    exitCountryCode: _storedStr(j, 'exitCountryCode', ''),
-    // Build 2043's lesson: a bare `as bool?` throws on a
-    // non-bool stored value, so a corrupt store must read
-    // as unstarred instead of crashing the load. The same
-    // `is`-check read guards the label (build 2045).
-    starred: _storedBool(j, 'starred', false),
-    // Build 2096 (post-2095 audit M5): localName is the
-    // name actually displayed, and it bypassed the name
-    // sanitizer entirely (raw read here, raw writes in
-    // rename/editor) — a restored or renamed profile
-    // could carry control/bidi characters into every
-    // list. Sanitize at this read choke point; the write
-    // paths sanitize too.
-    localName: sanitizeProfileName(_storedStr(j, 'localName', '')),
-  ));
+  );
 }
 
 class Subscription {
@@ -1816,6 +1826,13 @@ class Subscription {
   /// a config URL or credential.
   String lastPipelineReport = '';
 
+  /// Build 2196 (import quarantine): the last refresh's
+  /// set-aside warning — unsupported/corrupt items named
+  /// in plain words, shown on the subscription card and
+  /// the import-quarantine page. Empty = nothing was set
+  /// aside (or the toggle was off at that refresh).
+  String lastImportWarning = '';
+
   Subscription({
     required this.id,
     this.name = '',
@@ -1875,8 +1892,9 @@ class Subscription {
   /// config was tested and every tested one failed.
   ({int alive, int tested, bool dead}) healthOf(List<Profile> profiles) {
     final alive = profiles.where((p) => p.delayMs >= 0).length;
-    final tested =
-        profiles.where((p) => p.delayMs >= 0 || p.delayFailed).length;
+    final tested = profiles
+        .where((p) => p.delayMs >= 0 || p.delayFailed)
+        .length;
     return (alive: alive, tested: tested, dead: tested > 0 && alive == 0);
   }
 
@@ -1914,6 +1932,7 @@ class Subscription {
     'bestPingName': bestPingName,
     'bestPingMs': bestPingMs,
     'lastPipelineReport': lastPipelineReport,
+    'lastImportWarning': lastImportWarning,
     'profileCount': profileCount,
     'autoUpdate': autoUpdate,
     'certPin': certPin,
@@ -1926,67 +1945,65 @@ class Subscription {
     'deletedProfileData': deletedProfileData,
   };
 
-  factory Subscription.fromJson(Map<String, dynamic> j) => Subscription(
-    id: j['id'] as String,
-    name: _storedStr(j, 'name', ''),
-    url: _storedStr(j, 'url', ''),
-    uploadBytes: _storedInt(j, 'uploadBytes', 0),
-    downloadBytes: _storedInt(j, 'downloadBytes', 0),
-    totalBytes: _storedInt(j, 'totalBytes', 0),
-    expireEpochSec: _storedInt(j, 'expireEpochSec', 0),
-    lastUpdatedMs: _storedInt(j, 'lastUpdatedMs', 0),
-    lastAttemptMs: _storedInt(j, 'lastAttemptMs', 0),
-    failedAttempts: _storedInt(j, 'failedAttempts', 0),
-    // Build 2133: the per-subscription ping summary; a
-    // pre-2133 record has no key and loads as never pinged.
-    lastPingMs: _storedInt(j, 'lastPingMs', 0),
-    bestPingName: _storedStr(j, 'bestPingName', ''),
-    bestPingMs: _storedInt(j, 'bestPingMs', -1),
-    profileCount: _storedInt(j, 'profileCount', 0),
-    autoUpdate: _storedBool(j, 'autoUpdate', true),
-    // Build 2050: `is`-check reads, like the rest of the store —
-    // a wrong-typed legacy value yields '', never a throw.
-    certPin: _storedStr(j, 'certPin', ''),
-    hwid: _storedStr(j, 'hwid', ''),
-    fallbackUrl: _storedStr(j, 'fallbackUrl', ''),
-    dns: _storedStr(j, 'dns', ''),
-    // Build 2051: the same tolerance for the headers map — a
-    // wrong-typed or partly-bad stored value yields the good
-    // string entries only, never a throw; a 2050-era record
-    // (no key) loads with no headers.
-    customHeaders: _stringMap(j['customHeaders']),
-    // Build 2096 (audit L29): the deletion tombstones,
-    // read with the same tolerance as the rest of the
-    // store.
-    deletedProfileKeys: j['deletedProfileKeys'] is List
-        ? (j['deletedProfileKeys'] as List)
-              .whereType<String>()
-              .toList()
-        : const [],
-    // Build 2129: the purged set, read with the same
-    // tolerance; a pre-2129 record has no key and loads
-    // with none purged.
-    purgedProfileKeys: j['purgedProfileKeys'] is List
-        ? (j['purgedProfileKeys'] as List)
-              .whereType<String>()
-              .toList()
-        : const [],
-    // Build 2149 (audit A43-11): the tombstones' retained
-    // profile data, read with the same tolerance — only
-    // map-shaped entries survive; a pre-2149 record has
-    // no key and loads with none.
-    deletedProfileData: j['deletedProfileData'] is Map
-        ? {
-            for (final e in (j['deletedProfileData'] as Map).entries)
-              if (e.value is Map)
-                e.key.toString(): (e.value as Map)
-                    .cast<String, dynamic>(),
-          }
-        : const {},
-  )
-    // Build 2183 (feature #7): the pipeline's last report;
-    // a pre-2183 record has no key and loads as never ran.
-    ..lastPipelineReport = _storedStr(j, 'lastPipelineReport', '');
+  factory Subscription.fromJson(Map<String, dynamic> j) =>
+      Subscription(
+          id: j['id'] as String,
+          name: _storedStr(j, 'name', ''),
+          url: _storedStr(j, 'url', ''),
+          uploadBytes: _storedInt(j, 'uploadBytes', 0),
+          downloadBytes: _storedInt(j, 'downloadBytes', 0),
+          totalBytes: _storedInt(j, 'totalBytes', 0),
+          expireEpochSec: _storedInt(j, 'expireEpochSec', 0),
+          lastUpdatedMs: _storedInt(j, 'lastUpdatedMs', 0),
+          lastAttemptMs: _storedInt(j, 'lastAttemptMs', 0),
+          failedAttempts: _storedInt(j, 'failedAttempts', 0),
+          // Build 2133: the per-subscription ping summary; a
+          // pre-2133 record has no key and loads as never pinged.
+          lastPingMs: _storedInt(j, 'lastPingMs', 0),
+          bestPingName: _storedStr(j, 'bestPingName', ''),
+          bestPingMs: _storedInt(j, 'bestPingMs', -1),
+          profileCount: _storedInt(j, 'profileCount', 0),
+          autoUpdate: _storedBool(j, 'autoUpdate', true),
+          // Build 2050: `is`-check reads, like the rest of the store —
+          // a wrong-typed legacy value yields '', never a throw.
+          certPin: _storedStr(j, 'certPin', ''),
+          hwid: _storedStr(j, 'hwid', ''),
+          fallbackUrl: _storedStr(j, 'fallbackUrl', ''),
+          dns: _storedStr(j, 'dns', ''),
+          // Build 2051: the same tolerance for the headers map — a
+          // wrong-typed or partly-bad stored value yields the good
+          // string entries only, never a throw; a 2050-era record
+          // (no key) loads with no headers.
+          customHeaders: _stringMap(j['customHeaders']),
+          // Build 2096 (audit L29): the deletion tombstones,
+          // read with the same tolerance as the rest of the
+          // store.
+          deletedProfileKeys: j['deletedProfileKeys'] is List
+              ? (j['deletedProfileKeys'] as List).whereType<String>().toList()
+              : const [],
+          // Build 2129: the purged set, read with the same
+          // tolerance; a pre-2129 record has no key and loads
+          // with none purged.
+          purgedProfileKeys: j['purgedProfileKeys'] is List
+              ? (j['purgedProfileKeys'] as List).whereType<String>().toList()
+              : const [],
+          // Build 2149 (audit A43-11): the tombstones' retained
+          // profile data, read with the same tolerance — only
+          // map-shaped entries survive; a pre-2149 record has
+          // no key and loads with none.
+          deletedProfileData: j['deletedProfileData'] is Map
+              ? {
+                  for (final e in (j['deletedProfileData'] as Map).entries)
+                    if (e.value is Map)
+                      e.key.toString(): (e.value as Map)
+                          .cast<String, dynamic>(),
+                }
+              : const {},
+        )
+        // Build 2183 (feature #7): the pipeline's last report;
+        // a pre-2183 record has no key and loads as never ran.
+        ..lastPipelineReport = _storedStr(j, 'lastPipelineReport', '')
+        ..lastImportWarning = _storedStr(j, 'lastImportWarning', '');
 }
 
 /// Reads a stored string map tolerantly (build 2051): only
@@ -2142,12 +2159,7 @@ const tlsFingerprintRotationSet = <String>[
 /// link parser already preserves `fp` from share links
 /// (link_parser.dart), so a link carrying fp=edge lands
 /// here verbatim instead of being dropped.
-const tlsFingerprintChoices = <String>[
-  'chrome',
-  'firefox',
-  'safari',
-  'edge',
-];
+const tlsFingerprintChoices = <String>['chrome', 'firefox', 'safari', 'edge'];
 
 /// The fingerprint a connect should use for [profile] under the
 /// rotation setting: the profile's own explicit value always
@@ -2159,8 +2171,8 @@ String effectiveFingerprint(
 }) {
   if (profile.fingerprint.isNotEmpty) return profile.fingerprint;
   if (!settings.rotateTlsFingerprint) return '';
-  return tlsFingerprintRotationSet[
-      rotationIndex % tlsFingerprintRotationSet.length];
+  return tlsFingerprintRotationSet[rotationIndex %
+      tlsFingerprintRotationSet.length];
 }
 
 /// The one-time fingerprint migration (build 2070, review §4
@@ -2230,9 +2242,7 @@ int healAddressDerivedNames(List<Profile> profiles) {
   var healed = 0;
   for (var i = 0; i < profiles.length; i++) {
     final p = profiles[i];
-    if (p.localName.isEmpty &&
-        p.address.isNotEmpty &&
-        p.name == p.address) {
+    if (p.localName.isEmpty && p.address.isNotEmpty && p.name == p.address) {
       p.name = '${p.protocol.label} ${i + 1}';
       healed++;
     }
@@ -2341,8 +2351,7 @@ class XraySettings {
 
   /// Clamps a group-ping parallelism to the offered range
   /// (see [testAllConcurrency]).
-  static int clampTestAllConcurrency(int v) =>
-      v < 1 ? 1 : (v > 16 ? 16 : v);
+  static int clampTestAllConcurrency(int v) => v < 1 ? 1 : (v > 16 ? 16 : v);
 
   /// The clamped width the funnel's real stage runs at — a
   /// corrupt stored value can never break or widen a test.
@@ -2368,8 +2377,7 @@ class XraySettings {
 
   /// Clamps a delay-test timeout to the offered range (see
   /// [delayTestTimeoutSec]).
-  static int clampDelayTestTimeoutSec(int v) =>
-      v < 3 ? 3 : (v > 20 ? 20 : v);
+  static int clampDelayTestTimeoutSec(int v) => v < 3 ? 3 : (v > 20 ? 20 : v);
 
   /// The clamped timeout in milliseconds — what the delay-test
   /// call sites pass to the native side.
@@ -3448,6 +3456,53 @@ class XraySettings {
   /// sweep (#21a) uses — one threshold for both paths.
   bool quarantineEnabled = false;
 
+  /// Build 2196 feature gates — every one DEFAULT OFF;
+  /// off = the 2195 behaviour exactly (owner law).
+  ///
+  /// #2: unsupported/corrupt import items are set aside
+  /// with a visible warning (subscription card + page)
+  /// and un-runnable fetched profiles are quarantined,
+  /// instead of journal-only accounting.
+  bool importQuarantineEnabled = false;
+
+  /// #3: the usage-ranking page (nodes ranked by traffic
+  /// totals; app/domain are never recorded — privacy law).
+  bool usageRankingEnabled = false;
+
+  /// #4: delay results notify row-by-row as they arrive
+  /// instead of on the 200 ms scan-progress throttle.
+  bool streamingDelayResultsEnabled = false;
+
+  /// #5: a subscription refresh never overwrites a
+  /// locally edited profile (Profile.localEditsProtected).
+  bool protectLocalEditsEnabled = false;
+
+  /// #6: the outbound-quality dashboard page (delay
+  /// history; core memory is not sampled — see the
+  /// build2196 disposition file).
+  bool outboundQualityEnabled = false;
+
+  /// #11: DNSTT picks its resolver from the scored pool
+  /// below instead of always the single configured one.
+  bool smartResolverPoolEnabled = false;
+
+  /// #11: the user's DNSTT resolver pool (one resolver
+  /// per entry, same transport as dnsttResolverType) and
+  /// each entry's persisted score (connect outcomes).
+  List<String> dnsttResolverPool = [];
+  Map<String, int> dnsttResolverScores = {};
+
+  /// #13: a gRPC profile whose service path arrived in
+  /// the link's `path` parameter (Xray-style /svc/stream)
+  /// keeps that path as its serviceName at build time
+  /// instead of emitting an empty serviceName.
+  bool grpcPathPreservationEnabled = false;
+
+  /// #15: geo routing-data install verifies SHA-256 and
+  /// skips rewriting unchanged files (already-up-to-date
+  /// state) instead of the length-only check.
+  bool routingDataHashCheckEnabled = false;
+
   /// Feature #21a: the ping sweep's auto-cut — a config not
   /// answering across [pingSweepFailStrikes] consecutive
   /// sweeps is disabled and moved to the quarantine list
@@ -3656,6 +3711,16 @@ class XraySettings {
     'lastScheduledTestAtMs': lastScheduledTestAtMs,
     'importSafetyFilter': importSafetyFilter,
     'quarantineEnabled': quarantineEnabled,
+    'importQuarantineEnabled': importQuarantineEnabled,
+    'usageRankingEnabled': usageRankingEnabled,
+    'streamingDelayResultsEnabled': streamingDelayResultsEnabled,
+    'protectLocalEditsEnabled': protectLocalEditsEnabled,
+    'outboundQualityEnabled': outboundQualityEnabled,
+    'smartResolverPoolEnabled': smartResolverPoolEnabled,
+    'dnsttResolverPool': dnsttResolverPool,
+    'dnsttResolverScores': dnsttResolverScores,
+    'grpcPathPreservationEnabled': grpcPathPreservationEnabled,
+    'routingDataHashCheckEnabled': routingDataHashCheckEnabled,
     'pingSweepEnabled': pingSweepEnabled,
     'pingSweepFailStrikes': pingSweepFailStrikes,
     'defaultSubsSeeded2147': defaultSubsSeeded2147,
@@ -3916,11 +3981,7 @@ class XraySettings {
     // Build 2126 (D1/D2/D6/D8): plain stored reads,
     // default OFF — pre-2126 stores carry none of these
     // keys and keep 2125 behaviour exactly.
-    s.geckoPacketSizes = _storedBool(
-      j,
-      'geckoPacketSizes',
-      s.geckoPacketSizes,
-    );
+    s.geckoPacketSizes = _storedBool(j, 'geckoPacketSizes', s.geckoPacketSizes);
     s.hy2NoiseDecoy = _storedBool(j, 'hy2NoiseDecoy', s.hy2NoiseDecoy);
     s.fragmentViaFinalmask = _storedBool(
       j,
@@ -3941,11 +4002,7 @@ class XraySettings {
       'fragmentRandomGeometry',
       s.fragmentRandomGeometry,
     );
-    s.autoFastestGroup = _storedBool(
-      j,
-      'autoFastestGroup',
-      s.autoFastestGroup,
-    );
+    s.autoFastestGroup = _storedBool(j, 'autoFastestGroup', s.autoFastestGroup);
     // Build 2127 (H3): plain stored reads, default OFF —
     // a pre-2127 store carries neither key and keeps
     // 2126 behaviour exactly.
@@ -3959,8 +4016,11 @@ class XraySettings {
     // Build 2127 (H2): plain stored read, default OFF.
     s.sudokuEnabled = _storedBool(j, 'sudokuEnabled', s.sudokuEnabled);
     // TrustTunnel (2026-12-13): plain stored read, default OFF.
-    s.trustTunnelEnabled =
-        _storedBool(j, 'trustTunnelEnabled', s.trustTunnelEnabled);
+    s.trustTunnelEnabled = _storedBool(
+      j,
+      'trustTunnelEnabled',
+      s.trustTunnelEnabled,
+    );
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);
     s.fakeDns = _storedBool(j, 'fakeDns', s.fakeDns);
     s.muxEnabled = _storedBool(j, 'muxEnabled', s.muxEnabled);
@@ -4054,9 +4114,17 @@ class XraySettings {
       'olcrtcVideoTileModule',
       s.olcrtcVideoTileModule,
     );
-    s.olcrtcVideoTileRs = _storedStr(j, 'olcrtcVideoTileRs', s.olcrtcVideoTileRs);
+    s.olcrtcVideoTileRs = _storedStr(
+      j,
+      'olcrtcVideoTileRs',
+      s.olcrtcVideoTileRs,
+    );
     s.regionHopEnabled = _storedBool(j, 'regionHopEnabled', s.regionHopEnabled);
-    s.regionHopPanelUrl = _storedStr(j, 'regionHopPanelUrl', s.regionHopPanelUrl);
+    s.regionHopPanelUrl = _storedStr(
+      j,
+      'regionHopPanelUrl',
+      s.regionHopPanelUrl,
+    );
     s.regionHopPanelPassword = _storedStr(
       j,
       'regionHopPanelPassword',
@@ -4112,11 +4180,7 @@ class XraySettings {
       s.sniffGuardLearnedJson,
     );
     s.rulesetImportEnabled = _storedBool(j, 'rulesetImportEnabled', false);
-    s.warpPerNetworkLearning = _storedBool(
-      j,
-      'warpPerNetworkLearning',
-      false,
-    );
+    s.warpPerNetworkLearning = _storedBool(j, 'warpPerNetworkLearning', false);
     s.warpDeepSearchEnabled = _storedBool(j, 'warpDeepSearchEnabled', false);
     s.dynamicProtocolSelection = _storedBool(
       j,
@@ -4199,44 +4263,121 @@ class XraySettings {
     // exception); a stored value is honoured verbatim.
     s.blockedAlert = _storedBool(j, 'blockedAlert', s.blockedAlert);
     // Build 2184 (Low-7): absent key keeps DEFAULT OFF.
-    s.autoFreezeDiagnostics =
-        _storedBool(j, 'autoFreezeDiagnostics', s.autoFreezeDiagnostics);
+    s.autoFreezeDiagnostics = _storedBool(
+      j,
+      'autoFreezeDiagnostics',
+      s.autoFreezeDiagnostics,
+    );
     // Build 2155 (the 2153 swap): an absent or wrong-typed
     // key keeps the field default. Build 2164 (WS-1a):
     // that default is 'tunlink' (see the field doc — the
     // 2026-12-02 device A/B); a stored explicit 'hev' is
     // honoured verbatim.
     s.v2rayBridge = _storedStr(j, 'v2rayBridge', s.v2rayBridge);
-    s.sidecarSshEnabled =
-        _storedBool(j, 'sidecarSshEnabled', s.sidecarSshEnabled);
+    s.sidecarSshEnabled = _storedBool(
+      j,
+      'sidecarSshEnabled',
+      s.sidecarSshEnabled,
+    );
     s.stallFailover = _storedBool(j, 'stallFailover', s.stallFailover);
-    s.stallFailoverSeconds =
-        _storedInt(j, 'stallFailoverSeconds', s.stallFailoverSeconds);
-    s.exitMonitorEnabled =
-        _storedBool(j, 'exitMonitorEnabled', s.exitMonitorEnabled);
+    s.stallFailoverSeconds = _storedInt(
+      j,
+      'stallFailoverSeconds',
+      s.stallFailoverSeconds,
+    );
+    s.exitMonitorEnabled = _storedBool(
+      j,
+      'exitMonitorEnabled',
+      s.exitMonitorEnabled,
+    );
     s.scheduledTests = _storedBool(j, 'scheduledTests', s.scheduledTests);
-    s.scheduledTestIntervalMin =
-        _storedInt(j, 'scheduledTestIntervalMin', s.scheduledTestIntervalMin);
-    s.lastScheduledTestAtMs =
-        _storedInt(j, 'lastScheduledTestAtMs', s.lastScheduledTestAtMs);
-    s.importSafetyFilter =
-        _storedBool(j, 'importSafetyFilter', s.importSafetyFilter);
-    s.quarantineEnabled =
-        _storedBool(j, 'quarantineEnabled', s.quarantineEnabled);
-    s.pingSweepEnabled =
-        _storedBool(j, 'pingSweepEnabled', s.pingSweepEnabled);
-    s.pingSweepFailStrikes =
-        _storedInt(j, 'pingSweepFailStrikes', s.pingSweepFailStrikes);
-    s.defaultSubsSeeded2147 =
-        _storedBool(j, 'defaultSubsSeeded2147', s.defaultSubsSeeded2147);
+    s.scheduledTestIntervalMin = _storedInt(
+      j,
+      'scheduledTestIntervalMin',
+      s.scheduledTestIntervalMin,
+    );
+    s.lastScheduledTestAtMs = _storedInt(
+      j,
+      'lastScheduledTestAtMs',
+      s.lastScheduledTestAtMs,
+    );
+    s.importSafetyFilter = _storedBool(
+      j,
+      'importSafetyFilter',
+      s.importSafetyFilter,
+    );
+    s.quarantineEnabled = _storedBool(
+      j,
+      'quarantineEnabled',
+      s.quarantineEnabled,
+    );
+    // Build 2196 feature gates: absent keys keep DEFAULT OFF.
+    s.importQuarantineEnabled = _storedBool(
+      j,
+      'importQuarantineEnabled',
+      s.importQuarantineEnabled,
+    );
+    s.usageRankingEnabled = _storedBool(
+      j,
+      'usageRankingEnabled',
+      s.usageRankingEnabled,
+    );
+    s.streamingDelayResultsEnabled = _storedBool(
+      j,
+      'streamingDelayResultsEnabled',
+      s.streamingDelayResultsEnabled,
+    );
+    s.protectLocalEditsEnabled = _storedBool(
+      j,
+      'protectLocalEditsEnabled',
+      s.protectLocalEditsEnabled,
+    );
+    s.outboundQualityEnabled = _storedBool(
+      j,
+      'outboundQualityEnabled',
+      s.outboundQualityEnabled,
+    );
+    s.smartResolverPoolEnabled = _storedBool(
+      j,
+      'smartResolverPoolEnabled',
+      s.smartResolverPoolEnabled,
+    );
+    s.dnsttResolverPool = [
+      for (final e in (j['dnsttResolverPool'] as List? ?? const []))
+        if (e is String && e.trim().isNotEmpty) e.trim(),
+    ];
+    s.dnsttResolverScores = _storedIntMap(j, 'dnsttResolverScores');
+    s.grpcPathPreservationEnabled = _storedBool(
+      j,
+      'grpcPathPreservationEnabled',
+      s.grpcPathPreservationEnabled,
+    );
+    s.routingDataHashCheckEnabled = _storedBool(
+      j,
+      'routingDataHashCheckEnabled',
+      s.routingDataHashCheckEnabled,
+    );
+    s.pingSweepEnabled = _storedBool(j, 'pingSweepEnabled', s.pingSweepEnabled);
+    s.pingSweepFailStrikes = _storedInt(
+      j,
+      'pingSweepFailStrikes',
+      s.pingSweepFailStrikes,
+    );
+    s.defaultSubsSeeded2147 = _storedBool(
+      j,
+      'defaultSubsSeeded2147',
+      s.defaultSubsSeeded2147,
+    );
 
     // Build 2075 settings block: field-defensive reads like
     // the 2072 block above — one bad field never discards
     // the whole store.
-    s.dnsCacheDisabled =
-        _storedBool(j, 'dnsCacheDisabled', s.dnsCacheDisabled);
-    s.browserPortEnabled =
-        _storedBool(j, 'browserPortEnabled', s.browserPortEnabled);
+    s.dnsCacheDisabled = _storedBool(j, 'dnsCacheDisabled', s.dnsCacheDisabled);
+    s.browserPortEnabled = _storedBool(
+      j,
+      'browserPortEnabled',
+      s.browserPortEnabled,
+    );
     s.browserPort = _storedInt(j, 'browserPort', s.browserPort);
     if (s.browserPort < 1024 || s.browserPort > 65535) s.browserPort = 10810;
     s.localProxyAuth = _storedBool(j, 'localProxyAuth', s.localProxyAuth);
@@ -4244,8 +4385,7 @@ class XraySettings {
     s.localProxyPass = _storedStr(j, 'localProxyPass', s.localProxyPass);
     s.smartDialRacing = _storedBool(j, 'smartDialRacing', s.smartDialRacing);
     s.wgUseAllPeers = _storedBool(j, 'wgUseAllPeers', s.wgUseAllPeers);
-    s.routingByNetwork =
-        _storedBool(j, 'routingByNetwork', s.routingByNetwork);
+    s.routingByNetwork = _storedBool(j, 'routingByNetwork', s.routingByNetwork);
     s.routingPresetWifi = RoutingPreset.values.firstWhere(
       (p) => p.name == _storedStr(j, 'routingPresetWifi', ''),
       orElse: () => RoutingPreset.global,
@@ -4255,17 +4395,27 @@ class XraySettings {
       orElse: () => RoutingPreset.global,
     );
     s.lastProfileByNetwork = _stringMap(j['lastProfileByNetwork']);
-    s.rotateTlsFingerprint =
-        _storedBool(j, 'rotateTlsFingerprint', s.rotateTlsFingerprint);
-    s.tlsFingerprintIndex =
-        _storedInt(j, 'tlsFingerprintIndex', s.tlsFingerprintIndex);
-    s.subHealthEnabled =
-        _storedBool(j, 'subHealthEnabled', s.subHealthEnabled);
-    s.subHealthIntervalHours =
-        _storedInt(j, 'subHealthIntervalHours', s.subHealthIntervalHours)
-            .clamp(1, 168);
-    s.lastSubHealthAtMs =
-        _storedInt(j, 'lastSubHealthAtMs', s.lastSubHealthAtMs);
+    s.rotateTlsFingerprint = _storedBool(
+      j,
+      'rotateTlsFingerprint',
+      s.rotateTlsFingerprint,
+    );
+    s.tlsFingerprintIndex = _storedInt(
+      j,
+      'tlsFingerprintIndex',
+      s.tlsFingerprintIndex,
+    );
+    s.subHealthEnabled = _storedBool(j, 'subHealthEnabled', s.subHealthEnabled);
+    s.subHealthIntervalHours = _storedInt(
+      j,
+      'subHealthIntervalHours',
+      s.subHealthIntervalHours,
+    ).clamp(1, 168);
+    s.lastSubHealthAtMs = _storedInt(
+      j,
+      'lastSubHealthAtMs',
+      s.lastSubHealthAtMs,
+    );
     // Config mixins (build 2043): raw JSON-object text. An `is`
     // check, not a cast: a corrupt store may hold any type here,
     // and a non-string reads as "no mixins" rather than throwing
@@ -4294,12 +4444,21 @@ class XraySettings {
     // Build 2105 feature toggles: plain stored reads, all
     // default OFF, so a pre-2105 store (which carries none of
     // these keys) keeps every feature off.
-    s.trafficHistoryEnabled =
-        _storedBool(j, 'trafficHistoryEnabled', s.trafficHistoryEnabled);
-    s.smartGroupsEnabled =
-        _storedBool(j, 'smartGroupsEnabled', s.smartGroupsEnabled);
-    s.providerDnsEnabled =
-        _storedBool(j, 'providerDnsEnabled', s.providerDnsEnabled);
+    s.trafficHistoryEnabled = _storedBool(
+      j,
+      'trafficHistoryEnabled',
+      s.trafficHistoryEnabled,
+    );
+    s.smartGroupsEnabled = _storedBool(
+      j,
+      'smartGroupsEnabled',
+      s.smartGroupsEnabled,
+    );
+    s.providerDnsEnabled = _storedBool(
+      j,
+      'providerDnsEnabled',
+      s.providerDnsEnabled,
+    );
     s.dpiLabEnabled = _storedBool(j, 'dpiLabEnabled', s.dpiLabEnabled);
     s.senpaiEnabled = _storedBool(j, 'senpaiEnabled', s.senpaiEnabled);
     final rawRules = j['smartGroupRules'];
@@ -4374,8 +4533,11 @@ class XraySettings {
     // here — the migration itself rewrites stored PROFILES,
     // which fromJson never sees; XrayController.load performs it
     // (clearParserDefaultFingerprints) and persists at once.
-    s.fingerprintDefaultMigrated =
-        _storedBool(j, 'fingerprintDefaultMigrated', false);
+    s.fingerprintDefaultMigrated = _storedBool(
+      j,
+      'fingerprintDefaultMigrated',
+      false,
+    );
     final preset = _storedStr(j, 'routingPreset', '');
     s.routingPreset = RoutingPreset.values.firstWhere(
       (p) => p.name == preset,
@@ -4393,9 +4555,7 @@ class XraySettings {
     s.balancerGroupIds = strings('balancerGroupIds', []);
     s.priorityFailoverGroupIds = strings('priorityFailoverGroupIds', []);
     s.sweepMissByProfile = _intMap(j['sweepMissByProfile']);
-    s.sweepMissNetworkByProfile = _stringMap(
-      j['sweepMissNetworkByProfile'],
-    );
+    s.sweepMissNetworkByProfile = _stringMap(j['sweepMissNetworkByProfile']);
     s.customDirectDomains = strings('customDirectDomains', []);
     s.excludedCountries = strings(
       'excludedCountries',
@@ -4421,11 +4581,7 @@ class XraySettings {
       'subUpdateOnLaunch',
       s.subUpdateOnLaunch,
     );
-    s.autoRefreshOptIn = _storedBool(
-      j,
-      'autoRefreshOptIn',
-      s.autoRefreshOptIn,
-    );
+    s.autoRefreshOptIn = _storedBool(j, 'autoRefreshOptIn', s.autoRefreshOptIn);
     // Build 2126 (audit A26-26) defaults reset, the
     // 2125 pattern: subUpdateOnLaunch shipped default-ON
     // and is written on every save, so a stored ON is the

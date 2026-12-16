@@ -10517,4 +10517,140 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String get emberXraySwitchKeepsTunnelRestartsConnections =>
       'Switching keeps the tunnel up, but current connections restart.';
+
+  @override
+  String get ember2196PanelTitle => 'New features (2196)';
+
+  @override
+  String get ember2196ImportQuarantine => 'Quarantine unsupported import items';
+
+  @override
+  String get ember2196ImportQuarantineSub =>
+      'Bad subscription items are set aside with a visible warning instead of failing or vanishing';
+
+  @override
+  String get ember2196ImportQuarantinePage => 'Import warnings';
+
+  @override
+  String get ember2196ImportQuarantinePageSub =>
+      'What the last refreshes set aside, and why';
+
+  @override
+  String get ember2196UsageRanking => 'Usage ranking';
+
+  @override
+  String get ember2196UsageRankingSub =>
+      'Nodes ranked by traffic totals (app/domain use is never recorded)';
+
+  @override
+  String get ember2196UsageRankingPage => 'Open usage ranking';
+
+  @override
+  String get ember2196UsageRankingPageSub =>
+      'Day, week, month and all-time node totals with share';
+
+  @override
+  String get ember2196StreamingDelay => 'Streaming delay results';
+
+  @override
+  String get ember2196StreamingDelaySub =>
+      'Ping results appear row by row as they arrive in large groups';
+
+  @override
+  String get ember2196ProtectEdits => 'Protect local edits';
+
+  @override
+  String get ember2196ProtectEditsSub =>
+      'Subscription updates never overwrite configs you edited locally';
+
+  @override
+  String get ember2196OutboundQuality => 'Outbound quality dashboard';
+
+  @override
+  String get ember2196OutboundQualitySub =>
+      'Per-node success rate, delay and jitter from test history';
+
+  @override
+  String get ember2196OutboundQualityPage => 'Open quality dashboard';
+
+  @override
+  String get ember2196OutboundQualityPageSub =>
+      'Best nodes first, from recorded delay tests';
+
+  @override
+  String get ember2196ResolverPool => 'Smart DNS-tunnel resolver pool';
+
+  @override
+  String get ember2196ResolverPoolSub =>
+      'DNSTT picks the best-scored resolver from your pool (DNSTT settings)';
+
+  @override
+  String get ember2196ResolverPoolField => 'Resolver pool (comma-separated)';
+
+  @override
+  String get ember2196ResolverPoolHint =>
+      'Extra resolvers, same transport as above';
+
+  @override
+  String get ember2196GrpcPath => 'Preserve custom gRPC paths';
+
+  @override
+  String get ember2196GrpcPathSub =>
+      'Xray-style /service/stream paths from links are honoured';
+
+  @override
+  String get ember2196RoutingHash => 'Routing-data hash check';
+
+  @override
+  String get ember2196RoutingHashSub =>
+      'Geo files are verified by SHA-256; unchanged files are not rewritten';
+
+  @override
+  String get ember2196RoutingHashUpToDate =>
+      'Routing data is already up to date';
+
+  @override
+  String get ember2196RoutingHashUpdated => 'Routing data was updated';
+
+  @override
+  String get ember2196WindowDay => 'Day';
+
+  @override
+  String get ember2196WindowWeek => 'Week';
+
+  @override
+  String get ember2196WindowMonth => 'Month';
+
+  @override
+  String get ember2196WindowAllTime => 'All time';
+
+  @override
+  String get ember2196NoUsageYet =>
+      'No traffic recorded yet — connect through a node and its totals will rank here.';
+
+  @override
+  String get ember2196NoUsageInWindow =>
+      'No traffic recorded in this window. Bounded windows need Traffic history on.';
+
+  @override
+  String get ember2196NoQualityYet =>
+      'No delay tests recorded yet — ping a group and its quality will rank here.';
+
+  @override
+  String ember2196QualityLine(
+    String tests,
+    String mean,
+    String best,
+    String worst,
+    String jitter,
+  ) {
+    return '$tests tests · mean $mean ms · best $best · worst $worst · jitter $jitter';
+  }
+
+  @override
+  String get ember2196NothingSetAside =>
+      'Nothing has been set aside. Unsupported or damaged items from a refresh will be listed here.';
+
+  @override
+  String get ember2196Subscription => 'Subscription';
 }

@@ -751,6 +751,12 @@ class AetherController extends ChangeNotifier {
   /// lines: a core that stopped emitting recognisable
   /// retry lines while its data plane died read healthy
   /// forever.
+  /// Build 2196 (battery): backgrounded, the probe stretches
+  /// to 5 minutes (aetherTraceProbePeriod) — up to 2195 it
+  /// fetched a trace every 60 s screen-off, duplicating the
+  /// native supervision. After exactly one failure the next
+  /// probe stays at 60 s so stale-marking is confirmed as
+  /// fast as before; foreground behaviour is unchanged.
   Future<void> _maybeProbeDataPlane(DateTime now) async {
     if (!_engine.connected) {
       _probeFailures = 0;
@@ -767,7 +773,11 @@ class AetherController extends ChangeNotifier {
     if (connecting) return;
     if (_probeBusy) return;
     final last = _lastProbeAt;
-    if (last != null && now.difference(last) < const Duration(seconds: 60)) {
+    final probePeriod = aetherTraceProbePeriod(
+      foreground: _foreground,
+      probeFailures: _probeFailures,
+    );
+    if (last != null && now.difference(last) < probePeriod) {
       return;
     }
     _lastProbeAt = now;

@@ -23,6 +23,7 @@ import '../../openvpn/openvpn_controller.dart';
 import 'automation_pages.dart';
 import 'daily_report_page.dart';
 import 'dns_presets_page.dart';
+import 'features_2196_pages.dart';
 import 'iran_pages_2147.dart';
 import 'smart_iran_page.dart';
 import '../../platform.dart';
@@ -180,6 +181,10 @@ class EmberSettings extends StatelessWidget {
         if (v2ray) ...[
           const SizedBox(height: 14),
           _IranFeatures2147Panel(xray: xray),
+          const SizedBox(height: 14),
+          // Build 2196: today's feature-watch items —
+          // every gate DEFAULT OFF.
+          _Features2196Panel(xray: xray),
         ],
         const SizedBox(height: 14),
         // Build 2065: the automation surface — the cross-engine
@@ -6453,6 +6458,143 @@ class _IranFeatures2147PanelState extends State<_IranFeatures2147Panel> {
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => DiagnosisPage2147(xray: xray)),
           ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Build 2196 panel: today's 15 feature-watch items that
+/// are implementable in Dart — each toggle DEFAULT OFF
+/// and wired to real behaviour (see features_2196.dart);
+/// the recorded remainder lives in
+/// build2196-features.md, never as a dead toggle here.
+class _Features2196Panel extends StatefulWidget {
+  const _Features2196Panel({required this.xray});
+  final XrayController xray;
+  @override
+  State<_Features2196Panel> createState() => _Features2196PanelState();
+}
+
+class _Features2196PanelState extends State<_Features2196Panel> {
+  XraySettings get s => widget.xray.settings;
+
+  Future<void> _save() async {
+    await widget.xray.save();
+    widget.xray.notifySettingsChanged();
+    if (mounted) setState(() {});
+  }
+
+  MapSettingRow _toggle(
+    String label,
+    String subtitle,
+    bool value,
+    void Function(bool) apply,
+  ) {
+    return MapSettingRow(
+      label: label,
+      subtitle: subtitle,
+      trailing: MapToggle(
+        value: value,
+        onChanged: (v) async {
+          apply(v);
+          await _save();
+        },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final xray = widget.xray;
+    return MapSettingsPanel(
+      title: l.ember2196PanelTitle,
+      children: [
+        _toggle(
+          l.ember2196ImportQuarantine,
+          l.ember2196ImportQuarantineSub,
+          s.importQuarantineEnabled,
+          (v) => s.importQuarantineEnabled = v,
+        ),
+        if (s.importQuarantineEnabled)
+          MapSettingRow(
+            label: l.ember2196ImportQuarantinePage,
+            subtitle: l.ember2196ImportQuarantinePageSub,
+            trailing: _navChevron,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ImportQuarantinePage2196(xray: xray),
+              ),
+            ),
+          ),
+        _toggle(
+          l.ember2196UsageRanking,
+          l.ember2196UsageRankingSub,
+          s.usageRankingEnabled,
+          (v) => s.usageRankingEnabled = v,
+        ),
+        if (s.usageRankingEnabled)
+          MapSettingRow(
+            label: l.ember2196UsageRankingPage,
+            subtitle: l.ember2196UsageRankingPageSub,
+            trailing: _navChevron,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => UsageRankingPage2196(xray: xray),
+              ),
+            ),
+          ),
+        _toggle(
+          l.ember2196StreamingDelay,
+          l.ember2196StreamingDelaySub,
+          s.streamingDelayResultsEnabled,
+          (v) => s.streamingDelayResultsEnabled = v,
+        ),
+        _toggle(
+          l.ember2196ProtectEdits,
+          l.ember2196ProtectEditsSub,
+          s.protectLocalEditsEnabled,
+          (v) => s.protectLocalEditsEnabled = v,
+        ),
+        _toggle(
+          l.ember2196OutboundQuality,
+          l.ember2196OutboundQualitySub,
+          s.outboundQualityEnabled,
+          (v) => s.outboundQualityEnabled = v,
+        ),
+        if (s.outboundQualityEnabled)
+          MapSettingRow(
+            label: l.ember2196OutboundQualityPage,
+            subtitle: l.ember2196OutboundQualityPageSub,
+            trailing: _navChevron,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => OutboundQualityPage2196(xray: xray),
+              ),
+            ),
+          ),
+        _toggle(
+          l.ember2196ResolverPool,
+          l.ember2196ResolverPoolSub,
+          s.smartResolverPoolEnabled,
+          (v) => s.smartResolverPoolEnabled = v,
+        ),
+        _toggle(
+          l.ember2196GrpcPath,
+          l.ember2196GrpcPathSub,
+          s.grpcPathPreservationEnabled,
+          (v) => s.grpcPathPreservationEnabled = v,
+        ),
+        _toggle(
+          l.ember2196RoutingHash,
+          switch (xray.geoDataState2196) {
+            'already up to date' => l.ember2196RoutingHashUpToDate,
+            'updated' => l.ember2196RoutingHashUpdated,
+            _ => l.ember2196RoutingHashSub,
+          },
+          s.routingDataHashCheckEnabled,
+          (v) => s.routingDataHashCheckEnabled = v,
         ),
       ],
     );

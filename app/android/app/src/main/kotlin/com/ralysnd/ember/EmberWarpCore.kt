@@ -703,7 +703,10 @@ object EmberWarpCore {
      *  re-read the whole log (up to 512 KB) every 500 ms to
      *  look for one line. The read starts one refusal-length
      *  back, so a line straddling a chunk boundary is still
-     *  seen whole. */
+     *  seen whole. Build 2196 (battery): the poll is 5 s,
+     *  not 500 ms — the refusal only arms the explicit
+     *  Renew action, so noticing it up to 5 s later changes
+     *  nothing the user can act on sooner. */
     private fun watchLog(context: Context, p: Process) {
         logThread = thread(isDaemon = true, name = "emberwarp-log") {
             val file = logFile(context)
@@ -746,12 +749,13 @@ object EmberWarpCore {
                         }
                         logOffset = file.length()
                     }
-                    Thread.sleep(500)
+                    // Build 2196 (battery): 5 s, was 500 ms.
+                    Thread.sleep(5_000)
                 } catch (_: InterruptedException) {
                     return@thread
                 } catch (_: Exception) {
                     try {
-                        Thread.sleep(500)
+                        Thread.sleep(5_000)
                     } catch (_: InterruptedException) {
                         return@thread
                     }

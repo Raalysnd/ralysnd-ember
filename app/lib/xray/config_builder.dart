@@ -57,6 +57,9 @@ Map<String, dynamic>? storedJsonObject(String text) {
 Map<String, dynamic> _streamSettings(
   Profile p, {
   String fingerprintOverride = '',
+  // Build 2196 (#13): honour an Xray-style gRPC service
+  // path carried in the link's `path` parameter.
+  bool preserveGrpcPath = false,
 }) {
   // Build 2065 (item 13): the rotation override fills an empty
   // profile fingerprint only — a profile's own value (or a
@@ -171,7 +174,15 @@ Map<String, dynamic> _streamSettings(
       stream['wsSettings'] = ws;
     case 'grpc':
       stream['grpcSettings'] = {
-        'serviceName': p.serviceName,
+        // Build 2196 (#13): with preservation on, a
+        // service path that arrived as `path`
+        // (/service/stream) is honoured verbatim instead
+        // of emitting an empty serviceName the server
+        // never answers. Off: the stored serviceName
+        // exactly as before.
+        'serviceName': p.serviceName.isNotEmpty
+            ? p.serviceName
+            : (preserveGrpcPath ? p.path : p.serviceName),
         'multiMode': p.mode == 'multi',
         'idle_timeout': 60,
         'health_check_timeout': 20,
@@ -703,8 +714,7 @@ Map<String, dynamic>? buildOutbound(
         p.protocol == Protocol.shadowsocks;
     if (!eligible) return const <String, dynamic>{};
     final on =
-        p.muxOverride == 'on' ||
-        (p.muxOverride != 'off' && s.muxEnabled);
+        p.muxOverride == 'on' || (p.muxOverride != 'off' && s.muxEnabled);
     return on
         ? {
             'mux': {'enabled': true, 'concurrency': s.muxConcurrency},
@@ -771,9 +781,7 @@ Map<String, dynamic>? buildOutbound(
       // (see _streamSettings). The sockopt map itself stays —
       // the chain wiring below merges its dialerProxy into it,
       // never over it.
-      out['streamSettings'] = <String, dynamic>{
-        'sockopt': <String, dynamic>{},
-      };
+      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
       return out;
     case Protocol.hysteria2:
       out['protocol'] = 'hysteria';
@@ -894,7 +902,11 @@ Map<String, dynamic>? buildOutbound(
           },
         ],
       };
-      out['streamSettings'] = _streamSettings(p, fingerprintOverride: fingerprintOverride);
+      out['streamSettings'] = _streamSettings(
+        p,
+        fingerprintOverride: fingerprintOverride,
+        preserveGrpcPath: s.grpcPathPreservationEnabled,
+      );
       out.addAll(muxPart());
     case Protocol.vmess:
       out['protocol'] = 'vmess';
@@ -921,7 +933,11 @@ Map<String, dynamic>? buildOutbound(
           },
         ],
       };
-      out['streamSettings'] = _streamSettings(p, fingerprintOverride: fingerprintOverride);
+      out['streamSettings'] = _streamSettings(
+        p,
+        fingerprintOverride: fingerprintOverride,
+        preserveGrpcPath: s.grpcPathPreservationEnabled,
+      );
       out.addAll(muxPart());
     case Protocol.trojan:
       out['protocol'] = 'trojan';
@@ -935,7 +951,11 @@ Map<String, dynamic>? buildOutbound(
           },
         ],
       };
-      out['streamSettings'] = _streamSettings(p, fingerprintOverride: fingerprintOverride);
+      out['streamSettings'] = _streamSettings(
+        p,
+        fingerprintOverride: fingerprintOverride,
+        preserveGrpcPath: s.grpcPathPreservationEnabled,
+      );
       out.addAll(muxPart());
     case Protocol.shadowsocks:
       out['protocol'] = 'shadowsocks';
@@ -963,9 +983,7 @@ Map<String, dynamic>? buildOutbound(
       // untyped literal's inferred value type rejects the
       // stamped sockopt (the same crash the WG case's test
       // caught).
-      out['streamSettings'] = <String, dynamic>{
-        'sockopt': <String, dynamic>{},
-      };
+      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
       if (p.plugin.isNotEmpty) {
         // The plugin is NOT applied (build 2057, audit F-M11):
         // the bundled core has no plugin support — there is no
@@ -1005,9 +1023,7 @@ Map<String, dynamic>? buildOutbound(
       // _streamSettings); the empty sockopt map stays as the
       // chain-merge surface.
       // Build 2081: typed dynamic, same reason as there.
-      out['streamSettings'] = <String, dynamic>{
-        'sockopt': <String, dynamic>{},
-      };
+      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
     case Protocol.http:
       // HTTP proxy outbound (build 2057, audit §6 codec drop):
       // Xray's native HTTP outbound — the same server/user
@@ -1042,10 +1058,12 @@ Map<String, dynamic>? buildOutbound(
       // other HTTP profile keeps the sockopt-only map
       // byte-for-byte.
       out['streamSettings'] = p.security == 'tls'
-          ? _streamSettings(p, fingerprintOverride: fingerprintOverride)
-          : <String, dynamic>{
-              'sockopt': <String, dynamic>{},
-            };
+          ? _streamSettings(
+              p,
+              fingerprintOverride: fingerprintOverride,
+              preserveGrpcPath: s.grpcPathPreservationEnabled,
+            )
+          : <String, dynamic>{'sockopt': <String, dynamic>{}};
   }
 
   // ECH through the dedicated outbound (build 2029A): only
@@ -1115,14 +1133,14 @@ Map<String, dynamic>? buildOutbound(
 /// as every build since 2026 has emitted it.
 String _fragmentLengthSpec(XraySettings s) => s.fragmentRandomGeometry
     ? '${s.fragmentLength ~/ 2 < 10 ? 10 : s.fragmentLength ~/ 2}'
-        '-${s.fragmentLength * 2}'
+          '-${s.fragmentLength * 2}'
     : '${s.fragmentLength}';
 
 /// Build 2136 (item 8): the matching delay/interval string —
 /// same range treatment around the stored fixed interval.
 String _fragmentDelaySpec(XraySettings s) => s.fragmentRandomGeometry
     ? '${s.fragmentInterval ~/ 2 < 1 ? 1 : s.fragmentInterval ~/ 2}'
-        '-${s.fragmentInterval * 2}'
+          '-${s.fragmentInterval * 2}'
     : '${s.fragmentInterval}';
 
 /// The freedom dialer chain behind the global fragment toggle
@@ -1190,7 +1208,12 @@ Map<String, dynamic> _fragmentOutbound(
 /// server-side, exactly as in v2rayNG.)
 const _dnsHostPins = <String, Object>{
   'domain:googleapis.cn': 'googleapis.com',
-  'dns.alidns.com': ['223.5.5.5', '223.6.6.6', '2400:3200::1', '2400:3200:baba::1'],
+  'dns.alidns.com': [
+    '223.5.5.5',
+    '223.6.6.6',
+    '2400:3200::1',
+    '2400:3200:baba::1',
+  ],
   'dns.sse.cisco.com': [
     '208.67.220.220',
     '208.67.222.222',
@@ -1236,12 +1259,7 @@ const _dnsHostPins = <String, Object>{
     '2001:4860:4860::8888',
     '2001:4860:4860::8844',
   ],
-  'dns.quad9.net': [
-    '9.9.9.9',
-    '149.112.112.112',
-    '2620:fe::fe',
-    '2620:fe::9',
-  ],
+  'dns.quad9.net': ['9.9.9.9', '149.112.112.112', '2620:fe::fe', '2620:fe::9'],
   'dns.sb': ['45.11.45.11', '185.222.222.222', '2a09::', '2a11::'],
   'common.dot.dns.yandex.net': [
     '77.88.8.8',
@@ -1523,9 +1541,12 @@ const dnsGroupMembers = <String>[
 List<({List<String> domains, String outbound})> dnsDomainRules(
   XraySettings s,
 ) => [
-  if (s.customBlockDomains.isNotEmpty) (domains: s.customBlockDomains, outbound: 'block'),
-  if (s.customProxyDomains.isNotEmpty) (domains: s.customProxyDomains, outbound: 'proxy'),
-  if (s.customDirectDomains.isNotEmpty) (domains: s.customDirectDomains, outbound: 'direct'),
+  if (s.customBlockDomains.isNotEmpty)
+    (domains: s.customBlockDomains, outbound: 'block'),
+  if (s.customProxyDomains.isNotEmpty)
+    (domains: s.customProxyDomains, outbound: 'proxy'),
+  if (s.customDirectDomains.isNotEmpty)
+    (domains: s.customDirectDomains, outbound: 'direct'),
   if (s.routingPreset == RoutingPreset.bypassIran)
     (domains: const ['geosite:ir'], outbound: 'direct'),
   if (s.routingPreset == RoutingPreset.bypassChina)
@@ -1776,7 +1797,11 @@ Map<String, dynamic> _directOutbound() => {
     'network': 'tcp',
     'sockopt': {
       'domainStrategy': 'UseIP',
-      'happyEyeballs': {'maxConcurrentTry': 4, 'tryDelayMs': 250, 'interleave': 2},
+      'happyEyeballs': {
+        'maxConcurrentTry': 4,
+        'tryDelayMs': 250,
+        'interleave': 2,
+      },
     },
   },
 };
@@ -1794,8 +1819,7 @@ List<ServiceExceptionPick> decodeServiceExceptionPicks(String text) {
     if (v is! List) return const [];
     return [
       for (final e in v)
-        if (e is Map)
-          ServiceExceptionPick.fromJson(e.cast<String, dynamic>()),
+        if (e is Map) ServiceExceptionPick.fromJson(e.cast<String, dynamic>()),
     ];
   } catch (_) {
     return const [];
@@ -1844,11 +1868,7 @@ List<Map<String, dynamic>> _routingRules(
     if (s.fakeDns)
       {
         'type': 'field',
-        'inboundTag': [
-          'socks',
-          'http',
-          if (s.browserPortEnabled) 'browser',
-        ],
+        'inboundTag': ['socks', 'http', if (s.browserPortEnabled) 'browser'],
         'port': '53',
         'network': 'udp',
         'outboundTag': 'dns-out',
@@ -1931,9 +1951,7 @@ List<Map<String, dynamic>> _routingRules(
       final doc = jsonDecode(s.builderRulesJson);
       if (doc is Map) {
         rules.addAll(
-          BuilderRuleSet.fromJson(doc.cast<String, dynamic>())
-              .compile()
-              .rules,
+          BuilderRuleSet.fromJson(doc.cast<String, dynamic>()).compile().rules,
         );
       }
     } catch (_) {
@@ -2036,8 +2054,8 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
   // as before; with both off the inbounds are byte-identical
   // to every earlier build.
   final listen = s.lanShareEnabled ? '0.0.0.0' : '127.0.0.1';
-  final authReady = s.lanShareAuthReady ||
-      (!s.lanShareEnabled && s.localProxyAuthReady);
+  final authReady =
+      s.lanShareAuthReady || (!s.lanShareEnabled && s.localProxyAuthReady);
   final authUser = s.lanShareAuthReady ? s.lanShareUser : s.localProxyUser;
   final authPass = s.lanShareAuthReady ? s.lanSharePass : s.localProxyPass;
   Map<String, dynamic> inbound(String tag, String protocol, int port) => {
@@ -2088,15 +2106,15 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
         'sniffing': {
           'enabled': s.sniffing,
           // Build 2095 (audit #22): the set is the user's —
-      // each protocol's sniffing can be turned off in
-      // Settings. Build 2103: the default set is
-      // v2rayNG's http + tls (see the main inbounds).
-      'destOverride': [
-        if (s.sniffHttp) 'http',
-        if (s.sniffTls) 'tls',
-        if (s.sniffQuic) 'quic',
-        if (s.fakeDns) 'fakedns',
-      ],
+          // each protocol's sniffing can be turned off in
+          // Settings. Build 2103: the default set is
+          // v2rayNG's http + tls (see the main inbounds).
+          'destOverride': [
+            if (s.sniffHttp) 'http',
+            if (s.sniffTls) 'tls',
+            if (s.sniffQuic) 'quic',
+            if (s.fakeDns) 'fakedns',
+          ],
           'metadataOnly': false,
           'routeOnly': false,
         },
@@ -2744,11 +2762,7 @@ String buildBalancerTunnelConfig(
         ({...r}..remove('outboundTag'))..['balancerTag'] = 'proxy-balancer'
       else
         r,
-    {
-      'type': 'field',
-      'network': 'tcp,udp',
-      'balancerTag': 'proxy-balancer',
-    },
+    {'type': 'field', 'network': 'tcp,udp', 'balancerTag': 'proxy-balancer'},
   ];
   final config = <String, dynamic>{
     'log': {'loglevel': s.logLevel},

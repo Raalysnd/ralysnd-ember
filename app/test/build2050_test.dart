@@ -551,9 +551,12 @@ void main() {
         corePollPeriod(foreground: false, active: true),
         const Duration(seconds: 30),
       );
+      // Build 2196 (battery): backgrounded AND inactive
+      // stretches to 120 s; the other three cells above are
+      // the build-2050 values unchanged.
       expect(
         corePollPeriod(foreground: false, active: false),
-        const Duration(seconds: 30),
+        const Duration(seconds: 120),
       );
     });
 

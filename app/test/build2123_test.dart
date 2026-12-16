@@ -137,7 +137,16 @@ void main() {
       final c = dartSrc('xray/xray_controller.dart');
       final at = c.indexOf('Future<void> _pollStats()');
       final body = c.substring(at, at + 2400);
-      expect(body.contains('queryNowMs - _lastStatsQueryMs < 12000'),
+      // Build 2196 (battery): the gate reads the poll_policy
+      // period (12 s foreground / 120 s background) instead of
+      // the bare 12000 literal; the foreground value is the
+      // build-2123 12 s, pinned in build2196_battery_test.
+      expect(
+          body.contains(
+              'xrayStatsQueryPeriod(foreground: _foreground)'),
+          isTrue);
+      expect(
+          body.contains('queryNowMs - _lastStatsQueryMs < statsPeriodMs'),
           isTrue);
       expect(body.contains('_lastStatsQueryMs = queryNowMs;'), isTrue);
       // The gate sits BEFORE the platform query.

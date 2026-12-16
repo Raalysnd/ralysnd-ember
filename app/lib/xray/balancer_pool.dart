@@ -3,12 +3,16 @@
 /// pool definition into the balancer + observatory fragment
 /// in the shape this tree's config builder already emits.
 ///
-/// NOT WIRED IN 2159: nothing in the connect path constructs
-/// a [BalancerPool] yet (see the C6 wiring spec). The feature
-/// defaults OFF; the existing build-2147 group balancer
-/// (`buildBalancerTunnelConfig`, observatory + leastPing) is
-/// untouched and remains the only live balancer until the
-/// coordinator wires this module behind its own setting.
+/// Wired in the connect path behind its own setting
+/// (XraySettings.balancerPoolEnabled, default OFF): the
+/// controller builds a [BalancerPool] per balancer group at
+/// connect time from the members' stored delay outcomes and
+/// the group's reserve ids (XraySettings.balancerPoolReserveIds,
+/// picked on the subscription card since build 2196 — a picked
+/// reserve is held back out of the active members, see
+/// [partitionBalancerPoolMembers]). Gate OFF, the existing
+/// build-2147 group balancer (`buildBalancerTunnelConfig`,
+/// observatory + leastPing) runs exactly as before.
 ///
 /// Shape note (recon, config_builder.dart:2485-2517): this
 /// tree emits a plain `observatory` (subjectSelector
@@ -44,6 +48,93 @@ int slotForKey(String key, int poolSize) {
   // The hash is a signed 64-bit value; the slot is its
   // unsigned remainder.
   return (h & 0x7fffffffffffffff) % poolSize;
+}
+
+/// Build 2196: the reserve picker's persistence step, pure
+/// so the exact map the subscription card saves is
+/// regression-tested by effect. Returns a NEW
+/// group-id → reserve-ids map (the input is never mutated)
+/// with [profileId] toggled in [groupId]'s list:
+///
+/// - the group's stored list is cleaned on the way through:
+///   duplicates collapse and ids no longer in
+///   [eligibleProfileIds] (the group's current pool-eligible
+///   profiles) drop, so a stale pick never rides forever;
+/// - selecting is refused (the cleaned list stands) when the
+///   profile is not eligible or the pick would leave fewer
+///   than [minActiveMembers] eligible profiles in the active
+///   pool — a balancer needs at least two members, and a
+///   reserve held back from a two-profile group would leave
+///   the pool unservable;
+/// - deselecting always works; an emptied group list removes
+///   the group key entirely (the default state stays `{}`).
+/// Other groups' lists are copied through untouched.
+Map<String, List<String>> toggleBalancerReserveId(
+  Map<String, List<String>> reserves, {
+  required String groupId,
+  required String profileId,
+  required Set<String> eligibleProfileIds,
+  int minActiveMembers = 2,
+}) {
+  final next = <String, List<String>>{
+    for (final e in reserves.entries) e.key: List.of(e.value),
+  };
+  final cleaned = <String>[];
+  for (final id in next[groupId] ?? const <String>[]) {
+    if (eligibleProfileIds.contains(id) && !cleaned.contains(id)) {
+      cleaned.add(id);
+    }
+  }
+  if (cleaned.contains(profileId)) {
+    cleaned.remove(profileId);
+  } else if (eligibleProfileIds.contains(profileId) &&
+      eligibleProfileIds.length - cleaned.length - 1 >= minActiveMembers) {
+    cleaned.add(profileId);
+  }
+  if (cleaned.isEmpty) {
+    next.remove(groupId);
+  } else {
+    next[groupId] = cleaned;
+  }
+  return next;
+}
+
+/// Build 2196: split a balancer group's member ids into the
+/// active pool and the reserves held back from it. The
+/// connect path passes EVERY eligible profile of the group
+/// as a member, so a picked reserve (a profile of the same
+/// subscription) must be partitioned out here or it would
+/// ride as an ordinary member and promotion could never
+/// happen. Active ids keep member order; reserve ids keep
+/// pick order (promotion takes them in that order).
+/// Reserve ids naming no member are ignored here (the
+/// controller still honours a stored reserve from outside
+/// the group). Safeguard: when the picks would leave fewer
+/// than two active members (the group shrank after the
+/// pick), the last picks return to the active pool until
+/// two remain — the pool stays servable instead of failing
+/// the connect over a stale pick.
+({List<String> activeIds, List<String> reserveIds})
+partitionBalancerPoolMembers({
+  required List<String> memberIds,
+  required List<String> reserveIds,
+}) {
+  final memberSet = memberIds.toSet();
+  final held = <String>[];
+  for (final id in reserveIds) {
+    if (memberSet.contains(id) && !held.contains(id)) held.add(id);
+  }
+  while (held.isNotEmpty && memberIds.length - held.length < 2) {
+    held.removeLast();
+  }
+  final heldSet = held.toSet();
+  return (
+    activeIds: [
+      for (final id in memberIds)
+        if (!heldSet.contains(id)) id,
+    ],
+    reserveIds: held,
+  );
 }
 
 /// Build 2159 (B7): one node in a pool. [id] is the member

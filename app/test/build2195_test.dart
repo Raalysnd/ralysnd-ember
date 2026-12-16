@@ -22,8 +22,8 @@ String _read(String rel) => File(rel).readAsStringSync();
 String _dart(String rel) => _read('lib/$rel');
 
 void main() {
-  test('pubspec is 2.2.0+2195', () {
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2195'));
+  test('pubspec is 2.2.0+2196', () {
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2196'));
   });
 
   group('M1 backup census', () {

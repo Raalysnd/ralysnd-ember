@@ -15,19 +15,64 @@
 library;
 
 /// The poll period for an engine session poller.
-Duration enginePollPeriod({required bool foreground}) => foreground
-    ? const Duration(seconds: 2)
-    : const Duration(seconds: 30);
+Duration enginePollPeriod({required bool foreground}) =>
+    foreground ? const Duration(seconds: 2) : const Duration(seconds: 30);
 
 /// The poll period for the Mozilla core poller, which runs
 /// even with no session: fast only while the app is foregrounded
 /// AND the Mozilla engine is the one on stage (or on); a 30 s
 /// heartbeat otherwise (audit B-H2 — it previously ticked at
 /// 2 s from app launch, forever, whatever was on screen).
-Duration corePollPeriod({required bool foreground, required bool active}) =>
-    (foreground && active)
-    ? const Duration(seconds: 2)
-    : const Duration(seconds: 30);
+/// Build 2196 (battery): backgrounded AND inactive — no Mozilla
+/// session to supervise, nobody looking — stretches to 120 s.
+/// The other three cells are unchanged: foreground+active 2 s,
+/// and 30 s whenever either the app is foregrounded (state the
+/// user may switch to must stay near-true) or a session is
+/// active (drop detection / auto-reconnect supervision).
+/// Coming back to the foreground still refreshes at once
+/// (CoreController.setForeground), so the longer idle
+/// heartbeat is never user-visible.
+Duration corePollPeriod({required bool foreground, required bool active}) {
+  if (foreground && active) return const Duration(seconds: 2);
+  if (!foreground && !active) return const Duration(seconds: 120);
+  return const Duration(seconds: 30);
+}
+
+/// The minimum interval between Xray traffic-stats queries
+/// (build 2196, battery). Each query spawns a native stats
+/// process and, when it consumes deltas, fsyncs the stats
+/// sidecar. Foreground keeps the build-2123 12 s sub-cadence;
+/// backgrounded it stretches to 120 s (the 30 s session poll
+/// tick itself is unchanged — drop detection and the
+/// watchdogs keep their heartbeat). Lossless either way: the
+/// core's counters are cumulative and are never reset on
+/// read, so a longer gap only coarsens accounting
+/// granularity; the whole accumulated delta lands on the
+/// next read, and session-end / backgrounding flushes still
+/// persist whatever is pending.
+Duration xrayStatsQueryPeriod({required bool foreground}) =>
+    foreground ? const Duration(seconds: 12) : const Duration(seconds: 120);
+
+/// The minimum interval between Aether data-plane trace
+/// probes (build 2196, battery). Foreground keeps the
+/// build-2125 60 s cadence. Backgrounded it stretches to
+/// 5 minutes — native supervision owns the session while the
+/// screen is off, and the Dart trace is only a stale-plane
+/// marker (never a teardown). One exception preserves
+/// failure detection: after exactly one failed probe the
+/// next probe stays at 60 s, so the second consecutive
+/// failure that marks the plane stale is confirmed as fast
+/// as before; once confirmed (or cleared) the background
+/// cadence stretches again.
+Duration aetherTraceProbePeriod({
+  required bool foreground,
+  required int probeFailures,
+}) {
+  if (foreground || probeFailures == 1) {
+    return const Duration(seconds: 60);
+  }
+  return const Duration(minutes: 5);
+}
 
 /// The wait before the next exit-IP lookup after [failures]
 /// consecutive failures (build 2050, audit B-H3): 5 s, 15 s,

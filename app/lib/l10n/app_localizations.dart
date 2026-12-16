@@ -17378,6 +17378,234 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Switching keeps the tunnel up, but current connections restart.'**
   String get emberXraySwitchKeepsTunnelRestartsConnections;
+
+  /// No description provided for @ember2196PanelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New features (2196)'**
+  String get ember2196PanelTitle;
+
+  /// No description provided for @ember2196ImportQuarantine.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarantine unsupported import items'**
+  String get ember2196ImportQuarantine;
+
+  /// No description provided for @ember2196ImportQuarantineSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Bad subscription items are set aside with a visible warning instead of failing or vanishing'**
+  String get ember2196ImportQuarantineSub;
+
+  /// No description provided for @ember2196ImportQuarantinePage.
+  ///
+  /// In en, this message translates to:
+  /// **'Import warnings'**
+  String get ember2196ImportQuarantinePage;
+
+  /// No description provided for @ember2196ImportQuarantinePageSub.
+  ///
+  /// In en, this message translates to:
+  /// **'What the last refreshes set aside, and why'**
+  String get ember2196ImportQuarantinePageSub;
+
+  /// No description provided for @ember2196UsageRanking.
+  ///
+  /// In en, this message translates to:
+  /// **'Usage ranking'**
+  String get ember2196UsageRanking;
+
+  /// No description provided for @ember2196UsageRankingSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Nodes ranked by traffic totals (app/domain use is never recorded)'**
+  String get ember2196UsageRankingSub;
+
+  /// No description provided for @ember2196UsageRankingPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open usage ranking'**
+  String get ember2196UsageRankingPage;
+
+  /// No description provided for @ember2196UsageRankingPageSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Day, week, month and all-time node totals with share'**
+  String get ember2196UsageRankingPageSub;
+
+  /// No description provided for @ember2196StreamingDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Streaming delay results'**
+  String get ember2196StreamingDelay;
+
+  /// No description provided for @ember2196StreamingDelaySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping results appear row by row as they arrive in large groups'**
+  String get ember2196StreamingDelaySub;
+
+  /// No description provided for @ember2196ProtectEdits.
+  ///
+  /// In en, this message translates to:
+  /// **'Protect local edits'**
+  String get ember2196ProtectEdits;
+
+  /// No description provided for @ember2196ProtectEditsSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription updates never overwrite configs you edited locally'**
+  String get ember2196ProtectEditsSub;
+
+  /// No description provided for @ember2196OutboundQuality.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbound quality dashboard'**
+  String get ember2196OutboundQuality;
+
+  /// No description provided for @ember2196OutboundQualitySub.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-node success rate, delay and jitter from test history'**
+  String get ember2196OutboundQualitySub;
+
+  /// No description provided for @ember2196OutboundQualityPage.
+  ///
+  /// In en, this message translates to:
+  /// **'Open quality dashboard'**
+  String get ember2196OutboundQualityPage;
+
+  /// No description provided for @ember2196OutboundQualityPageSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Best nodes first, from recorded delay tests'**
+  String get ember2196OutboundQualityPageSub;
+
+  /// No description provided for @ember2196ResolverPool.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart DNS-tunnel resolver pool'**
+  String get ember2196ResolverPool;
+
+  /// No description provided for @ember2196ResolverPoolSub.
+  ///
+  /// In en, this message translates to:
+  /// **'DNSTT picks the best-scored resolver from your pool (DNSTT settings)'**
+  String get ember2196ResolverPoolSub;
+
+  /// No description provided for @ember2196ResolverPoolField.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolver pool (comma-separated)'**
+  String get ember2196ResolverPoolField;
+
+  /// No description provided for @ember2196ResolverPoolHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Extra resolvers, same transport as above'**
+  String get ember2196ResolverPoolHint;
+
+  /// No description provided for @ember2196GrpcPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Preserve custom gRPC paths'**
+  String get ember2196GrpcPath;
+
+  /// No description provided for @ember2196GrpcPathSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Xray-style /service/stream paths from links are honoured'**
+  String get ember2196GrpcPathSub;
+
+  /// No description provided for @ember2196RoutingHash.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing-data hash check'**
+  String get ember2196RoutingHash;
+
+  /// No description provided for @ember2196RoutingHashSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Geo files are verified by SHA-256; unchanged files are not rewritten'**
+  String get ember2196RoutingHashSub;
+
+  /// No description provided for @ember2196RoutingHashUpToDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing data is already up to date'**
+  String get ember2196RoutingHashUpToDate;
+
+  /// No description provided for @ember2196RoutingHashUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Routing data was updated'**
+  String get ember2196RoutingHashUpdated;
+
+  /// No description provided for @ember2196WindowDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get ember2196WindowDay;
+
+  /// No description provided for @ember2196WindowWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Week'**
+  String get ember2196WindowWeek;
+
+  /// No description provided for @ember2196WindowMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Month'**
+  String get ember2196WindowMonth;
+
+  /// No description provided for @ember2196WindowAllTime.
+  ///
+  /// In en, this message translates to:
+  /// **'All time'**
+  String get ember2196WindowAllTime;
+
+  /// No description provided for @ember2196NoUsageYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No traffic recorded yet — connect through a node and its totals will rank here.'**
+  String get ember2196NoUsageYet;
+
+  /// No description provided for @ember2196NoUsageInWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'No traffic recorded in this window. Bounded windows need Traffic history on.'**
+  String get ember2196NoUsageInWindow;
+
+  /// No description provided for @ember2196NoQualityYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No delay tests recorded yet — ping a group and its quality will rank here.'**
+  String get ember2196NoQualityYet;
+
+  /// No description provided for @ember2196QualityLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{tests} tests · mean {mean} ms · best {best} · worst {worst} · jitter {jitter}'**
+  String ember2196QualityLine(
+    String tests,
+    String mean,
+    String best,
+    String worst,
+    String jitter,
+  );
+
+  /// No description provided for @ember2196NothingSetAside.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing has been set aside. Unsupported or damaged items from a refresh will be listed here.'**
+  String get ember2196NothingSetAside;
+
+  /// No description provided for @ember2196Subscription.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription'**
+  String get ember2196Subscription;
 }
 
 class _AppLocalizationsDelegate
