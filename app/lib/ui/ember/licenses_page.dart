@@ -27,6 +27,7 @@ const _dnsttSourceUrl = 'https://github.com/Mygod/dnstt';
 const _wstunnelSourceUrl = 'https://github.com/erebe/wstunnel';
 const _wgTunnelSourceUrl = 'https://github.com/wgtunnel/android';
 const _wgTunnelCoreSourceUrl = 'https://github.com/wgtunnel/core';
+const _concordSourceUrl = 'https://github.com/concord-net/concord';
 
 class LicensesPage extends StatelessWidget {
   const LicensesPage({super.key});
@@ -341,6 +342,37 @@ class LicensesPage extends StatelessWidget {
                     unawaited(
                       AndroidCore.openUrl(_wgTunnelCoreSourceUrl),
                     );
+                  },
+                ),
+              ],
+            ),
+            _entry(
+              context,
+              // Build 2197: the optional Concord engine —
+              // concord-net's Rust core, built from source
+              // in CI at a pinned commit, GPL-3.0-or-later,
+              // credited by name (engine-copy ruling).
+              title: 'Concord core (concord-net)',
+              license: 'GNU GPL-3.0-or-later',
+              body:
+                  'The optional Concord engine is the Rust '
+                  'core by concord-net, built from source '
+                  'and driven over its C ABI. It dials V2Ray '
+                  'profiles only while its Settings switch '
+                  'is on.',
+              links: [
+                (
+                  AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
+                  () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const _GplTextPage()),
+                    );
+                  },
+                ),
+                (
+                  'Source: concord-net/concord',
+                  () {
+                    unawaited(AndroidCore.openUrl(_concordSourceUrl));
                   },
                 ),
               ],

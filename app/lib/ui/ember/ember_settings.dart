@@ -2553,6 +2553,30 @@ class _XraySection extends StatelessWidget {
                   },
                 ),
               ),
+              // Concord engine switch (build 2197, owner
+              // order 2026-12-16). Off (the default),
+              // every profile connects exactly as before;
+              // on, profiles Concord can express are
+              // dialed by the Concord Rust core
+              // (concord-net, GPL-3.0) instead of the
+              // Xray core. Literal English, the
+              // engine-switch precedent.
+              MapSettingRow(
+                label: 'Concord engine',
+                subtitle:
+                    'Dial V2Ray profiles through the Concord '
+                    'Rust core (concord-net) instead of the '
+                    'Xray core. Profiles it cannot express '
+                    'keep their normal engine. Off: nothing '
+                    'changes.',
+                trailing: MapToggle(
+                  value: s.concordEnabled,
+                  onChanged: (v) async {
+                    s.concordEnabled = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
               // Build 2139 (leg 1): the RegionHop switch.
               // Off (the default), the app never contacts
               // the regionhop panel and no RegionHop entry

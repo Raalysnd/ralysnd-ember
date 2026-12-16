@@ -2694,6 +2694,17 @@ class XraySettings {
   /// connect in plain words. Default OFF.
   bool trustTunnelEnabled = false;
 
+  /// Concord engine (build 2197, owner order
+  /// 2026-12-16): when on, a profile the Concord
+  /// converter can express (concord_config.dart) is
+  /// dialed by the Concord Rust core (concord-net,
+  /// GPL-3.0, libconcord.so built from source in CI)
+  /// instead of the Xray core / sing-box sidecar; a
+  /// profile it cannot express keeps its normal engine
+  /// with a journal line. Default OFF — off, every
+  /// profile's behaviour is byte-identical to 2196's.
+  bool concordEnabled = false;
+
   /// Build 2095 (V2Ray journey audit #28): the core log
   /// level the builder writes ('warning' | 'info' |
   /// 'debug'); it hardcoded 'warning', so the logs page
@@ -3747,6 +3758,7 @@ class XraySettings {
     'sniSpoofRules': [for (final r in sniSpoofRules) r.toJson()],
     'sudokuEnabled': sudokuEnabled,
     'trustTunnelEnabled': trustTunnelEnabled,
+    'concordEnabled': concordEnabled,
     'logLevel': logLevel,
     'fakeDns': fakeDns,
     'muxEnabled': muxEnabled,
@@ -4021,6 +4033,8 @@ class XraySettings {
       'trustTunnelEnabled',
       s.trustTunnelEnabled,
     );
+    // Concord (build 2197): plain stored read, default OFF.
+    s.concordEnabled = _storedBool(j, 'concordEnabled', s.concordEnabled);
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);
     s.fakeDns = _storedBool(j, 'fakeDns', s.fakeDns);
     s.muxEnabled = _storedBool(j, 'muxEnabled', s.muxEnabled);

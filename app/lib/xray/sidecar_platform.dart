@@ -207,6 +207,57 @@ class TrustTunnelBoxPlatform {
   }
 }
 
+/// The Concord engine (build 2197): concord-net's Rust
+/// core (libconcord.so, built from source in CI) as an
+/// optional sidecar dialer — own config directory
+/// (filesDir/concord, the core's home), own port
+/// (20868). The caller writes the generated Clash YAML
+/// (concord_config.dart) into filesDir/concord first,
+/// then starts the engine with its path; the native
+/// side applies it over JSON-RPC and opens the
+/// mixed-port listener.
+class ConcordPlatform {
+  static const _channel = MethodChannel('app/android');
+
+  /// The last start() channel failure's text (build 2116,
+  /// AB-10) — see [_withStartError].
+  static String lastStartError = '';
+
+  static Future<bool> start(String configPath) async {
+    try {
+      final v = await _channel.invokeMethod<bool>('concordStart', {
+        'configPath': configPath,
+      });
+      if (v == true) lastStartError = '';
+      return v ?? false;
+    } catch (e) {
+      lastStartError = '$e';
+      return false;
+    }
+  }
+
+  static Future<void> stop() async {
+    try {
+      await _channel.invokeMethod('concordStop');
+    } catch (_) {
+      // Already gone.
+    }
+  }
+
+  static Future<SidecarState> state() async {
+    try {
+      return _withStartError(
+        _stateFrom(
+          await _channel.invokeMapMethod<String, dynamic>('concordState'),
+        ),
+        lastStartError,
+      );
+    } catch (e) {
+      return SidecarState(stage: 'error', error: '$e');
+    }
+  }
+}
+
 /// The Zapret desync proxy (build 2127, H1): ciadpi, a
 /// userspace SOCKS5 proxy on loopback. Start carries the
 /// full command line (zapret_args.dart — listen flags

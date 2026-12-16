@@ -88,6 +88,14 @@ android {
             // the keep is a guard so AGP never trims the
             // bytes the recorded sha256 is verified against.
             keepDebugSymbols += "**/libbox.so"
+            // Build 2197: libconcord.so (concord-net Rust
+            // core, GPL-3.0-or-later, built from source in
+            // CI at pinned commit 62ba5f98) + Ember's JNI
+            // shim ship byte-exact as CI stripped them —
+            // AGP must not re-strip, so the packaged bytes
+            // match the CI-logged sha256.
+            keepDebugSymbols += "**/libconcord.so"
+            keepDebugSymbols += "**/libconcordjni.so"
             // Build 2156 (URnetwork engine): the vendor SDK's
             // gomobile lib, shaded (go/ -> ur/, libgojni.so ->
             // liburcore.so, the 6 shared Java_go_* JNI exports

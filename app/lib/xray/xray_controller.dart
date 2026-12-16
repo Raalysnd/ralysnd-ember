@@ -36,6 +36,7 @@ import 'gateway_profile.dart';
 import 'lantern_import.dart';
 import 'method_race.dart';
 import 'clash_import.dart';
+import 'concord_config.dart';
 import 'dpi_lab.dart';
 import 'dpi_remote.dart';
 import 'link_parser.dart';
@@ -8791,6 +8792,8 @@ class XrayController extends ChangeNotifier {
             ? await SudokuBoxPlatform.state()
             : _sessionSidecarKind == 'trusttunnelbox'
             ? await TrustTunnelBoxPlatform.state()
+            : _sessionSidecarKind == 'concord'
+            ? await ConcordPlatform.state()
             : await SingBoxPlatform.state();
         if (!st.running) {
           _sidecarUnreadyTicks = 0;
@@ -15645,6 +15648,18 @@ class XrayController extends ChangeNotifier {
   bool trustTunnelServed(Profile p) =>
       settings.trustTunnelEnabled && p.protocol == Protocol.trusttunnel;
 
+  /// Concord (build 2197): true when the Concord Rust
+  /// core serves [p] — the Concord engine setting is on
+  /// and the converter can express the profile
+  /// faithfully (concord_config.dart). A profile it
+  /// cannot express keeps its normal engine; the
+  /// connect path journals why (see _connectSelected).
+  /// Checked FIRST in _startSidecarInner: while the
+  /// setting is on, Concord is the carrier the owner
+  /// asked for, ahead of Xray/sing-box.
+  bool concordServed(Profile p) =>
+      settings.concordEnabled && concordConfigError(p) == null;
+
   /// The effective sidecar truth for [p] (build 2126): the
   /// profile's own sidecar routing ([Profile.servedBySidecar])
   /// or the settings-gated ShadowTLS diversion above. Every
@@ -15655,6 +15670,7 @@ class XrayController extends ChangeNotifier {
   /// chaining skipped, tests start the sidecar first.
   /// Build 2127 adds the Sudoku diversion the same way.
   bool servedViaSidecar(Profile p) =>
+      concordServed(p) ||
       p.servedBySidecar ||
       shadowTlsServed(p) ||
       sudokuServed(p) ||
@@ -15667,6 +15683,7 @@ class XrayController extends ChangeNotifier {
     'mieru' => 'Mieru client',
     'sudokubox' => 'Sudoku engine',
     'trusttunnelbox' => 'TrustTunnel engine',
+    'concord' => 'Concord engine',
     _ => 'sing-box engine',
   };
 
@@ -15692,6 +15709,53 @@ class XrayController extends ChangeNotifier {
     Profile p, {
     bool Function()? isCancelled,
   }) async {
+    // Concord (build 2197): checked first — while the
+    // Concord setting is on it is the carrier for every
+    // profile the converter can express, ahead of the
+    // Xray core and the sing-box sidecar. Its config
+    // directory is the core's home (filesDir/concord);
+    // the generated Clash YAML carries no TUN and no
+    // MITM section, ever.
+    if (concordServed(p)) {
+      diagnostics.add(
+        'sidecar',
+        'Concord: "${p.name}" is served by the Concord '
+            'engine (concord-net Rust core).',
+        ok: true,
+      );
+      if (InternetAddress.tryParse(p.address) == null) {
+        diagnostics.add(
+          'sidecar',
+          'sidecar DNS note: "${p.name}" is addressed by '
+              'hostname (${p.address}); the Concord engine '
+              'resolves it through its own DoH resolvers, '
+              'outside the tunnel.',
+        );
+      }
+      final coreDir = await AndroidCore.dataDir();
+      final dir = Directory('${File(coreDir).parent.path}/concord');
+      await dir.create(recursive: true);
+      final configFile = File('${dir.path}/ember.yaml');
+      await AtomicJsonStore.writeText(
+        configFile,
+        buildConcordConfig(p, logLevel: settings.logLevel),
+      );
+      final started = await ConcordPlatform.start(configFile.path);
+      if (!started) {
+        final st = await ConcordPlatform.state();
+        throw StateError(
+          st.error.isNotEmpty ? st.error : 'The Concord engine could not start.',
+        );
+      }
+      await _awaitSidecarReady(
+        ConcordPlatform.state,
+        'Concord engine',
+        stop: ConcordPlatform.stop,
+        isCancelled: isCancelled,
+      );
+      _sessionSidecarKind = 'concord';
+      return concordListenPort;
+    }
     // Build 2127 (H2): the Sudoku branch — its own fork
     // binary, its own config directory, its own port.
     // Checked first: the protocol sets are disjoint, so
@@ -15930,6 +15994,8 @@ class XrayController extends ChangeNotifier {
           await SudokuBoxPlatform.stop();
         case 'trusttunnelbox':
           await TrustTunnelBoxPlatform.stop();
+        case 'concord':
+          await ConcordPlatform.stop();
         default:
           await SingBoxPlatform.stop();
       }
@@ -15982,6 +16048,7 @@ class XrayController extends ChangeNotifier {
     await MieruPlatform.stop();
     await SudokuBoxPlatform.stop();
     await TrustTunnelBoxPlatform.stop();
+    await ConcordPlatform.stop();
     await ZapretPlatform.stop();
   }
 
@@ -16576,6 +16643,18 @@ class XrayController extends ChangeNotifier {
     // for a protocol the Xray core cannot speak.
     if (p.protocol == Protocol.trusttunnel && !settings.trustTunnelEnabled) {
       throw StateError('trusttunnel-off');
+    }
+    // Concord (build 2197): the setting is on but this
+    // profile cannot be expressed for Concord — it keeps
+    // its normal engine, journaled, never silently
+    // half-converted.
+    if (settings.concordEnabled && !concordServed(p)) {
+      diagnostics.add(
+        'sidecar',
+        'Concord: "${p.name}" stays on its normal engine '
+            '(${concordConfigError(p) ?? 'not convertible'}).',
+        ok: false,
+      );
     }
     // Build 2147 (features #20/#21a): a quarantined profile
     // refuses in plain words — it was cut for failing, and

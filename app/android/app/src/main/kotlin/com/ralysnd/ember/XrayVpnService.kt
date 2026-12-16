@@ -173,6 +173,9 @@ class XrayVpnService : VpnService() {
         // Build 2155: the hev bridge's session log sink —
         // its start/stop lines join the service's log.
         HevTunManager.logger = { line -> Log.i(TAG, line) }
+        // Build 2197: the Concord sidecar's protect()
+        // callback delegates to the live VpnService.
+        ConcordCore.registerVpnService(this)
     }
 
     @Volatile

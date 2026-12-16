@@ -1779,6 +1779,24 @@ class MainActivity : FlutterActivity() {
                 "trustTunnelBoxState" -> {
                     inBackground(result) { TrustTunnelBoxCore.state(this) }
                 }
+                // The Concord engine (ConcordCore.kt,
+                // build 2197): concord-net's Rust core as
+                // an optional sidecar dialer — see that
+                // file. Start carries the generated
+                // Clash YAML path inside filesDir/concord.
+                "concordStart" -> {
+                    val path = call.argument<String>("configPath") ?: ""
+                    inBackground(result) { ConcordCore.start(this, path) }
+                }
+                "concordStop" -> {
+                    inBackground(result) {
+                        ConcordCore.stop()
+                        null
+                    }
+                }
+                "concordState" -> {
+                    inBackground(result) { ConcordCore.state(this) }
+                }
                 // The Zapret desync proxy (ZapretCore.kt,
                 // build 2127, H1): ciadpi — a userspace
                 // SOCKS5 proxy the DPI Lab's zap candidates

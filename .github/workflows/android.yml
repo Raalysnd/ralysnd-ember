@@ -117,6 +117,77 @@ jobs:
           fi
           echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/ember.keystore"
 
+
+      # Build 2197 (owner order 2026-12-16): the Concord
+      # Rust core (concord-net/concord, GPL-3.0-or-later),
+      # built from source at a pinned commit — the first
+      # native core compiled in CI instead of vendored.
+      # libconcord.so + Ember's JNI shim (cpp/concord_jni.c)
+      # land in jniLibs before Gradle packages; both are
+      # gitignored, never committed. API-26 clang wrappers
+      # match minSdk 26; 16 KB page alignment is forced.
+      - name: Checkout Concord (pinned)
+        uses: actions/checkout@v7
+        with:
+          repository: concord-net/concord
+          ref: 62ba5f98e7de41dc517dc0166fa4b15f241a26c4
+          path: concord-src
+          fetch-depth: 1
+
+      - name: Install NDK (pinned, matches Gradle ndkVersion)
+        run: |
+          set -eu
+          test "$(git -C concord-src rev-parse HEAD)" = "62ba5f98e7de41dc517dc0166fa4b15f241a26c4"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;30.0.16248370"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+
+      - name: Rust toolchain + Android target
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.100.0
+          targets: aarch64-linux-android
+
+      - name: Cache cargo registry + Concord target dir
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: concord-src
+          key: concord-62ba5f98-rust1.100.0-ndk30.0.16248370
+
+      - name: Build libconcord.so + JNI shim (arm64)
+        env:
+          CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
+          CC_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang
+          CXX_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang++
+          AR_aarch64_linux_android: ${{ env.ANDROID_NDK_HOME }}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar
+        run: |
+          set -eu
+          export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 --remap-path-prefix=$GITHUB_WORKSPACE=/build"
+          cargo build --release --locked \
+            --manifest-path concord-src/Cargo.toml \
+            --target aarch64-linux-android -p concord-android
+          NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          SRC=concord-src/target/aarch64-linux-android/release/libconcord.so
+          "$NDK_BIN/llvm-strip" --strip-unneeded "$SRC"
+          install -D -m 0644 "$SRC" \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so
+          "$NDK_BIN/aarch64-linux-android26-clang" -shared -fPIC -O2 \
+            -Wl,-z,max-page-size=16384 \
+            -I"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" \
+            app/android/app/src/main/cpp/concord_jni.c \
+            -Lapp/android/app/src/main/jniLibs/arm64-v8a -lconcord \
+            -o app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
+          "$NDK_BIN/llvm-strip" --strip-unneeded \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
+          sha256sum app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
+          "$NDK_BIN/llvm-readelf" -d \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so | grep NEEDED || true
+          "$NDK_BIN/llvm-nm" -D \
+            app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
+            | grep -E "concord_(start|set_platform_host|open_callback|send|close)$"
+
       - name: Pub get
         working-directory: app
         run: flutter pub get
