@@ -177,6 +177,7 @@ jobs:
           # readelf assertions below FAIL the build if either
           # regresses — a silent return to the Lantern-copy
           # dependency cannot ship.
+          export ANDROID_STL=c++_static
           export RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libconcord.so -C link-arg=-static-libstdc++ --remap-path-prefix=$GITHUB_WORKSPACE=/build"
           cargo build --release --locked \
             --manifest-path concord-src/Cargo.toml \
