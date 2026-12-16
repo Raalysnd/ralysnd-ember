@@ -103,3 +103,31 @@
 -keep class com.ralysnd.ember.Tun2SocksManager { *; }
 -keep class com.ralysnd.ember.SmartIranNative { *; }
 -keep class com.ralysnd.ember.SmartIranNative$EffectiveSets { *; }
+
+# Build 2202 (2201 audit residual): Gson reflective DTOs.
+# Arena panels parse API JSON with Gson reflection
+# (MlmApiManager, StudioHttpApi generic request<T>): field
+# identity comes from @SerializedName values and, for
+# unannotated fields, the field NAME. No keep rules existed,
+# so R8 stripped the annotations and renamed classes/fields
+# in the packaged dex (2201 proof: SerializedName descriptor,
+# limit_gb, proxy_ip, quota_bytes, MlmUser/UserDto descriptors
+# all absent) — every annotated field parsed as null.
+# Manual-JSONObject models elsewhere are unaffected.
+# scripts/check-concord-dex.py gates the packaged APK on the
+# annotation descriptor, serialized names and DTO fields.
+-keepattributes Signature,*Annotation*
+-keepclassmembers class * {
+    @com.google.gson.annotations.SerializedName <fields>;
+}
+-keep class com.ralysnd.ember.arena.*Dto { *; }
+-keep class com.ralysnd.ember.arena.StudioHttpApi$Pool*Dto { *; }
+-keep class com.ralysnd.ember.arena.MlmUsersResponse { *; }
+-keep class com.ralysnd.ember.arena.MlmUser { *; }
+-keep class com.ralysnd.ember.arena.MlmCreateUserRequest { *; }
+-keep class com.ralysnd.ember.arena.MlmUpdateUserRequest { *; }
+-keep class com.ralysnd.ember.arena.MlmToggleUserRequest { *; }
+-keep class com.ralysnd.ember.arena.MlmProxySettings { *; }
+-keep class com.ralysnd.ember.arena.MlmProxySettingsRequest { *; }
+-keep class com.ralysnd.ember.arena.MlmSuccessResponse { *; }
+-keep class com.ralysnd.ember.arena.MlmLoginRequest { *; }

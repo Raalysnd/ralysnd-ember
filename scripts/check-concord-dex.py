@@ -107,6 +107,77 @@ REQUIRED_DEFINED = {
 }
 ACC_STATIC = 0x0008
 
+# Build 2202: Gson reflective DTO contract. Arena panels
+# parse API JSON by reflection; R8 stripped @SerializedName
+# annotations and renamed DTO classes/fields in 2201, so
+# annotated fields parsed null. Gate the annotation
+# descriptor, serialized names and defined DTO fields.
+REQUIRED_GSON_STRINGS = [
+    "Lcom/google/gson/annotations/SerializedName;",
+    "limit_gb", "daily_limit_gb", "proxy_ip", "quota_bytes",
+    "Lcom/ralysnd/ember/arena/MlmUser;",
+    "Lcom/ralysnd/ember/arena/UserDto;",
+]
+REQUIRED_GSON_FIELDS = {
+    "Lcom/ralysnd/ember/arena/MlmUser;": [
+        "username", "limitGb", "proxyIp", "usedBytes"],
+    "Lcom/ralysnd/ember/arena/MlmUsersResponse;": [
+        "users", "serverTime"],
+    "Lcom/ralysnd/ember/arena/UserDto;": [
+        "username", "groupId", "policy", "usage"],
+    "Lcom/ralysnd/ember/arena/StudioHttpApi$PoolServerDto;": [
+        "exitIp", "latencyMs"],
+}
+
+
+def class_field_names(data, descriptor):
+    """{field_name} defined by one class, or None."""
+    if len(data) < 112 or data[:4] != b"dex\n":
+        return None
+    strings = read_dex_strings(data)
+    type_ids_size, type_ids_off = struct.unpack_from("<2I", data, 64)
+    types = [strings[struct.unpack_from(
+        "<I", data, type_ids_off + 4 * i)[0]]
+        for i in range(type_ids_size)]
+    field_ids_size, field_ids_off = struct.unpack_from(
+        "<2I", data, 80)
+    fields = []
+    for i in range(field_ids_size):
+        class_idx, _type, name_idx = struct.unpack_from(
+            "<HHI", data, field_ids_off + 8 * i)
+        fields.append((types[class_idx], strings[name_idx]))
+    class_defs_size, class_defs_off = struct.unpack_from(
+        "<2I", data, 96)
+
+    def uleb(off):
+        v, sh = 0, 0
+        while True:
+            b = data[off]; off += 1
+            v |= (b & 0x7F) << sh
+            if not (b & 0x80):
+                return v, off
+            sh += 7
+
+    for i in range(class_defs_size):
+        f = struct.unpack_from("<8I", data, class_defs_off + 32 * i)
+        if types[f[0]] != descriptor:
+            continue
+        if f[6] == 0:
+            return set()
+        off = f[6]
+        sf, off = uleb(off)
+        inf, off = uleb(off)
+        names = set()
+        for count in (sf, inf):
+            idx = 0
+            for _ in range(count):
+                diff, off = uleb(off)
+                _access, off = uleb(off)
+                idx += diff
+                names.add(fields[idx][1])
+        return names
+    return None
+
 
 def class_method_flags(data, descriptor):
     """{method_name: access_flags} for one class, or None."""
@@ -172,6 +243,7 @@ def main():
     dex_count = 0
     callback_flags = None
     defined = {}
+    gson_fields = {}
     for name, blob in load_main_dexes(target):
         dex_count += 1
         try:
@@ -183,6 +255,10 @@ def main():
                 flags = class_method_flags(blob, desc)
                 if flags is not None:
                     defined[desc] = flags
+            for desc in REQUIRED_GSON_FIELDS:
+                names = class_field_names(blob, desc)
+                if names is not None:
+                    gson_fields[desc] = names
         except ValueError as e:
             print(f"FAIL: {name}: {e}")
             return 1
@@ -232,8 +308,25 @@ def main():
         for m in missing:
             print(f"FAIL: {m} (R8 renamed/stripped; see proguard-rules.pro)")
         return 1
+    gson_missing = [x for x in REQUIRED_GSON_STRINGS
+                    if x not in strings]
+    for x in REQUIRED_GSON_STRINGS:
+        print(f"{'FAIL' if x in gson_missing else 'PASS'}: "
+              f"gson contract string {x!r}")
+    for desc, names in REQUIRED_GSON_FIELDS.items():
+        have = gson_fields.get(desc)
+        for name in names:
+            if have is None or name not in have:
+                gson_missing.append(f"{desc} field {name}")
+                print(f"FAIL: {desc} field {name} not defined "
+                      "(R8 renamed/stripped; see proguard-rules.pro)")
+            else:
+                print(f"PASS: {desc} defines field {name}")
+    if gson_missing:
+        print(f"gson dex gate: {len(gson_missing)} item(s) missing")
+        return 1
     print("concord dex gate: contract strings present, callbacks static, "
-          "by-name contracts defined")
+          "by-name contracts defined, gson DTOs intact")
     return 0
 
 
