@@ -319,7 +319,8 @@ def main():
             if have is None or name not in have:
                 gson_missing.append(f"{desc} field {name}")
                 print(f"FAIL: {desc} field {name} not defined "
-                      "(R8 renamed/stripped; see proguard-rules.pro)")
+                      f"(have={sorted(have) if have else have}; "
+                      "R8 renamed/stripped; see proguard-rules.pro)")
             else:
                 print(f"PASS: {desc} defines field {name}")
     if gson_missing:
