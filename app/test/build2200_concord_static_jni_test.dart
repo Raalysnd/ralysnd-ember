@@ -71,7 +71,7 @@ void main() {
     test('dex gate asserts static callbacks', () {
       final gate = _read('../scripts/check-concord-dex.py');
       expect(gate.contains('ACC_STATIC'), isTrue);
-      expect(gate.contains('concord_callback_flags'), isTrue);
+      expect(gate.contains('access & ACC_STATIC'), isTrue);
     });
   });
 

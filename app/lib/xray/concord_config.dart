@@ -669,3 +669,53 @@ String buildConcordConfig(
     '',
   ].join('\n');
 }
+
+/// Build 2203 (owner report 2202): config.apply is NOT
+/// whole-profile in Concord — the profile contributes
+/// only proxies/proxy-groups/sub-rules/rules and EVERY
+/// other key, listeners included, comes from the apply
+/// `overlay` (proto types/config.rs; merge.rs starts
+/// from the overlay root). Ember sent no overlay, so
+/// mixed-port/dns/mitm/tun/log-level in the YAML were
+/// silently dropped, mixed_port defaulted to 0, no
+/// listener ever opened, and the start read as
+/// 'stopped while starting' with an empty error. The
+/// overlay carries every non-profile key; it must NOT
+/// carry rules (overlay rules are prepended).
+Map<String, dynamic> buildConcordOverlay({
+  String logLevel = 'warning',
+  List<String> dnsServers = const [],
+  String localDns = '',
+  bool ipv6 = false,
+}) {
+  final level = switch (logLevel) {
+    'error' => 'error',
+    'none' => 'silent',
+    _ => 'warning',
+  };
+  final resolvers = dnsServers.where((e) => e.trim().isNotEmpty).toList();
+  final nameservers = resolvers.isEmpty
+      ? const ['https://cloudflare-dns.com/dns-query#ember']
+      : [for (final r in resolvers) _concordNameserver(r)];
+  final bootstrap = InternetAddress.tryParse(localDns.trim()) != null
+      ? localDns.trim()
+      : '1.1.1.1';
+  return {
+    'mixed-port': concordListenPort,
+    'allow-lan': false,
+    'bind-address': '127.0.0.1',
+    'mode': 'rule',
+    'log-level': level,
+    'ipv6': ipv6,
+    'mitm': {'enable': false},
+    'tun': {'enable': false},
+    'dns': {
+      'enable': true,
+      'ipv6': ipv6,
+      'enhanced-mode': 'redir-host',
+      'default-nameserver': [bootstrap],
+      'nameserver': nameservers,
+      'proxy-server-nameserver': [bootstrap],
+    },
+  };
+}

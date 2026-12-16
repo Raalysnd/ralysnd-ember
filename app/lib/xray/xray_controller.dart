@@ -15741,11 +15741,23 @@ class XrayController extends ChangeNotifier {
         // Build 2149 (expansion 4): the day's report
         // counts it (the superseded exit above is a
         // cancellation, not a problem, and never records).
+        // Build 2203: name the exact start step/code
+        // (fixed vocabulary, sanitized) — the generic
+        // reason hid the Concord overlay failure.
+        final step = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.step)
+            ? st.step
+            : '';
+        final code = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.code)
+            ? st.code
+            : '';
         recordProblem(
           type: ProblemTypes.sidecarFailure,
           engine: label,
           stage: 'sidecar start',
-          reason: 'the sidecar stopped while starting',
+          reason:
+              'the sidecar stopped while starting'
+              '${step.isEmpty ? '' : ' at $step'}'
+              '${code.isEmpty ? '' : ' ($code)'}',
         );
         throw StateError(
           st.error.isNotEmpty ? st.error : 'The $label stopped while starting.',
@@ -15943,7 +15955,20 @@ class XrayController extends ChangeNotifier {
           udpEnabled: settings.enableUdp,
         ),
       );
-      final started = await ConcordPlatform.start(configFile.path);
+      final started = await ConcordPlatform.start(
+        configFile.path,
+        // Build 2203: listeners/DNS/MITM/TUN ride the
+        // config.apply overlay — the profile file alone
+        // contributes only proxies+rules, so without
+        // this mixed-port was dropped and no listener
+        // ever opened (owner report 2202).
+        overlay: buildConcordOverlay(
+          logLevel: settings.logLevel,
+          dnsServers: primaryResolvers(settings),
+          localDns: settings.localDns,
+          ipv6: settings.ipv6Route,
+        ),
+      );
       if (!started) {
         final st = await ConcordPlatform.state();
         throw StateError(

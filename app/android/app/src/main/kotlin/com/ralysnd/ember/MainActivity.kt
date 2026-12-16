@@ -1799,7 +1799,17 @@ class MainActivity : FlutterActivity() {
                 // Clash YAML path inside filesDir/concord.
                 "concordStart" -> {
                     val path = call.argument<String>("configPath") ?: ""
-                    inBackground(result) { ConcordCore.start(this, path) }
+                    // Build 2203: the config.apply overlay
+                    // (listeners/DNS/MITM/TUN) — without it
+                    // Concord drops mixed-port silently.
+                    val overlay = call.argument<Map<*, *>>("overlay")
+                    inBackground(result) {
+                        ConcordCore.start(
+                            this,
+                            path,
+                            overlay?.let { ConcordCore.toJson(it) },
+                        )
+                    }
                 }
                 "concordStop" -> {
                     inBackground(result) {

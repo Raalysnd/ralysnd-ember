@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.VpnService
 import android.os.Build
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.lang.ref.WeakReference
@@ -59,6 +60,10 @@ object ConcordCore {
     @Volatile private var running = false
     @Volatile private var stage = "idle"
     @Volatile private var lastError = ""
+    // Build 2203: start diagnostics — exact step + stable
+    // code (fixed vocabulary) for state()/problem report.
+    @Volatile private var step = "idle"
+    @Volatile private var code = ""
     @Volatile private var homeDir: File? = null
     @Volatile private var vpnService: WeakReference<VpnService>? = null
     // Build 2198 (audit High 20/25): start runs on its
@@ -87,6 +92,17 @@ object ConcordCore {
      *  by XrayVpnService onCreate/onDestroy). */
     fun registerVpnService(service: VpnService?) {
         vpnService = service?.let { WeakReference(it) }
+    }
+
+    /** MethodChannel map/list -> JSONObject (overlay). */
+    fun toJson(value: Any?): Any? = when (value) {
+        is Map<*, *> -> JSONObject().apply {
+            for ((k, v) in value) put(k.toString(), toJson(v))
+        }
+        is List<*> -> JSONArray().apply {
+            for (v in value) put(toJson(v))
+        }
+        else -> value
     }
 
     // ---- platform-host callbacks (from core threads) ----
@@ -225,6 +241,7 @@ object ConcordCore {
         // runs) leaves the dying step named in crash.log —
         // the Psiphon trail's shape (CrashLog).
         if (!libLoaded) {
+            step = "load-library"
             CrashLog.breadcrumb(context, "concord:loadLibrary")
             try {
                 System.loadLibrary("concord")
@@ -239,6 +256,7 @@ object ConcordCore {
             }
         }
         if (!coreStarted) {
+            step = "native-start"
             CrashLog.breadcrumb(context, "concord:nativeStart")
             val rc = try {
                 nativeStart()
@@ -257,6 +275,7 @@ object ConcordCore {
             CrashLog.breadcrumb(context, "concord:nativeStart-ok")
         }
         if (session == 0L) {
+            step = "native-open"
             CrashLog.breadcrumb(context, "concord:nativeOpen")
             session = try {
                 nativeOpen()
@@ -273,6 +292,7 @@ object ConcordCore {
             }
             CrashLog.breadcrumb(context, "concord:nativeOpen-ok")
             try {
+                step = "hello"
                 rpc(
                     "core.hello",
                     JSONObject()
@@ -287,6 +307,7 @@ object ConcordCore {
                 val home = File(context.filesDir, "concord")
                 home.mkdirs()
                 homeDir = home
+                step = "init"
                 rpc(
                     "core.init",
                     JSONObject()
@@ -324,7 +345,11 @@ object ConcordCore {
      * normally instant) fit inside Dart's 20 s readiness
      * wait for the apply/start pair that matters.
      */
-    fun start(context: Context, configPath: String): Boolean {
+    fun start(
+        context: Context,
+        configPath: String,
+        overlay: JSONObject? = null,
+    ): Boolean {
         val gen = generation.incrementAndGet()
         if (startThread?.isAlive == true) {
             lastError = "$LABEL is already starting"
@@ -332,21 +357,33 @@ object ConcordCore {
             return false
         }
         stage = "starting"
+        step = "starting"
+        code = ""
         lastError = ""
         protectFailed = false
         val appCtx = context.applicationContext
         val t = Thread({
             try {
-                if (!ensureCore(appCtx)) return@Thread
+                if (!ensureCore(appCtx)) {
+                    if (code.isEmpty()) code = step
+                    return@Thread
+                }
                 val home = homeDir ?: File(appCtx.filesDir, "concord")
                 val rel = File(configPath).relativeToOrNull(home)?.path
                     ?: throw IllegalStateException(
                         "config is outside the Concord home"
                     )
+                step = "config-apply"
+                CrashLog.breadcrumb(appCtx, "concord:configApply")
+                val applyParams = JSONObject()
+                        .put("profile", JSONObject().put("path", rel))
+                // Build 2203: listeners/DNS/MITM/TUN come
+                // from the overlay ONLY — profile keys
+                // outside proxies/rules are dropped.
+                if (overlay != null) applyParams.put("overlay", overlay)
                 val applied = rpc(
                     "config.apply",
-                    JSONObject()
-                        .put("profile", JSONObject().put("path", rel))
+                    applyParams
                         .put(
                             "options",
                             JSONObject()
@@ -357,30 +394,25 @@ object ConcordCore {
                         ),
                     12_000,
                 )
-                // Unsupported nodes are set aside with a
-                // warning instead of failing the profile —
-                // surface any non-info warning as the error
-                // so a quarantined node never reads as
-                // connected (build 2198: level spellings
-                // vary — warn/error/fatal all count, and a
-                // bare-string warning counts too).
+                // Build 2203: Concord emits only info/
+                // warning levels; failing on ANY warning
+                // killed starts over benign ignored-key
+                // notices. Only codes that mean the node/
+                // listener is not live fail the start; the
+                // code rides state() for the report.
+                step = "warnings"
+                val fatal = setOf(
+                    "proxy_quarantined", "group_refused",
+                    "group_members_dropped", "provider_emptied",
+                    "listener_skipped",
+                )
                 val warnings = applied.optJSONArray("warnings")
                 if (warnings != null) {
                     for (i in 0 until warnings.length()) {
-                        val w = warnings.optJSONObject(i)
-                        if (w == null) {
-                            val text = warnings.optString(i)
-                            if (text.isNotEmpty()) {
-                                throw IllegalStateException(
-                                    "$LABEL set the profile aside: $text"
-                                )
-                            }
-                            continue
-                        }
-                        val level = w.optString("level").lowercase()
-                        if (level != "info" && level != "debug" &&
-                            level.isNotEmpty()
-                        ) {
+                        val w = warnings.optJSONObject(i) ?: continue
+                        val wcode = w.optString("code")
+                        if (wcode in fatal) {
+                            code = wcode
                             throw IllegalStateException(
                                 "$LABEL set the profile aside: " +
                                     w.optString("message")
@@ -388,11 +420,31 @@ object ConcordCore {
                         }
                     }
                 }
+                CrashLog.breadcrumb(appCtx, "concord:configApply-ok")
                 if (gen != generation.get()) {
                     runCatching { rpc("engine.stop", JSONObject(), 3_000) }
                     return@Thread
                 }
+                step = "engine-start"
                 rpc("engine.start", JSONObject(), 6_000)
+                // Build 2203: engine.start returns Ok even
+                // when a listener bind fails (faults only)
+                // — verify the port actually answers, and
+                // name the step instead of an empty error.
+                step = "listener"
+                var up = listenerUp()
+                val deadline = System.currentTimeMillis() + 3_000
+                while (!up && System.currentTimeMillis() < deadline) {
+                    Thread.sleep(100)
+                    up = listenerUp()
+                }
+                if (!up) {
+                    code = "listener-not-open"
+                    throw IllegalStateException(
+                        "$LABEL listener did not open on port $PORT"
+                    )
+                }
+                CrashLog.breadcrumb(appCtx, "concord:listener-ok")
                 if (gen != generation.get()) {
                     runCatching { rpc("engine.stop", JSONObject(), 3_000) }
                     running = false
@@ -400,6 +452,8 @@ object ConcordCore {
                 }
                 running = true
                 stage = "ready"
+                step = "ready"
+                code = ""
             } catch (e: InterruptedException) {
                 // Stop superseded this start.
                 runCatching { rpc("engine.stop", JSONObject(), 3_000) }
@@ -417,6 +471,7 @@ object ConcordCore {
                 if (gen == generation.get()) {
                     lastError = e.message ?: "$LABEL could not start"
                     stage = "error"
+                    if (code.isEmpty()) code = step
                 }
                 running = false
                 runCatching { rpc("engine.stop", JSONObject(), 3_000) }
@@ -514,6 +569,8 @@ object ConcordCore {
                 else -> stage
             },
             "error" to lastError,
+            "step" to step,
+            "code" to code,
             "logTail" to if (protectFailed) {
                 "protect() is not in force (no live VPN service)"
             } else {

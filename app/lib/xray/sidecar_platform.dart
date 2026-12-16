@@ -19,6 +19,14 @@ class SidecarState {
   final String error;
   final String logTail;
 
+  /// Build 2203: start diagnostics — the exact step a
+  /// sidecar start died at and a stable code, both from
+  /// a fixed vocabulary (never a host/credential), so
+  /// the problem report names the step instead of a
+  /// generic 'stopped while starting'.
+  final String step;
+  final String code;
+
   const SidecarState({
     this.available = false,
     this.running = false,
@@ -26,6 +34,8 @@ class SidecarState {
     this.stage = 'idle',
     this.error = '',
     this.logTail = '',
+    this.step = '',
+    this.code = '',
   });
 }
 
@@ -43,6 +53,8 @@ SidecarState _stateFrom(Map<String, dynamic>? m) {
     stage: t('stage', 'idle'),
     error: t('error', ''),
     logTail: t('logTail', ''),
+    step: t('step', ''),
+    code: t('code', ''),
   );
 }
 
@@ -261,10 +273,17 @@ class ConcordPlatform {
   static String lastStartError = '';
   static String lastStopError = '';
 
-  static Future<bool> start(String configPath) async {
+  static Future<bool> start(
+    String configPath, {
+    Map<String, dynamic> overlay = const {},
+  }) async {
     try {
       final v = await _channel.invokeMethod<bool>('concordStart', {
         'configPath': configPath,
+        // Build 2203: config.apply takes listeners/DNS/
+        // MITM/TUN from the overlay only — without it
+        // mixed-port is dropped and nothing listens.
+        'overlay': overlay,
       });
       if (v == true) lastStartError = '';
       return v ?? false;
