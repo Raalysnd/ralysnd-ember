@@ -92,11 +92,24 @@ def load_main_dexes(target):
 
 CALLBACKS = ["hostProtect", "hostResolveUid",
              "hostResolvePackage", "onConcordMessage"]
+# Build 2201: other by-name contracts the JNI/R8 audit found
+# renamed/stripped in the packaged dex (string presence is
+# not enough; the method must be DEFINED under its name).
+REQUIRED_DEFINED = {
+    "Lhev/htproxy/TProxyService;": [
+        "TProxyStartService", "TProxyStopService",
+        "TProxyIsRunning", "TProxyGetStats"],
+    "Lcom/ralysnd/ember/Tun2SocksManager;": ["logTun2Socks"],
+    "Lcom/ralysnd/ember/SmartIranNative;": [
+        "loadOutsideApps", "effectiveSets"],
+    "Lcom/ralysnd/ember/SmartIranNative$EffectiveSets;": [
+        "getInclude", "getExclude"],
+}
 ACC_STATIC = 0x0008
 
 
-def concord_callback_flags(data):
-    """{method_name: access_flags} for ConcordCore, or None."""
+def class_method_flags(data, descriptor):
+    """{method_name: access_flags} for one class, or None."""
     if len(data) < 112 or data[:4] != b"dex\n":
         return None
     strings = read_dex_strings(data)
@@ -125,7 +138,7 @@ def concord_callback_flags(data):
     for i in range(class_defs_size):
         fields = struct.unpack_from("<8I", data, class_defs_off + 32 * i)
         class_idx, class_data_off = fields[0], fields[6]
-        if types[class_idx] != "Lcom/ralysnd/ember/ConcordCore;":
+        if types[class_idx] != descriptor:
             continue
         if class_data_off == 0:
             return {}
@@ -158,13 +171,18 @@ def main():
     strings = set()
     dex_count = 0
     callback_flags = None
+    defined = {}
     for name, blob in load_main_dexes(target):
         dex_count += 1
         try:
             strings.update(read_dex_strings(blob))
-            found = concord_callback_flags(blob)
+            found = class_method_flags(blob, "Lcom/ralysnd/ember/ConcordCore;")
             if found is not None:
                 callback_flags = found
+            for desc in REQUIRED_DEFINED:
+                flags = class_method_flags(blob, desc)
+                if flags is not None:
+                    defined[desc] = flags
         except ValueError as e:
             print(f"FAIL: {name}: {e}")
             return 1
@@ -202,7 +220,20 @@ def main():
         for b in bad:
             print(f"FAIL: {b}")
         return 1
-    print("concord dex gate: contract strings present, callbacks static")
+    missing = []
+    for desc, names in REQUIRED_DEFINED.items():
+        flags = defined.get(desc)
+        for name in names:
+            if flags is None or name not in flags:
+                missing.append(f"{desc} {name} not defined")
+            else:
+                print(f"PASS: {desc} defines {name}")
+    if missing:
+        for m in missing:
+            print(f"FAIL: {m} (R8 renamed/stripped; see proguard-rules.pro)")
+        return 1
+    print("concord dex gate: contract strings present, callbacks static, "
+          "by-name contracts defined")
     return 0
 
 

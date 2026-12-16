@@ -84,3 +84,22 @@
 # APK on these exact strings so the class cannot regress
 # silently again.
 -keep class com.ralysnd.ember.ConcordCore { *; }
+
+# Build 2201 (JNI/R8 audit of packaged 2199 dex): three more
+# by-name native/reflective contracts R8 renamed or stripped.
+# - hev.htproxy.TProxyService: libhevbridge.so JNI_OnLoad
+#   RegisterNatives all 4 natives; TProxyGetStats was stripped
+#   as unused, so loadLibrary("hevbridge") fails and the hev
+#   bridge is silently dead.
+# - Tun2SocksManager.logTun2Socks: passed BY STRING to native
+#   FindClass/GetStaticMethodID; class+method renamed, Psiphon
+#   native logger dead.
+# - SmartIranNative (+$EffectiveSets): Lantern bridge dex
+#   reflectively loads it by name; renamed, Smart-Iran sets
+#   never merged for Lantern.
+# scripts/check-concord-dex.py now gates these defined methods
+# in the packaged dex too.
+-keep class hev.htproxy.TProxyService { *; }
+-keep class com.ralysnd.ember.Tun2SocksManager { *; }
+-keep class com.ralysnd.ember.SmartIranNative { *; }
+-keep class com.ralysnd.ember.SmartIranNative$EffectiveSets { *; }
