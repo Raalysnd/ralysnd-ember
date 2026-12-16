@@ -372,14 +372,24 @@ object ConcordCore {
                     return@Thread
                 }
                 val home = homeDir ?: File(appCtx.filesDir, "concord")
-                val rel = File(configPath).relativeToOrNull(home)?.path
+                // Build 2204 (owner report 2203, config-apply
+                // failure): the profile path must be ABSOLUTE.
+                // Concord's read_caller (platform home/mod.rs)
+                // opens a non-elevated caller's path AS GIVEN
+                // (File::open) — a home-relative "ember.yaml"
+                // resolves against the process cwd, not the
+                // core home, so config.apply died opening a
+                // file that was never there. An absolute path
+                // inside the home reads correctly elevated
+                // (confined) and not.
+                File(configPath).relativeToOrNull(home)
                     ?: throw IllegalStateException(
                         "config is outside the Concord home"
                     )
                 step = "config-apply"
                 CrashLog.breadcrumb(appCtx, "concord:configApply")
                 val applyParams = JSONObject()
-                        .put("profile", JSONObject().put("path", rel))
+                        .put("profile", JSONObject().put("path", configPath))
                 // Build 2203: listeners/DNS/MITM/TUN come
                 // from the overlay ONLY — profile keys
                 // outside proxies/rules are dropped.

@@ -719,3 +719,28 @@ Map<String, dynamic> buildConcordOverlay({
     },
   };
 }
+
+/// Build 2204: a sidecar start error fit for the problem
+/// report — Concord's own message, sanitized. Paths,
+/// URLs, IPs, quoted values and long tokens (hosts,
+/// credentials) are stripped; what remains is the
+/// failure class in the core's words (e.g. "config.apply
+/// failed: dns.nameserver: invalid DNS server"), capped
+/// at 120 chars. Empty when nothing safe remains.
+String sanitizeSidecarError(String raw) {
+  var t = raw.replaceAll(RegExp(r'\s+'), ' ').trim();
+  t = t.replaceAll(RegExp(r'"[^"]*"'), '""');
+  t = t.replaceAll(RegExp(r"'[^']*'"), "''");
+  t = t.replaceAll(RegExp(r'[a-zA-Z][a-zA-Z0-9+.-]*://\S+'), '<url>');
+  t = t.replaceAll(RegExp(r'(/\S+)+'), '<path>');
+  t = t.replaceAll(
+    RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
+    '<ip>',
+  );
+  t = t.replaceAll(RegExp(r'\b[0-9a-fA-F]*:[0-9a-fA-F:]+\b'), '<ip>');
+  t = t.replaceAll(RegExp(r'\S{33,}'), '<token>');
+  t = t.replaceAll(RegExp(r'[^A-Za-z0-9 .,:;()/_<>+\x27"-]'), ' ');
+  t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+  if (t.length > 120) t = t.substring(0, 120).trim();
+  return t;
+}

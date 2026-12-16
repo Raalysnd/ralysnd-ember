@@ -15750,6 +15750,10 @@ class XrayController extends ChangeNotifier {
         final code = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.code)
             ? st.code
             : '';
+        // Build 2204: carry the core's own error,
+        // sanitized — step/code alone hid the actual
+        // config-apply failure twice.
+        final detail = sanitizeSidecarError(st.error);
         recordProblem(
           type: ProblemTypes.sidecarFailure,
           engine: label,
@@ -15757,7 +15761,8 @@ class XrayController extends ChangeNotifier {
           reason:
               'the sidecar stopped while starting'
               '${step.isEmpty ? '' : ' at $step'}'
-              '${code.isEmpty ? '' : ' ($code)'}',
+              '${code.isEmpty ? '' : ' ($code)'}'
+              '${detail.isEmpty ? '' : ': $detail'}',
         );
         throw StateError(
           st.error.isNotEmpty ? st.error : 'The $label stopped while starting.',

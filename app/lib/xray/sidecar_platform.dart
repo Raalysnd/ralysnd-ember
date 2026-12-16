@@ -72,6 +72,8 @@ SidecarState _withStopError(SidecarState s, String stopError) {
     stage: 'error',
     error: 'stop failed: $stopError',
     logTail: s.logTail,
+    step: s.step,
+    code: s.code,
   );
 }
 
