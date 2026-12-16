@@ -230,6 +230,7 @@ object ConcordCore {
                 System.loadLibrary("concord")
                 System.loadLibrary("concordjni")
                 libLoaded = true
+                CrashLog.breadcrumb(context, "concord:loadLibrary-ok")
             } catch (e: Throwable) {
                 CrashLog.append(context, "ConcordCore.loadLibrary", e)
                 lastError = "$LABEL library is missing: ${e.message}"
@@ -253,6 +254,7 @@ object ConcordCore {
                 return false
             }
             coreStarted = true
+            CrashLog.breadcrumb(context, "concord:nativeStart-ok")
         }
         if (session == 0L) {
             CrashLog.breadcrumb(context, "concord:nativeOpen")
@@ -269,6 +271,7 @@ object ConcordCore {
                 stage = "error"
                 return false
             }
+            CrashLog.breadcrumb(context, "concord:nativeOpen-ok")
             try {
                 rpc(
                     "core.hello",

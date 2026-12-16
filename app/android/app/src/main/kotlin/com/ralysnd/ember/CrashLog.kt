@@ -231,6 +231,17 @@ object CrashLog {
             FileOutputStream(file, true).use { out ->
                 out.write(text.toByteArray(Charsets.UTF_8))
                 out.flush()
+                // Build 2200: fsync before returning. A
+                // breadcrumb only names the dying step if it
+                // is on stable storage before the native call
+                // that can abort the process; flush() alone
+                // leaves it in the page cache (survives
+                // process death, not a device freeze/reboot
+                // in the same instant). Owner reported
+                // "nothing new in log" after the 2199
+                // Concord crash, so the trail is now durable
+                // per record.
+                try { out.fd.sync() } catch (_: Throwable) {}
             }
         }
     }

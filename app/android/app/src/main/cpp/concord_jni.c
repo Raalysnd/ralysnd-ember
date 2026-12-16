@@ -48,7 +48,18 @@ extern uint64_t concord_adopt_fd(int32_t fd);
 /* ---- JVM state ---- */
 
 static JavaVM *g_vm = NULL;
-static jobject g_core = NULL; /* global ref to ConcordCore object */
+/* Build 2200: ConcordCore's callbacks are @JvmStatic in a
+ * Kotlin object, so in the packaged dex they are STATIC
+ * methods (access 0x0019, dexdump-proven on 2199). The
+ * 2197-2199 shim resolved them with GetMethodID and called
+ * them with Call*Method (instance dispatch): ART aborts
+ * the process on that mismatch, uncatchable from Java --
+ * the connect-tap crash with the Concord toggle ON. 2198
+ * masked it (R8 renamed the callbacks, GetMethodID
+ * returned null, graceful -1); 2199's keep rule unmasked
+ * it. Resolve and call them as the static methods they
+ * are, on a global class ref. */
+static jclass g_core_cls = NULL; /* global ref to ConcordCore class */
 static jmethodID g_on_message = NULL;
 static jmethodID g_protect = NULL;
 static jmethodID g_resolve_uid = NULL;
@@ -74,8 +85,8 @@ static void on_thread_start(void *context) {
 static bool host_protect(void *context, int32_t fd) {
     (void)context;
     JNIEnv *env = attach();
-    if (env == NULL || g_core == NULL || g_protect == NULL) return false;
-    jboolean r = (*env)->CallBooleanMethod(env, g_core, g_protect, (jint)fd);
+    if (env == NULL || g_core_cls == NULL || g_protect == NULL) return false;
+    jboolean r = (*env)->CallStaticBooleanMethod(env, g_core_cls, g_protect, (jint)fd);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
         return false;
@@ -87,7 +98,7 @@ static int32_t host_resolve_uid(void *context, int32_t protocol,
                                 const char *source, const char *target) {
     (void)context;
     JNIEnv *env = attach();
-    if (env == NULL || g_core == NULL || g_resolve_uid == NULL) return -1;
+    if (env == NULL || g_core_cls == NULL || g_resolve_uid == NULL) return -1;
     if (source == NULL || target == NULL) return -1;
     jstring js = (*env)->NewStringUTF(env, source);
     jstring jt = (*env)->NewStringUTF(env, target);
@@ -97,7 +108,7 @@ static int32_t host_resolve_uid(void *context, int32_t protocol,
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         return -1;
     }
-    jint r = (*env)->CallIntMethod(env, g_core, g_resolve_uid,
+    jint r = (*env)->CallStaticIntMethod(env, g_core_cls, g_resolve_uid,
                                    (jint)protocol, js, jt);
     if (js) (*env)->DeleteLocalRef(env, js);
     if (jt) (*env)->DeleteLocalRef(env, jt);
@@ -112,9 +123,9 @@ static size_t host_resolve_package(void *context, int32_t uid,
                                    uint8_t *buffer, size_t capacity) {
     (void)context;
     JNIEnv *env = attach();
-    if (env == NULL || g_core == NULL || g_resolve_package == NULL) return 0;
+    if (env == NULL || g_core_cls == NULL || g_resolve_package == NULL) return 0;
     if (buffer == NULL || capacity == 0) return 0;
-    jstring r = (jstring)(*env)->CallObjectMethod(env, g_core,
+    jstring r = (jstring)(*env)->CallStaticObjectMethod(env, g_core_cls,
                                                   g_resolve_package, (jint)uid);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
@@ -141,14 +152,14 @@ static bool deliver(void *context, const uint8_t *data, size_t len) {
     (void)context;
     if (data == NULL || len > 0x7fffffffu) return false;
     JNIEnv *env = attach();
-    if (env == NULL || g_core == NULL || g_on_message == NULL) return false;
+    if (env == NULL || g_core_cls == NULL || g_on_message == NULL) return false;
     jbyteArray arr = (*env)->NewByteArray(env, (jsize)len);
     if (arr == NULL) {
         if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
         return false;
     }
     (*env)->SetByteArrayRegion(env, arr, 0, (jsize)len, (const jbyte *)data);
-    (*env)->CallVoidMethod(env, g_core, g_on_message, arr);
+    (*env)->CallStaticVoidMethod(env, g_core_cls, g_on_message, arr);
     (*env)->DeleteLocalRef(env, arr);
     if ((*env)->ExceptionCheck(env)) {
         (*env)->ExceptionClear(env);
@@ -162,32 +173,30 @@ static bool deliver(void *context, const uint8_t *data, size_t len) {
 JNIEXPORT jint JNICALL
 Java_com_ralysnd_ember_ConcordCore_nativeStart(JNIEnv *env, jobject thiz) {
     if ((*env)->GetJavaVM(env, &g_vm) != JNI_OK) return -1;
-    if (g_core == NULL) {
-        g_core = (*env)->NewGlobalRef(env, thiz);
-        if (g_core == NULL) {
-            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-            return -1;
-        }
+    if (g_core_cls == NULL) {
         jclass cls = (*env)->GetObjectClass(env, thiz);
         if (cls == NULL) {
             if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-            (*env)->DeleteGlobalRef(env, g_core);
-            g_core = NULL;
             return -1;
         }
-        g_on_message = (*env)->GetMethodID(env, cls, "onConcordMessage", "([B)V");
-        g_protect = (*env)->GetMethodID(env, cls, "hostProtect", "(I)Z");
-        g_resolve_uid = (*env)->GetMethodID(
-            env, cls, "hostResolveUid",
-            "(ILjava/lang/String;Ljava/lang/String;)I");
-        g_resolve_package = (*env)->GetMethodID(
-            env, cls, "hostResolvePackage", "(I)Ljava/lang/String;");
+        g_core_cls = (*env)->NewGlobalRef(env, cls);
         (*env)->DeleteLocalRef(env, cls);
+        if (g_core_cls == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            return -1;
+        }
+        g_on_message = (*env)->GetStaticMethodID(env, g_core_cls, "onConcordMessage", "([B)V");
+        g_protect = (*env)->GetStaticMethodID(env, g_core_cls, "hostProtect", "(I)Z");
+        g_resolve_uid = (*env)->GetStaticMethodID(
+            env, g_core_cls, "hostResolveUid",
+            "(ILjava/lang/String;Ljava/lang/String;)I");
+        g_resolve_package = (*env)->GetStaticMethodID(
+            env, g_core_cls, "hostResolvePackage", "(I)Ljava/lang/String;");
         if (g_on_message == NULL || g_protect == NULL ||
             g_resolve_uid == NULL || g_resolve_package == NULL) {
             if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
-            (*env)->DeleteGlobalRef(env, g_core);
-            g_core = NULL;
+            (*env)->DeleteGlobalRef(env, g_core_cls);
+            g_core_cls = NULL;
             return -1;
         }
     }

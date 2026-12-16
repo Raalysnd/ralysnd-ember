@@ -20,6 +20,16 @@ here instead of shipping a Concord that cannot start.
 
 Usage: check-concord-dex.py <apk-or-dir-with-classes*.dex>
 Exit 0 = every contract string present.
+
+Build 2200: also asserts the four callbacks are STATIC
+methods in the packaged dex. They are @JvmStatic in a
+Kotlin object, so R8 emits them static (0x0019); the JNI
+shim must resolve/call them with GetStaticMethodID /
+CallStatic*Method. The 2197-2199 shim used instance
+dispatch (GetMethodID / Call*Method), which ART aborts
+on -- the connect-tap crash with Concord ON. If a future
+change makes the callbacks instance methods again, this
+gate fails so the shim is updated in the same build.
 """
 import os
 import struct
@@ -80,6 +90,65 @@ def load_main_dexes(target):
                 if name.startswith("classes") and name.endswith(".dex"):
                     yield name, z.read(name)
 
+CALLBACKS = ["hostProtect", "hostResolveUid",
+             "hostResolvePackage", "onConcordMessage"]
+ACC_STATIC = 0x0008
+
+
+def concord_callback_flags(data):
+    """{method_name: access_flags} for ConcordCore, or None."""
+    if len(data) < 112 or data[:4] != b"dex\n":
+        return None
+    strings = read_dex_strings(data)
+    type_ids_size, type_ids_off = struct.unpack_from("<2I", data, 64)
+    types = []
+    for i in range(type_ids_size):
+        (idx,) = struct.unpack_from("<I", data, type_ids_off + 4 * i)
+        types.append(strings[idx])
+    method_ids_size, method_ids_off = struct.unpack_from("<2I", data, 88)
+    methods = []
+    for i in range(method_ids_size):
+        class_idx, _proto, name_idx = struct.unpack_from(
+            "<HHI", data, method_ids_off + 8 * i)
+        methods.append((types[class_idx], strings[name_idx]))
+    class_defs_size, class_defs_off = struct.unpack_from("<2I", data, 96)
+
+    def uleb(off):
+        v, sh = 0, 0
+        while True:
+            b = data[off]; off += 1
+            v |= (b & 0x7F) << sh
+            if not (b & 0x80):
+                return v, off
+            sh += 7
+
+    for i in range(class_defs_size):
+        fields = struct.unpack_from("<8I", data, class_defs_off + 32 * i)
+        class_idx, class_data_off = fields[0], fields[6]
+        if types[class_idx] != "Lcom/ralysnd/ember/ConcordCore;":
+            continue
+        if class_data_off == 0:
+            return {}
+        off = class_data_off
+        _sf, off = uleb(off)
+        _inf, off = uleb(off)
+        direct_n, off = uleb(off)
+        virtual_n, off = uleb(off)
+        for _ in range(_sf + _inf):  # fields: idx_diff, access
+            _, off = uleb(off); _, off = uleb(off)
+        flags = {}
+        for count in (direct_n, virtual_n):
+            idx = 0
+            for _ in range(count):
+                diff, off = uleb(off)
+                access, off = uleb(off)
+                _code, off = uleb(off)
+                idx += diff
+                _cls, name = methods[idx]
+                flags[name] = access
+        return flags
+    return None
+
 
 def main():
     if len(sys.argv) != 2:
@@ -88,10 +157,14 @@ def main():
     target = sys.argv[1]
     strings = set()
     dex_count = 0
+    callback_flags = None
     for name, blob in load_main_dexes(target):
         dex_count += 1
         try:
             strings.update(read_dex_strings(blob))
+            found = concord_callback_flags(blob)
+            if found is not None:
+                callback_flags = found
         except ValueError as e:
             print(f"FAIL: {name}: {e}")
             return 1
@@ -111,7 +184,25 @@ def main():
     if failures:
         print(f"concord dex gate: {len(failures)} contract string(s) missing")
         return 1
-    print("concord dex gate: all contract strings present")
+    if callback_flags is None:
+        print("FAIL: ConcordCore class_def not found in main dex")
+        return 1
+    bad = []
+    for cb in CALLBACKS:
+        access = callback_flags.get(cb)
+        if access is None:
+            bad.append(f"{cb} not a ConcordCore method")
+        elif not (access & ACC_STATIC):
+            bad.append(
+                f"{cb} access={access:#06x} is NOT static; the JNI "
+                "shim calls it via GetStaticMethodID/CallStatic*Method")
+        else:
+            print(f"PASS: {cb} is static (access={access:#06x})")
+    if bad:
+        for b in bad:
+            print(f"FAIL: {b}")
+        return 1
+    print("concord dex gate: contract strings present, callbacks static")
     return 0
 
 
