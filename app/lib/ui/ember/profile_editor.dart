@@ -13,6 +13,9 @@ import '../../xray/dns_presets.dart';
 import '../../xray/effective_json.dart' show decodeEffectiveConfig;
 import '../../xray/link_parser.dart' show newProfileId;
 import '../../xray/profile_validation.dart';
+import '../../xray/singbox_config.dart'
+    show anyTlsUnappliedFields, naiveUnappliedExtras;
+import '../../xray/trusttunnel_config.dart' show trustTunnelStartupProbeNote;
 import '../../xray/tls_cert_pin.dart';
 import '../../xray/vless_encryption.dart';
 import '../../xray/xray_controller.dart';
@@ -412,7 +415,13 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     _addressMode = _p.addressMode;
     _xicmpMode = _p.xicmpEnabled ? 'on' : 'off';
     _xicmpDgramMode = _p.xicmpDgram ? 'on' : 'off';
-    _field('snellVersion', '${_p.snellVersion}');
+    // Build 2198: display clamped to the picker's range
+    // (a stored out-of-range value shows its nearest
+    // loadable version, and saving writes that).
+    _field(
+      'snellVersion',
+      '${_p.snellVersion < 1 ? 1 : (_p.snellVersion > 4 ? 4 : _p.snellVersion)}',
+    );
     _field('mieruTransport', _p.network == 'udp' ? 'udp' : 'tcp');
     // Build 2127 (H2): the Sudoku options, decoded from
     // the profile's stored JSON ({} = core defaults).
@@ -1034,6 +1043,39 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       await widget.xray.updateProfile(_p);
     }
     if (mounted) Navigator.of(context).pop();
+  }
+
+  /// Build 2198: the plugin note under the Shadowsocks
+  /// plugin field, from the live field text.
+  String _pluginNote(BuildContext context) {
+    final plugin = _v('plugin');
+    final st = parseShadowTlsPlugin(plugin);
+    if (st == null) {
+      if (plugin.trim().toLowerCase().startsWith('shadow-tls')) {
+        return 'This ShadowTLS plugin cannot be fronted '
+            '(unsupported version) — the profile connects '
+            'without it.';
+      }
+      return AppLocalizations.of(context).emberProfileEditorThisPluginIsNot;
+    }
+    if (st.host.isEmpty) {
+      return 'This ShadowTLS plugin has no host= value — '
+          'it cannot be fronted until one is set.';
+    }
+    if (st.version >= 2 && st.password.isEmpty) {
+      return 'This ShadowTLS v${st.version} plugin has no '
+          'password= value — it cannot be fronted until '
+          'one is set.';
+    }
+    return widget.xray.settings.shadowTlsFronting
+        ? 'ShadowTLS v${st.version} front (host ${st.host}) '
+              '— applied by the sing-box engine while '
+              'ShadowTLS fronting is on in Settings. '
+              'TCP only.'
+        : 'ShadowTLS v${st.version} front (host ${st.host}) '
+              '— NOT applied while ShadowTLS fronting is '
+              'off in Settings; the profile connects '
+              'without it.';
   }
 
   Widget _text(
@@ -1912,18 +1954,21 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         multiline: true,
                         mono: true,
                       ),
-                      // The plugin is never applied (build 2057, audit
-                      // F-M11): the bundled core has no plugin support,
-                      // so an obfs-local plugin is stored and shared but
-                      // the session runs without it — the note says so
-                      // where the field is, instead of the connect
-                      // failing the handshake with no hint.
-                      if (_p.plugin.isNotEmpty)
+                      // Build 2198 (2197 audit, stale ShadowTLS
+                      // warning): the note reads the LIVE field
+                      // text (the bound profile value is stale
+                      // until save) and distinguishes the three
+                      // real states — a frontable shadow-tls
+                      // plugin (applied only while the fronting
+                      // setting is on), a shadow-tls plugin
+                      // missing its host/password (never
+                      // fronted), and any other plugin (never
+                      // applied, build 2057 F-M11).
+                      if (_v('plugin').isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 11),
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberProfileEditorThisPluginIsNot,
+                            _pluginNote(context),
                             style: Ember.dimStyle,
                           ),
                         ),
@@ -2636,6 +2681,28 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         'fingerprint',
                         AppLocalizations.of(context).emberLabelFingerprint,
                       ),
+                      // Build 2198 (2197 audit): ECH and the
+                      // insecure flag were parsed/applied but
+                      // invisible here — a link's
+                      // skip-verification could neither be
+                      // seen nor undone in the editor.
+                      _text(
+                        'echConfigList',
+                        'ECH config list (base64)',
+                        multiline: true,
+                        mono: true,
+                      ),
+                      _toggleRow(
+                        'Skip certificate verification (insecure)',
+                        _p.allowInsecure,
+                        (v) => _p.allowInsecure = v,
+                      ),
+                      if (anyTlsUnappliedFields(_p).isNotEmpty)
+                        Text(
+                          'Not applied by the engine: '
+                          '${anyTlsUnappliedFields(_p).join(', ')}.',
+                          style: Ember.caption,
+                        ),
                     ]),
                   if (proto == Protocol.wireguard)
                     // The AmneziaWG handshake-noise parameters (build
@@ -2789,10 +2856,22 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       AppLocalizations.of(context)
                           .emberProfileEditorSnellViaSingBox,
                       [
-                        _text(
-                          'snellVersion',
+                        // Build 2198 (2197 audit, Snell low):
+                        // a picker over the versions the
+                        // engine loads (1-4) instead of free
+                        // text that saved 5/0 into a profile
+                        // that could never start.
+                        _dropdown<String>(
                           AppLocalizations.of(context).versionRow,
-                          numeric: true,
+                          _v('snellVersion'),
+                          const [
+                            ('1', '1'),
+                            ('2', '2'),
+                            ('3', '3'),
+                            ('4', '4'),
+                          ],
+                          (v) =>
+                              setState(() => _fields['snellVersion']?.text = v),
                         ),
                         _dropdown<String>(
                           AppLocalizations.of(context).emberLabelObfs,
@@ -2819,6 +2898,36 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           .emberProfileEditorNaiveproxyViaSingBox,
                       [
                         _text('sni', 'SNI'),
+                        // Build 2198 (2197 audit): the TLS
+                        // fields a naive link carries are
+                        // visible/editable, and the extra
+                        // parameters the engine cannot apply
+                        // are named instead of silent.
+                        _text('alpn', 'ALPN'),
+                        _text(
+                          'fingerprint',
+                          AppLocalizations.of(context).emberLabelFingerprint,
+                        ),
+                        _text(
+                          'echConfigList',
+                          'ECH config list (base64)',
+                          multiline: true,
+                          mono: true,
+                        ),
+                        _toggleRow(
+                          'Skip certificate verification (insecure)',
+                          _p.allowInsecure,
+                          (v) => _p.allowInsecure = v,
+                        ),
+                        if (naiveUnappliedExtras(_p).isNotEmpty)
+                          Text(
+                            'Link parameters the engine cannot '
+                            'apply: '
+                            '${naiveUnappliedExtras(_p).join(', ')}. '
+                            'They are kept and shared, but the '
+                            'session runs without them.',
+                            style: Ember.caption,
+                          ),
                         Text(
                           AppLocalizations.of(context)
                               .emberProfileEditorLeaveSniEmptyTo,
@@ -2969,18 +3078,34 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         ('http2', 'HTTP/2 (TLS)'),
                         ('http3', 'HTTP/3 (QUIC)'),
                       ], (v) => setState(() => _ttTransport = v)),
-                      _dropdown<String>(
-                        'Anti-DPI (TLS fragment)',
-                        _ttAntiDpi,
-                        const [('off', 'Off'), ('on', 'On')],
-                        (v) => setState(() => _ttAntiDpi = v),
-                      ),
+                      // Build 2198 (2197 audit): anti-DPI
+                      // fragmentation is a TLS-record effect
+                      // — meaningless on HTTP/3, so the
+                      // picker only exists on HTTP/2 and the
+                      // HTTP/3 form says why.
+                      if (_ttTransport == 'http2')
+                        _dropdown<String>(
+                          'Anti-DPI (TLS fragment)',
+                          _ttAntiDpi,
+                          const [('off', 'Off'), ('on', 'On')],
+                          (v) => setState(() => _ttAntiDpi = v),
+                        )
+                      else
+                        Text(
+                          'Anti-DPI fragmentation does not '
+                          'apply to HTTP/3 (QUIC has no TLS '
+                          'records to fragment).',
+                          style: Ember.caption,
+                        ),
                       Text(
                         'Served by the TrustTunnel engine while '
                         'its switch is on in Settings. Leave SNI '
                         'empty to use the server address.',
                         style: Ember.caption,
                       ),
+                      // Build 2198: the start-up probe is
+                      // disclosed where the profile is made.
+                      Text(trustTunnelStartupProbeNote, style: Ember.caption),
                     ]),
                   if (proto == Protocol.sudoku)
                     _section(

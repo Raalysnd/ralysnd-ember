@@ -435,7 +435,10 @@ void main() {
     );
 
     test('auto keeps the full ladder', () {
-      expect(order('auto'), psiphonAutoLadder);
+      // Build 2198 (audit High 3): with an upstream set, X
+      // rides in front of the automatic ladder (MLM's shape);
+      // up to 2197 it never ran in Auto.
+      expect(order('auto'), ['X', ...psiphonAutoLadder]);
     });
 
     test('bridges-only drops the direct rung D', () {

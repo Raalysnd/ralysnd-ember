@@ -22,29 +22,32 @@ void main() {
       expect(cs.first.sni, 'a1014.dscg.akamai.net');
     });
 
-    test('reachable edges come back latency-ordered; early exit at K', () async {
-      var launched = 0;
-      Future<EdgeProbeOutcome> probe(EdgeScanCandidate c, Duration t) async {
-        launched++;
-        const lat = {'a': 90, 'b': 30, 'c': 60, 'd': 10, 'e': 5};
-        return EdgeProbeOutcome(ok: true, ms: lat[c.address], ip: '1.2.3.4');
-      }
+    test(
+      'reachable edges come back latency-ordered; early exit at K',
+      () async {
+        var launched = 0;
+        Future<EdgeProbeOutcome> probe(EdgeScanCandidate c, Duration t) async {
+          launched++;
+          const lat = {'a': 90, 'b': 30, 'c': 60, 'd': 10, 'e': 5};
+          return EdgeProbeOutcome(ok: true, ms: lat[c.address], ip: '1.2.3.4');
+        }
 
-      final r = await scanCdnEdges(
-        [cand('a'), cand('b'), cand('c'), cand('d'), cand('e')],
-        probe: probe,
-        config: const EdgeScanConfig(
-          concurrency: 1,
-          successTarget: 3,
-          budget: Duration(minutes: 1),
-        ),
-      );
-      expect(r.end, EdgeScanEnd.targetReached);
-      expect(r.reachable.map((h) => h.candidate.address), ['b', 'c', 'a']);
-      expect(r.reachable.map((h) => h.ms), [30, 60, 90]);
-      expect(launched, 3, reason: 'early exit: d and e never probed');
-      expect(r.skippedCount, 2);
-    });
+        final r = await scanCdnEdges(
+          [cand('a'), cand('b'), cand('c'), cand('d'), cand('e')],
+          probe: probe,
+          config: const EdgeScanConfig(
+            concurrency: 1,
+            successTarget: 3,
+            budget: Duration(minutes: 1),
+          ),
+        );
+        expect(r.end, EdgeScanEnd.targetReached);
+        expect(r.reachable.map((h) => h.candidate.address), ['b', 'c', 'a']);
+        expect(r.reachable.map((h) => h.ms), [30, 60, 90]);
+        expect(launched, 3, reason: 'early exit: d and e never probed');
+        expect(r.skippedCount, 2);
+      },
+    );
 
     test('budget cut-off: no probe launches after the budget', () async {
       var fakeNow = DateTime.fromMillisecondsSinceEpoch(0);
@@ -106,6 +109,7 @@ void main() {
 
   group('B2 warp learning', () {
     const pMasque = WarpAttemptParams(
+      engine: 'aether',
       noiseMode: 'firewall',
       protocol: 'masque',
       transport: 'h3',
@@ -113,6 +117,7 @@ void main() {
       ipVersion: 'v4',
     );
     const pWg = WarpAttemptParams(
+      engine: 'aether',
       noiseMode: '',
       protocol: 'wg',
       transport: '',
@@ -132,11 +137,11 @@ void main() {
 
       final book2 = WarpLearning(store: store, now: fakeNow);
       await book2.load();
-      final w = book2.winnerFor('wifi:Home');
+      final w = book2.winnerFor('wifi:Home', engine: 'aether');
       expect(w?.params, pMasque);
       expect(w?.successes, 1);
       expect(book2.recordFor('wifi:Home')!.byParams[pWg.key]!.failures, 1);
-      expect(book2.winnerFor('mobile:IR-MCI'), isNull);
+      expect(book2.winnerFor('mobile:IR-MCI', engine: 'aether'), isNull);
     });
 
     test('winner-first ordering; unknown network keeps caller order', () async {
@@ -162,46 +167,55 @@ void main() {
       final book = WarpLearning(store: MemoryWarpLearningStore(), now: fakeNow);
       await book.load();
       await book.recordOutcome('wifi', pWg, success: true);
-      expect(book.winnerFor('wifi'), isNotNull);
+      expect(book.winnerFor('wifi', engine: 'aether'), isNotNull);
       nowMs += const Duration(days: 31).inMilliseconds;
-      expect(book.winnerFor('wifi'), isNull);
-      expect(book.isStaleWinner('wifi'), isTrue);
+      expect(book.winnerFor('wifi', engine: 'aether'), isNull);
+      expect(book.isStaleWinner('wifi', engine: 'aether'), isTrue);
       nowMs -= const Duration(days: 31).inMilliseconds; // restore for others
     });
 
     test('deep-search offer logic', () {
       expect(
-        decideDeepSearchOffer(const WarpNormalSearchOutcome(
-          succeeded: true,
-          candidatesFound: 0,
-          elapsed: Duration(seconds: 5),
-        )).offer,
+        decideDeepSearchOffer(
+          const WarpNormalSearchOutcome(
+            succeeded: true,
+            candidatesFound: 0,
+            elapsed: Duration(seconds: 5),
+          ),
+        ).offer,
         isFalse,
         reason: 'no offer after a success',
       );
-      final empty = decideDeepSearchOffer(const WarpNormalSearchOutcome(
-        succeeded: false,
-        candidatesFound: 0,
-        elapsed: WarpSearchBudgets.normal,
-      ));
+      final empty = decideDeepSearchOffer(
+        const WarpNormalSearchOutcome(
+          succeeded: false,
+          candidatesFound: 0,
+          elapsed: WarpSearchBudgets.normal,
+        ),
+      );
       expect(empty.offer, isTrue, reason: 'offer after an empty normal search');
       expect(empty.reason, contains('3 minutes'));
       expect(
-        decideDeepSearchOffer(const WarpNormalSearchOutcome(
-          succeeded: false,
-          candidatesFound: 2,
-          elapsed: Duration(seconds: 30),
-        )).offer,
+        decideDeepSearchOffer(
+          const WarpNormalSearchOutcome(
+            succeeded: false,
+            candidatesFound: 2,
+            elapsed: Duration(seconds: 30),
+          ),
+        ).offer,
         isFalse,
-        reason: 'candidates found but not connecting is not a search-depth problem',
+        reason:
+            'candidates found but not connecting is not a search-depth problem',
       );
       expect(
-        decideDeepSearchOffer(const WarpNormalSearchOutcome(
-          succeeded: false,
-          candidatesFound: 0,
-          elapsed: Duration(seconds: 30),
-          deepAlreadyTried: true,
-        )).offer,
+        decideDeepSearchOffer(
+          const WarpNormalSearchOutcome(
+            succeeded: false,
+            candidatesFound: 0,
+            elapsed: Duration(seconds: 30),
+            deepAlreadyTried: true,
+          ),
+        ).offer,
         isFalse,
       );
       expect(WarpSearchBudgets.deep, const Duration(minutes: 3));
@@ -211,15 +225,18 @@ void main() {
   group('B5 dynamic selection', () {
     DelayOutcome ok(int ms) => DelayOutcome(delayMs: ms, failed: false);
     DelayOutcome bad() => const DelayOutcome(delayMs: -1, failed: true);
-    ProfileDelayHistory hist(String name, List<DelayOutcome> o,
-            {String protocol = 'vless', String engine = 'xray'}) =>
-        ProfileDelayHistory(
-          profileId: name,
-          profileName: name,
-          protocol: protocol,
-          engine: engine,
-          outcomes: o,
-        );
+    ProfileDelayHistory hist(
+      String name,
+      List<DelayOutcome> o, {
+      String protocol = 'vless',
+      String engine = 'xray',
+    }) => ProfileDelayHistory(
+      profileId: name,
+      profileName: name,
+      protocol: protocol,
+      engine: engine,
+      outcomes: o,
+    );
 
     test('clear winner is chosen with the stable reason', () {
       final r = selectDynamically([
@@ -252,7 +269,12 @@ void main() {
         hist('steady', [ok(90), ok(92), ok(88)]),
       ]);
       expect(r.chosen?.profileName, 'steady');
-      expect(r.ranked.firstWhere((s) => s.history.profileName == 'was-fast').failedLast, isTrue);
+      expect(
+        r.ranked
+            .firstWhere((s) => s.history.profileName == 'was-fast')
+            .failedLast,
+        isTrue,
+      );
     });
 
     test('all-failed -> no choice + reason', () {

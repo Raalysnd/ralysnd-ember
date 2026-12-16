@@ -42,7 +42,6 @@ import lantern.io.libbox.NetworkInterfaceIterator;
 import lantern.io.libbox.Notification;
 import lantern.io.libbox.RoutePrefix;
 import lantern.io.libbox.RoutePrefixIterator;
-import lantern.io.libbox.StringBox;
 import lantern.io.libbox.StringIterator;
 import lantern.io.libbox.TunOptions;
 import lantern.io.libbox.WIFIState;
@@ -304,6 +303,20 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
     }
 
     /**
+     * Build 2198 (audit medium): whether the core holds a
+     * registered server under {@code tag}
+     * (Mobile.isTagAvailable) — the private-registration
+     * confirmation, replacing silence-as-proof.
+     */
+    public boolean tagAvailable(String tag) {
+        try {
+            return tag != null && !tag.isEmpty() && Mobile.isTagAvailable(tag);
+        } catch (Throwable th) {
+            return false;
+        }
+    }
+
+    /**
      * Build 2129 (kill switch, kept from 2127 H4/H5): the
      * bridge creates the TUN in openTun, so the service can
      * hold a duplicate of the TUN fd — if the session dies
@@ -362,14 +375,22 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
         if (VpnService.prepare(this.service) != null) {
             throw new IllegalStateException("VPN permission missing");
         }
+        // Build 2198 (audit H4): the user's MTU wins. The
+        // core's requested MTU used to override the Settings
+        // choice whenever it named one.
         VpnService.Builder builder = this.service.new Builder()
                 .setSession("Ralysnd Ember")
-                .setMtu(options.getMTU() > 0 ? options.getMTU() : this.mtu);
+                .setMtu(this.mtu);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false);
         }
         boolean has4 = addresses(builder, options.getInet4Address());
-        boolean has6 = addresses(builder, options.getInet6Address());
+        // Build 2198 (audit H4): IPv6 off means off — the
+        // core's v6 addresses are not installed, and v6 is
+        // captured into a blackhole address + ::/0 (the
+        // Psiphon IPV6_BLACKHOLE shape) so it cannot leak
+        // direct either. IPv6 on keeps the core's addresses.
+        boolean has6 = this.ipv6 && addresses(builder, options.getInet6Address());
         // Ember's Lantern values floor the core's request:
         // when the core names no addresses, the TUN still
         // comes up with the addresses Ember has always used.
@@ -377,28 +398,42 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
             builder.addAddress("10.10.16.1", 30);
             has4 = true;
         }
-        if (!has6 && this.ipv6) {
-            builder.addAddress("fdfe:dcba:9876::1", 126);
+        if (!has6) {
+            builder.addAddress(this.ipv6 ? "fdfe:dcba:9876::1" : "fd00:6e64:6f63::1",
+                    this.ipv6 ? 126 : 128);
             has6 = true;
         }
         if (options.getAutoRoute()) {
-            StringBox dnsBox = options.getDNSServerAddress();
-            String coreDns = dnsBox == null ? null : dnsBox.getValue();
-            builder.addDnsServer(
-                    coreDns != null && !coreDns.isEmpty() ? coreDns : this.dns);
+            // Build 2198 (audit H4): the user's DNS wins —
+            // the core's DNS used to override the Settings
+            // choice whenever it named one.
+            builder.addDnsServer(this.dns);
             if (Build.VERSION.SDK_INT >= 33) {
                 routes33(builder, options.getInet4RouteAddress(), false, has4, "0.0.0.0");
-                routes33(builder, options.getInet6RouteAddress(), false, has6, "::");
+                if (this.ipv6) {
+                    routes33(builder, options.getInet6RouteAddress(), false, has6, "::");
+                } else {
+                    // Blackhole capture (see above).
+                    builder.addRoute("::", 0);
+                }
                 routes33(builder, options.getInet4RouteExcludeAddress(), true, false, "");
-                routes33(builder, options.getInet6RouteExcludeAddress(), true, false, "");
+                if (this.ipv6) {
+                    routes33(builder, options.getInet6RouteExcludeAddress(), true, false, "");
+                }
             } else {
                 routesLegacy(builder, options.getInet4RouteRange());
-                routesLegacy(builder, options.getInet6RouteRange());
+                if (this.ipv6) {
+                    routesLegacy(builder, options.getInet6RouteRange());
+                } else {
+                    builder.addRoute("::", 0);
+                }
             }
         } else {
             builder.addDnsServer(this.dns);
             builder.addRoute("0.0.0.0", 0);
-            if (this.ipv6) builder.addRoute("::", 0);
+            // Always captured: routed when IPv6 is on,
+            // blackholed when off — never direct.
+            builder.addRoute("::", 0);
         }
         applyApps(builder);
         Network net = activePhysical();
@@ -420,12 +455,54 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
      * 2129): the stored per-app choice every engine applies,
      * read from the same CoreService preferences.
      */
+    /**
+     * Build 2198 (audit medium): the Smart Iran outside
+     * list, merged exactly as CoreService/XrayVpnService
+     * merge it. SmartIranNative lives in the main dex; this
+     * bridge loads child-first with the app loader as
+     * parent, so it is reached reflectively (no compile-time
+     * dependency from the plugin dex). Any failure reads as
+     * Smart Iran off — the user's own sets stand.
+     * Returns {include, exclude} or null.
+     */
+    @SuppressWarnings("unchecked")
+    private Set<String>[] smartIranSets(String mode, Set<String> only, Set<String> bypass) {
+        try {
+            Class<?> cls = Class.forName(
+                    "com.ralysnd.ember.SmartIranNative", true,
+                    this.service.getClassLoader());
+            Object instance = cls.getField("INSTANCE").get(null);
+            Set<String> outside = (Set<String>) cls
+                    .getMethod("loadOutsideApps", Context.class)
+                    .invoke(instance, this.service);
+            if (outside == null || outside.isEmpty()) return null;
+            Object sets = cls.getMethod("effectiveSets",
+                            String.class, Set.class, Set.class, Set.class)
+                    .invoke(instance, mode, only, bypass, outside);
+            Set<String> include = (Set<String>) sets.getClass()
+                    .getMethod("getInclude").invoke(sets);
+            Set<String> exclude = (Set<String>) sets.getClass()
+                    .getMethod("getExclude").invoke(sets);
+            return new Set[]{include, exclude};
+        } catch (Throwable th) {
+            Log.w(TAG, "Smart Iran sets unavailable; user sets stand", th);
+            return null;
+        }
+    }
+
     private void applyApps(VpnService.Builder builder) {
         SharedPreferences prefs = this.service.getSharedPreferences(
                 "vpn", Context.MODE_PRIVATE);
         String mode = prefs.getString("app_mode", "exclude");
+        Set<String> onlyApps = prefs.getStringSet("only_apps", Collections.emptySet());
+        Set<String> bypassApps = prefs.getStringSet("bypass_apps", Collections.emptySet());
+        Set<String>[] smartIran = smartIranSets(mode, onlyApps, bypassApps);
+        if (smartIran != null) {
+            onlyApps = smartIran[0];
+            bypassApps = smartIran[1];
+        }
         if ("include".equals(mode)) {
-            Set<String> only = prefs.getStringSet("only_apps", Collections.emptySet());
+            Set<String> only = onlyApps;
             int added = 0;
             for (String pkg : only) {
                 if (pkg.equals(this.service.getPackageName())) continue;
@@ -446,7 +523,7 @@ public final class LanternEngine implements PlatformInterface, FlutterEventEmitt
             builder.addDisallowedApplication(this.service.getPackageName());
         } catch (PackageManager.NameNotFoundException ignored) {
         }
-        Set<String> bypass = prefs.getStringSet("bypass_apps", Collections.emptySet());
+        Set<String> bypass = bypassApps;
         for (String pkg : bypass) {
             if (pkg.equals(this.service.getPackageName())) continue;
             try {

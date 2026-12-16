@@ -96,6 +96,16 @@ object LanternStateStore {
             publish()
         }
 
+    /** Build 2198 (audit H7): traffic actually moved after
+     *  the core reported connected — connected alone is the
+     *  core's self-report, never proof. */
+    @Volatile
+    var proven = false
+        internal set(value) {
+            field = value
+            publish()
+        }
+
     @Volatile
     var killSwitchHeld = false
         internal set(value) {
@@ -289,6 +299,7 @@ object LanternStateStore {
                 val json = JSONObject()
                     .put("running", running)
                     .put("connected", connected)
+                    .put("proven", proven)
                     .put("killSwitchHeld", killSwitchHeld)
                     .put("connectGen", connectGen)
                     .put("stage", stage)
@@ -363,6 +374,7 @@ object LanternStateStore {
         val defaults: Map<String, Any?> = mapOf(
             "running" to false,
             "connected" to false,
+            "proven" to false,
             "killSwitchHeld" to false,
             "connectGen" to 0L,
             "stage" to "idle",
@@ -396,6 +408,7 @@ object LanternStateStore {
             mapOf(
                 "running" to json.optBoolean("running", false),
                 "connected" to json.optBoolean("connected", false),
+                "proven" to json.optBoolean("proven", false),
                 "killSwitchHeld" to json.optBoolean("killSwitchHeld", false),
                 "connectGen" to json.optLong("connectGen", 0L),
                 "stage" to json.optString("stage", "idle"),
@@ -562,6 +575,13 @@ private class LanternBridge(private val service: VpnService) {
         invoke("deletePrivateServer", arrayOf(String::class.java), tag)
     }
 
+    fun tagAvailable(tag: String): Boolean =
+        invoke(
+            "tagAvailable",
+            arrayOf(String::class.java),
+            tag,
+        ) as? Boolean ?: false
+
     fun privateServerEvent(): String =
         invoke("privateServerEvent", emptyArray()) as? String ?: ""
 
@@ -613,7 +633,14 @@ private class LanternBridge(private val service: VpnService) {
 }
 
 class LanternVpnService : VpnService() {
+    // Build 2198 (audit H1): control actions and the status
+    // poll loop run on SEPARATE single-thread executors.
+    // Before, watchStatus occupied the one worker forever,
+    // so live-switch / smart-routing / server-list /
+    // private-server actions queued behind it and never ran
+    // while connected (and were discarded on stop).
     private val worker = Executors.newSingleThreadExecutor()
+    private val statusWorker = Executors.newSingleThreadExecutor()
     private val stopping = AtomicBoolean(false)
     private val bridge = LanternBridge(this)
 
@@ -651,6 +678,20 @@ class LanternVpnService : VpnService() {
 
     @Volatile
     private var sessionPinCode: String = ""
+
+    // Build 2198 (audit medium): the live session's TUN
+    // parameters, so a start-while-running can tell an
+    // identical re-start (no-op) from changed settings
+    // (apply/restart) instead of ignoring them.
+    @Volatile private var sessionIpv6: Boolean = true
+    @Volatile private var sessionMtu: Int = MTU
+    @Volatile private var sessionDns: String = "1.1.1.1"
+    @Volatile private var sessionSmartOn: Boolean = false
+
+    /** Build 2198: bumped per startTunnel so a superseded
+     *  status poller (restart path) exits instead of
+     *  double-polling the new session. */
+    @Volatile private var watchGen: Long = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -692,18 +733,69 @@ class LanternVpnService : VpnService() {
             ACTION_START -> {
                 EngineClaim.claim(this, EngineClaim.LANTERN)
                 startInForeground()
-                if (LanternStateStore.running) return START_STICKY
-                stopping.set(false)
                 val ipv6 = intent.getBooleanExtra(EXTRA_IPV6, true)
                 val mtu = clampMtu(intent.getIntExtra(EXTRA_MTU, MTU))
                 val dns = intent.getStringExtra(EXTRA_DNS)
                     ?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
                 val tag = intent.getStringExtra(EXTRA_TAG) ?: ""
-                sessionPinCountry =
+                val pinCountry =
                     intent.getStringExtra(EXTRA_PIN_COUNTRY) ?: ""
-                sessionPinCode = intent.getStringExtra(EXTRA_PIN_CODE) ?: ""
+                val pinCode = intent.getStringExtra(EXTRA_PIN_CODE) ?: ""
                 val smartOn = intent.getBooleanExtra(EXTRA_SMART_ON, false)
                 inKillSwitch = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
+                if (LanternStateStore.running) {
+                    // Build 2198 (audit medium): a start over a
+                    // live session applies tag/smart live
+                    // instead of ignoring them; TUN-shape
+                    // changes defer to the next connect
+                    // (owner guard, below).
+                    val tunShapeChanged = ipv6 != sessionIpv6 ||
+                        mtu != sessionMtu || dns != sessionDns
+                    sessionPinCountry = pinCountry
+                    sessionPinCode = pinCode
+                    if (tunShapeChanged) {
+                        // Owner guard 2026-12-16: Lantern works
+                        // on the owner's phone. Restarting a
+                        // working tunnel to apply a TUN-shape
+                        // change mid-session is DEFERRED — the
+                        // change is breadcrumbed and applies at
+                        // the next fresh connect; tag/smart
+                        // still apply live below.
+                        CrashLog.breadcrumb(
+                            this,
+                            "lantern:tun-shape-change-deferred",
+                        )
+                    }
+                    run {
+                        worker.execute {
+                            try {
+                                if (smartOn != sessionSmartOn) {
+                                    bridge.setSmartRouting(smartOn)
+                                    sessionSmartOn = smartOn
+                                    LanternStateStore.smartRouting =
+                                        bridge.smartRouting()
+                                }
+                                if (tag != sessionTag) {
+                                    sessionTag = tag
+                                    bridge.connect(tag)
+                                    applySelectedServer()
+                                }
+                            } catch (e: Throwable) {
+                                CrashLog.append(
+                                    this,
+                                    "LanternVpnService.reapply",
+                                    e,
+                                )
+                            } finally {
+                                LanternStateStore.republish()
+                            }
+                        }
+                    }
+                    return START_STICKY
+                }
+                stopping.set(false)
+                sessionPinCountry = pinCountry
+                sessionPinCode = pinCode
                 // A fresh start over a kill-switch hold:
                 // close the held duplicate and clear the hold
                 // before this start establishes its own.
@@ -783,6 +875,11 @@ class LanternVpnService : VpnService() {
                     intent.getStringExtra(EXTRA_PIN_COUNTRY) ?: ""
                 val newPinCode = intent.getStringExtra(EXTRA_PIN_CODE) ?: ""
                 worker.execute {
+                    // Build 2198 (H1): a switch queued before a
+                    // stop must not resurrect the session.
+                    if (stopping.get() || !LanternStateStore.running) {
+                        return@execute
+                    }
                     try {
                         sessionTag = newTag
                         sessionPinCountry = newPinCountry
@@ -849,6 +946,10 @@ class LanternVpnService : VpnService() {
      * the connect that follows is the real proof).
      */
     private fun registerPrivate(ip: String, port: Int, token: String, tag: String) {
+        // Build 2198 (audit medium): clear the previous
+        // verdict first — a stale ok must never read as this
+        // attempt's proof.
+        LanternStateStore.privateResult = ""
         bridge.initialize()
         // Gomobile order (delta §1.7): ip, port-as-string,
         // accessToken, tag.
@@ -870,12 +971,14 @@ class LanternVpnService : VpnService() {
             if (!isAlreadyRegistered(e, tag)) throw e
         }
         val deadline = System.currentTimeMillis() + PRIVATE_EVENT_WAIT_MS
+        var sawEvent = false
         while (System.currentTimeMillis() < deadline) {
             val event = bridge.privateServerEvent()
             if (event.startsWith("error|")) {
                 // The same already-registered verdict can
                 // also arrive as a listener error event.
                 if (isAlreadyRegistered(event.removePrefix("error|"), tag)) {
+                    sawEvent = true
                     break
                 }
                 LanternStateStore.privateResult =
@@ -883,10 +986,44 @@ class LanternVpnService : VpnService() {
                     event.removePrefix("error|")
                 return
             }
-            if (event.startsWith("event|")) break
+            if (event.startsWith("event|")) {
+                sawEvent = true
+                break
+            }
             Thread.sleep(250)
         }
-        LanternStateStore.privateResult = "ok|$tag"
+        // Build 2198 (audit medium, owner guard 2026-12-16:
+        // Lantern WORKS on the owner's phone — the working
+        // connect path is regression-locked). The core's
+        // confirmation (isTagAvailable / server list) is
+        // checked and breadcrumbed, but silence still reads
+        // as registered exactly as before: making strict
+        // confirmation a hard gate risks breaking the
+        // working private connect if the core neither emits
+        // an event nor lists the private tag (build 2132
+        // proved the list unreliable for private rows).
+        // What DID change: the stale verdict is cleared
+        // above and every ok carries a unique stamp, so a
+        // previous attempt's ok can no longer pass as this
+        // one's. Strict confirmation stays staged until it
+        // is proven on device.
+        val confirmed = runCatching { bridge.tagAvailable(tag) }
+            .getOrDefault(false) ||
+            runCatching {
+                JSONArray(bridge.servers()).let { list ->
+                    (0 until list.length()).any {
+                        list.optJSONObject(it)?.optString("tag") == tag
+                    }
+                }
+            }.getOrDefault(false)
+        CrashLog.breadcrumb(
+            this,
+            "lantern:private-register event=$sawEvent confirmed=$confirmed",
+        )
+        // The attempt stamp makes every verdict unique, so
+        // Dart can tell a fresh ok from the previous one.
+        LanternStateStore.privateResult =
+            "ok|$tag|${System.currentTimeMillis()}"
     }
 
     /**
@@ -929,8 +1066,14 @@ class LanternVpnService : VpnService() {
         smartOn: Boolean = false,
     ) {
         LanternStateStore.serviceError = null
+        LanternStateStore.proven = false
         LanternStateStore.stage = "starting"
         sessionTag = tag
+        sessionIpv6 = ipv6
+        sessionMtu = mtu
+        sessionDns = dns
+        sessionSmartOn = smartOn
+        watchGen++
         bridge.initialize()
         bridge.setSession(ipv6, mtu, dns)
         // Build 2149 (audit A43-27): the core init above
@@ -961,10 +1104,20 @@ class LanternVpnService : VpnService() {
      * a death: the kill switch decides hold vs teardown.
      */
     private fun watchStatus() {
-        worker.execute {
+        val gen = watchGen
+        statusWorker.execute {
             var wasConnected = false
             var missedPolls = 0
-            while (!stopping.get() && LanternStateStore.running) {
+            // Build 2198 (audit H7): proof bookkeeping — the
+            // UID counters when the core first reported
+            // connected, and when that was. Proven = counters
+            // moved since (data actually flowed); connected
+            // with no movement past the window reads
+            // 'unproven', never a plain 'up'.
+            var proofBaseUp = -1L
+            var proofBaseDown = -1L
+            var connectedSinceMs = 0L
+            while (!stopping.get() && LanternStateStore.running && gen == watchGen) {
                 val connected = runCatching { bridge.connected() }
                     .getOrDefault(false)
                 if (connected) {
@@ -972,7 +1125,12 @@ class LanternVpnService : VpnService() {
                     if (!wasConnected) {
                         wasConnected = true
                         LanternStateStore.connected = true
-                        LanternStateStore.stage = "up"
+                        LanternStateStore.proven = false
+                        val traffic = LanternStateStore.sessionTraffic()
+                        proofBaseUp = traffic.first
+                        proofBaseDown = traffic.second
+                        connectedSinceMs = System.currentTimeMillis()
+                        LanternStateStore.stage = "starting"
                         // The kill-switch duplicate: taken
                         // once the bridge has a TUN to dup.
                         if (tunDup == null) {
@@ -982,6 +1140,25 @@ class LanternVpnService : VpnService() {
                         updateNotification()
                     }
                     applySelectedServer()
+                    if (!LanternStateStore.proven) {
+                        val traffic = LanternStateStore.sessionTraffic()
+                        val moved = proofBaseUp >= 0 &&
+                            (traffic.first > proofBaseUp ||
+                                traffic.second > proofBaseDown)
+                        when {
+                            moved -> {
+                                LanternStateStore.proven = true
+                                LanternStateStore.stage = "up"
+                                updateNotification()
+                            }
+                            System.currentTimeMillis() - connectedSinceMs >=
+                                PROOF_WINDOW_MS &&
+                                LanternStateStore.stage != "unproven" -> {
+                                LanternStateStore.stage = "unproven"
+                                updateNotification()
+                            }
+                        }
+                    }
                 } else if (wasConnected) {
                     missedPolls++
                     if (missedPolls >= 2) {
@@ -1078,6 +1255,7 @@ class LanternVpnService : VpnService() {
         runCatching { bridge.close() }
         LanternStateStore.running = false
         LanternStateStore.connected = false
+        LanternStateStore.proven = false
         LanternStateStore.stage = "error"
         LanternStateStore.republish()
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1101,6 +1279,7 @@ class LanternVpnService : VpnService() {
             LanternStateStore.killSwitchHeld = true
             LanternStateStore.running = false
             LanternStateStore.connected = false
+            LanternStateStore.proven = false
             LanternStateStore.republish()
             updateNotification()
         } else {
@@ -1118,6 +1297,14 @@ class LanternVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        stopTunnelInternal()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    /** Build 2198: teardown without stopping the service —
+     *  the start-while-running restart reuses it. */
+    private fun stopTunnelInternal() {
         stopping.set(true)
         // A manual stop releases a kill-switch hold.
         LanternStateStore.killSwitchHeld = false
@@ -1125,14 +1312,13 @@ class LanternVpnService : VpnService() {
         runCatching { bridge.close() }
         LanternStateStore.running = false
         LanternStateStore.connected = false
+        LanternStateStore.proven = false
         LanternStateStore.stage = "idle"
         LanternStateStore.exitCity = ""
         LanternStateStore.exitCountry = ""
         LanternStateStore.exitCode = ""
         LanternStateStore.selectedTag = ""
         LanternStateStore.republish()
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
     }
 
     override fun onRevoke() {
@@ -1148,7 +1334,9 @@ class LanternVpnService : VpnService() {
         closeTunDup()
         runCatching { bridge.close() }
         LanternStateStore.running = false
+        LanternStateStore.proven = false
         worker.shutdownNow()
+        statusWorker.shutdownNow()
         super.onDestroy()
     }
 
@@ -1193,6 +1381,8 @@ class LanternVpnService : VpnService() {
         val text = when {
             LanternStateStore.killSwitchHeld ->
                 "Lantern · kill switch holding — traffic is blocked"
+            LanternStateStore.connected && !LanternStateStore.proven ->
+                "Lantern · connected (unproven)"
             LanternStateStore.connected && exit.isNotEmpty() -> "Lantern · $exit"
             LanternStateStore.connected -> "Lantern"
             else -> getString(R.string.notification_connecting)
@@ -1249,6 +1439,7 @@ class LanternVpnService : VpnService() {
         private const val MTU = 1500
         private const val STATUS_POLL_MS = 3_500L
         private const val PRIVATE_EVENT_WAIT_MS = 20_000L
+        private const val PROOF_WINDOW_MS = 20_000L
 
         /** Clamps a tunnel MTU to the offered range (build
          *  2038): 1280 floor, 1500 ceiling. */

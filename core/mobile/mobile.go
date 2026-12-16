@@ -18,7 +18,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/armanlife/firefox-vpn-client/core/internal/config"
 	"github.com/armanlife/firefox-vpn-client/core/internal/logx"
 	"github.com/armanlife/firefox-vpn-client/core/internal/netstate"
 	"github.com/armanlife/firefox-vpn-client/core/internal/service"
@@ -88,13 +87,16 @@ func Start(dataDir string, on bool) error {
 	if err := useAndroidRoots(paths.Dir); err != nil {
 		return err
 	}
-	if err := neverSleep(paths.Config); err != nil {
-		return err
-	}
 	d, err := service.NewDaemon(paths, false)
 	if err != nil {
 		return err
 	}
+	// Build 2198 (audit medium): the phone keeps its
+	// connection open while on — in memory only. The old
+	// neverSleep rewrote proxy.idle_sleep=0 into the
+	// user's config file at every start, destroying their
+	// stored setting.
+	d.DisableIdleSleep()
 	// Every app on the phone can reach its loopback: the API answers only
 	// this app (the local token) and a browser it signs in.
 	d.RequireLocalToken()
@@ -229,21 +231,6 @@ func ProxyAddress() string {
 	}
 	addr, _, _ := d.ProxyEndpoint()
 	return addr
-}
-
-// neverSleep sets proxy.idle_sleep to 0 in the config at path: the phone
-// keeps its connection to Mozilla open while it is on (the user turned the
-// whole phone's VPN on), and the app does not offer the setting there.
-func neverSleep(path string) error {
-	cfg, _, err := config.Load(path)
-	if err != nil {
-		return err
-	}
-	if cfg.Proxy.IdleSleep == 0 {
-		return nil
-	}
-	cfg.Proxy.IdleSleep = 0
-	return config.Save(path, cfg)
 }
 
 // Speed is the proxy's current speed in bytes per second, "down,up" (a

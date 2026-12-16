@@ -189,6 +189,22 @@ jobs:
             app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so \
             | grep -E "concord_(start|set_platform_host|open_callback|send|close)$"
 
+      # Build 2198 (audit H5): Lantern bridge dex rebuilt
+      # from LanternEngine.java on every CI build (was a
+      # manual rebuild — source edits silently never
+      # shipped). The script verifies every lantern.io
+      # reference against the shipped plugin dex before
+      # installing; a mismatch fails here, never ships.
+      - name: Rebuild Lantern bridge dex (verified)
+        run: scripts/build-lantern-bridge.sh
+
+      # Build 2198 (audit H5): core.aar freshness gate —
+      # Mozilla Go source edits without a gomobile rebuild
+      # of core.aar fail here instead of silently shipping
+      # the old core.
+      - name: Gate (core.aar matches core Go sources)
+        run: python3 scripts/check-native-freshness.py
+
       - name: Pub get
         working-directory: app
         run: flutter pub get

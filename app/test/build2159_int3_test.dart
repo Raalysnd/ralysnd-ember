@@ -72,16 +72,16 @@ void main() {
     });
 
     test('runtime orders the recorded winner first and records', () async {
-      final runtime = WarpLearningRuntime(
-        store: MemoryWarpLearningStore(),
-      );
+      final runtime = WarpLearningRuntime(store: MemoryWarpLearningStore());
       const slow = WarpAttemptParams(
+        engine: 'aether',
         protocol: 'masque',
         transport: 'h3',
         scan: 'turbo',
         ipVersion: 'v4',
       );
       const fast = WarpAttemptParams(
+        engine: 'aether',
         protocol: 'masque',
         transport: 'h2',
         scan: 'turbo',
@@ -91,7 +91,7 @@ void main() {
       await runtime.record('wifi', fast, success: true);
       final ordered = await runtime.orderFor('wifi', [slow, fast]);
       expect(ordered.first, fast);
-      expect(await runtime.winnerFor('wifi'), fast);
+      expect(await runtime.winnerFor('wifi', engine: 'aether'), fast);
       // An unknown network keeps the caller's order.
       final untouched = await runtime.orderFor('mobile', [slow, fast]);
       expect(untouched, [slow, fast]);
@@ -143,10 +143,7 @@ void main() {
   group('Build 2159 (B13): conflict gatherer', () {
     tearDown(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
     });
 
     test('mocked channel facts map through the real detector', () async {
@@ -230,9 +227,7 @@ void main() {
       expect(restored.assistantChangesAllowed, isTrue);
     });
 
-    testWidgets('page renders the OFF opt-in states honestly', (
-      tester,
-    ) async {
+    testWidgets('page renders the OFF opt-in states honestly', (tester) async {
       final functions = AssistantFunctions(
         permissions: AssistantPermissions.none,
         dnsProbe: (_) async => true,
@@ -256,18 +251,12 @@ void main() {
       );
       expect(find.text('Assistant diagnostics'), findsOneWidget);
       expect(find.textContaining('Assistant reads are OFF'), findsOneWidget);
-      expect(
-        find.textContaining('Assistant changes are OFF'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Assistant changes are OFF'), findsOneWidget);
       // Tapping Check address surfaces the module's plain
       // refusal verbatim — the gate, not a silent no-op.
       await tester.tap(find.text('Check address'));
       await tester.pumpAndSettle();
-      expect(
-        find.textContaining('not allowed to read'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('not allowed to read'), findsOneWidget);
     });
 
     test('source pins: page binds the real seams', () {

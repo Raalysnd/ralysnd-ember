@@ -17,11 +17,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.telephony.TelephonyManager
 import android.util.Base64
 import android.util.Log
 import ca.psiphon.PsiphonTunnel
 import java.io.File
 import java.io.FileOutputStream
+import java.net.InetAddress
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.ScheduledFuture
@@ -47,9 +50,12 @@ import org.json.JSONObject
  *    sha256 426c0fda…) is the core again, and MLM's 493-entry
  *    server_entries.txt is the bootstrap floor handed to it as
  *    a string at every start. The 2089/2090 sing-box sidecar is
- *    retired from the start path (PsiphonBoxCore and the fork
- *    stay on disk as the documented fallback; libpsiphonbox.so
- *    leaves the APK);
+ *    retired from the start path (PsiphonBoxCore has had no
+ *    callers since 2091 and stays on disk only as the
+ *    documented fallback record; libpsiphonbox.so left the
+ *    APK then — build 2198 audit Low, deletion deferred: the
+ *    historical test pins read the file, and removing a
+ *    never-loaded object buys nothing on device);
  *  - the host is MLM's, ported: its config builder WITH MLM's
  *    identity set and the anti-hijack DNS trio, the full
  *    escalation ladder (rungs A/E/D/C/P/X with MLM's budgets,
@@ -68,10 +74,15 @@ import org.json.JSONObject
  *    TUN in every split mode, the underlying network tracked
  *    and handed to the service, and the TUN's DNS = the lwIP
  *    router + 1.1.1.1 + 8.8.8.8 (the bootstrap-deadlock break);
- *  - connected means the CORE connected and passed the quality
- *    gate — in BOTH modes now (proxy mode's old
- *    success-at-running contract is closed; the SOCKS data
- *    probe of 2089/2090 is retired with the sidecar).
+ *  - connected means the CORE connected and, in VPN mode,
+ *    passed the quality gate. Build 2198 (audit High 7,
+ *    owner-filtered): proxy-only and upstream sessions now run
+ *    a one-stream SOCKS traffic proof and log its verdict, and
+ *    a zero-byte VPN measurement logs UNPROVEN in plain words —
+ *    but proof failure never tears down a core the library
+ *    reports connected (the Windows 2086 lesson: a proof host
+ *    can fail while real traffic flows). A hard proof gate is
+ *    deferred explicitly, not silently dropped.
  *
  * The one deliberate deviation from MLM, recorded per §9.2:
  * MLM hosts this core in its main process; Ember keeps it in
@@ -226,6 +237,27 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
 
     @Volatile
     private var inMtu = MTU
+
+    // Build 2198 (audit High 2): the settings that used to be
+    // read off the intent and dropped — transports, DNS,
+    // disable-timeouts, CDN fronting — are session inputs now,
+    // consumed by the ladder/config/TUN below. inIpv6 is carried
+    // for the log only: containment is unconditional (see the
+    // TUN builder).
+    @Volatile
+    private var inProtocols: List<String> = emptyList()
+
+    @Volatile
+    private var inDns = ""
+
+    @Volatile
+    private var inIpv6 = true
+
+    @Volatile
+    private var inDisableTimeouts = false
+
+    @Volatile
+    private var inCdnFront = false
 
     // ---- the core + the ladder (MLM's state, ported) --------
 
@@ -506,21 +538,28 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 inShiroBootstrap = intent.getBooleanExtra(EXTRA_SHIRO_BOOTSTRAP, false)
                 inStrongMode = intent.getBooleanExtra(EXTRA_STRONG_MODE, false)
                 inMtu = clampMtu(intent.getIntExtra(EXTRA_MTU, MTU))
-                // Carried inputs the MLM host does not consume,
-                // named rather than silently dropped (build
-                // 2091): the protocols multi-select (the ladder
-                // owns protocol selection now — the stored
-                // value stays in settings, unused on this path),
-                // the dns extra (the TUN's DNS is MLM's trio:
-                // the lwIP router + 1.1.1.1 + 8.8.8.8), the
-                // ipv6 flag (not consulted: since build 2123
-                // the TUN captures v6 unconditionally and
-                // drops it — S-3; the flag's sender keeps
-                // threading it and it stays inert),
-                // and the two parked 2065 flags.
-                val protocols = intent.getStringArrayListExtra(EXTRA_PROTOCOLS) ?: emptyList()
-                val disableTimeouts = intent.getBooleanExtra(EXTRA_DISABLE_TIMEOUTS, false)
-                val cdnFront = intent.getBooleanExtra(EXTRA_CDN_FRONT, false)
+                // Build 2198 (audit High 2): every carried input
+                // is consumed. Transports limit each rung's
+                // protocols (and drop rungs that cannot honour
+                // them); the DNS extra names the TUN resolver;
+                // disable-timeouts scales the core's latency
+                // timeouts and the rung budgets; CDN fronting
+                // gates the preresolved edge CIDRs. The ipv6 flag
+                // is the one deliberate non-honour: the bridge is
+                // IPv4-only, so v6 is captured-and-dropped
+                // unconditionally (2123 S-3) — ipv6Route=false is
+                // the shipped default and honouring it here would
+                // leak IPv6 around the tunnel.
+                inProtocols = (intent.getStringArrayListExtra(EXTRA_PROTOCOLS)
+                    ?: emptyList())
+                    .map { it.trim().uppercase() }
+                    .filter { it in KNOWN_PROTOCOLS }
+                    .distinct()
+                inDns = intent.getStringExtra(EXTRA_DNS)?.trim() ?: ""
+                inIpv6 = intent.getBooleanExtra(EXTRA_IPV6, true)
+                inDisableTimeouts =
+                    intent.getBooleanExtra(EXTRA_DISABLE_TIMEOUTS, false)
+                inCdnFront = intent.getBooleanExtra(EXTRA_CDN_FRONT, false)
                 if (running) {
                     // Build 2087: the breadcrumb distinguishes
                     // "the start was refused because a session
@@ -557,8 +596,8 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                     EngineClaim.claim(this, EngineClaim.PSIPHON)
                     claimedSlot = true
                 }
-                if (protocols.isNotEmpty() || disableTimeouts || cdnFront) {
-                    CrashLog.breadcrumb(this, "psiphon:parked-inputs-noted")
+                if (inProtocols.isNotEmpty() || inDisableTimeouts || inCdnFront) {
+                    CrashLog.breadcrumb(this, "psiphon:settings-inputs-applied")
                 }
                 worker.execute { startTunnel() }
             }
@@ -692,19 +731,34 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 .addAddress(IPV6_BLACKHOLE, 128)
                 .addRoute("::", 0)
                 .addDnsServer(address.router)
-                // Strategy A (MLM's, kept verbatim in
-                // substance): with only the lwIP router as
-                // resolver, every DNS query goes lwIP → udpgw
-                // → Psiphon — dead exactly when Psiphon needs
-                // to resolve the CDN hostnames FRONTED-MEEK
-                // depends on, before any tunnel exists. The
-                // public resolvers give it somewhere to go;
-                // combined with this package being disallowed
-                // from the TUN (applyApps), the core's own
-                // queries leave over the carrier link and
-                // resolve normally.
-                .addDnsServer("1.1.1.1")
-                .addDnsServer("8.8.8.8")
+            // Build 2198 (audit High 2): the user's DNS setting
+            // names the TUN resolver after the lwIP router,
+            // instead of the hard-coded 1.1.1.1/8.8.8.8 pair.
+            // Strategy A (MLM's substance, kept): the router
+            // alone would send every query lwIP → udpgw →
+            // Psiphon — dead exactly when Psiphon needs to
+            // resolve the CDN hostnames FRONTED-MEEK depends on,
+            // before any tunnel exists — so a public resolver
+            // rides behind it; this package is disallowed from
+            // the TUN (applyApps), so the core's own queries
+            // leave over the carrier link and resolve normally.
+            // A DNS value that is not an IP literal (a DoH URL,
+            // a hostname) cannot be a TUN resolver: the MLM
+            // pair stands and the log says why.
+            val userDns = validatedDns(inDns)
+            if (userDns != null) {
+                builder.addDnsServer(userDns)
+                logLine("TUN DNS: router + $userDns (the DNS setting)")
+            } else {
+                builder.addDnsServer("1.1.1.1")
+                builder.addDnsServer("8.8.8.8")
+                if (inDns.isNotEmpty()) {
+                    logLine(
+                        "TUN DNS: '$inDns' is not an IP resolver — " +
+                            "router + 1.1.1.1 + 8.8.8.8 stand",
+                    )
+                }
+            }
             applyApps(builder)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
             val pfd = try {
@@ -723,7 +777,11 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             logLine("TUN ready — now starting Psiphon on port ${PsiphonConstants.SOCKS_PORT}")
             // Build 2123 (S-3): the session's evidence that
             // v6 is contained by construction this run.
-            logLine("IPv6: captured via $IPV6_BLACKHOLE + ::/0 and dropped (bridge is IPv4-only)")
+            logLine(
+                "IPv6: captured via $IPV6_BLACKHOLE + ::/0 and dropped " +
+                    "(bridge is IPv4-only; containment holds regardless " +
+                    "of the ipv6Route setting, currently $inIpv6)",
+            )
         }
         startPsiphonTunnel()
         if (inVpnMode) watchBridge()
@@ -789,82 +847,210 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
      *  to work with fails the session HERE, with the reason —
      *  before any TUN exists (MLM's preparePsiphonLadder). */
     private fun preparePsiphonLadder(): Boolean {
-        val pinned = if (inRungs.size == 1) inRungs[0] else PsiphonMethods.AUTO
-        val membership = if (inRungs.size > 1) inRungs.toSet() else null
         sessionLadder = try {
-            buildSessionLadder(pinned, membership, upstreamCandidates())
+            buildSessionLadder(upstreamCandidates())
         } catch (e: IllegalStateException) {
             failAndStop(e.message ?: "the picked Psiphon method is not available")
             return false
         }
         if (sessionLadder.isEmpty()) {
-            failAndStop("No Psiphon method is available for this connection.")
+            failAndStop(
+                if (inProtocols.isNotEmpty()) {
+                    "No Psiphon method can run with the selected " +
+                        "transports — clear the transport selection " +
+                        "in Psiphon settings."
+                } else {
+                    "No Psiphon method is available for this connection."
+                },
+            )
             return false
         }
         logLine(
             "psiphon ladder: " +
-                sessionLadder.joinToString(" → ") { "${it.name} (${it.timeoutSeconds}s)" } +
+                sessionLadder.joinToString(" → ") {
+                    val secs = if (inDisableTimeouts) {
+                        it.timeoutSeconds * DISABLE_TIMEOUTS_FACTOR
+                    } else {
+                        it.timeoutSeconds
+                    }
+                    "${it.name} (${secs}s)"
+                } +
                 if (regionPhase) " — region phase first: $inRegion, ${REGION_PHASE_TIMEOUT_SECONDS}s" else "",
         )
+        if (inProtocols.isNotEmpty()) {
+            logLine("transports limited to: ${inProtocols.joinToString(", ")}")
+        }
         return true
     }
 
     /**
-     * The ladder for this connect (MLM's buildSessionLadder,
-     * ported):
+     * The ladder for this connect.
      *
-     *  - a pinned method (A/E/D/C/P): that rung alone. X is
-     *    never pinned alone in MLM — «پروکسی سرور» means the
-     *    upstream rungs in front of the automatic ladder;
-     *  - automatic: A, E (only with clean addresses), D, C —
-     *    with the rung that carried the last tunnel in this
-     *    mode moved to the FRONT;
-     *  - the upstream rungs ride in front of the automatic
-     *    ladder when an upstream is set.
+     * Build 2198 (audit High 3) — the Dart↔Kotlin contract is
+     * repaired:
+     *  - a Dart-supplied rung list is an ORDER, honoured exactly
+     *    (per-network winner first, bridge policy applied). Up
+     *    to 2197 it was converted to a membership set, the
+     *    winner was discarded, and this service re-ordered by
+     *    its own per-mode memory;
+     *  - a lone X is pinned alone. Up to 2197 X fell through to
+     *    the automatic ladder, so "Proxy server" ran everything;
+     *  - Auto with an upstream includes X (the Dart order names
+     *    it in front); up to 2197 the membership filter dropped
+     *    it and the upstream never ran in Auto.
      *
-     * The Dart side's rung list is the membership SET (its
-     * availability + bridge-mode policy already applied);
-     * ordering and remembered-first are the service's, per
-     * MLM. MLM's chainMode (its Psiphon-over-WARP topology,
-     * which excludes C/P from chained ladders) is not taken —
-     * analysis §9.3; Ember's upstream rungs are per-rung, and
-     * the direct ladder behind them keeps C, exactly as MLM
-     * composes upstream + auto when not WARP-chained.
+     * No Dart list (the Xray chain underlay, which passes no
+     * rungs) keeps MLM's composition: upstream rungs in front of
+     * A/E/D/C, remembered rung first.
      *
-     * Throws with a sentence for the user when the pinned
-     * method has nothing to work with.
+     * Build 2198 (audit High 2): rungs that cannot honour the
+     * user's transport selection drop out of Auto; a pinned rung
+     * that cannot honour it fails with a sentence instead of
+     * silently running other protocols.
      */
     private fun buildSessionLadder(
-        pinned: String,
-        membership: Set<String>?,
         upstream: List<UpstreamCandidate>,
     ): List<PsiphonStrategy> {
-        if (pinned in listOf("A", "E", "D", "C", "P")) {
+        fun rungFor(name: String): PsiphonStrategy? = when (name) {
+            "X" -> upstream.firstOrNull()?.let { upstreamRung(it) }
+            else -> psiphonRung(name)
+        }
+        fun pinnedFailure(name: String): String = when {
+            !transportCompatible(name) ->
+                "The picked Psiphon method cannot run with the " +
+                    "selected transports — clear the transport " +
+                    "selection in Psiphon settings."
+            name == "E" && !inCdnFront ->
+                "Clean IP needs CDN fronting on — enable it in Psiphon settings."
+            name == "E" ->
+                "There is no clean IP yet — open Psiphon settings → CDN edges and run Test all."
+            name == "P" ->
+                "No Conduit pairing link yet — add one in Psiphon settings."
+            name == "X" ->
+                "Proxy server method needs an upstream proxy address."
+            else -> "The picked Psiphon method is not available."
+        }
+        if (inRungs.size == 1) {
+            val pinned = inRungs[0].uppercase()
+            if (!transportCompatible(pinned)) {
+                throw IllegalStateException(pinnedFailure(pinned))
+            }
             return listOf(
-                psiphonRung(pinned) ?: throw IllegalStateException(
-                    when (pinned) {
-                        "E" -> "There is no clean IP yet — open Psiphon settings → CDN edges and run Test all."
-                        "P" -> "No Conduit pairing link yet — add one in Psiphon settings."
-                        else -> "The picked Psiphon method is not available."
-                    },
-                ),
+                rungFor(pinned)
+                    ?: throw IllegalStateException(pinnedFailure(pinned)),
             )
+        }
+        if (inRungs.size > 1) {
+            // The Dart order, exactly: duplicates collapsed,
+            // unavailable/incompatible rungs dropped, no
+            // re-ordering behind the winner's back.
+            return inRungs.map { it.uppercase() }.distinct()
+                .filter { transportCompatible(it) }
+                .mapNotNull { rungFor(it) }
         }
         var auto = PsiphonMethods.LADDER_ORDER
             .filter { it != "P" }
-            .filter { membership == null || it in membership }
+            .filter { transportCompatible(it) }
             .mapNotNull { psiphonRung(it) }
         PsiphonMethods.remembered(this, upstream.isNotEmpty())?.let { last ->
             val i = auto.indexOfFirst { it.name == last }
             if (i > 0) auto = listOf(auto[i]) + auto.filterIndexed { k, _ -> k != i }
         }
-        val upstreamRungs =
-            if (membership == null || "X" in membership) {
-                upstream.map { upstreamRung(it) }
-            } else {
-                emptyList()
-            }
+        val upstreamRungs = if (transportCompatible("X")) {
+            upstream.map { upstreamRung(it) }
+        } else {
+            emptyList()
+        }
         return upstreamRungs + auto
+    }
+
+    /** Build 2198 (audit High 2): can this rung honour the
+     *  user's transport selection? Empty selection = automatic,
+     *  every rung can. A/E are fronted-only (E is
+     *  FRONTED-MEEK-OSSH only); X rides TCP chainable protocols
+     *  only; C/P speak in-proxy protocols the transport list
+     *  does not offer, so a restricted selection excludes them;
+     *  D takes any selection as its limit. */
+    private fun transportCompatible(name: String): Boolean {
+        if (inProtocols.isEmpty()) return true
+        val selected = inProtocols.toSet()
+        return when (name) {
+            "A" -> PsiphonConstants.FRONTED_PROTOCOLS.any { it in selected }
+            "E" -> "FRONTED-MEEK-OSSH" in selected
+            "X" -> PsiphonConstants.CHAINABLE_PROTOCOLS.any { it in selected }
+            "C", "P" -> false
+            else -> true
+        }
+    }
+
+    /** Build 2198 (audit High 2): applies the user's transport
+     *  selection on top of the rung + region-phase config, as
+     *  the intersection with whatever limit the rung set (D sets
+     *  none, so the selection becomes its limit). Runs last so
+     *  the region phase widening cannot resurrect protocols the
+     *  user excluded. */
+    private fun applyUserProtocols(config: JSONObject, rungName: String) {
+        if (inProtocols.isEmpty()) return
+        val selected = inProtocols.toSet()
+        val existing = config.optJSONArray("LimitTunnelProtocols")
+        val limit = if (existing == null) {
+            inProtocols
+        } else {
+            (0 until existing.length())
+                .map { existing.optString(it) }
+                .filter { it in selected }
+        }
+        if (limit.isEmpty()) {
+            // transportCompatible should have kept this rung out;
+            // if it reaches here, the user's selection still wins
+            // over the rung's shape rather than being dropped.
+            config.put("LimitTunnelProtocols", JSONArray(inProtocols))
+            config.remove("InitialLimitTunnelProtocols")
+            config.remove("InitialLimitTunnelProtocolsCandidateCount")
+            logLine(
+                "transports: rung $rungName cannot intersect the " +
+                    "selection — the selection stands as the limit",
+            )
+            return
+        }
+        config.put("LimitTunnelProtocols", JSONArray(limit))
+        val initial = config.optJSONArray("InitialLimitTunnelProtocols")
+        if (initial != null) {
+            val initialLimit = (0 until initial.length())
+                .map { initial.optString(it) }
+                .filter { it in selected }
+            if (initialLimit.isEmpty()) {
+                config.remove("InitialLimitTunnelProtocols")
+                config.remove("InitialLimitTunnelProtocolsCandidateCount")
+            } else {
+                config.put(
+                    "InitialLimitTunnelProtocols",
+                    JSONArray(initialLimit),
+                )
+            }
+        }
+        logLine("transports: rung $rungName limited to ${limit.joinToString(", ")}")
+    }
+
+    /** Build 2198 (audit High 2): a TUN resolver must be an IP
+     *  literal. Returns the canonical form, or null for a DoH
+     *  URL / hostname / junk (the caller keeps MLM's pair). */
+    private fun validatedDns(raw: String): String? {
+        val v = raw.trim()
+        if (v.isEmpty()) return null
+        // InetAddress.getByName resolves hostnames — only parse
+        // literals: v4 dotted-quad or a v6 form containing ':'.
+        val v4 = v.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) &&
+            v.split(".").all { (it.toIntOrNull() ?: 256) in 0..255 }
+        if (v4) return v
+        if (v.contains(":")) {
+            return try {
+                InetAddress.getByName(v).hostAddress
+            } catch (e: Exception) {
+                null
+            }
+        }
+        return null
     }
 
     /** One named rung, or null when it has nothing to work
@@ -1021,6 +1207,11 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
      *  side's tested edge addresses for Akamai and Fastly,
      *  as /32s. */
     private fun cleanCidrs(): Map<String, List<String>> {
+        // Build 2198 (audit High 2): CDN fronting OFF means no
+        // preresolved edge CIDRs reach the core, whatever the
+        // Dart side sent; rung E then has nothing to dial and
+        // drops out (pinned E fails with its sentence).
+        if (!inCdnFront) return emptyMap()
         val out = LinkedHashMap<String, List<String>>()
         val akamai = inCleanAkamai.map { it.trim() }.filter { it.isNotEmpty() }
         val fastly = inCleanFastly.map { it.trim() }.filter { it.isNotEmpty() }
@@ -1166,10 +1357,15 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             // VPN mode these counters are the session's only
             // traffic source.
             put("EmitBytesTransferred", true)
-            // Iran-specific tactics (protocol selection,
-            // padding, server prioritisation) are downloaded
-            // for this device region.
-            put("DeviceRegion", "IR")
+            // Tactics (protocol selection, padding, server
+            // prioritisation) are downloaded for this device
+            // region. Build 2198 (audit Low): the region is the
+            // carrier's actual country, not a hard-coded "IR" —
+            // on an Iranian carrier this is still IR, and
+            // travelling no longer asks for Iran tactics on a
+            // foreign network. Unknown carrier falls back to IR
+            // (the owner's home tactics), never to blank.
+            put("DeviceRegion", deviceRegion())
             put("ConnectionWorkerPoolSize", 12)
             // The core's own words are this engine's evidence:
             // diagnostics, the network parameters that say WHY
@@ -1230,7 +1426,23 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         val strategy = sessionLadder.getOrNull(ladderIndex)
         if (strategy != null) {
             strategy.configure(config)
-            config.put("EstablishTunnelTimeoutSeconds", strategy.timeoutSeconds)
+            config.put(
+                "EstablishTunnelTimeoutSeconds",
+                if (inDisableTimeouts) {
+                    strategy.timeoutSeconds * DISABLE_TIMEOUTS_FACTOR
+                } else {
+                    strategy.timeoutSeconds
+                },
+            )
+            // Build 2198 (audit High 2): disable-timeouts, Shir's
+            // shape — NetworkLatencyMultiplierLambda=0.1 scales
+            // the core's internal dial timeouts so slow attempts
+            // are not abandoned early. The rung budgets scale by
+            // the same factor in rungSeconds(), or the ladder
+            // timer would cut the attempt the toggle just saved.
+            if (inDisableTimeouts) {
+                config.put("NetworkLatencyMultiplierLambda", 0.1)
+            }
             strategy.dataRoot?.let { root ->
                 root.mkdirs()
                 config.put("DataRootDirectory", root.absolutePath)
@@ -1287,7 +1499,40 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             "psiphon DNS: ${PsiphonConstants.DNS_PREFERRED_ALTERNATE_SERVERS.size} public resolvers on " +
                 "non-standard ports preferred over the operator's",
         )
+        if (inDisableTimeouts) {
+            logLine(
+                "disable timeouts on: latency lambda 0.1, rung budgets x" +
+                    DISABLE_TIMEOUTS_FACTOR,
+            )
+        }
+        // Last, so nothing above can widen past the user's
+        // transport selection (build 2198, audit High 2).
+        applyUserProtocols(config, strategy?.name ?: "?")
         return config.toString()
+    }
+
+    /** Build 2198 (audit Low — DeviceRegion hard-coded): the
+     *  carrier's country for tactics selection. Network country
+     *  first (where the device actually is), then SIM country,
+     *  then the locale's country; "IR" when none answers. */
+    private fun deviceRegion(): String {
+        val candidates = mutableListOf<String>()
+        try {
+            val tm = getSystemService(TelephonyManager::class.java)
+            if (tm != null) {
+                candidates += tm.networkCountryIso ?: ""
+                candidates += tm.simCountryIso ?: ""
+            }
+        } catch (e: Exception) {
+            // No telephony answer; the fallbacks below stand.
+        }
+        candidates += Locale.getDefault().country ?: ""
+        val region = candidates
+            .map { it.trim().uppercase() }
+            .firstOrNull { it.matches(Regex("[A-Z]{2}")) }
+            ?: "IR"
+        logLine("device region for tactics: $region")
+        return region
     }
 
     /** A proxy URL with any userinfo masked (MLM's masked()). */
@@ -1405,7 +1650,9 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
      *  parse failure reads as empty (the rung then behaves
      *  as it did without the overrides). */
     private fun shiroPreresolvedCidrs(): Map<String, List<String>> {
-        if (!inShiroBootstrap) return emptyMap()
+        // Build 2198 (audit High 2): the fronting overrides are
+        // CDN fronting; the toggle gates them too.
+        if (!inShiroBootstrap || !inCdnFront) return emptyMap()
         shiroCidrsCache?.let { return it }
         val out = LinkedHashMap<String, List<String>>()
         try {
@@ -1472,6 +1719,47 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             psiphonConfigJson = buildPsiphonConfig()
             val configJson = psiphonConfigJson
             val serverEntries = loadEntries()
+            // Build 2198 (audit Low — identity/entries
+            // staleness): name the bootstrap set and the
+            // embedded-entries size in the session log, and
+            // surface a downloaded server list gone stale. The
+            // identity sets themselves are the partners' — no
+            // fresher set is available to this build, so none is
+            // invented; the remote list URLs in the config are
+            // the refresh path and the core fetches through the
+            // tunnel once one exists.
+            val entryCount = serverEntries.count { it == '\n' } +
+                if (serverEntries.isEmpty()) 0 else 1
+            logLine(
+                "bootstrap: " +
+                    (if (inShiroBootstrap) "Shiro set" else "MLM set") +
+                    ", $entryCount embedded entries",
+            )
+            if (serverEntries.isBlank()) {
+                failAndStop(
+                    "Psiphon server entries are missing from the app — " +
+                        "reinstalling should restore them.",
+                )
+                return
+            }
+            try {
+                val downloaded = File(
+                    workDir(this),
+                    "psiphon_remote_server_list",
+                )
+                if (downloaded.isFile) {
+                    val ageDays = (System.currentTimeMillis() -
+                        downloaded.lastModified()) / 86_400_000L
+                    if (ageDays >= 7) {
+                        logLine(
+                            "downloaded server list is ${ageDays}d old — " +
+                                "the core refreshes it through the tunnel",
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                // Staleness evidence only; never the start.
+            }
             CrashLog.breadcrumb(
                 this,
                 "psiphon:entries-${serverEntries.length / 1024}kb-config-${configJson.length}",
@@ -1513,8 +1801,19 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
     /** The seconds the current attempt may take: the region
      *  phase's short budget while it runs, else the rung's. */
     private fun rungSeconds(s: PsiphonStrategy): Int =
-        if (regionPhase && inRegion.isNotEmpty()) REGION_PHASE_TIMEOUT_SECONDS
-        else s.timeoutSeconds
+        if (regionPhase && inRegion.isNotEmpty()) {
+            REGION_PHASE_TIMEOUT_SECONDS
+        } else if (inDisableTimeouts) {
+            // Build 2198 (audit High 2): the ladder timer scales
+            // with the config's establish timeout, or it would
+            // escalate away from the slow attempt the toggle
+            // exists to protect. The region phase keeps its
+            // short budget — a country preference must not cost
+            // triple.
+            s.timeoutSeconds * DISABLE_TIMEOUTS_FACTOR
+        } else {
+            s.timeoutSeconds
+        }
 
     /** Arms the current rung's escalation timer: its budget
      *  plus a grace for the core's own timeout to fire first
@@ -1761,6 +2060,13 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             connected = true
             ladderActive.set(false)
             updateNotification()
+            // Build 2198 (audit High 7, owner-filtered): prove
+            // traffic through the SOCKS and log the verdict.
+            // Proof failure does NOT tear the session down —
+            // the core reports a tunnel and a single proof host
+            // can fail while real traffic flows (Windows 2086);
+            // a hard gate is deferred explicitly.
+            psiphonTrafficProof("proxy-only")
             return
         }
         if (routingActivated && Tun2SocksManager.isRunning) {
@@ -1781,6 +2087,53 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             return
         }
         activateRouting()
+        // Build 2198 (audit High 7): upstream rungs skipped the
+        // quality gate entirely (the proxy is the narrow part,
+        // so server draws measure the same) — they still get a
+        // traffic proof, logged, never a teardown.
+        if (connected && rung?.upstream != null) {
+            psiphonTrafficProof("upstream rung")
+        }
+    }
+
+    /** Build 2198 (audit High 7, owner-filtered): one-stream
+     *  SOCKS traffic proof on its own daemon thread (never the
+     *  ladder worker — a slow proof must not block escalations).
+     *  The verdict lands in the session log in plain words:
+     *  proven with the byte count, or UNPROVEN. It never stops
+     *  the session: connected stays the core's word plus, in
+     *  VPN mode, the quality gate — a hard proof gate that
+     *  tears down a library-connected core is deferred until
+     *  it can be proven on device not to kill healthy tunnels
+     *  whose only fault is the proof host. */
+    private fun psiphonTrafficProof(where: String) {
+        val t = Thread(
+            {
+                val result = PsiphonQuality.measure(
+                    PsiphonConstants.SOCKS_PORT,
+                    streams = 1,
+                    bytes = 65_536,
+                    timeoutMs = 8_000,
+                )
+                if (stopping.get() || !running) return@Thread
+                if (result.bytes > 0) {
+                    logLine(
+                        "traffic proof ($where): ${result.bytes} bytes " +
+                            "through the SOCKS in ${result.ms} ms — proven",
+                    )
+                } else {
+                    logLine(
+                        "traffic proof ($where): UNPROVEN — no bytes " +
+                            "through the SOCKS in ${result.ms} ms; the " +
+                            "core reports connected, so the session " +
+                            "stays up and this line is the evidence",
+                    )
+                }
+            },
+            "psiphon-proof",
+        )
+        t.isDaemon = true
+        t.start()
     }
 
     /** Tun2Socks onto Psiphon's port: the device is routed,
@@ -1869,6 +2222,19 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             logLine(
                 "after $psiphonQualityAttempts servers the best this line gave was " +
                     "${result.mbit} Mbit/s — keeping it",
+            )
+        }
+        if (result.bytes == 0L) {
+            // Build 2198 (audit High 7, owner-filtered): a
+            // zero-byte measurement is not proof of traffic.
+            // Routing still activates (MLM's dead-path reasoning:
+            // the session's own loss handling judges, and a
+            // proof-host failure must not kill a healthy core),
+            // but the log names it UNPROVEN instead of letting
+            // "connected" imply traffic was verified.
+            logLine(
+                "traffic proof (quality gate): UNPROVEN — zero bytes " +
+                    "measured; routing activates on the core's word",
             )
         }
         psiphonQualityDone = true
@@ -2286,9 +2652,30 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 }
             }
         }
-        if (CoreService.appMode(this) == CoreService.MODE_INCLUDE) {
+        // Build 2198 (audit Medium — Smart-Iran ignored by
+        // Psiphon): the outside-apps list joins the effective
+        // sets exactly as CoreService/XrayVpnService have done
+        // since 2183/2184 — in memory only, read from the Dart
+        // side's smart_iran.json at builder time. Smart Iran
+        // OFF (the default), missing or damaged: the list is
+        // empty and this is the pre-2198 behaviour. The user's
+        // BYPASS / ONLY sets are never written here.
+        val mode = CoreService.appMode(this)
+        val outside = SmartIranNative.loadOutsideApps(this)
+        val sets = SmartIranNative.effectiveSets(
+            mode,
+            CoreService.appSet(this, CoreService.ONLY),
+            CoreService.appSet(this, CoreService.BYPASS),
+            outside,
+        )
+        if (outside.isNotEmpty()) {
+            logLine(
+                "Smart Iran: ${outside.size} app(s) left outside the tunnel",
+            )
+        }
+        if (mode == CoreService.MODE_INCLUDE) {
             var added = 0
-            each(CoreService.appSet(this, CoreService.ONLY) - packageName) {
+            each(sets.include - packageName) {
                 builder.addAllowedApplication(it)
                 added++
             }
@@ -2303,7 +2690,7 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             )
         }
         builder.addDisallowedApplication(packageName)
-        each(CoreService.appSet(this, CoreService.BYPASS) - packageName) {
+        each(sets.exclude - packageName) {
             builder.addDisallowedApplication(it)
         }
     }
@@ -2530,11 +2917,11 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         private const val EXTRA_PROTOCOLS = "protocols"
         private const val EXTRA_DNS = "dns"
         private const val EXTRA_MTU = "mtu"
-        // Build 2057 (audit F-M4): capture IPv6 in the TUN
-        // only when true (XraySettings.ipv6Route). Build
-        // 2091: the Psiphon TUN is IPv4-only (MLM's bridge),
-        // so this flag is carried, not applied — see
-        // onStartCommand.
+        // Build 2057 (audit F-M4): the ipv6Route choice.
+        // Build 2198: carried for the log only — the v4-only
+        // bridge captures-and-drops IPv6 unconditionally, or
+        // the default ipv6Route=false would leak it (see
+        // onStartCommand).
         private const val EXTRA_IPV6 = "ipv6"
 
         // Build 2065: the strategy ladder inputs. Build
@@ -2570,6 +2957,22 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         /** The beat between a core stop and the next start
          *  (MLM's 1200 ms). */
         private const val RUNG_RESTART_PAUSE_MS = 1200L
+
+        /** Build 2198 (audit High 2): the transport values the
+         *  Dart multi-select can send (psiphonTransports);
+         *  anything else on the intent is dropped, never handed
+         *  to the core's config validation. */
+        private val KNOWN_PROTOCOLS = setOf(
+            "SSH", "OSSH", "TLS-OSSH", "SHADOWSOCKS-OSSH",
+            "QUIC-OSSH", "FRONTED-MEEK-OSSH",
+            "FRONTED-MEEK-HTTP-OSSH", "FRONTED-MEEK-QUIC-OSSH",
+            "UNFRONTED-MEEK-OSSH", "UNFRONTED-MEEK-HTTPS-OSSH",
+            "UNFRONTED-MEEK-SESSION-TICKET-OSSH", "CONJURE-OSSH",
+        )
+
+        /** Build 2198 (audit High 2): disable-timeouts scales
+         *  rung budgets and the establish timeout by this. */
+        private const val DISABLE_TIMEOUTS_FACTOR = 3
 
         private const val CHANNEL = "psiphon_status"
         private const val NOTIFICATION_ID = 3
@@ -3063,8 +3466,9 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
 
         /** The Psiphon mode's files: logs and the published
          *  state. (The sidecar's psiphonbox dir is not read
-         *  by this service any more — PsiphonBoxCore stays
-         *  on disk as the documented fallback.) */
+         *  by this service any more; PsiphonBoxCore stays on
+         *  disk as the documented fallback record — deletion
+         *  deferred in build 2198, see the header.) */
         fun workDir(context: Context): File = File(context.filesDir, "psiphon")
 
         fun start(
@@ -3075,15 +3479,15 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
             protocols: List<String>,
             dns: String,
             mtu: Int = 1500,
-            // Build 2057 (audit F-M4): default true keeps
-            // the capture-everything behaviour for callers
-            // that do not pass it yet.
+            // Build 2057 (audit F-M4); build 2198: carried for
+            // the log — v6 containment is unconditional (see
+            // onStartCommand).
             ipv6: Boolean = true,
-            // Build 2065: ladder inputs; the defaults
-            // reproduce the pre-2065 single-attempt start.
-            // Build 2091: read again by the MLM host (see
-            // onStartCommand) — the protocols list is the
-            // one carried-but-unused input.
+            // Build 2065: ladder inputs, an ORDER since build
+            // 2198 (audit High 3); empty = MLM's composition
+            // (the chain underlay). Protocols, DNS,
+            // disable-timeouts and CDN fronting are all
+            // consumed since 2198 (audit High 2).
             rungs: List<String> = emptyList(),
             compartment: String = "",
             cleanAkamai: List<String> = emptyList(),

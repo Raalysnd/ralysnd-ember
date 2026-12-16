@@ -140,3 +140,17 @@ func TestReleasingConnKeepsHalfClose(t *testing.T) {
 		t.Fatalf("released %d", released)
 	}
 }
+
+// Build 2198 (audit medium): the phone's never-sleep is an
+// in-memory override — the persisted idle_sleep survives.
+func TestDisableIdleSleepOverrideKeepsConfig(t *testing.T) {
+	d, e, _ := sleepyEngine(t, 15*time.Minute)
+	d.DisableIdleSleep()
+	idleFor(e, 24*time.Hour)
+	if d.sleepIfIdle(e) || e.currentController() == nil {
+		t.Fatal("override must keep the proxy awake")
+	}
+	if got := d.config().Proxy.IdleSleep.Duration(); got != 15*time.Minute {
+		t.Fatalf("persisted idle_sleep rewritten: %v", got)
+	}
+}

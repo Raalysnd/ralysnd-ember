@@ -39,6 +39,20 @@ import 'dart:convert';
 /// a connect actually varied. All strings are the cores' own
 /// vocabularies (see the library doc); '' means "core default".
 class WarpAttemptParams {
+  /// Build 2198 (audit High 10): which core's vocabulary the
+  /// other fields speak — 'aether' (AetherOptions: noize
+  /// off/light/balanced/aggressive/firewall, scan
+  /// turbo/balanced/thorough/..., ip both) or 'emberwarp'
+  /// (WarpProfile: obfuscation auto/off/quic/http, scan
+  /// balanced/performance/random, ip dual). The two sets
+  /// overlap just enough (masque, balanced, h2) that an
+  /// untagged winner crossed engines and was applied
+  /// verbatim in the other core's vocabulary. '' is a legacy
+  /// (pre-2198) record whose engine is unknowable: it is
+  /// quarantined — never returned as a winner and never
+  /// matched by ordering — rather than guessed at.
+  final String engine;
+
   /// Noise mode: AetherOptions.noize, or WarpProfile.obfuscation
   /// on the EmberWarp path. '' = the core's default.
   final String noiseMode;
@@ -57,6 +71,7 @@ class WarpAttemptParams {
   final String ipVersion;
 
   const WarpAttemptParams({
+    this.engine = '',
     this.noiseMode = '',
     required this.protocol,
     this.transport = '',
@@ -65,18 +80,21 @@ class WarpAttemptParams {
   });
 
   /// Stable identity of this shape inside a record.
-  String get key => [noiseMode, protocol, transport, scan, ipVersion].join('|');
+  String get key =>
+      [engine, noiseMode, protocol, transport, scan, ipVersion].join('|');
 
   Map<String, dynamic> toJson() => {
-        'noiseMode': noiseMode,
-        'protocol': protocol,
-        'transport': transport,
-        'scan': scan,
-        'ipVersion': ipVersion,
-      };
+    'engine': engine,
+    'noiseMode': noiseMode,
+    'protocol': protocol,
+    'transport': transport,
+    'scan': scan,
+    'ipVersion': ipVersion,
+  };
 
   factory WarpAttemptParams.fromJson(Map<String, dynamic> j) =>
       WarpAttemptParams(
+        engine: j['engine'] is String ? j['engine'] as String : '',
         noiseMode: j['noiseMode'] is String ? j['noiseMode'] as String : '',
         protocol: j['protocol'] is String ? j['protocol'] as String : '',
         transport: j['transport'] is String ? j['transport'] as String : '',
@@ -113,25 +131,26 @@ class WarpParamStats {
   double get successRate => attempts == 0 ? 0 : successes / attempts;
 
   Map<String, dynamic> toJson() => {
-        'params': params.toJson(),
-        'successes': successes,
-        'failures': failures,
-        'lastWinMs': lastWinMs,
-        'lastAttemptMs': lastAttemptMs,
-      };
+    'params': params.toJson(),
+    'successes': successes,
+    'failures': failures,
+    'lastWinMs': lastWinMs,
+    'lastAttemptMs': lastAttemptMs,
+  };
 
   factory WarpParamStats.fromJson(Map<String, dynamic> j) => WarpParamStats(
-        params: WarpAttemptParams.fromJson(
-          (j['params'] is Map)
-              ? (j['params'] as Map).cast<String, dynamic>()
-              : const {},
-        ),
-        successes: j['successes'] is num ? (j['successes'] as num).toInt() : 0,
-        failures: j['failures'] is num ? (j['failures'] as num).toInt() : 0,
-        lastWinMs: j['lastWinMs'] is num ? (j['lastWinMs'] as num).toInt() : 0,
-        lastAttemptMs:
-            j['lastAttemptMs'] is num ? (j['lastAttemptMs'] as num).toInt() : 0,
-      );
+    params: WarpAttemptParams.fromJson(
+      (j['params'] is Map)
+          ? (j['params'] as Map).cast<String, dynamic>()
+          : const {},
+    ),
+    successes: j['successes'] is num ? (j['successes'] as num).toInt() : 0,
+    failures: j['failures'] is num ? (j['failures'] as num).toInt() : 0,
+    lastWinMs: j['lastWinMs'] is num ? (j['lastWinMs'] as num).toInt() : 0,
+    lastAttemptMs: j['lastAttemptMs'] is num
+        ? (j['lastAttemptMs'] as num).toInt()
+        : 0,
+  );
 }
 
 /// Build 2159 (B2): everything learned about one network.
@@ -140,12 +159,19 @@ class WarpNetworkRecord {
   final Map<String, WarpParamStats> byParams; // params.key -> stats
   const WarpNetworkRecord({required this.networkKey, required this.byParams});
 
-  /// The recorded winner: the shape with a success, ranked by
-  /// success rate, then successes, then most recent win. Null
-  /// when nothing has ever succeeded here.
-  WarpParamStats? get winner {
+  /// The recorded winner for [engine] (build 2198, audit
+  /// High 10): the shape with a success IN THAT ENGINE'S
+  /// vocabulary, ranked by success rate, then successes,
+  /// then most recent win. Null when nothing has ever
+  /// succeeded here for that engine — and always null for
+  /// an unnamed engine, so a caller that does not say which
+  /// core it is can never be handed the other core's shape
+  /// (fail-closed; legacy untagged records match nothing).
+  WarpParamStats? winnerForEngine(String engine) {
+    if (engine.isEmpty) return null;
     WarpParamStats? best;
     for (final s in byParams.values) {
+      if (s.params.engine != engine) continue;
       if (s.successes == 0) continue;
       if (best == null ||
           s.successRate > best.successRate ||
@@ -160,15 +186,15 @@ class WarpNetworkRecord {
   }
 
   Map<String, dynamic> toJson() => {
-        'networkKey': networkKey,
-        'entries': [for (final s in byParams.values) s.toJson()],
-      };
+    'networkKey': networkKey,
+    'entries': [for (final s in byParams.values) s.toJson()],
+  };
 
   factory WarpNetworkRecord.fromJson(Map<String, dynamic> j) {
     final map = <String, WarpParamStats>{};
     final entries = j['entries'];
     if (entries is List) {
-      for ( final e in entries.whereType<Map>()) {
+      for (final e in entries.whereType<Map>()) {
         final s = WarpParamStats.fromJson(e.cast<String, dynamic>());
         if (s.params.protocol.isNotEmpty) map[s.params.key] = s;
       }
@@ -246,27 +272,32 @@ class WarpLearning {
 
   Future<void> _save() async {
     if (!_loaded) return;
-    await store.write(jsonEncode({
-      'version': 1,
-      'networks': [for (final r in _records.values) r.toJson()],
-    }));
+    await store.write(
+      jsonEncode({
+        'version': 1,
+        'networks': [for (final r in _records.values) r.toJson()],
+      }),
+    );
   }
 
   WarpNetworkRecord? recordFor(String networkKey) => _records[networkKey];
 
-  /// The non-stale winner for [networkKey], or null (unknown
-  /// network, nothing ever won, or the win has gone stale).
-  WarpParamStats? winnerFor(String networkKey) {
-    final w = _records[networkKey]?.winner;
+  /// The non-stale winner for [networkKey] in [engine]'s
+  /// vocabulary, or null (unknown network, nothing ever won
+  /// for that engine, or the win has gone stale). [engine]
+  /// is required in effect: omitting it returns null
+  /// (build 2198 fail-closed, see [WarpNetworkRecord]).
+  WarpParamStats? winnerFor(String networkKey, {String engine = ''}) {
+    final w = _records[networkKey]?.winnerForEngine(engine);
     if (w == null) return null;
     final ageMs = _now().millisecondsSinceEpoch - w.lastWinMs;
     if (ageMs > staleAfter.inMilliseconds) return null;
     return w;
   }
 
-  bool isStaleWinner(String networkKey) {
-    final w = _records[networkKey]?.winner;
-    return w != null && winnerFor(networkKey) == null;
+  bool isStaleWinner(String networkKey, {String engine = ''}) {
+    final w = _records[networkKey]?.winnerForEngine(engine);
+    return w != null && winnerFor(networkKey, engine: engine) == null;
   }
 
   Future<void> recordOutcome(
@@ -274,6 +305,10 @@ class WarpLearning {
     WarpAttemptParams params, {
     required bool success,
   }) async {
+    // Build 2198: an untagged shape cannot be told apart
+    // from the other core's vocabulary later — do not store
+    // what can never be safely read back.
+    if (params.engine.isEmpty) return;
     if (!_loaded) await load();
     final record = _records.putIfAbsent(
       networkKey,
@@ -308,8 +343,17 @@ class WarpLearning {
   ) {
     final record = _records[networkKey];
     if (record == null || candidates.length < 2) return List.of(candidates);
-    final winner = winnerFor(networkKey);
+    // Build 2198: candidates carry their engine in the key,
+    // so a record from the other core can never rank a
+    // candidate here; the winner consulted is the first
+    // candidate's engine's (candidates are one core's shapes).
+    final winner = candidates.isEmpty
+        ? null
+        : winnerFor(networkKey, engine: candidates.first.engine);
     int rank(WarpAttemptParams p) {
+      // A foreign-engine shape in the list is never ranked
+      // by this engine's records (build 2198).
+      if (p.engine != candidates.first.engine) return 4;
       if (winner != null && p.key == winner.params.key) return 0;
       final s = record.byParams[p.key];
       if (s == null) return 2;
@@ -386,10 +430,16 @@ class DeepSearchOffer {
 /// problem, not a search-depth problem.
 DeepSearchOffer decideDeepSearchOffer(WarpNormalSearchOutcome outcome) {
   if (outcome.succeeded) {
-    return const DeepSearchOffer(false, 'The normal search connected — no deep search needed.');
+    return const DeepSearchOffer(
+      false,
+      'The normal search connected — no deep search needed.',
+    );
   }
   if (outcome.deepAlreadyTried) {
-    return const DeepSearchOffer(false, 'A deep search already ran for this attempt.');
+    return const DeepSearchOffer(
+      false,
+      'A deep search already ran for this attempt.',
+    );
   }
   if (outcome.candidatesFound > 0) {
     return const DeepSearchOffer(

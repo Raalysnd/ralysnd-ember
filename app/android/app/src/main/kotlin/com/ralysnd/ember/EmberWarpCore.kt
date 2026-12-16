@@ -179,8 +179,43 @@ object EmberWarpCore {
     private fun pidFile(context: Context): File =
         File(workDir(context), "core.pid")
 
+    /**
+     * Build 2198 (audit Medium: renew settles partial
+     * identity): an identity file is complete only with a
+     * device id and its key material — a WG file needs
+     * wg_private_key, a MASQUE file a complete cert/key
+     * PEM pair. Reads are guarded (audit Low readText).
+     */
+    private fun identityFileValid(file: File): Boolean {
+        val text = if (file.isFile && file.length() > 0) {
+            runCatching { file.readText() }.getOrNull()
+        } else {
+            null
+        } ?: return false
+        if (!Regex("""(?m)^device_id = "\S+"""").containsMatchIn(text)) {
+            return false
+        }
+        val wg = Regex("""(?m)^wg_private_key = "\S+"""")
+            .containsMatchIn(text)
+        val masque = text.contains("-----BEGIN CERTIFICATE-----") &&
+            text.contains("-----END CERTIFICATE-----") &&
+            Regex("""(?m)^key_pem = """).containsMatchIn(text) &&
+            text.contains("PRIVATE KEY-----") &&
+            text.contains("-----END")
+        return wg || masque
+    }
+
+    /** Every staged .toml complete, at least one present. */
+    private fun stagedIdentityValid(staging: File): Boolean {
+        val tomls = staging.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".toml") }
+            ?: return false
+        return tomls.isNotEmpty() && tomls.all { identityFileValid(it) }
+    }
+
     fun identityPresent(context: Context): Boolean =
-        identityDir(context).listFiles()?.any { it.isFile && it.length() > 0 }
+        identityDir(context).listFiles()
+            ?.any { it.isFile && it.name.endsWith(".toml") && identityFileValid(it) }
             ?: false
 
     /**
@@ -194,6 +229,16 @@ object EmberWarpCore {
         val staging = stagingDir(context)
         val marker = File(staging, "ready")
         if (!marker.exists()) return
+        // Build 2198: a ready marker over a PARTIAL staged
+        // set must never settle over the live identity.
+        if (!stagedIdentityValid(staging)) {
+            marker.delete()
+            appendLog(
+                context,
+                "emberwarp: staged identity incomplete — not settled",
+            )
+            return
+        }
         val live = identityDir(context)
         staging.listFiles()?.forEach { f ->
             if (f.isFile && f.name != "ready") {
@@ -818,6 +863,11 @@ object EmberWarpCore {
         val staging = stagingDir(context)
         staging.listFiles()?.forEach { it.delete() }
         val log = logFile(context)
+        // Build 2198 (audit Medium): the log is APPENDED to,
+        // so a previous run's "identities ready:" marker
+        // settled a partial identity instantly. Only text
+        // written by THIS run counts.
+        val logOffset = if (log.exists()) log.length() else 0L
         try {
             val pb = ProcessBuilder(
                 listOf(bin.absolutePath, "--register", registerKind),
@@ -850,12 +900,16 @@ object EmberWarpCore {
                 // does, the registration is complete even if
                 // the process lingers.
                 try {
-                    if (log.exists() &&
-                        log.readText().contains("identities ready:")
-                    ) {
-                        done = true
-                        p.destroy()
-                        break
+                    if (log.exists() && log.length() > logOffset) {
+                        val fresh = log.inputStream().use { input ->
+                            input.skip(logOffset)
+                            input.readBytes().toString(Charsets.UTF_8)
+                        }
+                        if (fresh.contains("identities ready:")) {
+                            done = true
+                            p.destroy()
+                            break
+                        }
                     }
                 } catch (_: Exception) {
                 }
@@ -867,8 +921,9 @@ object EmberWarpCore {
                 } catch (_: Throwable) {
                 }
             }
-            val staged = staging.listFiles()
-                ?.any { it.isFile && it.length() > 0 } ?: false
+            // Complete staged set only — any-non-empty-file
+            // used to settle a half-written identity.
+            val staged = stagedIdentityValid(staging)
             if (done && staged) {
                 File(staging, "ready").writeText("ready")
                 settle(context)

@@ -22,6 +22,7 @@
 ///   with the patched binary and never before it.
 
 import 'anti_filter.dart';
+import 'zapret_args.dart';
 import 'xray_models.dart';
 
 const shapeStock = 's0';
@@ -44,10 +45,54 @@ String shapeLabel(String shapeId) => switch (shapeId) {
 };
 
 /// The shapes worth trying for [p], in escalation order.
-/// Only TLS profiles have anywhere to escalate to.
-List<String> shapesFor(Profile p) => p.security == 'tls'
-    ? const [shapeStock, shapeFragment, shapeUnsafeCiphers, shapeDialMode]
-    : const [shapeStock];
+/// Only a TLS stream the Xray core itself dials has
+/// anywhere to escalate to (build 2198, audit High 15):
+/// a UDP transport (KCP/QUIC) has no ClientHello stream
+/// to reshape, and a sidecar-dialed protocol's outbound
+/// is a loopback SOCKS hop the shape never reaches —
+/// rotating those burned three core restarts on dead
+/// shapes. The controller additionally stands the
+/// watchdog down for a live sidecar session (a Concord-
+/// diverted TLS profile still reads as TLS here).
+List<String> shapesFor(Profile p) {
+  final net = p.network.isEmpty ? 'tcp' : p.network;
+  const tcpNets = {'tcp', 'ws', 'grpc', 'h2', 'http', 'httpupgrade', 'xhttp'};
+  return p.security == 'tls' && tcpNets.contains(net)
+      ? const [shapeStock, shapeFragment, shapeUnsafeCiphers, shapeDialMode]
+      : const [shapeStock];
+}
+
+/// Whether a TCP desync strategy ([candidateId], a zap
+/// candidate) can shape [p]'s dial at all (build 2198,
+/// audit High 14/19): the dial must be a TCP stream the
+/// Xray core itself opens to the server — UDP/WireGuard/
+/// Hysteria2/QUIC/KCP dials have no TCP stream to
+/// desync, and a sidecar-dialed protocol would desync
+/// the loopback hop instead of the server handshake
+/// (the controller's sidecar check covers the settings-
+/// gated diversions this pure check cannot see). An
+/// SNI-anchored strategy additionally needs a TLS/
+/// REALITY ClientHello with a server name to anchor to.
+bool tcpDesyncApplies(Profile p, String candidateId) {
+  const tcpDialProtos = {
+    Protocol.vless,
+    Protocol.vmess,
+    Protocol.trojan,
+    Protocol.shadowsocks,
+    Protocol.socks,
+    Protocol.http,
+  };
+  if (!tcpDialProtos.contains(p.protocol)) return false;
+  final net = p.network.isEmpty ? 'tcp' : p.network;
+  const tcpNets = {'tcp', 'ws', 'grpc', 'h2', 'http', 'httpupgrade', 'xhttp'};
+  if (!tcpNets.contains(net)) return false;
+  if (zapretAnchorsToSni(candidateId)) {
+    final sni = p.sni.isEmpty ? p.address : p.sni;
+    if (p.security != 'tls' && p.security != 'reality') return false;
+    if (sni.isEmpty) return false;
+  }
+  return true;
+}
 
 /// A copy of [p] reshaped as [shapeId] (s0 returns [p] itself:
 /// the stock shape is the stored profile, unmodified). The

@@ -85,7 +85,7 @@ void main() {
       // remembered rung that fails is forgotten.
       expect(kt.contains('MasqueCarrier.remember(context, rung)'), isTrue);
       expect(
-        kt.contains('if (rung == remembered) MasqueCarrier.forget(context)'),
+        kt.contains('MasqueCarrier.forget(context)'),
         isTrue,
       );
     });
@@ -144,9 +144,8 @@ void main() {
     test('AETHER_MASQUE_H2_FRAGMENT is always written for masque/gool', () {
       final kt = ktSrc('AetherCore.kt');
       expect(
-        kt.contains(
-          'env["AETHER_MASQUE_H2_FRAGMENT"] = if (o.fragment) "1" else "0"',
-        ),
+        kt.contains('env["AETHER_MASQUE_H2_FRAGMENT"] =') &&
+            kt.contains('o.fragment && o.transport == "h2"'),
         isTrue,
         reason: 'ralysnd\'s toEnv rule — never an unset default on an H2 rung',
       );

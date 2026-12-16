@@ -110,43 +110,46 @@ class _FakeHttp implements CloudflareHttp {
     required Map<String, String> headers,
     required String metadataJson,
     required List<({String filename, String contentType, String content})>
-        files,
+    files,
     Duration timeout = const Duration(seconds: 30),
-  }) async =>
-      (status: 404, body: '{"success":false}');
+  }) async => (status: 404, body: '{"success":false}');
 }
 
 /// The direct-route answers: the reachability probe + registration.
 Map<String, Object> _directAnswers() => {
-      'https://api.cloudflareclient.com/v0a4471/reg/probe': (200, '{}'),
-      'https://api.cloudflareclient.com/v0a4471/reg': (200, _regAnswer),
-    };
+  'https://api.cloudflareclient.com/v0a4471/reg/probe': (200, '{}'),
+  'https://api.cloudflareclient.com/v0a4471/reg': (200, _regAnswer),
+};
 
-/// Mocks `AndroidCore.dataDir()` in the fix-C shape: `dataDir`
-/// points INSIDE temp, so the app data dir (its parent) IS temp and
-/// the probe lanes land in `<temp>/no_backup/warp/probe<i>`.
+/// Mocks `AndroidCore.dataDir()` in the REAL shape (build 2198,
+/// audit High 9): Kotlin `CoreService.dataDir` is
+/// `<filesDir>/core`, i.e. `<temp>/files/core` here, so the app
+/// dir holding `no_backup/` is the GRANDparent (temp) and the
+/// probe lanes land in `<temp>/no_backup/warp/probe<i>` — the
+/// same place `WarpCountryProbe.PROBE_DIRS` resolves under
+/// `noBackupFilesDir`. The old mock (`<temp>/aether`, one
+/// parent) encoded the bug and passed against it.
 Directory _mockDataDir(TestDefaultBinaryMessenger messenger) {
   final temp = Directory.systemTemp.createTempSync('warp2177');
   addTearDown(() => temp.deleteSync(recursive: true));
   const android = MethodChannel('app/android');
   messenger.setMockMethodCallHandler(android, (call) async {
-    if (call.method == 'dataDir') return '${temp.path}/aether';
+    if (call.method == 'dataDir') return '${temp.path}/files/core';
     return null;
   });
   addTearDown(() => messenger.setMockMethodCallHandler(android, null));
   return temp;
 }
 
-File _laneFile(Directory appDir, int lane) => File(
-      '${appDir.path}/no_backup/warp/probe$lane/tunnel.toml',
-    );
+File _laneFile(Directory appDir, int lane) =>
+    File('${appDir.path}/no_backup/warp/probe$lane/tunnel.toml');
 
 WarpCountryGateway _gbGateway() => const WarpCountryGateway(
-      prefix: _gbPrefix,
-      country: 'GB',
-      city: 'London',
-      verified: true,
-    );
+  prefix: _gbPrefix,
+  country: 'GB',
+  city: 'London',
+  verified: true,
+);
 
 /// Fetches the trace body from [stub] over a RAW socket: a plain
 /// HTTP/1.1 GET, body after the blank line. The stub sets an
@@ -156,11 +159,12 @@ WarpCountryGateway _gbGateway() => const WarpCountryGateway(
 Future<String> _fetchTraceBody(Uri stub) async {
   final sock = await Socket.connect(stub.host, stub.port);
   try {
-    sock.write('GET ${stub.path} HTTP/1.1\r\n'
-        'Host: ${stub.host}:${stub.port}\r\n'
-        'Connection: close\r\n\r\n');
-    final raw =
-        await sock.cast<List<int>>().transform(utf8.decoder).join();
+    sock.write(
+      'GET ${stub.path} HTTP/1.1\r\n'
+      'Host: ${stub.host}:${stub.port}\r\n'
+      'Connection: close\r\n\r\n',
+    );
+    final raw = await sock.cast<List<int>>().transform(utf8.decoder).join();
     final split = raw.indexOf('\r\n\r\n');
     return split >= 0 ? raw.substring(split + 4) : raw;
   } finally {
@@ -210,7 +214,8 @@ void _installProbeChannel(
         final lane0 = _laneFile(appDir, 0);
         var valid = false;
         try {
-          valid = lane0.existsSync() &&
+          valid =
+              lane0.existsSync() &&
               WarpIdRelay.identityFileValid(
                 lane0.readAsStringSync(),
                 masque: false,
@@ -241,24 +246,24 @@ void _installProbeChannel(
         // so HttpClient in any test never touches a socket and
         // answers a canned 400 instead.
         final body = await _fetchTraceBody(traceStub);
-        final warpOn = RegExp(r'^warp=(.*)$', multiLine: true)
-                .firstMatch(body)
-                ?.group(1)
-                ?.trim()
-                .startsWith('on') ==
+        final warpOn =
+            RegExp(
+              r'^warp=(.*)$',
+              multiLine: true,
+            ).firstMatch(body)?.group(1)?.trim().startsWith('on') ==
             true;
         if (!warpOn) {
           probes[gb.key] = {'ok': false, 'at': at};
           return Map<String, dynamic>.of(probes);
         }
-        final loc = RegExp(r'^loc=(.*)$', multiLine: true)
-            .firstMatch(body)
-            ?.group(1)
-            ?.trim();
-        final colo = RegExp(r'^colo=(.*)$', multiLine: true)
-            .firstMatch(body)
-            ?.group(1)
-            ?.trim();
+        final loc = RegExp(
+          r'^loc=(.*)$',
+          multiLine: true,
+        ).firstMatch(body)?.group(1)?.trim();
+        final colo = RegExp(
+          r'^colo=(.*)$',
+          multiLine: true,
+        ).firstMatch(body)?.group(1)?.trim();
         final t0 = DateTime.now();
         await _fetchTraceBody(traceStub);
         final rtt = DateTime.now().difference(t0).inMilliseconds;
@@ -308,8 +313,7 @@ Future<void> _pumpCountryPage(
 
 void main() {
   group('2177 — probe identity provisioning', () {
-    test('fresh registration writes a valid identity to all 4 lanes',
-        () async {
+    test('fresh registration writes a valid identity to all 4 lanes', () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final appDir = _mockDataDir(messenger);
@@ -337,8 +341,7 @@ void main() {
       );
     });
 
-    test('a valid lane-0 identity is reused: no HTTP call at all',
-        () async {
+    test('a valid lane-0 identity is reused: no HTTP call at all', () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final appDir = _mockDataDir(messenger);
@@ -357,8 +360,7 @@ void main() {
       }
     });
 
-    test('an invalid lane-0 file is re-provisioned, never trusted',
-        () async {
+    test('an invalid lane-0 file is re-provisioned, never trusted', () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final appDir = _mockDataDir(messenger);
@@ -374,26 +376,28 @@ void main() {
       );
     });
 
-    test('all routes failing throws a readable error, writes nothing',
-        () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      final appDir = _mockDataDir(messenger);
-      final http = _FakeHttp(const {});
-      await expectLater(
-        ensureWarpProbeIdentity(relay: WarpIdRelay(http: http)),
-        throwsA(
-          isA<StateError>().having(
-            (e) => e.message,
-            'message',
-            contains('ping identity could not be made'),
+    test(
+      'all routes failing throws a readable error, writes nothing',
+      () async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        final appDir = _mockDataDir(messenger);
+        final http = _FakeHttp(const {});
+        await expectLater(
+          ensureWarpProbeIdentity(relay: WarpIdRelay(http: http)),
+          throwsA(
+            isA<StateError>().having(
+              (e) => e.message,
+              'message',
+              contains('ping identity could not be made'),
+            ),
           ),
-        ),
-      );
-      for (var i = 0; i < 4; i++) {
-        expect(_laneFile(appDir, i).existsSync(), isFalse);
-      }
-    });
+        );
+        for (var i = 0; i < 4; i++) {
+          expect(_laneFile(appDir, i).existsSync(), isFalse);
+        }
+      },
+    );
 
     test('the live identity is never read: a fresh probe device is '
         'made beside it', () async {
@@ -419,8 +423,7 @@ void main() {
   });
 
   group('2177 — the 2176 failure mode, before and after', () {
-    testWidgets(
-        '(b) regression-lock: without a probe identity the ping '
+    testWidgets('(b) regression-lock: without a probe identity the ping '
         'fails with `identity` — and the fixed page provisions it '
         'first, so real pings show', (tester) async {
       final messenger =
@@ -437,11 +440,7 @@ void main() {
       await expectLater(
         WarpCountryClient().startPing(),
         throwsA(
-          isA<PlatformException>().having(
-            (e) => e.code,
-            'code',
-            'identity',
-          ),
+          isA<PlatformException>().having((e) => e.code, 'code', 'identity'),
         ),
       );
 
@@ -468,8 +467,7 @@ void main() {
       }
     });
 
-    testWidgets(
-        '(a) probe returns a real RTT when the trace stub answers '
+    testWidgets('(a) probe returns a real RTT when the trace stub answers '
         'warp=on', (tester) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
@@ -483,8 +481,9 @@ void main() {
       await tester.runAsync(() async {
         final stub = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
         addTearDown(() => stub.close(force: true));
-        final stubUri =
-            Uri.parse('http://127.0.0.1:${stub.port}/cdn-cgi/trace');
+        final stubUri = Uri.parse(
+          'http://127.0.0.1:${stub.port}/cdn-cgi/trace',
+        );
         stub.listen((req) async {
           // An explicit Content-Length, so the raw-socket fetch
           // reads a plain body (no chunked framing to parse).
@@ -527,8 +526,10 @@ void main() {
       await _drainRealIo(tester);
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
-      expect(find.textContaining('ping identity could not be made'),
-          findsWidgets);
+      expect(
+        find.textContaining('ping identity could not be made'),
+        findsWidgets,
+      );
       expect(find.textContaining('ms'), findsNothing);
     });
 

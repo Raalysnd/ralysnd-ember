@@ -2,6 +2,8 @@ package com.ralysnd.ember
 
 import android.content.Context
 import java.io.File
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * The Mieru client sidecar (build 2075): the official
@@ -56,6 +58,16 @@ object MieruCore : SubprocessCore(
             lastError = "the Mieru client is missing"
             return false
         }
+        // Build 2198 (2197 audit, Mieru): stop the previous
+        // daemon BEFORE `replace config`. The replace used
+        // to run while the old daemon still held the
+        // protobuf store (and the RPC/SOCKS ports), so the
+        // store was swapped under a live reader and the
+        // old session kept serving the old profile until
+        // start() finally stopped it. A start replaces the
+        // session either way; stopping first makes the
+        // replace happen against a quiescent store.
+        stop()
         val dir = workDir(context)
         val configFile = File(dir, "client-config.json")
         try {
@@ -68,22 +80,58 @@ object MieruCore : SubprocessCore(
             )
             pb.directory(dir)
             pb.redirectErrorStream(true)
+            pb.redirectInput(File("/dev/null"))
             val env = pb.environment()
             env["HOME"] = dir.absolutePath
             env["TMPDIR"] = context.cacheDir.absolutePath
             val p = pb.start()
-            val out = p.inputStream.bufferedReader().readText().trim()
-            val code = p.waitFor()
+            // Build 2198: bounded wait, drained on a side
+            // thread. readText()+waitFor() blocked forever
+            // if the replace hung (a wedged store lock),
+            // holding this object's monitor — and with it
+            // every later start/stop — indefinitely.
+            val out = StringBuilder()
+            val drain = thread(isDaemon = true, name = "mieru-replace") {
+                try {
+                    p.inputStream.bufferedReader().forEachLine { line ->
+                        synchronized(out) {
+                            if (out.length < 4096) out.appendLine(line)
+                        }
+                    }
+                } catch (_: Exception) {
+                    // Stream closed with the process.
+                }
+            }
+            if (!p.waitFor(10, TimeUnit.SECONDS)) {
+                p.destroyForcibly()
+                drain.join(1000)
+                stage = "error"
+                lastError = "the Mieru client did not take its config in time"
+                return false
+            }
+            drain.join(1000)
+            val code = p.exitValue()
             if (code != 0) {
                 stage = "error"
+                val text = synchronized(out) { out.toString().trim() }
                 lastError = "the Mieru client rejected its config" +
-                    if (out.isNotEmpty()) ": ${out.lineSequence().firstOrNull() ?: ""}" else ""
+                    if (text.isNotEmpty()) ": ${text.lineSequence().firstOrNull() ?: ""}" else ""
                 return false
             }
         } catch (e: Exception) {
             stage = "error"
             lastError = "the Mieru client could not take its config: ${e.message}"
             return false
+        } finally {
+            // Privacy law (2197 audit HIGH 28, this lane's
+            // slice): the JSON carries the profile password
+            // in plaintext; once `replace config` has taken
+            // it into the client's own store, the loose
+            // copy must not persist on disk.
+            try {
+                configFile.delete()
+            } catch (_: Exception) {
+            }
         }
         return start(context, listOf("run"))
     }

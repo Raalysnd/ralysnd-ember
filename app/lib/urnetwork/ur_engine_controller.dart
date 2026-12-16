@@ -78,6 +78,23 @@ class UrEngineController extends ChangeNotifier {
   Future<String?> Function(String key) secretLoad = SecretStore.load;
   Future<void> Function(String key) secretDelete = SecretStore.delete;
 
+  /// Test seams (build 2198): the connect budget and the
+  /// stop wait, so the timeout/teardown paths are
+  /// exercisable without waiting four minutes. Production
+  /// keeps the constants.
+  @visibleForTesting
+  Duration connectBudget = urConnectBudget;
+  @visibleForTesting
+  Duration stopBudget = const Duration(seconds: 15);
+
+  /// The account the live (or starting) session was
+  /// started with (build 2198, High 27): account removal
+  /// must know whether the SDK engine is running on the
+  /// removed account. Null when no session of ours is up;
+  /// a session adopted after an app restart is unknown
+  /// here, and forgetAccount treats that conservatively.
+  String? _sessionAccountId;
+
   Timer? _poller;
 
   /// The busy flag has an OWNER, as in the Lantern
@@ -289,6 +306,9 @@ class UrEngineController extends ChangeNotifier {
   Future<void> refresh() async {
     final before = _state;
     _state = await UrPlatform.state();
+    // Build 2198: a session that is no longer running is
+    // no longer ours to attribute to an account.
+    if (!_state.running && !_startRequested) _sessionAccountId = null;
     _deriveRates(before);
     _syncPoller();
     notifyListeners();
@@ -378,7 +398,56 @@ class UrEngineController extends ChangeNotifier {
       if (gen != _startGen) return;
       await stopOtherEngine?.call();
       if (gen != _startGen) return;
-      await _startAndAwait(session: session, account: account, gen: gen);
+      // Build 2198 (2197 audit High 22): a session already
+      // running is STOPPED first, so this connect's
+      // account/location/kill-switch are the ones that
+      // actually start. Up to 2197 the second START was
+      // silently ignored by the service while this
+      // controller waited on the OLD session's connected
+      // verdict and claimed the new account/location. (The
+      // service also restarts on a differing START now —
+      // defence in depth for callers that do not come
+      // through here — but the honest Dart shape is
+      // stop-then-start, whose verdict cannot be the old
+      // session's.) A kill-switch HOLD (not running) is
+      // deliberately not stopped: the service keeps the
+      // blackhole until the replacement TUN is up.
+      await refresh();
+      if (gen != _startGen) return;
+      if (_state.running) {
+        if (!await _stopAndAwait()) {
+          _lastError =
+              'The previous URnetwork session did not stop, so the '
+              'new one was not started. Try Disconnect, then connect '
+              'again.';
+          return;
+        }
+        if (gen != _startGen) return;
+      }
+      _sessionAccountId = account.id;
+      try {
+        await _startAndAwait(session: session, account: account, gen: gen);
+      } on StateError catch (e) {
+        // Build 2198 (2197 audit High 6, UR half): a
+        // connect that gives up — budget expired or the
+        // platform reported failure — STOPS the engine
+        // before surfacing the error. Up to 2197 the throw
+        // escaped with the engine still starting, so the
+        // next tap read as a disconnect instead of a retry
+        // and the TUN sat capturing traffic for a session
+        // the UI called failed.
+        _lastError = e.message;
+        if (gen == _startGen) {
+          await _stopAndAwait();
+          _sessionAccountId = null;
+        }
+      } catch (_) {
+        _lastError = 'URnetwork could not be started.';
+        if (gen == _startGen) {
+          await _stopAndAwait();
+          _sessionAccountId = null;
+        }
+      }
     } finally {
       if (identical(_busyToken, busyToken)) {
         _busyToken = null;
@@ -412,14 +481,40 @@ class UrEngineController extends ChangeNotifier {
       await refresh();
       // Honesty rule: "connected" is the SDK device's own
       // verdict in the published state, nothing local.
-      if (_state.connected) return;
+      // Build 2198 (High 22): it must also be THIS
+      // request's session — the published reqName/reqCode
+      // echo the location the service was asked for, so a
+      // connected verdict for a different location is not
+      // claimed as this connect's success.
+      if (_state.connected &&
+          _state.reqName == locationName &&
+          _state.reqCode == locationCode) {
+        return;
+      }
       if (_state.error != null && !_state.running) {
         await _dropCachedSession(account.id);
         throw StateError(_state.error!);
       }
-      if (DateTime.now().difference(started) >= urConnectBudget) {
+      if (DateTime.now().difference(started) >= connectBudget) {
         throw StateError(urGiveUpMessage());
       }
+    }
+  }
+
+  /// Stops the engine and waits (bounded) for the
+  /// published state to agree. True only when the engine
+  /// actually stopped — build 2198 (2197 audit, Medium):
+  /// up to 2197 disconnect() waited out its deadline and
+  /// returned silently either way, so a session that
+  /// refused to stop read as disconnected.
+  Future<bool> _stopAndAwait() async {
+    await UrPlatform.stop();
+    final deadline = DateTime.now().add(stopBudget);
+    while (true) {
+      await refresh();
+      if (!_state.running) return true;
+      if (!DateTime.now().isBefore(deadline)) return false;
+      await Future<void>.delayed(const Duration(milliseconds: 400));
     }
   }
 
@@ -430,16 +525,70 @@ class UrEngineController extends ChangeNotifier {
     _startRequested = false;
     notifyListeners();
     try {
-      await UrPlatform.stop();
-      final deadline = DateTime.now().add(const Duration(seconds: 15));
-      while (DateTime.now().isBefore(deadline)) {
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-        await refresh();
-        if (!_state.running) return;
+      if (await _stopAndAwait()) {
+        _sessionAccountId = null;
+        if (_lastError != null &&
+            _lastError!.startsWith('URnetwork did not stop')) {
+          _lastError = null;
+        }
+      } else {
+        // The engine is still running: say so, keep the
+        // session attribution, and let the state (running)
+        // contradict any "disconnected" reading.
+        _lastError =
+            'URnetwork did not stop — the session is still running. '
+            'Try Disconnect again.';
       }
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       await refresh();
+    }
+  }
+
+  /// Account removal's engine half (build 2198, 2197
+  /// audit High 27). Call BEFORE the account record and
+  /// its API key are deleted, so the cached client can
+  /// still be revoked server-side:
+  ///  - a live session running on this account is
+  ///    disconnected (a session whose account is unknown
+  ///    to this controller — adopted after an app restart
+  ///    — is disconnected too when this account is the
+  ///    picked one, the only attribution available);
+  ///  - the cached client is removed from the account
+  ///    (best-effort: the JWT dies with its client);
+  ///  - the cached JWT is deleted from the vault — up to
+  ///    2197 removal deleted only the API key and left a
+  ///    working JWT behind;
+  ///  - a pick pointing at the removed account clears.
+  Future<void> forgetAccount(String accountId) async {
+    await refresh();
+    final runningOnIt = _state.running &&
+        (_sessionAccountId == accountId ||
+            (_sessionAccountId == null && this.accountId == accountId));
+    if (runningOnIt) await disconnect();
+    final cached = decodeUrClientJwtCache(
+      await secretLoad(urClientJwtVaultKey(accountId)),
+    );
+    if (cached != null && cached.clientId.isNotEmpty) {
+      UrAccount? account;
+      for (final a in accountsProvider()) {
+        if (a.id == accountId) account = a;
+      }
+      if (account != null) {
+        try {
+          final client = await _clientFor(account);
+          await client.removeProxy(cached.clientId);
+        } catch (_) {
+          // Best-effort revocation: the vault deletion
+          // below still removes the credential locally.
+        }
+      }
+    }
+    await _dropCachedSession(accountId);
+    if (this.accountId == accountId) {
+      this.accountId = '';
+      notifyListeners();
+      await _persistOptions();
     }
   }
 

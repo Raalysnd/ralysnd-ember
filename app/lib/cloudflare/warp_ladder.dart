@@ -43,8 +43,9 @@ import '../core/android_core.dart';
 /// reaches the store: the persisted `warp/ladder.json` keys are
 /// hashes + protocol names.
 String warpLadderNetworkKey(String rawKey, {required bool hasIpv6}) {
-  final digest =
-      SHA256Digest().process(Uint8List.fromList(utf8.encode(rawKey)));
+  final digest = SHA256Digest().process(
+    Uint8List.fromList(utf8.encode(rawKey)),
+  );
   final hash = digest
       .map((b) => b.toRadixString(16).padLeft(2, '0'))
       .join()
@@ -65,26 +66,13 @@ const Duration warpLadderFailFast = Duration(minutes: 20);
 // tap into a WireGuard run and blocked MASQUE 12 h.
 const Set<String> warpLadderMembers = {'masque', 'wg', 'gool'};
 
-/// From the core's start to a usable tunnel, per transport. MASQUE:
-/// 30 s, the user's own number — a MASQUE that has already reached a
-/// gateway by then gets [stageGraceMs] more, so a slow-but-working one
-/// is not thrown away. WireGuard's turbo pass is 30 s per obfuscation
-/// profile, and two fit; WARP-in-WARP adds its inner hop's validation.
-Duration warpLadderBudget(String protocol) {
-  switch (protocol) {
-    case 'masque':
-      return const Duration(seconds: 30);
-    case 'gool':
-      return const Duration(seconds: 80);
-    default:
-      return const Duration(seconds: 70);
-  }
-}
-
-/// Extra time for a member whose core already reached a gateway
-/// (MASQUE only).
-Duration warpLadderStageGrace(String protocol) =>
-    protocol == 'masque' ? const Duration(seconds: 60) : Duration.zero;
+// Build 2198 (audit High 12): the donor's per-member time
+// budgets (warpLadderBudget / warpLadderStageGrace) are
+// removed — they had no callers, and pre-empting a member
+// on a donor clock would cut across this app's proven
+// proof budgets (the WG hunt window, the native MASQUE
+// carrier ladder). Handover happens on a member's actual
+// failure, in AetherController.connect, via [WarpLadder.next].
 
 /// Who takes over when [protocol] is closed. WireGuard and WARP-in-
 /// WARP ride the same UDP, so where WireGuard is closed only MASQUE
@@ -163,8 +151,8 @@ class WarpLadder {
     required this.networkKey,
     WarpLadderStore? store,
     DateTime Function()? now,
-  })  : _store = store ?? FileWarpLadderStore(),
-        _now = now ?? DateTime.now;
+  }) : _store = store ?? FileWarpLadderStore(),
+       _now = now ?? DateTime.now;
 
   final String networkKey;
   final WarpLadderStore _store;
@@ -183,8 +171,19 @@ class WarpLadder {
     return when;
   }
 
+  /// Build 2198 (audit High 12): only a ladder member can
+  /// be marked, and the CALLER decides whether the failure
+  /// was the protocol's (engine/proof) — registration, TUN
+  /// and user-cancel failures must never reach here, or a
+  /// local fault blocks the protocol for [warpLadderBlockTtl].
+  /// Stale marks are pruned on write so the store cannot
+  /// accumulate dead blocks forever.
   Future<void> markBlocked(String protocol) async {
+    if (!warpLadderMembers.contains(protocol)) return;
     final marks = await _store.read();
+    final cutoff =
+        _now().millisecondsSinceEpoch - warpLadderBlockTtl.inMilliseconds;
+    marks.removeWhere((_, at) => at <= cutoff);
     marks[_key(protocol)] = _now().millisecondsSinceEpoch;
     await _store.write(marks);
   }
@@ -192,6 +191,7 @@ class WarpLadder {
   /// [protocol] carried data here: nothing about it is skipped on
   /// this network any more.
   Future<void> markWorks(String protocol) async {
+    if (!warpLadderMembers.contains(protocol)) return;
     final marks = await _store.read();
     marks.remove(_key(protocol));
     await _store.write(marks);

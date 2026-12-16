@@ -53,12 +53,26 @@ Map<String, String> _transportParams(Profile p) {
   if (isValidTlsCertPin(p.tlsCertPin)) {
     q['pinnedPeerCertSha256'] = p.tlsCertPin;
   }
-  if (p.security == 'reality') {
-    if (p.publicKey.isNotEmpty) q['pbk'] = p.publicKey;
-    if (p.shortId.isNotEmpty) q['sid'] = p.shortId;
-    if (p.spiderX.isNotEmpty) q['spx'] = p.spiderX;
-    // REALITY PQ verification (build 2057, audit F-M13).
-    if (p.pqv.isNotEmpty) q['pqv'] = p.pqv;
+  // Build 2198 (2197 audit, identity collapse): the
+  // REALITY set emits whenever it is SET, like the TLS
+  // fields above — gated on security=='reality' it
+  // vanished from a profile whose stored security was
+  // empty/not-yet-normalized, and two distinct nodes
+  // collapsed to one share/identity link.
+  if (p.publicKey.isNotEmpty) q['pbk'] = p.publicKey;
+  if (p.shortId.isNotEmpty) q['sid'] = p.shortId;
+  if (p.spiderX.isNotEmpty) q['spx'] = p.spiderX;
+  // REALITY PQ verification (build 2057, audit F-M13).
+  if (p.pqv.isNotEmpty) q['pqv'] = p.pqv;
+  // Build 2198: xhttp extra, WS early data, extra
+  // transport headers and the mux override — all parsed
+  // and applied, none previously written, so a share
+  // (and the refresh identity built on it) lost them.
+  if (p.xhttpExtra.isNotEmpty) q['extra'] = p.xhttpExtra;
+  if (p.wsEarlyData > 0) q['ed'] = '${p.wsEarlyData}';
+  if (p.transportHeaders.isNotEmpty) q['headers'] = p.transportHeaders;
+  if (p.muxOverride == 'on' || p.muxOverride == 'off') {
+    q['mux'] = p.muxOverride;
   }
   // Build 2149 (diagnosis D3): a profile whose link set
   // allowInsecure re-exports it, so a share round-trip
@@ -66,9 +80,7 @@ Map<String, String> _transportParams(Profile p) {
   // nothing, as before.
   if (p.allowInsecure) q['allowInsecure'] = '1';
   // gRPC authority (build 2057, audit §6 codec drop).
-  if (p.network == 'grpc' && p.grpcAuthority.isNotEmpty) {
-    q['authority'] = p.grpcAuthority;
-  }
+  if (p.grpcAuthority.isNotEmpty) q['authority'] = p.grpcAuthority;
   if (p.flow.isNotEmpty) q['flow'] = p.flow;
   // Anti-filter shaping (build 2057, audit §6 codec drop):
   // Ember's own parameters — a client that does not know them
@@ -157,6 +169,14 @@ String profileToLink(Profile p) {
           'pinnedPeerCertSha256': p.tlsCertPin,
         if (p.dialMode.isNotEmpty) 'dialMode': p.dialMode,
         if (p.finalMask.isNotEmpty) 'fm': p.finalMask,
+        // Build 2198: fields the VMess JSON reader reads
+        // but the writer never wrote.
+        if (p.allowInsecure) 'allowInsecure': true,
+        if (p.xhttpExtra.isNotEmpty) 'extra': p.xhttpExtra,
+        if (p.wsEarlyData > 0) 'ed': p.wsEarlyData,
+        if (p.transportHeaders.isNotEmpty) 'headers': p.transportHeaders,
+        if (p.muxOverride == 'on' || p.muxOverride == 'off')
+          'mux': p.muxOverride,
       };
       return 'vmess://${base64.encode(utf8.encode(jsonEncode(j)))}';
     case Protocol.shadowsocks:
@@ -212,6 +232,12 @@ String profileToLink(Profile p) {
           : (isValidTlsCertPin(p.fingerprint) ? p.fingerprint : '');
       if (hyPin.isNotEmpty) q['pinSHA256'] = hyPin;
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+      // Build 2198: insecure + port hopping — parsed and
+      // applied, previously dropped on share (and two
+      // nodes differing only by mport collapsed to one
+      // refresh identity).
+      if (p.allowInsecure) q['insecure'] = '1';
+      if (p.hyMport.isNotEmpty) q['mport'] = p.hyMport;
       if (hyCongestionChoices.contains(p.hyCongestion) &&
           p.hyCongestion.isNotEmpty) {
         q['congestion'] = p.hyCongestion;
@@ -234,6 +260,9 @@ String profileToLink(Profile p) {
       // names, read back by the parser.
       if (p.wgAllowedIPs.isNotEmpty) q['allowedips'] = p.wgAllowedIPs;
       if (p.wgDns.isNotEmpty) q['dns'] = p.wgDns;
+      if (p.wgFallbackEndpoints.isNotEmpty) {
+        q['fallback'] = p.wgFallbackEndpoints;
+      }
       // The stored AmneziaWG parameters (build 2033) ride the
       // export so a client that can apply them receives them
       // intact; Ember's own parser reads them back the same way.
@@ -265,6 +294,10 @@ String profileToLink(Profile p) {
       if (p.sni.isNotEmpty) q['sni'] = p.sni;
       if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
       if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
+      // Build 2198 (2197 audit): ECH + insecure were
+      // parsed/applied but dropped on share.
+      if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+      if (p.allowInsecure) q['insecure'] = '1';
       final qs = _query(q);
       return 'anytls://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}?$qs#$name';
     case Protocol.tuic:
@@ -278,6 +311,15 @@ String profileToLink(Profile p) {
       // read it since the first TUIC import, but the export never
       // wrote it.
       if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
+      // Build 2198: the TUIC extras the parser reads and
+      // the sidecar applies — previously dropped on
+      // share, collapsing distinct nodes to one identity.
+      if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+      if (p.zeroRttHandshake) q['zero_rtt_handshake'] = '1';
+      if (p.tuicHeartbeat.isNotEmpty) q['heartbeat'] = p.tuicHeartbeat;
+      if (p.udpOverStream) q['udp_over_stream'] = '1';
+      if (p.disableSni) q['disable_sni'] = '1';
+      if (p.tuicAllowInsecure) q['allow_insecure'] = '1';
       final qs = _query(q);
       final cred = p.method.isNotEmpty
           ? '${_enc(p.uuidOrPassword)}:${_enc(p.method)}'
@@ -313,6 +355,16 @@ String profileToLink(Profile p) {
       // the same one the parser reads.
       final q = <String, String>{};
       if (p.sni.isNotEmpty) q['sni'] = p.sni;
+      // Build 2198 (2197 audit): the TLS fields and every
+      // stored extra parameter ride the share link — the
+      // extras were import-only before, so sharing a
+      // naive profile silently stripped padding/quic/
+      // concurrency and its TLS shaping.
+      if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
+      if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
+      if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+      if (p.allowInsecure) q['insecure'] = '1';
+      q.addAll(p.naiveExtras);
       final qs = _query(q);
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
@@ -359,7 +411,13 @@ String profileToLink(Profile p) {
       final ui = p.sshPassword.isNotEmpty
           ? '${_enc(p.sshUser)}:${_enc(p.sshPassword)}'
           : _enc(p.sshUser);
-      return 'ssh://$ui@${_authorityOf(p)}#$name';
+      // Build 2198: the host-key pin rides the link (a
+      // public key, safe to share); the private key and
+      // its passphrase never do.
+      final pin = p.sshHostKeyPin.isNotEmpty
+          ? '?host_key=${_enc(p.sshHostKeyPin)}'
+          : '';
+      return 'ssh://$ui@${_authorityOf(p)}$pin#$name';
     case Protocol.sudoku:
       // Sudoku (build 2127, H2): Ember's own round-trip
       // form — the key as userinfo, the tuning as query
@@ -426,6 +484,30 @@ String profileToLink(Profile p) {
       if (crp is String && crp.isNotEmpty) {
         q['client_random_prefix'] = crp;
       }
+      // Build 2198 (2197 audit, share codec drops fields):
+      // auth key, QUIC congestion control, DNS upstreams,
+      // has_ipv6 and the extra endpoints all round-trip
+      // now (the parser reads them back). Only the
+      // subscription URL stays unshared, as before.
+      final crak = o['clientRandomAuthKey'];
+      if (crak is String && crak.isNotEmpty) {
+        q['client_random_auth_key'] = crak;
+      }
+      final cc = o['quicCongestionControl'];
+      if (cc is String && cc.isNotEmpty) {
+        q['quic_congestion_control'] = cc;
+      }
+      final dns = o['dnsUpstreams'];
+      if (dns is List && dns.isNotEmpty) {
+        q['dns_upstreams'] = dns.join(',');
+      }
+      if (o['hasIpv6'] is bool) {
+        q['has_ipv6'] = (o['hasIpv6'] as bool) ? '1' : '0';
+      }
+      final extra = o['extraAddresses'];
+      if (extra is List && extra.isNotEmpty) {
+        q['extra_addresses'] = extra.join(',');
+      }
       final qs = _query(q);
       return 'tt://${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
           '@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
@@ -466,6 +548,9 @@ String profileIdentityLink(Profile p) {
     'cs',
     'dialMode',
     'fm',
+    // Build 2198: the per-profile mux override is an
+    // editor-set local choice, like the shaping above.
+    'mux',
   };
   bool keptParam(String e) => !stripParams.contains(e.split('=').first);
   final q = link.indexOf('?');
@@ -503,6 +588,7 @@ String profileIdentityLink(Profile p) {
       j.remove('afMixedSni');
       j.remove('afTcpNoise');
       j.remove('afFragment');
+      j.remove('mux');
       return 'vmess://${base64.encode(utf8.encode(jsonEncode(j)))}';
     } catch (_) {
       return link;

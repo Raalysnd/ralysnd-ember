@@ -551,6 +551,23 @@ class UrVpnService : VpnService() {
     @Volatile
     private var inKillSwitch = false
 
+    /** The location id the live session was started with
+     *  (build 2198, High 22): a second START is compared
+     *  against the live session's identity — same JWT,
+     *  location and kill-switch is idempotent, anything
+     *  different RESTARTS instead of being silently
+     *  ignored while Dart claims the new parameters. */
+    @Volatile
+    private var sessionLocationId = ""
+
+    /** Start/stop generation (build 2198): every START
+     *  and STOP advances it; a queued start whose
+     *  generation has moved on was superseded (a stop, or
+     *  a newer start, landed after it) and must not bring
+     *  a tunnel up behind the user's Disconnect. */
+    @Volatile
+    private var startGen = 0L
+
     /** Serializes the session state machine (build 2158,
      *  post-review): start, stop, fail and the rebuild run
      *  on different threads (main, the worker, Go callback
@@ -594,28 +611,66 @@ class UrVpnService : VpnService() {
                 if (intent.getStringExtra(EXTRA_STOP_ORIGIN) == null) {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
+                // Build 2198: supersede any queued start.
+                startGen++
                 stopTunnel()
                 EngineClaim.release(this, EngineClaim.URNETWORK)
                 return START_NOT_STICKY
             }
             ACTION_START -> {
-                EngineClaim.claim(this, EngineClaim.URNETWORK)
-                startInForeground()
-                if (UrStateStore.running) return START_STICKY
-                stopping.set(false)
                 val jwt = intent.getStringExtra(EXTRA_JWT) ?: ""
                 val locationId = intent.getStringExtra(EXTRA_LOCATION_ID) ?: ""
                 val locationName = intent.getStringExtra(EXTRA_LOCATION_NAME) ?: ""
                 val locationCode = intent.getStringExtra(EXTRA_LOCATION_CODE) ?: ""
-                inKillSwitch = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
-                // A fresh start over a kill-switch hold:
-                // close the held TUN and clear the hold
-                // before this start establishes its own.
-                if (UrStateStore.killSwitchHeld) {
-                    UrStateStore.killSwitchHeld = false
-                    closeTun()
+                val killSwitch =
+                    intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
+                EngineClaim.claim(this, EngineClaim.URNETWORK)
+                startInForeground()
+                // Build 2198 (2197 audit High 22): a second
+                // START while running used to return
+                // silently, whatever account/location/
+                // kill-switch it carried — Dart then claimed
+                // the new parameters on the old session.
+                // Same identity is idempotent; a different
+                // one restarts the session below.
+                if (UrStateStore.running &&
+                    jwt.isNotEmpty() &&
+                    jwt == UrDeviceHolder.sessionJwt &&
+                    locationId == sessionLocationId &&
+                    killSwitch == inKillSwitch
+                ) {
+                    UrJournal.log(
+                        this, "start ignored: same session already running",
+                    )
+                    return START_STICKY
                 }
+                val restart = UrStateStore.running
+                val gen = ++startGen
+                stopping.set(false)
+                inKillSwitch = killSwitch
+                // Build 2198 (2197 audit High 23): a fresh
+                // start over a kill-switch hold does NOT
+                // close the held TUN up front. Up to 2197
+                // the blackhole was released before the
+                // replacement was validated, so a start
+                // that then failed (no session, device
+                // build error, establish failure) left
+                // traffic direct with the hold gone.
+                // establishTun already closes the held TUN
+                // only after the new one is up, and fail()
+                // re-holds the old TUN when the replacement
+                // never lands.
                 if (jwt.isEmpty()) {
+                    if (restart) {
+                        // A malformed START must not kill a
+                        // live session (build 2198).
+                        UrJournal.log(
+                            this,
+                            "start refused: no session; " +
+                                "live session kept",
+                        )
+                        return START_STICKY
+                    }
                     UrStateStore.serviceError =
                         "No device session was handed to the engine."
                     UrJournal.log(this, "start refused: no session")
@@ -624,7 +679,40 @@ class UrVpnService : VpnService() {
                 }
                 worker.execute {
                     try {
-                        startTunnel(jwt, locationId, locationName, locationCode)
+                        synchronized(sessionLock) {
+                            if (gen != startGen) {
+                                UrJournal.log(
+                                    this,
+                                    "start superseded before it ran",
+                                )
+                                return@synchronized
+                            }
+                            if (restart) {
+                                // Tear the old session's flow
+                                // down inside the same lock
+                                // the new start runs under;
+                                // the TUN itself stays until
+                                // establishTun replaces it, so
+                                // traffic never falls direct
+                                // between sessions.
+                                UrJournal.log(
+                                    this,
+                                    "restarting with new parameters",
+                                )
+                                closePacketFlow()
+                                clearDeviceDestination()
+                                UrStateStore.connected = false
+                                UrStateStore.providers = 0
+                                UrStateStore.exitCity = ""
+                                UrStateStore.exitCountry = ""
+                                UrStateStore.exitCode = ""
+                                UrStateStore.exitRegion = ""
+                            }
+                            sessionLocationId = locationId
+                            startTunnel(
+                                jwt, locationId, locationName, locationCode,
+                            )
+                        }
                     } catch (e: Throwable) {
                         CrashLog.append(this, "UrVpnService.startTunnel", e)
                         Log.e(TAG, "the URnetwork tunnel did not start", e)
@@ -973,6 +1061,30 @@ class UrVpnService : VpnService() {
             for (route in UrRoutes.ipv6CaptureRoutes()) {
                 builder.addRoute(route.address, route.prefixLength)
             }
+        } else {
+            // Build 2198 (2197 audit High 24): the SDK
+            // assigned no v6 local, so up to 2197 the TUN
+            // carried no v6 address or route and the
+            // device's IPv6 traffic bypassed the session
+            // entirely — a leak under a "Connected" claim.
+            // Capture-and-drop instead (the Psiphon S-3 /
+            // MLM pattern): a unique-local address plus
+            // the v6 capture table, so global v6 enters
+            // the TUN and dies there (the device has no v6
+            // NAT to carry it); apps fall back to IPv4.
+            // The SDK's tunnel MTU is 1280, IPv6's minimum,
+            // so the address is accepted. No v6 DNS is
+            // added: name resolution stays on the v4
+            // resolvers above.
+            UrJournal.log(
+                this,
+                "device assigned no IPv6 address; " +
+                    "IPv6 captured and dropped",
+            )
+            builder.addAddress(IPV6_BLACKHOLE, 128)
+            for (route in UrRoutes.ipv6CaptureRoutes()) {
+                builder.addRoute(route.address, route.prefixLength)
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
@@ -1010,6 +1122,11 @@ class UrVpnService : VpnService() {
                 // Already closed.
             }
         }
+        // Build 2198 (High 23): the replacement TUN is up —
+        // only now does a kill-switch hold it replaced
+        // clear. A start that failed before this point
+        // left the hold (and its blackhole) untouched.
+        UrStateStore.killSwitchHeld = false
         return true
     }
 
@@ -1152,13 +1269,43 @@ class UrVpnService : VpnService() {
             if (inKillSwitch && tunPfd != null) {
                 // The kill switch holds the failed TUN as a
                 // blackhole until the user disconnects or a
-                // fresh start replaces it.
+                // fresh start replaces it. Build 2198
+                // (High 23): tunPfd here may be the PREVIOUS
+                // session's held TUN, kept through a failed
+                // replacement start — holding it again is
+                // exactly the point.
                 UrStateStore.killSwitchHeld = true
             } else {
+                if (inKillSwitch) {
+                    // Build 2198: the kill switch was on but
+                    // no TUN exists to hold (the failure
+                    // landed before establish) — say so in
+                    // the error instead of the hold silently
+                    // not existing.
+                    UrJournal.log(
+                        this,
+                        "kill switch could not hold: no tunnel",
+                    )
+                    val base = UrStateStore.serviceError
+                    UrStateStore.serviceError =
+                        (base?.plus(" ") ?: "") +
+                            "The kill switch could not hold " +
+                            "traffic because no tunnel was " +
+                            "established."
+                }
+                UrStateStore.killSwitchHeld = false
                 closeTun()
             }
             UrStateStore.running = false
             UrStateStore.connected = false
+            // Build 2198 (Medium, stale state): a failed
+            // session's exit identity and provider count
+            // are not current facts.
+            UrStateStore.providers = 0
+            UrStateStore.exitCity = ""
+            UrStateStore.exitCountry = ""
+            UrStateStore.exitCode = ""
+            UrStateStore.exitRegion = ""
             UrStateStore.stage = "error"
             UrStateStore.republish()
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1188,15 +1335,29 @@ class UrVpnService : VpnService() {
         // touch the live one.
         if (generation != ioLoopGeneration) return
         if (inKillSwitch && tunPfd != null) {
-            stopping.set(true)
-            CrashLog.breadcrumb(this, "urnetwork:kill-switch-hold ($reason)")
-            UrJournal.log(this, "session died; kill switch holding ($reason)")
-            closePacketFlow()
-            UrStateStore.killSwitchHeld = true
-            UrStateStore.running = false
-            UrStateStore.connected = false
-            UrStateStore.republish()
-            updateNotification()
+            // Build 2198 (Medium): under the session lock,
+            // with the generation re-checked inside it —
+            // this branch used to mutate the TUN state
+            // unsynchronized against a concurrent stop or
+            // restart.
+            synchronized(sessionLock) {
+                if (generation != ioLoopGeneration) return
+                stopping.set(true)
+                CrashLog.breadcrumb(
+                    this, "urnetwork:kill-switch-hold ($reason)",
+                )
+                UrJournal.log(
+                    this, "session died; kill switch holding ($reason)",
+                )
+                closePacketFlow()
+                clearDeviceDestination()
+                UrStateStore.killSwitchHeld = true
+                UrStateStore.running = false
+                UrStateStore.connected = false
+                UrStateStore.providers = 0
+                UrStateStore.republish()
+                updateNotification()
+            }
             return
         }
         if (!stopping.get() && UrStateStore.running &&
@@ -1224,7 +1385,16 @@ class UrVpnService : VpnService() {
                         if (!stopping.get() && UrStateStore.running) {
                             val dev = UrDeviceHolder.device
                             if (dev != null) {
-                                closeTun()
+                                // Build 2198 (Medium, rebuild
+                                // direct window): the old TUN
+                                // is NOT closed before the
+                                // rebuild — up to 2197 traffic
+                                // fell direct between closeTun
+                                // and the new establish.
+                                // establishTun closes the held
+                                // TUN only after its
+                                // replacement is up; the unread
+                                // old TUN blackholes meanwhile.
                                 UrStateStore.connected = false
                                 UrStateStore.stage = "starting"
                                 UrStateStore.republish()
@@ -1299,6 +1469,14 @@ class UrVpnService : VpnService() {
             UrStateStore.exitCode = ""
             UrStateStore.exitRegion = ""
             UrStateStore.providers = 0
+            // Build 2198 (Medium, stale state): the stopped
+            // session's request echo, start stamp and error
+            // do not outlive it.
+            UrStateStore.reqName = ""
+            UrStateStore.reqCode = ""
+            UrStateStore.startedAtMs = 0L
+            UrStateStore.serviceError = null
+            sessionLocationId = ""
             UrStateStore.republish()
             UrJournal.log(this, "stopped")
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -1331,7 +1509,18 @@ class UrVpnService : VpnService() {
             // session dialing.
             clearDeviceDestination()
             closeTun()
+            // Build 2198 (Medium, stale state): destroy
+            // releases any hold with the TUN, so the
+            // published snapshot must not keep claiming
+            // connected/held for a dead service.
             UrStateStore.running = false
+            UrStateStore.connected = false
+            UrStateStore.killSwitchHeld = false
+            UrStateStore.providers = 0
+            if (UrStateStore.stage != "error") {
+                UrStateStore.stage = "idle"
+            }
+            UrStateStore.republish()
         }
         worker.shutdownNow()
         super.onDestroy()
@@ -1421,6 +1610,12 @@ class UrVpnService : VpnService() {
         /** Automatic TUN rebuilds per session before a
          *  death is treated as real (build 2158). */
         private const val MAX_SESSION_REBUILDS = 1
+
+        /** Build 2198 (High 24): the IPv6 capture-and-drop
+         *  address when the SDK assigns no v6 local — a
+         *  unique-local address used only to take the v6
+         *  capture routes (the Psiphon S-3 address). */
+        private const val IPV6_BLACKHOLE = "fd00:6e64:6f63::1"
 
         fun start(
             context: Context,

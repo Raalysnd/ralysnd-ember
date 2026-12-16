@@ -36,6 +36,36 @@ const int warpProbeExitPort = 20854;
 /// profile does not name one.
 const String warpDefaultEchDns = 'https://cloudflare-dns.com/dns-query';
 
+/// Build 2198 (audit High 11 + Medium ECH/gateway/port):
+/// argv-boundary validation, because WarpProfile fields are
+/// also assigned directly (country peer, settings form)
+/// bypassing fromJson. The filtered legacy SNI and any
+/// invalid hostname become the tested default; a peer must
+/// be host:port with a real port, and the known WireGuard
+/// gateway pins are never offered to a MASQUE-family run
+/// (their 2408/UDP shape is not a MASQUE endpoint); ECH is
+/// MASQUE-family only and its resolver is always https.
+const String warpDefaultMasqueSni = 'chatgpt.com';
+
+String warpEffectiveMasqueSni(String sni) {
+  final v = sni.trim().toLowerCase();
+  if (v.isEmpty || v == 'www.cloudflare.com') {
+    return warpDefaultMasqueSni;
+  }
+  return RegExp(r'^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
+          .hasMatch(v)
+      ? v
+      : warpDefaultMasqueSni;
+}
+
+bool warpValidPeer(String peer) {
+  final m = RegExp(r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$')
+      .firstMatch(peer.trim());
+  if (m == null) return false;
+  final port = int.tryParse(m.group(2)!);
+  return port != null && port >= 1 && port <= 65535;
+}
+
 /// Builds the core's argv. [upstream] is the chain mode's
 /// exit listener URL (socks5://127.0.0.1:20851); empty in
 /// standalone mode, where the core dials directly.
@@ -45,10 +75,14 @@ List<String> buildWarpArgs(
   String upstream = '',
 }) {
   final args = <String>[
-    '--bind', '127.0.0.1:$port',
-    '--protocol', w.protocol,
-    '--scan', w.scan,
-    '--ip', w.ipVersion,
+    '--bind',
+    '127.0.0.1:$port',
+    '--protocol',
+    w.protocol,
+    '--scan',
+    w.scan,
+    '--ip',
+    w.ipVersion,
   ];
   // Build 2129: mim is MASQUE-family here too — both hops
   // ride the one carrier, so the SNI / H2 / fragment / obfs
@@ -56,7 +90,7 @@ List<String> buildWarpArgs(
   final masqueFamily =
       w.protocol == 'masque' || w.protocol == 'gool' || w.protocol == 'mim';
   if (masqueFamily) {
-    args.addAll(['--masque-sni', w.masqueSni]);
+    args.addAll(['--masque-sni', warpEffectiveMasqueSni(w.masqueSni)]);
     if (w.transport == 'h2') {
       args.add('--h2');
       if (w.fragment) args.add('--fragment');
@@ -67,12 +101,27 @@ List<String> buildWarpArgs(
   }
   if (w.dns.isNotEmpty) args.addAll(['--dns', w.dns]);
   if (w.exitLoc.isNotEmpty) args.addAll(['--exit-loc', w.exitLoc]);
-  if (w.peer.isNotEmpty) args.addAll(['--peer', w.peer]);
+  // A peer reaches argv only when it is a real host:port
+  // and not a WireGuard gateway pin on a MASQUE-family run
+  // (build 2198: a country/WG peer stranded by a protocol
+  // switch used to be dialed as a MASQUE endpoint).
+  final peer = w.peer.trim();
+  if (peer.isNotEmpty &&
+      warpValidPeer(peer) &&
+      !(masqueFamily && kKnownWarpEndpoints.contains(peer))) {
+    args.addAll(['--peer', peer]);
+  }
   if (upstream.isNotEmpty) args.addAll(['--upstream', upstream]);
-  if (w.ech) {
+  // ECH is a MASQUE handshake shape; on wg it was passed
+  // and silently inert (audit Medium).
+  if (w.ech && masqueFamily) {
     args.addAll([
-      '--ech', 'auto',
-      '--ech-dns', w.echDns.isNotEmpty ? w.echDns : warpDefaultEchDns,
+      '--ech',
+      'auto',
+      '--ech-dns',
+      w.echDns.trim().startsWith('https://')
+          ? w.echDns.trim()
+          : warpDefaultEchDns,
     ]);
   }
   return args;
@@ -85,7 +134,8 @@ String warpRegisterKind(WarpProfile w) => w.protocol;
 
 /// The well-known public WARP endpoints (build 2065, item 10):
 /// Cloudflare's published WireGuard gateway addresses on the
-/// standard port. Offered as one-tap pins in the EmberWarp settings;
+/// standard port. Offered as one-tap pins in the EmberWarp settings
+/// for the WireGuard protocol only (build 2198);
 /// an empty peer hands the gateway search to the core's own
 /// scan.
 const kKnownWarpEndpoints = <String>[

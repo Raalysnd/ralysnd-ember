@@ -1,31 +1,28 @@
 package mobile
 
 import (
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
-
-	"github.com/armanlife/firefox-vpn-client/core/internal/config"
 )
 
-// The phone's proxy never sleeps: the setting is turned off on start,
-// whatever the config said.
-func TestPhoneNeverSleeps(t *testing.T) {
-	path := filepath.Join(t.TempDir(), config.FileName)
-	cfg := config.Default()
-	if cfg.Proxy.IdleSleep == 0 {
-		t.Fatal("the default sleeps; the phone turns it off")
-	}
-	if err := config.Save(path, cfg); err != nil {
-		t.Fatal(err)
-	}
-	if err := neverSleep(path); err != nil {
-		t.Fatal(err)
-	}
-	loaded, _, err := config.Load(path)
+// Build 2198 (audit medium): starting the phone core must
+// not rewrite the user's config file (the old neverSleep
+// forced proxy.idle_sleep=0 on disk at every start). The
+// override is in-memory (service.DisableIdleSleep, tested
+// in the service package); here the regression lock is
+// that mobile.go carries no config-file rewrite at all.
+func TestPhoneStartDoesNotRewriteConfig(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(".", "mobile.go"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if loaded.Proxy.IdleSleep != 0 {
-		t.Fatalf("idle_sleep %v", loaded.Proxy.IdleSleep)
+	src := string(data)
+	if strings.Contains(src, "config.Save") || strings.Contains(src, "neverSleep(") {
+		t.Fatal("mobile.go must not rewrite the config file")
+	}
+	if !strings.Contains(src, "DisableIdleSleep()") {
+		t.Fatal("mobile.Start must apply the in-memory override")
 	}
 }

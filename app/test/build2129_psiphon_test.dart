@@ -203,12 +203,16 @@ void main() {
         isTrue,
       );
       // The helper refuses to run at all when the toggle
-      // is off — rungs A and E see an empty map.
+      // is off — rungs A and E see an empty map. Build 2198
+      // (audit High 2): the CDN-fronting toggle gates the
+      // overrides too.
       final helperAt = service.indexOf('private fun shiroPreresolvedCidrs()');
       expect(
         service
             .substring(helperAt, helperAt + 400)
-            .contains('if (!inShiroBootstrap) return emptyMap()'),
+            .contains(
+              'if (!inShiroBootstrap || !inCdnFront) return emptyMap()',
+            ),
         isTrue,
       );
     });

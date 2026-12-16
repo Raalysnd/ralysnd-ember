@@ -141,7 +141,10 @@ void main() {
 
     test('openTun carries Ember\'s Builder values and per-app logic', () {
       expect(bridge.contains('addAddress("10.10.16.1", 30)'), isTrue);
-      expect(bridge.contains('addAddress("fdfe:dcba:9876::1", 126)'), isTrue);
+      // Build 2198 (H4): fdfe…/126 when IPv6 is on, the
+      // blackhole address when off.
+      expect(bridge.contains('"fdfe:dcba:9876::1"'), isTrue);
+      expect(bridge.contains('"fd00:6e64:6f63::1"'), isTrue);
       // The applyApps logic reads the same "vpn" preferences
       // CoreService writes (app_mode / bypass_apps / only_apps).
       expect(bridge.contains('getSharedPreferences(\n                "vpn"'), isTrue);

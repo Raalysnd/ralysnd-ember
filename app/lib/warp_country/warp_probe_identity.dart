@@ -45,12 +45,20 @@ import '../core/android_core.dart';
 import 'warp_country.dart';
 
 /// One probe lane's data dir, resolved the way
-/// [WarpIdRelay.slotDir] resolves slot dirs: the app data dir's
-/// `no_backup/` root, which is also what `AetherSlot.dataDir`
-/// (`AetherCore.kt:1075`) builds Kotlin-side.
+/// [WarpIdRelay.slotDir] resolves slot dirs. Build 2198
+/// (audit High 9): the REAL shape is two parents up —
+/// `AndroidCore.dataDir()` is `CoreService.dataDir` =
+/// `<filesDir>/core`, so its parent is `files/` and only the
+/// grandparent is the app dir that holds `no_backup/`
+/// (`Context.noBackupFilesDir`, where `AetherSlot.dataDir`
+/// and `WarpCountryProbe.PROBE_DIRS` live). One parent wrote
+/// the identity into `files/no_backup/...`, a directory the
+/// Kotlin probe never reads, so Ping-all still died on
+/// `identity`; the 2177 test mock (`<temp>/aether`) hid it.
 Future<Directory> warpProbeLaneDir(int lane) async {
   assert(lane >= 0 && lane < kWarpProbeDirs.length);
-  final appDir = File(await AndroidCore.dataDir()).parent.path;
+  final filesDir = File(await AndroidCore.dataDir()).parent.path;
+  final appDir = File(filesDir).parent.path;
   return Directory('$appDir/no_backup/${kWarpProbeDirs[lane]}');
 }
 
@@ -69,17 +77,14 @@ Future<Directory> warpProbeLaneDir(int lane) async {
 Future<void> ensureWarpProbeIdentity({WarpIdRelay? relay}) async {
   final r = relay ?? WarpIdRelay();
   final dirs = <Directory>[
-    for (var i = 0; i < kWarpProbeDirs.length; i++)
-      await warpProbeLaneDir(i),
+    for (var i = 0; i < kWarpProbeDirs.length; i++) await warpProbeLaneDir(i),
   ];
   final master = File('${dirs[0].path}/tunnel.toml');
   var reusable = false;
   try {
-    reusable = master.existsSync() &&
-        WarpIdRelay.identityFileValid(
-          master.readAsStringSync(),
-          masque: false,
-        );
+    reusable =
+        master.existsSync() &&
+        WarpIdRelay.identityFileValid(master.readAsStringSync(), masque: false);
   } catch (_) {
     reusable = false;
   }
@@ -89,11 +94,9 @@ Future<void> ensureWarpProbeIdentity({WarpIdRelay? relay}) async {
       final f = File('${d.path}/tunnel.toml');
       var copy = true;
       try {
-        copy = !f.existsSync() ||
-            !WarpIdRelay.identityFileValid(
-              f.readAsStringSync(),
-              masque: false,
-            );
+        copy =
+            !f.existsSync() ||
+            !WarpIdRelay.identityFileValid(f.readAsStringSync(), masque: false);
       } catch (_) {
         copy = true;
       }
@@ -106,8 +109,7 @@ Future<void> ensureWarpProbeIdentity({WarpIdRelay? relay}) async {
   }
   final direct = await r.directReachable();
   final worker = await r.base();
-  final routes =
-      WarpIdRelay.standaloneRoutes(direct: direct, worker: worker);
+  final routes = WarpIdRelay.standaloneRoutes(direct: direct, worker: worker);
   String? toml;
   String? lastError;
   for (final route in routes) {

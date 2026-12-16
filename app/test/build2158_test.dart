@@ -290,7 +290,10 @@ void main() {
 
     test('H3: every teardown path clears the device destination', () {
       // Definition + fail + stopTunnel + onDestroy.
-      expect('clearDeviceDestination()'.allMatches(service).length, 4);
+      // PIN UPDATED 2198 (lane E): + restart teardown and
+      // the kill-switch death branch, both new teardown
+      // paths that clear the destination like the rest.
+      expect('clearDeviceDestination()'.allMatches(service).length, 6);
       final fail = service.substring(
         service.indexOf('private fun fail()'),
         service.indexOf('private fun onSessionDied'),
@@ -306,7 +309,10 @@ void main() {
     test('H4/M2: the state machine serializes on one lock', () {
       // startTunnel, fail, the rebuild, stopTunnel,
       // onDestroy.
-      expect('synchronized(sessionLock)'.allMatches(service).length, 5);
+      // PIN UPDATED 2198 (lane E): + the queued-start
+      // worker body and the kill-switch death branch,
+      // both now serialized on the same lock.
+      expect('synchronized(sessionLock)'.allMatches(service).length, 7);
       expect(service, contains('private val sessionLock = Any()'));
     });
 

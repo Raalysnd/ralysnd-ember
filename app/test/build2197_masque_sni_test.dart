@@ -19,11 +19,15 @@ const _kt = 'android/app/src/main/kotlin/com/ralysnd/ember';
 void main() {
   test('AETHER_MASQUE_SNI always written, never the filtered default', () {
     final kt = _read('$_kt/AetherCore.kt');
-    expect(kt, contains('env["AETHER_MASQUE_SNI"] = o.sni.ifEmpty { MasqueSni.DEFAULT }'));
+    expect(kt, contains('env["AETHER_MASQUE_SNI"] ='));
+    expect(kt, contains('MasqueSni.validSni(o.sni)'));
     expect(kt, contains('const val DEFAULT = "chatgpt.com"'));
     // cloudflare stays only as last candidate
     final cand = kt.substring(kt.indexOf('val CANDIDATES'));
-    expect(cand.indexOf('chatgpt.com'), lessThan(cand.indexOf('www.cloudflare.com')));
+    expect(
+      cand.indexOf('chatgpt.com'),
+      lessThan(cand.indexOf('www.cloudflare.com')),
+    );
   });
 
   test('SNI probe, rotation and per-network memory exist', () {
@@ -55,7 +59,10 @@ void main() {
     expect(kt, contains('env["AETHER_WG_CONFIG"]'));
     expect(kt, contains('env["AETHER_REPROVISION"] = "0"'));
     expect(kt, contains('migrateLegacyIdentity(dir)'));
-    expect(kt, isNot(contains('env["AETHER_CONFIG"] = File(dir, "aether.toml")')));
+    expect(
+      kt,
+      isNot(contains('env["AETHER_CONFIG"] = File(dir, "aether.toml")')),
+    );
   });
 
   test('warp ladder members are real protocol names', () {

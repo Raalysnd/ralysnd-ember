@@ -499,6 +499,17 @@ bool dpiLabEligible(Profile p) =>
     p.protocol.supportedByCore &&
     p.protocol != Protocol.wireguard &&
     p.protocol != Protocol.hysteria2 &&
+    // Build 2198 (audit High 14): a ShadowTLS-fronted
+    // profile dials through the sing-box sidecar when
+    // fronting is on (and without its plugin when off) —
+    // neither is the Xray dial the Lab grades, and a win
+    // recorded here would be applied to a loopback hop.
+    // A gateway-mode profile's stored address is never
+    // dialed at all. The settings-gated diversions
+    // (Concord above all) are checked by the controller,
+    // which owns the settings.
+    p.shadowTlsPlugin == null &&
+    p.addressMode != 'gateway' &&
     // QUIC is a removed transport in the shipped core
     // (build 2107, verification iteration 3): every test
     // config for a quic profile fails at core load, so a

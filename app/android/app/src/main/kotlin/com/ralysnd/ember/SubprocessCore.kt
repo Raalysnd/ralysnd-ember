@@ -123,11 +123,29 @@ abstract class SubprocessCore(
             val cmdline = File("/proc/$pid/cmdline")
             if (cmdline.exists() && cmdline.readText().contains(libName)) {
                 android.os.Process.killProcess(pid)
+                // Build 2198 (audit High 25): verify the
+                // orphan actually died before forgetting
+                // its pid — deleting the record of a live
+                // orphan made it unreapable forever.
+                val deadline = System.currentTimeMillis() + 2_000
+                while (cmdline.exists() &&
+                    System.currentTimeMillis() < deadline
+                ) {
+                    try {
+                        Thread.sleep(50)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                }
+                if (cmdline.exists()) return // still ours, still alive
             }
+            file.delete()
         } catch (_: Exception) {
             // No orphan, or it is already gone.
-        } finally {
-            file.delete()
+            try {
+                file.delete()
+            } catch (_: Exception) {
+            }
         }
     }
 
@@ -139,7 +157,17 @@ abstract class SubprocessCore(
     @Synchronized
     fun start(context: Context, args: List<String>): Boolean {
         appContext = context.applicationContext
-        stop()
+        if (!stop()) {
+            // Build 2198 (audit High 25): the previous
+            // process is still alive — spawning a second
+            // one onto its port would let readiness bless
+            // the orphan. Refuse, with the reason kept.
+            stage = "error"
+            if (lastError.isEmpty()) {
+                lastError = "the $label did not stop"
+            }
+            return false
+        }
         reapOrphan(context)
         val bin = binary(context)
         if (!bin.exists()) {
@@ -207,11 +235,17 @@ abstract class SubprocessCore(
                     // Build 2095 (third-pass audit 6-2): the
                     // size check used to run only when the
                     // drain thread started — a long session
-                    // outgrew it. Re-check every 200 lines
-                    // and rotate in place past 512 KB.
-                    var linesSinceCheck = 0
+                    // outgrew it. Build 2198: count BYTES
+                    // written (a helper spewing long lines —
+                    // ciadpi above all — outgrew the cap
+                    // between 200-line checks), truncate
+                    // absurd lines, rotate past 512 KB.
+                    var bytesWritten = logFile.length()
                     while (true) {
-                        val line = reader.readLine() ?: break
+                        val raw = reader.readLine() ?: break
+                        val line =
+                            if (raw.length > 4096) raw.substring(0, 4096)
+                            else raw
                         if (isStderr) appendTail(line)
                         try {
                             out.write(line)
@@ -220,14 +254,13 @@ abstract class SubprocessCore(
                             // helpers are quiet, and start-phase
                             // evidence must reach disk.
                             out.flush()
-                            if (++linesSinceCheck >= 200) {
-                                linesSinceCheck = 0
-                                if (logFile.length() > 512 * 1024) {
-                                    out.close()
-                                    logFile.delete()
-                                    out = FileOutputStream(logFile, true)
-                                        .bufferedWriter()
-                                }
+                            bytesWritten += line.length + 1
+                            if (bytesWritten > 512 * 1024) {
+                                out.close()
+                                logFile.delete()
+                                out = FileOutputStream(logFile, true)
+                                    .bufferedWriter()
+                                bytesWritten = 0
                             }
                         } catch (_: Exception) {
                             // The log must never kill the drain.
@@ -322,40 +355,70 @@ abstract class SubprocessCore(
         }
     }
 
+    /**
+     * Stop the helper. Build 2198 (audit High 25): the
+     * state only clears once the process is verified
+     * dead; a process that survives the kill keeps its
+     * record (process, pid file, running=true,
+     * stage=error) so no caller believes it stopped and
+     * a later stop/start can still reap it. Returns
+     * true when nothing is running afterwards.
+     */
     @Synchronized
-    fun stop() {
+    fun stop(): Boolean {
         val p = process
-        process = null
-        running = false
-        ready = false
-        if (stage == "starting" || stage == "ready") stage = "idle"
         readyThread?.interrupt()
         if (p != null && p.isAlive) {
             ProcessKill.kill(p)
         }
+        if (p != null && p.isAlive) {
+            running = true
+            ready = false
+            stage = "error"
+            lastError = "the $label did not stop"
+            return false
+        }
+        process = null
+        running = false
+        ready = false
+        if (stage == "starting" || stage == "ready") stage = "idle"
         appContext?.let {
             try {
                 pidFile(it).delete()
             } catch (_: Exception) {
             }
         }
+        return true
     }
 
     /** Stop + start with the same arguments (the supervisor's
      *  revival path). */
     @Synchronized
     fun restart(context: Context, args: List<String>): Boolean {
-        stop()
+        if (!stop()) return false
         return start(context, args)
     }
 
-    fun state(context: Context): Map<String, Any> = mapOf(
-        "available" to binary(context).exists(),
-        "running" to running,
-        "ready" to ready,
-        "stage" to stage,
-        "error" to lastError,
-        "port" to port,
-        "logTail" to synchronized(stderrTail) { stderrTail.joinToString("\n") },
-    )
+    fun state(context: Context): Map<String, Any> {
+        // Build 2198: report the process's live truth,
+        // not the last stamped flags — a process that
+        // died before its waiter ran must not read as
+        // running/ready.
+        val alive = process?.isAlive ?: false
+        return mapOf(
+            "available" to binary(context).exists(),
+            "running" to (running && alive),
+            "ready" to (ready && alive),
+            "stage" to if (running && !alive && stage != "idle") {
+                "error"
+            } else {
+                stage
+            },
+            "error" to lastError,
+            "port" to port,
+            "logTail" to synchronized(stderrTail) {
+                stderrTail.joinToString("\n")
+            },
+        )
+    }
 }

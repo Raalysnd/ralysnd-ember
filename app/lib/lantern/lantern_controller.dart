@@ -104,6 +104,19 @@ class LanternController extends ChangeNotifier {
   /// when unwired.
   bool Function() killSwitchEnabled = () => false;
 
+  /// Build 2198 (audit H4): set by the shell — the Xray
+  /// settings ipv6Route choice, read at connect time like
+  /// Psiphon's tunnelIpv6. Until this build Lantern never
+  /// received it and always ran IPv6-on. Defaults to true
+  /// (the unchanged behaviour) when unwired; the shell
+  /// wiring is `_lantern.tunnelIpv6 = () =>
+  /// _xray.settings.ipv6Route;` beside _psiphon's.
+  /// OWNER GUARD: ipv6Route defaults OFF, so wiring this
+  /// flips Lantern's working IPv6-on behaviour by default
+  /// — do not wire it in 2198 without an owner device
+  /// test; the callback + bridge support land first.
+  bool Function() tunnelIpv6 = () => true;
+
   Timer? _poller;
 
   /// Build 2097 (post-2096 audit C4): the busy flag has an
@@ -375,11 +388,27 @@ class LanternController extends ChangeNotifier {
   Future<void> setSmartRouting(bool on) async {
     smartRouting = on;
     notifyListeners();
-    await _persistOptions();
     try {
       await LanternPlatform.setSmartRouting(on);
-    } catch (_) {}
-    await refresh();
+    } catch (e) {
+      _lastError = 'Smart routing could not be changed: $e';
+    }
+    // Build 2198 (audit medium): the core's readback is
+    // the truth, but the platform call is an async intent
+    // — poll briefly for the readback to land before
+    // judging, so a slow service never triggers a
+    // spurious revert of a working toggle.
+    for (var i = 0; i < 10; i++) {
+      await refresh();
+      if (_state.smartRouting == on) break;
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    if (_state.smartRouting != on) {
+      smartRouting = _state.smartRouting;
+      _lastError ??= 'The Lantern core did not take the smart-routing change.';
+      notifyListeners();
+    }
+    await _persistOptions();
   }
 
   // ---- Private server (build 2129: the API replaces H8) ----
@@ -531,12 +560,16 @@ class LanternController extends ChangeNotifier {
       _lastError = 'Adding your private server failed: $e';
       return false;
     }
-    // The service publishes the outcome ("ok|<tag>" or
-    // "error|<words>"); registration success is also
-    // fire-and-forget in the official client, so a verdict
-    // that never changes within the budget reads as
-    // registered — the pinned connect that follows is the
-    // real proof, and its failure surfaces there.
+    // Build 2198 (audit medium, owner guard: Lantern works
+    // on the owner's phone, regression-lock the connect
+    // path): the service clears the previous verdict
+    // before registering and stamps every fresh ok
+    // uniquely, so a stale ok from an earlier attempt is
+    // never accepted as this one's. The service still
+    // reads core silence as registered (the proven
+    // behaviour); strict confirmation is staged until
+    // proven on device. A verdict that never arrives
+    // within the budget fails loudly.
     final started = DateTime.now();
     final deadline = started.add(const Duration(seconds: 30));
     while (DateTime.now().isBefore(deadline)) {
@@ -547,20 +580,19 @@ class LanternController extends ChangeNotifier {
         _lastError = result.substring('error|'.length);
         return false;
       }
-      // A fresh ok ends the wait; an ok that predates this
-      // attempt is accepted after a grace period (the new
-      // registration's identical verdict would be
-      // indistinguishable from it, and either way the server
-      // stands registered under this tag).
-      if (result.startsWith('ok|') &&
-          (result != before ||
-              DateTime.now().difference(started) >
-                  const Duration(seconds: 6))) {
+      if (result.startsWith('ok|') && result != before) {
         break;
       }
     }
     if (_state.privateResult.startsWith('error|')) {
       _lastError = _state.privateResult.substring('error|'.length);
+      return false;
+    }
+    if (!_state.privateResult.startsWith('ok|') ||
+        _state.privateResult == before) {
+      _lastError =
+          'Your private server was not confirmed by the Lantern '
+          'core — check the key and try again.';
       return false;
     }
     privateName = tag;
@@ -623,6 +655,12 @@ class LanternController extends ChangeNotifier {
         pinCountry: privateMode ? privateCountry : '',
         pinCode: privateMode ? privateCode : '',
       );
+    } catch (e) {
+      // Build 2198 (audit H6): a failed/timed-out connect
+      // surfaces here and _startAndAwait has already torn
+      // the engine down, so the next tap retries instead
+      // of disconnecting a zombie session.
+      _lastError = e is StateError ? e.message : '$e';
     } finally {
       if (identical(_busyToken, busyToken)) {
         _busyToken = null;
@@ -645,6 +683,9 @@ class LanternController extends ChangeNotifier {
     if (gen != _startGen) return;
     await LanternPlatform.setOn(
       on: true,
+      // Build 2198 (audit H4): the user's IPv6 choice
+      // reaches the TUN start at last.
+      ipv6: tunnelIpv6(),
       mtu: tunnelMtu(),
       dns: localDns(),
       // Build 2125 (A25-04): the kill switch.
@@ -669,9 +710,14 @@ class LanternController extends ChangeNotifier {
       // in the published state, nothing local.
       if (_state.connected) return;
       if (_state.error != null && !_state.running) {
+        // Build 2198 (audit H6): tear down before throwing
+        // — a throw that left the engine running made the
+        // next tap a disconnect instead of a retry.
+        await LanternPlatform.stop();
         throw StateError(_state.error!);
       }
       if (DateTime.now().difference(started) >= lanternConnectBudget) {
+        await LanternPlatform.stop();
         throw StateError(lanternGiveUpMessage());
       }
     }

@@ -73,6 +73,7 @@ class LanternState {
     this.running = false,
     this.coreRunning = false,
     this.connected = false,
+    this.proven = false,
     this.killSwitchHeld = false,
     this.stage = 'idle',
     this.exitCity = '',
@@ -95,6 +96,10 @@ class LanternState {
     running: m['running'] == true,
     coreRunning: m['coreRunning'] == true,
     connected: m['connected'] == true,
+    // Build 2198 (audit H7): traffic actually moved after
+    // the core reported connected (see LanternVpnService
+    // watchStatus) — connected alone is the core's word.
+    proven: m['proven'] == true,
     // Build 2125 (audit A25-04): the kill-switch hold flag.
     killSwitchHeld: m['killSwitchHeld'] == true,
     stage: (m['stage'] as String?) ?? 'idle',
@@ -129,6 +134,12 @@ class LanternState {
 
   /// The core itself reports the VPN connected.
   final bool connected;
+
+  /// Build 2198 (audit H7): data moved through the session
+  /// after the core reported connected. False while the
+  /// session is connected-but-unproven (stage 'unproven'
+  /// once the proof window passes with no traffic).
+  final bool proven;
 
   /// Build 2125 (audit A25-04): the kill-switch hold is in
   /// place — the session died unexpectedly and its TUN is
@@ -182,6 +193,7 @@ class LanternState {
   String get stageLabel => switch (stage) {
     'starting' => 'Starting the core…',
     'up' => 'Connected',
+    'unproven' => 'Connected (unproven)',
     'error' => 'Failed',
     _ => running ? 'Connecting…' : 'Not connected',
   };
@@ -278,9 +290,7 @@ class LanternPlatform {
   /// Removes a private server by its tag
   /// (Mobile.deletePrivateServerByName).
   static Future<void> removePrivateServer(String tag) =>
-      _channel.invokeMethod<void>('lanternRemovePrivateServer', {
-        'tag': tag,
-      });
+      _channel.invokeMethod<void>('lanternRemovePrivateServer', {'tag': tag});
 
   /// Build 2131: switches a RUNNING session to [tag]
   /// ("" = automatic) inside the live tunnel — the service

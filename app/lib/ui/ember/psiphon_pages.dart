@@ -471,7 +471,12 @@ class _PsiphonSettingsPageState extends State<PsiphonSettingsPage> {
 
   String _edgesSummary(PsiphonSettings settings) {
     final ranked = rankCdnEdges(settings.cdnEdges);
-    final best = ranked.where((e) => e.lastOk && e.lastMs != null).toList();
+    // Build 2198 (audit Medium): only a FRESH result headlines
+    // the row — a stale winner's latency is not current fact.
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final best = ranked
+        .where((e) => psiphonEdgeFresh(e, nowMs) && e.lastMs != null)
+        .toList();
     // Build 2074 (audit item 27): displayed numbers route
     // through latDigits().
     if (best.isNotEmpty) return '${latDigits(best.first.lastMs!)} ms';

@@ -23,13 +23,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:firefox_vpn/aether/aether_controller.dart';
 import 'package:firefox_vpn/aether/aether_platform.dart';
 
-String _kotlin() => File(
-  'android/app/src/main/kotlin/com/ralysnd/ember/AetherCore.kt',
-).readAsStringSync();
+String _kotlin() =>
+    File('android/app/src/main/kotlin/com/ralysnd/ember/AetherCore.kt')
+        .readAsStringSync();
 
-void _mockAndroidChannel(
-  Map<String, Object? Function(MethodCall)> handlers,
-) {
+void _mockAndroidChannel(Map<String, Object? Function(MethodCall)> handlers) {
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(const MethodChannel('app/android'), (
         call,
@@ -52,10 +50,10 @@ void main() {
       const o = AetherOptions();
       expect(o.ech, '');
       expect(o.toMap('aether-ralysnd')['ech'], '');
-      final custom = o.copyWith(ech: 'config-bytes');
-      expect(custom.toMap('aether-ralysnd')['ech'], 'config-bytes');
+      final custom = o.copyWith(ech: 'Y29uZmlnLWJ5dGVz');
+      expect(custom.toMap('aether-ralysnd')['ech'], 'Y29uZmlnLWJ5dGVz');
       final back = AetherOptions.fromJson(custom.toJson());
-      expect(back.ech, 'config-bytes');
+      expect(back.ech, 'Y29uZmlnLWJ5dGVz');
       // A store written before 2116 has no ech key at all.
       expect(AetherOptions.fromJson(const {'protocol': 'wg'}).ech, '');
     });
@@ -148,8 +146,7 @@ void main() {
       expect(probe, contains('"viaEngineValidation" to'));
       expect(probe, contains('engine-validated (re-check said:'));
       // The Dart controller consumes the flag.
-      final dart = File('lib/aether/aether_controller.dart')
-          .readAsStringSync();
+      final dart = File('lib/aether/aether_controller.dart').readAsStringSync();
       expect(dart, contains("verdict['viaEngineValidation'] == true"));
       expect(dart, contains('dataProofViaOverride'));
     });
@@ -164,7 +161,7 @@ void main() {
     test('B5-3: identity validity demands the complete pair', () {
       final src = _kotlin();
       final valid = src.substring(
-        src.indexOf('private fun identityValid('),
+        src.indexOf('private fun masqueIdentityValid('),
         src.indexOf('fun resetIdentity(context: Context)'),
       );
       expect(valid, contains('-----END CERTIFICATE-----'));
@@ -175,7 +172,10 @@ void main() {
 
     test('B5-1 Dart: the ladder verdict stamps the session', () {
       final src = File('lib/aether/aether_controller.dart').readAsStringSync();
-      expect(src, contains("exitUnverified = verdict['exitUnverified'] == true"));
+      expect(
+        src,
+        contains("exitUnverified = verdict['exitUnverified'] == true"),
+      );
       expect(src, contains('_saveStamp()'));
     });
   });

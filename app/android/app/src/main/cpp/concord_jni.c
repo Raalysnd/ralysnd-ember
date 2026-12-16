@@ -88,8 +88,15 @@ static int32_t host_resolve_uid(void *context, int32_t protocol,
     (void)context;
     JNIEnv *env = attach();
     if (env == NULL || g_core == NULL || g_resolve_uid == NULL) return -1;
+    if (source == NULL || target == NULL) return -1;
     jstring js = (*env)->NewStringUTF(env, source);
     jstring jt = (*env)->NewStringUTF(env, target);
+    if (js == NULL || jt == NULL) {
+        if (js) (*env)->DeleteLocalRef(env, js);
+        if (jt) (*env)->DeleteLocalRef(env, jt);
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        return -1;
+    }
     jint r = (*env)->CallIntMethod(env, g_core, g_resolve_uid,
                                    (jint)protocol, js, jt);
     if (js) (*env)->DeleteLocalRef(env, js);
@@ -106,6 +113,7 @@ static size_t host_resolve_package(void *context, int32_t uid,
     (void)context;
     JNIEnv *env = attach();
     if (env == NULL || g_core == NULL || g_resolve_package == NULL) return 0;
+    if (buffer == NULL || capacity == 0) return 0;
     jstring r = (jstring)(*env)->CallObjectMethod(env, g_core,
                                                   g_resolve_package, (jint)uid);
     if ((*env)->ExceptionCheck(env)) {
@@ -119,6 +127,8 @@ static size_t host_resolve_package(void *context, int32_t uid,
         return 0;
     }
     size_t len = strlen(utf);
+    /* Never write past capacity; the caller learns the
+     * full length from the return value. */
     if (len <= capacity) memcpy(buffer, utf, len);
     (*env)->ReleaseStringUTFChars(env, r, utf);
     (*env)->DeleteLocalRef(env, r);
@@ -129,10 +139,14 @@ static size_t host_resolve_package(void *context, int32_t uid,
 
 static bool deliver(void *context, const uint8_t *data, size_t len) {
     (void)context;
+    if (data == NULL || len > 0x7fffffffu) return false;
     JNIEnv *env = attach();
     if (env == NULL || g_core == NULL || g_on_message == NULL) return false;
     jbyteArray arr = (*env)->NewByteArray(env, (jsize)len);
-    if (arr == NULL) return false;
+    if (arr == NULL) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        return false;
+    }
     (*env)->SetByteArrayRegion(env, arr, 0, (jsize)len, (const jbyte *)data);
     (*env)->CallVoidMethod(env, g_core, g_on_message, arr);
     (*env)->DeleteLocalRef(env, arr);
@@ -150,7 +164,17 @@ Java_com_ralysnd_ember_ConcordCore_nativeStart(JNIEnv *env, jobject thiz) {
     if ((*env)->GetJavaVM(env, &g_vm) != JNI_OK) return -1;
     if (g_core == NULL) {
         g_core = (*env)->NewGlobalRef(env, thiz);
+        if (g_core == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            return -1;
+        }
         jclass cls = (*env)->GetObjectClass(env, thiz);
+        if (cls == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            (*env)->DeleteGlobalRef(env, g_core);
+            g_core = NULL;
+            return -1;
+        }
         g_on_message = (*env)->GetMethodID(env, cls, "onConcordMessage", "([B)V");
         g_protect = (*env)->GetMethodID(env, cls, "hostProtect", "(I)Z");
         g_resolve_uid = (*env)->GetMethodID(
@@ -161,6 +185,9 @@ Java_com_ralysnd_ember_ConcordCore_nativeStart(JNIEnv *env, jobject thiz) {
         (*env)->DeleteLocalRef(env, cls);
         if (g_on_message == NULL || g_protect == NULL ||
             g_resolve_uid == NULL || g_resolve_package == NULL) {
+            if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+            (*env)->DeleteGlobalRef(env, g_core);
+            g_core = NULL;
             return -1;
         }
     }
@@ -187,9 +214,14 @@ JNIEXPORT jint JNICALL
 Java_com_ralysnd_ember_ConcordCore_nativeSend(JNIEnv *env, jobject thiz,
                                               jlong session, jbyteArray data) {
     (void)thiz;
+    if (session == 0 || data == NULL) return 0;
     jsize len = (*env)->GetArrayLength(env, data);
+    if (len < 0) return 0;
     jbyte *bytes = (*env)->GetByteArrayElements(env, data, NULL);
-    if (bytes == NULL) return 0;
+    if (bytes == NULL) {
+        if ((*env)->ExceptionCheck(env)) (*env)->ExceptionClear(env);
+        return 0;
+    }
     int32_t rc = concord_send((uint64_t)session, (const uint8_t *)bytes,
                               (size_t)len);
     (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
@@ -201,5 +233,6 @@ Java_com_ralysnd_ember_ConcordCore_nativeClose(JNIEnv *env, jobject thiz,
                                                jlong session) {
     (void)env;
     (void)thiz;
+    if (session == 0) return;
     concord_close((uint64_t)session);
 }

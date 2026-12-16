@@ -31,13 +31,35 @@ class SidecarState {
 
 SidecarState _stateFrom(Map<String, dynamic>? m) {
   if (m == null) return const SidecarState();
+  // Build 2198: type-checked reads — a wrong-typed
+  // native value reads as absent instead of throwing
+  // into every supervision poll.
+  bool b(String k) => m[k] is bool ? m[k] as bool : false;
+  String t(String k, String dflt) => m[k] is String ? m[k] as String : dflt;
   return SidecarState(
-    available: m['available'] as bool? ?? false,
-    running: m['running'] as bool? ?? false,
-    ready: m['ready'] as bool? ?? false,
-    stage: m['stage'] as String? ?? 'idle',
-    error: m['error'] as String? ?? '',
-    logTail: m['logTail'] as String? ?? '',
+    available: b('available'),
+    running: b('running'),
+    ready: b('ready'),
+    stage: t('stage', 'idle'),
+    error: t('error', ''),
+    logTail: t('logTail', ''),
+  );
+}
+
+/// Build 2198 (audit High 25): a stop() whose channel
+/// call threw used to read as stopped while the process
+/// lived on. The failure is kept per engine and
+/// surfaces through state() while the engine still
+/// reports running, so supervision sees the truth.
+SidecarState _withStopError(SidecarState s, String stopError) {
+  if (!s.running || stopError.isEmpty || s.error.isNotEmpty) return s;
+  return SidecarState(
+    available: s.available,
+    running: s.running,
+    ready: s.ready,
+    stage: 'error',
+    error: 'stop failed: $stopError',
+    logTail: s.logTail,
   );
 }
 
@@ -72,6 +94,7 @@ class SingBoxPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(List<String> args) async {
     try {
@@ -88,19 +111,23 @@ class SingBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('singboxStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'singboxStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('singboxState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('singboxState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -120,6 +147,7 @@ class SudokuBoxPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(List<String> args) async {
     try {
@@ -136,19 +164,23 @@ class SudokuBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('sudokuBoxStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'sudokuBoxStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('sudokuBoxState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('sudokuBoxState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -169,6 +201,7 @@ class TrustTunnelBoxPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(List<String> args) async {
     try {
@@ -185,21 +218,25 @@ class TrustTunnelBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('trustTunnelBoxStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'trustTunnelBoxStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>(
-            'trustTunnelBoxState',
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>(
+              'trustTunnelBoxState',
+            ),
           ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -222,6 +259,7 @@ class ConcordPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(String configPath) async {
     try {
@@ -238,19 +276,23 @@ class ConcordPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('concordStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'concordStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('concordState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('concordState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -270,6 +312,7 @@ class ZapretPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(List<String> args) async {
     try {
@@ -286,19 +329,23 @@ class ZapretPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('zapretStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'zapretStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('zapretState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('zapretState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -315,6 +362,7 @@ class MieruPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(String configJson) async {
     try {
@@ -331,19 +379,23 @@ class MieruPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('mieruStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'mieruStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('mieruState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('mieruState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');
@@ -360,6 +412,7 @@ class DnsCryptPlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+  static String lastStopError = '';
 
   static Future<bool> start(List<String> args) async {
     try {
@@ -376,19 +429,23 @@ class DnsCryptPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('dnscryptStop');
-    } catch (_) {
-      // Already gone.
+      await _channel.invokeMethod(r'dnscryptStop');
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
     }
   }
 
   static Future<SidecarState> state() async {
     try {
-      return _withStartError(
-        _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('dnscryptState'),
+      return _withStopError(
+        _withStartError(
+          _stateFrom(
+            await _channel.invokeMapMethod<String, dynamic>('dnscryptState'),
+          ),
+          lastStartError,
         ),
-        lastStartError,
+        lastStopError,
       );
     } catch (e) {
       return SidecarState(stage: 'error', error: '$e');

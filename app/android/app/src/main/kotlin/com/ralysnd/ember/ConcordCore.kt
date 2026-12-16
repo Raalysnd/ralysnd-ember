@@ -61,6 +61,14 @@ object ConcordCore {
     @Volatile private var lastError = ""
     @Volatile private var homeDir: File? = null
     @Volatile private var vpnService: WeakReference<VpnService>? = null
+    // Build 2198 (audit High 20/25): start runs on its
+    // own thread (the MethodChannel worker is a single
+    // thread — a blocking start queued stop/state behind
+    // it for up to ~60 s), and a generation counter lets
+    // stop supersede an in-flight start.
+    private val generation = AtomicLong(0)
+    @Volatile private var startThread: Thread? = null
+    @Volatile private var protectFailed = false
 
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, Pending>()
@@ -85,8 +93,20 @@ object ConcordCore {
 
     @JvmStatic
     fun hostProtect(fd: Int): Boolean {
-        val svc = vpnService?.get() ?: return false
-        return runCatching { svc.protect(fd) }.getOrDefault(false)
+        // No live VpnService (test/ping path, or before
+        // the tunnel service registers): the app is
+        // disallowed from its own VPN, so egress is
+        // direct either way — but the false is recorded
+        // so state() can say protect is not in force
+        // instead of implying it is (build 2198).
+        val svc = vpnService?.get()
+        if (svc == null) {
+            protectFailed = true
+            return false
+        }
+        val ok = runCatching { svc.protect(fd) }.getOrDefault(false)
+        if (!ok) protectFailed = true
+        return ok
     }
 
     @JvmStatic
@@ -161,7 +181,13 @@ object ConcordCore {
             pending.remove(id)
             throw IllegalStateException("$LABEL did not accept the $method request")
         }
-        if (!p.latch.await(timeoutMs, TimeUnit.MILLISECONDS)) {
+        val answered = try {
+            p.latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+        } catch (e: InterruptedException) {
+            pending.remove(id)
+            throw e
+        }
+        if (!answered) {
             pending.remove(id)
             throw IllegalStateException("$LABEL timed out on $method")
         }
@@ -175,6 +201,12 @@ object ConcordCore {
         }
         return reply.optJSONObject("result") ?: JSONObject()
     }
+
+    private fun appVersion(context: Context): String =
+        runCatching {
+            context.packageManager
+                .getPackageInfo(context.packageName, 0).versionName ?: ""
+        }.getOrDefault("")
 
     @Synchronized
     private fun ensureCore(context: Context): Boolean {
@@ -212,9 +244,10 @@ object ConcordCore {
                         .put("protocol", JSONObject().put("min", 1).put("max", 1))
                         .put(
                             "client",
-                            JSONObject().put("name", "ember").put("version", "2197"),
+                            JSONObject().put("name", "ember")
+                                .put("version", appVersion(context)),
                         ),
-                    10_000,
+                    5_000,
                 )
                 val home = File(context.filesDir, "concord")
                 home.mkdirs()
@@ -224,7 +257,7 @@ object ConcordCore {
                     JSONObject()
                         .put("home", home.absolutePath)
                         .put("sdkInt", Build.VERSION.SDK_INT),
-                    10_000,
+                    5_000,
                 )
             } catch (e: Exception) {
                 lastError = e.message ?: "$LABEL init failed"
@@ -241,68 +274,170 @@ object ConcordCore {
      * Start serving the profile YAML at [configPath]
      * (written by Dart into filesDir/concord/). The file
      * must live inside the core home; Dart writes it
-     * there. Returns true when the mixed-port listener
-     * accepts.
+     * there. Returns true when the start was accepted;
+     * readiness (listener accepts) completes
+     * asynchronously — poll [state], the SubprocessCore
+     * contract. Build 2198 (audit High 20): the RPC
+     * sequence runs on a dedicated thread so the single
+     * MethodChannel worker stays free for stop/state,
+     * and the RPC budgets (5+5+12+6 s worst case, each
+     * normally instant) fit inside Dart's 20 s readiness
+     * wait for the apply/start pair that matters.
      */
-    @Synchronized
     fun start(context: Context, configPath: String): Boolean {
+        val gen = generation.incrementAndGet()
+        if (startThread?.isAlive == true) {
+            lastError = "$LABEL is already starting"
+            stage = "error"
+            return false
+        }
         stage = "starting"
         lastError = ""
-        if (!ensureCore(context)) return false
-        return try {
-            val home = homeDir ?: File(context.filesDir, "concord")
-            val rel = File(configPath).relativeToOrNull(home)?.path
-                ?: throw IllegalStateException("config is outside the Concord home")
-            val applied = rpc(
-                "config.apply",
-                JSONObject()
-                    .put("profile", JSONObject().put("path", rel))
-                    .put(
-                        "options",
-                        JSONObject()
-                            .put("testUrl", "")
-                            .put("skipCertVerify", false)
-                            .put("delayTestTimeout", 0)
-                            .put("mitmCapture", false),
-                    ),
-                30_000,
-            )
-            // Unsupported nodes are set aside with a
-            // warning instead of failing the profile —
-            // surface the first warning as the error so a
-            // quarantined node never reads as connected.
-            val warnings = applied.optJSONArray("warnings")
-            if (warnings != null) {
-                for (i in 0 until warnings.length()) {
-                    val w = warnings.optJSONObject(i) ?: continue
-                    if (w.optString("level") == "warning") {
-                        throw IllegalStateException(
-                            "$LABEL set the profile aside: ${w.optString("message")}"
-                        )
+        protectFailed = false
+        val appCtx = context.applicationContext
+        val t = Thread({
+            try {
+                if (!ensureCore(appCtx)) return@Thread
+                val home = homeDir ?: File(appCtx.filesDir, "concord")
+                val rel = File(configPath).relativeToOrNull(home)?.path
+                    ?: throw IllegalStateException(
+                        "config is outside the Concord home"
+                    )
+                val applied = rpc(
+                    "config.apply",
+                    JSONObject()
+                        .put("profile", JSONObject().put("path", rel))
+                        .put(
+                            "options",
+                            JSONObject()
+                                .put("testUrl", "")
+                                .put("skipCertVerify", false)
+                                .put("delayTestTimeout", 0)
+                                .put("mitmCapture", false),
+                        ),
+                    12_000,
+                )
+                // Unsupported nodes are set aside with a
+                // warning instead of failing the profile —
+                // surface any non-info warning as the error
+                // so a quarantined node never reads as
+                // connected (build 2198: level spellings
+                // vary — warn/error/fatal all count, and a
+                // bare-string warning counts too).
+                val warnings = applied.optJSONArray("warnings")
+                if (warnings != null) {
+                    for (i in 0 until warnings.length()) {
+                        val w = warnings.optJSONObject(i)
+                        if (w == null) {
+                            val text = warnings.optString(i)
+                            if (text.isNotEmpty()) {
+                                throw IllegalStateException(
+                                    "$LABEL set the profile aside: $text"
+                                )
+                            }
+                            continue
+                        }
+                        val level = w.optString("level").lowercase()
+                        if (level != "info" && level != "debug" &&
+                            level.isNotEmpty()
+                        ) {
+                            throw IllegalStateException(
+                                "$LABEL set the profile aside: " +
+                                    w.optString("message")
+                            )
+                        }
                     }
                 }
+                if (gen != generation.get()) {
+                    runCatching { rpc("engine.stop", JSONObject(), 3_000) }
+                    return@Thread
+                }
+                rpc("engine.start", JSONObject(), 6_000)
+                if (gen != generation.get()) {
+                    runCatching { rpc("engine.stop", JSONObject(), 3_000) }
+                    running = false
+                    return@Thread
+                }
+                running = true
+                stage = "ready"
+            } catch (e: InterruptedException) {
+                // Stop superseded this start.
+                runCatching { rpc("engine.stop", JSONObject(), 3_000) }
+                running = false
+                if (stage == "starting") stage = "idle"
+            } catch (e: Exception) {
+                if (gen == generation.get()) {
+                    lastError = e.message ?: "$LABEL could not start"
+                    stage = "error"
+                }
+                running = false
+                runCatching { rpc("engine.stop", JSONObject(), 3_000) }
             }
-            rpc("engine.start", JSONObject(), 30_000)
-            running = true
-            stage = "ready"
-            true
-        } catch (e: Exception) {
-            lastError = e.message ?: "$LABEL could not start"
-            stage = "error"
+        }, "concord-start")
+        t.isDaemon = true
+        startThread = t
+        t.start()
+        return true
+    }
+
+    /**
+     * Stop the session. Build 2198 (audit High 25): the
+     * state only clears when the engine actually
+     * stopped — an RPC failure or a listener that still
+     * answers keeps running=true and stage=error, so
+     * Dart never believes a live engine is stopped.
+     */
+    fun stop() {
+        generation.incrementAndGet()
+        startThread?.interrupt()
+        if (session == 0L ||
+            (!running && startThread?.isAlive != true && !listenerUp())
+        ) {
+            // Never started (or already stopped): an
+            // engine.stop RPC here would error and the
+            // error path below would stamp a stopped
+            // engine as running — the opposite lie.
             running = false
-            runCatching { rpc("engine.stop", JSONObject(), 5_000) }
-            false
+            if (stage != "error") stage = "idle"
+            return
+        }
+        val rpcOk = runCatching {
+            rpc("engine.stop", JSONObject(), 5_000)
+            true
+        }.getOrDefault(false)
+        // Give the listener a bounded moment to close,
+        // then judge by the port, not by hope.
+        var listenerUp = listenerUp()
+        val deadline = System.currentTimeMillis() + 1_500
+        while (listenerUp && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(100)
+            } catch (_: InterruptedException) {
+                break
+            }
+            listenerUp = listenerUp()
+        }
+        if (rpcOk && !listenerUp) {
+            running = false
+            if (stage != "error") stage = "idle"
+        } else {
+            running = true
+            stage = "error"
+            lastError = if (!rpcOk) {
+                "$LABEL did not answer the stop request"
+            } else {
+                "$LABEL listener is still open after stop"
+            }
         }
     }
 
-    @Synchronized
-    fun stop() {
-        if (session != 0L && running) {
-            runCatching { rpc("engine.stop", JSONObject(), 5_000) }
-        }
-        running = false
-        if (stage != "error") stage = "idle"
-    }
+    private fun listenerUp(): Boolean =
+        runCatching {
+            Socket().use {
+                it.connect(InetSocketAddress("127.0.0.1", PORT), 300)
+            }
+            true
+        }.getOrDefault(false)
 
     private fun listenerReady(): Boolean {
         if (!running) return false
@@ -317,14 +452,25 @@ object ConcordCore {
         appContext = context.applicationContext
         val ready = listenerReady()
         return mapOf(
-            "available" to (libLoaded || File(
+            "available" to (libLoaded || (File(
                 context.applicationInfo.nativeLibraryDir, "libconcord.so",
-            ).exists()),
+            ).exists() && File(
+                context.applicationInfo.nativeLibraryDir, "libconcordjni.so",
+            ).exists())),
             "running" to running,
             "ready" to ready,
-            "stage" to if (running && ready) "ready" else stage,
+            "stage" to when {
+                startThread?.isAlive == true -> "starting"
+                running && ready -> "ready"
+                running && !ready && stage == "ready" -> "error"
+                else -> stage
+            },
             "error" to lastError,
-            "logTail" to "",
+            "logTail" to if (protectFailed) {
+                "protect() is not in force (no live VPN service)"
+            } else {
+                ""
+            },
         )
     }
 }

@@ -98,8 +98,28 @@ String? singBoxConfigError(Profile p) {
       if (p.address.isEmpty) return 'This AnyTLS config has no server.';
       return null;
     case Protocol.snell:
-      if (p.uuidOrPassword.isEmpty) return 'This Snell config has no key (PSK).';
+      if (p.uuidOrPassword.isEmpty)
+        return 'This Snell config has no key (PSK).';
       if (p.address.isEmpty) return 'This Snell config has no server.';
+      // Build 2198 (2197 audit, Snell low): the version
+      // and obfs are judged here in plain words — an
+      // out-of-range version (the editor's free text, a
+      // stored value past the import clamp) or an obfs
+      // mode sing-box does not load used to reach the
+      // core and fail the sidecar start opaquely, and an
+      // obfs host with no mode was silently dropped by
+      // the emitter below.
+      if (p.snellVersion < 1 || p.snellVersion > 4) {
+        return 'This Snell config has version ${p.snellVersion}; '
+            'the engine loads versions 1-4.';
+      }
+      if (p.obfs.isNotEmpty && p.obfs != 'http' && p.obfs != 'tls') {
+        return 'This Snell config has obfs "${p.obfs}"; '
+            'the engine loads http or tls.';
+      }
+      if (p.obfs.isEmpty && p.obfsPassword.isNotEmpty) {
+        return 'This Snell config has an obfs host but no obfs mode.';
+      }
       return null;
     case Protocol.naive:
       if (p.address.isEmpty) return 'This NaiveProxy config has no server.';
@@ -222,11 +242,7 @@ List<String> singBoxServerPorts(String mport) {
     } else if (parts.length == 2) {
       final lo = int.tryParse(parts[0].trim());
       final hi = int.tryParse(parts[1].trim());
-      if (lo != null &&
-          hi != null &&
-          lo >= 1 &&
-          hi <= 65535 &&
-          lo <= hi) {
+      if (lo != null && hi != null && lo >= 1 && hi <= 65535 && lo <= hi) {
         out.add('$lo:$hi');
       }
     }
@@ -244,6 +260,45 @@ int _naiveInsecureConcurrency(Profile p) {
 bool _naiveTruthy(String? v) =>
     v == '1' || v?.toLowerCase() == 'true' || v?.toLowerCase() == 'yes';
 
+/// Build 2198 (2197 audit): Naive extra link parameters
+/// this engine cannot apply, named for the connect
+/// journal / editor instead of stored-and-silent. The
+/// applied subset is quic + insecure_concurrency (and
+/// the TLS fields the parser now consumes into profile
+/// fields); everything else the link carried — padding
+/// above all — is listed. An invalid
+/// insecure_concurrency counts as unapplied too.
+List<String> naiveUnappliedExtras(Profile p) {
+  if (p.protocol != Protocol.naive) return const [];
+  final out = <String>[];
+  for (final e in p.naiveExtras.entries) {
+    if (e.key == 'quic') continue;
+    if (e.key == 'insecure_concurrency' && _naiveInsecureConcurrency(p) > 0) {
+      continue;
+    }
+    out.add(e.key);
+  }
+  return out;
+}
+
+/// Build 2198 (2197 audit): AnyTLS fields stored on the
+/// profile that this engine cannot apply as stored —
+/// a fingerprint sing-box rejects (dropped to the core
+/// default) and an ECH value in the Xray query form
+/// (sing-box takes only the base64 list). Named for the
+/// connect journal / editor; insecure and a base64 ECH
+/// list DO apply and are not listed.
+List<String> anyTlsUnappliedFields(Profile p) {
+  if (p.protocol != Protocol.anytls) return const [];
+  final fp = p.fingerprint.trim().toLowerCase();
+  return [
+    if (fp.isNotEmpty && !singBoxUtlsFingerprints.contains(fp))
+      'fingerprint "$fp" (not one the engine accepts)',
+    if (p.echConfigList.isNotEmpty && !_isBase64EchList(p.echConfigList))
+      'ech (query form; the engine takes a base64 list)',
+  ];
+}
+
 /// The sing-box log level for the app's log-level setting
 /// (build 2116, audit S-06): the setting speaks the Xray
 /// vocabulary (debug/info/warning/error/none); sing-box
@@ -257,10 +312,11 @@ bool _naiveTruthy(String? v) =>
 // destinations to a sidecar log on disk. The cap lived
 // only in the TrustTunnel emitter; it now lives in the
 // shared mapping so no sibling can re-open it.
-String singBoxLogLevel(String setting) => switch (setting.trim().toLowerCase()) {
-  'error' => 'error',
-  _ => 'warn',
-};
+String singBoxLogLevel(String setting) =>
+    switch (setting.trim().toLowerCase()) {
+      'error' => 'error',
+      _ => 'warn',
+    };
 
 /// The full sing-box config JSON for [p] (see the file
 /// header). Throws nothing; pair with [singBoxConfigError].
@@ -322,8 +378,9 @@ Map<String, dynamic> buildSingBoxConfig(
       'password': p.uuidOrPassword,
       'tls': {
         ..._tlsBlock(p),
-        if (singBoxUtlsFingerprints
-            .contains(p.fingerprint.trim().toLowerCase()))
+        if (singBoxUtlsFingerprints.contains(
+          p.fingerprint.trim().toLowerCase(),
+        ))
           'utls': {
             'enabled': true,
             'fingerprint': p.fingerprint.trim().toLowerCase(),
@@ -354,8 +411,7 @@ Map<String, dynamic> buildSingBoxConfig(
       'server_port': p.port,
       'user': p.sshUser.isNotEmpty ? p.sshUser : 'root',
       if (p.sshPassword.isNotEmpty) 'password': p.sshPassword,
-      if (p.sshPrivateKey.isNotEmpty)
-        'private_key': [p.sshPrivateKey],
+      if (p.sshPrivateKey.isNotEmpty) 'private_key': [p.sshPrivateKey],
       if (p.sshPrivateKey.isNotEmpty && p.sshPrivateKeyPassphrase.isNotEmpty)
         'private_key_passphrase': p.sshPrivateKeyPassphrase,
       if (p.sshHostKeyPin.isNotEmpty) 'host_key': [p.sshHostKeyPin],
@@ -375,7 +431,29 @@ Map<String, dynamic> buildSingBoxConfig(
       if (_naiveInsecureConcurrency(p) > 0)
         'insecure_concurrency': _naiveInsecureConcurrency(p),
       if (_naiveTruthy(p.naiveExtras['quic'])) 'quic': true,
-      if (p.sni.isNotEmpty && p.sni != p.address) 'tls': _tlsBlock(p),
+      // Build 2198 (2197 audit): the TLS block appears
+      // whenever ANY TLS field is set. It used to appear
+      // only when SNI was set and differed from the
+      // address, so ALPN / ECH / insecure / fingerprint
+      // stored on the profile vanished whenever SNI was
+      // empty or equal to the server. A plain naive
+      // profile (no TLS fields) emits no block, exactly
+      // as before — no working config changes shape.
+      if (p.sni.isNotEmpty ||
+          p.alpn.isNotEmpty ||
+          p.fingerprint.isNotEmpty ||
+          p.echConfigList.isNotEmpty ||
+          p.allowInsecure)
+        'tls': {
+          ..._tlsBlock(p),
+          if (singBoxUtlsFingerprints.contains(
+            p.fingerprint.trim().toLowerCase(),
+          ))
+            'utls': {
+              'enabled': true,
+              'fingerprint': p.fingerprint.trim().toLowerCase(),
+            },
+        },
     },
     // Hysteria2 (build 2116, audit B2-2/B2-7): only the
     // profiles the Xray core cannot serve whole — an
@@ -406,13 +484,9 @@ Map<String, dynamic> buildSingBoxConfig(
           // object for type gecko (Hysteria2ObfsGecko);
           // emitted only under the geckoPacketSizes
           // setting, so off = the 2125 block exactly.
-          if (geckoPacketSizes &&
-              p.obfs == 'gecko' &&
-              p.geckoMinPacketSize > 0)
+          if (geckoPacketSizes && p.obfs == 'gecko' && p.geckoMinPacketSize > 0)
             'min_packet_size': p.geckoMinPacketSize,
-          if (geckoPacketSizes &&
-              p.obfs == 'gecko' &&
-              p.geckoMaxPacketSize > 0)
+          if (geckoPacketSizes && p.obfs == 'gecko' && p.geckoMaxPacketSize > 0)
             'max_packet_size': p.geckoMaxPacketSize,
         },
       'tls': _tlsBlock(p, defaultAlpn: const ['h3']),
@@ -491,8 +565,7 @@ Map<String, dynamic> buildSingBoxConfig(
         'listen_port': singBoxListenPort,
       },
     ],
-    if (outbound != null)
-      'outbounds': [outbound, ?shadowTlsOutbound],
+    if (outbound != null) 'outbounds': [outbound, ?shadowTlsOutbound],
     if (endpoint != null) 'endpoints': [endpoint],
     'route': {
       // Build 2127 (H3) + build 2126 (D8): the route

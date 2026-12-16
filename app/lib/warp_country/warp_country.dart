@@ -110,10 +110,7 @@ String formatIpv6(List<int> groups) =>
 String? warpGatewayKey(String prefix) {
   final groups = parseIpv6Groups(prefix);
   if (groups == null) return null;
-  return groups
-      .take(6)
-      .map((g) => g.toRadixString(16).padLeft(4, '0'))
-      .join();
+  return groups.take(6).map((g) => g.toRadixString(16).padLeft(4, '0')).join();
 }
 
 /// The IPv4 address written into the gateway's prefix (donor embed):
@@ -133,10 +130,7 @@ String? embedWarpIpv4(String prefix, String ipv4) {
 }
 
 /// The address the core dials: `[…]:2408` (WG) or `[…]:443` (MASQUE).
-String? warpGatewayEndpoint(
-  String prefix, {
-  String proto = 'wg',
-}) {
+String? warpGatewayEndpoint(String prefix, {String proto = 'wg'}) {
   final isMasque = proto == 'masque';
   final embedded = embedWarpIpv4(
     prefix,
@@ -188,15 +182,13 @@ class WarpCountryInfo {
     this.gatewayCount = 0,
   });
 
-  factory WarpCountryInfo.fromMap(Map<String, dynamic> m) =>
-      WarpCountryInfo(
-        code: ((m['code'] ?? m['country']) as String?) ?? '',
-        verified: m['verified'] == true,
-        gatewayCount: (m['gateways'] as num?)?.toInt() ?? 0,
-      );
+  factory WarpCountryInfo.fromMap(Map<String, dynamic> m) => WarpCountryInfo(
+    code: ((m['code'] ?? m['country']) as String?) ?? '',
+    verified: m['verified'] == true,
+    gatewayCount: (m['gateways'] as num?)?.toInt() ?? 0,
+  );
 
-  factory WarpCountryInfo.fromCode(String code) =>
-      WarpCountryInfo(code: code);
+  factory WarpCountryInfo.fromCode(String code) => WarpCountryInfo(code: code);
 
   final String code;
   final bool verified;
@@ -214,16 +206,14 @@ class WarpCountryProbe {
     this.at = 0,
   });
 
-  factory WarpCountryProbe.fromMap(Map<String, dynamic> m) =>
-      WarpCountryProbe(
-        ok: m['ok'] == true,
-        rttMs: (m['rttMs'] as num?)?.toInt() ??
-            (m['rtt'] as num?)?.toInt(),
-        mbps: (m['mbps'] as num?)?.toDouble(),
-        exitLoc: (m['exitLoc'] as String?) ?? (m['loc'] as String?),
-        colo: m['colo'] as String?,
-        at: (m['at'] as num?)?.toInt() ?? 0,
-      );
+  factory WarpCountryProbe.fromMap(Map<String, dynamic> m) => WarpCountryProbe(
+    ok: m['ok'] == true,
+    rttMs: (m['rttMs'] as num?)?.toInt() ?? (m['rtt'] as num?)?.toInt(),
+    mbps: (m['mbps'] as num?)?.toDouble(),
+    exitLoc: (m['exitLoc'] as String?) ?? (m['loc'] as String?),
+    colo: m['colo'] as String?,
+    at: (m['at'] as num?)?.toInt() ?? 0,
+  );
 
   final bool ok;
   final int? rttMs;
@@ -241,15 +231,13 @@ class WarpCountryProbe {
 /// so tests can drive the client (and the page) without a platform.
 class WarpCountryClient {
   WarpCountryClient({MethodChannel? channel})
-      : channel = channel ?? const MethodChannel(kWarpCountryChannel);
+    : channel = channel ?? const MethodChannel(kWarpCountryChannel);
 
   final MethodChannel channel;
 
   /// Countries with a gateway, verified ones first (donor countries()).
   Future<List<WarpCountryInfo>> getCountries() async {
-    final list = await channel.invokeListMethod<dynamic>(
-      'getCountries',
-    );
+    final list = await channel.invokeListMethod<dynamic>('getCountries');
     if (list == null) return const [];
     return list.map((e) {
       if (e is String) return WarpCountryInfo.fromCode(e);
@@ -263,10 +251,9 @@ class WarpCountryClient {
   }
 
   Future<List<WarpCountryGateway>> getGateways(String country) async {
-    final list = await channel.invokeListMethod<dynamic>(
-      'getGateways',
-      {'country': country},
-    );
+    final list = await channel.invokeListMethod<dynamic>('getGateways', {
+      'country': country,
+    });
     if (list == null) return const [];
     return list.whereType<Map>().map((e) {
       return WarpCountryGateway.fromMap(
@@ -297,10 +284,9 @@ class WarpCountryClient {
   /// progress stream. Throws PlatformException with code `no_ipv6`
   /// when the device has no IPv6 route (donor no_ipv6 path).
   Future<Map<String, WarpCountryProbe>> startPing({String? country}) async {
-    final m = await channel.invokeMapMethod<dynamic, dynamic>(
-      'startPing',
-      {'country': country},
-    );
+    final m = await channel.invokeMapMethod<dynamic, dynamic>('startPing', {
+      'country': country,
+    });
     if (m == null) return const {};
     return m.map(
       (k, v) => MapEntry(
@@ -314,8 +300,7 @@ class WarpCountryClient {
     );
   }
 
-  Future<void> cancelPing() =>
-      channel.invokeMethod<void>('cancelPing');
+  Future<void> cancelPing() => channel.invokeMethod<void>('cancelPing');
 
   Future<String> getSelection() async =>
       await channel.invokeMethod<String>('getSelection') ?? kWarpCountryDirect;
@@ -331,10 +316,11 @@ class WarpCountryClient {
     bool fastest = false,
     String proto = 'wg',
   }) async {
-    final endpoint = await channel.invokeMethod<String>(
-      'resolveEndpoint',
-      {'country': country, 'fastest': fastest, 'proto': proto},
-    );
+    final endpoint = await channel.invokeMethod<String>('resolveEndpoint', {
+      'country': country,
+      'fastest': fastest,
+      'proto': proto,
+    });
     return endpoint?.isEmpty == true ? null : endpoint;
   }
 
@@ -358,10 +344,10 @@ class WarpCountryClient {
     required bool ok,
   }) async {
     try {
-      await channel.invokeMethod<void>(
-        'reportOutcome',
-        {'endpoint': endpoint, 'ok': ok},
-      );
+      await channel.invokeMethod<void>('reportOutcome', {
+        'endpoint': endpoint,
+        'ok': ok,
+      });
     } on MissingPluginException {
       // The fail counting lives plugin-side; without it the pick
       // simply falls back to probe evidence alone.
@@ -439,12 +425,7 @@ String? pickWarpEndpoint({
         .where((g) => g.country.toLowerCase() == selection.toLowerCase())
         .toList();
   }
-  for (final g in orderWarpGateways(
-    pool,
-    probes,
-    failures,
-    nowMs: nowMs,
-  )) {
+  for (final g in orderWarpGateways(pool, probes, failures, nowMs: nowMs)) {
     final endpoint = g.endpoint(proto: proto);
     if (endpoint != null) return endpoint;
   }
@@ -503,7 +484,8 @@ WarpCountryGateway warpBestMeasuredGateway(
       continue;
     }
     final bp = probes[best.key]!;
-    final better = (p.mbps != null && bp.mbps == null) ||
+    final better =
+        (p.mbps != null && bp.mbps == null) ||
         (p.mbps != null &&
             bp.mbps != null &&
             (p.mbps! > bp.mbps! ||
@@ -579,15 +561,25 @@ Future<String?> applyCountryToWarp({
     // not block applying the peer the user just picked.
   }
   if (endpoint == null) {
+    // Build 2198 (audit Medium: country peer stale across
+    // protocol switch): Auto clears EVERY slot whatever
+    // protocol it currently runs — a peer pinned while the
+    // masque slot ran WG used to survive Auto after a
+    // switch to MASQUE, because the clear was WG-gated.
     await cfwarp.setOptions(cfwarp.options.copyWith(clearPeer: true));
-    if (masque.options.protocol == 'wg') {
-      await masque.setOptions(masque.options.copyWith(clearPeer: true));
-    }
+    await masque.setOptions(masque.options.copyWith(clearPeer: true));
     xray.warpProfile.peer = '';
   } else {
     await cfwarp.setOptions(cfwarp.options.copyWith(peer: endpoint));
     if (masque.options.protocol == 'wg') {
       await masque.setOptions(masque.options.copyWith(peer: endpoint));
+    } else {
+      // The resolved endpoint is a WireGuard endpoint; a
+      // MASQUE-family slot must not keep a stale one from
+      // when it last ran WG. (Applying a MASQUE-shaped
+      // country endpoint is deferred — owner guard
+      // 2026-12-16: unproven on the working path.)
+      await masque.setOptions(masque.options.copyWith(clearPeer: true));
     }
     xray.warpProfile.peer = endpoint;
   }
@@ -653,5 +645,4 @@ String? warpConnectFailureEndpoint({
 Future<void> recordWarpConnectFailure({
   required WarpCountryClient client,
   required String endpoint,
-}) =>
-    client.reportOutcome(endpoint: endpoint, ok: false);
+}) => client.reportOutcome(endpoint: endpoint, ok: false);

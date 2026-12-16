@@ -824,6 +824,22 @@ class UrClientSession {
 String urClientJwtVaultKey(String accountId) =>
     'urnetwork_client_jwt_$accountId';
 
+/// Every vault key one account owns (build 2198, 2197
+/// audit High 27): the API key AND the cached engine
+/// session. Account removal must delete BOTH — up to 2197
+/// it deleted only the API key, so a removed account's
+/// live client JWT stayed in the vault (a working
+/// credential for an account the owner believes is gone,
+/// resurrectable by any later account-id collision or
+/// vault read). Removal callers iterate this list; the
+/// engine controller's forgetAccount additionally revokes
+/// the cached client server-side and stops a live SDK
+/// session running on the removed account.
+List<String> urAccountVaultKeys(String accountId) => [
+  urNetworkVaultKey(accountId),
+  urClientJwtVaultKey(accountId),
+];
+
 /// How much lifetime a cached client JWT must still have
 /// before a connect reuses it instead of re-exchanging
 /// (build 2156). The token lives 30 days; a day of margin

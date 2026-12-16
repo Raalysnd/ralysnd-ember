@@ -41,9 +41,18 @@ source in this directory (`LanternEngine.java`), modelled on
 LML's decompiled LanternEngine with Ember's Builder values and
 per-app logic.
 
-Rebuild: `javac` (JDK 21, `--cp android.jar:bindings.jar`,
-where bindings.jar is the plugin dex converted with dex2jar)
-then `d8 --min-api 26` → `lantern-bridge.dex`.
+Rebuild (build 2198, audit H5): CI recompiles this dex on
+every build via `scripts/build-lantern-bridge.sh` — `javac`
+against the compile-time stubs in `stubs/` (signatures from
+the shipped plugin dex), `d8 --min-api 26`, then a
+verification pass that every `lantern.io` reference in the
+built dex exists in `lantern-plugin.dex` before installing
+over the asset. Source edits now reach the APK; a stub or
+signature drift fails CI instead of shipping stale. The
+committed asset remains the fallback for local builds that
+do not run the script. The version pin `10.0.5-beta.1`
+(appVersion + plugin dex + native lib) is the official
+core's own — it moves only with a new official core.
 
 ## Native libraries (jniLibs/arm64-v8a)
 

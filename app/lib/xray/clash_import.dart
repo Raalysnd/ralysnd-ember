@@ -22,6 +22,7 @@ import 'dart:convert';
 import 'package:yaml/yaml.dart';
 
 import 'profile_validation.dart';
+import 'tls_cert_pin.dart';
 import 'xray_models.dart';
 
 /// Cheap shape test used by parseSubscription: a Clash
@@ -101,10 +102,23 @@ void _applyClashTransport(Profile p, Map<String, dynamic> e) {
   if (ws is Map) {
     final m = ws.cast<String, dynamic>();
     p.path = _s(m, 'path');
-    final headers = m['headers'];
-    if (headers is Map) {
-      p.host = headers.cast<String, dynamic>()['Host']?.toString() ?? '';
-    }
+    // Build 2198 (2197 audit, Clash field loss): WS early
+    // data and every non-Host header ride too — only the
+    // Host was read, so a CDN-fronted entry lost the
+    // headers its server requires.
+    final ed = _i(m, 'max-early-data');
+    if (ed > 0) p.wsEarlyData = ed;
+    _splitClashHeaders(p, m['headers']);
+  }
+  // Build 2198: xhttp-opts (mihomo's xhttp transport).
+  final xhttp = e['xhttp-opts'];
+  if (xhttp is Map) {
+    final m = xhttp.cast<String, dynamic>();
+    if (_s(m, 'path').isNotEmpty) p.path = _s(m, 'path');
+    if (_s(m, 'host').isNotEmpty) p.host = _s(m, 'host');
+    if (_s(m, 'mode').isNotEmpty) p.mode = _s(m, 'mode');
+    final extra = m['extra'];
+    if (extra is Map) p.xhttpExtra = jsonEncode(extra);
   }
   final grpc = e['grpc-opts'];
   if (grpc is Map) {
@@ -131,16 +145,43 @@ void _applyClashTransport(Profile p, Map<String, dynamic> e) {
   if (http is Map) {
     final m = http.cast<String, dynamic>();
     if (_s(m, 'path').isNotEmpty) p.path = _s(m, 'path');
-    final headers = m['headers'];
-    if (headers is Map) {
-      final host = headers.cast<String, dynamic>()['Host'];
-      if (host is List && host.isNotEmpty) {
-        p.host = host.first.toString();
-      } else if (host != null) {
-        p.host = host.toString();
-      }
+    _splitClashHeaders(p, m['headers']);
+  }
+}
+
+/// Build 2198: a Clash headers map → [Profile.host] plus
+/// the remaining headers as transportHeaders JSON (the
+/// link/JSON-import shape). Values may be scalars or
+/// lists (http-opts); the first list entry wins, as the
+/// builder sends one value per header.
+void _splitClashHeaders(Profile p, dynamic raw) {
+  if (raw is! Map) return;
+  final rest = <String, dynamic>{};
+  for (final e in raw.cast<String, dynamic>().entries) {
+    final v = e.value;
+    final value = v is List
+        ? (v.isEmpty ? '' : v.first.toString())
+        : v.toString();
+    if (e.key.toLowerCase() == 'host') {
+      if (value.isNotEmpty) p.host = value;
+    } else {
+      rest[e.key] = value;
     }
   }
+  if (rest.isNotEmpty) p.transportHeaders = jsonEncode(rest);
+}
+
+/// Build 2198: mihomo's ech-opts ({enable, config}) →
+/// the profile's ECH list. A disabled block reads as no
+/// ECH, as the entry intends.
+String _clashEch(Map<String, dynamic> e) {
+  final ech = e['ech-opts'];
+  if (ech is Map) {
+    final m = ech.cast<String, dynamic>();
+    if (m['enable'] == false) return '';
+    return _s(m, 'config');
+  }
+  return '';
 }
 
 /// One Clash proxy entry → a profile, or null when the
@@ -161,8 +202,33 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final p = base(Protocol.shadowsocks);
       p.method = _s(e, 'cipher');
       p.uuidOrPassword = _s(e, 'password');
+      // Build 2198 (2197 audit): plugin-opts ride into
+      // the SIP002 plugin string — a Clash shadow-tls
+      // entry imported as a bare "shadow-tls" plugin with
+      // no host/password/version, so the front could
+      // never apply and the profile connected unfronted.
+      // obfs entries name the plugin "obfs" with
+      // mode/host opts; the SIP002 name is obfs-local.
       final plugin = _s(e, 'plugin');
-      if (plugin.isNotEmpty) p.plugin = plugin;
+      if (plugin.isNotEmpty) {
+        final opts = e['plugin-opts'];
+        final parts = <String>[
+          plugin.toLowerCase() == 'obfs' ? 'obfs-local' : plugin,
+        ];
+        if (opts is Map) {
+          for (final entry in opts.cast<String, dynamic>().entries) {
+            final key = plugin.toLowerCase() == 'obfs'
+                ? switch (entry.key) {
+                    'mode' => 'obfs',
+                    'host' => 'obfs-host',
+                    _ => entry.key,
+                  }
+                : entry.key;
+            parts.add('$key=${Uri.encodeComponent(entry.value.toString())}');
+          }
+        }
+        p.plugin = parts.join(';');
+      }
       return p;
     case 'vmess':
       final p = base(Protocol.vmess);
@@ -171,6 +237,8 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.scy = _s(e, 'cipher');
       if (e['tls'] == true) p.security = 'tls';
       p.sni = _s(e, 'servername');
+      p.alpn = _joinList(e['alpn']);
+      p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
       return p;
     case 'vless':
@@ -188,6 +256,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       }
       p.sni = _s(e, 'servername');
       p.alpn = _joinList(e['alpn']);
+      p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
       return p;
     case 'trojan':
@@ -196,6 +265,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.security = 'tls';
       p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       p.alpn = _joinList(e['alpn']);
+      p.echConfigList = _clashEch(e);
       _applyClashTransport(p, e);
       return p;
     case 'hysteria2':
@@ -211,6 +281,12 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.hyMport = _joinList(e['ports']);
       p.sni = _s(e, 'sni');
       p.alpn = _joinList(e['alpn']);
+      // Build 2198: mihomo's fingerprint on a hy2 entry
+      // is the certificate pin (SHA-256), not a uTLS
+      // fingerprint — it lands in tlsCertPin when valid.
+      final hyPin = _s(e, 'fingerprint');
+      if (isValidTlsCertPin(hyPin)) p.tlsCertPin = hyPin;
+      p.echConfigList = _clashEch(e);
       return p;
     case 'tuic':
       final p = base(Protocol.tuic);
@@ -220,6 +296,15 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.udpRelayMode = _s(e, 'udp-relay-mode');
       p.sni = _s(e, 'sni');
       p.alpn = _joinList(e['alpn']);
+      // Build 2198: the TUIC extras mihomo entries carry.
+      p.disableSni = e['disable-sni'] == true;
+      p.zeroRttHandshake = e['reduce-rtt'] == true;
+      p.udpOverStream = e['udp-over-stream'] == true;
+      final heartbeat = _s(e, 'heartbeat-interval');
+      if (heartbeat.isNotEmpty) {
+        p.tuicHeartbeat = heartbeat.endsWith('s') ? heartbeat : '${heartbeat}s';
+      }
+      p.echConfigList = _clashEch(e);
       return p;
     case 'wireguard':
       final p = base(Protocol.wireguard);
@@ -238,6 +323,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // and dns — without them a split-tunnel entry
       // silently became a FULL tunnel (the empty list
       // maps to 0.0.0.0/0 + ::/0 in the builder).
+      p.keepAlive = _i(e, 'persistent-keepalive', _i(e, 'keepalive'));
       p.wgAllowedIPs = _joinList(e['allowed-ips']);
       final dns = e['dns'];
       if (dns is List) {
@@ -263,6 +349,16 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.uuidOrPassword = _s(e, 'password');
       final transport = _s(e, 'transport');
       if (transport.isNotEmpty) p.network = transport.toLowerCase();
+      // Build 2198: a port-range entry with no single
+      // port dials the range's first port instead of
+      // importing port 0 (sanitized to a wrong 443).
+      if (p.port < 1 || p.port > 65535) {
+        final range = _s(e, 'port-range');
+        final first = int.tryParse(range.split(RegExp(r'[-:]')).first);
+        if (first != null && first >= 1 && first <= 65535) {
+          p.port = first;
+        }
+      }
       return p;
     case 'trusttunnel':
       // TrustTunnel (2026-12-13): mihomo's entry shape —
@@ -276,18 +372,66 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final opts = <String, dynamic>{
         if (e['quic'] == true) 'quic': true,
         if (e['anti-dpi'] == true || e['anti_dpi'] == true) 'antiDpi': true,
+        // Build 2198: certificate / congestion control /
+        // client-random fields mihomo entries may carry.
+        if (_s(e, 'certificate').isNotEmpty)
+          'certificatePem': _s(e, 'certificate'),
+        if (_s(e, 'congestion-controller').isNotEmpty)
+          'quicCongestionControl': _s(e, 'congestion-controller'),
+        if (_s(e, 'client-random-prefix').isNotEmpty)
+          'clientRandomPrefix': _s(e, 'client-random-prefix'),
       };
       if (opts.isNotEmpty) p.trustTunnelOptions = jsonEncode(opts);
+      return p;
+    case 'anytls':
+      // Build 2198 (2197 audit): anytls entries were
+      // skipped whole — the type was never mapped.
+      final p = base(Protocol.anytls);
+      p.uuidOrPassword = _s(e, 'password');
+      p.security = 'tls';
+      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.alpn = _joinList(e['alpn']);
+      p.echConfigList = _clashEch(e);
+      return p;
+    case 'naive':
+      final p = base(Protocol.naive);
+      p.username = _s(e, 'username');
+      p.uuidOrPassword = _s(e, 'password');
+      p.security = 'tls';
+      p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
+      p.alpn = _joinList(e['alpn']);
+      p.echConfigList = _clashEch(e);
+      return p;
+    case 'ssh':
+      final p = base(Protocol.ssh);
+      p.sshUser = _s(e, 'username');
+      p.sshPassword = _s(e, 'password');
+      p.sshPrivateKey = _s(e, 'private-key');
+      p.sshPrivateKeyPassphrase = _s(e, 'private-key-passphrase');
+      final hostKeys = e['host-key'];
+      if (hostKeys is List && hostKeys.isNotEmpty) {
+        p.sshHostKeyPin = hostKeys.first.toString();
+      } else {
+        p.sshHostKeyPin = _s(e, 'host-key');
+      }
       return p;
     case 'socks5':
       final p = base(Protocol.socks);
       p.username = _s(e, 'username');
       p.uuidOrPassword = _s(e, 'password');
+      if (e['tls'] == true) {
+        p.security = 'tls';
+        p.sni = _s(e, 'sni');
+      }
       return p;
     case 'http':
       final p = base(Protocol.http);
       p.username = _s(e, 'username');
       p.uuidOrPassword = _s(e, 'password');
+      if (e['tls'] == true) {
+        p.security = 'tls';
+        p.sni = _s(e, 'sni');
+      }
       return p;
     default:
       return null;
@@ -306,6 +450,17 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // default where the panel intended a pinned one.
   final fp = _s(e, 'client-fingerprint');
   if (fp.isNotEmpty) p.fingerprint = fp;
+  // Build 2198 (2197 audit, Clash field loss):
+  // skip-cert-verify is set by panels for every TLS
+  // type; only the TrustTunnel branch read it, so a
+  // self-signed vmess/vless/trojan/hy2/tuic/anytls
+  // entry imported with full verification and could
+  // never connect. TUIC's flag rides its own field
+  // (the sidecar emitter reads tuicAllowInsecure).
+  if (e['skip-cert-verify'] == true) {
+    p.allowInsecure = true;
+    if (p.protocol == Protocol.tuic) p.tuicAllowInsecure = true;
+  }
   // reality-opts also rides vmess and trojan entries in
   // mihomo documents; only the vless branch read it, so
   // a REALITY trojan degraded to plain TLS and failed

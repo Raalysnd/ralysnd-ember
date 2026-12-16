@@ -191,14 +191,36 @@ typedef WgEndpoint = ({String host, int port});
 /// connect path tolerates a corrupt store).
 List<WgEndpoint> parseWgFallbackEndpoints(String raw) {
   final out = <WgEndpoint>[];
+  final seen = <String>{};
   for (final part in raw.split(',')) {
     final e = part.trim();
     if (e.isEmpty) continue;
-    final cut = e.lastIndexOf(':');
-    if (cut <= 0 || cut == e.length - 1) continue;
-    final port = int.tryParse(e.substring(cut + 1));
+    // Build 2198: bracketed IPv6 ([::1]:51820) parses to
+    // the bare host; an unbracketed IPv6 literal has no
+    // unambiguous port split and is skipped, never
+    // misread as host '::1' port 51820 by luck.
+    String host;
+    String portText;
+    if (e.startsWith('[')) {
+      final close = e.indexOf(']');
+      if (close <= 1 || close + 1 >= e.length || e[close + 1] != ':') {
+        continue;
+      }
+      host = e.substring(1, close);
+      portText = e.substring(close + 2);
+    } else {
+      final cut = e.lastIndexOf(':');
+      if (cut <= 0 || cut == e.length - 1) continue;
+      host = e.substring(0, cut);
+      if (host.contains(':')) continue; // unbracketed IPv6
+      portText = e.substring(cut + 1);
+    }
+    host = host.trim();
+    if (host.isEmpty || host.contains(RegExp(r'\s'))) continue;
+    final port = int.tryParse(portText.trim());
     if (port == null || port <= 0 || port > 65535) continue;
-    out.add((host: e.substring(0, cut), port: port));
+    if (!seen.add('${host.toLowerCase()}:$port')) continue;
+    out.add((host: host, port: port));
   }
   return out;
 }
@@ -211,6 +233,13 @@ List<WgEndpoint> parseWgFallbackEndpoints(String raw) {
 List<Profile> wgConnectCandidates(Profile p) {
   final out = <Profile>[p];
   for (final e in parseWgFallbackEndpoints(p.wgFallbackEndpoints)) {
+    // A fallback equal to the primary endpoint is not a
+    // fallback — walking it re-dials the dead endpoint
+    // and burns a full proof window (build 2198).
+    if (e.host.toLowerCase() == p.address.trim().toLowerCase() &&
+        e.port == p.port) {
+      continue;
+    }
     final copy = p.copy();
     copy.address = e.host;
     copy.port = e.port;

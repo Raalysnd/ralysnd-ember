@@ -7,7 +7,11 @@
 /// runs daily): A fronted, E clean-IP, D direct, C conduit
 /// (in-proxy through other users), P personal conduit (a friend's
 /// paired station), X upstream proxy. P never joins the automatic
-/// ladder — a personal station is used only when picked.
+/// ladder — a personal station is used only when picked. Build
+/// 2198 (audit High 3): X DOES join Auto when an upstream is set
+/// (in front, MLM's composition) — up to 2197 the Dart order never
+/// named X in Auto, so the Kotlin membership filter dropped the
+/// upstream rungs and a configured proxy silently never ran.
 
 import 'dart:convert';
 import 'dart:io';
@@ -64,9 +68,17 @@ List<String> psiphonRungOrder({
   }
 
   if (method.isNotEmpty) {
+    // A pinned method runs ALONE — including X (build 2198:
+    // the Kotlin side used to treat a lone X as Auto and run
+    // the whole ladder behind it).
     return available(method) ? [method] : const [];
   }
-  var order = psiphonAutoLadder.where(available).toList();
+  // Build 2198 (audit High 3): upstream rungs ride in front of
+  // the automatic ladder when an upstream is set (MLM's shape).
+  var order = <String>[
+    if (hasUpstream) 'X',
+    ...psiphonAutoLadder.where(available),
+  ];
   if (bridgeMode == 'on') {
     order = order.where((r) => r != 'D').toList();
   } else if (bridgeMode == 'off') {
@@ -217,25 +229,51 @@ List<CdnEdge> rankCdnEdges(List<CdnEdge> edges) {
   return indexed.map((e) => e.value).toList();
 }
 
+/// How long a CDN-edge probe result stays feedable to the core
+/// (build 2198, audit Medium — edge-scan staleness). Matches the
+/// controller's pre-connect refresh window: a result older than
+/// this was measured on what may be another network, and feeding
+/// it at preresolved probability 1.0 pins a rung to addresses
+/// nobody has verified lately.
+const psiphonEdgeMaxAgeMs = 15 * 60 * 1000;
+
+/// True when [e]'s last probe succeeded recently enough to feed
+/// the core at [nowMs] (see [psiphonEdgeMaxAgeMs]).
+bool psiphonEdgeFresh(CdnEdge e, int nowMs) =>
+    e.lastOk &&
+    e.lastTestAtMs > 0 &&
+    nowMs - e.lastTestAtMs <= psiphonEdgeMaxAgeMs;
+
 /// The edges the core should use right now, per provider: the
 /// pinned edge alone when the user pinned one and automatic use is
 /// off; otherwise the fastest [perProvider] reachable edges from
-/// the last test (built-ins first when nothing was ever tested —
-/// the connect path refreshes stale results before dialing).
+/// the last test.
+///
+/// Build 2198 (audit Medium): when [nowMs] is supplied (the
+/// connect path always supplies it), only FRESH reachable edges
+/// are fed — a stale winner or a never-tested built-in no longer
+/// reaches the core as a preresolved CIDR at probability 1.0.
+/// An empty feed is honest: rung E drops out and rung A runs on
+/// the core's own fronting. The pinned edge is the user's
+/// explicit pick and is fed regardless of age. [nowMs] omitted
+/// keeps the pre-2198 pure ranking (unit fixtures).
 ({List<String> akamai, List<String> fastly}) cdnEdgesForCore(
   List<CdnEdge> edges, {
   required bool autoUse,
   required String pinnedId,
   int perProvider = 3,
+  int? nowMs,
 }) {
   List<String> pick(String provider, List<CdnEdge> pool) {
     final ranked = rankCdnEdges(
       pool.where((e) => e.provider == provider).toList(),
     );
-    final tested = ranked.where((e) => e.lastOk).toList();
+    final tested = nowMs == null
+        ? ranked.where((e) => e.lastOk).toList()
+        : ranked.where((e) => psiphonEdgeFresh(e, nowMs)).toList();
     // Preresolved CIDRs take IP literals only: a hostname entry
     // contributes its probed IP, never the name itself.
-    final chosen = (tested.isNotEmpty ? tested : ranked)
+    final chosen = (nowMs == null && tested.isEmpty ? ranked : tested)
         .map((e) => e.testedIp ?? e.address)
         .where((a) => InternetAddress.tryParse(a) != null)
         .take(perProvider)
@@ -258,6 +296,37 @@ List<CdnEdge> rankCdnEdges(List<CdnEdge> edges) {
     }
   }
   return (akamai: pick('akamai', edges), fastly: pick('fastly', edges));
+}
+
+/// Build 2198 (audit Medium — hard-coded edges, no refresh):
+/// merges DNS-discovered edge addresses into [edges] in place.
+/// The built-in Akamai/Fastly addresses are a snapshot; the
+/// controller re-resolves the front hostnames before a test and
+/// hands the answers here, so a rotated CDN edge joins the
+/// candidate list without an app update. Only IP literals join,
+/// duplicates (by id) never repeat, and at most [capPerProvider]
+/// NEW edges per provider join per merge so a chatty resolver
+/// cannot grow the stored list without bound. Returns how many
+/// edges were added. Discovered edges start untested — the
+/// probe that follows is what makes them feedable.
+int mergeDiscoveredEdges(
+  List<CdnEdge> edges,
+  List<CdnEdge> discovered, {
+  int capPerProvider = 8,
+}) {
+  final known = edges.map((e) => e.id).toSet();
+  final addedPerProvider = <String, int>{};
+  var added = 0;
+  for (final d in discovered) {
+    if (InternetAddress.tryParse(d.address) == null) continue;
+    if (!known.add(d.id)) continue;
+    final n = addedPerProvider[d.provider] ?? 0;
+    if (n >= capPerProvider) continue;
+    addedPerProvider[d.provider] = n + 1;
+    edges.add(d);
+    added++;
+  }
+  return added;
 }
 
 /// A parsed Conduit personal-pairing (PsiphonPairing's rules, the

@@ -38,9 +38,54 @@ class WgConfResult {
   bool get ok => error.isEmpty && profiles.isNotEmpty;
 }
 
-/// The peer-group key: peers imported from one .conf share the
-/// interface private key and addresses.
-String wgGroupKey(Profile p) => '${p.secretKey}|${p.localAddress}';
+/// The peer-group key: peers imported from one .conf share
+/// ONE interface. Build 2198 (2197 audit High 26): the key
+/// used to be private key + addresses only, so two profiles
+/// that shared those but differed in DNS, MTU, scripts or
+/// AmneziaWG parameters grouped together — and
+/// [wgConfFromProfiles] then emitted the FIRST profile's
+/// interface for the whole group, silently discarding the
+/// selected profile's own interface fields when it was not
+/// first. The key now carries every interface field the
+/// serializer emits from the first profile, so a group only
+/// ever contains profiles whose interface is identical
+/// (exactly what one .conf import stamps). wgExtraKeys is
+/// deliberately NOT in the key: its interface half is
+/// stamped on every imported peer since 2198, but stores
+/// written before that carry it on the first peer only —
+/// including it would split those groups. The serializer
+/// compensates by taking the interface extras from the
+/// first group member that carries any (see
+/// [wgConfFromProfiles]).
+String wgGroupKey(Profile p) => [
+  p.secretKey,
+  p.localAddress,
+  p.wgDns,
+  '${p.mtu}',
+  p.wgPreUp,
+  p.wgPostUp,
+  p.wgPreDown,
+  p.wgPostDown,
+  p.awgJc,
+  p.awgJmin,
+  p.awgJmax,
+  p.awgS1,
+  p.awgS2,
+  p.awgS3,
+  p.awgS4,
+  p.awgH1,
+  p.awgH2,
+  p.awgH3,
+  p.awgH4,
+  p.awgI1,
+  p.awgI2,
+  p.awgI3,
+  p.awgI4,
+  p.awgI5,
+  p.awgJ1,
+  p.awgJ2,
+  p.awgJ3,
+].join('|');
 
 /// The identity key of a profile for store-wide dedupe (the
 /// v2go fold-in): two profiles are the same server when the
@@ -444,11 +489,18 @@ WgConfResult parseWgConf(
     }
     if (line.startsWith('[') && line.endsWith(']')) {
       final name = line.substring(1, line.length - 1).trim().toLowerCase();
-      current = <String, String>{};
       if (name == 'peer') {
+        current = <String, String>{};
         peers.add(current);
       } else {
-        sections[name] = current;
+        // Build 2198 (2197 audit, Medium): a repeated
+        // [Interface] section MERGES into the first (later
+        // keys win) instead of replacing it wholesale —
+        // up to 2197 a config that split its interface
+        // across two headers (some generators do) lost
+        // every key of the first block, PrivateKey
+        // included, and failed as "no PrivateKey".
+        current = sections.putIfAbsent(name, () => <String, String>{});
       }
       continue;
     }
@@ -502,9 +554,16 @@ WgConfResult parseWgConf(
       .where((e) => e.isNotEmpty)
       .join(',');
   // The .conf's DNS (build 2057, audit §6 WG .conf
-  // divergences): stored and shown in the editor — the tunnel's
-  // DNS always comes from Settings, so it is never silently
-  // substituted for it.
+  // divergences): stored and shown in the editor. Build
+  // 2198 (2197 audit, Medium — copy mismatch): this comment
+  // used to claim the tunnel's DNS always comes from
+  // Settings; that stopped being true in 2102. The AWG
+  // engine leg uses THIS DNS when present (awgDnsFor /
+  // awgDnsGuardedFor — a v6-only profile's resolvers are
+  // the only ones its tunnel can reach) and falls back to
+  // the Settings local DNS only when the profile carries
+  // none; the plain Xray leg uses the Settings value,
+  // family-guarded (wgPlainTunDnsGuarded).
   final dns = (iface['dns'] ?? '')
       .split(',')
       .map((e) => e.trim())
@@ -515,7 +574,12 @@ WgConfResult parseWgConf(
   // reads 1420 — the two entry points disagreed against the
   // "one MTU" claim. 1420 is the WireGuard-standard value and
   // the link default, so the conf default matches it now.
-  final mtu = int.tryParse(iface['mtu'] ?? '') ?? 1420;
+  // Build 2198: a non-positive MTU is malformed, not a
+  // value — it reads as absent (the 1420 default) instead
+  // of riding the profile into the serializer's mtu>0
+  // skip and the engine's fallback lottery.
+  final parsedMtu = int.tryParse(iface['mtu'] ?? '') ?? 0;
+  final mtu = parsedMtu > 0 ? parsedMtu : 1420;
 
   // AmneziaWG parameters (build 2033): they live in the
   // [Interface] section in the standard layout (a few
@@ -567,11 +631,20 @@ WgConfResult parseWgConf(
         e.key: e.value,
   };
   final ifaceExtras = extrasOf(iface, consumedIface);
-  String extraKeysFor(Map<String, String> peer, {required bool first}) {
+  String extraKeysFor(Map<String, String> peer) {
     final peerExtras = extrasOf(peer, consumedPeer);
-    if (peerExtras.isEmpty && (!first || ifaceExtras.isEmpty)) return '';
+    if (peerExtras.isEmpty && ifaceExtras.isEmpty) return '';
+    // Build 2198 (2197 audit, Medium): the interface
+    // extras ride on EVERY peer profile, not only the
+    // first. Up to 2197 deleting the first peer of a
+    // multi-peer import silently destroyed the interface
+    // extras (the AmneziaWG device keys among them) for
+    // the survivors, and a group whose first member was
+    // not the import's first emitted an interface without
+    // them. The group serializer emits the interface once,
+    // so the copies never duplicate in the hand-off.
     return jsonEncode({
-      if (first && ifaceExtras.isNotEmpty) 'i': ifaceExtras,
+      if (ifaceExtras.isNotEmpty) 'i': ifaceExtras,
       if (peerExtras.isNotEmpty) 'p': peerExtras,
     });
   }
@@ -605,18 +678,23 @@ WgConfResult parseWgConf(
         preSharedKey: peer['presharedkey'] ?? '',
         localAddress: addresses,
         mtu: mtu,
-        keepAlive: int.tryParse(peer['persistentkeepalive'] ?? '') ?? 0,
+        // Build 2198: a negative keepalive is malformed;
+        // it reads as absent rather than riding the
+        // profile as a value every consumer must re-guard.
+        keepAlive: () {
+          final k = int.tryParse(peer['persistentkeepalive'] ?? '') ?? 0;
+          return k > 0 ? k : 0;
+        }(),
         wgAllowedIPs: allowedIPs,
         wgDns: dns,
         wgPreUp: preUp,
         wgPostUp: postUp,
         wgPreDown: preDown,
         wgPostDown: postDown,
-        // Each profile carries its own peer's extras; the
-        // interface extras ride only on the first profile
-        // a file produces (wgConfFromProfiles emits the
-        // interface once).
-        wgExtraKeys: extraKeysFor(peer, first: out.isEmpty),
+        // Each profile carries its own peer's extras plus
+        // the interface extras (build 2198: on every peer,
+        // so deleting one peer cannot destroy them).
+        wgExtraKeys: extraKeysFor(peer),
         awgJc: awgOf(peer, 'jc'),
         awgJmin: awgOf(peer, 'jmin'),
         awgJmax: awgOf(peer, 'jmax'),
@@ -656,23 +734,49 @@ WgConfResult parseWgConf(
   return WgConfResult(profiles: out, amnezia: amnezia, error: '');
 }
 
-/// Splits "host:port" and "[v6]:port" endpoints.
+/// Whether [host] is a plausible endpoint host: a hostname,
+/// an IPv4 literal or an IPv6 literal (zone id allowed).
+/// Build 2198 (2197 audit, Medium — malformed endpoints):
+/// the splitter used to accept anything with a colon, so
+/// `Endpoint = https://host:51820` imported host
+/// `https://host` and `Endpoint = host name:51820` a host
+/// with a space — profiles that could never dial and
+/// failed later with no hint at the import that made them.
+bool wgEndpointHostPlausible(String host) {
+  if (host.isEmpty || host.length > 253) return false;
+  return RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host) &&
+      !host.startsWith('.') &&
+      !host.startsWith('-');
+}
+
+/// Splits "host:port" and "[v6]:port" endpoints. Build
+/// 2198: the port must be a real port (1–65535 — up to
+/// 2197 a 99999 port imported and only the import-boundary
+/// sanitizer stood between it and the store) and the host
+/// must be plausible (see [wgEndpointHostPlausible]);
+/// anything else is ('', 0) and the peer is skipped like
+/// every other unusable peer.
 (String, int) _splitEndpoint(String endpoint) {
   final e = endpoint.trim();
+  final String host;
+  final String portText;
   if (e.startsWith('[')) {
     final close = e.indexOf(']');
     if (close < 0) return ('', 0);
-    final host = e.substring(1, close);
+    host = e.substring(1, close);
     final rest = e.substring(close + 1);
     if (!rest.startsWith(':')) return ('', 0);
-    return (host, int.tryParse(rest.substring(1)) ?? 0);
+    portText = rest.substring(1);
+  } else {
+    final lastColon = e.lastIndexOf(':');
+    if (lastColon <= 0) return ('', 0);
+    host = e.substring(0, lastColon);
+    portText = e.substring(lastColon + 1);
   }
-  final lastColon = e.lastIndexOf(':');
-  if (lastColon <= 0) return ('', 0);
-  return (
-    e.substring(0, lastColon),
-    int.tryParse(e.substring(lastColon + 1)) ?? 0,
-  );
+  final port = int.tryParse(portText) ?? 0;
+  if (port <= 0 || port > 65535) return ('', 0);
+  if (!wgEndpointHostPlausible(host)) return ('', 0);
+  return (host, port);
 }
 
 /// Serializes one profile back to `.conf` text (build 2095,
@@ -797,10 +901,45 @@ String wgConfFromProfile(Profile p) {
 String wgConfFromProfiles(List<Profile> group) {
   if (group.isEmpty) return '';
   if (group.length == 1) return wgConfFromProfile(group.single);
-  final b = StringBuffer(wgConfFromProfile(group.first));
+  // Build 2198 (2197 audit High 26): the group key now
+  // guarantees identical interface fields, but the
+  // interface EXTRAS are not in the key (pre-2198 stores
+  // carry them on the import's first peer only, which may
+  // not be this group's first — the selected profile is).
+  // Take them from the first member that carries any, so
+  // the emitted interface is the whole interface.
+  var first = group.first;
+  if (_wgExtraSection(first, 'i').isEmpty) {
+    for (final member in group.skip(1)) {
+      final extras = _wgExtraSection(member, 'i');
+      if (extras.isNotEmpty) {
+        first = first.copy()
+          ..wgExtraKeys = jsonEncode({
+            'i': extras,
+            if (_wgExtraSection(first, 'p').isNotEmpty)
+              'p': _wgExtraSection(first, 'p'),
+          });
+        break;
+      }
+    }
+  }
+  final b = StringBuffer(wgConfFromProfile(first));
   for (final peer in group.skip(1)) {
     b.writeln();
     _wgPeerSection(b, peer);
   }
   return b.toString();
 }
+
+/// The names of the unmodelled keys [p] carries (build
+/// 2198, 2197 audit Medium — preservation ≠ application):
+/// wgExtraKeys are preserved and re-emitted verbatim, but
+/// the WG Tunnel parser IGNORES keys it does not know, so
+/// an AmneziaWG v3 device key in here is carried, not
+/// applied. This list lets the connect path journal that
+/// plainly (names only — the values can be key material)
+/// instead of the preservation reading as support.
+List<String> wgExtraKeyNames(Profile p) => [
+  ..._wgExtraSection(p, 'i').keys,
+  ..._wgExtraSection(p, 'p').keys,
+];

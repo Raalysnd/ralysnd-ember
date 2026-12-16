@@ -256,10 +256,11 @@ void main() {
         greaterThan(apply),
       );
       // INCLUDE mode never puts our package in the allowed set.
-      expect(
-        svc.contains('CoreService.appSet(this, CoreService.ONLY) - packageName'),
-        isTrue,
-      );
+      // Build 2198 (audit Medium): the sets come through
+      // SmartIranNative.effectiveSets, and the allowed set is
+      // still minus our package.
+      expect(svc.contains('SmartIranNative.effectiveSets('), isTrue);
+      expect(svc.contains('sets.include - packageName'), isTrue);
     });
 
     test('the TUN DNS is the lwIP router plus the public pair', () {

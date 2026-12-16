@@ -22,6 +22,7 @@ class AetherState {
     this.sinceMs = 0,
     this.error = '',
     this.identity = false,
+    this.identityByProtocol = const {},
     this.engineValidated = false,
     this.identityRefused = false,
     this.probeTopReason = '',
@@ -42,6 +43,11 @@ class AetherState {
     sinceMs: (m['sinceMs'] as num?)?.toInt() ?? 0,
     error: (m['error'] as String?) ?? '',
     identity: m['identity'] == true,
+    identityByProtocol: m['identityByProtocol'] is Map
+        ? (m['identityByProtocol'] as Map).map(
+            (k, v) => MapEntry(k.toString(), v == true),
+          )
+        : const {},
     engineValidated: m['engineValidated'] == true,
     identityRefused: m['identityRefused'] == true,
     probeTopReason: (m['probeTopReason'] as String?) ?? '',
@@ -75,6 +81,22 @@ class AetherState {
   final String error;
   final bool identity;
 
+  /// Build 2198 (audit High 8): per-protocol identity
+  /// validity from the native side — wg needs the WG file,
+  /// masque/mim the MASQUE cert pair, gool BOTH the MASQUE
+  /// pair and its inner WG file. The old single [identity]
+  /// bool was protocol-blind: any file carrying a device_id
+  /// skipped registration for every protocol, so a wrong,
+  /// corrupt or gool-inner-missing identity failed forever.
+  final Map<String, bool> identityByProtocol;
+
+  /// Whether a VALID identity for [protocol] exists. Falls
+  /// back to [identity] only when the native side sent no
+  /// per-protocol map (test doubles / older native).
+  bool identityFor(String protocol) => identityByProtocol.isEmpty
+      ? identity
+      : identityByProtocol[protocol] == true;
+
   /// Build 2116 (B5-8): the engine validated this run's
   /// tunnel end-to-end and the validation is still fresh —
   /// the native data probe trusts it over a cold re-probe.
@@ -95,6 +117,63 @@ class AetherState {
   final String log;
 
   bool get failed => stage == 'failed' || stage == 'crashed';
+}
+
+/// Build 2198 (audit Medium: noise/ECH/SNI/port validation):
+/// the vocabularies the core actually accepts, enforced at
+/// every Dart door (fromJson, copyWith) and again in Kotlin
+/// buildEnv, so a value learned/typed/stored under one
+/// protocol can never reach the core under another.
+const aetherProtocols = {'masque', 'wg', 'gool', 'mim'};
+const aetherScanModes = {
+  'turbo',
+  'balanced',
+  'thorough',
+  'stealth',
+  'ironclad',
+};
+const aetherIpModes = {'v4', 'v6', 'both'};
+const aetherTransports = {'auto', 'h3', 'h2'};
+
+/// The noise values [protocol] understands: MASQUE's table
+/// knows only 'firewall' ('' = that default); the other
+/// protocols read the aethernoize set ('' = balanced).
+Set<String> aetherNoizeValues(String protocol) => protocol == 'masque'
+    ? const {'', 'firewall'}
+    : const {'', 'off', 'light', 'balanced', 'aggressive'};
+
+String aetherValidNoize(String protocol, String noize) =>
+    aetherNoizeValues(protocol).contains(noize) ? noize : '';
+
+/// ECH (engine docs): '' (off/default), 'auto', or a base64
+/// ECH config. Anything else is dropped, never handed to
+/// the core verbatim.
+bool aetherValidEch(String ech) {
+  if (ech.isEmpty || ech == 'auto') return true;
+  if (ech.length < 16 || ech.length % 4 != 0) return false;
+  return RegExp(r'^[A-Za-z0-9+/]+={0,2}$').hasMatch(ech);
+}
+
+/// A MASQUE SNI must be a plain hostname. '' means the
+/// native probe picks. The filtered legacy default is
+/// treated as unset everywhere (audit High 11).
+bool aetherValidSni(String sni) =>
+    sni.isEmpty ||
+    (sni != 'www.cloudflare.com' &&
+        sni.length <= 253 &&
+        RegExp(
+          r'^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+        ).hasMatch(sni.toLowerCase()));
+
+/// A pinned peer must be host:port with a real port
+/// (audit Medium: port validation) — IPv6 in brackets.
+bool aetherValidPeer(String? peer) {
+  if (peer == null || peer.isEmpty) return true;
+  final m = RegExp(r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$')
+      .firstMatch(peer.trim());
+  if (m == null) return false;
+  final port = int.tryParse(m.group(2)!);
+  return port != null && port >= 1 && port <= 65535;
 }
 
 /// Options for one Aether run — the ralysnd AetherOptions subset
@@ -174,18 +253,27 @@ class AetherOptions {
   /// A pinned endpoint "host:port" (disables the scan's choice)
   final String? peer;
 
+  /// The channel map, normalized at the door (build 2198):
+  /// a directly-constructed options object bypasses
+  /// copyWith/fromJson, so the wire values are re-validated
+  /// here — invalid noise/ECH/SNI/peer never reach Kotlin.
   Map<String, Object?> toMap(String engine) => {
     'engine': engine,
-    'protocol': protocol,
-    'scan': scan,
-    'ip': ip,
-    'transport': transport,
-    'ech': ech,
-    'sni': sni,
-    'fragment': fragment,
+    'protocol': aetherProtocols.contains(protocol) ? protocol : 'masque',
+    'scan': aetherScanModes.contains(scan) ? scan : 'turbo',
+    'ip': aetherIpModes.contains(ip) ? ip : 'v4',
+    'transport': aetherTransports.contains(transport) ? transport : 'auto',
+    'ech': protocol != 'wg' ? ech : '',
+    'sni': aetherValidSni(sni.trim().toLowerCase())
+        ? sni.trim().toLowerCase()
+        : '',
+    // Fragment is an H2 first-flight shape; on H3/auto it
+    // is inert and must not be sent as if it applied
+    // (audit Low).
+    'fragment': fragment && transport == 'h2',
     'noize': noize,
-    'keepalive': keepalive,
-    if (peer != null && peer!.isNotEmpty) 'peer': peer,
+    'keepalive': keepalive.clamp(5, 120),
+    if (peer != null && peer!.isNotEmpty && aetherValidPeer(peer)) 'peer': peer,
   };
 
   Map<String, dynamic> toJson() => {
@@ -203,20 +291,39 @@ class AetherOptions {
     if (peer != null) 'peer': peer,
   };
 
-  factory AetherOptions.fromJson(Map<String, dynamic> j) => AetherOptions(
-    protocol: (j['protocol'] as String?) ?? 'masque',
-    scan: (j['scan'] as String?) ?? 'turbo',
-    scanExplicit: j['scanExplicit'] == true,
-    ip: (j['ip'] as String?) ?? 'v4',
-    transport: (j['transport'] as String?) ?? 'auto',
-    transportExplicit: j['transportExplicit'] == true,
-    ech: (j['ech'] as String?) ?? '',
-    sni: (j['sni'] as String?) ?? '',
-    fragment: j['fragment'] == true,
-    noize: (j['noize'] as String?) ?? '',
-    keepalive: (j['keepalive'] as num?)?.toInt() ?? 25,
-    peer: j['peer'] as String?,
-  );
+  factory AetherOptions.fromJson(Map<String, dynamic> j) {
+    String pick(String key, Set<String> allowed, String fallback) {
+      final v = j[key];
+      return v is String && allowed.contains(v) ? v : fallback;
+    }
+
+    final protocol = pick('protocol', aetherProtocols, 'masque');
+    final ech = (j['ech'] as String?) ?? '';
+    final sni = ((j['sni'] as String?) ?? '').trim().toLowerCase();
+    final peer = j['peer'] as String?;
+    return AetherOptions(
+      protocol: protocol,
+      scan: pick('scan', aetherScanModes, 'turbo'),
+      scanExplicit: j['scanExplicit'] == true,
+      ip: pick('ip', aetherIpModes, 'v4'),
+      transport: pick('transport', aetherTransports, 'auto'),
+      transportExplicit: j['transportExplicit'] == true,
+      // Stored ECH is preserved verbatim (owner guard
+      // 2026-12-16: never silently swap a value a working
+      // connect may be using); new values are validated in
+      // copyWith/the editor. On wg it is simply not sent.
+      ech: ech,
+      sni: aetherValidSni(sni) ? sni : '',
+      fragment: j['fragment'] == true,
+      // Stored noise preserved verbatim for the same
+      // reason; the pages now DISPLAY the actual value
+      // instead of 'Default' (audit Medium), and a protocol
+      // switch clears an incompatible pick (copyWith).
+      noize: (j['noize'] as String?) ?? '',
+      keepalive: ((j['keepalive'] as num?)?.toInt() ?? 25).clamp(5, 120),
+      peer: aetherValidPeer(peer) ? peer : null,
+    );
+  }
 
   AetherOptions copyWith({
     String? protocol,
@@ -232,20 +339,43 @@ class AetherOptions {
     int? keepalive,
     String? peer,
     bool clearPeer = false,
-  }) => AetherOptions(
-    protocol: protocol ?? this.protocol,
-    scan: scan ?? this.scan,
-    scanExplicit: scanExplicit ?? this.scanExplicit,
-    ip: ip ?? this.ip,
-    transport: transport ?? this.transport,
-    transportExplicit: transportExplicit ?? this.transportExplicit,
-    ech: ech ?? this.ech,
-    sni: sni ?? this.sni,
-    fragment: fragment ?? this.fragment,
-    noize: noize ?? this.noize,
-    keepalive: keepalive ?? this.keepalive,
-    peer: clearPeer ? null : (peer ?? this.peer),
-  );
+  }) {
+    // Build 2198: normalize the RESULTING combination — a
+    // protocol switch must not carry the old protocol's
+    // noise/ECH vocabulary into the new one (the UI showed
+    // 'Default' while the core ran the other value).
+    final nextProtocol = aetherProtocols.contains(protocol ?? this.protocol)
+        ? (protocol ?? this.protocol)
+        : this.protocol;
+    final nextEch = ech ?? this.ech;
+    final nextSni = (sni ?? this.sni).trim().toLowerCase();
+    final nextPeer = clearPeer ? null : (peer ?? this.peer);
+    return AetherOptions(
+      protocol: nextProtocol,
+      scan: aetherScanModes.contains(scan ?? this.scan)
+          ? (scan ?? this.scan)
+          : this.scan,
+      scanExplicit: scanExplicit ?? this.scanExplicit,
+      ip: aetherIpModes.contains(ip ?? this.ip) ? (ip ?? this.ip) : this.ip,
+      transport: aetherTransports.contains(transport ?? this.transport)
+          ? (transport ?? this.transport)
+          : this.transport,
+      transportExplicit: transportExplicit ?? this.transportExplicit,
+      ech: nextProtocol == 'wg'
+          ? ''
+          : (ech != null && !aetherValidEch(nextEch) ? '' : nextEch),
+      sni: aetherValidSni(nextSni) ? nextSni : '',
+      fragment: fragment ?? this.fragment,
+      // A protocol switch (or a fresh noise pick) must not
+      // carry the other protocol's vocabulary; an untouched
+      // stored value stands (owner guard).
+      noize: (protocol != null && protocol != this.protocol) || noize != null
+          ? aetherValidNoize(nextProtocol, noize ?? this.noize)
+          : this.noize,
+      keepalive: (keepalive ?? this.keepalive).clamp(5, 120),
+      peer: aetherValidPeer(nextPeer) ? nextPeer : null,
+    );
+  }
 }
 
 /// Build 2083: the one-time transport migration for stored
@@ -340,8 +470,7 @@ Duration masqueAutoConnectTimeout(String scan) => Duration(
 /// is 285 s; the 5-rung formula gave ~31 min for the same
 /// wait, which the review rejected.
 Duration wgEngineConnectedTimeout(String scan) => Duration(
-  milliseconds:
-      masqueScanDeadlineMs(scan) + masqueRungHeadroomMs + 60000,
+  milliseconds: masqueScanDeadlineMs(scan) + masqueRungHeadroomMs + 60000,
 );
 
 /// The platform-channel surface of the Aether engines
@@ -353,10 +482,7 @@ class AetherPlatform {
   static const int masqueSocksPort = 20810;
 
   static Future<bool> start(String engine, AetherOptions options) async =>
-      await _channel.invokeMethod<bool>(
-        'aetherStart',
-        options.toMap(engine),
-      ) ??
+      await _channel.invokeMethod<bool>('aetherStart', options.toMap(engine)) ??
       false;
 
   /// Build 2083: the MASQUE carrier ladder — ONE native
@@ -417,10 +543,9 @@ class AetherPlatform {
   /// One Cloudflare trace through the slot's SOCKS (the cfwarp
   /// connect proof and both pages' exit card). Null on failure.
   static Future<Map<String, String>?> trace(String engine) async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-      'aetherTrace',
-      {'engine': engine},
-    );
+    final m = await _channel.invokeMapMethod<dynamic, dynamic>('aetherTrace', {
+      'engine': engine,
+    });
     if (m == null) return null;
     return m.map((k, v) => MapEntry(k.toString(), v.toString()));
   }

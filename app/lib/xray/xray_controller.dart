@@ -1984,6 +1984,7 @@ class XrayController extends ChangeNotifier {
   /// Lab-dial state at every session end.
   bool _hopDialActive = false;
   bool _hopStandDownJournaled = false;
+  bool _sidecarStandDownJournaled = false;
 
   /// The Lab-dial candidate restored from the store document
   /// at load (build 2107, verification iteration 2): a
@@ -2019,6 +2020,7 @@ class XrayController extends ChangeNotifier {
     // the session too (see _hopDialActive).
     _hopDialActive = false;
     _hopStandDownJournaled = false;
+    _sidecarStandDownJournaled = false;
   }
 
   /// Build 2190: an explicit user connect/switch — or a
@@ -6763,7 +6765,10 @@ class XrayController extends ChangeNotifier {
     if (!profiles.any((p) => p.id == selectedProfileId)) {
       selectedProfileId = profiles.isEmpty ? '' : profiles.first.id;
     }
-    await SecretStore.delete(urNetworkVaultKey(accountId));
+    // 2198 H27: API key AND cached JWT go.
+    for (final k in urAccountVaultKeys(accountId)) {
+      await SecretStore.delete(k);
+    }
     final accounts = urAccounts..removeWhere((a) => a.id == accountId);
     await _saveUrAccounts(accounts);
   }
@@ -8129,28 +8134,6 @@ class XrayController extends ChangeNotifier {
       }
       if (_connectedProfileId.isEmpty) {
         _connectedProfileId = selectedProfileId;
-      }
-      // Build 2183 (diag bundle, per-session markers):
-      // the session-start line — profile, subscription,
-      // core version and connect time — latched by
-      // sinceMs so a routine refresh never re-journals it.
-      // This is the line that lets the NEXT export name
-      // the exact session its xray.log segment belongs to
-      // (the 2026-12-11 export could not).
-      if (state.sinceMs != 0 && _sessionStartJournaledFor != state.sinceMs) {
-        _sessionStartJournaledFor = state.sinceMs;
-        final adopted = _profileById(_connectedProfileId);
-        final sub = adopted == null || adopted.subscriptionId.isEmpty
-            ? '—'
-            : adopted.subscriptionId;
-        final who = adopted == null
-            ? state.name
-            : '${adopted.name} (${adopted.id})';
-        diagnostics.add(
-          'connect',
-          'Session start — $who · sub $sub · core $xrayCoreVersion '
-              '· since ${fullDateTime(state.sinceMs)}',
-        );
       }
       // Build 2107 (verification iteration 2): restore the
       // watchdog stand-down for an adopted Lab-dialed
@@ -10351,6 +10334,25 @@ class XrayController extends ChangeNotifier {
     }
     final p = _profileById(_connectedProfileId) ?? selected;
     if (p == null) return;
+    // Build 2198 (audit High 15): a sidecar session's
+    // outbound is a loopback SOCKS hop — shape rotation
+    // reshapes a dial Concord/sing-box owns, so the dead
+    // shapes only burned core restarts and re-applied
+    // underlays to loopback. Stand down like the Lab/hop
+    // sessions; adaptive failover owns recovery.
+    if (_sessionSidecarPort != 0 || servedViaSidecar(p)) {
+      if (!_sidecarStandDownJournaled) {
+        _sidecarStandDownJournaled = true;
+        diagnostics.add(
+          'watchdog',
+          'This session is served by the $_sidecarLabel; '
+              'shape escalation stands down'
+              '${settings.adaptiveFailover ? ' and adaptive failover takes it from here.' : '.'}',
+        );
+      }
+      _resetWatchdogBases();
+      return;
+    }
     // Build 2183 (Smart Iran wiring): read once for this
     // rebuild — both rotations below ride it, so a watchdog
     // restart never silently drops the session's Iran rules.
@@ -10888,7 +10890,7 @@ class XrayController extends ChangeNotifier {
   Future<WarpAttemptParams?> _warpWinner2159() async {
     try {
       final rt = _warpLearningRuntime2159 ??= WarpLearningRuntime();
-      return await rt.winnerFor(_warpNetworkKey2159);
+      return await rt.winnerFor(_warpNetworkKey2159, engine: 'emberwarp'); // 2198 H10
     } catch (_) {
       return null;
     }
@@ -12089,7 +12091,12 @@ class XrayController extends ChangeNotifier {
       // routes WireGuard back into this function, and calling it
       // here would recurse.
       try {
-        await _connectWithFallbackGroup();
+        // Build 2198 (audit High 13): the candidate copy
+        // itself is dialed — a fallback-endpoint copy
+        // carries the primary's id, so resolving through
+        // `selected` re-dialed the primary endpoint and
+        // the fallback was never tried.
+        await _connectWithFallbackGroup(firstOverride: candidate);
       } catch (e) {
         // Build 2095 (audit 2.1): a user disconnect inside
         // the leg cancels the whole walk; a plain failure
@@ -12934,6 +12941,7 @@ class XrayController extends ChangeNotifier {
       // to a full connect, which restarts the proxy with
       // the new flags.
       if (isZapretCandidate(settings.byedpiHop) &&
+          tcpDesyncApplies(next, settings.byedpiHop) &&
           dialProfile.zapretStrategy != settings.byedpiHop) {
         dialProfile = dialProfile.copy()..zapretStrategy = settings.byedpiHop;
       }
@@ -13480,6 +13488,11 @@ class XrayController extends ChangeNotifier {
   /// winner always outranks the Lab's network-level one.
   ({Profile profile, String candidateId})? _dpiLabDial(Profile p) {
     if (!settings.dpiLabEnabled) return null;
+    // Build 2198 (audit High 14): a sidecar-dialed
+    // profile (Concord above all) never rides a Lab
+    // strategy — the zap/shape would land on the
+    // loopback SOCKS hop, not the server handshake.
+    if (servedViaSidecar(p)) return null;
     final win = dpiLabMemory.lookup(networkFp);
     if (win == null) return null;
     // Build 2167 (WS3, the convicted strategy leak): the
@@ -13634,6 +13647,10 @@ class XrayController extends ChangeNotifier {
   /// about the candidate.
   Future<RealPathOutcome?> realPathCheck(Profile shaped) async {
     if (!_labRealPhaseOpen || _dpiLabCancelRequested) return null;
+    // Build 2198 (audit High 14): never grade a shape
+    // for a sidecar-dialed profile through a throwaway
+    // Xray core — that path is not its connect path.
+    if (servedViaSidecar(shaped)) return null;
     // Adversarial B2: re-validate before EVERY candidate —
     // a network switch or foreign VPN landing mid-post-pass
     // must not grade later candidates on the wrong network
@@ -13839,6 +13856,20 @@ class XrayController extends ChangeNotifier {
     // An ineligible profile is refused here, not journaled
     // as a run that tested nothing (iteration 4).
     if (!dpiLabEligible(p)) return const [];
+    // Build 2198 (audit High 14): the Lab grades the
+    // Xray dial; a profile a sidecar will dial (Concord
+    // setting on, ShadowTLS fronting, …) would be graded
+    // on a path its connect never takes.
+    if (servedViaSidecar(p)) {
+      diagnostics.add(
+        'dpilab',
+        'DPI Lab did not run: ${p.name} is served by a '
+            'sidecar engine, so Lab strategies cannot '
+            'shape its dial.',
+        ok: false,
+      );
+      return const [];
+    }
     // Build 2168: a solo candidate the profile does not
     // offer is refused the same way — the page only offers
     // solo for listed candidates, so this is defence in
@@ -15391,7 +15422,10 @@ class XrayController extends ChangeNotifier {
   /// only the auto-reconnect walks (see [connect]): a manual
   /// connect's failure is the selected profile's own and
   /// surfaces as-is.
-  Future<void> _connectWithFallbackGroup({bool allowGroupWalk = true}) async {
+  Future<void> _connectWithFallbackGroup({
+    bool allowGroupWalk = true,
+    Profile? firstOverride,
+  }) async {
     _adaptiveFails = 0;
     _adaptiveSwitches = 0;
     _priorityRecoverySwitches2162 = 0; // W-1: new session, new cap budget.
@@ -15413,9 +15447,9 @@ class XrayController extends ChangeNotifier {
     // selection (see [preselectForNetwork]), so the walk
     // proceeded in the wrong profile's group and marked the
     // wrong profile failed.
-    final first = selected;
+    final first = firstOverride ?? selected;
     try {
-      await _connectSelected();
+      await _connectSelected(profileOverride: firstOverride);
       return;
     } catch (e) {
       // Build 2097 (post-2096 audit C1): a user disconnect is
@@ -15585,8 +15619,11 @@ class XrayController extends ChangeNotifier {
         throw StateError('The $label start was superseded.');
       }
       final st = await stateOf();
-      if (st.ready) return;
-      if (st.stage == 'error') {
+      // Build 2198 (sidecar readiness): a listener that
+      // answers while the engine reports not-running is
+      // a foreign/orphan listener, never readiness.
+      if (st.ready && st.running) return;
+      if (st.stage == 'error' || (st.ready && !st.running)) {
         await stop();
         // Build 2149 (expansion 4): the day's report
         // counts it (the superseded exit above is a
@@ -15657,8 +15694,44 @@ class XrayController extends ChangeNotifier {
   /// Checked FIRST in _startSidecarInner: while the
   /// setting is on, Concord is the carrier the owner
   /// asked for, ahead of Xray/sing-box.
-  bool concordServed(Profile p) =>
-      settings.concordEnabled && concordConfigError(p) == null;
+  bool concordServed(Profile p) {
+    if (!settings.concordEnabled) return false;
+    if (concordConfigError(p) != null) return false;
+    // Build 2198 (audit High 18): Concord must not
+    // pre-empt another engine's gate or toggle —
+    // - ShadowTLS fronting OFF means the plugin stays
+    //   unapplied; Concord applied it anyway.
+    // - SSH with its engine switch OFF must refuse
+    //   ('ssh-off'), not connect through Concord.
+    // - The sing-box toggles (gecko packet sizes, TLS
+    //   fragment, SNI spoofing) are dead on Concord;
+    //   while one is armed for this profile the
+    //   sing-box engine that applies it keeps the dial.
+    // - WireGuard over wstunnel / multi-peer land on a
+    //   SOCKS outbound Concord replaces; the plain path
+    //   that applies them keeps the dial.
+    if (p.shadowTlsPlugin != null && !settings.shadowTlsFronting) {
+      return false;
+    }
+    if (p.protocol == Protocol.ssh && !settings.sidecarSshEnabled) {
+      return false;
+    }
+    if (settings.geckoPacketSizes && p.obfs == 'gecko') return false;
+    final singBoxWouldServe =
+        p.servedBySidecar || shadowTlsServed(p) || sshServed(p);
+    if (singBoxWouldServe &&
+        (settings.sidecarTlsFragment ||
+            (settings.sniSpoofEnabled && settings.sniSpoofRules.isNotEmpty))) {
+      return false;
+    }
+    if (p.protocol == Protocol.wireguard &&
+        settings.wgWstunnel &&
+        isWstunnelUrl(settings.wgWstunnelUrl)) {
+      return false;
+    }
+    if (_wgPeersFor(p).length > 1) return false;
+    return true;
+  }
 
   /// The effective sidecar truth for [p] (build 2126): the
   /// profile's own sidecar routing ([Profile.servedBySidecar])
@@ -15700,6 +15773,11 @@ class XrayController extends ChangeNotifier {
     _sidecarBusy = true;
     try {
       return await _startSidecarInner(p, isCancelled: isCancelled);
+    } catch (_) {
+      // Build 2198 (audit High 28): a failed start leaves
+      // no plaintext credential config behind.
+      await _deleteSidecarConfigs();
+      rethrow;
     } finally {
       _sidecarBusy = false;
     }
@@ -15728,8 +15806,10 @@ class XrayController extends ChangeNotifier {
           'sidecar',
           'sidecar DNS note: "${p.name}" is addressed by '
               'hostname (${p.address}); the Concord engine '
-              'resolves it through its own DoH resolvers, '
-              'outside the tunnel.',
+              'resolves that name through the local DNS '
+              'bootstrap, outside the tunnel — destination '
+              'names resolve through the proxy with your '
+              'remote DNS.',
         );
       }
       final coreDir = await AndroidCore.dataDir();
@@ -15738,13 +15818,25 @@ class XrayController extends ChangeNotifier {
       final configFile = File('${dir.path}/ember.yaml');
       await AtomicJsonStore.writeText(
         configFile,
-        buildConcordConfig(p, logLevel: settings.logLevel),
+        buildConcordConfig(
+          p,
+          logLevel: settings.logLevel,
+          // Build 2198 (audit High 16): the user's own
+          // remote resolvers, proxy-pinned in the
+          // converter; localDns is only the bootstrap.
+          dnsServers: primaryResolvers(settings),
+          localDns: settings.localDns,
+          ipv6: settings.ipv6Route,
+          udpEnabled: settings.enableUdp,
+        ),
       );
       final started = await ConcordPlatform.start(configFile.path);
       if (!started) {
         final st = await ConcordPlatform.state();
         throw StateError(
-          st.error.isNotEmpty ? st.error : 'The Concord engine could not start.',
+          st.error.isNotEmpty
+              ? st.error
+              : 'The Concord engine could not start.',
         );
       }
       await _awaitSidecarReady(
@@ -15838,7 +15930,7 @@ class XrayController extends ChangeNotifier {
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
         configFile,
-        compactJson(buildTrustTunnelConfig(p, logLevel: settings.logLevel)),
+        compactJson(buildTrustTunnelConfig(p, logLevel: settings.logLevel, sidecarTlsFragment: settings.sidecarTlsFragment)), // 2198
       );
       final started = await TrustTunnelBoxPlatform.start([
         'run',
@@ -16050,6 +16142,45 @@ class XrayController extends ChangeNotifier {
     await TrustTunnelBoxPlatform.stop();
     await ConcordPlatform.stop();
     await ZapretPlatform.stop();
+    // Build 2198 (audit High 28): the generated sidecar
+    // configs carry credentials in plaintext; they end
+    // with the session, whoever ended it.
+    await _deleteSidecarConfigs();
+  }
+
+  /// Deletes every generated sidecar config file
+  /// (Concord YAML, sing-box/Sudoku/TrustTunnel JSON) —
+  /// best-effort, idempotent. The Mieru config is
+  /// written by its native core (MieruCore.kt), outside
+  /// this funnel.
+  Future<void> _deleteSidecarConfigs() async {
+    try {
+      final coreDir = await AndroidCore.dataDir();
+      final base = File(coreDir).parent.path;
+      for (final rel in const [
+        'concord/ember.yaml',
+        'singbox/config.json',
+        'sudokubox/config.json',
+        'trusttunnel/config.json',
+        'mieru/client-config.json',
+      ]) {
+        try {
+          final f = File('$base/$rel');
+          if (await f.exists()) await f.delete();
+        } catch (_) {
+          // Best-effort: a stuck file is reaped at the
+          // next start/stop, never a teardown failure.
+        }
+      }
+      // The Mieru protobuf store (credentials) under its
+      // HOME; `replace config` recreates it at start.
+      try {
+        final store = Directory('$base/mieru/.config/mieru');
+        if (await store.exists()) await store.delete(recursive: true);
+      } catch (_) {}
+    } catch (_) {
+      // No data dir (tests) — nothing to delete.
+    }
   }
 
   /// Starts the Zapret desync proxy for a connect whose
@@ -16602,7 +16733,7 @@ class XrayController extends ChangeNotifier {
     unawaited(_save());
   }
 
-  Future<void> _connectSelected() async {
+  Future<void> _connectSelected({Profile? profileOverride}) async {
     // Build 2183 (W-REVIEWFIX M-1): take the lowered-MTU
     // retry's override into a local and clear the field at
     // once — the override is consumed by THIS connect
@@ -16615,7 +16746,10 @@ class XrayController extends ChangeNotifier {
     // the attempt can spend.
     final mtuRetryOverride = _mtuRetryOverride;
     _mtuRetryOverride = 0;
-    final p = selected;
+    // Build 2198 (audit High 13): an explicit override
+    // (the WireGuard fallback-endpoint copy) is the dial
+    // target; selection bookkeeping still keys on its id.
+    final p = profileOverride ?? selected;
     if (p == null) throw StateError('no-profile');
     // Build 2089: every parsed protocol is served now —
     // AnyTLS connects through the sing-box sidecar like
@@ -16838,14 +16972,19 @@ class XrayController extends ChangeNotifier {
       // itself on THIS network is dialed directly, without
       // re-running any funnel.
       final win = shapeCache.lookup(p.id, networkFp);
-      var dialProfile = win == null ? p : profileWithShape(p, win.shapeId);
-      _wdShape = win?.shapeId ?? shapeStock;
+      // Build 2198 (audit High 14/15): a remembered shape
+      // never reshapes a sidecar dial (loopback hop).
+      final effectiveWin = servedViaSidecar(p) ? null : win;
+      var dialProfile = effectiveWin == null
+          ? p
+          : profileWithShape(p, effectiveWin.shapeId);
+      _wdShape = effectiveWin?.shapeId ?? shapeStock;
       _resetWatchdogBases();
-      if (win != null && win.shapeId != shapeStock) {
+      if (effectiveWin != null && effectiveWin.shapeId != shapeStock) {
         diagnostics.add(
           'connect',
-          'Fast path: the ${shapeLabel(win.shapeId)} shape won '
-              'on this network before (${win.rttMs} ms) — dialing '
+          'Fast path: the ${shapeLabel(effectiveWin.shapeId)} shape won '
+              'on this network before (${effectiveWin.rttMs} ms) — dialing '
               'it directly.',
           ok: true,
         );
@@ -16984,6 +17123,18 @@ class XrayController extends ChangeNotifier {
             'The ByeDPI hop is on, but ${p.protocol.label} '
                 'runs on its sidecar engine — this session '
                 'does not ride the desync hop.',
+          );
+        } else if (!tcpDesyncApplies(p, settings.byedpiHop)) {
+          // Build 2198 (audit High 19): UDP/WireGuard/
+          // Hysteria2/QUIC and SNI-anchored strategies on
+          // a non-TLS dial have no TCP ClientHello stream
+          // to desync — the hop stands down, journaled.
+          diagnostics.add(
+            'connect',
+            'The ByeDPI hop is on, but it cannot shape '
+                '${p.name} (${p.protocol.label}'
+                '${p.network.isEmpty ? '' : '/${p.network}'}'
+                ') — this session dials directly.',
           );
         } else if (dialProfile.zapretStrategy != settings.byedpiHop) {
           dialProfile = dialProfile.copy()..zapretStrategy = settings.byedpiHop;
@@ -17158,7 +17309,17 @@ class XrayController extends ChangeNotifier {
       // through it (config_builder). Fatal on failure —
       // there is no fallback resolver trick for a chained
       // outbound (see _startZapretForConnect).
-      if (dialProfile.zapretStrategy.isNotEmpty) {
+      if (dialProfile.zapretStrategy.isNotEmpty && sidecarServed) {
+        // Build 2198 (audit High 14): a Lab zap stamp on
+        // a sidecar dial would desync the loopback hop.
+        diagnostics.add(
+          'connect',
+          'A DPI Lab desync strategy was remembered for '
+              'this network, but ${p.protocol.label} runs '
+              'on its sidecar engine — it is not applied.',
+          ok: false,
+        );
+      } else if (dialProfile.zapretStrategy.isNotEmpty) {
         await _startZapretForConnect(dialProfile.zapretStrategy);
         checkAlive();
       } else if (_sessionZapretStrategy.isEmpty) {
@@ -17305,6 +17466,11 @@ class XrayController extends ChangeNotifier {
           // the plain single-profile path instead.
           !profileUsesGateway(p) &&
           settings.balancerGroupIds.contains(p.subscriptionId) &&
+          // Build 2198: balancer members dial through
+          // Xray outbounds; with Concord on, a member's
+          // connect path is Concord — the balancer would
+          // silently change engines per member.
+          !settings.concordEnabled &&
           !sidecarServed &&
           !chained &&
           !warpChained &&
@@ -18473,8 +18639,15 @@ class XrayController extends ChangeNotifier {
       // the next connect on this network starts proven.
       if (!_scanCancel && !_dpiLabRunning && feed.isNotEmpty) {
         if (networkFp.isEmpty) await refreshNetworkFingerprint();
-        final ranked = feed.where((p) => p.delayMs >= 0).toList()
-          ..sort((a, b) => a.delayMs.compareTo(b.delayMs));
+        // Build 2198 (test-path mismatch): endurance
+        // probes ride a throwaway Xray core; a sidecar-
+        // served profile measured there grades a path
+        // its connect never takes (and recorded a stock
+        // shape win for it). Sidecar profiles keep their
+        // stage-3 verdict, which did ride the sidecar.
+        final ranked =
+            feed.where((p) => p.delayMs >= 0 && !servedViaSidecar(p)).toList()
+              ..sort((a, b) => a.delayMs.compareTo(b.delayMs));
         final top = ranked.take(3).toList();
         if (top.isNotEmpty) {
           scanPhase = 'endurance';

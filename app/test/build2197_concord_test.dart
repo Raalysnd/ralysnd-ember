@@ -69,7 +69,10 @@ void main() {
 
     test('DNS defaults overridden, no China resolvers', () {
       final yaml = buildConcordConfig(_p(Protocol.trojan));
-      expect(yaml, contains('https://1.1.1.1/dns-query'));
+      // Build 2198 (audit High 16): no hard-coded resolver
+      // pair — the default is v2rayNG's DoH, proxy-pinned;
+      // the controller passes the user's own resolvers.
+      expect(yaml, contains('https://cloudflare-dns.com/dns-query#ember'));
       expect(yaml, isNot(contains('doh.pub')));
       expect(yaml, isNot(contains('223.5.5.5')));
       expect(yaml, isNot(contains('114.114.114.114')));
@@ -115,7 +118,10 @@ void main() {
         concordConfigError(_p(Protocol.trusttunnel)),
         contains('does not serve'),
       );
-      expect(concordConfigError(_p(Protocol.sudoku)), contains('does not serve'));
+      expect(
+        concordConfigError(_p(Protocol.sudoku)),
+        contains('does not serve'),
+      );
       final fm = _p(Protocol.vless)..finalMask = '{"tcp":[]}';
       expect(concordConfigError(fm), contains('finalMask'));
       final kcp = _p(Protocol.vless)..network = 'kcp';
@@ -125,10 +131,14 @@ void main() {
     });
 
     test('log level capped at warning (privacy)', () {
-      expect(buildConcordConfig(_p(Protocol.trojan), logLevel: 'debug'),
-          contains('log-level: "warning"'));
-      expect(buildConcordConfig(_p(Protocol.trojan), logLevel: 'info'),
-          contains('log-level: "warning"'));
+      expect(
+        buildConcordConfig(_p(Protocol.trojan), logLevel: 'debug'),
+        contains('log-level: "warning"'),
+      );
+      expect(
+        buildConcordConfig(_p(Protocol.trojan), logLevel: 'info'),
+        contains('log-level: "warning"'),
+      );
     });
 
     test('port is 20868 and free of sibling collisions', () {
@@ -179,7 +189,9 @@ void main() {
         _read('android/app/src/main/res/xml/backup_rules.xml'),
         contains('path="concord/"'),
       );
-      final der = _read('android/app/src/main/res/xml/data_extraction_rules.xml');
+      final der = _read(
+        'android/app/src/main/res/xml/data_extraction_rules.xml',
+      );
       expect('path="concord/"'.allMatches(der).length, 2);
     });
 

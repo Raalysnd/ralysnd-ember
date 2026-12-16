@@ -20,20 +20,15 @@ import 'package:firefox_vpn/xray/trusttunnel_link.dart';
 import 'package:firefox_vpn/xray/xray_models.dart';
 
 String _dart(String rel) => File('lib/$rel').readAsStringSync();
-String _kotlin(String rel) => File(
-  'android/app/src/main/kotlin/com/ralysnd/ember/$rel',
-).readAsStringSync();
+String _kotlin(String rel) =>
+    File('android/app/src/main/kotlin/com/ralysnd/ember/$rel')
+        .readAsStringSync();
 
 // --- TLV encoder (test-side mirror of DEEP_LINK.md) ---
 List<int> _varint(int v) {
   if (v < 64) return [v];
   if (v < 16384) return [0x40 | (v >> 8), v & 0xff];
-  return [
-    0x80 | (v >> 24),
-    (v >> 16) & 0xff,
-    (v >> 8) & 0xff,
-    v & 0xff,
-  ];
+  return [0x80 | (v >> 24), (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
 }
 
 List<int> _tlv(int tag, List<int> value) => [
@@ -120,8 +115,16 @@ void main() {
     test('DER certificate chain becomes PEM', () {
       // Two minimal DER SEQUENCEs.
       final der = Uint8List.fromList([
-        0x30, 0x03, 0x02, 0x01, 0x05,
-        0x30, 0x03, 0x02, 0x01, 0x06,
+        0x30,
+        0x03,
+        0x02,
+        0x01,
+        0x05,
+        0x30,
+        0x03,
+        0x02,
+        0x01,
+        0x06,
       ]);
       final pem = derChainToPem(der)!;
       expect('BEGIN CERTIFICATE'.allMatches(pem).length, 2);
@@ -144,8 +147,11 @@ void main() {
     test('invalid shapes are refused, never throw', () {
       expect(parseLink('tt://?'), isNull);
       expect(parseLink('tt://?!!!not-base64!!!'), isNull);
-      expect(parseLink(_deepLink([0x01, 0x7f, 0x41])), isNull,
-          reason: 'truncated TLV');
+      expect(
+        parseLink(_deepLink([0x01, 0x7f, 0x41])),
+        isNull,
+        reason: 'truncated TLV',
+      );
       expect(
         parseLink(_deepLink([..._tlv(0x00, _varint(3)), ..._minimalPayload()])),
         isNull,
@@ -157,7 +163,12 @@ void main() {
         reason: 'unknown upstream protocol',
       );
       expect(
-        parseLink(_deepLink([..._minimalPayload(), ..._tlv(0x07, [1, 0])])),
+        parseLink(
+          _deepLink([
+            ..._minimalPayload(),
+            ..._tlv(0x07, [1, 0]),
+          ]),
+        ),
         isNull,
         reason: 'bool must be one byte',
       );
@@ -227,9 +238,8 @@ void main() {
     });
 
     test('share codec round-trips', () {
-      final p = _tt(
-        options: jsonEncode({'quic': true, 'antiDpi': true}),
-      )..allowInsecure = true;
+      final p = _tt(options: jsonEncode({'quic': true, 'antiDpi': true}))
+        ..allowInsecure = true;
       final link = profileToLink(p);
       expect(link, startsWith('tt://alice:s3cret@203.0.113.9:443?'));
       final back = parseLink(link)!;
@@ -303,7 +313,10 @@ void main() {
       final tls = out['tls'] as Map;
       expect(tls['alpn'], ['h3']);
       expect(tls.containsKey('utls'), isFalse);
-      expect(tls['fragment'], isTrue);
+      // Build 2198 (2197 audit): fragment is a TLS-record
+      // effect, meaningless on HTTP/3 — no longer emitted
+      // there (the golden previously pinned the bug).
+      expect(tls.containsKey('fragment'), isFalse);
     });
 
     test('log level capped at warn (privacy: no destinations)', () {

@@ -134,10 +134,10 @@ void main() {
       // MASQUE)' is localized now — ARB key
       // emberWarpSettingsPageMimMasqueOverMasque (en
       // preserved); the tuple reads it via AppLocalizations.
+      expect(p, contains("'mim'"));
       expect(
         p,
-        contains(
-            "('mim', AppLocalizations.of(context).emberWarpSettingsPageMimMasqueOverMasque)"),
+        contains('emberWarpSettingsPageMimMasqueOverMasque'),
       );
     });
   });

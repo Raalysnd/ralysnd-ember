@@ -104,6 +104,10 @@ type Daemon struct {
 	sessionKey []byte
 	// autoTesting is set while an automatic connection test runs.
 	autoTesting atomic.Bool
+	// idleSleepOff is the host's in-memory override (build
+	// 2198): the phone never sleeps, without rewriting the
+	// user's persisted proxy.idle_sleep.
+	idleSleepOff atomic.Bool
 	// tokenOnly makes the API answer only the local token or a signed-in
 	// browser (RequireLocalToken).
 	tokenOnly atomic.Bool
@@ -627,6 +631,13 @@ func (d *Daemon) reconnectOnNewNetwork(engine *proxyEngine, controller *proxy.Co
 	logx.Warn("reconnecting to Mozilla after a network change failed err=%s", logx.Err(err))
 }
 
+// DisableIdleSleep turns idle sleep off in memory only
+// (build 2198, audit medium): the phone host calls it at
+// start instead of rewriting proxy.idle_sleep in the
+// user's config file, which silently destroyed their
+// stored setting on every start.
+func (d *Daemon) DisableIdleSleep() { d.idleSleepOff.Store(true) }
+
 // ExitCountry is the country code the traffic leaves from: the selected
 // location's, or for the recommended location (which has no country of
 // its own) the exit's once a test or exit check found it; "" while it is
@@ -986,31 +997,46 @@ func (d *Daemon) updateSettings(next config.Config, newPassword *string) (settin
 	if err := next.Validate(); err != nil {
 		return settingsChange{}, err
 	}
-	if !slices.Equal(next.DNS.Servers, prev.DNS.Servers) || next.DNS.FallbackToSystem != prev.DNS.FallbackToSystem || next.DNS.IPVersion != prev.DNS.IPVersion {
-		if err := configureDNS(next.DNS); err != nil {
-			return settingsChange{}, fmt.Errorf("invalid dns.servers: %w", err)
-		}
-	}
-	if next.Proxy.IPVersion != prev.Proxy.IPVersion {
-		configureProxyIPVersion(next.Proxy)
-	}
-	if next.Network.APIRelay != prev.Network.APIRelay ||
-		next.Network.APIRelayEnabled != prev.Network.APIRelayEnabled ||
-		next.Network.SharedRelayEnabled != prev.Network.SharedRelayEnabled ||
-		next.Network.APIRelayECH != prev.Network.APIRelayECH ||
-		next.Network.APIRelayECHConfig != prev.Network.APIRelayECHConfig {
-		if err := configureAPIRelay(next.Network); err != nil {
-			return settingsChange{}, fmt.Errorf("invalid network.api_relay: %w", err)
-		}
-	}
-	if next.Network.BootstrapSocks != prev.Network.BootstrapSocks ||
-		next.Network.BootstrapRelayURL != prev.Network.BootstrapRelayURL ||
-		next.Network.BootstrapRelayKey != prev.Network.BootstrapRelayKey {
-		if err := configureBootstrap(next.Network); err != nil {
-			return settingsChange{}, fmt.Errorf("invalid bootstrap egress: %w", err)
-		}
-	}
+	// Build 2198 (audit medium): SAVE FIRST, then apply
+	// live. The old order applied DNS/relay/bootstrap to
+	// the running process before saving, so a failed save
+	// left live state diverged from the persisted config
+	// with no record. Now a failed apply rolls the file
+	// back to prev and re-applies prev, so live and
+	// persisted state never disagree after an error.
 	if err := config.Save(d.paths.Config, next); err != nil {
+		return settingsChange{}, err
+	}
+	apply := func(cfg config.Config, from config.Config) error {
+		if !slices.Equal(cfg.DNS.Servers, from.DNS.Servers) || cfg.DNS.FallbackToSystem != from.DNS.FallbackToSystem || cfg.DNS.IPVersion != from.DNS.IPVersion {
+			if err := configureDNS(cfg.DNS); err != nil {
+				return fmt.Errorf("invalid dns.servers: %w", err)
+			}
+		}
+		if cfg.Proxy.IPVersion != from.Proxy.IPVersion {
+			configureProxyIPVersion(cfg.Proxy)
+		}
+		if cfg.Network.APIRelay != from.Network.APIRelay ||
+			cfg.Network.APIRelayEnabled != from.Network.APIRelayEnabled ||
+			cfg.Network.SharedRelayEnabled != from.Network.SharedRelayEnabled ||
+			cfg.Network.APIRelayECH != from.Network.APIRelayECH ||
+			cfg.Network.APIRelayECHConfig != from.Network.APIRelayECHConfig {
+			if err := configureAPIRelay(cfg.Network); err != nil {
+				return fmt.Errorf("invalid network.api_relay: %w", err)
+			}
+		}
+		if cfg.Network.BootstrapSocks != from.Network.BootstrapSocks ||
+			cfg.Network.BootstrapRelayURL != from.Network.BootstrapRelayURL ||
+			cfg.Network.BootstrapRelayKey != from.Network.BootstrapRelayKey {
+			if err := configureBootstrap(cfg.Network); err != nil {
+				return fmt.Errorf("invalid bootstrap egress: %w", err)
+			}
+		}
+		return nil
+	}
+	if err := apply(next, prev); err != nil {
+		_ = config.Save(d.paths.Config, prev)
+		_ = apply(prev, next)
 		return settingsChange{}, err
 	}
 	d.mu.Lock()

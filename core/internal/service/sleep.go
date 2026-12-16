@@ -294,6 +294,9 @@ func (d *Daemon) sleepWhenIdle(e *proxyEngine, stopped <-chan struct{}) {
 // nothing has used its controller for that long, and reports whether it
 // did.
 func (d *Daemon) sleepIfIdle(e *proxyEngine) bool {
+	if d.idleSleepOff.Load() {
+		return false
+	}
 	limit := d.config().Proxy.IdleSleep.Duration()
 	if limit <= 0 {
 		return false

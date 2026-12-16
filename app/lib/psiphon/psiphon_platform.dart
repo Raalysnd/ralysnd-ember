@@ -97,10 +97,15 @@ class PsiphonPlatform {
     required List<String> protocols,
     required String dns,
     required int mtu,
-    // Build 2057 (audit F-M4): capture IPv6 in the TUN only when
-    // true. Optional (default true) so the Xray underlay call site
-    // in xray_controller.dart keeps compiling unchanged — it runs
-    // proxy-only, where the flag has no effect.
+    // Build 2057 (audit F-M4): the Xray ipv6Route choice, carried
+    // for the record. Build 2198 (audit High 2): the Psiphon
+    // bridge is IPv4-only, so the service captures IPv6 into the
+    // TUN and drops it REGARDLESS of this flag — honouring
+    // ipv6Route=false (its default) would let IPv6 bypass the
+    // tunnel entirely, a leak, not a routing choice. The flag
+    // stays in the call shape so the Xray underlay call site
+    // keeps compiling unchanged; the service logs the
+    // containment on every start.
     bool ipv6 = true,
     // Build 2065: the strategy ladder. All optional with the
     // pre-2065 defaults, so the Xray underlay call site keeps its

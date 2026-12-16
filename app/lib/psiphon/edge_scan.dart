@@ -141,6 +141,14 @@ class EdgeScanHit {
 class EdgeScanResult {
   /// Reachable edges, latency ascending; input order breaks ties.
   final List<EdgeScanHit> reachable;
+
+  /// Build 2198 (audit Medium — edge-scan staleness): the
+  /// candidates that were probed and FAILED, by identity. Up to
+  /// 2197 only their count survived, so the controller could
+  /// write back hits but never failures — a dead edge kept its
+  /// old lastOk=true and stayed feedable. Skipped candidates
+  /// are NOT in this list: unprobed is not failed.
+  final List<EdgeScanCandidate> failedCandidates;
   final int probedCount;
   final int failedCount;
 
@@ -151,6 +159,7 @@ class EdgeScanResult {
 
   const EdgeScanResult({
     required this.reachable,
+    this.failedCandidates = const [],
     required this.probedCount,
     required this.failedCount,
     required this.skippedCount,
@@ -205,6 +214,7 @@ Future<EdgeScanResult> scanCdnEdges(
     );
   }
   final hits = <(int, EdgeScanHit)>[]; // (input index, hit)
+  final failures = <EdgeScanCandidate>[];
   var probed = 0;
   var failed = 0;
   var next = 0;
@@ -236,6 +246,7 @@ Future<EdgeScanResult> scanCdnEdges(
         )));
       } else {
         failed++;
+        failures.add(candidate);
       }
     }
   }
@@ -254,6 +265,7 @@ Future<EdgeScanResult> scanCdnEdges(
           : EdgeScanEnd.exhausted;
   return EdgeScanResult(
     reachable: [for (final h in hits) h.$2],
+    failedCandidates: failures,
     probedCount: probed,
     failedCount: failed,
     skippedCount: candidates.length - probed,

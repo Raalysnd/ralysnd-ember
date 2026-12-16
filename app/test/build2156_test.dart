@@ -375,6 +375,10 @@ void main() {
           case 'urState':
             return stateMap;
           case 'urSetOn':
+            // Build 2198: echo the requested location like
+            // the real service (reqName/reqCode) — connect
+            // only claims a verdict for its own request.
+            final args = call.arguments as Map;
             stateMap = {
               'available': true,
               'running': true,
@@ -382,6 +386,8 @@ void main() {
               'stage': 'up',
               'exitCountry': 'United States',
               'exitCode': 'US',
+              'reqName': args['locationName'] ?? '',
+              'reqCode': args['locationCode'] ?? '',
               'up': 10,
               'down': 20,
             };

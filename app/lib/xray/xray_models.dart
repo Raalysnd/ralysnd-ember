@@ -2092,7 +2092,12 @@ const _xrayReservedPorts = <int>{
   20865,
   20866,
   20867,
+  20868, // Concord mixed-port (2197)
   20870,
+  20900, // WARP country probe lanes (2198)
+  20901,
+  20902,
+  20903,
   28964,
 };
 
@@ -4780,7 +4785,19 @@ class WarpProfile {
       'v6',
       'dual',
     ], 'v4');
-    w.masqueSni = _str(j, 'masqueSni', w.masqueSni);
+    // Build 2198 (audit High 11): a stored legacy default
+    // (www.cloudflare.com, filtered) or an empty/invalid
+    // value migrates to the tested default — it used to
+    // ride verbatim into EmberWarp forever.
+    final storedSni = _str(j, 'masqueSni', w.masqueSni).trim().toLowerCase();
+    w.masqueSni =
+        storedSni.isEmpty ||
+            storedSni == 'www.cloudflare.com' ||
+            !RegExp(
+              r'^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
+            ).hasMatch(storedSni)
+        ? 'chatgpt.com'
+        : storedSni;
     w.fragment = _bool(j, 'fragment', w.fragment);
     w.defaultsReset2114 = _bool(j, 'defaultsReset2114', false);
     if (!w.defaultsReset2114) {
@@ -4791,7 +4808,21 @@ class WarpProfile {
     }
     w.dns = _str(j, 'dns', w.dns);
     w.exitLoc = _str(j, 'exitLoc', w.exitLoc);
-    w.peer = _str(j, 'peer', w.peer);
+    // Build 2198 (audit Medium: port validation): a peer
+    // without a real host:port (port 1-65535) is dropped
+    // at load instead of reaching the core's argv.
+    final storedPeer = _str(j, 'peer', w.peer).trim();
+    final peerMatch = RegExp(
+      r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$',
+    ).firstMatch(storedPeer);
+    final peerPort = peerMatch == null
+        ? null
+        : int.tryParse(peerMatch.group(2)!);
+    w.peer =
+        storedPeer.isEmpty ||
+            (peerPort != null && peerPort >= 1 && peerPort <= 65535)
+        ? storedPeer
+        : '';
     w.obfuscation = _pick(_str(j, 'obfuscation', w.obfuscation), const [
       'auto',
       'off',
@@ -4799,7 +4830,11 @@ class WarpProfile {
       'http',
     ], 'auto');
     w.ech = _bool(j, 'ech', w.ech);
-    w.echDns = _str(j, 'echDns', w.echDns);
+    // Build 2198: the ECH resolver must be encrypted
+    // (https DoH) — a stored plain-UDP/TCP resolver is
+    // dropped to the encrypted default ('' in warp_args).
+    final storedEchDns = _str(j, 'echDns', w.echDns).trim();
+    w.echDns = storedEchDns.startsWith('https://') ? storedEchDns : '';
     w.finalMask = _str(j, 'finalMask', w.finalMask);
     w.dialMode = _str(j, 'dialMode', w.dialMode);
     return w;

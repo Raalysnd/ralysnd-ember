@@ -2339,20 +2339,32 @@ String buildTunnelConfig(
   // _zapretUnderlayOutbound) — no new parameter, so
   // every existing call site builds zapret-free configs
   // from stored profiles exactly as before.
-  final zapretUnderlay = p.zapretStrategy.isNotEmpty;
+  // Build 2198 (audit High 14/15/19): a sidecar session's
+  // outbound is a loopback SOCKS hop — chaining an
+  // underlay/zapret/fragment onto it desyncs or relays
+  // the loopback connection, never the server handshake.
+  // The controller already refuses these combinations;
+  // this is the builder-side lock so no caller (watchdog
+  // rotation above all) can re-apply them.
+  final sidecarHop = sidecarSocksPort > 0;
+  final zapretUnderlay = p.zapretStrategy.isNotEmpty && !sidecarHop;
+  final psiphonChain = psiphonUnderlay && !sidecarHop;
+  final warpChain = warpUnderlay && !sidecarHop;
+  final dnsttChain = dnsttUnderlay && !sidecarHop;
+  final olcrtcChain = olcrtcUnderlay && !sidecarHop;
   // Build 2161: the overlay never applies to a sidecar-served
   // profile (its outbound IS the sidecar hop; retagging it
   // would corrupt the session). The controller already
   // refuses the combination; this is the builder-side lock.
   final overlayActive = warpOverlay && sidecarSocksPort == 0;
-  final echDialer = p.afEch
-      ? (warpUnderlay
+  final echDialer = p.afEch && !sidecarHop
+      ? (warpChain
             ? warpUnderlayTag
-            : psiphonUnderlay
+            : psiphonChain
             ? psiphonUnderlayTag
-            : dnsttUnderlay
+            : dnsttChain
             ? dnsttUnderlayTag
-            : olcrtcUnderlay
+            : olcrtcChain
             ? olcrtcUnderlayTag
             : zapretUnderlay
             ? zapretUnderlayTag
@@ -2385,7 +2397,9 @@ String buildTunnelConfig(
   // Multi-peer WireGuard (build 2075, feature item 27): the
   // session's outbound carries every peer of the profile's
   // .conf group; the stored profiles are never rewritten.
-  if (wgPeerProfiles.length > 1 && p.protocol == Protocol.wireguard) {
+  if (!sidecarHop &&
+      wgPeerProfiles.length > 1 &&
+      p.protocol == Protocol.wireguard) {
     final settings = outbound['settings'];
     if (settings is Map<String, dynamic>) {
       settings['peers'] = [
@@ -2396,7 +2410,7 @@ String buildTunnelConfig(
   // WireGuard over WebSocket (build 2072): the session's
   // config points the peer at the local wstunnel forwarder;
   // the stored profile keeps the real endpoint.
-  if (wgWstunnelPort > 0 && p.protocol == Protocol.wireguard) {
+  if (!sidecarHop && wgWstunnelPort > 0 && p.protocol == Protocol.wireguard) {
     final peers = (outbound['settings'] as Map?)?['peers'];
     if (peers is List && peers.isNotEmpty && peers.first is Map) {
       (peers.first as Map)['endpoint'] = '127.0.0.1:$wgWstunnelPort';
@@ -2435,10 +2449,11 @@ String buildTunnelConfig(
     // FinalMask mode with the global fragment on, where
     // the proxy carries the fragment in its own finalmask
     // and never chains to `frag`.
-    if (p.afTcpNoise ||
-        (sniffGuardFragment &&
-            !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
-        (s.fragmentEnabled && !s.fragmentViaFinalmask))
+    if (!sidecarHop &&
+        (p.afTcpNoise ||
+            (sniffGuardFragment &&
+                !(s.fragmentViaFinalmask && s.fragmentEnabled)) ||
+            (s.fragmentEnabled && !s.fragmentViaFinalmask)))
       _fragmentOutbound(
         s,
         noise: p.afTcpNoise,
@@ -2450,15 +2465,15 @@ String buildTunnelConfig(
       ),
   ];
   if (echDialer == echOutboundTag) extraOutbounds.add(_echOutbound());
-  if (psiphonUnderlay) {
+  if (psiphonChain) {
     _chainThroughPsiphon(outbound, extraOutbounds);
     extraOutbounds.add(_psiphonUnderlayOutbound());
   }
-  if (dnsttUnderlay) {
+  if (dnsttChain) {
     _chainThroughUnderlay(outbound, extraOutbounds, dnsttUnderlayTag);
     extraOutbounds.add(_dnsttUnderlayOutbound());
   }
-  if (olcrtcUnderlay) {
+  if (olcrtcChain) {
     _chainThroughUnderlay(outbound, extraOutbounds, olcrtcUnderlayTag);
     extraOutbounds.add(_olcrtcUnderlayOutbound());
   }
@@ -2466,7 +2481,7 @@ String buildTunnelConfig(
     _chainThroughUnderlay(outbound, extraOutbounds, zapretUnderlayTag);
     extraOutbounds.add(_zapretUnderlayOutbound());
   }
-  if (warpUnderlay && !overlayActive) {
+  if (warpChain && !overlayActive) {
     _chainThroughUnderlay(outbound, extraOutbounds, warpUnderlayTag);
     extraOutbounds.add(_warpUnderlayOutbound());
     extraOutbounds.add(_warpExitOutbound(warp ?? WarpProfile()));
@@ -2521,7 +2536,7 @@ String buildTunnelConfig(
       // egress enters here and leaves through the exit-node.
       // Build 2161: the overlay shares the return path — its
       // rule below sends the egress to ember-exit instead.
-      if (warpUnderlay || overlayActive) _warpSecondaryInbound(),
+      if (warpChain || overlayActive) _warpSecondaryInbound(),
     ],
     'outbounds': [
       // Build 2161: with the overlay on, its outbound leads
@@ -2546,7 +2561,7 @@ String buildTunnelConfig(
         // (build 2030): the secondary inbound's traffic is the
         // underlay core's own egress and must never fall into
         // the preset rules below.
-        if (warpUnderlay && !overlayActive)
+        if (warpChain && !overlayActive)
           {
             'type': 'field',
             'inboundTag': [warpSecondaryTag],
@@ -2643,7 +2658,7 @@ String buildTestConfig(
           p,
           s,
           fragment: s.fragmentEnabled || p.afTcpNoise,
-          echDialer: p.afEch ? echOutboundTag : null,
+          echDialer: p.afEch && sidecarSocksPort == 0 ? echOutboundTag : null,
         );
   if (outbound == null) {
     throw StateError('protocol not supported by the core: ${p.protocol}');
@@ -2658,17 +2673,21 @@ String buildTestConfig(
     _directOutbound(),
     // Build 2126 (D2): same FinalMask rule as the
     // tunnel config's extra outbounds.
-    if (p.afTcpNoise || (s.fragmentEnabled && !s.fragmentViaFinalmask))
+    if (sidecarSocksPort == 0 &&
+        (p.afTcpNoise || (s.fragmentEnabled && !s.fragmentViaFinalmask)))
       _fragmentOutbound(
         s,
         noise: p.afTcpNoise,
         fragment: s.fragmentEnabled && !s.fragmentViaFinalmask,
         dialMode: p.dialMode,
       ),
-    if (p.afEch) _echOutbound(),
-    if (p.zapretStrategy.isNotEmpty) _zapretUnderlayOutbound(),
+    if (p.afEch && sidecarSocksPort == 0) _echOutbound(),
+    // Build 2198: never chain the desync proxy onto a
+    // sidecar's loopback hop (see buildTunnelConfig).
+    if (p.zapretStrategy.isNotEmpty && sidecarSocksPort == 0)
+      _zapretUnderlayOutbound(),
   ];
-  if (p.zapretStrategy.isNotEmpty) {
+  if (p.zapretStrategy.isNotEmpty && sidecarSocksPort == 0) {
     _chainThroughUnderlay(outbound, zapretTestOutbounds, zapretUnderlayTag);
   }
   return compactJson({

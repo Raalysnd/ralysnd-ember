@@ -157,6 +157,10 @@ void main() {
         'plugin',
         'wgPreUp',
         'wgPostUp',
+        // PIN UPDATED 2198 (2197 audit Medium): the down
+        // scripts join their up twins in the vault.
+        'wgPreDown',
+        'wgPostDown',
       });
       expect(subscriptionSecretFields, {
         'url',

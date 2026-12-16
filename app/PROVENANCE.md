@@ -18,12 +18,12 @@ byte-exact, its staging test pins the digest.
 | libtunlink.so | TUN bridge for the Xray engine (fd passed over a unix socket) | In-tree Go program wrapping xjasonlyu/tun2socks v2 (BUILD-LOG-2.md) |
 | libtun2socks.so | badvpn tun2socks, the Psiphon engine's TUN bridge | Vendored byte-exact from the MLM APK extract; digest pinned by test/psiphon_transplant_test.dart |
 | libsingbox.so | sing-box sidecar (TUIC / Snell / NaiveProxy / Tailscale / OpenConnect / SSH…) | SagerNet/sing-box release **v1.14.4** official android-arm64 binary; engines/singbox/PROVENANCE.md |
-| libsudokubox.so | sing-box fork binary serving ONLY Sudoku profiles | Hiddify hiddify-sing-box @ `1614c5ed`, built with the `with_sudoku` tag; engines/sudokubox/PROVENANCE.md |
+| libsudokubox.so | sing-box fork binary serving Sudoku AND TrustTunnel profiles (two sidecar faces, ports 20865/20867) | Hiddify hiddify-sing-box @ `1614c5ed`, built with the `with_sudoku` + `with_quic` tags; TrustTunnel outbound from sing-trusttunnel v0.3.2 (AdGuard TrustTunnel protocol), rebuilt 2026-12-13 for HTTP/3; engines/sudokubox/PROVENANCE.md (incl. its TrustTunnel rebuild section) |
 | libmieru.so | Mieru client sidecar | enfein/mieru release **v3.39.0** official android-arm64 binary; engines/mieru/PROVENANCE.md |
 | libdnscrypt.so | DNSCrypt proxy sidecar | DNSCrypt/dnscrypt-proxy release **2.1.20** official android-arm64 binary; engines/dnscrypt/PROVENANCE.md |
 | libdnstt.so | DNSTT client sidecar | David Fifield's dnstt, built from vendored source; engines/dnstt/BUILD-RECIPE.md |
 | libwstunnel.so | wstunnel client sidecar | erebe/wstunnel release **v11.1.0** official android-arm64 binary; engines/wstunnel/PROVENANCE.md |
-| libzapret.so | Zapret desync proxy (DPI Lab) | hufrea/ByeDPI (ciadpi) @ `e2684772f`, built for Android arm64; engines/byedpi/PROVENANCE.md |
+| libzapret.so | ByeDPI desync proxy (ciadpi; the DPI Lab / Zapret face) | hufrea/ByeDPI @ `e2684772f`, built for Android arm64 from the vendored source; engines/byedpi/PROVENANCE.md + LICENSE in the same directory |
 | libolcrtc.so | OLCRTC WebRTC tunnel client | openlibrecommunity/olcrtc, master snapshot 2026-11-22 (upstream effectively EoL — see the file); engines/olcrtc/PROVENANCE.md |
 | liblantern_gojni.so | Lantern core (gomobile) | Official Lantern **v10.0.5-beta.1** `libgojni.so`, renamed, byte-exact from the official APK (build 2129 trust gate); its bridge/plugin dexes ship in assets/ (lantern-bridge.dex, lantern-plugin.dex) |
 | libc++_shared.so | C++ runtime for the Lantern core | Ships byte-exact with liblantern_gojni.so from the official Lantern APK |

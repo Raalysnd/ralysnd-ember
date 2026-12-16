@@ -7,6 +7,7 @@
 /// through the tunnel) — nothing is decorative data.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -182,16 +183,26 @@ class _AetherStatusCard extends StatelessWidget {
     final tracked = controller.isWarp
         ? AppLocalizations.of(context).emberAetherPagesCloudflareWarp
         : switch (controller.options.protocol) {
-            'masque' => AppLocalizations.of(context).emberAetherPagesCloudflareMasque,
-            'wg' => AppLocalizations.of(context).emberAetherPagesCloudflareWireguard,
-            'gool' => AppLocalizations.of(context).emberAetherPagesCloudflareWarpInWarp,
-            'mim' => AppLocalizations.of(context).emberAetherPagesCloudflareMasqueInMasque,
+            'masque' => AppLocalizations.of(
+              context,
+            ).emberAetherPagesCloudflareMasque,
+            'wg' => AppLocalizations.of(
+              context,
+            ).emberAetherPagesCloudflareWireguard,
+            'gool' => AppLocalizations.of(
+              context,
+            ).emberAetherPagesCloudflareWarpInWarp,
+            'mim' => AppLocalizations.of(
+              context,
+            ).emberAetherPagesCloudflareMasqueInMasque,
             _ => 'CLOUDFLARE · ${title.toUpperCase()}',
           };
     final stateWord = on
         ? AppLocalizations.of(context).emberHomeConnected
         : state.running || controller.connecting
-        ? (state.stageLabel.isNotEmpty ? state.stageLabel : AppLocalizations.of(context).emberWgScanPageConnecting)
+        ? (state.stageLabel.isNotEmpty
+              ? state.stageLabel
+              : AppLocalizations.of(context).emberWgScanPageConnecting)
         : AppLocalizations.of(context).emberShellNotConnected;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -235,9 +246,13 @@ class _AetherStatusCard extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
           state.server.isNotEmpty
-              ? AppLocalizations.of(context).emberAetherPagesEndpoint((state.server).toString(), (state.rtt.isNotEmpty ? ' • ${state.rtt}' : '').toString())
+              ? AppLocalizations.of(context).emberAetherPagesEndpoint(
+                  (state.server).toString(),
+                  (state.rtt.isNotEmpty ? ' • ${state.rtt}' : '').toString(),
+                )
               : state.identity
-              ? AppLocalizations.of(context).emberAetherPagesIdentityReadyTheEngine
+              ? AppLocalizations.of(context)
+                    .emberAetherPagesIdentityReadyTheEngine
               : AppLocalizations.of(context).emberAetherPagesNoIdentityYetThe,
           // Build 2144: a real endpoint reads as the
           // sample's monospace data line; the identity
@@ -248,12 +263,18 @@ class _AetherStatusCard extends StatelessWidget {
         ),
         if (state.profile.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(AppLocalizations.of(context).emberAetherPagesObfuscation((state.profile).toString()), style: Ember.caption),
+          Text(
+            AppLocalizations.of(context)
+                .emberAetherPagesObfuscation((state.profile).toString()),
+            style: Ember.caption,
+          ),
         ],
         if (state.probeTopReason.isNotEmpty && !on) ...[
           const SizedBox(height: 4),
           Text(
-            AppLocalizations.of(context).emberAetherPagesMostProbesFailedWith((state.probeTopReason).toString()),
+            AppLocalizations.of(context).emberAetherPagesMostProbesFailedWith(
+              (state.probeTopReason).toString(),
+            ),
             style: Ember.caption,
           ),
         ],
@@ -372,7 +393,12 @@ class _AetherExitCard extends StatelessWidget {
       if (colo.isNotEmpty)
         ('COLO', _aetherMono(loc.isNotEmpty ? '$colo · $loc' : colo)),
       ('IP', _aetherMono(ip)),
-      ('PROTOCOL', _aetherMono(_aetherProtocolLabel(controller, AppLocalizations.of(context)))),
+      (
+        'PROTOCOL',
+        _aetherMono(
+          _aetherProtocolLabel(controller, AppLocalizations.of(context)),
+        ),
+      ),
       // Build 2197: the tested MASQUE SNI + probe ping.
       if (controller.masqueSniUsed.isNotEmpty)
         (
@@ -439,8 +465,16 @@ class _AetherUnverifiedExitCard extends StatelessWidget {
             children: [
               const Icon(Icons.public_off_rounded, size: 16, color: MapUi.dim),
               const SizedBox(width: 8),
-              Expanded(child: Text(AppLocalizations.of(context).emberAetherPagesExitUnverified, style: Ember.body)),
-              EmberChip(label: AppLocalizations.of(context).emberAetherPagesWarp, dot: Ember.orange),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).emberAetherPagesExitUnverified,
+                  style: Ember.body,
+                ),
+              ),
+              EmberChip(
+                label: AppLocalizations.of(context).emberAetherPagesWarp,
+                dot: Ember.orange,
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -450,7 +484,11 @@ class _AetherUnverifiedExitCard extends StatelessWidget {
           ),
           if (error.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(AppLocalizations.of(context).emberAetherPagesLastCheck((error).toString()), style: Ember.caption),
+            Text(
+              AppLocalizations.of(context)
+                  .emberAetherPagesLastCheck((error).toString()),
+              style: Ember.caption,
+            ),
           ],
           const SizedBox(height: 8),
           Align(
@@ -478,7 +516,8 @@ String aetherErrorText(String raw, [AppLocalizations? l]) {
   if (raw.contains('Exception') ||
       raw.contains('MissingPlugin') ||
       raw.contains('PlatformException')) {
-    return l?.emberAetherPagesTheEngineReportedAn ?? 'The engine reported an error — the detail is in the engine log.';
+    return l?.emberAetherPagesTheEngineReportedAn ??
+        'The engine reported an error — the detail is in the engine log.';
   }
   return raw;
 }
@@ -513,13 +552,20 @@ class _AetherLogCardState extends State<_AetherLogCard> {
         children: [
           Row(
             children: [
-              Expanded(child: Text(AppLocalizations.of(context).emberOpenvpnPagesEngineLog, style: Ember.heading)),
+              Expanded(
+                child: Text(
+                  AppLocalizations.of(context).emberOpenvpnPagesEngineLog,
+                  style: Ember.heading,
+                ),
+              ),
               if (lines.length > 14)
                 MapActionPill(
                   icon: _expanded
                       ? Icons.expand_less_rounded
                       : Icons.expand_more_rounded,
-                  label: _expanded ? AppLocalizations.of(context).emberSettingsShowLess : AppLocalizations.of(context).emberAetherPagesShowAll,
+                  label: _expanded
+                      ? AppLocalizations.of(context).emberSettingsShowLess
+                      : AppLocalizations.of(context).emberAetherPagesShowAll,
                   onTap: () => setState(() => _expanded = !_expanded),
                 ),
               const SizedBox(width: 8),
@@ -602,7 +648,9 @@ class _WarpQuickStartButtonState extends State<_WarpQuickStartButton> {
           const SizedBox(height: 10),
           MapActionPill(
             icon: Icons.rocket_launch_rounded,
-            label: _running ? AppLocalizations.of(context).emberAetherPagesQuickStartRunning : AppLocalizations.of(context).emberAetherPagesQuickStart,
+            label: _running
+                ? AppLocalizations.of(context).emberAetherPagesQuickStartRunning
+                : AppLocalizations.of(context).emberAetherPagesQuickStart,
             onTap: _running
                 ? null
                 : () async {
@@ -636,7 +684,8 @@ class _WarpQuickStartButtonState extends State<_WarpQuickStartButton> {
                           SnackBar(
                             content: Text(
                               notes.isEmpty
-                                  ? AppLocalizations.of(context).emberAetherPagesQuickStartFinished
+                                  ? AppLocalizations.of(context)
+                                        .emberAetherPagesQuickStartFinished
                                   : notes.join(' · '),
                             ),
                           ),
@@ -645,8 +694,11 @@ class _WarpQuickStartButtonState extends State<_WarpQuickStartButton> {
                     } catch (_) {
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                           SnackBar(
-                            content: Text(AppLocalizations.of(context).emberAetherPagesQuickStartCouldNot),
+                          SnackBar(
+                            content: Text(
+                              AppLocalizations.of(context)
+                                  .emberAetherPagesQuickStartCouldNot,
+                            ),
                           ),
                         );
                       }
@@ -673,11 +725,7 @@ class _WarpQuickStartButtonState extends State<_WarpQuickStartButton> {
 /// read (no platform side in a test harness) leaves the card a
 /// plain navigation row — the page never fails on it.
 class _WarpCountryCard extends StatefulWidget {
-  const _WarpCountryCard({
-    required this.warp,
-    this.masque,
-    required this.xray,
-  });
+  const _WarpCountryCard({required this.warp, this.masque, required this.xray});
 
   final AetherController warp;
   final AetherController? masque;
@@ -743,11 +791,7 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
         borderRadius: MapUi.panelBorder,
         child: Row(
           children: [
-            const Icon(
-              Icons.public_rounded,
-              color: Ember.orange,
-              size: 20,
-            ),
+            const Icon(Icons.public_rounded, color: Ember.orange, size: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -761,10 +805,7 @@ class _WarpCountryCardState extends State<_WarpCountryCard> {
                 ],
               ),
             ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Ember.dim,
-            ),
+            const Icon(Icons.chevron_right_rounded, color: Ember.dim),
           ],
         ),
       ),
@@ -804,19 +845,10 @@ class _CloudflareCard extends StatelessWidget {
         borderRadius: MapUi.panelBorder,
         child: Row(
           children: [
-            const Icon(
-              Icons.cloud_rounded,
-              color: Ember.orange,
-              size: 20,
-            ),
+            const Icon(Icons.cloud_rounded, color: Ember.orange, size: 20),
             const SizedBox(width: 12),
-            Expanded(
-              child: Text(l.cloudflareTitle, style: Ember.body),
-            ),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Ember.dim,
-            ),
+            Expanded(child: Text(l.cloudflareTitle, style: Ember.body)),
+            const Icon(Icons.chevron_right_rounded, color: Ember.dim),
           ],
         ),
       ),
@@ -867,7 +899,11 @@ class WarpHomePage extends StatelessWidget {
               // Batch 4 (pro6 fidelity rollout): the radar
               // leaves the page — the sample's composition has
               // no radar, and the widget was decoration only.
-              _AetherStatusCard(controller: warp, title: AppLocalizations.of(context).emberAetherPagesCloudflareWarp2),
+              _AetherStatusCard(
+                controller: warp,
+                title: AppLocalizations.of(context)
+                    .emberAetherPagesCloudflareWarp2,
+              ),
               // Build 2162 (item 3): the quick-start button —
               // DEFAULT OFF gate; off (or unwired), nothing
               // renders and no quick-start code runs.
@@ -875,11 +911,7 @@ class WarpHomePage extends StatelessWidget {
                   masque != null &&
                   xray!.settings.warpQuickStart) ...[
                 const SizedBox(height: 12),
-                _WarpQuickStartButton(
-                  warp: warp,
-                  masque: masque!,
-                  xray: xray!,
-                ),
+                _WarpQuickStartButton(warp: warp, masque: masque!, xray: xray!),
               ],
               if (_hasExit(warp)) ...[
                 const SizedBox(height: 12),
@@ -923,11 +955,15 @@ class WarpHomePage extends StatelessWidget {
                     // construction (the MASQUE slot carries the
                     // carrier choice).
                     Text(
-                      AppLocalizations.of(context).emberAetherPagesWarpRunsOverWireguard,
+                      AppLocalizations.of(context)
+                          .emberAetherPagesWarpRunsOverWireguard,
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 13),
-                    Text(AppLocalizations.of(context).emberAetherPagesScanProfile, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context).emberAetherPagesScanProfile,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     _chipRow(
                       values: _scanModes,
@@ -943,7 +979,10 @@ class WarpHomePage extends StatelessWidget {
                     // Build 2095 (whole-app journey audit #36):
                     // the noise (obfuscation) profile, wired to
                     // the engine's aethernoize set for WireGuard.
-                    Text(AppLocalizations.of(context).emberAetherPagesNoiseProfile, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context).emberAetherPagesNoiseProfile,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     _chipRow(
                       values: const [
@@ -955,10 +994,16 @@ class WarpHomePage extends StatelessWidget {
                       ],
                       current: o.noize,
                       label: (v) => switch (v) {
-                        'off' => AppLocalizations.of(context).emberMozillaBootstrapOff,
+                        'off' => AppLocalizations.of(
+                          context,
+                        ).emberMozillaBootstrapOff,
                         'light' => AppLocalizations.of(context).themeLight,
-                        'aggressive' => AppLocalizations.of(context).emberLabelAggressive,
-                        'balanced' => AppLocalizations.of(context).emberLabelBalanced,
+                        'aggressive' => AppLocalizations.of(
+                          context,
+                        ).emberLabelAggressive,
+                        'balanced' => AppLocalizations.of(
+                          context,
+                        ).emberLabelBalanced,
                         _ => AppLocalizations.of(context).emberLabelDefault,
                       },
                       onPick: locked
@@ -966,7 +1011,11 @@ class WarpHomePage extends StatelessWidget {
                           : (v) => warp.setOptions(o.copyWith(noize: v)),
                     ),
                     const SizedBox(height: 13),
-                    Text(AppLocalizations.of(context).emberAetherPagesAddressFamily, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberAetherPagesAddressFamily,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     _chipRow(
                       values: _ipModes,
@@ -992,14 +1041,18 @@ class WarpHomePage extends StatelessWidget {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              AppLocalizations.of(context).emberAetherPagesPinnedEndpoint((o.peer).toString()),
+                              AppLocalizations.of(context)
+                                  .emberAetherPagesPinnedEndpoint(
+                                    (o.peer).toString(),
+                                  ),
                               style: Ember.body,
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           MapActionPill(
                             icon: Icons.clear_rounded,
-                            label: AppLocalizations.of(context).emberSettingsClear,
+                            label: AppLocalizations.of(context)
+                                .emberSettingsClear,
                             onTap: locked
                                 ? null
                                 : () => warp.setOptions(
@@ -1016,7 +1069,8 @@ class WarpHomePage extends StatelessWidget {
                       children: [
                         MapActionPill(
                           icon: Icons.radar_rounded,
-                          label: AppLocalizations.of(context).emberWgScanPageScanEndpoints,
+                          label: AppLocalizations.of(context)
+                              .emberWgScanPageScanEndpoints,
                           onTap: locked
                               ? null
                               : () async {
@@ -1030,8 +1084,18 @@ class WarpHomePage extends StatelessWidget {
                                         SnackBar(
                                           content: Text(
                                             s != null && s.server.isNotEmpty
-                                                ? AppLocalizations.of(context).emberAetherPagesBestEndpoint((s.server).toString(), (s.rtt.isNotEmpty ? ' • ${s.rtt}' : '').toString())
-                                                : AppLocalizations.of(context).emberAetherPagesTheScanFinished,
+                                                ? AppLocalizations.of(
+                                                    context,
+                                                  ).emberAetherPagesBestEndpoint(
+                                                    (s.server).toString(),
+                                                    (s.rtt.isNotEmpty
+                                                            ? ' • ${s.rtt}'
+                                                            : '')
+                                                        .toString(),
+                                                  )
+                                                : AppLocalizations.of(
+                                                    context,
+                                                  ).emberAetherPagesTheScanFinished,
                                           ),
                                         ),
                                       );
@@ -1043,12 +1107,16 @@ class WarpHomePage extends StatelessWidget {
                                     // stays in the controller's
                                     // lastScan/lastError state.
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context)
-                                          .showSnackBar(
-                                             SnackBar(
-                                              content: Text(AppLocalizations.of(context).emberAetherPagesTheScanFailed),
-                                            ),
-                                          );
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            AppLocalizations.of(context)
+                                                .emberAetherPagesTheScanFailed,
+                                          ),
+                                        ),
+                                      );
                                     }
                                   }
                                 },
@@ -1057,7 +1125,8 @@ class WarpHomePage extends StatelessWidget {
                             warp.lastScan!.server.isNotEmpty)
                           MapActionPill(
                             icon: Icons.push_pin_rounded,
-                            label: AppLocalizations.of(context).emberAetherPagesPinScannedEndpoint,
+                            label: AppLocalizations.of(context)
+                                .emberAetherPagesPinScannedEndpoint,
                             onTap: locked
                                 ? null
                                 : () => warp.setOptions(
@@ -1066,7 +1135,8 @@ class WarpHomePage extends StatelessWidget {
                           ),
                         MapActionPill(
                           icon: Icons.fingerprint_rounded,
-                          label: AppLocalizations.of(context).emberWarpSettingsPageResetIdentity,
+                          label: AppLocalizations.of(context)
+                              .emberWarpSettingsPageResetIdentity,
                           onTap: locked || !warp.state.identity
                               ? null
                               : () async {
@@ -1075,18 +1145,23 @@ class WarpHomePage extends StatelessWidget {
                                   // identity — it confirms first.
                                   final confirmed = await showEmberConfirm(
                                     context,
-                                    title: AppLocalizations.of(context).emberWarpSettingsPageResetIdentity2,
-                                    message:
-                                        AppLocalizations.of(context).emberAetherPagesTheRegisteredWarpIdentity,
-                                    confirmLabel: AppLocalizations.of(context).emberLabelReset,
+                                    title: AppLocalizations.of(context)
+                                        .emberWarpSettingsPageResetIdentity2,
+                                    message: AppLocalizations.of(
+                                      context,
+                                    ).emberAetherPagesTheRegisteredWarpIdentity,
+                                    confirmLabel: AppLocalizations.of(context)
+                                        .emberLabelReset,
                                   );
                                   if (!confirmed) return;
                                   await warp.resetIdentity();
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       SnackBar(
+                                      SnackBar(
                                         content: Text(
-                                          AppLocalizations.of(context).emberAetherPagesIdentityClearedTheNext,
+                                          AppLocalizations.of(
+                                            context,
+                                          ).emberAetherPagesIdentityClearedTheNext,
                                         ),
                                       ),
                                     );
@@ -1098,7 +1173,11 @@ class WarpHomePage extends StatelessWidget {
                     if (warp.state.running) ...[
                       const SizedBox(height: 12),
                       Text(
-                        AppLocalizations.of(context).emberAetherPagesLocalProxySocks((latDigits(AetherPlatform.cfwarpSocksPort)).toString()),
+                        AppLocalizations.of(context)
+                            .emberAetherPagesLocalProxySocks(
+                              (latDigits(AetherPlatform.cfwarpSocksPort))
+                                  .toString(),
+                            ),
                         style: Ember.caption,
                       ),
                     ],
@@ -1169,15 +1248,24 @@ class MasqueHomePage extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(AppLocalizations.of(context).emberAetherPagesProtocol, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context).emberAetherPagesProtocol,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     _chipRow(
                       values: const ['masque', 'wg', 'gool', 'mim'],
                       current: o.protocol,
                       label: (v) => switch (v) {
-                        'wg' => AppLocalizations.of(context).emberWireguardPagesWireguard,
-                        'gool' => AppLocalizations.of(context).emberAetherPagesWarpInWarp,
-                        'mim' => AppLocalizations.of(context).emberAetherPagesMasqueInMasque,
+                        'wg' => AppLocalizations.of(
+                          context,
+                        ).emberWireguardPagesWireguard,
+                        'gool' => AppLocalizations.of(
+                          context,
+                        ).emberAetherPagesWarpInWarp,
+                        'mim' => AppLocalizations.of(
+                          context,
+                        ).emberAetherPagesMasqueInMasque,
                         _ => 'MASQUE',
                       },
                       onPick: locked
@@ -1194,27 +1282,42 @@ class MasqueHomePage extends StatelessWidget {
                               // — re-tapping the current chip
                               // must not strip the mark.)
                               o.copyWith(
-                                  protocol: v,
-                                  scanExplicit: v == o.protocol
-                                      ? o.scanExplicit
-                                      : false)),
+                                protocol: v,
+                                // Build 2198: a peer pinned
+                                // for the old protocol (scan
+                                // winner / country WG
+                                // endpoint) must not ride
+                                // into the new one.
+                                clearPeer: v != o.protocol,
+                                scanExplicit: v == o.protocol
+                                    ? o.scanExplicit
+                                    : false,
+                              ),
+                            ),
                     ),
                     const SizedBox(height: 6),
                     Text(switch (o.protocol) {
-                      'wg' =>
-                        AppLocalizations.of(context).emberAetherPagesCloudflareWarpOverWireguard,
-                      'gool' =>
-                        AppLocalizations.of(context).emberAetherPagesTwoNestedWarpTunnels,
-                      'mim' =>
-                        AppLocalizations.of(context).emberAetherPagesTwoNestedMasqueTunnels,
-                      _ =>
-                        AppLocalizations.of(context).emberAetherPagesCloudflareWarpOverMasque,
+                      'wg' => AppLocalizations.of(
+                        context,
+                      ).emberAetherPagesCloudflareWarpOverWireguard,
+                      'gool' => AppLocalizations.of(
+                        context,
+                      ).emberAetherPagesTwoNestedWarpTunnels,
+                      'mim' => AppLocalizations.of(
+                        context,
+                      ).emberAetherPagesTwoNestedMasqueTunnels,
+                      _ => AppLocalizations.of(
+                        context,
+                      ).emberAetherPagesCloudflareWarpOverMasque,
                     }, style: Ember.caption),
                     if (carrier) ...[
                       const SizedBox(height: 9),
                       const Divider(color: MapUi.line, height: 1),
                       const SizedBox(height: 12),
-                      Text(AppLocalizations.of(context).emberAetherPagesTransport, style: Ember.microLabelOrange),
+                      Text(
+                        AppLocalizations.of(context).emberAetherPagesTransport,
+                        style: Ember.microLabelOrange,
+                      ),
                       const SizedBox(height: 9),
                       _chipRow(
                         // Build 2074 (MasqueCarrier): 'auto' starts
@@ -1248,7 +1351,8 @@ class MasqueHomePage extends StatelessWidget {
                       if (o.transport == 'auto') ...[
                         const SizedBox(height: 6),
                         Text(
-                          AppLocalizations.of(context).emberAetherPagesRemembersTheCarrierThat,
+                          AppLocalizations.of(context)
+                              .emberAetherPagesRemembersTheCarrierThat,
                           style: Ember.caption,
                         ),
                       ],
@@ -1257,13 +1361,17 @@ class MasqueHomePage extends StatelessWidget {
                       // only for an explicit HTTP/2 carrier —
                       // under Auto the ladder's rungs decide, so
                       // the row hides instead of pretending.
-                      if (o.transport != 'auto') ...[
+                      // Build 2198 (audit Low): HTTP/3 hides it
+                      // too — fragment is an H2 first-flight
+                      // shape and was inert on H3.
+                      if (o.transport == 'h2') ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context).emberAetherPagesFragmentTheHttp2,
+                                AppLocalizations.of(context)
+                                    .emberAetherPagesFragmentTheHttp2,
                                 style: Ember.body,
                               ),
                             ),
@@ -1282,7 +1390,10 @@ class MasqueHomePage extends StatelessWidget {
                     const SizedBox(height: 9),
                     const Divider(color: MapUi.line, height: 1),
                     const SizedBox(height: 12),
-                    Text(AppLocalizations.of(context).emberAetherPagesScanProfile, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context).emberAetherPagesScanProfile,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     _chipRow(
                       values: _scanModes,
@@ -1304,40 +1415,61 @@ class MasqueHomePage extends StatelessWidget {
                     // WireGuard/WARP-in-WARP read the
                     // aethernoize set (off/light/balanced/
                     // aggressive).
-                    Text(AppLocalizations.of(context).emberAetherPagesNoiseProfile, style: Ember.microLabelOrange),
+                    Text(
+                      AppLocalizations.of(context).emberAetherPagesNoiseProfile,
+                      style: Ember.microLabelOrange,
+                    ),
                     const SizedBox(height: 9),
                     if (o.protocol == 'masque')
                       _chipRow(
-                        values: const ['', 'firewall'],
-                        current: o.noize == 'firewall' ? 'firewall' : '',
-                        label: (v) => v == 'firewall' ? AppLocalizations.of(context).emberLabelFirewall : AppLocalizations.of(context).emberLabelDefault,
+                        // Build 2198 (audit Medium): show the
+                        // ACTUAL stored value — a foreign
+                        // value (e.g. 'balanced' from WG)
+                        // used to display as 'Default' while
+                        // the core ran it.
+                        values: [
+                          '',
+                          'firewall',
+                          if (o.noize.isNotEmpty && o.noize != 'firewall')
+                            o.noize,
+                        ],
+                        current: o.noize,
+                        label: (v) => v == 'firewall'
+                            ? AppLocalizations.of(context).emberLabelFirewall
+                            : AppLocalizations.of(context).emberLabelDefault,
                         onPick: locked
                             ? null
                             : (v) => masque.setOptions(o.copyWith(noize: v)),
                       )
                     else
                       _chipRow(
-                        values: const [
+                        values: [
                           '',
                           'off',
                           'light',
                           'balanced',
                           'aggressive',
+                          if (o.noize.isNotEmpty &&
+                              !const [
+                                'off',
+                                'light',
+                                'balanced',
+                                'aggressive',
+                              ].contains(o.noize))
+                            o.noize,
                         ],
-                        current:
-                            const [
-                              'off',
-                              'light',
-                              'balanced',
-                              'aggressive',
-                            ].contains(o.noize)
-                            ? o.noize
-                            : '',
+                        current: o.noize,
                         label: (v) => switch (v) {
-                          'off' => AppLocalizations.of(context).emberMozillaBootstrapOff,
+                          'off' => AppLocalizations.of(
+                            context,
+                          ).emberMozillaBootstrapOff,
                           'light' => AppLocalizations.of(context).themeLight,
-                          'aggressive' => AppLocalizations.of(context).emberLabelAggressive,
-                          'balanced' => AppLocalizations.of(context).emberLabelBalanced,
+                          'aggressive' => AppLocalizations.of(
+                            context,
+                          ).emberLabelAggressive,
+                          'balanced' => AppLocalizations.of(
+                            context,
+                          ).emberLabelBalanced,
                           _ => AppLocalizations.of(context).emberLabelDefault,
                         },
                         onPick: locked
@@ -1353,7 +1485,8 @@ class MasqueHomePage extends StatelessWidget {
                       const Divider(color: MapUi.line, height: 1),
                       const SizedBox(height: 12),
                       Text(
-                        AppLocalizations.of(context).emberAetherPagesKeepaliveSeconds,
+                        AppLocalizations.of(context)
+                            .emberAetherPagesKeepaliveSeconds,
                         style: Ember.microLabelOrange,
                       ),
                       const SizedBox(height: 9),
@@ -1375,7 +1508,8 @@ class MasqueHomePage extends StatelessWidget {
                       children: [
                         MapActionPill(
                           icon: Icons.fingerprint_rounded,
-                          label: AppLocalizations.of(context).emberAetherPagesResetIdentities,
+                          label: AppLocalizations.of(context)
+                              .emberAetherPagesResetIdentities,
                           onTap: locked || !masque.state.identity
                               ? null
                               : () async {
@@ -1383,18 +1517,23 @@ class MasqueHomePage extends StatelessWidget {
                                   // confirmation as the WARP page.
                                   final confirmed = await showEmberConfirm(
                                     context,
-                                    title: AppLocalizations.of(context).emberAetherPagesResetIdentities2,
-                                    message:
-                                        AppLocalizations.of(context).emberAetherPagesTheRegisteredIdentitiesAre,
-                                    confirmLabel: AppLocalizations.of(context).emberLabelReset,
+                                    title: AppLocalizations.of(context)
+                                        .emberAetherPagesResetIdentities2,
+                                    message: AppLocalizations.of(
+                                      context,
+                                    ).emberAetherPagesTheRegisteredIdentitiesAre,
+                                    confirmLabel: AppLocalizations.of(context)
+                                        .emberLabelReset,
                                   );
                                   if (!confirmed) return;
                                   await masque.resetIdentity();
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       SnackBar(
+                                      SnackBar(
                                         content: Text(
-                                          AppLocalizations.of(context).emberAetherPagesIdentitiesClearedTheNext,
+                                          AppLocalizations.of(
+                                            context,
+                                          ).emberAetherPagesIdentitiesClearedTheNext,
                                         ),
                                       ),
                                     );
@@ -1406,7 +1545,11 @@ class MasqueHomePage extends StatelessWidget {
                     if (masque.state.running) ...[
                       const SizedBox(height: 12),
                       Text(
-                        AppLocalizations.of(context).emberAetherPagesLocalProxySocks((latDigits(AetherPlatform.masqueSocksPort)).toString()),
+                        AppLocalizations.of(context)
+                            .emberAetherPagesLocalProxySocks(
+                              (latDigits(AetherPlatform.masqueSocksPort))
+                                  .toString(),
+                            ),
                         style: Ember.caption,
                       ),
                     ],
@@ -1444,15 +1587,85 @@ class MasqueHomePage extends StatelessWidget {
 /// empty value restores the engine default.
 Future<String?> _editEch(BuildContext context, String current) async {
   final field = TextEditingController(text: current);
+  // Build 2198 (audit Medium): validate before saving —
+  // '' (default), 'auto', or a base64 ECH config only.
+  // An invalid value keeps the dialog open with the reason
+  // instead of reaching the core verbatim.
+  String? error;
   final saved = await showEmberFormDialog<bool>(
     context,
     title: AppLocalizations.of(context).emberAetherPagesEchEncryptedClientHello,
+    content: StatefulBuilder(
+      builder: (context, setState) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            AppLocalizations.of(context).emberAetherPagesHandedToTheEngine,
+            style: Ember.body,
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: field,
+            autofocus: true,
+            style: Ember.body,
+            decoration: emberField(
+              context,
+              AppLocalizations.of(context).emberAetherPagesEngineDefault,
+            ),
+            onChanged: (_) => setState(() => error = null),
+            onSubmitted: (_) {
+              if (aetherValidEch(field.text.trim())) {
+                Navigator.of(context).pop(true);
+              } else {
+                setState(
+                  () => error =
+                      'Use empty (default), auto, or a base64 ECH config.',
+                );
+              }
+            },
+          ),
+          if (error != null) ...[
+            const SizedBox(height: 8),
+            Text(error!, style: Ember.caption),
+          ],
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(false),
+        child: Text(AppLocalizations.of(context).emberShellCancel),
+      ),
+      TextButton(
+        onPressed: () => Navigator.of(context).pop(true),
+        child: Text(AppLocalizations.of(context).emberRuleBuilderPageSave),
+      ),
+    ],
+  );
+  final value = saved == true ? field.text.trim() : null;
+  field.dispose();
+  return value;
+}
+
+/// Build 2198 (audit Medium): the MASQUE SNI editor —
+/// AetherOptions.sni had no UI at all. Empty = the native
+/// probe picks the fastest answering candidate; a set
+/// hostname is probed first. The filtered legacy default
+/// is rejected (treated as empty by validation).
+Future<String?> _editSni(BuildContext context, String current) async {
+  final field = TextEditingController(text: current);
+  final saved = await showEmberFormDialog<bool>(
+    context,
+    title: 'MASQUE SNI',
     content: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          AppLocalizations.of(context).emberAetherPagesHandedToTheEngine,
+          'Empty lets the app test the known candidates and '
+          'use the fastest that answers on this network. '
+          'A hostname you set is tested first.',
           style: Ember.body,
         ),
         const SizedBox(height: 12),
@@ -1460,7 +1673,8 @@ Future<String?> _editEch(BuildContext context, String current) async {
           controller: field,
           autofocus: true,
           style: Ember.body,
-          decoration: emberField(context, AppLocalizations.of(context).emberAetherPagesEngineDefault),
+          textDirection: TextDirection.ltr,
+          decoration: emberField(context, 'chatgpt.com'),
           onSubmitted: (_) => Navigator.of(context).pop(true),
         ),
       ],
@@ -1468,17 +1682,18 @@ Future<String?> _editEch(BuildContext context, String current) async {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(false),
-        child:  Text(AppLocalizations.of(context).emberShellCancel),
+        child: Text(AppLocalizations.of(context).emberShellCancel),
       ),
       TextButton(
         onPressed: () => Navigator.of(context).pop(true),
-        child:  Text(AppLocalizations.of(context).emberRuleBuilderPageSave),
+        child: Text(AppLocalizations.of(context).emberRuleBuilderPageSave),
       ),
     ],
   );
-  final value = saved == true ? field.text.trim() : null;
+  final value = saved == true ? field.text.trim().toLowerCase() : null;
   field.dispose();
-  return value;
+  if (value == null) return null;
+  return aetherValidSni(value) ? value : '';
 }
 
 class AetherOptionsPage extends StatelessWidget {
@@ -1502,11 +1717,14 @@ class AetherOptionsPage extends StatelessWidget {
         elevation: 0,
         foregroundColor: Ember.text,
         title: Text(
-          isWarp ? AppLocalizations.of(context).emberAetherPagesWarpOptions : AppLocalizations.of(context).emberAetherPagesMasqueOptions,
+          isWarp
+              ? AppLocalizations.of(context).emberAetherPagesWarpOptions
+              : AppLocalizations.of(context).emberAetherPagesMasqueOptions,
           style: Ember.heading,
         ),
       ),
-      body: EmberBackground(banded: true, 
+      body: EmberBackground(
+        banded: true,
         child: ListenableBuilder(
           listenable: controller,
           builder: (context, _) {
@@ -1531,15 +1749,24 @@ class AetherOptionsPage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (!isWarp) ...[
-                        Text(AppLocalizations.of(context).emberAetherPagesProtocol, style: Ember.microLabelOrange),
+                        Text(
+                          AppLocalizations.of(context).emberAetherPagesProtocol,
+                          style: Ember.microLabelOrange,
+                        ),
                         const SizedBox(height: 9),
                         _chipRow(
                           values: const ['masque', 'wg', 'gool', 'mim'],
                           current: o.protocol,
                           label: (v) => switch (v) {
-                            'wg' => AppLocalizations.of(context).emberWireguardPagesWireguard,
-                            'gool' => AppLocalizations.of(context).emberAetherPagesWarpInWarp,
-                            'mim' => AppLocalizations.of(context).emberAetherPagesMasqueInMasque,
+                            'wg' => AppLocalizations.of(
+                              context,
+                            ).emberWireguardPagesWireguard,
+                            'gool' => AppLocalizations.of(
+                              context,
+                            ).emberAetherPagesWarpInWarp,
+                            'mim' => AppLocalizations.of(
+                              context,
+                            ).emberAetherPagesMasqueInMasque,
                             _ => 'MASQUE',
                           },
                           onPick: locked
@@ -1553,23 +1780,31 @@ class AetherOptionsPage extends StatelessWidget {
                                   // a re-tap of the current chip
                                   // keeps the mark — round c-1).
                                   o.copyWith(
-                                      protocol: v,
-                                      scanExplicit: v == o.protocol
-                                          ? o.scanExplicit
-                                          : false),
+                                    protocol: v,
+                                    clearPeer: v != o.protocol,
+                                    scanExplicit: v == o.protocol
+                                        ? o.scanExplicit
+                                        : false,
+                                  ),
                                 ),
                         ),
                         const SizedBox(height: 13),
                       ],
                       if (!isWarp && carrier) ...[
-                        Text(AppLocalizations.of(context).emberAetherPagesTransport, style: Ember.microLabelOrange),
+                        Text(
+                          AppLocalizations.of(context)
+                              .emberAetherPagesTransport,
+                          style: Ember.microLabelOrange,
+                        ),
                         const SizedBox(height: 9),
                         _chipRow(
                           values: const ['h3', 'h2', 'auto'],
                           current: o.transport,
                           label: (v) => switch (v) {
                             'h2' => 'HTTP/2',
-                            'auto' => AppLocalizations.of(context).emberLabelAuto,
+                            'auto' => AppLocalizations.of(
+                              context,
+                            ).emberLabelAuto,
                             _ => 'HTTP/3',
                           },
                           onPick: locked
@@ -1586,7 +1821,8 @@ class AetherOptionsPage extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context).emberAetherPagesFragmentTheHttp2,
+                                AppLocalizations.of(context)
+                                    .emberAetherPagesFragmentTheHttp2,
                                 style: Ember.body,
                               ),
                             ),
@@ -1596,7 +1832,7 @@ class AetherOptionsPage extends StatelessWidget {
                               // chooses per rung — the
                               // fragment choice only applies
                               // to a fixed HTTP/2 transport.
-                              onChanged: locked || o.transport == 'auto'
+                              onChanged: locked || o.transport != 'h2'
                                   ? null
                                   : (v) => controller.setOptions(
                                       o.copyWith(fragment: v),
@@ -1604,25 +1840,32 @@ class AetherOptionsPage extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (o.transport == 'auto') ...[
+                        if (o.transport != 'h2') ...[
                           const SizedBox(height: 6),
                           Text(
-                            AppLocalizations.of(context).emberAetherPagesFragmentAppliesWhenA,
+                            AppLocalizations.of(context)
+                                .emberAetherPagesFragmentAppliesWhenA,
                             style: Ember.caption,
                           ),
                         ],
                         const SizedBox(height: 13),
                       ],
-                      Text(AppLocalizations.of(context).emberAetherPagesScanProfile, style: Ember.microLabelOrange),
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberAetherPagesScanProfile,
+                        style: Ember.microLabelOrange,
+                      ),
                       const SizedBox(height: 9),
                       _chipRow(
                         values: _scanModes,
                         current: o.scan,
-                        label: (v) => _scanLabel(v, AppLocalizations.of(context)),
+                        label: (v) =>
+                            _scanLabel(v, AppLocalizations.of(context)),
                         onPick: locked
                             ? null
                             : (v) => controller.setOptions(
-                                o.copyWith(scan: v, scanExplicit: true)),
+                                o.copyWith(scan: v, scanExplicit: true),
+                              ),
                       ),
                       // Build 2098 (post-2097 audit L19): the
                       // address-family row is no longer
@@ -1634,7 +1877,11 @@ class AetherOptionsPage extends StatelessWidget {
                       // chosen at all.
                       ...[
                         const SizedBox(height: 13),
-                        Text(AppLocalizations.of(context).emberAetherPagesAddressFamily, style: Ember.microLabelOrange),
+                        Text(
+                          AppLocalizations.of(context)
+                              .emberAetherPagesAddressFamily,
+                          style: Ember.microLabelOrange,
+                        ),
                         const SizedBox(height: 9),
                         _chipRow(
                           values: _ipModes,
@@ -1656,7 +1903,8 @@ class AetherOptionsPage extends StatelessWidget {
                           o.protocol != 'mim') ...[
                         const SizedBox(height: 13),
                         Text(
-                          AppLocalizations.of(context).emberAetherPagesKeepaliveSeconds,
+                          AppLocalizations.of(context)
+                              .emberAetherPagesKeepaliveSeconds,
                           style: Ember.microLabelOrange,
                         ),
                         const SizedBox(height: 9),
@@ -1671,49 +1919,100 @@ class AetherOptionsPage extends StatelessWidget {
                                 ),
                         ),
                       ],
-                      // Build 2116 (A-02): the ECH value the
-                      // engine has accepted all along
-                      // (AETHER_ECH) — the options never
-                      // carried it, so it was always the
-                      // engine default. Free-form: whatever
-                      // is typed is handed to the engine
-                      // verbatim; empty restores the default.
-                      const SizedBox(height: 13),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  AppLocalizations.of(context).emberAetherPagesEchEncryptedClientHello,
-                                  style: Ember.heading,
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  o.ech.isEmpty
-                                      ? AppLocalizations.of(context).emberAetherPagesEngineDefault
-                                      : AppLocalizations.of(context).emberAetherPagesCustomValueSet,
-                                  style: Ember.body,
-                                ),
-                              ],
+                      // Build 2198 (audit Medium): ECH + SNI
+                      // are MASQUE-family shapes — hidden on
+                      // WireGuard, where they were inert.
+                      if (carrier) ...[
+                        // Build 2116 (A-02): the ECH value the
+                        // engine has accepted all along
+                        // (AETHER_ECH) — the options never
+                        // carried it, so it was always the
+                        // engine default. Free-form: whatever
+                        // is typed is handed to the engine
+                        // verbatim; empty restores the default.
+                        const SizedBox(height: 13),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    AppLocalizations.of(
+                                      context,
+                                    ).emberAetherPagesEchEncryptedClientHello,
+                                    style: Ember.heading,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    o.ech.isEmpty
+                                        ? AppLocalizations.of(context)
+                                              .emberAetherPagesEngineDefault
+                                        : AppLocalizations.of(context)
+                                              .emberAetherPagesCustomValueSet,
+                                    style: Ember.body,
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          TextButton(
-                            onPressed: locked
-                                ? null
-                                : () async {
-                                    final v = await _editEch(context, o.ech);
-                                    if (v != null) {
-                                      await controller.setOptions(
-                                        o.copyWith(ech: v),
-                                      );
-                                    }
-                                  },
-                            child:  Text(AppLocalizations.of(context).emberAetherPagesEdit),
-                          ),
-                        ],
-                      ),
+                            TextButton(
+                              onPressed: locked
+                                  ? null
+                                  : () async {
+                                      final v = await _editEch(context, o.ech);
+                                      if (v != null) {
+                                        await controller.setOptions(
+                                          o.copyWith(ech: v),
+                                        );
+                                      }
+                                    },
+                              child: Text(
+                                AppLocalizations.of(context)
+                                    .emberAetherPagesEdit,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 13),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'MASQUE SNI',
+                                    style: Ember.heading,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    o.sni.isEmpty
+                                        ? 'Tested automatically'
+                                        : o.sni,
+                                    style: Ember.body,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: locked
+                                  ? null
+                                  : () async {
+                                      final v = await _editSni(context, o.sni);
+                                      if (v != null) {
+                                        await controller.setOptions(
+                                          o.copyWith(sni: v),
+                                        );
+                                      }
+                                    },
+                              child: Text(
+                                AppLocalizations.of(context)
+                                    .emberAetherPagesEdit,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       if (o.peer != null && o.peer!.isNotEmpty) ...[
                         const SizedBox(height: 13),
                         Row(
@@ -1726,14 +2025,18 @@ class AetherOptionsPage extends StatelessWidget {
                             const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context).emberAetherPagesPinnedEndpoint((o.peer).toString()),
+                                AppLocalizations.of(context)
+                                    .emberAetherPagesPinnedEndpoint(
+                                      (o.peer).toString(),
+                                    ),
                                 style: Ember.body,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             MapActionPill(
                               icon: Icons.clear_rounded,
-                              label: AppLocalizations.of(context).emberSettingsClear,
+                              label: AppLocalizations.of(context)
+                                  .emberSettingsClear,
                               onTap: locked
                                   ? null
                                   : () => controller.setOptions(
@@ -1753,16 +2056,22 @@ class AetherOptionsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppLocalizations.of(context).emberAetherPagesCleanIpScanner, style: Ember.microLabelOrange),
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberAetherPagesCleanIpScanner,
+                        style: Ember.microLabelOrange,
+                      ),
                       const SizedBox(height: 6),
                       Text(
-                        AppLocalizations.of(context).emberAetherPagesFindACloudflareEdge,
+                        AppLocalizations.of(context)
+                            .emberAetherPagesFindACloudflareEdge,
                         style: Ember.caption,
                       ),
                       const SizedBox(height: 10),
                       MapActionPill(
                         icon: Icons.radar_rounded,
-                        label: AppLocalizations.of(context).emberAetherPagesOpenTheCfScanner,
+                        label: AppLocalizations.of(context)
+                            .emberAetherPagesOpenTheCfScanner,
                         onTap: () =>
                             openCfScanner(context, xray, aether: controller),
                       ),
@@ -1776,16 +2085,22 @@ class AetherOptionsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppLocalizations.of(context).emberAetherPagesEmberwarpProfile, style: Ember.microLabelOrange),
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberAetherPagesEmberwarpProfile,
+                        style: Ember.microLabelOrange,
+                      ),
                       const SizedBox(height: 6),
                       Text(
-                        AppLocalizations.of(context).emberAetherPagesADifferentSlotThe,
+                        AppLocalizations.of(context)
+                            .emberAetherPagesADifferentSlotThe,
                         style: Ember.caption,
                       ),
                       const SizedBox(height: 10),
                       MapActionPill(
                         icon: Icons.settings_rounded,
-                        label: AppLocalizations.of(context).emberAetherPagesOpenEmberwarpSettings,
+                        label: AppLocalizations.of(context)
+                            .emberAetherPagesOpenEmberwarpSettings,
                         onTap: () => openWarpSettings(
                           context,
                           xray,
@@ -1836,7 +2151,11 @@ class AetherServersView extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          controller.isWarp ? AppLocalizations.of(context).emberAetherPagesWarpEndpoints : AppLocalizations.of(context).emberLabelEndpoints,
+                          controller.isWarp
+                              ? AppLocalizations.of(context)
+                                    .emberAetherPagesWarpEndpoints
+                              : AppLocalizations.of(context)
+                                    .emberLabelEndpoints,
                           style: Ember.heading,
                         ),
                       ),
@@ -1849,19 +2168,45 @@ class AetherServersView extends StatelessWidget {
                   const SizedBox(height: 6),
                   Text(
                     state.server.isNotEmpty
-                        ? AppLocalizations.of(context).emberAetherPagesCurrentEndpoint((state.server).toString(), (state.rtt.isNotEmpty ? ' • ${state.rtt}' : '').toString())
+                        ? AppLocalizations.of(context)
+                              .emberAetherPagesCurrentEndpoint(
+                                (state.server).toString(),
+                                (state.rtt.isNotEmpty ? ' • ${state.rtt}' : '')
+                                    .toString(),
+                              )
                         : scan != null && scan.server.isNotEmpty
-                        ? AppLocalizations.of(context).emberAetherPagesLastScanPicked((scan.server).toString(), (scan.rtt.isNotEmpty ? ' • ${scan.rtt}' : '').toString())
-                        : AppLocalizations.of(context).emberAetherPagesNoEndpointYetThe,
+                        ? AppLocalizations.of(context)
+                              .emberAetherPagesLastScanPicked(
+                                (scan.server).toString(),
+                                (scan.rtt.isNotEmpty ? ' • ${scan.rtt}' : '')
+                                    .toString(),
+                              )
+                        : AppLocalizations.of(context)
+                              .emberAetherPagesNoEndpointYetThe,
                     style: Ember.body,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    AppLocalizations.of(context).emberAetherPagesScanningTriesModeOver((_scanLabel(controller.options.scan, AppLocalizations.of(context))).toString(), (controller.options.ip == 'both'
-                        ? 'IPv4 + IPv6'
-                        : controller.options.ip == 'v6'
-                        ? 'IPv6'
-                        : 'IPv4').toString(), (controller.options.peer != null ? AppLocalizations.of(context).emberAetherPagesPinnedEndpointSuffix((controller.options.peer).toString()) : '').toString()),
+                    AppLocalizations.of(context)
+                        .emberAetherPagesScanningTriesModeOver(
+                          (_scanLabel(
+                            controller.options.scan,
+                            AppLocalizations.of(context),
+                          )).toString(),
+                          (controller.options.ip == 'both'
+                                  ? 'IPv4 + IPv6'
+                                  : controller.options.ip == 'v6'
+                                  ? 'IPv6'
+                                  : 'IPv4')
+                              .toString(),
+                          (controller.options.peer != null
+                                  ? AppLocalizations.of(context)
+                                        .emberAetherPagesPinnedEndpointSuffix(
+                                          (controller.options.peer).toString(),
+                                        )
+                                  : '')
+                              .toString(),
+                        ),
                     style: Ember.caption,
                   ),
                   // Build 2095 (whole-app journey audit #57):
@@ -1876,7 +2221,8 @@ class AetherServersView extends StatelessWidget {
                     children: [
                       MapActionPill(
                         icon: Icons.radar_rounded,
-                        label: AppLocalizations.of(context).emberAetherPagesScanNow,
+                        label: AppLocalizations.of(context)
+                            .emberAetherPagesScanNow,
                         // Build 2098 (post-2097 audit L20): the
                         // home card's connected guard, which
                         // this settings copy never had — the
@@ -1895,8 +2241,14 @@ class AetherServersView extends StatelessWidget {
                                       SnackBar(
                                         content: Text(
                                           sc != null && sc.server.isNotEmpty
-                                              ? AppLocalizations.of(context).emberAetherPagesBestEndpoint2((sc.server).toString())
-                                              : AppLocalizations.of(context).emberAetherPagesTheScanFinished,
+                                              ? AppLocalizations.of(
+                                                  context,
+                                                ).emberAetherPagesBestEndpoint2(
+                                                  (sc.server).toString(),
+                                                )
+                                              : AppLocalizations.of(
+                                                  context,
+                                                ).emberAetherPagesTheScanFinished,
                                         ),
                                       ),
                                     );
@@ -1918,9 +2270,15 @@ class AetherServersView extends StatelessWidget {
                                       SnackBar(
                                         content: Text(
                                           e.message ==
-                                                  AppLocalizations.of(context).emberAetherPagesDisconnectBeforeScanning
-                                              ? AppLocalizations.of(context).emberAetherPagesDisconnectBeforeScanning2
-                                              : AppLocalizations.of(context).emberAetherPagesTheScanFailed,
+                                                  AppLocalizations.of(
+                                                    context,
+                                                  ).emberAetherPagesDisconnectBeforeScanning
+                                              ? AppLocalizations.of(
+                                                  context,
+                                                ).emberAetherPagesDisconnectBeforeScanning2
+                                              : AppLocalizations.of(
+                                                  context,
+                                                ).emberAetherPagesTheScanFailed,
                                         ),
                                       ),
                                     );
@@ -1928,8 +2286,11 @@ class AetherServersView extends StatelessWidget {
                                 } catch (_) {
                                   if (context.mounted) {
                                     ScaffoldMessenger.of(context).showSnackBar(
-                                       SnackBar(
-                                        content: Text(AppLocalizations.of(context).emberAetherPagesTheScanFailed),
+                                      SnackBar(
+                                        content: Text(
+                                          AppLocalizations.of(context)
+                                              .emberAetherPagesTheScanFailed,
+                                        ),
                                       ),
                                     );
                                   }
@@ -1941,7 +2302,8 @@ class AetherServersView extends StatelessWidget {
                           controller.options.peer == null)
                         MapActionPill(
                           icon: Icons.push_pin_rounded,
-                          label: AppLocalizations.of(context).emberAetherPagesPinThisEndpoint,
+                          label: AppLocalizations.of(context)
+                              .emberAetherPagesPinThisEndpoint,
                           onTap: () {
                             final server = state.server.isNotEmpty
                                 ? state.server
@@ -1960,7 +2322,8 @@ class AetherServersView extends StatelessWidget {
                       if (controller.options.peer != null)
                         MapActionPill(
                           icon: Icons.push_pin_outlined,
-                          label: AppLocalizations.of(context).emberAetherPagesUnpinEndpoint,
+                          label: AppLocalizations.of(context)
+                              .emberAetherPagesUnpinEndpoint,
                           onTap: () => unawaited(
                             controller.setOptions(
                               controller.options.copyWith(clearPeer: true),
@@ -2004,7 +2367,12 @@ class AetherAboutView extends StatelessWidget {
                 style: Ember.hero,
               ),
             ),
-            Center(child: Text(AppLocalizations.of(context).emberAetherPagesCloudflareWarpFree, style: Ember.caption)),
+            Center(
+              child: Text(
+                AppLocalizations.of(context).emberAetherPagesCloudflareWarpFree,
+                style: Ember.caption,
+              ),
+            ),
             const SizedBox(height: 16),
             MapGlass(
               blur: false,
@@ -2015,7 +2383,8 @@ class AetherAboutView extends StatelessWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context).emberAetherPagesNoAccountTheEngine,
+                      AppLocalizations.of(context)
+                          .emberAetherPagesNoAccountTheEngine,
                       style: Ember.body,
                     ),
                   ),
@@ -2048,8 +2417,10 @@ class AetherAboutView extends StatelessWidget {
                         controller.connected
                             ? AppLocalizations.of(context).emberHomeConnected
                             : state.running
-                            ? AppLocalizations.of(context).emberWgScanPageConnecting
-                            : AppLocalizations.of(context).emberShellNotConnected,
+                            ? AppLocalizations.of(context)
+                                  .emberWgScanPageConnecting
+                            : AppLocalizations.of(context)
+                                  .emberShellNotConnected,
                         style: Ember.heading,
                       ),
                     ],
@@ -2057,14 +2428,24 @@ class AetherAboutView extends StatelessWidget {
                   const SizedBox(height: 8),
                   Text(
                     state.identity
-                        ? AppLocalizations.of(context).emberAetherPagesIdentityRegisteredOnThis
-                        : AppLocalizations.of(context).emberAetherPagesIdentityNotRegisteredYet,
+                        ? AppLocalizations.of(context)
+                              .emberAetherPagesIdentityRegisteredOnThis
+                        : AppLocalizations.of(context)
+                              .emberAetherPagesIdentityNotRegisteredYet,
                     style: Ember.body,
                   ),
                   if (t != null && (t['ip'] ?? '').isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context).emberAetherPagesExit((t['ip']).toString(), ((t['loc'] ?? '').isNotEmpty ? ' • ${t['loc']}' : '').toString(), ((t['warp'] ?? '').isNotEmpty ? ' • WARP ${t['warp']}' : '').toString()),
+                      AppLocalizations.of(context).emberAetherPagesExit(
+                        (t['ip']).toString(),
+                        ((t['loc'] ?? '').isNotEmpty ? ' • ${t['loc']}' : '')
+                            .toString(),
+                        ((t['warp'] ?? '').isNotEmpty
+                                ? ' • WARP ${t['warp']}'
+                                : '')
+                            .toString(),
+                      ),
                       style: Ember.body,
                     ),
                   ],

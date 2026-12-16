@@ -80,7 +80,11 @@ bool _isIpLiteral(String host) =>
 /// Ember's tunnel owns DNS and routing here.
 List<String> trustTunnelUnappliedFields(Profile p) {
   final o = p.trustTunnelOpts;
+  final quic = o['quic'] == true;
   bool has(String k) => o[k] is String && (o[k] as String).isNotEmpty;
+  final cert = o['certificatePem'];
+  final hasCert = cert is String && cert.trim().isNotEmpty;
+  final fingerprint = p.fingerprint.trim().toLowerCase();
   return [
     if (has('clientRandomPrefix')) 'client_random_prefix',
     if (has('clientRandomAuthKey')) 'client_random_auth_key',
@@ -88,14 +92,61 @@ List<String> trustTunnelUnappliedFields(Profile p) {
     if (o['dnsUpstreams'] is List && (o['dnsUpstreams'] as List).isNotEmpty)
       'dns_upstreams',
     if (o['hasIpv6'] == false) 'has_ipv6=false',
+    // Build 2198 (2197 audit, TrustTunnel): the deep
+    // link's extra endpoints are stored (link_parser) but
+    // this engine dials one endpoint — named, not dropped.
+    if (o['extraAddresses'] is List && (o['extraAddresses'] as List).isNotEmpty)
+      'extra endpoints (${(o['extraAddresses'] as List).length} not dialed)',
+    // TLS ClientHello fragmentation is a TCP/TLS concept;
+    // on HTTP/3 (QUIC/UDP) there is no ClientHello record
+    // to fragment, so anti_dpi cannot apply there.
+    if (quic && o['antiDpi'] == true) 'anti_dpi (no effect on HTTP/3)',
+    if (!quic && has('quicCongestionControl'))
+      'quic_congestion_control (HTTP/2 session)',
+    // Both set is contradictory (pin vs no verification).
+    // DEFERRED (owner 2026-12-16, do not risk working
+    // paths): precedence is NOT changed here — a profile
+    // that connects today with both keeps connecting;
+    // the contradiction is named for the journal instead
+    // of silently emitted.
+    if (hasCert && p.allowInsecure)
+      'skip_verification + certificate both set (contradictory)',
+    // uTLS shaping is HTTP/2-only, and only the allowlisted
+    // fingerprints reach the core — anything else stored
+    // falls back to chrome and is named.
+    if (fingerprint.isNotEmpty && quic) 'fingerprint (no uTLS on HTTP/3)',
+    if (fingerprint.isNotEmpty &&
+        !quic &&
+        !singBoxUtlsFingerprints.contains(fingerprint))
+      'fingerprint "$fingerprint" (not one the engine accepts; chrome used)',
   ];
 }
+
+/// Build 2198 (2197 audit): the fork binary's outbound
+/// monitoring cannot be switched off — one generate_204
+/// probe runs at start-up through the outbound (the
+/// periodic repeat is silenced to 24h in the config
+/// below). Surfaced in the profile editor so the probe
+/// is disclosed where the profile is made, not only in
+/// a code comment.
+const String trustTunnelStartupProbeNote =
+    'The TrustTunnel engine runs one connectivity probe '
+    'through the server when a session starts (its '
+    'monitoring cannot be switched off; the periodic '
+    'repeat is silenced).';
 
 /// The sidecar config for [p]. Callers gate on
 /// [trustTunnelConfigError] first.
 Map<String, dynamic> buildTrustTunnelConfig(
   Profile p, {
   String logLevel = 'warn',
+  // Build 2198 (2197 audit): the global sidecar TLS
+  // fragment setting (XraySettings.sidecarTlsFragment)
+  // reaches TrustTunnel's HTTP/2 dial the same way it
+  // reaches the sing-box sidecar's — the caller passes
+  // the setting; default off = the profile's own
+  // anti_dpi alone, byte-identical to before.
+  bool sidecarTlsFragment = false,
 }) {
   final o = p.trustTunnelOpts;
   final quic = o['quic'] == true;
@@ -125,7 +176,13 @@ Map<String, dynamic> buildTrustTunnelConfig(
       if (p.allowInsecure) 'insecure': true,
       if (cert is String && cert.trim().isNotEmpty)
         'certificate': [cert.trim()],
-      if (o['antiDpi'] == true) 'fragment': true,
+      // Fragmentation only on the HTTP/2 (TCP/TLS) dial:
+      // on HTTP/3 there is no TLS record to split, and
+      // emitting it claimed an anti-DPI effect that
+      // cannot happen. The profile's anti_dpi and the
+      // global sidecar fragment setting both land here.
+      if (!quic && (o['antiDpi'] == true || sidecarTlsFragment))
+        'fragment': true,
     },
   };
   // Privacy law: the fork's outbound logs every

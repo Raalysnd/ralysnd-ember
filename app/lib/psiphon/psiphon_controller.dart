@@ -324,9 +324,11 @@ class PsiphonController extends ChangeNotifier {
   /// Defaults to 1.1.1.1 (the unchanged behaviour) when unwired.
   String Function() localDns = () => '1.1.1.1';
 
-  /// Set by the shell: capture IPv6 in the TUN (build 2057, audit
-  /// F-M4) — the Xray settings ipv6Route, read at connect time.
-  /// Defaults to true (the unchanged behaviour) when unwired.
+  /// Set by the shell: the Xray settings ipv6Route, read at
+  /// connect time and carried to the service. Build 2198: the
+  /// v4-only bridge captures-and-drops IPv6 regardless (see
+  /// PsiphonPlatform.setOn) — this callback no longer claims to
+  /// switch that containment off.
   bool Function() tunnelIpv6 = () => true;
 
   /// Set by the shell: the Settings kill switch (build
@@ -700,6 +702,10 @@ class PsiphonController extends ChangeNotifier {
     _edgeTesting = true;
     notifyListeners();
     try {
+      // Build 2198 (audit Medium): refresh the candidate list
+      // from DNS first — the built-in addresses are a snapshot
+      // and CDN edges rotate.
+      await _discoverEdges();
       final edges = settings.cdnEdges;
       var next = 0;
       Future<void> worker() async {
@@ -736,9 +742,62 @@ class PsiphonController extends ChangeNotifier {
   /// re-probes on the current network (the pre-connect refresh
   /// below) before anything is fed.
   Future<void> invalidateEdgeResults() async {
-    if (settings.edgesTestedAtMs == 0) return;
+    // Build 2198 (audit Medium): clearing only the list stamp
+    // left every per-edge lastOk standing, and the feed could
+    // still hand the core winners measured on the OLD network
+    // whenever the refresh was skipped or raced. The per-edge
+    // results go too; the next connect re-probes before feeding.
+    var changed = settings.edgesTestedAtMs != 0;
     settings.edgesTestedAtMs = 0;
-    await _save();
+    for (final e in settings.cdnEdges) {
+      if (e.lastOk || e.lastTestAtMs != 0) changed = true;
+      e.lastOk = false;
+      e.lastMs = null;
+      e.lastTestAtMs = 0;
+    }
+    if (changed) await _save();
+  }
+
+  /// Build 2198 (audit Medium — hard-coded Akamai/Fastly edges
+  /// + SNI, no refresh): re-resolves the front hostnames and
+  /// merges any new edge addresses into the stored list (see
+  /// mergeDiscoveredEdges for the caps). Best-effort: a resolver
+  /// failure adds nothing and never blocks a connect or a test.
+  /// The SNI stays the front hostname — that is what the core's
+  /// fronting spec presents; only the dial address refreshes.
+  Future<void> _discoverEdges() async {
+    const fronts = <(String, String)>[
+      ('a1014.dscg.akamai.net', 'akamai'),
+      ('j.sni.global.fastly.net', 'fastly'),
+      ('k.sni.global.fastly.net', 'fastly'),
+      ('l.sni.global.fastly.net', 'fastly'),
+      ('m.sni.global.fastly.net', 'fastly'),
+      ('pypi.org', 'fastly'),
+    ];
+    final discovered = <CdnEdge>[];
+    await Future.wait([
+      for (final (host, provider) in fronts)
+        () async {
+          try {
+            final found = await InternetAddress.lookup(host)
+                .timeout(const Duration(seconds: 4));
+            for (final a in found) {
+              if (a.type != InternetAddressType.IPv4) continue;
+              discovered.add(CdnEdge(
+                address: a.address,
+                sni: host,
+                provider: provider,
+                builtin: true,
+              ));
+            }
+          } catch (_) {
+            // No answer for this front; the stored list stands.
+          }
+        }(),
+    ]);
+    if (mergeDiscoveredEdges(settings.cdnEdges, discovered) > 0) {
+      notifyListeners();
+    }
   }
 
   /// The quick pre-connect refresh: when the last full test is
@@ -748,9 +807,22 @@ class PsiphonController extends ChangeNotifier {
   Future<void> _refreshEdgesIfStale() async {
     final now = DateTime.now().millisecondsSinceEpoch;
     final stale = settings.edgesTestedAtMs == 0 ||
-        now - settings.edgesTestedAtMs > 15 * 60 * 1000;
+        now - settings.edgesTestedAtMs > psiphonEdgeMaxAgeMs;
     if (!stale) return;
-    final candidates = rankCdnEdges(settings.cdnEdges).take(12).toList();
+    await _discoverEdges();
+    // Build 2198: probe what is actually stale — edges with a
+    // fresh reachable result are already feedable and probing
+    // them again only spends battery; stale winners and
+    // untested candidates are the ones that must re-prove.
+    final candidates = rankCdnEdges(settings.cdnEdges)
+        .where((e) => !psiphonEdgeFresh(e, now))
+        .take(12)
+        .toList();
+    if (candidates.isEmpty) {
+      settings.edgesTestedAtMs = now;
+      await _save();
+      return;
+    }
     await Future.wait([
       for (final e in candidates)
         tlsProbe(e.address, e.sni, timeout: const Duration(seconds: 3))
@@ -795,16 +867,37 @@ class PsiphonController extends ChangeNotifier {
         if (hit.ip != null) e.testedIp = hit.ip;
       }
     }
+    // Build 2198 (audit Medium): failures are written back too
+    // — up to 2197 a dead edge kept its old lastOk=true through
+    // every scan and stayed feedable. Skipped candidates keep
+    // their old result (unprobed is not failed), and the
+    // full-list stamp moves only when nothing was skipped.
+    for (final failed in result.failedCandidates) {
+      for (final e in settings.cdnEdges) {
+        if (e.id != failed.id) continue;
+        e.lastOk = false;
+        e.lastMs = null;
+        e.lastTestAtMs = now;
+      }
+    }
+    if (result.skippedCount == 0) settings.edgesTestedAtMs = now;
     await _save();
   }
 
   /// The edge IPs the core gets for this connect, per provider.
+  /// Build 2198 (audit High 2): the CDN-fronting toggle gates
+  /// the feed — up to 2197 it was read, stored and dropped, and
+  /// tested edges reached the core with the switch OFF. Only
+  /// fresh reachable edges are fed (see cdnEdgesForCore).
   ({List<String> akamai, List<String> fastly}) _edgesForCore() =>
-      cdnEdgesForCore(
-        settings.cdnEdges,
-        autoUse: settings.edgeAutoUse,
-        pinnedId: settings.pinnedEdgeId,
-      );
+      settings.cdnFronting
+          ? cdnEdgesForCore(
+              settings.cdnEdges,
+              autoUse: settings.edgeAutoUse,
+              pinnedId: settings.pinnedEdgeId,
+              nowMs: DateTime.now().millisecondsSinceEpoch,
+            )
+          : (akamai: const <String>[], fastly: const <String>[]);
 
   bool get _hasEdges {
     final e = _edgesForCore();
@@ -855,6 +948,15 @@ class PsiphonController extends ChangeNotifier {
       // the user's picked method would be a dead choice.
       final method = settings.method;
       if (method == 'E') {
+        // Build 2198 (audit High 2): Clean IP is a CDN-fronting
+        // rung; with the toggle OFF it has nothing to dial and
+        // says so instead of silently using the edges anyway.
+        if (!settings.cdnFronting) {
+          throw StateError(
+            'Clean IP needs CDN fronting on — enable it in '
+            'Psiphon settings, then run CDN edges → Test all.',
+          );
+        }
         await _refreshEdgesIfStale();
         // Build 2159 (B1): the opt-in pre-connect edge scan.
         if (settings.psiphonEdgeScanEnabled) {
@@ -879,9 +981,11 @@ class PsiphonController extends ChangeNotifier {
           'Proxy server method needs an upstream proxy address.',
         );
       }
-      if (method.isEmpty || method == 'A') {
+      if ((method.isEmpty || method == 'A') && settings.cdnFronting) {
         // The fronted/clean-IP rungs feed on tested edges; refresh
         // a stale list first (bounded, a few seconds at most).
+        // Build 2198: with CDN fronting OFF no edge is fed, so
+        // probing them first would only spend battery.
         await _refreshEdgesIfStale();
         // Build 2159 (B1): the opt-in pre-connect edge scan.
         if (settings.psiphonEdgeScanEnabled) {

@@ -205,9 +205,8 @@ class AetherController extends ChangeNotifier {
   /// change being lost silently, forever.
   String? storeError;
 
-  String? get lastError => _engine.error.isNotEmpty
-      ? _engine.error
-      : _lastError ?? storeError;
+  String? get lastError =>
+      _engine.error.isNotEmpty ? _engine.error : _lastError ?? storeError;
 
   Future<void> Function()? stopOtherEngine;
 
@@ -316,6 +315,25 @@ class AetherController extends ChangeNotifier {
   // replaces it. The connect-failure hook reports it.
   String _attemptPeer = '';
   DateTime? _connectStartedAt;
+
+  // Build 2198 (audit High 12): in-connect ladder handover.
+  // _protocolOverrideOnce is the successor protocol the
+  // next attempt must run (set only after a failure, so a
+  // working first attempt is byte-for-byte the old path —
+  // owner guard 2026-12-16); _ladderTried bounds the walk;
+  // _attemptStage classifies the failure so only
+  // engine/proof failures can mark a protocol blocked
+  // (registration/TUN/cancel failures never do);
+  // _forceNativeLadderOnce retries an explicit-transport
+  // MASQUE failure through the native SNI-probe ladder
+  // (audit Medium: SNI probe was auto-path only) — again
+  // only after the working path has already failed.
+  String? _protocolOverrideOnce;
+  bool _forceNativeLadderOnce = false;
+  final Set<String> _ladderTried = {};
+  String _attemptStage = 'other';
+  String _lastFailureStage = 'other';
+  bool _countryDemotedThisConnect = false;
 
   Timer? _poller;
 
@@ -846,7 +864,74 @@ class AetherController extends ChangeNotifier {
   /// StateError carrying the engine's own words on failure.
   int _connectGen = 0;
 
+  /// Build 2198 (audit High 12): one user tap, the ladder
+  /// walk. The first attempt is exactly the pre-2198
+  /// connect; only when it FAILS in the identity/engine/
+  /// proof stage does the successor protocol get its turn
+  /// in the same connect (WarpLadder.next, previously
+  /// caller-less), each member at most once. A TUN-stage
+  /// failure never hands over (the TUN is
+  /// protocol-independent) and never marks a block.
   Future<void> connect() async {
+    if (_busy) return;
+    _ladderTried.clear();
+    _countryDemotedThisConnect = false;
+    _protocolOverrideOnce = null;
+    _forceNativeLadderOnce = false;
+    while (true) {
+      final genBefore = _connectGen;
+      try {
+        await _connectOnce();
+        return;
+      } catch (e) {
+        // A disconnect that landed during/after the failed
+        // attempt wins over any handover.
+        if (_connectGen != genBefore + 1) rethrow;
+        if (!await _prepareHandover()) rethrow;
+      }
+    }
+  }
+
+  /// After a failed attempt: arm the next attempt, or
+  /// return false when the family is used up / the failure
+  /// class must not hand over.
+  Future<bool> _prepareHandover() async {
+    // Owner guard 2026-12-16: the cfwarp slot is WireGuard
+    // by construction and its connect works — it stays a
+    // single attempt. Handover lives on the masque slot,
+    // where the protocol choice lives.
+    if (isWarp) return false;
+    final failed = _ladderAttemptedProtocol;
+    if (failed == null || _ladderNetworkKey.isEmpty) return false;
+    if (_lastFailureStage == 'tun' || _lastFailureStage == 'ladder') {
+      return false;
+    }
+    // Explicit-transport MASQUE: first retry the SAME
+    // protocol through the native SNI-probe/rotation
+    // ladder before abandoning the protocol.
+    final ridesMasque =
+        failed == 'masque' || failed == 'gool' || failed == 'mim';
+    if (ridesMasque &&
+        options.transport != 'auto' &&
+        !_forceNativeLadderOnce &&
+        (_lastFailureStage == 'engine' || _lastFailureStage == 'proof')) {
+      _forceNativeLadderOnce = true;
+      _protocolOverrideOnce = failed;
+      return true;
+    }
+    _forceNativeLadderOnce = false;
+    try {
+      final ladder = WarpLadder(networkKey: _ladderNetworkKey);
+      final next = await ladder.next(failed, _ladderTried);
+      if (next == null) return false;
+      _protocolOverrideOnce = next;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _connectOnce() async {
     if (_busy) return;
     // Build 2095 (third-pass audit 2.1): disconnect() bumps
     // the generation; the connect re-checks it before the
@@ -872,7 +957,18 @@ class AetherController extends ChangeNotifier {
     // replaces it.
     _ladderDataProven = false;
     _ladderNetworkKey = '';
-    _attemptPeer = options.peer ?? '';
+    _attemptStage = 'other';
+    // Build 2198 (audit High 12): the attempt's options are
+    // a LOCAL copy — the ladder pick used to assign the
+    // picked protocol into the persisted `options` field,
+    // permanently rewriting the user's protocol choice.
+    var baseOptions = options;
+    final override = _protocolOverrideOnce;
+    _protocolOverrideOnce = null;
+    if (override != null) {
+      baseOptions = baseOptions.copyWith(protocol: override);
+    }
+    _attemptPeer = baseOptions.peer ?? '';
     _connectStartedAt = DateTime.now();
     notifyListeners();
     try {
@@ -887,7 +983,9 @@ class AetherController extends ChangeNotifier {
       // network files under 'unknown', and the B2
       // learning opt-in does NOT gate any of this.
       _wgNetworkKey = '';
-      if (options.protocol == 'wg') {
+      if (baseOptions.protocol == 'wg' ||
+          baseOptions.peer == null ||
+          baseOptions.peer!.isEmpty) {
         try {
           _wgNetworkKey = await warpLearning.networkKey();
         } catch (_) {
@@ -907,19 +1005,26 @@ class AetherController extends ChangeNotifier {
       // family-folded key (M4): the pick and the outcome record
       // share it, so neither can file under a different key.
       try {
-        if (options.peer == null || options.peer!.isEmpty) {
+        if (baseOptions.peer == null || baseOptions.peer!.isEmpty) {
           _ladderNetworkKey = await _deriveLadderKey();
           final ladder = WarpLadder(networkKey: _ladderNetworkKey);
-          if (await ladder.allClosedRecently(options.protocol)) {
+          if (override == null &&
+              await ladder.allClosedRecently(baseOptions.protocol)) {
+            _attemptStage = 'ladder';
             throw StateError(
               'all WARP protocols were recently blocked on this network; try again later',
             );
           }
-          final picked = await ladder.pick(options.protocol);
-          if (picked != options.protocol) {
-            options = options.copyWith(protocol: picked);
+          // A handover attempt runs its successor as chosen
+          // by WarpLadder.next — no second pick.
+          final picked =
+              override ??
+              await ladder.pick(baseOptions.protocol, tried: _ladderTried);
+          if (picked != baseOptions.protocol) {
+            baseOptions = baseOptions.copyWith(protocol: picked);
           }
-          _ladderAttemptedProtocol = options.protocol;
+          _ladderAttemptedProtocol = baseOptions.protocol;
+          _ladderTried.add(baseOptions.protocol);
         } else {
           _ladderAttemptedProtocol = null;
           _ladderNetworkKey = '';
@@ -930,8 +1035,11 @@ class AetherController extends ChangeNotifier {
         _ladderAttemptedProtocol = null;
         _ladderNetworkKey = '';
       }
-      // 1. Identity.
-      if (!_engine.identity) {
+      // 1. Identity. Build 2198 (audit High 8): the gate is
+      // per-protocol — a WG file no longer skips MASQUE
+      // registration, and a gool run needs its inner file.
+      _attemptStage = 'identity';
+      if (!_engine.identityFor(baseOptions.protocol)) {
         // Build 2175 (component 2): the Warp identity relay runs
         // first, before the core's own ensureIdentity — when the
         // owner deployed a relay on his Cloudflare account, the
@@ -940,7 +1048,7 @@ class AetherController extends ChangeNotifier {
         // failure leaves the core's own registration exactly as
         // today.
         try {
-          await WarpIdRelay().ensureForSlot(slot, options.protocol);
+          await WarpIdRelay().ensureForSlot(slot, baseOptions.protocol);
         } on StateError catch (e) {
           // Build 2175 fix H9: `ensureForSlot` already ran the ECH
           // ladder and proved the line filtered (`IDENTITY_BLOCKED|`
@@ -957,11 +1065,11 @@ class AetherController extends ChangeNotifier {
         } catch (_) {}
         final outcome = await AetherPlatform.ensureIdentity(
           slot,
-          options.protocol,
+          baseOptions.protocol,
         );
         await refresh();
         if (gen != _connectGen) return;
-        if (!_engine.identity) {
+        if (!_engine.identityFor(baseOptions.protocol)) {
           throw StateError(
             outcome.isNotEmpty
                 ? outcome
@@ -977,14 +1085,16 @@ class AetherController extends ChangeNotifier {
       // are remembered so the outcome can be recorded when
       // the connect resolves. Learning is best-effort: any
       // failure leaves the user's own options untouched.
-      var attemptOptions = options;
+      var attemptOptions = baseOptions;
       if (warpPerNetworkLearning()) {
         try {
           final key = await warpLearning.networkKey();
           final current = WarpLearningRuntime.paramsFromAetherOptions(
-            options,
+            baseOptions,
           );
-          final winner = await warpLearning.winnerFor(key);
+          // Build 2198 (audit High 10): only an Aether-
+          // vocabulary winner may shape an Aether attempt.
+          final winner = await warpLearning.winnerFor(key, engine: 'aether');
           final candidates = [
             current,
             if (winner != null &&
@@ -998,7 +1108,7 @@ class AetherController extends ChangeNotifier {
             _attemptParams = ordered.first;
             if (ordered.first != current) {
               final w = ordered.first;
-              attemptOptions = options.copyWith(
+              attemptOptions = baseOptions.copyWith(
                 noize: w.noiseMode,
                 transport: w.transport,
                 scan: w.scan,
@@ -1042,7 +1152,13 @@ class AetherController extends ChangeNotifier {
           attemptOptions.protocol == 'masque' ||
           attemptOptions.protocol == 'gool' ||
           attemptOptions.protocol == 'mim';
-      if (!isWarp && ridesMasque && attemptOptions.transport == 'auto') {
+      _attemptStage = 'engine';
+      // Owner guard: the cfwarp slot keeps its Dart flow
+      // even if the ladder pick lands on MASQUE there —
+      // only the masque slot walks the native ladder.
+      if (!isWarp &&
+          ridesMasque &&
+          (attemptOptions.transport == 'auto' || _forceNativeLadderOnce)) {
         // The ladder: one native call walks the rungs, each
         // a real engine run proven by the warp trace and the
         // data proof before any TUN exists, the winner
@@ -1053,13 +1169,11 @@ class AetherController extends ChangeNotifier {
         // guards a wedged platform call, and the catch below
         // tears the engine down either way, so no state can
         // sit in "connecting" forever.
-        final verdict = await AetherPlatform.connectMasque(
-          slot,
-          attemptOptions,
-        ).timeout(
-          masqueAutoConnectTimeout(attemptOptions.scan),
-          onTimeout: () => null,
-        );
+        final verdict = await AetherPlatform.connectMasque(slot, attemptOptions)
+            .timeout(
+              masqueAutoConnectTimeout(attemptOptions.scan),
+              onTimeout: () => null,
+            );
         await refresh();
         // Build 2096 (audit M22): a disconnect that landed
         // during the ladder is not a ladder failure.
@@ -1091,11 +1205,14 @@ class AetherController extends ChangeNotifier {
         // 2. The engine to its CONNECTED stage.
         final started = await AetherPlatform.start(slot, attemptOptions);
         if (!started) {
-          throw StateError(_engine.error.isNotEmpty
-              ? _engine.error
-              : 'the engine could not start');
+          throw StateError(
+            _engine.error.isNotEmpty
+                ? _engine.error
+                : 'the engine could not start',
+          );
         }
         await _awaitEngineConnected(gen, runOptions: attemptOptions);
+        _attemptStage = 'proof';
         // 3. The data proof FIRST (build 2115; both slots —
         // MASQUE since build 2080, the WARP page since build
         // 2087, analysis B3): real transfers through the slot's
@@ -1145,6 +1262,7 @@ class AetherController extends ChangeNotifier {
         exitUnverified = !warpVerified;
       }
       // 5. The TUN.
+      _attemptStage = 'tun';
       if (gen != _connectGen) {
         await _teardownIfOwned(busyToken);
         return;
@@ -1155,10 +1273,7 @@ class AetherController extends ChangeNotifier {
       // value went to the builder unguarded, and an
       // IPv6-only DNS on an IPv6-off session filtered to
       // ZERO resolvers inside a "Connected" session.
-      final guardedTunDns = wgPlainTunDnsGuarded(
-        tunDns(),
-        ipv6: tunIpv6(),
-      );
+      final guardedTunDns = wgPlainTunDnsGuarded(tunDns(), ipv6: tunIpv6());
       if (guardedTunDns.$2 != null) {
         dnsGuardNote?.call(guardedTunDns.$2!);
       }
@@ -1204,6 +1319,7 @@ class AetherController extends ChangeNotifier {
       await refresh();
       return;
     } catch (e) {
+      _lastFailureStage = _attemptStage;
       _lastError = e is StateError ? e.message : '$e';
       // Build 2175 fix C (H3): a failed connect demotes the
       // country peer that was in force, through the shell-wired
@@ -1215,7 +1331,8 @@ class AetherController extends ChangeNotifier {
       // so a user's own disconnect is never counted as a
       // gateway failure.
       final failedPeer = _attemptPeer;
-      if (failedPeer.isNotEmpty) {
+      if (failedPeer.isNotEmpty && !_countryDemotedThisConnect) {
+        _countryDemotedThisConnect = true;
         try {
           await onConnectFailure?.call(failedPeer);
         } catch (_) {}
@@ -1333,9 +1450,7 @@ class AetherController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(seconds: 2));
     }
     if (sawOff) {
-      throw StateError(
-        'the tunnel answered, but not through WARP (warp=off)',
-      );
+      throw StateError('the tunnel answered, but not through WARP (warp=off)');
     }
     // No trace ever landed: refresh once so the native
     // side's recorded trace error is current for the exit
@@ -1447,7 +1562,6 @@ class AetherController extends ChangeNotifier {
       ' — the connection was not started',
     );
   }
-
 
   /// Build 2098 (post-2097 audit M6): teardown gated on
   /// still owning this attempt's busy claim. connect()'s
@@ -1583,7 +1697,13 @@ class AetherController extends ChangeNotifier {
         final ladder = WarpLadder(networkKey: _ladderNetworkKey);
         if (_ladderDataProven) {
           await ladder.markWorks(ladderProtocol);
-        } else if (!success) {
+        } else if (!success &&
+            (_lastFailureStage == 'engine' || _lastFailureStage == 'proof')) {
+          // Build 2198 (audit High 12): only a failure OF
+          // the protocol (engine never came up / no data
+          // passed) blocks it for 12 h. Registration, TUN
+          // and ladder fail-fast failures are local faults
+          // and must not poison the protocol.
           await ladder.markBlocked(ladderProtocol);
         }
       } catch (_) {}
@@ -1591,11 +1711,7 @@ class AetherController extends ChangeNotifier {
     final params = _attemptParams;
     if (params == null || _attemptNetworkKey.isEmpty) return;
     try {
-      await warpLearning.record(
-        _attemptNetworkKey,
-        params,
-        success: success,
-      );
+      await warpLearning.record(_attemptNetworkKey, params, success: success);
     } catch (_) {}
   }
 
@@ -1633,14 +1749,14 @@ class AetherController extends ChangeNotifier {
     notifyListeners();
     try {
       await refresh();
-      if (!_engine.identity) {
+      if (!_engine.identityFor(options.protocol)) {
         final outcome = await AetherPlatform.ensureIdentity(
           slot,
           options.protocol,
         );
         await refresh();
         if (gen != _connectGen) throw const _AetherSuperseded();
-        if (!_engine.identity) {
+        if (!_engine.identityFor(options.protocol)) {
           throw StateError(
             outcome.isNotEmpty
                 ? outcome
@@ -1659,11 +1775,7 @@ class AetherController extends ChangeNotifier {
       // via the on-clause below instead of waiting out
       // the budget against a dead engine.
       await _awaitEngineConnected(gen, runOptions: options);
-      lastScan = (
-        server: _engine.server,
-        rtt: _engine.rtt,
-        at: DateTime.now(),
-      );
+      lastScan = (server: _engine.server, rtt: _engine.rtt, at: DateTime.now());
       // Build 2095 (audit #57): the scan result persists —
       // the write rides the normal options save.
       await setOptions(options);

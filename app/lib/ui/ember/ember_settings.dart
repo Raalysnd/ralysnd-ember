@@ -1474,14 +1474,15 @@ class _MozillaSectionState extends State<_MozillaSection> {
                     s.toString().startsWith('https://') ||
                     s.toString().startsWith('tls://'),
               );
-          // Build 2105: three transports now (h1 joined in
-          // this build); an unknown stored value keeps the
-          // old read's fallback (h3), exactly as before.
+          // Build 2198 (audit medium): an absent/unknown
+          // stored value falls back to the CORE's default
+          // (h2, config.Default) — the old h3 fallback
+          // displayed HTTP/3 while the core ran HTTP/2.
           _transport = proxy is Map && proxy['transport'] == 'h1'
               ? 'h1'
-              : proxy is Map && proxy['transport'] == 'h2'
-              ? 'h2'
-              : 'h3';
+              : proxy is Map && proxy['transport'] == 'h3'
+              ? 'h3'
+              : 'h2';
           // An absent ip_version is a pre-2105 core's config:
           // the core treats it as 'auto', so the control does
           // too. An absent fast_failover is off (the core's
@@ -1516,6 +1517,26 @@ class _MozillaSectionState extends State<_MozillaSection> {
         });
       }
     }
+  }
+
+  /// Build 2198 (audit medium): the config section [name]
+  /// as a mutable map, CREATED when absent or malformed.
+  /// The old edit closures checked `is Map<String, Object?>`
+  /// and silently did nothing when the section was missing
+  /// or differently typed — the toggle snapped back with
+  /// no error and no change.
+  static Map<String, Object?> _section(
+    Map<String, Object?> config,
+    String name,
+  ) {
+    final existing = config[name];
+    if (existing is Map<String, Object?>) return existing;
+    final created = <String, Object?>{
+      if (existing is Map)
+        for (final e in existing.entries) '${e.key}': e.value,
+    };
+    config[name] = created;
+    return created;
   }
 
   Future<void> _edit(void Function(Map<String, Object?>) edit) async {
@@ -1661,10 +1682,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
               onChanged: _busy || _routing == null
                   ? null
                   : (v) => _edit((config) {
-                      final routing = config['routing'];
-                      if (routing is Map<String, Object?>) {
-                        routing['enabled'] = v;
-                      }
+                      _section(config, 'routing')['enabled'] = v;
                     }),
             ),
           ),
@@ -1684,16 +1702,13 @@ class _MozillaSectionState extends State<_MozillaSection> {
               onChanged: _busy || _doh == null
                   ? null
                   : (v) => _edit((config) {
-                      final dns = config['dns'];
-                      if (dns is Map<String, Object?>) {
-                        dns['servers'] = v
-                            ? [
-                                'https://1.1.1.1/dns-query',
-                                'https://8.8.8.8/dns-query',
-                                'https://9.9.9.9/dns-query',
-                              ]
-                            : ['1.1.1.1', '8.8.8.8'];
-                      }
+                      _section(config, 'dns')['servers'] = v
+                          ? [
+                              'https://1.1.1.1/dns-query',
+                              'https://8.8.8.8/dns-query',
+                              'https://9.9.9.9/dns-query',
+                            ]
+                          : ['1.1.1.1', '8.8.8.8'];
                     }),
             ),
           ),
@@ -1719,10 +1734,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
               onChanged: _busy || _sharedRelay == null
                   ? null
                   : (v) => _edit((config) {
-                      final network = config['network'];
-                      if (network is Map<String, Object?>) {
-                        network['shared_relay_enabled'] = v;
-                      }
+                      _section(config, 'network')['shared_relay_enabled'] = v;
                     }),
             ),
           ),
@@ -1741,10 +1753,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
               onChanged: _busy || _apiRelayEnabled == null
                   ? null
                   : (v) => _edit((config) {
-                      final network = config['network'];
-                      if (network is Map<String, Object?>) {
-                        network['api_relay_enabled'] = v;
-                      }
+                      _section(config, 'network')['api_relay_enabled'] = v;
                     }),
             ),
           ),
@@ -1788,7 +1797,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
                 child: IgnorePointer(
                   ignoring: _busy || _transport == null,
                   child: EmberSegmented<String>(
-                    value: _transport ?? 'h3',
+                    value: _transport ?? 'h2',
                     options: [
                       // Build 2105 (Mozilla feature 2):
                       // HTTP/1.1 joins the choice. The labels
@@ -1804,10 +1813,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
                       ('h3', 'HTTP/3', null),
                     ],
                     onChanged: (v) => _edit((config) {
-                      final proxy = config['proxy'];
-                      if (proxy is Map<String, Object?>) {
-                        proxy['transport'] = v;
-                      }
+                      _section(config, 'proxy')['transport'] = v;
                     }),
                   ),
                 ),
@@ -1883,10 +1889,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
                       ),
                     ],
                     onChanged: (v) => _edit((config) {
-                      final dns = config['dns'];
-                      if (dns is Map<String, Object?>) {
-                        dns['ip_version'] = v;
-                      }
+                      _section(config, 'dns')['ip_version'] = v;
                     }),
                   ),
                 ),
@@ -1909,10 +1912,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
               onChanged: _busy || _fastFailover == null
                   ? null
                   : (v) => _edit((config) {
-                      final proxy = config['proxy'];
-                      if (proxy is Map<String, Object?>) {
-                        proxy['fast_failover'] = v;
-                      }
+                      _section(config, 'proxy')['fast_failover'] = v;
                     }),
             ),
           ),

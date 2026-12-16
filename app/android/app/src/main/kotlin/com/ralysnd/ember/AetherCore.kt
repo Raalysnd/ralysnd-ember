@@ -14,6 +14,7 @@ import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
@@ -574,15 +575,43 @@ object MasqueSni {
      * preference order (the ladder still tries — a probe
      * failure is evidence, not proof).
      */
+    /** A plain hostname, never the filtered legacy default. */
+    fun validSni(sni: String): Boolean =
+        sni.isNotEmpty() && sni != "www.cloudflare.com" &&
+            sni.length <= 253 &&
+            Regex(
+                "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
+            ).matches(sni.lowercase())
+
     fun order(context: Context, extra: String): List<Probe> {
         val remembered = remembered(context)
         val names = LinkedHashSet<String>()
-        if (extra.isNotEmpty() && extra != "www.cloudflare.com") {
-            names.add(extra)
-        }
-        remembered?.let { names.add(it) }
+        if (validSni(extra)) names.add(extra.lowercase())
+        remembered?.let { if (validSni(it)) names.add(it) }
         names.addAll(CANDIDATES)
-        val probes = names.map { probe(it) }
+        // Build 2198 (audit Medium): probe in PARALLEL. The
+        // sequential walk cost up to ~35 s on a filtered
+        // line (7 names x connect+handshake timeouts)
+        // before the ladder even started; parallel probes
+        // keep the identical fastest-first verdict inside
+        // one timeout window. The probe still completes a
+        // real handshake with the named host — the only
+        // endpoint that can complete one for that SNI; a
+        // gateway-IP probe would alert on the cover name
+        // and prove nothing (rotation on ladder failure is
+        // the guard against a misleading probe).
+        val pool = Executors.newFixedThreadPool(names.size)
+        val probes = try {
+            names.map { name -> pool.submit<Probe> { probe(name) } }
+                .map { future ->
+                    runCatching {
+                        future.get(6, TimeUnit.SECONDS)
+                    }.getOrElse { Probe("", -1) }
+                }
+                .filter { it.sni.isNotEmpty() }
+        } finally {
+            pool.shutdownNow()
+        }
         val working = probes.filter { it.ok }.sortedBy { it.pingMs }
         return if (working.isNotEmpty()) {
             working + probes.filter { !it.ok }
@@ -1197,35 +1226,31 @@ class AetherSlot(
     private fun binary(context: Context): File =
         File(context.applicationInfo.nativeLibraryDir, "libaether.so")
 
-    fun identityPresent(context: Context): Boolean {
-        val dir = dataDir(context)
-        return listOf("tunnel.toml", "tunnel-masque.toml", "aether.toml")
-            .any { name ->
-                val f = File(dir, name)
-                f.isFile && f.length() > 0 &&
-                    f.readText().contains("device_id")
-            }
-    }
+    /**
+     * Build 2198 (audit High 8 + Low readText): identity
+     * validity is PER PROTOCOL and every read is guarded —
+     * a torn/unreadable file is "no identity", never a
+     * crash, and any file merely containing device_id no
+     * longer counts for every protocol.
+     */
+    private fun readIdentity(file: File): String? =
+        if (file.isFile && file.length() > 0) {
+            runCatching { file.readText() }.getOrNull()
+        } else {
+            null
+        }
 
-    private fun identityValid(context: Context, masque: Boolean): Boolean {
-        val dir = dataDir(context)
-        val wg = File(dir, "tunnel.toml")
-        val wgOk = wg.isFile &&
-            Regex("""(?m)^device_id = "\S+"""").containsMatchIn(wg.readText()) &&
-            Regex("""(?m)^wg_private_key = "\S+"""").containsMatchIn(wg.readText())
-        if (!masque) return wgOk
-        val mq = File(dir, "tunnel-masque.toml")
-        if (!mq.isFile) return false
-        val text = mq.readText()
-        // Build 2116 (B5-3): presence of a BEGIN marker was
-        // the whole check — a half-written or truncated
-        // identity passed forever and the engine died on it
-        // at every start. The MASQUE identity is a matched
-        // pair: a COMPLETE certificate block and a COMPLETE
+    private fun wgIdentityValid(text: String?): Boolean =
+        text != null &&
+            Regex("""(?m)^device_id = "\S+"""").containsMatchIn(text) &&
+            Regex("""(?m)^wg_private_key = "\S+"""").containsMatchIn(text)
+
+    private fun masqueIdentityValid(text: String?): Boolean {
+        if (text == null) return false
+        // Build 2116 (B5-3): the MASQUE identity is a matched
+        // pair — a COMPLETE certificate block and a COMPLETE
         // private-key block beside the device id. Anything
-        // less is not an identity — ensureIdentity replaces
-        // it through the registration ladder instead of the
-        // run trusting a corpse. (The pair's cryptographic
+        // less is not an identity. (The pair's cryptographic
         // match is the engine's own check — it reports
         // CERTIFICATE_AND_PRIVATE_KEY_MISMATCH, which
         // handleLine records as an identity refusal.)
@@ -1236,6 +1261,41 @@ class AetherSlot(
             text.contains("PRIVATE KEY-----") &&
             text.contains("-----END")
     }
+
+    /** The identity files [protocol] loads, with their kind. */
+    private fun identityTargets(
+        context: Context,
+        protocol: String,
+    ): List<Pair<File, Boolean>> {
+        val dir = dataDir(context)
+        return when (protocol) {
+            "wg" -> listOf(File(dir, "tunnel.toml") to false)
+            "gool" -> listOf(
+                File(dir, "tunnel-masque.toml") to true,
+                // The inner WireGuard identity the core
+                // derives as <masque config>-gool.toml —
+                // missing it used to pass the gate and fail
+                // every connect (audit High 8).
+                File(dir, "tunnel-masque-gool.toml") to false,
+            )
+            else -> listOf(File(dir, "tunnel-masque.toml") to true)
+        }
+    }
+
+    fun identityValid(context: Context, protocol: String): Boolean =
+        identityTargets(context, protocol).all { (file, masque) ->
+            val text = readIdentity(file)
+            if (masque) masqueIdentityValid(text) else wgIdentityValid(text)
+        }
+
+    /** Any VALID identity at all (the Reset button's gate). */
+    fun identityPresent(context: Context): Boolean =
+        identityValid(context, "wg") || identityValid(context, "masque")
+
+    /** Per-protocol validity for the Dart connect gate. */
+    fun identityByProtocol(context: Context): Map<String, Boolean> =
+        listOf("wg", "masque", "gool", "mim")
+            .associateWith { identityValid(context, it) }
 
     fun resetIdentity(context: Context) {
         stop()
@@ -1262,10 +1322,15 @@ class AetherSlot(
         val tlsHello: Boolean = false,
     )
 
+    // Build 2198 (audit Low): the encrypted resolver leads;
+    // plain-UDP ECH DNS is the LAST ECH fallback, not the
+    // first thing tried (it leaks/poisons the lookup). It
+    // is kept, not removed — on some lines it may be the
+    // only rung that answers (owner guard 2026-12-16).
     private val rungs = listOf(
-        Rung("ech-udp", "udp://1.1.1.1"),
         Rung("ech-doh", "https://1.1.1.1/dns-query"),
         Rung("ech-tcp", "tcp://8.8.8.8"),
+        Rung("ech-udp", "udp://1.1.1.1"),
         Rung("plain", null),
         Rung("semipy", null, tls = AetherTls.SEMI_PYTHON, fragment = true),
         Rung("tlshello", null, tls = AetherTls.SEMI_PYTHON, tlsHello = true),
@@ -1293,9 +1358,7 @@ class AetherSlot(
         // MASQUE identity (tunnel-masque.toml) is what both
         // hops present, so it is also what identityValid
         // proves and what the register ladder makes.
-        val masque = protocol == "masque" || protocol == "gool" ||
-            protocol == "mim"
-        if (identityValid(context, masque)) return "identity present"
+        if (identityValid(context, protocol)) return "identity present"
         // Build 2095 (third-pass audit 3-2): a missing engine
         // binary is not a network failure — every register
         // rung used to fail the same way and the caller
@@ -1304,6 +1367,33 @@ class AetherSlot(
         // install problem.
         if (!binary(context).isFile) {
             return "the engine binary is missing from this install — reinstall the app"
+        }
+        // Build 2198 (audit High 8): an invalid identity file
+        // for THIS protocol is quarantined (renamed, never
+        // deleted) before registering — the core loading a
+        // corrupt file failed every connect and only Reset
+        // cured it. If registration then fails, the
+        // quarantined files are restored, so a working
+        // identity our validator misjudged is never lost
+        // (owner guard 2026-12-16).
+        val quarantined = mutableListOf<Pair<File, File>>()
+        for ((file, masque) in identityTargets(context, protocol)) {
+            val text = readIdentity(file)
+            val valid = if (masque) {
+                masqueIdentityValid(text)
+            } else {
+                wgIdentityValid(text)
+            }
+            if (file.isFile && !valid) {
+                val aside = File(file.parentFile, file.name + ".invalid")
+                runCatching {
+                    if (aside.exists()) aside.delete()
+                    if (file.renameTo(aside)) {
+                        quarantined.add(file to aside)
+                        log("identity: quarantined invalid ${file.name}")
+                    }
+                }
+            }
         }
         val which = when (protocol) {
             "wg" -> "wg"
@@ -1323,9 +1413,12 @@ class AetherSlot(
         for (rung in ordered) {
             if (SystemClock.elapsedRealtime() - started > 180_000) break
             if (runRegister(context, which, rung)) {
-                if (identityValid(context, masque)) {
+                if (identityValid(context, protocol)) {
                     AetherRegisterMemory.remember(context, network, id, rung.key)
                     prefs.edit().putString("rung-$id", rung.key).apply()
+                    quarantined.forEach { (_, aside) ->
+                        runCatching { aside.delete() }
+                    }
                     log("identity made (${rung.key})")
                     return "identity made (${rung.key})"
                 }
@@ -1333,6 +1426,15 @@ class AetherSlot(
             if (rung.key == remembered) {
                 AetherRegisterMemory.forget(context, network, id)
                 prefs.edit().remove("rung-$id").apply()
+            }
+        }
+        // Registration failed: put the quarantined files
+        // back exactly as they were.
+        for ((file, aside) in quarantined) {
+            runCatching {
+                if (!file.exists() && aside.exists()) {
+                    aside.renameTo(file)
+                }
             }
         }
         return "identity could not be made on this network"
@@ -1562,10 +1664,25 @@ class AetherSlot(
                 if (it.ok) "${it.sni} ${it.pingMs}ms" else "${it.sni} no answer"
             },
         )
+        // Build 2198 (audit Medium): an explicit transport
+        // walks only its own rung(s) — this entry point is
+        // now also the explicit-path SNI-rotation retry, and
+        // it must not silently become the auto ladder.
+        val rungs = when (options.transport) {
+            "h3" -> listOf(MasqueRung.H3)
+            "h2" -> listOf(
+                if (options.fragment) {
+                    MasqueRung.H2_FRAGMENT
+                } else {
+                    MasqueRung.H2
+                },
+            )
+            else -> MasqueRung.ladder(remembered)
+        }
         try {
           for (sniProbe in sniOrder) {
             val sni = sniProbe.sni
-            for (rung in MasqueRung.ladder(remembered)) {
+            for (rung in rungs) {
                 if (ladderAbort) {
                     return mapOf("ok" to false, "error" to "the connect was stopped")
                 }
@@ -1588,7 +1705,9 @@ class AetherSlot(
                     rung.applyTo(options).copy(sni = sni),
                 )
                 if (outcome.error == null) {
-                    MasqueCarrier.remember(context, rung)
+                    if (options.transport == "auto") {
+                        MasqueCarrier.remember(context, rung)
+                    }
                     MasqueSni.remember(context, sni)
                     log(
                         "carrier ladder: ${rung.label} via SNI $sni carried data" +
@@ -1613,7 +1732,9 @@ class AetherSlot(
                 log("carrier ladder: ${rung.label} via SNI $sni failed (${outcome.error})")
                 // What worked here before does not any more:
                 // the next connect tests the ladder again.
-                if (rung == remembered) MasqueCarrier.forget(context)
+                if (options.transport == "auto" && rung == remembered) {
+                    MasqueCarrier.forget(context)
+                }
             }
             // This SNI carried nothing: forget it if it was
             // the remembered winner and rotate to the next
@@ -1879,13 +2000,24 @@ class AetherSlot(
             // Build 2197: always written — the core's own
             // default (www.cloudflare.com) is filtered;
             // never inherit it.
-            env["AETHER_MASQUE_SNI"] = o.sni.ifEmpty { MasqueSni.DEFAULT }
+            // Build 2198 (audit High 11): the filtered
+            // legacy default / an invalid hostname never
+            // reaches the core.
+            env["AETHER_MASQUE_SNI"] =
+                if (MasqueSni.validSni(o.sni)) {
+                    o.sni.lowercase()
+                } else {
+                    MasqueSni.DEFAULT
+                }
             if (o.ech.isNotEmpty()) env["AETHER_ECH"] = o.ech
             // Build 2083: always written, "1" or "0" —
             // ralysnd's toEnv rule ("the fragment default
             // differs between its CLI and its env"); an H2
             // rung must never inherit an unset default.
-            env["AETHER_MASQUE_H2_FRAGMENT"] = if (o.fragment) "1" else "0"
+            // Build 2198 (audit Low): fragment is H2-only;
+            // on H3 it is written 0, never inherited as 1.
+            env["AETHER_MASQUE_H2_FRAGMENT"] =
+                if (o.fragment && o.transport == "h2") "1" else "0"
         }
         // Build 2083: the run's ClientHello (the carrier
         // ladder's semi-python rungs; CHROME sets nothing, as
@@ -1898,7 +2030,14 @@ class AetherSlot(
             // identical to a dead one at 12 s (ralysnd's finding).
             env["AETHER_WG_STALE_SECS"] = "120"
         }
-        if (!o.peer.isNullOrBlank()) {
+        // Build 2198 (audit Medium: port validation): a
+        // peer without a real host:port is not handed to
+        // the core (it would fail the scan opaquely).
+        val peerPort = o.peer?.trim()?.let { peer ->
+            Regex("""^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$""")
+                .matchEntire(peer)?.groupValues?.get(2)?.toIntOrNull()
+        }
+        if (peerPort != null && peerPort in 1..65535) {
             env["AETHER_PEER"] = o.peer
             env["AETHER_WG_PEER"] = o.peer
             // Build 2129: a pinned endpoint on a mim run
@@ -2936,6 +3075,7 @@ class AetherSlot(
             "sinceMs" to startedAtMs,
             "error" to lastError,
             "identity" to identityPresent(context),
+            "identityByProtocol" to identityByProtocol(context),
             "engineValidated" to engineValidationFresh(),
             "identityRefused" to identityRefused,
             "probeTopReason" to topProbeReason(),

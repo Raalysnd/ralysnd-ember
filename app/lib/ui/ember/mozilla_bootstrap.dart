@@ -13,7 +13,9 @@
 /// tunnel traffic — only the control-plane handoff.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -82,8 +84,7 @@ class MozillaBootstrap extends ChangeNotifier {
         'warp' => 'WARP',
         'relay' =>
           l?.emberMozillaBootstrapCloudflareRelay ?? 'Cloudflare relay',
-        'shared' =>
-          l?.emberMozillaBootstrapSharedRelay ?? 'Shared relay',
+        'shared' => l?.emberMozillaBootstrapSharedRelay ?? 'Shared relay',
         _ => l?.emberMozillaBootstrapOff ?? 'Off',
       };
 
@@ -95,8 +96,7 @@ class MozillaBootstrap extends ChangeNotifier {
   /// later connect. The manifest URLs are empty today so
   /// the pool is inert, but the flag goes live the moment
   /// a manifest host is chosen.
-  static bool sharedRelayEnabledForDonor(String donor) =>
-      donor == 'shared';
+  static bool sharedRelayEnabledForDonor(String donor) => donor == 'shared';
 
   /// The SecretStore vault key for the relay key (build 2181).
   /// The key lives here and in the core's memory only — never in
@@ -176,7 +176,7 @@ class MozillaBootstrap extends ChangeNotifier {
       'off' => l?.emberMozillaBootstrapDirect ?? 'Direct',
       'relay' =>
         l?.emberMozillaBootstrapBootstrapViaCloudflareRelay ??
-        'Bootstrap via Cloudflare relay on next connect',
+            'Bootstrap via Cloudflare relay on next connect',
       // Build 2183 (F1): the shared pool's manifest is EMPTY
       // by design (auto_relay.go:26-30) — picking 'shared'
       // arms a pool with zero nodes, so the line must say no
@@ -184,12 +184,10 @@ class MozillaBootstrap extends ChangeNotifier {
       // handoff through a pool that cannot carry one. No host
       // is invented here; the settings toggle carries the
       // same note (emberMozillaBootstrapSharedRelaySub).
-      'shared' =>
-        l?.emberMozillaBootstrapSharedRelayNoHost ??
-        'Shared relay: no relay host configured — the pool has no nodes yet.',
+      'shared' => l?.emberMozillaBootstrapSharedRelayNoHost ?? 'Shared relay: no relay host configured — the pool has no nodes yet.',
       _ =>
         l?.emberMozillaBootstrapBootstrapViaOnNext(donorName(donor, l)) ??
-        'Bootstrap via ${donorName(donor)} on next connect',
+            'Bootstrap via ${donorName(donor)} on next connect',
     };
   }
 
@@ -245,13 +243,18 @@ class MozillaBootstrap extends ChangeNotifier {
   /// still fresh. The connect toggle keeps the default
   /// gated call. Donor 'off' still returns proceed at once
   /// even with [force]: there is no route to force through.
-  Future<BootstrapVerdict> prepareIfNeeded({bool force = false, AppLocalizations? l}) async {
+  Future<BootstrapVerdict> prepareIfNeeded({
+    bool force = false,
+    AppLocalizations? l,
+  }) async {
     if (donor == 'off' || (!force && passReady)) {
       return const BootstrapVerdict.proceed();
     }
     final gen = ++_generation;
     busy = true;
-    busyLabel = l?.emberMozillaBootstrapBootstrapVia(donorName(donor, l)) ?? 'Bootstrap via ${donorName(donor)}…';
+    busyLabel =
+        l?.emberMozillaBootstrapBootstrapVia(donorName(donor, l)) ??
+        'Bootstrap via ${donorName(donor)}…';
     notifyListeners();
     try {
       if (donor == 'relay') {
@@ -284,19 +287,27 @@ class MozillaBootstrap extends ChangeNotifier {
       // here are 'shared' and the donor engines.
       try {
         await core.editSettings((config) {
-          final network = config['network'];
-          if (network is Map<String, Object?>) {
-            network['shared_relay_enabled'] =
-                sharedRelayEnabledForDonor(donor);
-          }
+          // Build 2198 (audit medium): create the section
+          // when absent/malformed instead of silently
+          // writing nothing (the ember_settings _section
+          // rule).
+          final existing = config['network'];
+          final network = existing is Map<String, Object?>
+              ? existing
+              : <String, Object?>{
+                  if (existing is Map)
+                    for (final e in existing.entries) '${e.key}': e.value,
+                };
+          config['network'] = network;
+          network['shared_relay_enabled'] = sharedRelayEnabledForDonor(donor);
         });
       } catch (_) {
         return BootstrapVerdict.failed(
           donor == 'shared'
               ? (l?.emberMozillaBootstrapSharedRelayCouldNot ??
-                  'The shared relay could not be turned on.')
+                    'The shared relay could not be turned on.')
               : (l?.emberMozillaBootstrapBootstrapFailed ??
-                  'Bootstrap failed.'),
+                    'Bootstrap failed.'),
         );
       }
       if (gen != _generation) return const BootstrapVerdict.cancelled();
@@ -309,7 +320,8 @@ class MozillaBootstrap extends ChangeNotifier {
         if (gen != _generation) return const BootstrapVerdict.cancelled();
         if (!up) {
           return BootstrapVerdict.failed(
-            l?.emberMozillaBootstrapBootstrapViaTimedOut(donorName(donor, l)) ?? 'Bootstrap via ${donorName(donor)} timed out — the donor did not come up.',
+            l?.emberMozillaBootstrapBootstrapViaTimedOut(donorName(donor, l)) ??
+                'Bootstrap via ${donorName(donor)} timed out — the donor did not come up.',
           );
         }
         await core.call(
@@ -325,11 +337,13 @@ class MozillaBootstrap extends ChangeNotifier {
       // raw message stays out of the UI (it remains in the
       // core's own diagnostics).
       return BootstrapVerdict.failed(
-        l?.emberMozillaBootstrapBootstrapViaFailed(donorName(donor, l)) ?? 'Bootstrap via ${donorName(donor)} failed.',
+        l?.emberMozillaBootstrapBootstrapViaFailed(donorName(donor, l)) ??
+            'Bootstrap via ${donorName(donor)} failed.',
       );
     } catch (_) {
       return BootstrapVerdict.failed(
-        l?.emberMozillaBootstrapBootstrapViaFailed(donorName(donor, l)) ?? 'Bootstrap via ${donorName(donor)} failed.',
+        l?.emberMozillaBootstrapBootstrapViaFailed(donorName(donor, l)) ??
+            'Bootstrap via ${donorName(donor)} failed.',
       );
     } finally {
       busy = false;
@@ -352,7 +366,8 @@ class MozillaBootstrap extends ChangeNotifier {
         case 'v2ray':
           final selected = xray.selected;
           if (selected == null) {
-            return l?.emberMozillaBootstrapNoV2rayConfigIs ?? 'No V2Ray config is selected to bootstrap through.';
+            return l?.emberMozillaBootstrapNoV2rayConfigIs ??
+                'No V2Ray config is selected to bootstrap through.';
           }
           if (selected.protocol == Protocol.wireguard) {
             await xray.connectWireGuardWithFallback(selected);
@@ -365,7 +380,10 @@ class MozillaBootstrap extends ChangeNotifier {
     } catch (_) {
       // Build 2074 (audit item 6): a plain sentence, not the
       // raw exception.
-      return l?.emberMozillaBootstrapBootstrapViaCouldNot(donorName(donor, l)) ?? 'Bootstrap via ${donorName(donor)} could not start.';
+      return l?.emberMozillaBootstrapBootstrapViaCouldNot(
+            donorName(donor, l),
+          ) ??
+          'Bootstrap via ${donorName(donor)} could not start.';
     } finally {
       _startingDonor = false;
     }
@@ -436,7 +454,11 @@ class MozillaBootstrap extends ChangeNotifier {
   /// relay without a handoff. A URL saved with an empty key
   /// field keeps the vault key — the core's save clears its
   /// memory copy, so it is re-pushed right after.
-  Future<String?> saveRelay(String url, String key, [AppLocalizations? l]) async {
+  Future<String?> saveRelay(
+    String url,
+    String key, [
+    AppLocalizations? l,
+  ]) async {
     final trimmedUrl = url.trim();
     final trimmedKey = key.trim();
     try {
@@ -467,9 +489,11 @@ class MozillaBootstrap extends ChangeNotifier {
     } on CoreApiException {
       // Build 2074 (audit item 6): the relay result is not
       // shown verbatim — a plain sentence instead.
-      return l?.emberMozillaBootstrapTheRelayCouldNot ?? 'The relay could not be saved — check the URL and key.';
+      return l?.emberMozillaBootstrapTheRelayCouldNot ??
+          'The relay could not be saved — check the URL and key.';
     } catch (_) {
-      return l?.emberMozillaBootstrapTheRelayCouldNot ?? 'The relay could not be saved — check the URL and key.';
+      return l?.emberMozillaBootstrapTheRelayCouldNot ??
+          'The relay could not be saved — check the URL and key.';
     }
   }
 
@@ -590,9 +614,7 @@ class RelayTestStep {
     status: j['status']?.toString() ?? '',
     code: j['code']?.toString() ?? '',
     detail: j['detail']?.toString() ?? '',
-    elapsedMs: j['elapsed_ms'] is num
-        ? (j['elapsed_ms'] as num).toInt()
-        : 0,
+    elapsedMs: j['elapsed_ms'] is num ? (j['elapsed_ms'] as num).toInt() : 0,
   );
 
   final String stage;
@@ -642,7 +664,9 @@ class RelayTestResult {
     ];
     for (final s in steps) {
       final detail = s.detail.isEmpty ? '' : ' — ${s.detail}';
-      lines.add('${s.stage}: ${s.status}${s.code.isEmpty ? '' : ' (${s.code})'}$detail');
+      lines.add(
+        '${s.stage}: ${s.status}${s.code.isEmpty ? '' : ' (${s.code})'}$detail',
+      );
     }
     return lines.join('\n');
   }
@@ -706,11 +730,16 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
       _saving = true;
       _relayNote = null;
     });
-    final error = await _b.saveRelay(_url.text, _key.text, AppLocalizations.of(context));
+    final error = await _b.saveRelay(
+      _url.text,
+      _key.text,
+      AppLocalizations.of(context),
+    );
     if (!mounted) return;
     setState(() {
       _saving = false;
-      _relayNote = error ?? AppLocalizations.of(context).emberMozillaBootstrapRelaySaved;
+      _relayNote =
+          error ?? AppLocalizations.of(context).emberMozillaBootstrapRelaySaved;
       if (error == null) _key.clear();
     });
   }
@@ -800,10 +829,14 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(AppLocalizations.of(context).emberMozillaBootstrapBootstrapVia2, style: Ember.heading),
+              Text(
+                AppLocalizations.of(context).emberMozillaBootstrapBootstrapVia2,
+                style: Ember.heading,
+              ),
               const SizedBox(height: 4),
               Text(
-                AppLocalizations.of(context).emberMozillaBootstrapWhenMozillaIsBlocked,
+                AppLocalizations.of(context)
+                    .emberMozillaBootstrapWhenMozillaIsBlocked,
                 style: Ember.caption,
               ),
               const SizedBox(height: 12),
@@ -838,7 +871,10 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                 const SizedBox(height: 12),
                 MapActionPill(
                   icon: Icons.key_rounded,
-                  label: _b.busy ? 'Preparing\u2026' : AppLocalizations.of(context).emberMozillaBootstrapPrepareNow,
+                  label: _b.busy
+                      ? 'Preparing\u2026'
+                      : AppLocalizations.of(context)
+                            .emberMozillaBootstrapPrepareNow,
                   busy: _b.busy,
                   primary: true,
                   onTap: _b.busy
@@ -851,9 +887,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                           if (!context.mounted) return;
                           if (verdict.proceed) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                               SnackBar(
+                              SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(context).emberMozillaBootstrapPassReadyU2014Mozilla,
+                                  AppLocalizations.of(
+                                    context,
+                                  ).emberMozillaBootstrapPassReadyU2014Mozilla,
                                 ),
                               ),
                             );
@@ -861,7 +899,9 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  verdict.message ?? AppLocalizations.of(context).emberMozillaBootstrapBootstrapFailed,
+                                  verdict.message ??
+                                      AppLocalizations.of(context)
+                                          .emberMozillaBootstrapBootstrapFailed,
                                 ),
                                 duration: const Duration(seconds: 6),
                               ),
@@ -872,7 +912,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
               ],
               if (_b.donor == 'relay') ...[
                 const SizedBox(height: 14),
-                Text(AppLocalizations.of(context).emberMozillaBootstrapControlPlaneRelay, style: Ember.body),
+                Text(
+                  AppLocalizations.of(context)
+                      .emberMozillaBootstrapControlPlaneRelay,
+                  style: Ember.body,
+                ),
                 const SizedBox(height: 8),
                 TextField(
                   controller: _url,
@@ -885,7 +929,8 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                         context,
                         'https://your-relay.workers.dev',
                       ).copyWith(
-                        labelText: AppLocalizations.of(context).emberMozillaBootstrapRelayBaseUrl,
+                        labelText: AppLocalizations.of(context)
+                            .emberMozillaBootstrapRelayBaseUrl,
                         labelStyle: const TextStyle(
                           color: Ember.faint,
                           fontSize: Ember.fontBody,
@@ -906,10 +951,13 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                       emberField(
                         context,
                         (relayInfo?.relayKeySet ?? false)
-                            ? AppLocalizations.of(context).emberMozillaBootstrapKeySavedTypeTo
-                            : AppLocalizations.of(context).emberMozillaBootstrapTheRelayKeySecret,
+                            ? AppLocalizations.of(context)
+                                  .emberMozillaBootstrapKeySavedTypeTo
+                            : AppLocalizations.of(context)
+                                  .emberMozillaBootstrapTheRelayKeySecret,
                       ).copyWith(
-                        labelText: AppLocalizations.of(context).emberMozillaBootstrapRelayKey,
+                        labelText: AppLocalizations.of(context)
+                            .emberMozillaBootstrapRelayKey,
                         labelStyle: const TextStyle(
                           color: Ember.faint,
                           fontSize: Ember.fontBody,
@@ -927,14 +975,18 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     // Material button.
                     MapActionPill(
                       icon: Icons.save_rounded,
-                      label: _saving ? 'Saving…' : AppLocalizations.of(context).emberMozillaBootstrapSaveRelay,
+                      label: _saving
+                          ? 'Saving…'
+                          : AppLocalizations.of(context)
+                                .emberMozillaBootstrapSaveRelay,
                       busy: _saving,
                       onTap: _saveRelay,
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        AppLocalizations.of(context).emberMozillaBootstrapOnlyMozillaSignIn,
+                        AppLocalizations.of(context)
+                            .emberMozillaBootstrapOnlyMozillaSignIn,
                         style: Ember.caption,
                       ),
                     ),
@@ -955,8 +1007,10 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     MapActionPill(
                       icon: Icons.network_check_rounded,
                       label: _testing
-                          ? AppLocalizations.of(context).emberMozillaBootstrapTesting
-                          : AppLocalizations.of(context).emberMozillaBootstrapTestRelay,
+                          ? AppLocalizations.of(context)
+                                .emberMozillaBootstrapTesting
+                          : AppLocalizations.of(context)
+                                .emberMozillaBootstrapTestRelay,
                       busy: _testing,
                       onTap: _testing ? null : _testRelay,
                     ),
@@ -965,10 +1019,14 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                       Expanded(
                         child: Text(
                           _testResult!.ok
-                              ? AppLocalizations.of(context).emberMozillaBootstrapRelayTestPassed
-                              : AppLocalizations.of(context).emberMozillaBootstrapRelayTestFailed,
+                              ? AppLocalizations.of(context)
+                                    .emberMozillaBootstrapRelayTestPassed
+                              : AppLocalizations.of(context)
+                                    .emberMozillaBootstrapRelayTestFailed,
                           style: Ember.caption.copyWith(
-                            color: _testResult!.ok ? Ember.orange : Colors.redAccent,
+                            color: _testResult!.ok
+                                ? Ember.orange
+                                : Colors.redAccent,
                           ),
                         ),
                       ),
@@ -1011,7 +1069,8 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                   const SizedBox(height: 4),
                   MapActionPill(
                     icon: Icons.copy_rounded,
-                    label: AppLocalizations.of(context).emberMozillaBootstrapCopyReport,
+                    label: AppLocalizations.of(context)
+                        .emberMozillaBootstrapCopyReport,
                     onTap: () async {
                       await Clipboard.setData(
                         ClipboardData(text: _testResult!.copyText()),
@@ -1020,7 +1079,8 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            AppLocalizations.of(context).emberMozillaBootstrapReportCopied,
+                            AppLocalizations.of(context)
+                                .emberMozillaBootstrapReportCopied,
                           ),
                         ),
                       );

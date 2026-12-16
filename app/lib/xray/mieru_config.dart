@@ -27,6 +27,21 @@ const mieruRpcPort = 28964;
 String? mieruConfigError(Profile p) {
   if (p.protocol != Protocol.mieru) return 'Not a Mieru config.';
   if (p.address.isEmpty) return 'This Mieru config has no server.';
+  // Build 2198 (2197 audit, Mieru): the port and
+  // transport are judged here — a port outside 1-65535
+  // reached `replace config` and failed with the
+  // client's own opaque words, and a stored transport
+  // that is neither tcp nor udp silently became TCP in
+  // the builder below, dialing a protocol the server
+  // may not listen on.
+  if (p.port < 1 || p.port > 65535) {
+    return 'This Mieru config has no valid server port.';
+  }
+  final transport = p.network.trim().toLowerCase();
+  if (transport.isNotEmpty && transport != 'tcp' && transport != 'udp') {
+    return 'This Mieru config has transport "${p.network}"; '
+        'the client speaks tcp or udp.';
+  }
   if (p.username.isEmpty) return 'This Mieru config has no username.';
   if (p.uuidOrPassword.isEmpty) return 'This Mieru config has no password.';
   return null;
@@ -57,8 +72,12 @@ String mieruLogLevel(String setting) => switch (setting.trim().toLowerCase()) {
 /// F-08): the client's log verbosity follows it, mapped by
 /// [mieruLogLevel]; the default preserves the hard-coded
 /// 'INFO' this builder shipped with up to 2118.
-Map<String, dynamic> buildMieruConfig(Profile p, {String logLevel = 'warning'}) {
-  final isIp = RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(p.address) ||
+Map<String, dynamic> buildMieruConfig(
+  Profile p, {
+  String logLevel = 'warning',
+}) {
+  final isIp =
+      RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(p.address) ||
       p.address.contains(':');
   final transport = p.network.toLowerCase() == 'udp' ? 'UDP' : 'TCP';
   return {

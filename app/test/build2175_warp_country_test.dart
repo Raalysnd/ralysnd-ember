@@ -148,7 +148,8 @@ void main() {
       addTearDown(() => temp.deleteSync(recursive: true));
       const android = MethodChannel('app/android');
       messenger.setMockMethodCallHandler(android, (call) async {
-        if (call.method == 'dataDir') return '${temp.path}/aether';
+        // Real shape (2198 High 9): dataDir is <files>/core.
+        if (call.method == 'dataDir') return '${temp.path}/files/core';
         return null;
       });
       addTearDown(() => messenger.setMockMethodCallHandler(android, null));
@@ -673,8 +674,8 @@ void main() {
       expect(reported, isEmpty);
     });
 
-    test('H1: a failed connect with no pinned peer marks the attempted '
-        'protocol blocked on this network', () async {
+    test('H1 (2198): an identity-stage failure marks nothing — '
+        'only engine/proof failures block a protocol', () async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final temp = mockDataDir(messenger);
@@ -685,11 +686,16 @@ void main() {
       // under 'none' (SHA-256("none")[:16] = 140bedbf9c3f6d56,
       // v4 — no IPv6 route is reported) and the default protocol
       // is masque.
+      // The channel mock answers nothing, so the connect
+      // dies at the identity stage — a local/registration
+      // fault that must not block masque for 12 h (audit
+      // High 12; previously ANY failure marked it).
       final ladderFile = File('${temp.path}/warp/ladder.json');
-      expect(await ladderFile.exists(), isTrue);
-      final doc = jsonDecode(await ladderFile.readAsString())
-          as Map<String, dynamic>;
-      expect(doc.containsKey('140bedbf9c3f6d56|v4|masque'), isTrue);
+      if (await ladderFile.exists()) {
+        final doc = jsonDecode(await ladderFile.readAsString())
+            as Map<String, dynamic>;
+        expect(doc.containsKey('140bedbf9c3f6d56|v4|masque'), isFalse);
+      }
     });
 
     test('H1: a failed connect with a pinned peer marks nothing — the '

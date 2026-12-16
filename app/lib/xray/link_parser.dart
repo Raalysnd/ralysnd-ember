@@ -261,6 +261,16 @@ List<Profile>? _parseConfigJson(String body) {
   try {
     final dynamic doc = jsonDecode(trimmed);
     final docs = doc is List ? doc : [doc];
+    // Build 2198 (2197 audit, narrow Mieru coverage): the
+    // upstream Mieru client exchanges full config JSON
+    // ({profiles:[{user,servers:[{ipAddress/domainName,
+    // portBindings}]}]}), not links — a pasted client
+    // config imports as one profile per server binding
+    // instead of the generic format failure.
+    if (doc is Map<String, dynamic> && doc['profiles'] is List) {
+      final mieru = _mieruConfigProfiles(doc);
+      if (mieru.isNotEmpty) return mieru;
+    }
     final out = <Profile>[];
     for (final d in docs) {
       if (d is! Map<String, dynamic>) continue;
@@ -286,6 +296,59 @@ List<Profile>? _parseConfigJson(String body) {
   } catch (_) {
     return null;
   }
+}
+
+/// Mieru client-config JSON → profiles (build 2198; see
+/// the call site). Malformed entries skip themselves.
+List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
+  final out = <Profile>[];
+  final profiles = doc['profiles'];
+  if (profiles is! List) return out;
+  for (final raw in profiles) {
+    if (raw is! Map) continue;
+    final entry = raw.cast<String, dynamic>();
+    final user = (entry['user'] as Map?)?.cast<String, dynamic>() ?? {};
+    final username = user['name']?.toString() ?? '';
+    final password = user['password']?.toString() ?? '';
+    if (username.isEmpty || password.isEmpty) continue;
+    final servers = entry['servers'];
+    if (servers is! List) continue;
+    for (final rawServer in servers) {
+      if (rawServer is! Map) continue;
+      final server = rawServer.cast<String, dynamic>();
+      final address =
+          (server['domainName'] ?? server['ipAddress'])?.toString() ?? '';
+      if (address.isEmpty) continue;
+      final bindings = server['portBindings'];
+      final bindingList = bindings is List && bindings.isNotEmpty
+          ? bindings
+          : const [
+              {'port': 443, 'protocol': 'TCP'},
+            ];
+      for (final rawBinding in bindingList) {
+        if (rawBinding is! Map) continue;
+        final binding = rawBinding.cast<String, dynamic>();
+        final port = _jsonPort(binding['port'], 0);
+        if (port < 1 || port > 65535) continue;
+        final p = Profile(
+          id: newProfileId(),
+          protocol: Protocol.mieru,
+          name: entry['profileName']?.toString() ?? '',
+          address: address,
+          port: port,
+          username: username,
+          uuidOrPassword: password,
+        );
+        final transport =
+            binding['protocol']?.toString().toLowerCase() ?? 'tcp';
+        if (transport == 'udp' || transport == 'tcp') {
+          p.network = transport;
+        }
+        out.add(p);
+      }
+    }
+  }
+  return out;
 }
 
 /// A JSON port read that tolerates the string spelling
@@ -558,7 +621,18 @@ class _Authority {
 
 /// Splits `scheme://userinfo@host:port?query#name` — by hand, because
 /// ss SIP002 userinfo carries base64 with characters Uri cannot hold.
-_Authority? _authority(String link, String scheme) {
+///
+/// Build 2198 (2197 audit, link authority port defaults):
+/// [defaultPort] is the protocol's own default, used only
+/// when the link carries NO port at all (vless://uuid@host
+/// is 443 in every client that emits it; wireguard:// is
+/// 51820). A port that IS present but malformed or out of
+/// range rejects the link (null) instead of silently
+/// becoming 443 — the old parse dialed a different server
+/// than the link named and the failure looked like a dead
+/// node. Protocols with no standard default pass null and
+/// keep requiring an explicit port.
+_Authority? _authority(String link, String scheme, {int? defaultPort}) {
   final rest = link.substring(scheme.length + 3);
   if (rest.isEmpty) return null;
   var fragment = '';
@@ -580,16 +654,28 @@ _Authority? _authority(String link, String scheme) {
   final hostPort = main.substring(at + 1);
   String host;
   int port;
+  int? parsePort(String text) {
+    final v = int.tryParse(text);
+    return (v != null && v >= 1 && v <= 65535) ? v : null;
+  }
+
   if (hostPort.startsWith('[')) {
     final close = hostPort.indexOf(']');
     if (close < 0) return null;
     host = hostPort.substring(1, close);
-    // A path may follow the port (host]:8443/?…) — the port
-    // is the digit run up to it (build 2033).
-    final rest = hostPort.length > close + 1
-        ? hostPort.substring(close + 2).split('/').first
-        : '';
-    port = int.tryParse(rest) ?? 443;
+    final tail = hostPort.substring(close + 1);
+    if (tail.isEmpty || tail.startsWith('/')) {
+      if (defaultPort == null) return null;
+      port = defaultPort;
+    } else if (tail.startsWith(':')) {
+      // A path may follow the port (host]:8443/?…) — the
+      // port is the digit run up to it (build 2033).
+      final parsed = parsePort(tail.substring(1).split('/').first);
+      if (parsed == null) return null;
+      port = parsed;
+    } else {
+      return null;
+    }
   } else {
     // Strip any path (host:8443/?…): several link families —
     // AnyTLS conventionally, TUIC often — carry one, and the
@@ -597,10 +683,18 @@ _Authority? _authority(String link, String scheme) {
     // fell back to 443.
     final authority = hostPort.split('/').first;
     final colon = authority.lastIndexOf(':');
-    if (colon < 0) return null;
-    host = authority.substring(0, colon);
-    port = int.tryParse(authority.substring(colon + 1)) ?? 443;
+    if (colon < 0) {
+      if (defaultPort == null) return null;
+      host = authority;
+      port = defaultPort;
+    } else {
+      host = authority.substring(0, colon);
+      final parsed = parsePort(authority.substring(colon + 1));
+      if (parsed == null) return null;
+      port = parsed;
+    }
   }
+  if (host.isEmpty) return null;
   return _Authority(
     host,
     port,
@@ -659,6 +753,17 @@ void _applyTransport(Profile p, Map<String, String> q) {
   // that does not parse, or is not positive, is ignored.
   final ed = int.tryParse(q['ed'] ?? '');
   if (ed != null && ed > 0) p.wsEarlyData = ed;
+  // Build 2198 (2197 audit, import/export field loss):
+  // the extra transport headers and the per-profile mux
+  // override ride Ember's own parameters (written by
+  // profile_codec) so a share round-trip keeps them;
+  // other clients ignore the unknown parameters.
+  final headers = q['headers'];
+  if (headers != null && headers.isNotEmpty) {
+    p.transportHeaders = headers;
+  }
+  final mux = q['mux'];
+  if (mux == 'on' || mux == 'off') p.muxOverride = mux!;
   // For QUIC transport the `security` parameter is the QUIC
   // security (none / aes-128-gcm / chacha20-poly1305), not the
   // stream security — it is read into host/path below (build
@@ -736,7 +841,7 @@ void _applyTransport(Profile p, Map<String, String> q) {
 }
 
 Profile? _vless(String link) {
-  final a = _authority(link, 'vless');
+  final a = _authority(link, 'vless', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final p = Profile(
     id: newProfileId(),
@@ -776,7 +881,7 @@ Profile? _vless(String link) {
 }
 
 Profile? _trojan(String link) {
-  final a = _authority(link, 'trojan');
+  final a = _authority(link, 'trojan', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final p = Profile(
     id: newProfileId(),
@@ -794,7 +899,7 @@ Profile? _trojan(String link) {
 
 Profile? _hysteria2(String link) {
   final scheme = link.startsWith('hy2://') ? 'hy2' : 'hysteria2';
-  final a = _authority(link, scheme);
+  final a = _authority(link, scheme, defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final q = _queryParams(a.query);
   final p = Profile(
@@ -889,7 +994,7 @@ Profile? _hysteria2(String link) {
 /// `sing-box check`). The userinfo is the password; there is
 /// no username in the standard form.
 Profile? _anytls(String link) {
-  final a = _authority(link, 'anytls');
+  final a = _authority(link, 'anytls', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final q = _queryParams(a.query);
   final p = Profile(
@@ -917,7 +1022,7 @@ Profile? _anytls(String link) {
 
 Profile? _wireguard(String link) {
   final scheme = link.startsWith('wg://') ? 'wg' : 'wireguard';
-  final a = _authority(link, scheme);
+  final a = _authority(link, scheme, defaultPort: 51820);
   if (a == null || a.host.isEmpty) return null;
   final q = _queryParams(a.query);
   final p = Profile(
@@ -940,6 +1045,9 @@ Profile? _wireguard(String link) {
   // keeps them; the builder applies the AllowedIPs list.
   p.wgAllowedIPs = q['allowedips'] ?? q['allowedIPs'] ?? '';
   p.wgDns = q['dns'] ?? '';
+  // Build 2198: the fallback endpoint list round-trips
+  // (profile_codec writes it under Ember's own name).
+  p.wgFallbackEndpoints = q['fallback'] ?? '';
   // AmneziaWG parameters (build 2033): preserved verbatim so
   // an export writes them back; since build 2040 they are
   // APPLIED by the AmneziaWG engine when the profile connects
@@ -971,7 +1079,7 @@ Profile? _wireguard(String link) {
 }
 
 Profile? _tuic(String link) {
-  final a = _authority(link, 'tuic');
+  final a = _authority(link, 'tuic', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final cred = a.userInfo;
   final colon = cred.indexOf(':');
@@ -1023,8 +1131,8 @@ Profile? _tuic(String link) {
 /// connect, instead of being dropped silently at import.
 Profile? _naive(String link) {
   final a = link.startsWith('naive+https://')
-      ? _authority(link, 'naive+https')
-      : _authority(link, 'naive');
+      ? _authority(link, 'naive+https', defaultPort: 443)
+      : _authority(link, 'naive', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final cred = a.userInfo;
   final colon = cred.indexOf(':');
@@ -1040,11 +1148,33 @@ Profile? _naive(String link) {
   );
   final q = _queryParams(a.query);
   p.sni = q['sni'] ?? q['peer'] ?? '';
+  // Build 2198 (2197 audit): the TLS fields a naive link
+  // carries are consumed into the profile fields the
+  // sing-box emitter reads — they used to land in the
+  // extras blob, where nothing applied them, so an
+  // alpn/fp/ech/insecure naive link ran core-default TLS.
+  p.alpn = (q['alpn'] ?? '').replaceAll(r'\,', ',');
+  p.fingerprint = q['fp'] ?? q['fingerprint'] ?? '';
+  p.echConfigList = q['ech'] ?? '';
+  final naiveInsecure = q['insecure'] ?? q['allowInsecure'];
+  if (naiveInsecure == '1' || naiveInsecure?.toLowerCase() == 'true') {
+    p.allowInsecure = true;
+  }
   // Build 2116 (audit S-02): every parameter the model
   // does not consume is stored verbatim (see the header).
+  const consumed = {
+    'sni',
+    'peer',
+    'alpn',
+    'fp',
+    'fingerprint',
+    'ech',
+    'insecure',
+    'allowInsecure',
+  };
   final extras = {
     for (final e in q.entries)
-      if (e.key != 'sni' && e.key != 'peer') e.key: e.value,
+      if (!consumed.contains(e.key)) e.key: e.value,
   };
   if (extras.isNotEmpty) p.naiveExtraParams = jsonEncode(extras);
   return p;
@@ -1053,7 +1183,7 @@ Profile? _naive(String link) {
 /// Snell links (build 2075), the panel form:
 ///   snell://psk@host:port?version=4&obfs=http&obfs-host=h#name
 Profile? _snell(String link) {
-  final a = _authority(link, 'snell');
+  final a = _authority(link, 'snell', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final p = Profile(
     id: newProfileId(),
@@ -1066,7 +1196,7 @@ Profile? _snell(String link) {
   final q = _queryParams(a.query);
   p.snellVersion = int.tryParse(q['version'] ?? '') ?? 4;
   p.obfs = q['obfs'] ?? '';
-  p.obfsPassword = q['obfs-host'] ?? q['obfs_host'] ?? '';
+  p.obfsPassword = q['obfs-host'] ?? q['obfs_host'] ?? q['obfsHost'] ?? '';
   return p;
 }
 
@@ -1089,7 +1219,10 @@ Profile? _mieruLink(String link) {
     uuidOrPassword: colon >= 0 ? cred.substring(colon + 1) : '',
   );
   final q = _queryParams(a.query);
-  final transport = (q['transport'] ?? '').toLowerCase();
+  // Build 2198 (2197 audit, narrow Mieru link coverage):
+  // panels spell the transport three ways; all read.
+  final transport = (q['transport'] ?? q['protocol'] ?? q['network'] ?? '')
+      .toLowerCase();
   if (transport == 'udp' || transport == 'tcp') p.network = transport;
   return p;
 }
@@ -1127,7 +1260,7 @@ Profile? _tailscale(String link) {
 /// entry, this form exists so a Sudoku profile can be
 /// shared and re-imported without losing its tuning.
 Profile? _sudoku(String link) {
-  final a = _authority(link, 'sudoku');
+  final a = _authority(link, 'sudoku', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final q = _queryParams(a.query);
   final opts = <String, dynamic>{};
@@ -1217,6 +1350,12 @@ Profile? _trustTunnel(String link) {
       if (d.subscriptionUrl.isNotEmpty) 'subscriptionUrl': d.subscriptionUrl,
       if (d.dnsUpstreams.isNotEmpty) 'dnsUpstreams': d.dnsUpstreams,
       if (d.hasIpv6 != null) 'hasIpv6': d.hasIpv6,
+      // Build 2198 (2197 audit): endpoints past the first
+      // are STORED, not dropped — the engine dials the
+      // first and journals the rest (trustTunnelUnapplied
+      // Fields), and the share codec carries them back.
+      if (d.addresses.length > 1)
+        'extraAddresses': d.addresses.skip(1).toList(),
     };
     return Profile(
       id: newProfileId(),
@@ -1232,7 +1371,7 @@ Profile? _trustTunnel(String link) {
       trustTunnelOptions: opts.isEmpty ? '' : jsonEncode(opts),
     );
   }
-  final a = _authority(link, 'tt');
+  final a = _authority(link, 'tt', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final cred = a.userInfo;
   final colon = cred.indexOf(':');
@@ -1252,6 +1391,18 @@ Profile? _trustTunnel(String link) {
       'clientRandomPrefix': q['client_random_prefix'],
     if ((q['client_random_auth_key'] ?? '').isNotEmpty)
       'clientRandomAuthKey': q['client_random_auth_key'],
+    // Build 2198: the fields the share codec now writes
+    // (and deep links store) read back here, so a share
+    // round-trip is lossless for everything except the
+    // subscription URL, which is never shared.
+    if ((q['quic_congestion_control'] ?? '').isNotEmpty)
+      'quicCongestionControl': q['quic_congestion_control'],
+    if ((q['dns_upstreams'] ?? '').isNotEmpty)
+      'dnsUpstreams': q['dns_upstreams']!.split(','),
+    if (q['has_ipv6'] == '0') 'hasIpv6': false,
+    if (q['has_ipv6'] == '1') 'hasIpv6': true,
+    if ((q['extra_addresses'] ?? '').isNotEmpty)
+      'extraAddresses': q['extra_addresses']!.split(','),
   };
   final p = Profile(
     id: newProfileId(),
@@ -1306,7 +1457,7 @@ Profile? _trustTunnel(String link) {
 /// OpenConnect links (build 2075):
 ///   openconnect://user:pass@host:port#name
 Profile? _openconnect(String link) {
-  final a = _authority(link, 'openconnect');
+  final a = _authority(link, 'openconnect', defaultPort: 443);
   if (a == null || a.host.isEmpty) return null;
   final cred = a.userInfo;
   final colon = cred.indexOf(':');
@@ -1435,6 +1586,8 @@ Profile? _ssh(String link) {
     port: a.port,
     sshUser: cut >= 0 ? ui.substring(0, cut) : ui,
     sshPassword: cut >= 0 ? ui.substring(cut + 1) : '',
+    // Build 2198: the host-key pin profile_codec writes.
+    sshHostKeyPin: _queryParams(a.query)['host_key'] ?? '',
   );
 }
 
@@ -1508,7 +1661,7 @@ Profile? _vmess(String link) {
   final decoded = b64decode(body);
   if (decoded == null) {
     // Some panels serve vmess as a plain link with a query string.
-    final a = _authority(link, 'vmess');
+    final a = _authority(link, 'vmess', defaultPort: 443);
     if (a == null || a.host.isEmpty) return null;
     final p = Profile(
       id: newProfileId(),
@@ -1588,6 +1741,16 @@ Profile? _vmess(String link) {
     p.afMixedSni = j['afMixedSni'] == true;
     p.afTcpNoise = j['afTcpNoise'] == true;
     p.afFragment = j['afFragment'] as String? ?? '';
+    // Build 2198: the fields profile_codec now writes
+    // into the VMess JSON read back here.
+    if (j['extra'] is String) p.xhttpExtra = j['extra'] as String;
+    final vmessEd = j['ed'];
+    if (vmessEd is num && vmessEd > 0) p.wsEarlyData = vmessEd.toInt();
+    if (j['headers'] is String) {
+      p.transportHeaders = j['headers'] as String;
+    }
+    final vmessMux = j['mux'];
+    if (vmessMux == 'on' || vmessMux == 'off') p.muxOverride = vmessMux;
     return p.address.isEmpty ? null : p;
   } catch (_) {
     return null;

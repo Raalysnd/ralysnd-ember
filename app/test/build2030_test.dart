@@ -206,7 +206,7 @@ void main() {
       final h2 = buildWarpArgs(WarpProfile()..fragment = true);
       expect(h2, contains('--h2'));
       expect(h2, contains('--fragment'));
-      expect(h2, containsAllInOrder(['--masque-sni', 'www.cloudflare.com']));
+      expect(h2, containsAllInOrder(['--masque-sni', 'chatgpt.com']));
       final h3 = buildWarpArgs(
         WarpProfile()
           ..transport = 'h3'
@@ -228,10 +228,7 @@ void main() {
         chained,
         containsAllInOrder(['--upstream', 'socks5://127.0.0.1:20851']),
       );
-      expect(
-        chained,
-        containsAllInOrder(['--peer', '162.159.198.2:4500']),
-      );
+      expect(chained, containsAllInOrder(['--peer', '162.159.198.2:4500']));
     });
 
     test('ECH on: the lookup resolver is encrypted, never 1.1.1.1', () {
@@ -331,9 +328,7 @@ void main() {
       expect((tls['echSockopt'] as Map)['dialerProxy'], 'warp-underlay');
       // No dedicated ech-out outbound is emitted in chain mode.
       expect(
-        (c['outbounds'] as List).any(
-          (o) => (o as Map)['tag'] == 'ech-out',
-        ),
+        (c['outbounds'] as List).any((o) => (o as Map)['tag'] == 'ech-out'),
         isFalse,
       );
     });

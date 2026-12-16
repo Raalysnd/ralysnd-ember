@@ -63,10 +63,16 @@ const profileSecretFields = <String>{
   // Build 2194 (analysis H3): transportHeaders can carry an
   // Authorization header; plugin holds shadow-tls options;
   // wgPreUp/wgPostUp are shell scripts that can embed keys.
+  // Build 2198 (2197 audit, Medium): the DOWN scripts are
+  // the same class — up to 2197 wgPreDown/wgPostDown rode
+  // state.json and every backup in plaintext while their
+  // up twins were vaulted.
   'transportHeaders',
   'plugin',
   'wgPreUp',
   'wgPostUp',
+  'wgPreDown',
+  'wgPostDown',
 };
 
 /// The WarpProfile JSON fields whose values are SECRETS

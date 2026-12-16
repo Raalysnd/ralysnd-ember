@@ -325,9 +325,23 @@ object WgTunnelEngine {
                                 )
                             }
                         }
+                        // Build 2198 (Medium): a kill-switch
+                        // hold that could not be raised is
+                        // named in the problem the user sees,
+                        // not only in logcat — traffic is
+                        // going direct and they must know.
                         recordProblem(
                             "the AmneziaWG engine stopped; " +
-                                "the session was closed",
+                                "the session was closed" +
+                                if (sessionKillSwitch &&
+                                    !holdRaised
+                                ) {
+                                    " — and the kill switch " +
+                                        "could not hold traffic, " +
+                                        "so it may go direct"
+                                } else {
+                                    ""
+                                },
                         )
                         // Build 2149 (audit A43-19): when no
                         // lockdown holds the slot for this
@@ -461,9 +475,17 @@ object WgTunnelEngine {
     ) {
         val appContext = context.applicationContext ?: context
         CrashLog.breadcrumb(appContext, "awg:start-invoked")
-        sessionKillSwitch = killSwitch
-        sessionDualStack = ipv4 && ipv6
-        killSwitchHeld = false
+        // Build 2198 (2197 audit High 21 + Medium metadata
+        // races): the session metadata is NOT overwritten
+        // here. Up to 2197 this synchronous block replaced
+        // the live session's name, kill-switch flag and
+        // hold flag before the new config was even parsed,
+        // so a start that then failed validation left the
+        // previous session mislabelled, its drop watcher
+        // reading the NEW session's kill-switch flag, and
+        // a held lockdown reported released while still
+        // up. The metadata now lands at the commit point
+        // inside the serialized body, after validation.
         // Build 2125 (audit A25-46 / P-50): the VPN-slot
         // claim no longer happens HERE. Up to 2124 this
         // synchronous claim displaced the previous owner
@@ -474,8 +496,6 @@ object WgTunnelEngine {
         // after validation has passed and the start is
         // committed (see below).
         userStopped = false
-        coreProblem = ""
-        sessionName = name
         startsInFlight.incrementAndGet()
         scope.launch {
             // Serialized with stop() (finding 7): the whole
@@ -488,6 +508,18 @@ object WgTunnelEngine {
             // disabled for the process lifetime.
             try {
             startStopMutex.withLock {
+            // Build 2198 (High 21): whether this start has
+            // passed the commit point (claim taken, previous
+            // session being replaced). A failure BEFORE it
+            // must leave the previous live session — its
+            // active flag and its engine claim — untouched;
+            // up to 2197 every failure path cleared
+            // sessionActive and released the claim, so a
+            // failed start over a live session reported it
+            // dead and freed its slot while its tunnel was
+            // still up.
+            var committed = false
+            val prevSessionActive = sessionActive
             try {
                 rotateBackendLog(appContext)
                 val parsed = Config.parseQuickString(confText)
@@ -571,8 +603,57 @@ object WgTunnelEngine {
                 // and displace the previous owner: a start
                 // that failed anywhere above leaves the
                 // running session untouched.
+                committed = true
+                // Build 2198 (High 21): the session metadata
+                // lands here, at the commit point, not
+                // synchronously in start().
+                sessionKillSwitch = killSwitch
+                sessionDualStack = ipv4 && ipv6
+                sessionName = name
+                coreProblem = ""
                 EngineClaim.claim(appContext, EngineClaim.WIREGUARD)
                 val backend = backend(appContext)
+                // Build 2127 (H4): a fresh start releases
+                // any previous session's lockdown before
+                // its own tunnel comes up (a no-op when no
+                // lockdown is in place). Build 2198
+                // (Medium): moved BEFORE the previous
+                // tunnel's pre-stop, and a release failure
+                // while a hold is actually up aborts the
+                // start with the hold intact — up to 2197
+                // the failure was only logged, the hold flag
+                // had already been cleared in start(), and
+                // the new tunnel started against a lockdown
+                // nobody could see.
+                val ksReleased = runCatching {
+                    backend.disableKillSwitch()
+                }
+                if (ksReleased.isSuccess) {
+                    killSwitchHeld = false
+                } else if (killSwitchHeld) {
+                    Log.w(
+                        TAG, "kill-switch release failed",
+                        ksReleased.exceptionOrNull(),
+                    )
+                    sessionActive = false
+                    recordProblem(
+                        "the previous kill-switch hold could " +
+                            "not be released; this start was " +
+                            "refused — disconnect first, then " +
+                            "try again",
+                    )
+                    CrashLog.breadcrumb(
+                        appContext, "awg:start-refused-hold-release",
+                    )
+                    // The hold still owns the slot: the
+                    // claim is deliberately NOT released.
+                    return@withLock
+                } else {
+                    Log.w(
+                        TAG, "kill-switch release failed",
+                        ksReleased.exceptionOrNull(),
+                    )
+                }
                 // A previous session with our id must be gone
                 // before the start: the backend treats a
                 // duplicate-id start as a silent SUCCESS
@@ -646,14 +727,6 @@ object WgTunnelEngine {
                         return@withLock
                     }
                 }
-                // Build 2127 (H4): a fresh start releases
-                // any previous session's lockdown before
-                // its own tunnel comes up (a no-op when no
-                // lockdown is in place).
-                runCatching { backend.disableKillSwitch() }
-                    .onFailure {
-                        Log.w(TAG, "kill-switch release failed", it)
-                    }
                 val result = backend.start(
                     EmberWgTunnel(name, ipv6),
                     BackendMode.Vpn(configured),
@@ -730,22 +803,53 @@ object WgTunnelEngine {
                 // Not a failure (iteration 4, Low-5): a
                 // cancelled start records nothing and stays
                 // cancelled.
-                sessionActive = false
-                // Build 2126 (A26-18): a start cancelled
-                // after claiming releases the marker too
-                // (owner-checked; a superseding stop's own
-                // release is unaffected).
-                EngineClaim.release(
-                    appContext, EngineClaim.WIREGUARD,
-                )
+                // Build 2198 (High 21): only a committed
+                // start clears the session / releases the
+                // claim; a pre-commit cancellation leaves
+                // the previous live session as it was.
+                if (committed) {
+                    sessionActive = false
+                    // Build 2126 (A26-18): a start cancelled
+                    // after claiming releases the marker too
+                    // (owner-checked; a superseding stop's
+                    // own release is unaffected).
+                    EngineClaim.release(
+                        appContext, EngineClaim.WIREGUARD,
+                    )
+                } else {
+                    val prevTunnel = backendRef?.status?.value
+                        ?.activeTunnels?.get(TUNNEL_ID)
+                    sessionActive = prevSessionActive &&
+                        prevTunnel != null &&
+                        prevTunnel.transportState !=
+                        Tunnel.State.Down
+                }
                 throw e
             } catch (e: Throwable) {
-                sessionActive = false
-                // Build 2126 (A26-18): post-claim failure —
-                // release the marker.
-                EngineClaim.release(
-                    appContext, EngineClaim.WIREGUARD,
-                )
+                if (committed) {
+                    sessionActive = false
+                    // Build 2126 (A26-18): post-claim
+                    // failure — release the marker.
+                    EngineClaim.release(
+                        appContext, EngineClaim.WIREGUARD,
+                    )
+                } else {
+                    // Build 2198 (High 21): the failure
+                    // landed before the commit point (parse
+                    // / shape / validate) — the previous
+                    // session was never touched, so its
+                    // active flag stands (while its tunnel
+                    // is actually still registered) and its
+                    // claim is NOT released. The problem is
+                    // still recorded below: Dart's connect
+                    // wait must learn this start failed.
+                    val prevTunnel = backendRef?.status?.value
+                        ?.activeTunnels?.get(TUNNEL_ID)
+                    sessionActive = prevSessionActive &&
+                        prevTunnel != null &&
+                        prevTunnel.transportState !=
+                        Tunnel.State.Down
+                }
                 recordProblem(
                     "the AmneziaWG engine could not start: ${e.message}",
                 )
@@ -777,8 +881,11 @@ object WgTunnelEngine {
         sessionActive = false
         // Build 2127 (H4): a user stop releases the
         // kill-switch lockdown (the disable itself runs
-        // in the serialized body below).
-        killSwitchHeld = false
+        // in the serialized body below). Build 2198
+        // (Medium): the held flag clears only when that
+        // disable actually succeeds — up to 2197 it
+        // cleared synchronously here, so a failed release
+        // left a lockdown up that no state admitted to.
         // A user stop supersedes any recorded failure
         // (verification iteration 1, finding 2): with this
         // cleared — and the state merge consulting
@@ -798,8 +905,13 @@ object WgTunnelEngine {
                 // Build 2127 (H4): the lockdown goes down
                 // with the session it held for.
                 runCatching { backend.disableKillSwitch() }
+                    .onSuccess { killSwitchHeld = false }
                     .onFailure {
                         Log.w(TAG, "kill-switch release failed", it)
+                        CrashLog.breadcrumb(
+                            context,
+                            "awg:kill-switch-release-failed",
+                        )
                     }
                 runCatching { backend.stop(TUNNEL_ID) }
                     .onFailure { Log.w(TAG, "AWG stop failed", it) }
@@ -891,10 +1003,20 @@ object WgTunnelEngine {
             rx += peer.rxBytes ?: 0L
             tx += peer.txBytes ?: 0L
         }
-        val lastHandshake = peers
-            .mapNotNull { it.lastHandshakeSeconds }
-            .filter { it > 0 }
-            .maxOrNull()
+        // Build 2198 (2197 audit High 26): the handshake
+        // age is the SELECTED peer's — the first peer of
+        // the hand-off conf (wgConfFromProfiles puts the
+        // selected profile first) — not the freshest of
+        // ANY peer. Up to 2197 a sibling peer's handshake
+        // proved the selected peer, so the adoption proof
+        // could pass on a peer the user did not pick while
+        // the picked one never answered. The byte totals
+        // above stay whole-tunnel (accounting); the
+        // selected peer's own counters ride separately
+        // for the proof.
+        val selected = peers.firstOrNull()
+        val lastHandshake = selected?.lastHandshakeSeconds
+            ?.takeIf { it > 0 }
         if (lastHandshake != null) {
             handshakeAgeSec =
                 (System.currentTimeMillis() / 1000 - lastHandshake)
@@ -926,6 +1048,8 @@ object WgTunnelEngine {
             handshakeAgeSec = handshakeAgeSec,
             rxBytes = rx,
             txBytes = tx,
+            selectedRxBytes = selected?.rxBytes ?: 0L,
+            selectedTxBytes = selected?.txBytes ?: 0L,
             killSwitchHeld = killSwitchHeld,
         )
     }
@@ -943,6 +1067,11 @@ object WgTunnelEngine {
         val handshakeAgeSec: Long,
         val rxBytes: Long,
         val txBytes: Long,
+        // Build 2198 (High 26): the selected (first) peer's
+        // own counters, for the adoption proof — rxBytes/
+        // txBytes above are whole-tunnel accounting totals.
+        val selectedRxBytes: Long,
+        val selectedTxBytes: Long,
         // Build 2127 (H4): the library lockdown is up.
         val killSwitchHeld: Boolean,
     )

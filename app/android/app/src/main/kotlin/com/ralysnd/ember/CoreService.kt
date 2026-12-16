@@ -576,6 +576,10 @@ class CoreService : VpnService() {
     private data class MozillaTunShape(
         val mtu: Int,
         val appsFingerprint: Int,
+        // Build 2198 (audit medium): the IPv6 capture shape
+        // is part of the interface identity — a reuse across
+        // an IPv6 toggle would keep the wrong v6 address.
+        val ipv6: Boolean,
     )
 
     /** The per-app fingerprint [MozillaTunShape] compares:
@@ -641,7 +645,8 @@ class CoreService : VpnService() {
         // field different — falls through to the full
         // re-establish below, byte-for-byte the ≤2180
         // behaviour.
-        val newShape = MozillaTunShape(mtu, tunAppsFingerprint())
+        val ipv6 = ipv6Route(this)
+        val newShape = MozillaTunShape(mtu, tunAppsFingerprint(), ipv6)
         val held = heldTun
         if (tunReuseOnReconnect(this) && held != null && sessionTunShape == newShape) {
             // Build 2181 FIX (review L1): the detached fd's int
@@ -697,10 +702,28 @@ class CoreService : VpnService() {
                 .setMtu(mtu)
                 .addAddress("172.19.0.1", 30)
                 .addRoute("0.0.0.0", 0)
-                // The core answers DNS sent to any address.
+                // Build 2198 (audit medium): 172.19.0.2 is the
+                // core's own fake-DNS address, not a hard-coded
+                // resolver choice — the core answers DNS sent
+                // to any address with fake addresses that stand
+                // for names, so the TUN must name an address
+                // inside its own subnet. The user's DNS
+                // settings govern the core's upstream
+                // resolution (dns.servers), not this hop.
                 .addDnsServer("172.19.0.2")
-                .addAddress("fdfe:dcba:9876::1", 126)
-                .addRoute("::", 0)
+            // Build 2198 (audit medium): IPv6 is always
+            // CAPTURED (never leaks direct); the user's
+            // ipv6Route choice decides whether it is routed
+            // through the core (fdfe…/126) or blackholed
+            // (fd00…/128, the Psiphon shape). Default true =
+            // the pre-2198 behaviour until MainActivity
+            // mirrors the setting (setIpv6Route).
+            if (ipv6) {
+                builder.addAddress("fdfe:dcba:9876::1", 126)
+            } else {
+                builder.addAddress("fd00:6e64:6f63::1", 128)
+            }
+            builder.addRoute("::", 0)
             applyApps(builder)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(false)
             val tun = builder.establish() ?: return false
@@ -984,6 +1007,20 @@ class CoreService : VpnService() {
             prefs(context).edit().putInt(TUNNEL_MTU, mtu.coerceIn(1280, 1500)).apply()
         }
 
+        private const val IPV6_ROUTE = "ipv6_route"
+
+        /** Build 2198 (audit medium): XraySettings.ipv6Route
+         *  mirrored here by MainActivity at each Mozilla
+         *  connect (the setTunnelMtu pattern). True when
+         *  never set — the pre-2198 always-routed behaviour,
+         *  so an unwired mirror changes nothing. */
+        fun ipv6Route(context: Context) =
+            prefs(context).getBoolean(IPV6_ROUTE, true)
+
+        fun setIpv6Route(context: Context, on: Boolean) {
+            prefs(context).edit().putBoolean(IPV6_ROUTE, on).apply()
+        }
+
         /** "↓ 1.2 MB/s  ↑ 35 KB/s" from the core's "down,up" in bytes per second. */
         fun speedText(downUp: String): String {
             val parts = downUp.split(",")
@@ -1115,7 +1152,7 @@ class CoreService : VpnService() {
         // Build 2183: the Mozilla routing lists bundled in the APK's
         // Flutter assets (assets/mozilla-geo/), with their exact byte
         // counts — the seed installs a list only when the one on disk
-        // is missing, empty, or shorter than the bundled copy, and
+        // is missing or empty (build 2198), and
         // refuses a copy whose size does not match. Keep in sync with
         // assets/mozilla-geo/README.md.
         private val routingListSeeds = listOf(
@@ -1399,7 +1436,11 @@ class CoreService : VpnService() {
         /**
          * Seeds the Mozilla core's routing lists (`files/core/routing/`)
          * from the bundled copies in the APK's Flutter assets, when a
-         * list is missing, empty, or shorter than the bundled copy.
+         * list is missing or empty. Build 2198 (audit low): a
+         * shorter on-disk list is NOT overwritten — a newer
+         * downloaded list can legitimately be smaller than the
+         * bundled seed, and the old shorter-than rule silently
+         * reverted it to the stale seed at every start.
          * Build 2183: the core downloads these lists on first run from
          * the URLs pinned in its own defaults, but that download fails
          * on networks where the list hosts are unreachable — the lists
@@ -1420,7 +1461,7 @@ class CoreService : VpnService() {
             val routingDir = File(dataDir(context), "routing").apply { mkdirs() }
             for ((name, expectedBytes) in routingListSeeds) {
                 val target = File(routingDir, name)
-                if (target.isFile && target.length() >= expectedBytes) continue
+                if (target.isFile && target.length() > 0) continue
                 try {
                     val tmp = File(routingDir, "$name.tmp")
                     context.assets.open("flutter_assets/assets/mozilla-geo/$name").use { input ->

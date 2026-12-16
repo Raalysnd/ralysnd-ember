@@ -78,13 +78,13 @@ class WarpLearningRuntime {
   }
 
   /// This network's key, via the tree's NetworkInfoService.
-  Future<String> networkKey() async =>
-      (await NetworkInfoService.current()).key;
+  Future<String> networkKey() async => (await NetworkInfoService.current()).key;
 
   /// Build 2159 (B2): AetherOptions → attempt params —
   /// noiseMode←options.noize, ipVersion←options.ip.
   static WarpAttemptParams paramsFromAetherOptions(AetherOptions o) =>
       WarpAttemptParams(
+        engine: 'aether',
         noiseMode: o.noize,
         protocol: o.protocol,
         transport: o.transport,
@@ -96,6 +96,7 @@ class WarpLearningRuntime {
   /// noiseMode←profile.obfuscation, ipVersion←profile.ipVersion.
   static WarpAttemptParams paramsFromWarpProfile(WarpProfile p) =>
       WarpAttemptParams(
+        engine: 'emberwarp',
         noiseMode: p.obfuscation,
         protocol: p.protocol,
         transport: p.transport,
@@ -103,9 +104,18 @@ class WarpLearningRuntime {
         ipVersion: p.ipVersion,
       );
 
-  /// The recorded (non-stale) winner's params for [key], or null.
-  Future<WarpAttemptParams?> winnerFor(String key) async =>
-      (await load()).winnerFor(key)?.params;
+  /// The recorded (non-stale) winner's params for [key] in
+  /// [engine]'s vocabulary ('aether' | 'emberwarp'), or null.
+  /// Build 2198 (audit High 10): the engine must be named —
+  /// omitting it returns null rather than the other core's
+  /// shape. Callers: AetherController passes 'aether'; the
+  /// EmberWarp face in xray_controller must pass 'emberwarp'
+  /// (until it does, EmberWarp learning records but never
+  /// applies a winner — fail-closed, never cross-poisoned).
+  Future<WarpAttemptParams?> winnerFor(
+    String key, {
+    String engine = '',
+  }) async => (await load()).winnerFor(key, engine: engine)?.params;
 
   /// [candidates] reordered for [key] by the learning policy.
   Future<List<WarpAttemptParams>> orderFor(
@@ -118,6 +128,5 @@ class WarpLearningRuntime {
     String key,
     WarpAttemptParams params, {
     required bool success,
-  }) async =>
-      (await load()).recordOutcome(key, params, success: success);
+  }) async => (await load()).recordOutcome(key, params, success: success);
 }

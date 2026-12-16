@@ -6,6 +6,7 @@
 /// (AGPL-3.0; license + source in Settings → Info).
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -26,19 +27,20 @@ Future<void> openWarpSettings(
   XrayController xray, {
   AetherController? cfwarp,
   AetherController? masque,
-}) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => WarpSettingsPage(
-          xray: xray,
-          cfwarp: cfwarp,
-          masque: masque,
-        ),
-      ),
-    );
+}) => Navigator.of(context).push(
+  MaterialPageRoute(
+    builder: (_) =>
+        WarpSettingsPage(xray: xray, cfwarp: cfwarp, masque: masque),
+  ),
+);
 
 class WarpSettingsPage extends StatefulWidget {
-  const WarpSettingsPage({super.key, required this.xray, this.cfwarp, this.masque});
+  const WarpSettingsPage({
+    super.key,
+    required this.xray,
+    this.cfwarp,
+    this.masque,
+  });
   final XrayController xray;
 
   /// The shell's live slot controllers when the caller has them
@@ -104,13 +106,17 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
   /// Renew must not (build 2056, audit §5 Editors).
   Future<void> _persist() async {
     _w
-      ..masqueSni = _v('masqueSni').isEmpty
-          ? 'www.cloudflare.com'
-          : _v('masqueSni')
+      // Build 2198 (audit High 11): clearing the SNI field
+      // used to write the filtered www.cloudflare.com.
+      // Empty/invalid/legacy all land on the tested
+      // default (warpEffectiveMasqueSni, warp_args.dart).
+      ..masqueSni = warpEffectiveMasqueSni(_v('masqueSni'))
       ..dns = _v('dns')
       ..exitLoc = _v('exitLoc')
-      ..peer = _v('peer')
-      ..echDns = _v('echDns')
+      // Port validation: an invalid host:port never persists.
+      ..peer = warpValidPeer(_v('peer')) ? _v('peer') : ''
+      // The ECH resolver is https-only (encrypted).
+      ..echDns = _v('echDns').startsWith('https://') ? _v('echDns') : ''
       // Exact text, like the profile editor's fields.
       ..finalMask = _fields['finalMask']?.text ?? ''
       ..dialMode = _fields['dialMode']?.text ?? '';
@@ -275,7 +281,8 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
           ),
         ],
       ),
-      body: EmberBackground(banded: true, 
+      body: EmberBackground(
+        banded: true,
         // Build 2074 (audit item 20): the body listens to the
         // controller, like the sibling pages — the Identity
         // section used to keep its first-render text until an
@@ -294,42 +301,115 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
               ),
               children: [
                 _section(AppLocalizations.of(context).sectionConnection, [
-                  _dropdown(AppLocalizations.of(context).transport, _w.protocol,  [
-                    ('masque', 'MASQUE'),
-                    ('wg', AppLocalizations.of(context).emberWireguardPagesWireguard),
-                    ('gool', AppLocalizations.of(context).emberWarpSettingsPageGoolWgOverMasque),
-                    ('mim', AppLocalizations.of(context).emberWarpSettingsPageMimMasqueOverMasque),
-                  ], (v) => setState(() => _w.protocol = v)),
+                  _dropdown(
+                    AppLocalizations.of(context).transport,
+                    _w.protocol,
+                    [
+                      ('masque', 'MASQUE'),
+                      (
+                        'wg',
+                        AppLocalizations.of(context)
+                            .emberWireguardPagesWireguard,
+                      ),
+                      (
+                        'gool',
+                        AppLocalizations.of(context)
+                            .emberWarpSettingsPageGoolWgOverMasque,
+                      ),
+                      (
+                        'mim',
+                        AppLocalizations.of(context)
+                            .emberWarpSettingsPageMimMasqueOverMasque,
+                      ),
+                    ],
+                    (v) => setState(() {
+                      _w.protocol = v;
+                      // Build 2198: a known WireGuard gateway
+                      // pin does not follow the profile into a
+                      // MASQUE-family protocol.
+                      if (v != 'wg' &&
+                          kKnownWarpEndpoints.contains(_v('peer'))) {
+                        _fields['peer']?.text = '';
+                      }
+                    }),
+                  ),
                   if (masqueFamily) ...[
-                    _dropdown(AppLocalizations.of(context).fieldNetwork, _w.transport,  [
-                      ('h2', AppLocalizations.of(context).emberWarpSettingsPageHttp2Tcp),
-                      ('h3', AppLocalizations.of(context).emberWarpSettingsPageQuicH3),
-                    ], (v) => setState(() => _w.transport = v)),
+                    _dropdown(
+                      AppLocalizations.of(context).fieldNetwork,
+                      _w.transport,
+                      [
+                        (
+                          'h2',
+                          AppLocalizations.of(context)
+                              .emberWarpSettingsPageHttp2Tcp,
+                        ),
+                        (
+                          'h3',
+                          AppLocalizations.of(context)
+                              .emberWarpSettingsPageQuicH3,
+                        ),
+                      ],
+                      (v) => setState(() => _w.transport = v),
+                    ),
                     if (_w.transport == 'h2')
                       _toggleRow(
-                        AppLocalizations.of(context).emberWarpSettingsPageFragmentTheFirstFlight,
+                        AppLocalizations.of(context)
+                            .emberWarpSettingsPageFragmentTheFirstFlight,
                         _w.fragment,
                         (v) => _w.fragment = v,
                       ),
-                    _text('masqueSni', AppLocalizations.of(context).emberWarpSettingsPageMasqueSni),
-                    _dropdown(AppLocalizations.of(context).emberLabelObfuscation, _w.obfuscation, [
-                      ('auto', AppLocalizations.of(context).emberLabelAuto),
-                      ('off', AppLocalizations.of(context).emberMozillaBootstrapOff),
-                      ('quic', 'QUIC'),
-                      ('http', 'HTTP'),
-                    ], (v) => setState(() => _w.obfuscation = v)),
+                    _text(
+                      'masqueSni',
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageMasqueSni,
+                    ),
+                    _dropdown(
+                      AppLocalizations.of(context).emberLabelObfuscation,
+                      _w.obfuscation,
+                      [
+                        ('auto', AppLocalizations.of(context).emberLabelAuto),
+                        (
+                          'off',
+                          AppLocalizations.of(context).emberMozillaBootstrapOff,
+                        ),
+                        ('quic', 'QUIC'),
+                        ('http', 'HTTP'),
+                      ],
+                      (v) => setState(() => _w.obfuscation = v),
+                    ),
                   ],
-                  _dropdown(AppLocalizations.of(context).emberWarpSettingsPageGatewayScan, _w.scan, [
-                    ('balanced', AppLocalizations.of(context).emberLabelBalanced),
-                    ('performance', AppLocalizations.of(context).emberLabelPerformance),
-                    ('random', AppLocalizations.of(context).emberLabelRandom),
-                  ], (v) => setState(() => _w.scan = v)),
-                  _dropdown(AppLocalizations.of(context).emberWarpSettingsPageIpVersion, _w.ipVersion, [
-                    ('v4', 'IPv4'),
-                    ('v6', 'IPv6'),
-                    ('dual', AppLocalizations.of(context).emberLabelDual),
-                  ], (v) => setState(() => _w.ipVersion = v)),
-                  _text('peer', AppLocalizations.of(context).emberWarpSettingsPagePinnedGatewayHostPort),
+                  _dropdown(
+                    AppLocalizations.of(context)
+                        .emberWarpSettingsPageGatewayScan,
+                    _w.scan,
+                    [
+                      (
+                        'balanced',
+                        AppLocalizations.of(context).emberLabelBalanced,
+                      ),
+                      (
+                        'performance',
+                        AppLocalizations.of(context).emberLabelPerformance,
+                      ),
+                      ('random', AppLocalizations.of(context).emberLabelRandom),
+                    ],
+                    (v) => setState(() => _w.scan = v),
+                  ),
+                  _dropdown(
+                    AppLocalizations.of(context).emberWarpSettingsPageIpVersion,
+                    _w.ipVersion,
+                    [
+                      ('v4', 'IPv4'),
+                      ('v6', 'IPv6'),
+                      ('dual', AppLocalizations.of(context).emberLabelDual),
+                    ],
+                    (v) => setState(() => _w.ipVersion = v),
+                  ),
+                  _text(
+                    'peer',
+                    AppLocalizations.of(context)
+                        .emberWarpSettingsPagePinnedGatewayHostPort,
+                  ),
                   // Build 2065 (item 10): the known WARP endpoints as
                   // one-tap pins. Unpinned (empty peer) the core scans
                   // for a gateway itself — that scan IS the endpoint
@@ -337,31 +417,44 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   // outside the core, so no fake latency is shown here.
                   // Port racing is not offered: neither bundled core
                   // exposes a racing control (parked, see BUILD-LOG).
-                  Text(AppLocalizations.of(context).emberWarpSettingsPageKnownEndpoints, style: Ember.body),
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      // Build 2074 (audit item 15): EmberChip, not a
-                      // stock Material ChoiceChip — palette colours
-                      // and the shared ≥48dp tappable-chip hit area.
-                      for (final ep in kKnownWarpEndpoints)
-                        EmberChip(
-                          label: ep,
-                          selected: _v('peer') == ep,
-                          onTap: () {
-                            _fields['peer']?.text = _v('peer') == ep ? '' : ep;
-                            setState(() {});
-                          },
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    AppLocalizations.of(context).emberWarpSettingsPagePinningSetsTheGateway,
-                    style: Ember.caption,
-                  ),
+                  // Build 2198 (audit Medium): the known
+                  // endpoints are WireGuard gateways — offer
+                  // them only for the WG protocol, never as
+                  // MASQUE pins.
+                  if (_w.protocol == 'wg') ...[
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageKnownEndpoints,
+                      style: Ember.body,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        // Build 2074 (audit item 15): EmberChip, not a
+                        // stock Material ChoiceChip — palette colours
+                        // and the shared ≥48dp tappable-chip hit area.
+                        for (final ep in kKnownWarpEndpoints)
+                          EmberChip(
+                            label: ep,
+                            selected: _v('peer') == ep,
+                            onTap: () {
+                              _fields['peer']?.text = _v('peer') == ep
+                                  ? ''
+                                  : ep;
+                              setState(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPagePinningSetsTheGateway,
+                      style: Ember.caption,
+                    ),
+                  ],
                   // Build 2175: one row opening the Warp country
                   // picker (navigation only — the country page
                   // owns the selection and the peer application).
@@ -378,9 +471,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                           ),
                         ),
                       ),
-                      borderRadius: BorderRadius.circular(
-                        Ember.radiusControl,
-                      ),
+                      borderRadius: BorderRadius.circular(Ember.radiusControl),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -416,7 +507,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                       ),
                     ),
                   ),
-                  _text('exitLoc', AppLocalizations.of(context).emberWarpSettingsPageExitLocationEmptyAny),
+                  _text(
+                    'exitLoc',
+                    AppLocalizations.of(context)
+                        .emberWarpSettingsPageExitLocationEmptyAny,
+                  ),
                   // Build 2175: one row opening the Cloudflare
                   // page (account add + WARP identity relay
                   // deploy/status) — the in-app account flow's
@@ -427,9 +522,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                     child: InkWell(
                       onTap: () =>
                           openCloudflarePage(context, xray: widget.xray),
-                      borderRadius: BorderRadius.circular(
-                        Ember.radiusControl,
-                      ),
+                      borderRadius: BorderRadius.circular(Ember.radiusControl),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 14,
@@ -465,20 +558,35 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                       ),
                     ),
                   ),
-                  _text('dns', AppLocalizations.of(context).emberWarpSettingsPageInTunnelDnsEmpty),
-                ]),
-                _section(AppLocalizations.of(context).emberLabelPrivacy, [
-                  _toggleRow(
-                    AppLocalizations.of(context).emberProfileEditorEchEncryptedClienthello,
-                    _w.ech,
-                    (v) => _w.ech = v,
-                  ),
-                  if (_w.ech) _text('echDns', AppLocalizations.of(context).emberWarpSettingsPageEchLookupResolverDoh),
-                  Text(
-                    AppLocalizations.of(context).emberWarpSettingsPageWithEchOnThe,
-                    style: Ember.caption,
+                  _text(
+                    'dns',
+                    AppLocalizations.of(context)
+                        .emberWarpSettingsPageInTunnelDnsEmpty,
                   ),
                 ]),
+                // Build 2198 (audit Medium): ECH is a MASQUE
+                // handshake shape — the toggle was shown (and
+                // inert) on WireGuard too.
+                if (masqueFamily)
+                  _section(AppLocalizations.of(context).emberLabelPrivacy, [
+                    _toggleRow(
+                      AppLocalizations.of(context)
+                          .emberProfileEditorEchEncryptedClienthello,
+                      _w.ech,
+                      (v) => _w.ech = v,
+                    ),
+                    if (_w.ech)
+                      _text(
+                        'echDns',
+                        AppLocalizations.of(context)
+                            .emberWarpSettingsPageEchLookupResolverDoh,
+                      ),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageWithEchOnThe,
+                      style: Ember.caption,
+                    ),
+                  ]),
                 // Build 2095 (whole-app journey audit #58):
                 // the underlay choice itself lives here too —
                 // it used to exist only on the home card, so
@@ -499,12 +607,14 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             onTap: () => widget.xray.setUnderlay('none'),
                           ),
                           EmberChip(
-                            label: AppLocalizations.of(context).emberPsiphonPagesPsiphon,
+                            label: AppLocalizations.of(context)
+                                .emberPsiphonPagesPsiphon,
                             selected: underlay == 'psiphon',
                             onTap: () => widget.xray.setUnderlay('psiphon'),
                           ),
                           EmberChip(
-                            label: AppLocalizations.of(context).emberHomeEmberwarp,
+                            label: AppLocalizations.of(context)
+                                .emberHomeEmberwarp,
                             selected: underlay == 'warp',
                             onTap: () => widget.xray.setUnderlay('warp'),
                           ),
@@ -524,23 +634,39 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberWarpSettingsPageTheUnderlayEveryV2ray,
+                    AppLocalizations.of(context)
+                        .emberWarpSettingsPageTheUnderlayEveryV2ray,
                     style: Ember.caption,
                   ),
                 ]),
-                _section(AppLocalizations.of(context).emberWarpSettingsPageChainExitShaping, [
-                  _text('dialMode', AppLocalizations.of(context).emberWarpSettingsPageExitDialModeExact),
-                  _text('finalMask', AppLocalizations.of(context).emberWarpSettingsPageExitFinalmaskJson),
-                  Text(
-                    AppLocalizations.of(context).emberWarpSettingsPageTheseTwoShapeThe,
-                    style: Ember.caption,
-                  ),
-                ]),
+                _section(
+                  AppLocalizations.of(context)
+                      .emberWarpSettingsPageChainExitShaping,
+                  [
+                    _text(
+                      'dialMode',
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageExitDialModeExact,
+                    ),
+                    _text(
+                      'finalMask',
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageExitFinalmaskJson,
+                    ),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWarpSettingsPageTheseTwoShapeThe,
+                      style: Ember.caption,
+                    ),
+                  ],
+                ),
                 _section(AppLocalizations.of(context).emberLabelIdentity, [
                   Text(
                     ws.identityPresent
-                        ? AppLocalizations.of(context).emberWarpSettingsPageAWarpIdentityIs
-                        : AppLocalizations.of(context).emberWarpSettingsPageNoIdentityYetThe,
+                        ? AppLocalizations.of(context)
+                              .emberWarpSettingsPageAWarpIdentityIs
+                        : AppLocalizations.of(context)
+                              .emberWarpSettingsPageNoIdentityYetThe,
                     style: Ember.dimStyle,
                   ),
                   const SizedBox(height: 12),
@@ -552,7 +678,10 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                     runSpacing: 8,
                     children: [
                       EmberChip(
-                        label: _renewing ? 'Renewing…' : AppLocalizations.of(context).emberHomeRenewWarpKey,
+                        label: _renewing
+                            ? 'Renewing…'
+                            : AppLocalizations.of(context)
+                                  .emberHomeRenewWarpKey,
                         onTap: _renewing
                             ? null
                             : () async {
@@ -571,14 +700,21 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                   setState(() {
                                     _renewing = false;
                                     _renewNote = ok
-                                        ? AppLocalizations.of(context).emberWarpSettingsPageAFreshWarpIdentity
-                                        : AppLocalizations.of(context).emberWarpSettingsPageTheRenewalDidNot;
+                                        ? AppLocalizations.of(
+                                            context,
+                                          ).emberWarpSettingsPageAFreshWarpIdentity
+                                        : AppLocalizations.of(
+                                            context,
+                                          ).emberWarpSettingsPageTheRenewalDidNot;
                                   });
                                 }
                               },
                       ),
                       EmberChip(
-                        label: _resetting ? 'Resetting…' : AppLocalizations.of(context).emberWarpSettingsPageResetIdentity,
+                        label: _resetting
+                            ? 'Resetting…'
+                            : AppLocalizations.of(context)
+                                  .emberWarpSettingsPageResetIdentity,
                         // Build 2092 (item 27): the reset
                         // discards the saved identity — it
                         // confirms first and shows busy.
@@ -587,10 +723,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             : () async {
                                 final confirmed = await showEmberConfirm(
                                   context,
-                                  title: AppLocalizations.of(context).emberWarpSettingsPageResetIdentity2,
-                                  message:
-                                      AppLocalizations.of(context).emberWarpSettingsPageTheSavedWarpIdentity,
-                                  confirmLabel: AppLocalizations.of(context).emberLabelReset,
+                                  title: AppLocalizations.of(context)
+                                      .emberWarpSettingsPageResetIdentity2,
+                                  message: AppLocalizations.of(
+                                    context,
+                                  ).emberWarpSettingsPageTheSavedWarpIdentity,
+                                  confirmLabel: AppLocalizations.of(context)
+                                      .emberLabelReset,
                                 );
                                 if (!confirmed) return;
                                 setState(() => _resetting = true);
@@ -625,7 +764,8 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    AppLocalizations.of(context).emberWarpSettingsPageCoreLogTail,
+                                    AppLocalizations.of(context)
+                                        .emberWarpSettingsPageCoreLogTail,
                                     style: Ember.caption,
                                   ),
                                 ),
@@ -635,8 +775,10 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                         ? Icons.expand_less_rounded
                                         : Icons.expand_more_rounded,
                                     label: _logExpanded
-                                        ? AppLocalizations.of(context).emberSettingsShowLess
-                                        : AppLocalizations.of(context).emberSettingsShowMore,
+                                        ? AppLocalizations.of(context)
+                                              .emberSettingsShowLess
+                                        : AppLocalizations.of(context)
+                                              .emberSettingsShowMore,
                                     onTap: () => setState(
                                       () => _logExpanded = !_logExpanded,
                                     ),
@@ -665,7 +807,9 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   ],
                 ]),
                 EmberButton(
-                  label: _saving ? AppLocalizations.of(context).emberLabelSaving : AppLocalizations.of(context).save,
+                  label: _saving
+                      ? AppLocalizations.of(context).emberLabelSaving
+                      : AppLocalizations.of(context).save,
                   icon: Icons.check_rounded,
                   onTap: _saving ? null : () => unawaited(_save()),
                 ),
