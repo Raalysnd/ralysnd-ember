@@ -373,6 +373,16 @@ class _AetherExitCard extends StatelessWidget {
         ('COLO', _aetherMono(loc.isNotEmpty ? '$colo · $loc' : colo)),
       ('IP', _aetherMono(ip)),
       ('PROTOCOL', _aetherMono(_aetherProtocolLabel(controller, AppLocalizations.of(context)))),
+      // Build 2197: the tested MASQUE SNI + probe ping.
+      if (controller.masqueSniUsed.isNotEmpty)
+        (
+          'SNI',
+          _aetherMono(
+            controller.masqueSniPingMs >= 0
+                ? '${controller.masqueSniUsed} · ${controller.masqueSniPingMs} ms'
+                : controller.masqueSniUsed,
+          ),
+        ),
     ];
     // Batch 4: the flat hairline panel (was MapGlass).
     return _HairlinePanel(

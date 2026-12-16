@@ -510,6 +510,103 @@ object MasqueCarrier {
 }
 
 /**
+ * Build 2197 (owner order 2026-12-16): the MASQUE SNI is
+ * TESTED, never assumed. The core's default
+ * www.cloudflare.com is filtered in Iran and the native
+ * path never set AETHER_MASQUE_SNI, so MASQUE could not
+ * connect at all. Reference clients moved their default
+ * this week (Aether Desktop 1.6.0 → chatgpt.com + an SNI
+ * list). Ember probes each candidate with a real TLS
+ * handshake (the filter sees exactly that ClientHello),
+ * connects with the fastest that answers, rotates to the
+ * next working SNI when a ladder walk fails, and
+ * remembers the winner per network — a dead SNI can
+ * never stick again.
+ */
+object MasqueSni {
+    const val DEFAULT = "chatgpt.com"
+    private const val PREFS = "masque_sni"
+
+    /** Candidates in preference order; the filtered
+     *  cloudflare name stays last for networks where it
+     *  still works. */
+    val CANDIDATES = listOf(
+        "chatgpt.com",
+        "www.microsoft.com",
+        "www.apple.com",
+        "www.wikipedia.org",
+        "www.google.com",
+        "www.cloudflare.com",
+    )
+
+    data class Probe(val sni: String, val pingMs: Long) {
+        val ok: Boolean get() = pingMs >= 0
+    }
+
+    /** One TLS handshake to [sni]:443, timed. -1 when the
+     *  handshake does not complete (filtered/reset). */
+    fun probe(sni: String, timeoutMs: Int = 2_500): Probe {
+        val started = SystemClock.elapsedRealtime()
+        return try {
+            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+            val socket = factory.createSocket() as SSLSocket
+            socket.use { s ->
+                s.connect(InetSocketAddress(sni, 443), timeoutMs)
+                s.soTimeout = timeoutMs
+                val params = s.sslParameters
+                params.serverNames = listOf(
+                    javax.net.ssl.SNIHostName(sni),
+                )
+                s.sslParameters = params
+                s.startHandshake()
+            }
+            Probe(sni, SystemClock.elapsedRealtime() - started)
+        } catch (_: Exception) {
+            Probe(sni, -1)
+        }
+    }
+
+    /**
+     * Probe [extra] (the settings SNI, when set and not
+     * the filtered legacy default) plus the candidates,
+     * remembered winner first. Returns working SNIs
+     * fastest-first; when none answers, the full list in
+     * preference order (the ladder still tries — a probe
+     * failure is evidence, not proof).
+     */
+    fun order(context: Context, extra: String): List<Probe> {
+        val remembered = remembered(context)
+        val names = LinkedHashSet<String>()
+        if (extra.isNotEmpty() && extra != "www.cloudflare.com") {
+            names.add(extra)
+        }
+        remembered?.let { names.add(it) }
+        names.addAll(CANDIDATES)
+        val probes = names.map { probe(it) }
+        val working = probes.filter { it.ok }.sortedBy { it.pingMs }
+        return if (working.isNotEmpty()) {
+            working + probes.filter { !it.ok }
+        } else {
+            probes
+        }
+    }
+
+    fun remembered(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(AetherNetworkKey.key(context), null)
+
+    fun remember(context: Context, sni: String) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(AetherNetworkKey.key(context), sni).apply()
+    }
+
+    fun forget(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(AetherNetworkKey.key(context)).apply()
+    }
+}
+
+/**
  * Which address family the Aether cores scan on this
  * network — port of ralysnd's CfFamily.warpScanFamily +
  * hasIpv6Route (build 2083). The recorded reason is
@@ -770,6 +867,14 @@ data class AetherRunOptions(
     val ip: String = "v4",             // v4 | v6 | both (the default is resolved per network, AetherFamily)
     val transport: String = "auto",    // h3 | h2 | auto (masque/gool carrier; auto = the ladder, build 2083)
     val ech: String = "",
+    // Build 2197: the MASQUE TLS server name
+    // (AETHER_MASQUE_SNI). '' = MasqueSni.DEFAULT. The
+    // native path never set it before 2197, so the core
+    // used its own default www.cloudflare.com — filtered
+    // in Iran, MASQUE never connected (owner verdict
+    // 2026-12-16). The ladder probes candidates and
+    // rotates (MasqueSni).
+    val sni: String = "",
     val fragment: Boolean = false,
     val noize: String = "",
     val keepalive: Int = 25,
@@ -1447,7 +1552,19 @@ class AetherSlot(
         ladderAbort = false
         val startedAll = SystemClock.elapsedRealtime()
         var lastDetail = ""
+        // Build 2197: probe the SNI candidates first and
+        // walk the ladder per working SNI, fastest first;
+        // a filtered SNI rotates to the next instead of
+        // sticking forever.
+        val sniOrder = MasqueSni.order(context, options.sni)
+        log(
+            "masque sni probe: " + sniOrder.joinToString(", ") {
+                if (it.ok) "${it.sni} ${it.pingMs}ms" else "${it.sni} no answer"
+            },
+        )
         try {
+          for (sniProbe in sniOrder) {
+            val sni = sniProbe.sni
             for (rung in MasqueRung.ladder(remembered)) {
                 if (ladderAbort) {
                     return mapOf("ok" to false, "error" to "the connect was stopped")
@@ -1459,24 +1576,30 @@ class AetherSlot(
                     break
                 }
                 log(
-                    "carrier ladder: trying ${rung.label}" +
+                    "carrier ladder: trying ${rung.label} via SNI $sni" +
                         if (rung == remembered) {
                             " (remembered on this network)"
                         } else {
                             ""
                         },
                 )
-                val outcome = bringUp(context, rung.applyTo(options))
+                val outcome = bringUp(
+                    context,
+                    rung.applyTo(options).copy(sni = sni),
+                )
                 if (outcome.error == null) {
                     MasqueCarrier.remember(context, rung)
+                    MasqueSni.remember(context, sni)
                     log(
-                        "carrier ladder: ${rung.label} carried data" +
+                        "carrier ladder: ${rung.label} via SNI $sni carried data" +
                             " — remembered for this network",
                     )
                     return mapOf(
                         "ok" to true,
                         "carrier" to rung.key,
                         "label" to rung.label,
+                        "sni" to sni,
+                        "sniPingMs" to sniProbe.pingMs,
                         // Build 2116 (B5-1): the rung carried
                         // data but no trace verified the exit
                         // — the Dart side stamps the session
@@ -1486,12 +1609,22 @@ class AetherSlot(
                         "exitUnverified" to outcome.exitUnverified,
                     )
                 }
-                lastDetail = "${rung.label}: ${outcome.error}"
-                log("carrier ladder: ${rung.label} failed (${outcome.error})")
+                lastDetail = "${rung.label} via SNI $sni: ${outcome.error}"
+                log("carrier ladder: ${rung.label} via SNI $sni failed (${outcome.error})")
                 // What worked here before does not any more:
                 // the next connect tests the ladder again.
                 if (rung == remembered) MasqueCarrier.forget(context)
             }
+            // This SNI carried nothing: forget it if it was
+            // the remembered winner and rotate to the next
+            // working SNI (build 2197).
+            if (sni == MasqueSni.remembered(context)) {
+                MasqueSni.forget(context)
+            }
+            if (SystemClock.elapsedRealtime() - startedAll >
+                ladderTotalMs(options.scan)
+            ) break
+          }
         } catch (e: Exception) {
             lastDetail = "the connect failed: ${e.message}"
         } finally {
@@ -1708,6 +1841,10 @@ class AetherSlot(
             o.protocol == "mim"
         ) {
             env["AETHER_MASQUE_HTTP2"] = if (o.transport == "h2") "1" else "0"
+            // Build 2197: always written — the core's own
+            // default (www.cloudflare.com) is filtered;
+            // never inherit it.
+            env["AETHER_MASQUE_SNI"] = o.sni.ifEmpty { MasqueSni.DEFAULT }
             if (o.ech.isNotEmpty()) env["AETHER_ECH"] = o.ech
             // Build 2083: always written, "1" or "0" —
             // ralysnd's toEnv rule ("the fragment default

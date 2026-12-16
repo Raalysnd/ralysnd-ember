@@ -167,6 +167,13 @@ class AetherController extends ChangeNotifier {
   /// check (the 2026-11-19 diagnosis).
   bool exitUnverified = false;
 
+  /// Build 2197: the MASQUE SNI the native probe tested
+  /// and connected with, and its handshake ping — shown
+  /// on the MASQUE page. '' / -1 until a ladder connect
+  /// lands.
+  String masqueSniUsed = '';
+  int masqueSniPingMs = -1;
+
   /// The native side's last trace failure, in its own words
   /// (build 2115) — why the exit is unverified, when it is.
   String get exitTraceError => _engine.traceError;
@@ -1071,6 +1078,9 @@ class AetherController extends ChangeNotifier {
         // exit-unverified, exactly like the Dart flow's
         // silent-trace outcome.
         exitUnverified = verdict['exitUnverified'] == true;
+        // Build 2197: the tested SNI + its probe ping.
+        masqueSniUsed = (verdict['sni'] as String?) ?? '';
+        masqueSniPingMs = (verdict['sniPingMs'] as num?)?.toInt() ?? -1;
         // Build 2175 fix C (H1): the native ladder's verdict
         // is itself the data proof — each rung is proven by
         // the warp trace and the data proof before any TUN

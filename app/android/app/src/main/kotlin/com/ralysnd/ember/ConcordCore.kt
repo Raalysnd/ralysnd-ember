@@ -317,9 +317,9 @@ object ConcordCore {
         appContext = context.applicationContext
         val ready = listenerReady()
         return mapOf(
-            "available" to libLoaded || File(
+            "available" to (libLoaded || File(
                 context.applicationInfo.nativeLibraryDir, "libconcord.so",
-            ).exists(),
+            ).exists()),
             "running" to running,
             "ready" to ready,
             "stage" to if (running && ready) "ready" else stage,

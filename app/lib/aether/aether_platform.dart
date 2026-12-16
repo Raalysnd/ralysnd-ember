@@ -108,6 +108,7 @@ class AetherOptions {
     this.transport = 'auto',
     this.transportExplicit = false,
     this.ech = '',
+    this.sni = '',
     this.fragment = false,
     this.noize = '',
     this.keepalive = 25,
@@ -156,6 +157,14 @@ class AetherOptions {
   /// (AetherRunOptions.ech → buildEnv) — the Dart options
   /// simply never carried or sent it, so it was always ''.
   final String ech;
+
+  /// The MASQUE TLS server name (build 2197):
+  /// AETHER_MASQUE_SNI. '' = the native SNI probe picks
+  /// the fastest answering candidate (chatgpt.com
+  /// first); a set value is probed first. The old core
+  /// default www.cloudflare.com is filtered and never
+  /// inherited.
+  final String sni;
   final bool fragment;
 
   /// '' = the engine default (firewall for MASQUE, balanced else)
@@ -172,6 +181,7 @@ class AetherOptions {
     'ip': ip,
     'transport': transport,
     'ech': ech,
+    'sni': sni,
     'fragment': fragment,
     'noize': noize,
     'keepalive': keepalive,
@@ -186,6 +196,7 @@ class AetherOptions {
     'transport': transport,
     'transportExplicit': transportExplicit,
     'ech': ech,
+    'sni': sni,
     'fragment': fragment,
     'noize': noize,
     'keepalive': keepalive,
@@ -200,6 +211,7 @@ class AetherOptions {
     transport: (j['transport'] as String?) ?? 'auto',
     transportExplicit: j['transportExplicit'] == true,
     ech: (j['ech'] as String?) ?? '',
+    sni: (j['sni'] as String?) ?? '',
     fragment: j['fragment'] == true,
     noize: (j['noize'] as String?) ?? '',
     keepalive: (j['keepalive'] as num?)?.toInt() ?? 25,
@@ -214,6 +226,7 @@ class AetherOptions {
     String? transport,
     bool? transportExplicit,
     String? ech,
+    String? sni,
     bool? fragment,
     String? noize,
     int? keepalive,
@@ -227,6 +240,7 @@ class AetherOptions {
     transport: transport ?? this.transport,
     transportExplicit: transportExplicit ?? this.transportExplicit,
     ech: ech ?? this.ech,
+    sni: sni ?? this.sni,
     fragment: fragment ?? this.fragment,
     noize: noize ?? this.noize,
     keepalive: keepalive ?? this.keepalive,

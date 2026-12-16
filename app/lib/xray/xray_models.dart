@@ -4650,8 +4650,13 @@ class WarpProfile {
   /// Preferred endpoint family: v4 | v6 | dual.
   String ipVersion = 'v4';
 
-  /// The MASQUE SNI (masque/gool/mim).
-  String masqueSni = 'www.cloudflare.com';
+  /// The MASQUE SNI (masque/gool/mim). Build 2197: the
+  /// old default www.cloudflare.com is filtered in Iran
+  /// (MASQUE never connected); the tested-SNI probe
+  /// picks the fastest answering candidate, chatgpt.com
+  /// first. A stored legacy default is treated as unset
+  /// by the native probe order.
+  String masqueSni = 'chatgpt.com';
 
   /// H2 first-flight fragmentation (masque over H2). Default
   /// ON until build 2114 (defaults reset): default OFF under
