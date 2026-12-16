@@ -1802,6 +1802,29 @@ class AetherSlot(
         return if (sawOff) WarpProof.OFF else WarpProof.SILENT
     }
 
+    /**
+     * Build 2197: one-time identity migration — a working
+     * identity the core itself provisioned under the old
+     * derived names (aether-masque.toml / aether.toml)
+     * moves to the registration names when those are
+     * absent. Never overwrites an existing identity.
+     */
+    private fun migrateLegacyIdentity(dir: File) {
+        try {
+            val masque = File(dir, "tunnel-masque.toml")
+            val legacyMasque = File(dir, "aether-masque.toml")
+            if (!masque.exists() && legacyMasque.exists()) {
+                legacyMasque.renameTo(masque)
+            }
+            val tunnel = File(dir, "tunnel.toml")
+            val legacy = File(dir, "aether.toml")
+            if (!tunnel.exists() && legacy.exists()) {
+                legacy.renameTo(tunnel)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     private fun buildEnv(
         context: Context,
         dir: File,
@@ -1831,7 +1854,19 @@ class AetherSlot(
         // the identical rule in its single toEnv.
         env["AETHER_IP"] = AetherFamily.resolve(o.ip)
         env["AETHER_QUICK_RECONNECT"] = if (o.peer.isNullOrBlank()) "1" else "0"
-        env["AETHER_CONFIG"] = File(dir, "aether.toml").absolutePath
+        // Build 2197 (MASQUE identity fix): explicit paths
+        // matching registration/relay (tunnel.toml /
+        // tunnel-masque.toml), EmberWarpCore shape. Only
+        // AETHER_CONFIG=aether.toml was set before, so the
+        // core derived aether-masque.toml and never read
+        // the registered identity — it provisioned direct
+        // without ECH and died on filtered lines.
+        migrateLegacyIdentity(dir)
+        env["AETHER_CONFIG"] = File(dir, "tunnel.toml").absolutePath
+        env["AETHER_MASQUE_CONFIG"] =
+            File(dir, "tunnel-masque.toml").absolutePath
+        env["AETHER_WG_CONFIG"] = File(dir, "tunnel.toml").absolutePath
+        env["AETHER_REPROVISION"] = "0"
         env["AETHER_NOIZE"] = when {
             o.noize.isNotEmpty() -> o.noize
             o.protocol == "masque" -> "firewall"

@@ -60,7 +60,10 @@ const Duration warpLadderBlockTtl = Duration(hours: 12);
 const Duration warpLadderFailFast = Duration(minutes: 20);
 
 /// The ladder's members.
-const Set<String> warpLadderMembers = {'masque', 'wireguard', 'gool'};
+// Build 2197: the Aether protocol name is 'wg', never
+// 'wireguard' — the old member silently turned a MASQUE
+// tap into a WireGuard run and blocked MASQUE 12 h.
+const Set<String> warpLadderMembers = {'masque', 'wg', 'gool'};
 
 /// From the core's start to a usable tunnel, per transport. MASQUE:
 /// 30 s, the user's own number — a MASQUE that has already reached a
@@ -90,11 +93,11 @@ Duration warpLadderStageGrace(String protocol) =>
 List<String> warpLadderSuccessors(String protocol) {
   switch (protocol) {
     case 'masque':
-      return ['wireguard'];
-    case 'wireguard':
+      return ['wg'];
+    case 'wg':
       return ['masque'];
     case 'gool':
-      return ['wireguard', 'masque'];
+      return ['wg', 'masque'];
     default:
       return [];
   }

@@ -47,6 +47,23 @@ void main() {
     expect('sni = call.argument<String>("sni")'.allMatches(m).length, 2);
   });
 
+  test('identity env paths match registration (diagnosis fix)', () {
+    final kt = _read('$_kt/AetherCore.kt');
+    expect(kt, contains('env["AETHER_CONFIG"] = File(dir, "tunnel.toml")'));
+    expect(kt, contains('env["AETHER_MASQUE_CONFIG"]'));
+    expect(kt, contains('"tunnel-masque.toml").absolutePath'));
+    expect(kt, contains('env["AETHER_WG_CONFIG"]'));
+    expect(kt, contains('env["AETHER_REPROVISION"] = "0"'));
+    expect(kt, contains('migrateLegacyIdentity(dir)'));
+    expect(kt, isNot(contains('env["AETHER_CONFIG"] = File(dir, "aether.toml")')));
+  });
+
+  test('warp ladder members are real protocol names', () {
+    final dart = _read('lib/cloudflare/warp_ladder.dart');
+    expect(dart, contains("{'masque', 'wg', 'gool'}"));
+    expect(dart, isNot(contains("return ['wireguard']")));
+  });
+
   test('UI shows tested SNI + ping', () {
     final c = _read('lib/aether/aether_controller.dart');
     expect(c, contains('masqueSniUsed'));

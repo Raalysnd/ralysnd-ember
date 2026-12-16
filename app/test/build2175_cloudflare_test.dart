@@ -1828,7 +1828,7 @@ void main() {
       // A failed connect marks it blocked; the next tap hands
       // over to the successor instead of scanning a closed door.
       await ladder.markBlocked('masque');
-      expect(await ladder.pick('masque'), 'wireguard');
+      expect(await ladder.pick('masque'), 'wg'); // 2197: real protocol name
       expect(await ladder.allClosedRecently('masque'), isFalse);
       // A data-proven connect clears the block: the member
       // starts again.
