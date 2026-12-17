@@ -359,7 +359,7 @@ void main() {
       expect(shell.contains('_openvpn.connecting'), isTrue);
       expect(
         shell
-            .split('if (_xray.state.running || _xray.connecting)')
+            .split('if (_xraySessionLive)')
             .length -
             1,
         greaterThanOrEqualTo(6),

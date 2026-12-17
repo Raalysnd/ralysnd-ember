@@ -5,6 +5,17 @@ import 'package:flutter/services.dart';
 
 import 'core_api.dart';
 
+/// Build 2206 (A9): root-zone timeout (see xray_platform).
+Future<T> _boundedChannel<T>(Future<T> Function() call, Duration bound) {
+  final completer = Completer<T>();
+  Zone.root.run(() {
+    call()
+        .timeout(bound)
+        .then(completer.complete, onError: completer.completeError);
+  });
+  return completer.future;
+}
+
 /// An app installed on the phone.
 @immutable
 class InstalledApp {
@@ -213,9 +224,10 @@ class AndroidCore {
         // native start reads as "starting" (the poll
         // retries and the core may still come up),
         // never as an unbounded hang.
-        await _channel
-            .invokeMethod<void>('startCore')
-            .timeout(const Duration(seconds: 60));
+        await _boundedChannel(
+          () => _channel.invokeMethod<void>('startCore'),
+          const Duration(seconds: 60),
+        );
       } on TimeoutException {
         throw const CoreUnavailable(CoreProblem.starting);
       } on PlatformException catch (e) {
@@ -256,9 +268,10 @@ class AndroidCore {
   Future<bool?> _probeRunning() async {
     try {
       // Build 2206 (rescan A9): bounded probe.
-      return await _channel
-          .invokeMethod<bool>('isRunning')
-          .timeout(const Duration(seconds: 10));
+      return await _boundedChannel(
+        () => _channel.invokeMethod<bool>('isRunning'),
+        const Duration(seconds: 10),
+      );
     } on TimeoutException {
       throw const CoreUnavailable(CoreProblem.starting);
     } on PlatformException catch (e) {
@@ -306,14 +319,15 @@ class AndroidCore {
       // the bound must outlast a human, not a call.
       // Five minutes frees a truly wedged native
       // side without ever racing consent.
-      await _channel
-          .invokeMethod<void>('setOn', {
-            'on': on,
-            'mtu': tunnelMtu.value,
-            'killSwitch': killSwitch.value,
-            'tunReuseOnReconnect': tunReuseOnReconnect.value,
-          })
-          .timeout(const Duration(minutes: 5));
+      await _boundedChannel(
+        () => _channel.invokeMethod<void>('setOn', {
+          'on': on,
+          'mtu': tunnelMtu.value,
+          'killSwitch': killSwitch.value,
+          'tunReuseOnReconnect': tunReuseOnReconnect.value,
+        }),
+        const Duration(minutes: 5),
+      );
     } on TimeoutException {
       throw CoreApiException(
         0,

@@ -178,8 +178,8 @@ void main() {
         final i = p.indexOf(m);
         expect(i, greaterThanOrEqualTo(0), reason: m);
         expect(
-          p.substring(i, i + 400 > p.length ? p.length : i + 400),
-          contains('.timeout('),
+          p.substring(i - 120 < 0 ? 0 : i - 120, i + 400 > p.length ? p.length : i + 400),
+          contains('boundedChannel('),
           reason: '$m bounded',
         );
       }
@@ -190,8 +190,8 @@ void main() {
         final i = a.indexOf(m);
         expect(i, greaterThanOrEqualTo(0), reason: m);
         expect(
-          a.substring(i, i + 500 > a.length ? a.length : i + 500),
-          contains('.timeout('),
+          a.substring(i - 120 < 0 ? 0 : i - 120, i + 500 > a.length ? a.length : i + 500),
+          contains('boundedChannel('),
           reason: '$m bounded',
         );
       }

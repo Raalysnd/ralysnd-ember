@@ -118,11 +118,13 @@ class DnsttPlatform {
     return s;
   }
 
+  static Future<Map<String, dynamic>?> _stateRaw() => _channel
+      .invokeMapMethod<String, dynamic>('dnsttState')
+      .timeout(const Duration(seconds: 10));
+
   static Future<DnsttState> state() async {
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('dnsttState')
-          .timeout(const Duration(seconds: 10));
+      final m = await _stateRaw();
       if (m == null) return const DnsttState();
       return _decorate(_fromMap(m));
     } catch (e) {
@@ -135,9 +137,7 @@ class DnsttPlatform {
   /// channel error, a null map, or a missing/non-bool
   /// `running` THROWS instead of reading running=false.
   static Future<DnsttState> stateStrict() async {
-    final m = await _channel
-        .invokeMapMethod<String, dynamic>('dnsttState')
-        .timeout(const Duration(seconds: 10));
+    final m = await _stateRaw();
     if (m == null || m['running'] is! bool) {
       throw StateError('dnsttState state unavailable');
     }

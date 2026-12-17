@@ -121,11 +121,13 @@ class WstunnelPlatform {
     return s;
   }
 
+  static Future<Map<String, dynamic>?> _stateRaw() => _channel
+      .invokeMapMethod<String, dynamic>('wstunnelState')
+      .timeout(const Duration(seconds: 10));
+
   static Future<WstunnelState> state() async {
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('wstunnelState')
-          .timeout(const Duration(seconds: 10));
+      final m = await _stateRaw();
       if (m == null) return const WstunnelState();
       return _decorate(_fromMap(m));
     } catch (e) {
@@ -138,9 +140,7 @@ class WstunnelPlatform {
   /// channel error, a null map, or a missing/non-bool
   /// `running` THROWS instead of reading running=false.
   static Future<WstunnelState> stateStrict() async {
-    final m = await _channel
-        .invokeMapMethod<String, dynamic>('wstunnelState')
-        .timeout(const Duration(seconds: 10));
+    final m = await _stateRaw();
     if (m == null || m['running'] is! bool) {
       throw StateError('wstunnelState state unavailable');
     }

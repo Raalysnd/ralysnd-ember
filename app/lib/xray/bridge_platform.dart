@@ -200,15 +200,13 @@ class BridgePlatform {
   static BridgeState _decorate(BridgeState s) =>
       _withStopError(_withStartError(s, lastStartError), lastStopError);
 
+  static Future<Map<String, dynamic>?> _stateRaw() => _channel
+      .invokeMapMethod<String, dynamic>('bridgeState')
+      .timeout(const Duration(seconds: 10));
+
   static Future<BridgeState> state() async {
     try {
-      return _decorate(
-        _stateFrom(
-          await _channel
-              .invokeMapMethod<String, dynamic>('bridgeState')
-              .timeout(const Duration(seconds: 10)),
-        ),
-      );
+      return _decorate(_stateFrom(await _stateRaw()));
     } catch (e) {
       return BridgeState(stage: 'error', error: '$e');
     }
@@ -219,9 +217,7 @@ class BridgePlatform {
   /// channel error, a null map, or a missing/non-bool
   /// `running` THROWS instead of reading running=false.
   static Future<BridgeState> stateStrict() async {
-    final m = await _channel
-        .invokeMapMethod<String, dynamic>('bridgeState')
-        .timeout(const Duration(seconds: 10));
+    final m = await _stateRaw();
     if (m == null || m['running'] is! bool) {
       throw StateError('bridgeState state unavailable');
     }

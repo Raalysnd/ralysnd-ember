@@ -468,7 +468,12 @@ class _AppLockPageState extends State<AppLockPage> {
                             Text(
                               AppLocalizations.of(context)
                                   .emberAppLockRalysndEmberIsLocked,
-                              style: Ember.hero,
+                              // 34 (not hero 54): one line at
+                              // normal scale like the sample,
+                              // wraps at large text scale.
+                              style: Ember.hero.copyWith(
+                                fontSize: Ember.fontLockTitle,
+                              ),
                               textAlign: TextAlign.center,
                             ),
                             const SizedBox(height: 8),

@@ -400,7 +400,7 @@ void main() {
       expect(checkAt, lessThan(startAt));
       // A failed bridge never leaves a half-started service:
       // the unproven path stops the service before false.
-      expect(method.contains('await BridgePlatform.stop();'), isTrue);
+      expect(method.contains('_stopHelperJournaled('), isTrue);
     });
 
     test('Connected requires the proof signal, never process start', () {

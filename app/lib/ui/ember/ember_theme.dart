@@ -132,6 +132,9 @@ abstract final class Ember {
   // and fontRowMeta its faint protocol segment — the
   // renders' measured steps, named so the V-06 pin holds.
   static const double fontPageTitle = 40;
+  // Build 2206 (C5): app-lock title — one line at normal
+  // scale like the sample, wraps at large text scale.
+  static const double fontLockTitle = 34;
   static const double fontRowName = 14.5;
   static const double fontRowMeta = 10;
 

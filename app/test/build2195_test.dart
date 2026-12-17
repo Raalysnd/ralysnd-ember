@@ -22,8 +22,8 @@ String _read(String rel) => File(rel).readAsStringSync();
 String _dart(String rel) => _read('lib/$rel');
 
 void main() {
-  test('pubspec is 2.2.0+2205', () {
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2205'));
+  test('pubspec is 2.2.0+2206', () {
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2206'));
   });
 
   group('M1 backup census', () {
@@ -161,7 +161,7 @@ void main() {
           reason: '$key must appear in vault/overlay wiring',
         );
       }
-      expect(vaultSettingsSecretKeys, hasLength(10));
+      expect(vaultSettingsSecretKeys, hasLength(11)); // 2206 B2
     });
 
     test('Lantern and Mozilla relay twins surface too', () {

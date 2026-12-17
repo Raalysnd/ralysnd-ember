@@ -275,7 +275,7 @@ void main() {
       // and refuses the session when registration failed.
       expect(provision, contains('before.identityPresent'));
       expect(provision, contains('port: warpProbePort'));
-      expect(provision, contains('await WarpPlatform.stop();'));
+      expect(provision, contains('_stopHelperJournaled('));
       expect(provision, contains("throw StateError('underlay-failed')"));
       // In connect(), provisioning completes before the
       // session (and its native core spawn) starts.

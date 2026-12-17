@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2205'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2206'));
     });
   });
 
@@ -4141,10 +4141,8 @@ void main() {
         flatDart,
         contains(
           'static Future<BridgeState> state() async { '
-          'try { return _withStartError( _stateFrom( '
-          'await _channel.invokeMapMethod<String, dynamic>'
-          "('bridgeState').timeout(const Duration(seconds: 10)), ), lastStartError, ); "
-          '} catch (e) { '
+          'try { return _decorate(_stateFrom(await _stateRaw())); } '
+          'catch (e) { '
           "return BridgeState(stage: 'error', error: '\$e'); "
           '} }',
         ),

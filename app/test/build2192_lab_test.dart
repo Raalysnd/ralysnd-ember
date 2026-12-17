@@ -164,7 +164,7 @@ void main() {
 
   group('Build 2192 — source locks', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2205'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2206'));
     });
 
     test('Lab phase never opens or borrows the TUN', () {
@@ -425,7 +425,7 @@ void main() {
       );
       expect(reapAt, greaterThan(0));
       expect(
-        controller.substring(reapAt, reapAt + 400),
+        controller.substring(reapAt, reapAt + 900),
         contains('await ZapretPlatform.stop();'),
       );
       // PIN UPDATED 2192 (adversarial r5): _connectNow
@@ -586,6 +586,11 @@ void main() {
         controller,
         contains(
           'Future<bool> _stopTunnel() async {\n'
+          '    // Build 2206 (A3): the ending session\'s exit\n'
+          '    // identity ends at the START of teardown — a\n'
+          '    // fetch still in flight through it must not land\n'
+          '    // on whatever connects next.\n'
+          '    _invalidateExitIdentity();\n'
           '    _sessionLanStamped = false;',
         ),
       );
@@ -621,7 +626,11 @@ void main() {
       );
       expect(
         bridge,
-        contains('connecting = true;\n    notifyListeners();\n    $reap'),
+        contains(
+          'connecting = true;\n'
+          '    _invalidateExitIdentity(); // 2206 A3\n'
+          '    notifyListeners();\n    $reap',
+        ),
       );
       expect(
         bridge.indexOf(reap),

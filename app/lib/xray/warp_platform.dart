@@ -147,11 +147,13 @@ class WarpPlatform {
     return s;
   }
 
+  static Future<Map<String, dynamic>?> _stateRaw() => _channel
+      .invokeMapMethod<String, dynamic>('warpState')
+      .timeout(const Duration(seconds: 10));
+
   static Future<WarpCoreState> state() async {
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('warpState')
-          .timeout(const Duration(seconds: 10));
+      final m = await _stateRaw();
       if (m == null) return const WarpCoreState();
       return _decorate(_fromMap(m));
     } catch (e) {
@@ -164,9 +166,7 @@ class WarpPlatform {
   /// channel error, a null map, or a missing/non-bool
   /// `running` THROWS instead of reading running=false.
   static Future<WarpCoreState> stateStrict() async {
-    final m = await _channel
-        .invokeMapMethod<String, dynamic>('warpState')
-        .timeout(const Duration(seconds: 10));
+    final m = await _stateRaw();
     if (m == null || m['running'] is! bool) {
       throw StateError('warpState state unavailable');
     }

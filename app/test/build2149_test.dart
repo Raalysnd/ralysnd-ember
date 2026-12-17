@@ -196,7 +196,7 @@ void main() {
       expect(scrubbed['lanSharePass'], '');
       expect(scrubbed['deviceHwid'], '');
       expect(scrubbed['theme'], 'dark');
-      expect(vaultSettingsSecretKeys, hasLength(10)); // 2205 scan 43
+      expect(vaultSettingsSecretKeys, hasLength(11)); // 2206 B2 wgWstunnelUrl
       expect(
         vaultKeyForSettingsSecret('deviceHwid'),
         'xray_settings_deviceHwid',

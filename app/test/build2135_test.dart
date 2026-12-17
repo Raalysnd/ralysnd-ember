@@ -107,7 +107,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2205'),
+        contains('version: 2.2.0+2206'),
       );
     });
   });
@@ -393,7 +393,8 @@ void main() {
     test('a cancelled wait stops the client — no orphan', () {
       final onCancel = seg.indexOf('on _ConnectCancelled');
       expect(onCancel, isNonNegative);
-      final stop = seg.indexOf('OlcrtcPlatform.stop()', onCancel);
+      // 2206 A2: journaled stop.
+      final stop = seg.indexOf('OlcrtcPlatform.stop', onCancel);
       expect(stop, greaterThan(onCancel));
     });
   });

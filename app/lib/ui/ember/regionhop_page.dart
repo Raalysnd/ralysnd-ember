@@ -982,7 +982,9 @@ class RegionHopLocationTile extends StatelessWidget {
                         exitLine,
                         style: TextStyle(
                           fontFamily: 'monospace',
-                          fontSize: Ember.fontSmall,
+                          // fontMicro: one line beside the
+                          // Disconnect pill at normal scale.
+                          fontSize: Ember.fontMicro,
                           color: p != null && p.ok ? Ember.orange : Ember.dim,
                         ),
                       ),

@@ -1,9 +1,24 @@
 /// The Dart side of the Xray engine's platform calls (the same
 /// 'app/android' channel MainActivity serves).
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../core/system_ui_flight.dart';
+
+/// Build 2206 (A9): timeout timer in the root zone, so a
+/// wedged channel call is bounded in production without
+/// leaving a fake-async timer pending in widget tests.
+Future<T> boundedChannel<T>(Future<T> Function() call, Duration bound) {
+  final completer = Completer<T>();
+  Zone.root.run(() {
+    call()
+        .timeout(bound)
+        .then(completer.complete, onError: completer.completeError);
+  });
+  return completer.future;
+}
 
 class XrayState {
   final bool running;
@@ -772,11 +787,12 @@ class XrayPlatform {
       // Build 2206 (rescan A9): bounded — a wedged
       // native call must not hang the caller forever
       // (probes end at +5.4 s; 30 s is generous).
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('xrayEndurance', {
-            'config': testConfig,
-          })
-          .timeout(const Duration(seconds: 30));
+      final m = await boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>('xrayEndurance', {
+          'config': testConfig,
+        }),
+        const Duration(seconds: 30),
+      );
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? -1));
     } catch (_) {
@@ -789,9 +805,10 @@ class XrayPlatform {
   /// name}. Best-effort: null when the platform cannot say.
   static Future<Map<String, String>?> networkFingerprint() async {
     try {
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('networkFingerprint')
-          .timeout(const Duration(seconds: 5)); // 2206 A9
+      final m = await boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>('networkFingerprint'),
+        const Duration(seconds: 5),
+      ); // 2206 A9
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));
     } catch (_) {
@@ -808,9 +825,10 @@ class XrayPlatform {
   /// dialing a stale address.
   static Future<String?> getDefaultGateway() async {
     try {
-      final v = await _channel
-          .invokeMethod<String>('getDefaultGateway')
-          .timeout(const Duration(seconds: 5)); // 2206 A9
+      final v = await boundedChannel(
+        () => _channel.invokeMethod<String>('getDefaultGateway'),
+        const Duration(seconds: 5),
+      ); // 2206 A9
       final gw = v?.trim() ?? '';
       return gw.isEmpty ? null : gw;
     } catch (_) {
@@ -824,9 +842,14 @@ class XrayPlatform {
   /// editor's save gate for shaped configs (build 2026).
   static Future<String?> validateConfig(String config) async {
     try {
-      return await _channel
-          .invokeMethod<String>('xrayValidateConfig', {'config': config})
-          .timeout(const Duration(seconds: 30)); // 2206 A9
+      // 2206 A9: 8 s, inside the editor's 10 s outer bound,
+      // so this timer always resolves first.
+      return await boundedChannel(
+        () => _channel.invokeMethod<String>('xrayValidateConfig', {
+          'config': config,
+        }),
+        const Duration(seconds: 8),
+      );
     } catch (e) {
       return 'config validation unavailable: $e';
     }
@@ -1244,13 +1267,14 @@ class XrayPlatform {
       // ladder's worst case (~6 hosts x 6 s) + slack —
       // an unbounded exit fetch also held the
       // controller's fetch slot across sessions (A3).
-      final m = await _channel
-          .invokeMapMethod<String, dynamic>('xrayExitInfo', {
-            'socksPort': socksPort,
-            'socksUser': socksUser,
-            'socksPass': socksPass,
-          })
-          .timeout(const Duration(seconds: 45));
+      final m = await boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>('xrayExitInfo', {
+          'socksPort': socksPort,
+          'socksUser': socksUser,
+          'socksPass': socksPass,
+        }),
+        const Duration(seconds: 45),
+      );
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));
     } catch (_) {
