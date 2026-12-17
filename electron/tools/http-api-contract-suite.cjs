@@ -531,20 +531,32 @@ async function socks5GetVia(socksHost, socksPort, targetHost, targetPort, reqPat
   }
 }
 /* startRealXray — start the REAL xray with a config FILE
- * (T7/T10 real mode). The fixture legs start xray with
+ * (T7/T10/T15 real mode). The fixture legs start xray with
  * stdin:false and `-config stdin:`, which a real xray cannot
  * satisfy (nothing feeds its stdin). The config is the
  * renderer's own builder output with routingPreset
  * direct-all, so the leg needs no geoip.dat beside the
  * binary — these are net-probe legs, not config-fidelity
- * legs (T1 proves the config through the renderer path). */
+ * legs (T1 proves the config through the renderer path).
+ * REPAIR 2090 (CI 49988663524): the file lives in
+ * USER_DATA/engine-configs — the directory production's
+ * writeEngineConfig writes config files to (the delivery
+ * route itself is T12's leg) — because the H6 proc.start
+ * allowlist permits a config-file arg ONLY directly inside
+ * userData/engine-configs. Writing it under TMP and naming
+ * that path was refused ('arguments are not an allowed xray
+ * shape'); the allowlist is correct (an arbitrary config
+ * path would be an arbitrary elevated engine invocation),
+ * the fixture was not production-shaped. */
 async function startRealXray() {
   const link = 'vless://11111111-2222-3333-4444-555555555555@example.invalid:443' +
     '?encryption=none&security=tls&sni=example.invalid#ContractTest';
   const profile = EP.parseLink(link);
   ok(profile && profile.protocol === 'vless', 'startRealXray: parseLink(vless) yields a vless profile');
   const config = EP.buildXrayConfig(profile, { socksPort: XRAY_SOCKS_PORT, routingPreset: 'direct-all' });
-  const cfgFile = path.join(TMP, 'xray-real-config.json');
+  const cfgDir = path.join(USER_DATA, 'engine-configs');
+  fs.mkdirSync(cfgDir, { recursive: true });
+  const cfgFile = path.join(cfgDir, 'xray-real-config.json');
   fs.writeFileSync(cfgFile, JSON.stringify(config, null, 1), 'utf8');
   const started = await api('POST', '/api/proc/start', { name: 'xray', exe: XRAY_EXE, args: ['run', '-config', cfgFile], stdin: false });
   eq(started.json.ok, true, 'real xray starts from a config file: ' + JSON.stringify(started.json).slice(0, 200));
@@ -664,6 +676,13 @@ async function buildHost() {
    * data dir USER_DATA, fixture core dir APP_ROOT/core). */
   procManager = new ProcManager({
     corePaths, log: hostLog, boundary: hostBoundary, job: jobBackend,
+    /* REPAIR 2090 (CI 49988663524): mirror main.js exactly —
+     * H6 config-file confinement needs configDir, or EVERY
+     * config-file shape (sing-box `run -c`, xray `-config
+     * <file>`) is refused no matter where the file lives.
+     * appStub.getPath('userData') is USER_DATA, and the real
+     * writeEngineConfig writes under USER_DATA/engine-configs. */
+    configDir: () => path.join(USER_DATA, 'engine-configs'),
     reaper: createReaper({ log: hostLog }), emit: emitSvcEvent,
     skipSpawnDir: isLanternDataPath,
   });
@@ -2337,6 +2356,29 @@ test('T18 regression locks — wrong-type refusal per route', async () => {
   await lock('proc.start without name refuses', async () => {
     const r = await api('POST', '/api/proc/start', { exe: XRAY_EXE, args: [] });
     eq(r.json.ok, false, 'proc.start without a name refuses');
+  });
+  await lock('H6 xray config-file confinement (CI 49988663524)', async () => {
+    /* The exact shape startRealXray used to send: a config file
+     * under TMP, outside engine-configs — refused, always. A
+     * config file directly inside engine-configs (where
+     * production's writeEngineConfig puts them) is the one
+     * config-file shape allowed. Runs on Linux too, so the
+     * REAL_BINARIES-only leg's argv shape is locked without a
+     * Windows runner. */
+    const arbitrary = await api('POST', '/api/proc/start',
+      { name: 'xray-lock3', exe: XRAY_EXE, args: ['run', '-config', path.join(TMP, 'xray-real-config.json')], stdin: false });
+    eq(arbitrary.json.ok, false, 'xray -config <arbitrary path> must be refused');
+    match(/not an allowed xray shape/, arbitrary.json.error || '',
+      'the refusal names the xray allowlist');
+    const cfgDir = path.join(USER_DATA, 'engine-configs');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    const cfgFile = path.join(cfgDir, 'xray-lock-config.json');
+    fs.writeFileSync(cfgFile, '{"log":{"loglevel":"warning"}}', 'utf8');
+    const started = await api('POST', '/api/proc/start',
+      { name: 'xray-lock3', exe: XRAY_EXE, args: ['run', '-config', cfgFile], stdin: false });
+    eq(started.json.ok, true, 'xray -config <engine-configs file> starts: ' +
+      JSON.stringify(started.json).slice(0, 200));
+    await api('POST', '/api/proc/stop', { name: 'xray-lock3' });
   });
   await lock('killswitch.arm without engine refuses', async () => {
     const r = await api('POST', '/api/killswitch/arm', {});
