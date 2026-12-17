@@ -853,6 +853,23 @@ class MozillaCoreProcess {
        * core holding the tunnel/proxy. 409 powered_off means
        * it is already off; unreachable means already gone.
        * Any other refusal is thrown, never swallowed. */
+      const killAdoptedOrThrow = async (why) => {
+        if (!this._killAdoptedCore) {
+          throw new Error('Mozilla core ' + why + ' and no adopted-core ' +
+            'kill seam is wired — cannot prove the core stopped');
+        }
+        /* REPAIR 2093 (L4) + 2094 (L2): the host seam proves
+         * no exact-image-path core remains (enumeration
+         * failure throws, death is re-verified); true = proven
+         * clear. False or a throw = a resident core may
+         * remain — fail honestly instead of reporting stopped. */
+        const cleared = await withTimeout(
+          Promise.resolve().then(() => this._killAdoptedCore(this.executable)), 3000);
+        if (!cleared) {
+          throw new Error('Mozilla core ' + why + ' and an adopted core ' +
+            'at the exact image path could not be stopped — it may still be resident');
+        }
+      };
       if (api) {
         try {
           await withTimeout(api.exitCore(), 3000);
@@ -866,24 +883,22 @@ class MozillaCoreProcess {
           const poweredOff = e && e.statusCode === 409 &&
             (e.poweredOff === true || !!(e.body && e.body.powered_off === true));
           const gone = e && e.name === 'MozillaCoreUnavailable';
-          if (!poweredOff && !gone) throw e;
-        }
-      } else if (this._killAdoptedCore) {
-        /* REPAIR 2093 (L4): no API/token could be read, so
-         * exitCore cannot be asked. The host seam checks for
-         * a live process at the exact core image path and
-         * kills it; true = none found or all killed. False
-         * or a throw = a resident core may remain — fail
-         * honestly instead of reporting stopped. */
-        const cleared = await withTimeout(
-          Promise.resolve().then(() => this._killAdoptedCore(this.executable)), 3000);
-        if (!cleared) {
-          throw new Error('Mozilla core API/token unreadable and an adopted core ' +
-            'at the exact image path could not be stopped — it may still be resident');
+          /* REPAIR 2094 (rescan 2093 L2): a 401 is Go's
+           * guard answering 'login required' when the local
+           * token does not match (dashboard.go guard) — the
+           * cachedApi-from-ensure-time shape after the core
+           * rotated its token. Something IS resident and
+           * answering; the old shape threw honestly but never
+           * tried the kill seam, leaving the core up. Fall
+           * back to the exact-image kill seam; only its
+           * proven clear reports stopped. */
+          const rotatedToken = e && e.statusCode === 401;
+          if (rotatedToken) {
+            await killAdoptedOrThrow('dashboard token was rejected (401, rotated token)');
+          } else if (!poweredOff && !gone) throw e;
         }
       } else {
-        throw new Error('Mozilla core API/token unreadable and no adopted-core ' +
-          'kill seam is wired — cannot prove the core stopped');
+        await killAdoptedOrThrow('API/token unreadable');
       }
       if (this._process === child) this._process = null;
       this._running = false;

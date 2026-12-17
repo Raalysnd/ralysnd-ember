@@ -593,6 +593,44 @@ function createCleanup(deps) {
     }
   }
 
+  /* REPAIR 2094 (CI 50154564430): delete-data rmSync died
+   * ENOTEMPTY on %ProgramData%\Ralysnd Ember and EPERM on
+   * <installRoot>\user-data — both trees hold ACL-locked
+   * entries (protected stores / SecureDir shapes) that a
+   * plain recursive delete cannot remove even elevated:
+   * a DACL without delete rights beats the admin token
+   * until ownership is taken. Bounded recovery, in order:
+   * rmSync with retries; then (win32 only) takeown + icacls
+   * grant Administrators/SYSTEM full on THIS tree only
+   * (/T /C, argv form, System32 binaries, run()'s 30 s
+   * ceiling) and rmSync again. A final failure names the
+   * surviving top-level entries so the next diagnosis is
+   * evidence, not a bare ENOTEMPTY. */
+  async function deleteDataTree(dir) {
+    try {
+      fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      return;
+    } catch (firstErr) {
+      if (process.platform !== 'win32' && !deps.forceWin32DeleteRecovery) throw firstErr;
+      logLine('data-folder delete hit ' + ((firstErr && firstErr.code) || 'an error') +
+        ' on ' + dir + ' — taking ownership and re-granting delete rights on this tree only');
+      const sys32 = path.win32.dirname(scExe);
+      await run(path.win32.join(sys32, 'takeown.exe'), ['/F', dir, '/R', '/D', 'Y']);
+      await run(path.win32.join(sys32, 'icacls.exe'),
+        [dir, '/grant', '*S-1-5-32-544:F', '*S-1-5-18:F', '/T', '/C', '/Q']);
+      try {
+        fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch (e) {
+        let survivors = '';
+        try {
+          const names = fsx.readdirSync(dir).slice(0, 12);
+          if (names.length) survivors = ' (surviving entries: ' + names.join(', ') + ')';
+        } catch {}
+        throw new Error(((e && e.message) || String(e)) + survivors);
+      }
+    }
+  }
+
   async function doRunCleanup(opts) {
     const deleteData = !!(opts && opts.deleteData);
     const failures = [];
@@ -625,7 +663,7 @@ function createCleanup(deps) {
       if (deps.installRoot) dataDirs.push(path.join(deps.installRoot, 'user-data'));
       for (const dir of dataDirs) {
         try {
-          fsx.rmSync(dir, { recursive: true, force: true });
+          await deleteDataTree(dir);
           logLine('deleted data folder ' + dir);
         } catch (e) {
           failures.push('delete the data folder ' + dir + ': ' + (e && e.message ? e.message : String(e)));

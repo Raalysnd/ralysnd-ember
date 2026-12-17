@@ -3644,7 +3644,7 @@ end;
 procedure RestoreEmberProxy;
 var
   Names, Sids: TArrayOfString;
-  I, ResultCode, LoadFailures: Integer;
+  I, ResultCode, LoadFailures, UnloadTries, UnloadAttempt: Integer;
   Sid, ProfilePath, HiveFile, TempName: String;
 begin
   RestoreProxyAndAutostartInHive(HKCU, '', 'HKCU');
@@ -3704,15 +3704,35 @@ begin
         Log('RestoreEmberProxy: restoring logged-off profile ' + Sid + ' raised — unloading its hive anyway');
         LoadFailures := LoadFailures + 1;
       end;
+      // Unload needs zero open handles into the hive.
+      // Inno's Reg* calls open/close per call, so this
+      // process holds none — but a transient foreign
+      // handle (AV scan, indexer, a just-exited helper)
+      // can still refuse the first unload (same class as
+      // the smoke's CI 50148849451). Bounded retry; only
+      // a hive still loaded after every try is a failure
+      // (counted + reported below, never silent).
       ResultCode := -1;
-      Exec(ExpandConstant('{sys}\reg.exe'),
-        'unload "HKU\' + TempName + '"', '',
-        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      UnloadAttempt := 0;
+      for UnloadTries := 0 to 19 do
+      begin
+        UnloadAttempt := UnloadTries + 1;
+        ResultCode := -1;
+        Exec(ExpandConstant('{sys}\reg.exe'),
+          'unload "HKU\' + TempName + '"', '',
+          SW_HIDE, ewWaitUntilTerminated, ResultCode);
+        if ResultCode = 0 then
+          Break;
+        if UnloadTries < 19 then
+          Sleep(500);
+      end;
       if ResultCode <> 0 then
       begin
-        Log('RestoreEmberProxy: could not unload temp hive ' + TempName + ' (reg unload exit ' + IntToStr(ResultCode) + ') — it unloads at restart');
+        Log('RestoreEmberProxy: could not unload temp hive ' + TempName + ' after 20 tries (reg unload exit ' + IntToStr(ResultCode) + ') — it unloads at restart');
         LoadFailures := LoadFailures + 1;
-      end;
+      end
+      else if UnloadAttempt > 1 then
+        Log('RestoreEmberProxy: temp hive ' + TempName + ' unloaded on try ' + IntToStr(UnloadAttempt) + ' (transient handle holder)');
     end;
   if LoadFailures > 0 then
     SuppressibleMsgBox('Ralysnd Ember could not check ' + IntToStr(LoadFailures) + ' logged-off user profile(s) for a leftover Ember system-proxy or autostart entry. If another user of this computer used Ralysnd Ember, sign in as that user once and turn the system proxy off in Windows settings if it still points at 127.0.0.1.', mbInformation, MB_OK, IDOK);

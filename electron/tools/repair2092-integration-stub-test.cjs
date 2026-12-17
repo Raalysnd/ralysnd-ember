@@ -12,7 +12,7 @@
  *   (3) C-M3 main-side store save (compact + rename
  *       rotation, no read-back parse / .bak copy);
  *   (4) C low1 Mozilla status poll hidden pause;
- *   (5) version stamps 2093.
+ *   (5) version stamps 2094.
  * Behavioural where a stub can reach; source pins for
  * main.js/Go shapes that need a window or the core. */
 const fs = require('fs');
@@ -315,24 +315,24 @@ async function main() {
       /offReported/.test(tun));
   }
 
-  /* ---- (5) stamps 2093 ---- */
+  /* ---- (5) stamps 2094 ---- */
   {
     const mainSrc = read('main.js');
     const appSrc = read('renderer/app.js');
     const tpl = read('renderer/templates.json');
-    check('stamps: CURRENT_BUILD + rail/footer/report 2093',
-      /const CURRENT_BUILD = 2093;/.test(mainSrc) &&
-      appSrc.includes('WINDOWS &middot; v2093') &&
-      appSrc.includes('BUILD 2093</div>') &&
-      appSrc.includes("lines.push('Build: 2093')"));
-    check('stamps: templates 2093, no 2092 left',
-      tpl.includes('v2093') && tpl.includes('BUILD 2093') && !tpl.includes('2092'));
-    check('stamps: ps1 default + workflow x3 are 2093',
-      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2093') &&
-      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2093/g) || []).length === 3);
-    check('stamps: host-log export + subscription UA 2093',
-      read('host/host-log.js').includes("'Build: 2093\\n'") &&
-      read('host/v2ray-manager.js').includes('Ralysnd-Ember/2093'));
+    check('stamps: CURRENT_BUILD + rail/footer/report 2094',
+      /const CURRENT_BUILD = 2094;/.test(mainSrc) &&
+      appSrc.includes('WINDOWS &middot; v2094') &&
+      appSrc.includes('BUILD 2094</div>') &&
+      appSrc.includes("lines.push('Build: 2094')"));
+    check('stamps: templates 2094, no 2093 left',
+      tpl.includes('v2094') && tpl.includes('BUILD 2094') && !tpl.includes('2093'));
+    check('stamps: ps1 default + workflow x3 are 2094',
+      readRoot('scripts/build-windows.ps1').includes('$BuildNumber = 2094') &&
+      (readRoot('.github/workflows/windows.yml').match(/-BuildNumber 2094/g) || []).length === 3);
+    check('stamps: host-log export + subscription UA 2094',
+      read('host/host-log.js').includes("'Build: 2094\\n'") &&
+      read('host/v2ray-manager.js').includes('Ralysnd-Ember/2094'));
     check('suite registered in ps1 + runner (with lane A/C 2092 suites)',
       readRoot('scripts/build-windows.ps1').includes("'repair2092-integration-stub-test.cjs'") &&
       readRoot('scripts/build-windows.ps1').includes("'repair2092-laneA-stub-test.cjs'") &&

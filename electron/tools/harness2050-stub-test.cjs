@@ -242,11 +242,20 @@ async function sectionSeam() {
    * unkillable fixtures (the module's own seam shape). */
   const order = [];
   const logs = [];
+  /* REPAIR 2094 (L2): the fixture list is REAL-shaped — a
+   * successful kill removes the process, so converge's
+   * death-verification re-enumeration sees it gone (the old
+   * static list kept a 'killed' child listed forever). */
+  const fixtureProcs = [{ pid: 4241, image: '/app/xray/xray.exe' }, { pid: 4242, image: '/app/sing-box/sing-box.exe' }];
   const conv = new Converge({ log: { log: (l) => logs.push(l) }, stateDir: tmpRoot(),
-    listProcesses: async () => [{ pid: 4241, image: '/app/xray/xray.exe' }, { pid: 4242, image: '/app/sing-box/sing-box.exe' }],
+    listProcesses: async () => fixtureProcs.slice(),
     enginePaths: ['/app/xray/xray.exe', '/app/sing-box/sing-box.exe'], ownedPids: async () => new Set(),
     enableDebugPrivilege: async () => { order.push('priv'); return true; },
-    killProcess: async (pid) => { order.push('kill:' + pid); return pid === 4241; } });
+    killProcess: async (pid) => { order.push('kill:' + pid);
+      if (pid !== 4241) return false;
+      const i = fixtureProcs.findIndex((p) => p.pid === pid);
+      if (i >= 0) fixtureProcs.splice(i, 1);
+      return true; } });
   const sum = await conv.runConverge();
   ok(order[0] === 'priv' && order.indexOf('kill:4241') > 0,
     'F: converge enables SeDebugPrivilege BEFORE the first kill attempt (normative R-40 order)');

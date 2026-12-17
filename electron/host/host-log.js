@@ -224,7 +224,15 @@ function isProblemLogLine(line) {
   if (LOG_HOST_STOP_EXIT_RE.test(text)) return false;
   return LOG_PROBLEM_RE.test(text);
 }
-function isAccessLogLine(line) { return LOG_ACCESS_RE.test(String(line == null ? '' : line)); }
+function isAccessLogLine(line) {
+  /* REPAIR 2094 (rescan 2093 M1): test a bounded sample only —
+   * `.+` after `accepted` backtracks over the whole line when no
+   * bracket follows, and this runs per child/Mozilla-ring line
+   * on main. The access marker sits near the line head in every
+   * real shape; a marker past the sample still gets the capped,
+   * scrubbed disk sample instead of verbatim disk text. */
+  return LOG_ACCESS_RE.test(String(line == null ? '' : line).slice(0, 2048));
+}
 /* The C3 split: problems are collected over the WHOLE scan
  * window (not just the tail); the general tail walks backwards
  * so the access cap cannot starve the non-access lines behind
@@ -355,12 +363,25 @@ function scrubDottedToken(token) {
  * disk (destinations, IPs, URLs, UUIDs, long tokens,
  * credential label=value) with a handful of regexes.
  * Reports/exports still use the full scrubber. */
+/* REPAIR 2094 (rescan 2093 M1): every run that precedes a
+ * required delimiter is BOUNDED to its real-world maximum
+ * (scheme 32, email local 64, UNC server/share 255, IPv6 text
+ * 45 + zone 64, host label 63, single-label host 63). The old
+ * unbounded runs were quadratic on shaped lines with no
+ * delimiter to find (\a\a…, a.a.a…, "password":"\a…: 8 KiB
+ * ~104 ms, 100 KiB ~15 s, sync on main). A bounded run makes
+ * each start position cost O(bound), i.e. linear in line
+ * length; scrubChildLineForDisk also caps the sample first.
+ * A value longer than its bound still loses its tail to the
+ * match that starts inside it (or to the long-token rule) —
+ * only a prefix of an over-long local/label can survive, and
+ * real locals/labels never exceed these maxima. */
 const DISK_SCRUB_RES = [
-  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s'")]+/gi, '[url]'],
+  [/\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s'")]+/gi, '[url]'],
   /* REPAIR 2091 (Medium 6): fail-closed classes the fast
    * scrubber missed — email, profile paths (username), every
    * IPv6 shape, auth-scheme credentials. */
-  [/\b[^\s@'")]+@[^\s@'")]+/g, '[email]'],
+  [/\b[^\s@'")]{1,64}@[^\s@'")]+/g, '[email]'],
   /* REPAIR 2093 (L1/B-L1): the profile segment is the WHOLE
    * account name, spaces included (C:\Users\Jane Doe\… leaked
    * the surname — the old class stopped at the space), and
@@ -374,32 +395,49 @@ const DISK_SCRUB_RES = [
   [/([\\/]{1,2}Users[\\/]{1,2})[^\\/'"),;]+/gi, '$1[user]'],
   /* REPAIR 2093 (L1): UNC \\server\share\… — server and share
    * hidden, the rest of the path kept for diagnosis. */
-  [/\\\\[^\\\s'")]+\\[^\\'"),;]+/g, '\\\\[host]\\\\[share]'],
+  [/\\\\[^\\\s'")]{1,255}\\[^\\'"),;]{1,255}/g, '\\\\[host]\\\\[share]'],
   [/(\/home\/)[^/\s'")]+/g, '$1[user]'],
-  [/\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\](?::\d{1,5})?/g, '[ip]'],
-  [/\b[0-9a-fA-F]{0,4}::[0-9a-fA-F:.]*(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
+  [/\[[0-9a-fA-F:.]{0,44}:[0-9a-fA-F:.]{0,44}\](?::\d{1,5})?/g, '[ip]'],
+  [/\b[0-9a-fA-F]{0,4}::[0-9a-fA-F:.]{0,45}(?:%[A-Za-z0-9_-]{1,64})?/g, '[ip]'],
   /* REPAIR 2091 round 2 (Low): full-form IPv6 with NO a-f
    * letter (2001:4860:4860:0:0:0:0:8888) leaked — the old
    * rule demanded a hex letter. 6-8 colon groups is an
    * address (or a MAC) by shape; diagnostics carry one
    * colon (port:10808), times two (12:34:56). */
-  [/\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
+  [/\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}(?:%[A-Za-z0-9_-]{1,64})?\b/g, '[ip]'],
   [/\b(?:bearer|basic)\s+[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],
-  [/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(:\d{1,5})?\b/gi, '[host]$1'],
+  /* Dotted host: ONE maximal dotted token per match, decided
+   * by callback (last label alphabetic, 2+ — the old TLD
+   * shape; versions/decimals like 1.2.3 stay). The old
+   * (?:label\.)+tld form backtracked over every label split
+   * on a.a.a… lines (quadratic); the maximal token is
+   * consumed once, match or keep. */
+  [/\b[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})+(:\d{1,5})?/gi,
+    (m, port) => {
+      const host = port ? m.slice(0, -port.length) : m;
+      const last = host.slice(host.lastIndexOf('.') + 1);
+      return /^[a-z]{2,}$/i.test(last) ? '[host]' + (port || '') : m;
+    }],
   /* Single-label destination host (tcp:myserver:443,
    * -> myserver:443) — no dot for the host rule to catch. */
-  [/\b(tcp|udp):[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1:[host]:$2'],
-  [/(->\s*)[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1[host]:$2'],
+  [/\b(tcp|udp):[a-z0-9][a-z0-9-]{0,62}:(\d{1,5})\b/gi, '$1:[host]:$2'],
+  [/(->\s*)[a-z0-9][a-z0-9-]{0,62}:(\d{1,5})\b/gi, '$1[host]:$2'],
   /* REPAIR 2093 (L1): quoted label and/or value — JSON
    * {"password":"…"} / {"privateKey":"…"} and 'token': '…'
    * leaked verbatim because the quote sat between the label
    * and the colon. The value is a quoted string or a run
    * ending at whitespace/quote/comma/brace, so following JSON
-   * fields survive. One linear pass, no nested quantifiers. */
-  [/(["']?\b(?:password|passwd|passphrase|pwd|token|access[-_]?token|refresh[-_]?token|secret|authorization|cookie|session|api[-_]?key|private[-_]?key|public[-_]?key|psk|otp|pin)\b["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"',;\]}]+)/gi, '$1[redacted]'],
-  [/\b[A-Za-z0-9+/=_-]{40,}\b/g, '[token]'],
+   * fields survive. REPAIR 2094: an unterminated quoted value
+   * now redacts to end-of-line (fail-closed) instead of
+   * failing the match after backtracking every escape — and
+   * the secret no longer survives just for missing its
+   * closing quote. */
+  [/(["']?\b(?:password|passwd|passphrase|pwd|token|access[-_]?token|refresh[-_]?token|secret[-_]?key|secret|auth|authorization|cookie|session|api[-_]?key|private[-_]?key|public[-_]?key|psk|otp|pin)\b["']?\s*[:=]\s*)("(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s"',;\]}]+)/gi, '$1[redacted]'],
+  /* No trailing \b (2094): a 40+ token run ending in -/_/=
+   * backtracked from every word-boundary start inside it. */
+  [/\b[A-Za-z0-9+/=_-]{40,}/g, '[token]'],
 ];
 /* Labels that legitimately precede :<number> in diagnostics —
  * never a single-label destination. */
@@ -436,13 +474,43 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
   'dial dialing via through without tcp udp http https socks proxy ' +
   'proxies tunnel tunnels link links hop hops peer peers gateway ' +
   'gateways dns ip ipv4 ipv6 port ports latency ping pings ms second ' +
-  'seconds minute minutes state states phase phases reason').split(' '));
+  'seconds minute minutes state states phase phases rotation ' +
+  'rotated management generation derivation exchange agreement reason').split(' '));
+/* REPAIR 2094 (rescan 2093 L3): the separator may carry a
+ * middle noun AND a copula/colon — `secret key is <value>`,
+ * `token value is <value>`, `secret key: <value>`, `session
+ * id is <value>` leaked verbatim because the old form ate
+ * ONE middle word (key/value) and then read `is` as the
+ * diagnostic value, keeping the whole match. The middle noun
+ * and the is/[:=] are both part of the separator now, so the
+ * value judged against the diagnostic set is the real one:
+ * `secret key is missing` still survives byte-identical. */
 const DISK_SCRUB_CRED_SPACE_RE =
-  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|token|secret|authorization|cookie|session|psk|otp|pin)(\s+(?:(?:is|cookie|token|key|id|value)\s+)?)("[^"\s]+"|'[^'\s]+'|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
+  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|token|secret|auth|authorization|cookie|session|psk|otp|pin)(\s+(?:(?:key|value|id|token|cookie)(?:\s+is\s+|\s*[:=]\s*|\s+))?(?:is\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
 const DISK_SCRUB_DEST_SPACE_RE =
   /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
+/* REPAIR 2094 (rescan 2093 M1): the disk sample is capped
+ * BEFORE any scrub regex runs. Child lines arrive capped at
+ * 8 KiB (proc-manager MAX_LINE) and Mozilla ring messages are
+ * capped in the Go hub, but this scrubber is the last line of
+ * defence for every caller — an uncapped shaped line froze
+ * main for seconds. 2048 chars keeps the diagnostic head;
+ * the dropped tail is counted in the marker, never scrubbed
+ * or written. The sample is cut back to its last whitespace
+ * (when one sits in the back half) so a token split by the
+ * cap cannot leave its head behind unjudged (a local part
+ * whose @ fell in the dropped tail). */
+const DISK_SCRUB_MAX_CHARS = 2048;
 function scrubChildLineForDisk(text) {
   let out = String(text == null ? '' : text);
+  let dropped = 0;
+  if (out.length > DISK_SCRUB_MAX_CHARS) {
+    let sample = out.slice(0, DISK_SCRUB_MAX_CHARS);
+    const ws = Math.max(sample.lastIndexOf(' '), sample.lastIndexOf('\t'));
+    if (ws > DISK_SCRUB_MAX_CHARS / 2) sample = sample.slice(0, ws);
+    dropped = out.length - sample.length;
+    out = sample;
+  }
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
   out = out.replace(DISK_SCRUB_CRED_SPACE_RE, (m, label, sep, value) =>
     DISK_SCRUB_DIAG_VALUES.has(value.replace(/[.]+$/, '').toLowerCase())
@@ -465,7 +533,8 @@ function scrubChildLineForDisk(text) {
       digits >= 3 || /^[0-9a-fA-F]+$/.test(m);
     return tokenish ? '[token]' : m;
   });
-  return out;
+  return dropped > 0
+    ? out + ' \u2026[truncated ' + dropped + ' chars]' : out;
 }
 function scrubLogLineForExport(text) {
   /* BUILD 2084 (freeze): compile the scrub machinery ONCE
@@ -1820,7 +1889,7 @@ function exportHeader(all, truncatedFrom) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   return 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2093\n' +
+    'Build: 2094\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     (truncatedFrom
       ? 'Truncated: newest ' + all.length + ' of ' + truncatedFrom +
@@ -2199,5 +2268,5 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
    * builders + probe, scrubbed export. */
   isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
-  scrubLogLineForExport, scrubChildLineForDisk, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
+  scrubLogLineForExport, scrubChildLineForDisk, DISK_SCRUB_MAX_CHARS, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
   readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };

@@ -38,12 +38,17 @@ var (
 	// quoted (JSON), then its separator and value. The value is
 	// a quoted string or a run without whitespace, quotes, or
 	// the delimiters that end a field in log lines and JSON.
-	credentialRE = regexp.MustCompile(`(?i)(["']?(?:password|passwd|pwd|private[_-]?key|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|auth|authorization|cookie|session)["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;\]}]+)`)
+	credentialRE = regexp.MustCompile(`(?i)(["']?(?:password|passwd|pwd|private[_-]?key|secret[_-]?key|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|auth|authorization|cookie|session)["']?(?:\s+(?:key|value|id))?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;\]}]+)`)
 	// credentialSpaceRE is the space-separated form ("token
-	// abc123short"). The value must look like a credential, not
-	// prose: at least 8 characters with a digit or a symbol, so
-	// "token expires" and "secret files" stay readable.
-	credentialSpaceRE = regexp.MustCompile(`(?i)\b(password|passwd|private[_-]?key|secret|token|api[_-]?key)\s+([A-Za-z0-9_\-./+=]{8,})`)
+	// abc123short"). REPAIR 2094 (rescan 2093 L3): the
+	// separator may carry a middle noun and a copula/colon —
+	// "secret key is <value>", "token value is <value>",
+	// "secret key: <value>" leaked verbatim when only the
+	// label+value shape matched. The value must look like a
+	// credential, not prose: at least 8 characters with a
+	// digit or a symbol, so "token expires" and "secret key
+	// is missing" stay readable.
+	credentialSpaceRE = regexp.MustCompile(`(?i)\b(password|passwd|private[\s_-]?key|secret|token|api[\s_-]?key|auth|session)(\s+(?:(?:key|value|id|token|cookie)(?:\s+is|\s*[:=])?\s+)?(?:is\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
 	bearerRE          = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9_\-./+=]+`)
 	urlUserinfoRE     = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
 	uncRE             = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
@@ -62,10 +67,10 @@ func scrubLogLine(s string) string {
 	s = credentialRE.ReplaceAllString(s, "${1}****")
 	s = credentialSpaceRE.ReplaceAllStringFunc(s, func(m string) string {
 		parts := credentialSpaceRE.FindStringSubmatch(m)
-		if !looksLikeCredential(parts[2]) {
+		if !looksLikeCredential(parts[3]) {
 			return m
 		}
-		return parts[1] + " ****"
+		return parts[1] + parts[2] + "****"
 	})
 	s = urlUserinfoRE.ReplaceAllString(s, "${1}****@")
 	s = uncRE.ReplaceAllString(s, `\\****\****`)

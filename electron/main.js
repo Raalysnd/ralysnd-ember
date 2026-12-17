@@ -48,7 +48,7 @@ const { createProtector } = require('./host/protected-store');
 function clearServiceLog(opts) { return clearServiceLogImpl(opts); }
 const { createCorePaths } = require('./host/core-paths');
 const { createJobBackend } = require('./host/job-object');
-const { createReaper, createProcessSeam } = require('./host/reap');
+const { createReaper, createProcessSeam, createKillAdoptedCore } = require('./host/reap');
 const { createTestControl, isTestMode } = require('./host/test-control');
 const { createHttpApi } = require('./host/http-api');
 const { createBoundary, installUncaughtPolicy } = require('./host/manager-boundary');
@@ -67,7 +67,7 @@ const { LanternManager, isLanternDataPath } = require('./host/lantern-manager');
  * spawn/adopt/move/stop, MozillaCoreApi is the typed client
  * the HTTP API exposes (see mozillaDriverApi). */
 const { MozillaCoreProcess, MozillaCoreApi, MozillaCoreLocator } = require('./host/mozilla-arman-driver');
-const { Converge } = require('./host/converge');
+const { Converge, parseRegQueryValue, configuredSocksNotePort } = require('./host/converge');
 const { QuitSettle } = require('./host/quit-settle');
 const { createSvcRouter, buildConvergeDeps, logAbsentConvergeSeams,
   withExeKey } = require('./host/integration');
@@ -413,36 +413,23 @@ function mozillaCoreProcess() {
     _mozillaCoreProcess = new MozillaCoreProcess({
       executable: path.join(coreDir(), 'firefox-vpn-core.exe'),
       dataDir: mozillaDataDir(),
-      /* REPAIR 2093 (L4): adopted core + unreadable API/token.
-       * Exact-image-path only (never basename): list, kill
-       * each match via the reap seam (PID-reuse re-verified),
-       * true only when none remain. */
-      killAdoptedCore: async (executable) => {
-        const { canonical } = require('./host/core-paths');
-        const want = canonical(String(executable || ''));
-        const list = await processSeam.listProcesses();
-        const rows = list instanceof Map
-          ? [...list.entries()].map(([pid, image]) => ({ pid, image }))
-          : (list || []);
-        const matches = rows.filter((p) => p && p.pid !== process.pid &&
-          canonical(String(p.image || '')) === want);
-        if (!matches.length) return true;
-        try {
-          hostLog.log('ember-host: mozilla stop: API/token unreadable — stopping ' +
-            matches.length + ' adopted core process(es) at the exact image path (pid ' +
-            matches.map((m) => m.pid).join(', ') + ')');
-        } catch {}
-        if (typeof processSeam.enableDebugPrivilege === 'function') {
-          try { await processSeam.enableDebugPrivilege(); } catch { /* kill may still work */ }
-        }
-        let all = true;
-        for (const m of matches) {
-          let killed = false;
-          try { killed = !!(await processSeam.killProcess(m.pid, m.image)); } catch { killed = false; }
-          if (!killed) all = false;
-        }
-        return all;
-      },
+      /* REPAIR 2093 (L4) + REPAIR 2094 (rescan 2093 L2):
+       * adopted core + unusable API/token (unreadable, or a
+       * cached client whose token rotated — driver 401
+       * fallback). Exact-image-path only (never basename):
+       * SeDebugPrivilege before enumeration, enumeration
+       * failure throws (never an empty-list 'clear'),
+       * same-basename unreadable processes are suspects,
+       * and death is verified by re-enumeration — true only
+       * when none remain, proven. host/reap.js
+       * createKillAdoptedCore carries the logic so the stub
+       * suite drives the real shape. */
+      killAdoptedCore: createKillAdoptedCore({
+        listProcesses: () => processSeam.listProcesses(),
+        killProcess: (pid, image) => processSeam.killProcess(pid, image),
+        enableDebugPrivilege: () => processSeam.enableDebugPrivilege(),
+        log: (line) => { try { hostLog.log(line); } catch {} },
+      }),
     });
   }
   return _mozillaCoreProcess;
@@ -574,6 +561,40 @@ let mozillaLogTickInFlight = false;
  * while the window is hidden instead of waking every 2 s. */
 const MOZILLA_LOG_TICK_CAP = 200;
 const MOZILLA_LOG_SEED_EMIT = 50;
+/* REPAIR 2094 (rescan 2093 M1): ring messages had NO length
+ * cap (the Go hub caps them now, core/internal/logx) and the
+ * poller scrubbed up to 200 of them in one synchronous loop —
+ * one shaped long message froze main for seconds, a tick of
+ * them far longer; only the emit side was chunked. Now every
+ * message is capped on ingest (defence against an older core;
+ * the disk scrubber caps its own sample too) and the disk
+ * scrub runs in time-budgeted slices, yielding to the event
+ * loop between them. The tick stays in-flight across the
+ * yields, so slices never overlap the next poll. */
+const MOZILLA_LOG_MSG_CAP = 2048;
+const MOZILLA_LOG_SCRUB_BUDGET_MS = 8;
+function mozillaLogCapMessage(m) {
+  if (m.length <= MOZILLA_LOG_MSG_CAP) return m;
+  let sample = m.slice(0, MOZILLA_LOG_MSG_CAP);
+  const ws = Math.max(sample.lastIndexOf(' '), sample.lastIndexOf('\t'));
+  if (ws > MOZILLA_LOG_MSG_CAP / 2) sample = sample.slice(0, ws);
+  return sample + ' \u2026[truncated ' + (m.length - sample.length) + ' chars]';
+}
+async function mozillaLogScrubToDisk(lines, gen) {
+  let sliceStart = Date.now();
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i];
+    if (!isAccessLogLine(m)) {
+      try { hostLog.log('ember-service: mozilla core: ' + scrubChildLineForDisk(m)); } catch {}
+    }
+    if ((i & 15) === 15 && Date.now() - sliceStart >= MOZILLA_LOG_SCRUB_BUDGET_MS) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (gen !== mozillaLogPollGen) return false;
+      sliceStart = Date.now();
+    }
+  }
+  return gen === mozillaLogPollGen;
+}
 function mozillaLogEmitChunked(lines, gen) {
   let i = 0;
   const step = () => {
@@ -617,7 +638,7 @@ function startMozillaLogPoll(api) {
       const msgs = [];
       for (const e of entries || []) {
         if (e && typeof e.id === 'number' && e.id > mozillaLogAfter) mozillaLogAfter = e.id;
-        if (e && typeof e.message === 'string') msgs.push(e.message);
+        if (e && typeof e.message === 'string') msgs.push(mozillaLogCapMessage(e.message));
       }
       if (!mozillaLogPollSeeded) {
         mozillaLogPollSeeded = true;
@@ -628,12 +649,9 @@ function startMozillaLogPoll(api) {
             ' (' + msgs.length + ' ring entries, ' + skipped +
             ' older not replayed, newest ' + emit.length + ' shown)');
         } catch {}
-        for (const m of emit) {
-          if (!isAccessLogLine(m)) {
-            try { hostLog.log('ember-service: mozilla core: ' + scrubChildLineForDisk(m)); } catch {}
-          }
+        if (await mozillaLogScrubToDisk(emit, gen)) {
+          mozillaLogEmitChunked(emit, gen);
         }
-        mozillaLogEmitChunked(emit, gen);
         return;
       }
       let dropped = 0;
@@ -642,11 +660,7 @@ function startMozillaLogPoll(api) {
         dropped = msgs.length - MOZILLA_LOG_TICK_CAP;
         kept = msgs.slice(-MOZILLA_LOG_TICK_CAP);
       }
-      for (const m of kept) {
-        if (!isAccessLogLine(m)) {
-          try { hostLog.log('ember-service: mozilla core: ' + scrubChildLineForDisk(m)); } catch {}
-        }
-      }
+      if (!(await mozillaLogScrubToDisk(kept, gen))) return;
       if (dropped > 0) {
         try {
           hostLog.log('ember-service: mozilla log flood: ' + dropped +
@@ -746,8 +760,11 @@ function _regQueryValue(name) {
     _execFileCb(REG_EXE, ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', name],
       { windowsHide: true, timeout: 5000 }, (err, stdout) => {
         if (err) return resolve(null);
-        const m = new RegExp(name + '\\s+REG_\\w+\\s+(.+)$', 'm').exec(String(stdout || ''));
-        resolve(m ? m[1].trim() : null);
+        /* REPAIR 2094 (rescan 2093 L1): EXACT value, no trim —
+         * a trailing space in ProxyOverride must fail the
+         * JS claim exactly as it fails Go's isOurs, never
+         * claim-then-no-op into a fake 'applied'. */
+        resolve(parseRegQueryValue(stdout, name));
       });
   });
 }
@@ -768,6 +785,16 @@ const wininetProxySeam = process.platform === 'win32' ? {
     return { enabled: enable === '0x1', server: srv,
       port: m ? parseInt(m[1], 10) : null, override, script };
   },
+  /* REPAIR 2094 (rescan 2093 L1): the setter-note port —
+   * the user's configured settings.socksPort, so converge
+   * claims a stranded proxy on a custom port outside the
+   * fixed block (installer/uninstall already honour it).
+   * loadState is hoisted; a state read failure is null
+   * (fixed block alone claims, fail closed). */
+  proxyNotePort() {
+    try { return configuredSocksNotePort((loadState() || {}).settings); }
+    catch { return null; }
+  },
   /* REPAIR 2093 (M2): restore-through-the-helper release.
    * HONEST (fix round 2): a helper failure REJECTS, so
    * Converge leaves its journal entry pending instead of
@@ -787,6 +814,15 @@ const wininetProxySeam = process.platform === 'win32' ? {
     if (r && r.ours === true) {
       throw new Error('converge system-proxy release: the helper still reports ' +
         srv + ' as Ember\'s after restore');
+    }
+    /* REPAIR 2094 (L1): ours:false with the claimed server
+     * still enabled in the helper read-back is the Go
+     * restore's silent no-op (exact-shape disagreement) —
+     * reject so converge leaves its journal pending instead
+     * of settling a fake 'applied'. */
+    if (r && r.enabled === true && r.server === srv) {
+      throw new Error('converge system-proxy release: the helper read-back still shows ' +
+        srv + ' enabled after restore (restore no-op)');
     }
     return r;
   },
@@ -1497,7 +1533,7 @@ function isNewerVersion(tag, current) {
  * matched the real -b<build> name and every channel update was
  * invisible. The build number in the name is the comparison
  * that matters (version stays 2.2.0 across builds). */
-const CURRENT_BUILD = 2093; // re-pinned per build (stamps)
+const CURRENT_BUILD = 2094; // re-pinned per build (stamps)
 function windowsAssetVersion(assetName) {
   const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;

@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2093, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2094, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -549,6 +549,9 @@ $stubSuites = @(
     'repair2092-integration-stub-test.cjs',
     'repair2093-host-stub-test.cjs',
     'repair2093-lane-goperf-stub-test.cjs',
+    'repair2094-laneA-stub-test.cjs',
+    'repair2094-laneB-stub-test.cjs',
+    'repair2094-laneC-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
@@ -1185,19 +1188,102 @@ if (-not $elevated2050) {
     # and the uninstaller log tail (whose RemoveSecureTree
     # lines name the surviving path + contents product-
     # side) all land in the failure.
-    # REPAIR 2093 CI fix (L5): reg unload fails while the
-    # PowerShell registry provider still holds handles into
-    # the loaded hive. Force a GC/finalizer pass and retry
-    # bounded; returns the final reg.exe exit code.
-    function Unload-SmokeHive {
+    # REPAIR 2093 CI fix (L5, CI 50148849451): reg unload
+    # of the seeded logged-off hive failed exit 1 — unload
+    # needs ZERO open handles into the hive, and the
+    # PowerShell registry provider keeps RegistryKey handles
+    # alive past New-Item/Set-ItemProperty/Get-ItemProperty
+    # (the returned key objects are piped to Out-Null, never
+    # disposed; the provider/session roots them until a GC
+    # finalizer pass, which is timing, not a contract).
+    # The hive leg therefore never touches the provider:
+    # seed/read-back go through .NET RegistryKey objects
+    # that are Dispose()d in finally blocks before unload,
+    # so this process holds no handle into the hive at
+    # unload time. Unload itself stays a bounded GC-retry
+    # (a transient foreign handle — AV/indexer — can still
+    # race it), captures reg.exe's own error text for the
+    # throw, and proves the temp key is gone afterwards.
+    # Returns the final reg.exe exit code; the captured
+    # output lands in $script:smokeHiveUnloadDetail.
+    $script:smokeHiveUnloadDetail = ''
+    function Unload-SmokeHive([switch]$RequireLoaded) {
+        $script:smokeHiveUnloadDetail = ''
+        & reg.exe query 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
+        if ($LASTEXITCODE -ne 0) {
+            # Already unloaded: fine for runner-hygiene
+            # cleanup, a failure for a verdict call (the
+            # hive this leg loaded must be the one unloaded).
+            if ($RequireLoaded) {
+                $script:smokeHiveUnloadDetail = 'HKU\Ember2093SmokeHive was not loaded at unload time'
+                return 1
+            }
+            return 0
+        }
+        $code = 1
         for ($i = 0; $i -lt 20; $i++) {
             [GC]::Collect()
             [GC]::WaitForPendingFinalizers()
-            & reg.exe unload 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
-            if ($LASTEXITCODE -eq 0) { return 0 }
+            try {
+                $out = & reg.exe unload 'HKU\Ember2093SmokeHive' 2>&1 | Out-String
+                $code = $LASTEXITCODE
+            } catch {
+                $out = "$_"
+                if ($LASTEXITCODE) { $code = $LASTEXITCODE } else { $code = 1 }
+            }
+            if ($code -eq 0) {
+                # Proof, not trust: the temp mount is gone.
+                & reg.exe query 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
+                if ($LASTEXITCODE -ne 0) { return 0 }
+                $out = 'reg unload exited 0 but HKU\Ember2093SmokeHive still queries present'
+                $code = 1
+            }
+            $script:smokeHiveUnloadDetail = ($out -replace '\s+', ' ').Trim()
             Start-Sleep -Milliseconds 500
         }
-        return $LASTEXITCODE
+        return $code
+    }
+    # .NET hive access with deterministic disposal (see
+    # above). Registry.Users itself is a shared static and
+    # is never disposed; every OpenSubKey/CreateSubKey
+    # result is. Values are copied out as scalars before
+    # the key closes.
+    function Set-SmokeHiveValue([string]$SubKey, [string]$Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind) {
+        $base = [Microsoft.Win32.Registry]::Users.OpenSubKey('Ember2093SmokeHive', $true)
+        if (-not $base) { throw "SMOKE 2093: HKU\Ember2093SmokeHive is not loaded — cannot seed $SubKey\$Name (L5)" }
+        try {
+            $key = $base.CreateSubKey($SubKey)
+            if (-not $key) { throw "SMOKE 2093: CreateSubKey $SubKey under the smoke hive returned null (L5)" }
+            try { $key.SetValue($Name, $Value, $Kind) } finally { $key.Dispose() }
+        } finally { $base.Dispose() }
+    }
+    function Remove-SmokeHiveValue([string]$SubKey, [string]$Name) {
+        $base = [Microsoft.Win32.Registry]::Users.OpenSubKey('Ember2093SmokeHive', $true)
+        if (-not $base) { throw "SMOKE 2093: HKU\Ember2093SmokeHive is not loaded — cannot clear $SubKey\$Name (L5)" }
+        try {
+            $key = $base.OpenSubKey($SubKey, $true)
+            if ($key) {
+                try { $key.DeleteValue($Name, $false) } finally { $key.Dispose() }
+            }
+        } finally { $base.Dispose() }
+    }
+    function Get-SmokeHiveValue([string]$SubKey, [string]$Name) {
+        $base = [Microsoft.Win32.Registry]::Users.OpenSubKey('Ember2093SmokeHive', $false)
+        if (-not $base) { throw "SMOKE 2093: HKU\Ember2093SmokeHive is not loaded — cannot read $SubKey\$Name (L5)" }
+        try {
+            $key = $base.OpenSubKey($SubKey, $false)
+            if (-not $key) { return $null }
+            try { return $key.GetValue($Name, $null) } finally { $key.Dispose() }
+        } finally { $base.Dispose() }
+    }
+    function Test-SmokeHiveKey([string]$SubKey) {
+        $base = [Microsoft.Win32.Registry]::Users.OpenSubKey('Ember2093SmokeHive', $false)
+        if (-not $base) { throw "SMOKE 2093: HKU\Ember2093SmokeHive is not loaded — cannot test $SubKey (L5)" }
+        try {
+            $key = $base.OpenSubKey($SubKey, $false)
+            if (-not $key) { return $false }
+            try { return $true } finally { $key.Dispose() }
+        } finally { $base.Dispose() }
     }
     function Assert-SmokeNoSecureTmp([string]$Dir, [string]$Label, [string]$LogPath, [int]$PollSeconds) {
         $started = Get-Date
@@ -1751,26 +1837,31 @@ public static class EmberSmokeProfile {
         if (Test-Path "Registry::HKEY_USERS\$smokeHiveSid") { throw 'SMOKE 2093: the smoke profile hive is already LOADED — the logged-off variant did not happen (L5)' }
         & reg.exe load 'HKU\Ember2093SmokeHive' "$smokeHiveProfile\NTUSER.DAT" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg load of the logged-off NTUSER.DAT FAILED (exit $LASTEXITCODE) (L5)" }
+        # Seed via disposed .NET keys only — no registry
+        # provider handle into this hive may exist at unload
+        # (CI 50148849451). A seed failure is rethrown as
+        # itself; an unload failure never masks it.
+        $smokeHiveInet = 'Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+        $smokeHiveBackup = 'Software\FirefoxVPN\PreviousProxy'
+        $smokeHiveRun = 'Software\Microsoft\Windows\CurrentVersion\Run'
+        $smokeHiveSeedError = $null
         try {
-            $smokeHiveInet = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
-            $smokeHiveBackup = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\FirefoxVPN\PreviousProxy'
-            $smokeHiveRun = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\Microsoft\Windows\CurrentVersion\Run'
-            New-Item -Path $smokeHiveInet -Force | Out-Null
-            Set-ItemProperty -Path $smokeHiveInet -Name ProxyEnable -Value 1
-            Set-ItemProperty -Path $smokeHiveInet -Name ProxyServer -Value 'socks=127.0.0.1:10808'
-            Set-ItemProperty -Path $smokeHiveInet -Name ProxyOverride -Value $smokeEmberBypass
-            Remove-ItemProperty -Path $smokeHiveInet -Name AutoConfigURL -ErrorAction SilentlyContinue
-            New-Item -Path $smokeHiveBackup -Force | Out-Null
-            Set-ItemProperty -Path $smokeHiveBackup -Name Owner -Value 'firefox-vpn-core:socks=127.0.0.1:10808'
-            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyEnable -Value 1
-            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyServer -Value 'http://loggedoff.smoke.invalid:8080'
-            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyOverride -Value '<local>'
-            New-Item -Path $smokeHiveRun -Force | Out-Null
-            Set-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -Value "`"$smokeNew\Ralysnd Ember.exe`""
-        } finally {
-            $smokeHiveUnload = Unload-SmokeHive
+            Set-SmokeHiveValue $smokeHiveInet 'ProxyEnable' 1 ([Microsoft.Win32.RegistryValueKind]::DWord)
+            Set-SmokeHiveValue $smokeHiveInet 'ProxyServer' 'socks=127.0.0.1:10808' ([Microsoft.Win32.RegistryValueKind]::String)
+            Set-SmokeHiveValue $smokeHiveInet 'ProxyOverride' $smokeEmberBypass ([Microsoft.Win32.RegistryValueKind]::String)
+            Remove-SmokeHiveValue $smokeHiveInet 'AutoConfigURL'
+            if ($null -ne (Get-SmokeHiveValue $smokeHiveInet 'AutoConfigURL')) { throw 'SMOKE 2093: AutoConfigURL survived seeding removal in the logged-off hive — the corroborated-proxy shape is void (L5)' }
+            Set-SmokeHiveValue $smokeHiveBackup 'Owner' 'firefox-vpn-core:socks=127.0.0.1:10808' ([Microsoft.Win32.RegistryValueKind]::String)
+            Set-SmokeHiveValue $smokeHiveBackup 'ProxyEnable' 1 ([Microsoft.Win32.RegistryValueKind]::DWord)
+            Set-SmokeHiveValue $smokeHiveBackup 'ProxyServer' 'http://loggedoff.smoke.invalid:8080' ([Microsoft.Win32.RegistryValueKind]::String)
+            Set-SmokeHiveValue $smokeHiveBackup 'ProxyOverride' '<local>' ([Microsoft.Win32.RegistryValueKind]::String)
+            Set-SmokeHiveValue $smokeHiveRun 'Ralysnd Ember' "`"$smokeNew\Ralysnd Ember.exe`"" ([Microsoft.Win32.RegistryValueKind]::String)
+        } catch {
+            $smokeHiveSeedError = $_
         }
-        if ($smokeHiveUnload -ne 0) { throw "SMOKE 2093: reg unload of the seeded logged-off hive FAILED (exit $smokeHiveUnload) (L5)" }
+        $smokeHiveUnload = Unload-SmokeHive -RequireLoaded
+        if ($smokeHiveSeedError) { throw $smokeHiveSeedError }
+        if ($smokeHiveUnload -ne 0) { throw "SMOKE 2093: reg unload of the seeded logged-off hive FAILED (exit $smokeHiveUnload): $script:smokeHiveUnloadDetail (L5)" }
         Write-Host "SMOKE 2093: logged-off profile seeded (SID $smokeHiveSid, hive not loaded) — the uninstall must restore its proxy/autostart from NTUSER.DAT (L5)"
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
@@ -1786,15 +1877,23 @@ public static class EmberSmokeProfile {
         # back, then delete the throwaway user + profile.
         & reg.exe load 'HKU\Ember2093SmokeHive' "$smokeHiveProfile\NTUSER.DAT" | Out-Null
         if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg load of the logged-off NTUSER.DAT after uninstall FAILED (exit $LASTEXITCODE) (L5)" }
+        # Read back via disposed .NET keys (same handle rule
+        # as seeding); scalars only past this block. An
+        # assert failure is rethrown as itself — the unload
+        # verdict never masks the restore verdict.
+        $smokeHiveReadError = $null
         try {
-            $smokeHiveAfter = Get-ItemProperty -Path $smokeHiveInet
-            if ($smokeHiveAfter.ProxyEnable -ne 1 -or $smokeHiveAfter.ProxyServer -ne 'http://loggedoff.smoke.invalid:8080') { throw "SMOKE 2093: the logged-off profile proxy was not restored (ProxyEnable=$($smokeHiveAfter.ProxyEnable) ProxyServer=$($smokeHiveAfter.ProxyServer)) — Low 5 duty broken (L5)" }
-            if (Test-Path $smokeHiveBackup) { throw 'SMOKE 2093: the logged-off PreviousProxy backup survived the restore (L5)' }
-            if (Get-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2093: the logged-off autostart Run value survived the uninstall (L5)' }
-        } finally {
-            $smokeHiveUnload2 = Unload-SmokeHive
-            if ($smokeHiveUnload2 -ne 0) { throw "SMOKE 2093: reg unload of the logged-off hive after read-back FAILED (exit $smokeHiveUnload2) (L5)" }
+            $smokeHiveProxyEnableAfter = Get-SmokeHiveValue $smokeHiveInet 'ProxyEnable'
+            $smokeHiveProxyServerAfter = Get-SmokeHiveValue $smokeHiveInet 'ProxyServer'
+            if ($smokeHiveProxyEnableAfter -ne 1 -or $smokeHiveProxyServerAfter -ne 'http://loggedoff.smoke.invalid:8080') { throw "SMOKE 2093: the logged-off profile proxy was not restored (ProxyEnable=$smokeHiveProxyEnableAfter ProxyServer=$smokeHiveProxyServerAfter) — Low 5 duty broken (L5)" }
+            if (Test-SmokeHiveKey $smokeHiveBackup) { throw 'SMOKE 2093: the logged-off PreviousProxy backup survived the restore (L5)' }
+            if ($null -ne (Get-SmokeHiveValue $smokeHiveRun 'Ralysnd Ember')) { throw 'SMOKE 2093: the logged-off autostart Run value survived the uninstall (L5)' }
+        } catch {
+            $smokeHiveReadError = $_
         }
+        $smokeHiveUnload2 = Unload-SmokeHive -RequireLoaded
+        if ($smokeHiveReadError) { throw $smokeHiveReadError }
+        if ($smokeHiveUnload2 -ne 0) { throw "SMOKE 2093: reg unload of the logged-off hive after read-back FAILED (exit $smokeHiveUnload2): $script:smokeHiveUnloadDetail (L5)" }
         Get-CimInstance Win32_UserProfile -Filter "SID='$smokeHiveSid'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
         Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
         $smokeHiveSid = $null
@@ -2033,7 +2132,7 @@ public static class EmberSmokeProfile {
         # files. Assertions in the try body are the verdict;
         # this only leaves the runner clean.
         if ($smokeHiveSid) {
-            & reg.exe unload 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
+            Unload-SmokeHive | Out-Null
             Get-CimInstance Win32_UserProfile -Filter "SID='$smokeHiveSid'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
             Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
         }

@@ -11,9 +11,16 @@
  *
  * Windows: Toolhelp32 snapshot + QueryFullProcessImageName via
  * koffi/kernel32 (the reap_windows.go shape). Linux (dev/test):
- * /proc scan with readlink'd image paths. Any enumeration
- * failure yields an empty snapshot — nothing is killed on a
- * guess (Go parity: processImages returns an empty map). */
+ * /proc scan with readlink'd image paths.
+ * REPAIR 2094 (rescan 2093 L2): an enumeration FAILURE
+ * (koffi/snapshot/Process32First, /proc unreadable) THROWS —
+ * the old empty-snapshot shape let killAdoptedCore report
+ * 'clear' over a resident core it never saw. Nothing is
+ * killed on a guess (reapExePath still catches and kills
+ * nothing), but 'none found' is now a proven empty. A
+ * process whose image cannot be read stays IN the list
+ * with image:null and its snapshot basename (exeName), so
+ * a same-basename suspect is named, never invisible. */
 const fs = require('fs');
 const { canonical } = require('./core-paths');
 const { namedStruct } = require('./koffi-types');
@@ -56,15 +63,34 @@ function makeReaper(processImages, killPID, selfPid) {
 }
 
 /* ---------------- Linux: /proc ---------------- */
-function linuxImages() {
-  const out = new Map();
-  let dirs = [];
-  try { dirs = fs.readdirSync('/proc'); } catch { return out; }
+function linuxList() {
+  let dirs;
+  try { dirs = fs.readdirSync('/proc'); }
+  catch (e) { throw new Error('process enumeration failed: cannot read /proc (' +
+    String((e && e.message) || e) + ')'); }
+  const out = [];
   for (const d of dirs) {
     if (!/^\d+$/.test(d)) continue;
-    try { out.set(Number(d), fs.readlinkSync('/proc/' + d + '/exe').replace(/ \(deleted\)$/, '')); }
-    catch { /* exited mid-scan, or not ours to see */ }
+    const pid = Number(d);
+    try {
+      const image = fs.readlinkSync('/proc/' + d + '/exe').replace(/ \(deleted\)$/, '');
+      out.push({ pid, image, exeName: image.split('/').pop() });
+    } catch {
+      /* Exited mid-scan, or not ours to see: keep the row
+       * with the comm basename when it can be read, so a
+       * same-basename suspect is visible (L2). A pid whose
+       * comm is also gone exited mid-scan — no row. */
+      try {
+        const exeName = fs.readFileSync('/proc/' + d + '/comm', 'utf8').trim();
+        if (exeName) out.push({ pid, image: null, exeName });
+      } catch { /* exited mid-scan */ }
+    }
   }
+  return out;
+}
+function linuxImages() {
+  const out = new Map();
+  for (const r of linuxList()) if (r.image) out.set(r.pid, r.image);
   return out;
 }
 function linuxKill(pid, expectedImage) {
@@ -135,12 +161,27 @@ function win32Images(opts, log) {
     }
     return null;
   }
-  function images() {
-    const out = new Map();
+  /* REPAIR 2094 (L2): list() is the honest enumeration —
+   * it THROWS when the snapshot cannot be taken at all
+   * (koffi load failure, INVALID_HANDLE_VALUE, Process32First
+   * failure) instead of returning an empty map a caller
+   * could read as 'no core resident'. Rows whose image
+   * cannot be read (OpenProcess or QueryFullProcessImageName
+   * refused — protected/elevated processes) stay in the
+   * list as { pid, image: null, exeName: szExeFile } so a
+   * same-basename suspect is named by the caller. */
+  function list() {
     const L = load();
-    if (!L) { log('ember-service: reap snapshot FAILED: ' + String((loadError && loadError.message) || loadError)); return out; }
+    if (!L) {
+      const why = String((loadError && loadError.message) || loadError || 'koffi unavailable');
+      log('ember-service: reap snapshot FAILED: ' + why);
+      throw new Error('process enumeration failed: ' + why);
+    }
     const snap = L.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (!snap) return out;
+    if (!snap || snap === -1 || snap === -1n) {
+      throw new Error('process enumeration failed: CreateToolhelp32Snapshot returned no snapshot');
+    }
+    const out = [];
     try {
       const entry = { dwSize: L.koffi.sizeof(L.ENTRY) };
       /* FIX ROUND 3: koffi.alloc(type, length) takes a NUMERIC
@@ -151,19 +192,29 @@ function win32Images(opts, log) {
        * (the documented koffi 3.3.8 idiom). */
       const buf = L.koffi.alloc(L.ENTRY, 1);
       L.koffi.encode(buf, L.ENTRY, entry);
-      if (!L.Process32FirstW(snap, buf)) return out;
+      if (!L.Process32FirstW(snap, buf)) {
+        throw new Error('process enumeration failed: Process32FirstW returned no first process');
+      }
       for (;;) {
         const e = L.koffi.decode(buf, L.ENTRY);
+        const exeName = typeof e.szExeFile === 'string'
+          ? e.szExeFile.split('\0')[0] : null;
+        let image = null;
         const h = L.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0 /* BOOL FALSE */, e.th32ProcessID);
         if (h) {
-          try {
-            const image = queryImage(L, h);
-            if (image) out.set(e.th32ProcessID, image);
-          } finally { try { L.CloseHandle(h); } catch {} }
+          try { image = queryImage(L, h); }
+          finally { try { L.CloseHandle(h); } catch {} }
         }
+        out.push({ pid: e.th32ProcessID, image: image || null,
+          exeName: exeName || (image ? image.split(/[\\/]/).pop() : null) });
         if (!L.Process32NextW(snap, buf)) break;
       }
     } finally { try { L.CloseHandle(snap); } catch {} }
+    return out;
+  }
+  function images() {
+    const out = new Map();
+    for (const r of list()) if (r.image) out.set(r.pid, r.image);
     return out;
   }
   function kill(pid, expectedImage) {
@@ -182,7 +233,7 @@ function win32Images(opts, log) {
       return !!L.TerminateProcess(h, 1);
     } finally { try { L.CloseHandle(h); } catch {} }
   }
-  return { images, kill };
+  return { images, list, kill };
 }
 
 /* ---------------- BUILD 2050 WS-F: the converge step-3 seam (R-40) ----------------
@@ -225,18 +276,24 @@ function createProcessSeam(opts) {
   if (platform === 'win32') {
     const w = win32Images(opts, log);
     return { reapExePath: reaper.reapExePath,
-      listProcesses: async () => [...w.images().entries()].map(([pid, image]) => ({ pid, image })),
+      /* Throws on enumeration failure (L2) — callers must
+       * never read a failed snapshot as 'nothing resident'. */
+      listProcesses: async () => w.list(),
       enableDebugPrivilege: async () => win32EnableDebugPrivilege(opts),
       killProcess: async (pid, image) => { try { return !!w.kill(pid, image); } catch { return false; } } };
   }
   if (platform === 'linux') {
     return { reapExePath: reaper.reapExePath,
-      listProcesses: async () => [...linuxImages().entries()].map(([pid, image]) => ({ pid, image })),
+      listProcesses: async () => linuxList(),
       enableDebugPrivilege: async () => (typeof process.getuid === 'function' ? process.getuid() === 0 : false),
       killProcess: async (pid, image) => linuxKill(pid, image) };
   }
   return { reapExePath: reaper.reapExePath,
-    listProcesses: async () => [],
+    /* Unsupported platform: enumeration is UNAVAILABLE, not
+     * empty — throw so no caller proves 'clear' from it. */
+    listProcesses: async () => {
+      throw new Error('process enumeration unavailable on platform ' + platform);
+    },
     enableDebugPrivilege: async () => false,
     killProcess: async () => false };
 }
@@ -283,4 +340,121 @@ function win32EnableDebugPrivilege(opts) {
   } catch { return false; }
 }
 
-module.exports = { createReaper, createProcessSeam, win32EnableDebugPrivilege };
+/* createKillAdoptedCore({ listProcesses, killProcess,
+ * enableDebugPrivilege?, log?, sleep?, verifyTimeoutMs?,
+ * selfPid? }) → async (executable) => bool.
+ * REPAIR 2093 (L4) + REPAIR 2094 (rescan 2093 L2): stop an
+ * adopted Mozilla core whose API/token cannot be used.
+ * True ONLY when death/absence is PROVEN:
+ *   - SeDebugPrivilege is enabled BEFORE the first
+ *     enumeration (visibility first, not after);
+ *   - an enumeration failure THROWS out of listProcesses
+ *     and propagates — never an empty-list 'clear';
+ *   - exact-image-path matches are killed (PID-reuse
+ *     re-verified inside killProcess) and death is verified
+ *     by bounded re-enumeration — TerminateProcess alone
+ *     is not death;
+ *   - a same-basename process whose image cannot be read
+ *     is a suspect: a kill attempt is made with the exact
+ *     expected image (killProcess re-verifies on the open
+ *     handle, so a foreign same-basename process is never
+ *     terminated), and the suspect must then be gone or
+ *     readable-as-foreign, else false;
+ *   - invisible processes with a DIFFERENT basename cannot
+ *     be the core and do not block a proven clear.
+ * False (or a throw) = a resident core may remain; the
+ * driver fails the stop honestly. Leaves behind: nothing
+ * new — the same exact-image reap converge uses. */
+function createKillAdoptedCore(opts) {
+  const o = opts || {};
+  const log = typeof o.log === 'function' ? o.log : () => {};
+  const sleep = typeof o.sleep === 'function'
+    ? o.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
+  const verifyTimeoutMs = o.verifyTimeoutMs != null ? o.verifyTimeoutMs : 2000;
+  const selfPid = o.selfPid || process.pid;
+  return async function killAdoptedCore(executable) {
+    const want = canonical(String(executable || ''));
+    if (!want) return false;
+    const wantName = want.split('/').pop();
+    if (typeof o.enableDebugPrivilege === 'function') {
+      try { await o.enableDebugPrivilege(); } catch { /* kill may still work */ }
+    }
+    const classify = (list) => {
+      const rows = list instanceof Map
+        ? [...list.entries()].map(([pid, image]) => ({ pid, image }))
+        : (list || []);
+      const live = rows.filter((r) => r && r.pid !== selfPid);
+      return {
+        matches: live.filter((r) => r.image && canonical(String(r.image)) === want),
+        /* Linux comm truncates to 15 chars
+         * ('firefox-vpn-cor') — a truncated prefix is
+         * still a suspect, never a proven clear. */
+        suspects: live.filter((r) => {
+          if (r.image || !r.exeName) return false;
+          const name = String(r.exeName).toLowerCase();
+          return name === wantName ||
+            (name.length >= 15 && wantName.startsWith(name));
+        }),
+      };
+    };
+    /* Throws on enumeration failure — propagates honestly. */
+    let { matches, suspects } = classify(await o.listProcesses());
+    if (!matches.length && !suspects.length) return true;
+    try {
+      log('ember-host: mozilla stop: API/token unusable — stopping ' +
+        matches.length + ' adopted core process(es) at the exact image path' +
+        (matches.length ? ' (pid ' + matches.map((m) => m.pid).join(', ') + ')' : '') +
+        (suspects.length
+          ? '; ' + suspects.length + ' same-basename process(es) with unreadable image (pid ' +
+            suspects.map((m) => m.pid).join(', ') + ')'
+          : ''));
+    } catch {}
+    for (const m of matches) {
+      try { await o.killProcess(m.pid, m.image); } catch { /* verify decides */ }
+    }
+    for (const m of suspects) {
+      /* Expected-image kill: reap re-verifies the image on
+       * the open handle before TerminateProcess, so this
+       * terminates ONLY if it truly is the exact core. */
+      try { await o.killProcess(m.pid, executable); } catch { /* verify decides */ }
+    }
+    const deadline = Date.now() + verifyTimeoutMs;
+    for (;;) {
+      let now;
+      try { now = classify(await o.listProcesses()); }
+      catch (e) {
+        try {
+          log('ember-host: mozilla stop: death verification enumeration FAILED (' +
+            String((e && e.message) || e) + ') — cannot prove the adopted core stopped');
+        } catch {}
+        return false;
+      }
+      if (!now.matches.length && !now.suspects.length) return true;
+      matches = now.matches; suspects = now.suspects;
+      if (Date.now() >= deadline) {
+        try {
+          log('ember-host: mozilla stop: adopted core still resident after termination ' +
+            '(exact pid ' + matches.map((m) => m.pid).join(', ') +
+            (suspects.length ? '; unreadable same-basename pid ' +
+              suspects.map((m) => m.pid).join(', ') : '') + ')');
+        } catch {}
+        return false;
+      }
+      /* Re-attempt while waiting: a suspect that became
+       * readable-as-exact, or a match that survived the
+       * first TerminateProcess, gets another exact-image
+       * attempt; a foreign suspect is re-verified and
+       * never terminated by the seam. */
+      for (const m of matches) {
+        try { await o.killProcess(m.pid, m.image); } catch { /* verify decides */ }
+      }
+      for (const m of suspects) {
+        try { await o.killProcess(m.pid, executable); } catch { /* verify decides */ }
+      }
+      await sleep(100);
+    }
+  };
+}
+
+module.exports = { createReaper, createProcessSeam, win32EnableDebugPrivilege,
+  createKillAdoptedCore };

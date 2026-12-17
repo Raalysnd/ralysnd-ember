@@ -391,6 +391,7 @@ const SYNC_IO_DISPOSITIONS = [
   /* host/reap.js — scope exclusion, #12 analogue */
   ['host/reap.js', 'readdirSync', 'scope (#12 analogue)', 'orphan-reap /proc scan — startup/reap pass, never a connect decision'],
   ['host/reap.js', 'readlinkSync', 'scope (#12 analogue)', 'orphan-reap /proc/<pid>/exe resolution during the same scan'],
+  ['host/reap.js', 'readFileSync', 'scope (#12 analogue, REPAIR 2094 L2)', 'orphan-reap /proc/<pid>/comm basename fallback when the exe readlink fails — same Linux dev/test scan, one tiny proc file per unreadable pid so a same-basename suspect stays visible, never a connect path or poll'],
   /* host/test-control.js — audit site #18 */
   ['host/test-control.js', 'writeFileSync', '#18', 'test-control token file write — test mode only (EMBER2050_TEST=1), once at surface start'],
   ['host/test-control.js', 'mkdirSync', '#18', 'token file directory creation, test mode only'],
@@ -400,6 +401,7 @@ const SYNC_IO_DISPOSITIONS = [
   ['host/uninstall-cleanup.js', 'rmSync', 'scope (#17 analogue)', 'uninstall cleanup only: data-folder deletion when --delete-data was explicitly requested'],
   ['host/uninstall-cleanup.js', 'writeFileSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: the aggregated failure report (one short write, once per failed run, on the explicit uninstall path — the file Inno reads back into its abort message)'],
   ['host/uninstall-cleanup.js', 'unlinkSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: removal of a stale failure report at the start of a run, once per uninstall'],
+  ['host/uninstall-cleanup.js', 'readdirSync', 'scope (#17 analogue, REPAIR 2094 lane C)', 'uninstall cleanup only: naming the surviving top-level entries (capped 12) after the delete-data ACL recovery still fails — failure evidence on the explicit uninstall path, never a connect path or poll'],
   /* host/http-api.js — audit site #22 (BUILD 2059 R-HTTP) */
   ['host/http-api.js', 'statSync', '#22', 'static renderer-file handler: the isFile check before serving a renderer asset — a handful of stats per window open, never per poll'],
   ['host/http-api.js', 'readFileSync', '#22', 'static renderer-file handler: serving the renderer\'s own small local files fresh per window open (an updated renderer must never be served stale from a cache)'],

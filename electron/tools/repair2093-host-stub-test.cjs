@@ -231,8 +231,12 @@ async function main() {
     ok(stopFn.includes('attempt < 3') && stopFn.includes('cachedApi') &&
        stopFn.includes('mozilla stop FAILED'),
       'L4 main stop retries locate, falls back to cached api, logs failure');
-    ok(mainSrc.includes('killAdoptedCore: async (executable)') &&
-       mainSrc.includes('processSeam.killProcess(m.pid, m.image)'),
+    /* REPAIR 2094 (L2): the seam logic moved to reap.js
+     * createKillAdoptedCore (enumeration honesty + death
+     * verification, driven real-shape in repair2094-laneB);
+     * main wires it over the process seam. */
+    ok(mainSrc.includes('killAdoptedCore: createKillAdoptedCore({') &&
+       mainSrc.includes('killProcess: (pid, image) => processSeam.killProcess(pid, image)'),
       'L4 main wires exact-image-path kill seam (PID-reuse re-verified)');
   }
 

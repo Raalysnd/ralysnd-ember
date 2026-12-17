@@ -1,12 +1,24 @@
 package logx
 
 import (
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
 
 // logBufferSize is how many recent log entries the dashboard can show.
 const logBufferSize = 2000
+
+// logMessageMaxBytes caps one ring message (REPAIR 2094, rescan
+// 2093 M1). The ring held messages verbatim and unbounded: one
+// shaped long line (an error echoing a config/response body)
+// rode the dashboard API to the Electron main process, which
+// scrubbed up to 200 of them synchronously per poll tick — a
+// multi-second main-thread freeze. The stderr/file line is
+// unchanged; the ring (dashboard + poller) keeps a bounded
+// diagnostic sample with the dropped tail counted.
+const logMessageMaxBytes = 2048
 
 // Entry is one log line as served to the dashboard. Messages follow the
 // same redaction rules as stderr; they never contain tokens.
@@ -34,6 +46,18 @@ func newLogHub() *Hub {
 }
 
 func (h *Hub) add(t time.Time, level, message string) {
+	if len(message) > logMessageMaxBytes {
+		// Cut back to the last space in the back half so a
+		// token split by the cap cannot leave its head behind
+		// unjudged by the host scrubber; ToValidUTF8 drops a
+		// rune split by the byte cut.
+		sample := message[:logMessageMaxBytes]
+		if ws := strings.LastIndexByte(sample, ' '); ws > logMessageMaxBytes/2 {
+			sample = sample[:ws]
+		}
+		message = strings.ToValidUTF8(sample, "") +
+			" …[truncated " + strconv.Itoa(len(message)-len(sample)) + " bytes]"
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.next++

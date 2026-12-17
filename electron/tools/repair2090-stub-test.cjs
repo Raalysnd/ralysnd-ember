@@ -57,8 +57,8 @@ check('updater: inner installer is not the offered asset',
 check('updater: foreign/Android assets never parse',
   windowsAssetVersion('Ralysnd-Ember-2.2.0-b2090-Android.apk') === null &&
   windowsAssetVersion('Setup.exe') === null);
-check('updater: CURRENT_BUILD pinned 2093 in main.js [re-pinned REPAIR 2091]',
-  /const CURRENT_BUILD = 2093;/.test(mainSrc));
+check('updater: CURRENT_BUILD pinned 2094 in main.js [re-pinned REPAIR 2091]',
+  /const CURRENT_BUILD = 2094;/.test(mainSrc));
 check('updater: newer build at same version is an update (source shape)',
   /assetBuild > CURRENT_BUILD/.test(mainSrc) &&
   /windowsAssetVersion\(a\.name\)/.test(mainSrc));
@@ -72,7 +72,7 @@ check('updater: malformed digest refuses (false)',
 check('updater: malformed digest refuses the offer in checkUpdates',
   /digest === false/.test(mainSrc) && /digest is malformed/.test(mainSrc));
 check('updater: version guard unchanged (downgrade never offered)',
-  isNewerVersion('v2.1.9', '2.2.0') === false && isNewerVersion('v2093-windows', '2.2.0') === false);
+  isNewerVersion('v2.1.9', '2.2.0') === false && isNewerVersion('v2094-windows', '2.2.0') === false);
 
 /* Perf census fixes (lane 3): hidden-window polls. */
 check('perf: Lantern live poll is visibility-paused (telemetryEvery)',
@@ -85,19 +85,19 @@ check('perf: Mozilla status poll skips hidden window (explicit refresh untouched
 check('perf: 1 s clock writes textContent only on change',
   /if \(t\.textContent !== clockTxt\) t\.textContent = clockTxt;/.test(appSrc));
 
-/* Stamps 2093 everywhere pinned [re-pinned REPAIR 2093]. */
-check('stamps: app rail/footer/report 2093',
-  appSrc.includes('v2093') && appSrc.includes('BUILD 2093</div>') &&
-  appSrc.includes("lines.push('Build: 2093')"));
+/* Stamps 2094 everywhere pinned [re-pinned REPAIR 2094]. */
+check('stamps: app rail/footer/report 2094',
+  appSrc.includes('v2094') && appSrc.includes('BUILD 2094</div>') &&
+  appSrc.includes("lines.push('Build: 2094')"));
 const tpl = read('electron/renderer/templates.json');
-check('stamps: templates 2093, no 2092 stamp left',
-  tpl.includes('v2093') && tpl.includes('BUILD 2093') && !tpl.includes('2092'));
-check('stamps: ps1 default + workflow x3 are 2093',
-  read('scripts/build-windows.ps1').includes('$BuildNumber = 2093') &&
-  (read('.github/workflows/windows.yml').match(/-BuildNumber 2093/g) || []).length === 3);
-check('stamps: host-log export + subscription UA 2093',
-  (read('electron/host/host-log.js').match(/Build: 2093/g) || []).length >= 1 &&
-  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2093'));
+check('stamps: templates 2094, no 2093 stamp left',
+  tpl.includes('v2094') && tpl.includes('BUILD 2094') && !tpl.includes('2093'));
+check('stamps: ps1 default + workflow x3 are 2094',
+  read('scripts/build-windows.ps1').includes('$BuildNumber = 2094') &&
+  (read('.github/workflows/windows.yml').match(/-BuildNumber 2094/g) || []).length === 3);
+check('stamps: host-log export + subscription UA 2094',
+  (read('electron/host/host-log.js').match(/Build: 2094/g) || []).length >= 1 &&
+  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2094'));
 check('suite registered in ps1 + runner',
   read('scripts/build-windows.ps1').includes("'repair2090-stub-test.cjs'") &&
   read('electron/tools/run-stub-suites.cjs').includes("'repair2090-stub-test.cjs'"));

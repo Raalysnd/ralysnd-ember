@@ -1,0 +1,144 @@
+'use strict';
+/* REPAIR 2094 lane A (rescan 2093 M1 + L3) — disk scrub
+ * quadratic + Mozilla ring/poller freeze, secret key/token
+ * value forms.
+ * M1 before (live probe, this VM): shaped line \a\a… or
+ * "password":"\a… cost 8 KiB ~113 ms, 16 KiB ~410 ms,
+ * 100 KiB ~17 s sync on main; a.a.a… was worse (100 KiB
+ * ~37 s). After: sample capped at 2048 chars before any
+ * regex, every run before a required delimiter bounded to
+ * its real maximum, ring messages capped in the Go hub
+ * (core/internal/logx, Go tests there), poller caps on
+ * ingest and scrubs in time-budgeted slices.
+ * L3 before: `secret key is <value>` / `token value is
+ * <value>` reached disk verbatim. */
+const fs = require('fs');
+const path = require('path');
+const hostDir = path.join(__dirname, '..', 'host');
+const electronDir = path.join(__dirname, '..');
+let fails = 0, count = 0;
+const ok = (cond, name, extra) => {
+  count++;
+  console.log((cond ? 'ok   ' : 'FAIL ') + name + (cond ? '' : (extra ? ' :: ' + extra : '')));
+  if (!cond) fails++;
+};
+
+function main() {
+  const { scrubChildLineForDisk, isAccessLogLine, DISK_SCRUB_MAX_CHARS } =
+    require(path.join(hostDir, 'host-log'));
+
+  /* ================= L3: secret key / token value forms ================= */
+  const leaks = [
+    ['secret key is', 'secret key is hunter2value', 'hunter2value'],
+    ['token value is', 'token value is abc123secret', 'abc123secret'],
+    ['secret key:', 'secret key: hunter2value', 'hunter2value'],
+    ['secret key=', 'secret key=hunter2value', 'hunter2value'],
+    ['secret is', 'secret is hunter2value', 'hunter2value'],
+    ['token is', 'token is abc123secret', 'abc123secret'],
+    ['session id is', 'session id is abc123session', 'abc123session'],
+    ['api key is', 'api key is abc123keyvalue', 'abc123keyvalue'],
+    ['access token value is', 'access token value is abc123tok', 'abc123tok'],
+    ['auth token is', 'auth token is abc123tok', 'abc123tok'],
+    ['password value is', 'password value is hunter2value', 'hunter2value'],
+    ['private key is', 'private key is abc123keymat', 'abc123keymat'],
+    ['secretKey:', 'secretKey: abc123secret', 'abc123secret'],
+    ['JSON secretKey', '{"secretKey":"abc123secret"}', 'abc123secret'],
+    ['unterminated JSON password', '"password":"hunter2secret', 'hunter2secret'],
+  ];
+  for (const [name, line, secret] of leaks) {
+    const out = scrubChildLineForDisk(line);
+    ok(!out.includes(secret), 'L3 disk scrub hides ' + name, out);
+  }
+  const prose = [
+    'secret key is missing',
+    'token value is invalid',
+    'secret key rotation failed',
+    'password policy is required',
+    'session closed',
+    'exit code 1',
+    'the token expires soon',
+    'normal diagnostic line port:10808 pid:1234',
+    'version 1.2.3 build 2093',
+    'at 12:34:56 port:10808',
+  ];
+  for (const line of prose) {
+    ok(scrubChildLineForDisk(line) === line,
+      'L3 disk scrub keeps prose: ' + line, scrubChildLineForDisk(line));
+  }
+
+  /* ================= M1: sample cap before scrub ================= */
+  ok(DISK_SCRUB_MAX_CHARS === 2048, 'M1 disk sample cap is 2048 chars');
+  const longTail = 'head ok ' + 'x'.repeat(5000) + ' secret key is tailsecret99';
+  const capped = scrubChildLineForDisk(longTail);
+  ok(!capped.includes('tailsecret99') && /\[truncated \d+ chars\]/.test(capped),
+    'M1 over-cap tail dropped and counted, never written', capped.slice(-60));
+  ok(capped.length <= DISK_SCRUB_MAX_CHARS + 64,
+    'M1 capped output bounded', 'len=' + capped.length);
+  /* A token split by the cap: cut back to the last whitespace
+   * so its head is not left unjudged on disk. */
+  const split = 'word '.repeat(300) + 'johnsmith@' + 'example.com ' + 'y'.repeat(3000);
+  const splitOut = scrubChildLineForDisk(split);
+  ok(!splitOut.includes('johnsmith'),
+    'M1 cap-split token head not left behind', splitOut.slice(-80));
+  ok(scrubChildLineForDisk('short line') === 'short line',
+    'M1 under-cap line untouched (no marker)');
+
+  /* ================= M1: linear regexes (perf probe) ================= */
+  /* Generous ceiling: before the fix the 100 KiB shapes cost
+   * 6-37 s each on this VM; after, single-digit ms. The cap
+   * alone would pass these, so also probe AT the cap with a
+   * full tick of shaped lines (the poller flood shape). */
+  const shapes = [
+    ['backslash-a', (n) => '\\a'.repeat(n / 2)],
+    ['password-json', (n) => '"password":"' + '\\a'.repeat((n - 13) / 2)],
+    ['dot-a', (n) => 'a.'.repeat(n / 2)],
+    ['colon-hex', (n) => 'abcd:'.repeat(n / 5)],
+    ['dash-a', (n) => 'a-'.repeat(n / 2)],
+    ['bracket-colon', (n) => '[a:'.repeat(n / 3)],
+    ['tcp-repeat', (n) => 'tcp:a-'.repeat(n / 6)],
+  ];
+  for (const [name, make] of shapes) {
+    for (const kib of [8, 16, 100]) {
+      const s = make(kib * 1024);
+      const t0 = Date.now();
+      scrubChildLineForDisk(s);
+      const ms = Date.now() - t0;
+      ok(ms < 500, 'M1 perf ' + name + ' ' + kib + 'KiB < 500ms', ms + 'ms');
+    }
+  }
+  {
+    const line = '\\a'.repeat(4096); // one shaped 8 KiB child line
+    const t0 = Date.now();
+    for (let i = 0; i < 200; i++) scrubChildLineForDisk(line);
+    const ms = Date.now() - t0;
+    ok(ms < 2000, 'M1 perf 200 shaped 8KiB lines (one tick) < 2000ms', ms + 'ms');
+  }
+  {
+    const s = 'accepted ' + 'a'.repeat(100 * 1024);
+    const t0 = Date.now();
+    isAccessLogLine(s);
+    const ms = Date.now() - t0;
+    ok(ms < 500, 'M1 perf isAccessLogLine 100KiB < 500ms', ms + 'ms');
+    ok(isAccessLogLine('accepted tcp:1.2.3.4:443 [x -> y]') === true,
+      'M1 access shape still detected inside the sample');
+  }
+
+  /* ================= M1: poller + ring source pins ================= */
+  const mainSrc = fs.readFileSync(path.join(electronDir, 'main.js'), 'utf8');
+  ok(/MOZILLA_LOG_MSG_CAP = 2048/.test(mainSrc) &&
+     /msgs\.push\(mozillaLogCapMessage\(e\.message\)\)/.test(mainSrc),
+    'M1 poller caps ring message on ingest');
+  ok(/async function mozillaLogScrubToDisk/.test(mainSrc) &&
+     /MOZILLA_LOG_SCRUB_BUDGET_MS = 8/.test(mainSrc) &&
+     /await mozillaLogScrubToDisk\(kept, gen\)/.test(mainSrc) &&
+     /await mozillaLogScrubToDisk\(emit, gen\)/.test(mainSrc),
+    'M1 poller disk scrub is async time-budgeted (seed + tick)');
+  const hubSrc = fs.readFileSync(path.join(electronDir, '..',
+    'core/internal/logx/loghub.go'), 'utf8');
+  ok(/logMessageMaxBytes = 2048/.test(hubSrc),
+    'M1 Go ring message cap present (behaviour in Go tests)');
+
+  console.log('--- repair2094-laneA: ' + count + ' checks, ' + fails + ' failures');
+  process.exit(fails ? 1 : 0);
+}
+main();

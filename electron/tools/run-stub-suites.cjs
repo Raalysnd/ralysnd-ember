@@ -167,6 +167,9 @@ const SUITES = [
   'repair2092-integration-stub-test.cjs', // REPAIR 2092 integration residuals (B-L5/C-M3/C low1/low8/stamps)
   'repair2093-host-stub-test.cjs', // REPAIR 2093 host lane (M2/M3/L4/L1)
   'repair2093-lane-goperf-stub-test.cjs', // REPAIR 2093 Go/perf lane (L3 ping CPU: GOMAXPROCS=1 + spawn stagger, 16 kept)
+  'repair2094-laneA-stub-test.cjs', // REPAIR 2094 lane A (rescan 2093 M1 disk-scrub quadratic + ring/poller cap, L3 secret key/token value forms)
+  'repair2094-laneB-stub-test.cjs', // REPAIR 2094 lane B (rescan 2093 L1 converge trim/custom port + L2 kill honesty/401/death verify)
+  'repair2094-laneC-stub-test.cjs', // REPAIR 2094 lane C (delete-data ACL recovery, CI 50154564430)
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
 
   // HTTP contract suites (the ps1 runs http-api-contract

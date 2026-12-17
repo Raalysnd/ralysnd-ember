@@ -1128,7 +1128,7 @@ function sectionPins() {
        flat.includes('is EMPTY (or unreadable)'),
       'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
-  ok(/\[int\]\$BuildNumber = 2093/.test(build), 'I: BuildNumber default is 2093 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2094/.test(build), 'I: BuildNumber default is 2094 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),
@@ -1230,6 +1230,40 @@ function sectionPins() {
        build.includes('CreateProfile') &&
        build.includes('logged-off profile proxy was not restored'),
       'I: 2093 L5 — smoke logged-off profile hive leg (throwaway user, NTUSER.DAT restore asserted)');
+    /* REPAIR 2093 CI fix (run 50148849451) regression lock:
+     * reg unload of the seeded hive failed exit 1 — unload
+     * needs zero open handles into the hive and the PS
+     * registry provider roots RegistryKey handles past
+     * New-Item/Set-/Get-ItemProperty (never disposed), so
+     * unload was a GC-timing bet. Seed/read-back now use
+     * .NET RegistryKey objects Dispose()d in finally
+     * blocks, the provider never touches the temp hive,
+     * unload is a bounded GC-retry that captures reg.exe's
+     * error text and proves the mount is gone, verdict
+     * calls require the hive loaded, and a seed/read-back
+     * failure is rethrown as itself (unload never masks
+     * it). Installer twin: the Pascal temp-hive unload
+     * retries bounded (transient foreign handle) and only
+     * a still-loaded hive after 20 tries counts as a
+     * reported failure. */
+    ok(build.includes('function Set-SmokeHiveValue') &&
+       build.includes('function Get-SmokeHiveValue') &&
+       build.includes('function Test-SmokeHiveKey') &&
+       (build.match(/\.Dispose\(\)/g) || []).length >= 8 &&
+       !build.includes('Registry::HKEY_USERS\\Ember2093SmokeHive') &&
+       !/(New-Item|Set-ItemProperty|Get-ItemProperty|Remove-ItemProperty)[^\n]*\$smokeHive(Inet|Backup|Run)/.test(build),
+      'I: 2093 CI fix — smoke hive seed/read-back via disposed .NET RegistryKeys; registry provider never touches the temp hive (CI 50148849451)');
+    ok((build.match(/Unload-SmokeHive -RequireLoaded/g) || []).length === 2 &&
+       build.includes('[GC]::WaitForPendingFinalizers()') &&
+       build.includes("reg.exe query 'HKU\\Ember2093SmokeHive'") &&
+       build.includes('$script:smokeHiveUnloadDetail') &&
+       build.includes('if ($smokeHiveSeedError) { throw $smokeHiveSeedError }') &&
+       build.includes('if ($smokeHiveReadError) { throw $smokeHiveReadError }'),
+      'I: 2093 CI fix — bounded GC-retry unload, mount-gone proof, captured reg error, seed/read-back verdicts unmasked');
+    ok(iss.includes('for UnloadTries := 0 to 19 do') &&
+       iss.includes("could not unload temp hive ' + TempName + ' after 20 tries") &&
+       iss.includes('transient handle holder'),
+      'I: 2093 CI fix — installer temp-hive unload retries bounded; only still-loaded after 20 tries is a counted, reported failure');
     ok(build.includes("MainWindowTitle -eq 'Ralysnd Ember Setup'") &&
        build.includes('CloseMainWindow()') &&
        build.includes('wizard exe NOT driven') &&

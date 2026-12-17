@@ -672,6 +672,15 @@ function buildConvergeDeps(deps) {
     if (typeof deps.proxySeam.isListening === 'function') {
       out.isListening = (port) => deps.proxySeam.isListening(port);
     }
+    /* REPAIR 2094 (rescan 2093 L1): forward the setter-note
+     * port — converge's proxyNotePort seam existed but was
+     * never wired in production, so a stranded proxy on the
+     * user's configured custom SOCKS port (outside the fixed
+     * block) was never claimed at launch. main.js supplies
+     * it from settings.socksPort (configuredSocksNotePort). */
+    if (typeof deps.proxySeam.proxyNotePort === 'function') {
+      out.proxyNotePort = () => deps.proxySeam.proxyNotePort();
+    }
   }
   /* Step 8 — REAL. */
   if (deps.lanternManager && typeof deps.lanternManager.state === 'function') {

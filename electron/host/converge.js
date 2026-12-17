@@ -360,13 +360,28 @@ class Converge {
      * step reports the failure; it never settles 'applied'
      * over a proxy that is still set. REPAIR 2093: a helper
      * result still reporting ours:true is likewise a failed
-     * restore, never an applied release. */
+     * restore, never an applied release.
+     * REPAIR 2094 (rescan 2093 L1): ours:false alone is NOT
+     * proof either — the Go restore silently no-ops when its
+     * exact isOurs disagrees with this claim (e.g. a trailing
+     * space the registry read once trimmed away), and its
+     * read-back then still shows the claimed server enabled
+     * with ours:false. That read-back is a FAILED release
+     * (journal pending), never an applied one. A backup that
+     * legitimately restores to the same server with a foreign
+     * bypass is indistinguishable from that no-op, so it too
+     * stays pending and is named — the next launch's claim
+     * then fails on the foreign bypass and leaves it alone. */
     let relErr = null;
     try {
       const r = await d.releaseSystemProxy(proxy.server);
       if (r instanceof Error) relErr = r;
       else if (r && typeof r === 'object' && r.ours === true) {
         relErr = new Error('the system proxy still reports as Ember\'s after restore');
+      } else if (r && typeof r === 'object' && r.enabled === true &&
+          r.server === proxy.server) {
+        relErr = new Error('the helper read-back still shows ' + proxy.server +
+          ' enabled after restore (restore no-op — the exact shape disagreed)');
       }
     } catch (e) { relErr = e; }
     if (relErr) {
@@ -392,48 +407,125 @@ class Converge {
   async _stepOrphans(rec, summary) {
     const d = this.deps;
     if (!d.listProcesses || !d.killProcess) { this._skip(rec, 'no process seam (listProcesses/killProcess) is wired in this build (skip-and-log)'); return; }
-    const images = await d.listProcesses();
-    const list = images instanceof Map
-      ? [...images.entries()].map(([pid, image]) => ({ pid, image }))
-      : (images || []);
     /* H8: kill ONLY exact engine image paths under the
      * install root — never by basename (a foreign xray.exe
      * is not ours), and never lanternd (the adopted daemon
      * is step 8's, left running). No paths wired = kill
-     * nothing (fail closed). */
+     * nothing (fail closed).
+     * REPAIR 2094 (rescan 2093 L2): a process whose image
+     * could not be read (OpenProcess/QueryFullProcessImageName
+     * refused) but whose snapshot basename matches an engine
+     * is a SUSPECT, not invisible: it cannot be proven foreign
+     * and cannot be killed on a basename guess, so after the
+     * privilege-enabled re-list it is named as occupied
+     * evidence. An enumeration FAILURE throws out of
+     * listProcesses (reap.js) and fails this step loudly —
+     * an empty list is now a proven empty, never a guess. */
     const { canonical } = require('./core-paths');
     const wantedPaths = new Set((d.enginePaths || []).map((s) => canonical(String(s))));
-    const owned = d.ownedPids ? await d.ownedPids() : new Set();
-    const survivors = list.filter((p) => {
-      if (!p || p.pid === process.pid || (owned && owned.has(p.pid))) return false;
-      return wantedPaths.has(canonical(String(p.image || '')));
-    });
-    if (!survivors.length) return;
-    for (const s of survivors) {
-      this._log('ember-host: converge orphans: surviving engine child ' + s.image +
-        ' pid ' + s.pid + ' from a previous run');
-    }
+    const wantedNames = new Set([...wantedPaths].map((s) => s.split(/[\\/]/).pop()));
+    /* Owned pids are re-read on EVERY classification: a
+     * connect that spawns an engine child between the first
+     * list and the privilege re-list must never have its
+     * live child reclassified as an orphan and killed. */
+    const classify = async (images) => {
+      const owned = d.ownedPids ? await d.ownedPids() : new Set();
+      const list = images instanceof Map
+        ? [...images.entries()].map(([pid, image]) => ({ pid, image }))
+        : (images || []);
+      const live = list.filter((p) => p && p.pid !== process.pid &&
+        !(owned && owned.has(p.pid)));
+      return {
+        survivors: live.filter((p) => wantedPaths.has(canonical(String(p.image || '')))),
+        /* Linux /proc comm truncates to 15 chars — a
+         * truncated prefix of an engine basename is still a
+         * suspect (conservative: occupied, never killed). */
+        suspects: live.filter((p) => {
+          if (p.image || !p.exeName) return false;
+          const name = String(p.exeName).toLowerCase();
+          return wantedNames.has(name) ||
+            (name.length >= 15 && [...wantedNames].some((w) => w.startsWith(name)));
+        }),
+      };
+    };
+    let { survivors, suspects } = await classify(await d.listProcesses());
+    if (!survivors.length && !suspects.length) return;
     let priv = false;
     if (d.enableDebugPrivilege) {
       try { priv = !!(await d.enableDebugPrivilege()); } catch { priv = false; }
     }
     this._log('ember-host: converge orphans: SeDebugPrivilege ' + (priv ? 'enabled' : 'NOT enabled') +
       ' on this token before the kill attempts');
+    /* Re-list with the privilege held: suspects may resolve
+     * to an exact survivor (killable) or a foreign path
+     * (cleared); what stays unreadable stays suspect. A
+     * re-list failure keeps the first classification — the
+     * suspects are still named occupied below, never dropped. */
+    try { ({ survivors, suspects } = await classify(await d.listProcesses())); }
+    catch (e) {
+      this._log('ember-host: converge orphans: re-enumeration after SeDebugPrivilege FAILED (' +
+        String((e && e.message) || e) + ') — keeping the first enumeration');
+    }
+    for (const s of survivors) {
+      this._log('ember-host: converge orphans: surviving engine child ' + s.image +
+        ' pid ' + s.pid + ' from a previous run');
+    }
+    for (const s of suspects) {
+      rec.occupied = true;
+      summary.occupied.push({ image: s.exeName + ' (image unreadable)', pid: s.pid });
+      this._log('ember-host: converge orphans: ' + s.exeName + ' pid ' + s.pid +
+        ' image could NOT be read — cannot prove it is not an engine child; ' +
+        'treated as occupied evidence, never killed on a basename, never adopted');
+    }
+    const claimed = [];
     for (const s of survivors) {
       let killed = false;
       try { killed = !!(await d.killProcess(s.pid, s.image)); } catch { killed = false; }
-      if (killed) {
-        rec.changed++;
-        this._log('ember-host: converge orphans: killed ' + s.image + ' pid ' + s.pid);
-      } else {
+      if (killed) claimed.push(s);
+      else {
         rec.occupied = true;
         summary.occupied.push({ image: s.image, pid: s.pid });
         this._log('ember-host: converge orphans: ' + s.image + ' pid ' + s.pid +
           ' could NOT be killed — treated as occupied evidence, never adopted');
       }
     }
+    /* REPAIR 2094 (L2): TerminateProcess returning true is
+     * not death. Re-enumerate (bounded poll) and count a
+     * kill only when the exact pid+image is GONE; a survivor
+     * still listed — or a verification enumeration that
+     * fails — is occupied evidence, never a counted change. */
+    if (claimed.length) {
+      const sleep = typeof d.sleep === 'function'
+        ? d.sleep : (ms) => new Promise((r) => setTimeout(r, ms));
+      let remaining = claimed;
+      let verifyErr = null;
+      for (let attempt = 0; attempt < 11 && remaining.length; attempt++) {
+        if (attempt > 0) await sleep(100);
+        try {
+          const now = (await classify(await d.listProcesses())).survivors;
+          remaining = claimed.filter((s) => now.some((p) =>
+            p.pid === s.pid && canonical(String(p.image || '')) === canonical(String(s.image || ''))));
+          verifyErr = null;
+        } catch (e) { verifyErr = e; break; }
+      }
+      for (const s of claimed) {
+        if (!verifyErr && !remaining.includes(s)) {
+          rec.changed++;
+          this._log('ember-host: converge orphans: killed ' + s.image + ' pid ' + s.pid +
+            ' (death verified by re-enumeration)');
+        } else {
+          rec.occupied = true;
+          summary.occupied.push({ image: s.image, pid: s.pid });
+          this._log('ember-host: converge orphans: ' + s.image + ' pid ' + s.pid +
+            (verifyErr
+              ? ' termination could NOT be verified (re-enumeration failed: ' +
+                String((verifyErr && verifyErr.message) || verifyErr) + ')'
+              : ' still listed after termination') +
+            ' — treated as occupied evidence, never adopted');
+        }
+      }
+    }
   }
-
   /* Step 4 — stranded TUN sessions / orphan capture state. */
   async _stepTunResidue(rec) {
     const d = this.deps;
@@ -615,6 +707,57 @@ function parseProxyEndpoints(server) {
   return out.length ? out : null;
 }
 
+/* parseRegQueryValue(stdout, name) → string | null.
+ * REPAIR 2094 (rescan 2093 L1): parse ONE `reg.exe query
+ * <key> /v <name>` value EXACTLY as stored. reg.exe prints
+ * four spaces, the name, four spaces, the REG_ type, four
+ * spaces, then the value verbatim to end of line. The old
+ * parser .trim()ed the capture, so a ProxyOverride with a
+ * trailing space claimed Ember's exact bypass in JS while
+ * the Go helper's exact isOurs no-opped — converge settled
+ * 'applied' over a proxy that never moved. Only the line's
+ * CR is stripped; leading/trailing spaces in the value are
+ * preserved so the JS claim and Go agree byte-for-byte and
+ * a near-miss fails closed (left exactly as found).
+ * An absent value (reg.exe exits nonzero, handled by the
+ * caller) or an unparseable line is null. */
+function parseRegQueryValue(stdout, name) {
+  const text = String(stdout || '');
+  for (const rawLine of text.split('\n')) {
+    const line = rawLine.replace(/\r$/, '');
+    const m = new RegExp('^ {4}' + name + ' {4}REG_\\w+ {4}(.*)$').exec(line);
+    if (m) return m[1];
+    /* A value stored empty prints the type with nothing
+     * after it (trailing column spaces may be trimmed by
+     * reg.exe itself) — that is the empty string, not a
+     * missing value. */
+    if (new RegExp('^ {4}' + name + ' {4}REG_\\w+ *$').test(line)) return '';
+  }
+  return null;
+}
+
+/* configuredSocksNotePort(settings) → int | null.
+ * REPAIR 2094 (rescan 2093 L1): the user's configured
+ * settings.socksPort (import/restore can set a custom port
+ * outside the fixed block — the installer ConfiguredSocksPort
+ * and uninstall-cleanup both honour it) as converge step 2's
+ * setter note, so a stranded proxy on that port is claimed
+ * and restored at launch instead of surviving to the next
+ * connect/quit cycle. Validation mirrors uninstall-cleanup
+ * (>=1024) plus the shapes that must never claim: the HTTP
+ * API port (M4 — MLM-shared, never Ember SOCKS evidence)
+ * and the throwaway ping-slot range the settings import
+ * itself rejects (10950-10981). Anything else is null —
+ * the fixed block alone claims, exactly as before. */
+function configuredSocksNotePort(settings) {
+  const port = Number(settings && settings.socksPort);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) return null;
+  if (port === EMBER_HTTP_API_PORT) return null;
+  if (port >= 10950 && port <= 10981) return null;
+  return port;
+}
+
 module.exports = { Converge, Journal, JOURNAL_FILE, defaultStateDir,
   EMBER_KNOWN_SOCKS_PORTS, EMBER_HTTP_API_PORT, LOOPBACK_HOSTS, parseProxyEndpoints,
-  EMBER_SYSTEM_PROXY_BYPASS, emberSystemProxyClaim };
+  EMBER_SYSTEM_PROXY_BYPASS, emberSystemProxyClaim,
+  parseRegQueryValue, configuredSocksNotePort };
