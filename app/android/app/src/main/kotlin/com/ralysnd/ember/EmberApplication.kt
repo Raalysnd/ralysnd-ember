@@ -209,7 +209,9 @@ class EmberApplication : Application() {
                 val owner = rel.substringBefore('/')
                 return when (owner) {
                     "concord", "xray" -> true
-                    else -> reapOk[owner] ?: true
+                    // 2205r3 (R2-16): unknown owner = no reap
+                    // verdict = keep the config.
+                    else -> reapOk[owner] ?: false
                 }
             }
             for (base in listOf(context.filesDir, context.noBackupFilesDir)) {

@@ -242,19 +242,26 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
           style: Ember.heading,
         ),
         actions: [
-          IconButton(
-            onPressed: _saving ? null : () => unawaited(_save()),
-            icon: _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Ember.orange,
-                    ),
-                  )
-                : const Icon(Icons.check_rounded, color: Ember.orange),
-            tooltip: AppLocalizations.of(context).emberRuleBuilderPageSave,
+          Semantics(
+            button: true,
+            enabled: (_saving ? null : () => unawaited(_save())) != null,
+            label: AppLocalizations.of(context).emberRuleBuilderPageSave,
+            onTap: _saving ? null : () => unawaited(_save()),
+            excludeSemantics: true,
+            child: IconButton(
+              onPressed: _saving ? null : () => unawaited(_save()),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Ember.orange,
+                      ),
+                    )
+                  : const Icon(Icons.check_rounded, color: Ember.orange),
+              tooltip: AppLocalizations.of(context).emberRuleBuilderPageSave,
+            ),
           ),
         ],
       ),
@@ -372,14 +379,21 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                         ),
                       )
                     else
-                      IconButton(
-                        onPressed: () => unawaited(_refreshState()),
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          size: 18,
-                          color: MapUi.dim,
+                      Semantics(
+                        button: true,
+                        label: AppLocalizations.of(context).emberLabelRefresh,
+                        onTap: () => unawaited(_refreshState()),
+                        excludeSemantics: true,
+                        child: IconButton(
+                          onPressed: () => unawaited(_refreshState()),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            size: 18,
+                            color: MapUi.dim,
+                          ),
+                          tooltip: AppLocalizations.of(context)
+                              .emberLabelRefresh,
                         ),
-                        tooltip: AppLocalizations.of(context).emberLabelRefresh,
                       ),
                   ],
                 ),

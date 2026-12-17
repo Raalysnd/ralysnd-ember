@@ -83,7 +83,15 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
     final xray = widget.xray;
     var totalsHash = xray.profiles.length;
     for (final p in xray.profiles) {
-      totalsHash = Object.hash(totalsHash, p.totalUpBytes, p.totalDownBytes);
+      // Round-3 (NEW-5): the display name rides the
+      // hash — an in-place rename must not leave the
+      // old name ranked until a list mutation.
+      totalsHash = Object.hash(
+        totalsHash,
+        p.totalUpBytes,
+        p.totalDownBytes,
+        p.displayName,
+      );
     }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final key = (
@@ -197,7 +205,15 @@ class _OutboundQualityPage2196State extends State<OutboundQualityPage2196> {
 
   List<OutboundQuality> _rows() {
     final xray = widget.xray;
-    final key = (xray.profilesVersion, xray.delayHistoryVersion);
+    // Round-3 (NEW-5): in-place renames are invisible
+    // to the store/delay versions — hash the display
+    // names once per build so a renamed row is not
+    // stale until the next list mutation.
+    var namesHash = xray.profiles.length;
+    for (final p in xray.profiles) {
+      namesHash = Object.hash(namesHash, p.id, p.displayName);
+    }
+    final key = (xray.profilesVersion, xray.delayHistoryVersion, namesHash);
     if (_rowsCache != null && _rowsKey == key) return _rowsCache!;
     _rowsKey = key;
     return _rowsCache = outboundQualityRanking(

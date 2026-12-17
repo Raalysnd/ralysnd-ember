@@ -330,11 +330,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           leading: Icon(sections[i].$2),
                           title: Text(sections[i].$3),
                           // Mirrors itself in right-to-left languages.
-                          trailing: const Icon(
-                            Icons.chevron_right_rounded,
-                          ),
-                          onTap: () =>
-                              setState(() => _open = sections[i].$1),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => setState(() => _open = sections[i].$1),
                         ),
                       ],
                     ],
@@ -352,11 +349,8 @@ class _SettingsPageState extends State<SettingsPage> {
                           leading: Icon(sections[i].$2),
                           title: Text(sections[i].$3),
                           // Mirrors itself in right-to-left languages.
-                          trailing: const Icon(
-                            Icons.chevron_right_rounded,
-                          ),
-                          onTap: () =>
-                              setState(() => _open = sections[i].$1),
+                          trailing: const Icon(Icons.chevron_right_rounded),
+                          onTap: () => setState(() => _open = sections[i].$1),
                         ),
                       ],
                     ],
@@ -375,11 +369,17 @@ class _SettingsPageState extends State<SettingsPage> {
             if (!fixed)
               Row(
                 children: [
-                  IconButton(
-                    tooltip: MaterialLocalizations.of(context)
-                        .backButtonTooltip,
-                    icon: const BackButtonIcon(),
-                    onPressed: () => setState(() => _open = null),
+                  Semantics(
+                    button: true,
+                    label: MaterialLocalizations.of(context).backButtonTooltip,
+                    onTap: () => setState(() => _open = null),
+                    excludeSemantics: true,
+                    child: IconButton(
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      icon: const BackButtonIcon(),
+                      onPressed: () => setState(() => _open = null),
+                    ),
                   ),
                   const SizedBox(width: 4),
                   Text(title, style: theme.textTheme.headlineSmall),
@@ -394,12 +394,17 @@ class _SettingsPageState extends State<SettingsPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                   Text(AppLocalizations.of(context).emberSettingsPageTheSettingsCouldNot),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberSettingsPageTheSettingsCouldNot,
+                  ),
                   const SizedBox(height: 12),
                   TextButton.icon(
                     onPressed: () => _load(),
                     icon: const Icon(Icons.refresh_rounded),
-                    label:  Text(AppLocalizations.of(context).emberSettingsRetry),
+                    label: Text(
+                      AppLocalizations.of(context).emberSettingsRetry,
+                    ),
                   ),
                 ],
               )
@@ -1212,7 +1217,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 child: const Icon(Icons.open_in_new_rounded, size: 20),
                 onTap: () => runShowingErrors(
                   context,
-                  () async => openUrl(AppLocalizations.of(context).emberAboutPageText((await _core.dashboardLink()).toString())),
+                  () async => openUrl(
+                    AppLocalizations.of(context).emberAboutPageText(
+                      (await _core.dashboardLink()).toString(),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -1395,10 +1404,16 @@ class _ProgramRow extends StatelessWidget {
             onPressed: onMode == null ? null : () => _chooseMode(context),
             child: Text(udpOnly ? l.tunProgramUdp : l.tunProgramAll),
           ),
-          IconButton(
-            tooltip: l.remove,
-            icon: const Icon(Icons.close_rounded),
-            onPressed: onRemove,
+          Semantics(
+            button: true,
+            label: l.remove,
+            onTap: onRemove,
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: l.remove,
+              icon: const Icon(Icons.close_rounded),
+              onPressed: onRemove,
+            ),
           ),
         ],
       ),
@@ -1911,13 +1926,24 @@ class _ProxyLoginState extends State<_ProxyLogin> {
             errorText: _error,
             isDense: true,
             border: const OutlineInputBorder(),
-            suffixIcon: IconButton(
-              tooltip: _show ? AppLocalizations.of(context).emberSettingsPageHidePassword : AppLocalizations.of(context).emberSettingsPageShowPassword,
-              icon: Icon(
-                _show ? Icons.visibility_off : Icons.visibility,
-                size: 18,
+            suffixIcon: Semantics(
+              button: true,
+              label: _show
+                  ? AppLocalizations.of(context).emberSettingsPageHidePassword
+                  : AppLocalizations.of(context).emberSettingsPageShowPassword,
+              onTap: () => setState(() => _show = !_show),
+              excludeSemantics: true,
+              child: IconButton(
+                tooltip: _show
+                    ? AppLocalizations.of(context).emberSettingsPageHidePassword
+                    : AppLocalizations.of(context)
+                          .emberSettingsPageShowPassword,
+                icon: Icon(
+                  _show ? Icons.visibility_off : Icons.visibility,
+                  size: 18,
+                ),
+                onPressed: () => setState(() => _show = !_show),
               ),
-              onPressed: () => setState(() => _show = !_show),
             ),
           ),
           onChanged: changed,
@@ -1959,7 +1985,8 @@ class _PortRow extends StatelessWidget {
   Widget build(BuildContext context) => _Row(
     icon: icon,
     label: label,
-    value: AppLocalizations.of(context).emberSettingsPageText5((portOf(listen) ?? '—').toString()),
+    value: AppLocalizations.of(context)
+        .emberSettingsPageText5((portOf(listen) ?? '—').toString()),
     onTap: listen.isEmpty ? null : onChange,
   );
 }
@@ -2250,7 +2277,11 @@ class _DestinationTestState extends State<_DestinationTest> {
               if (r.rule.isNotEmpty)
                 Text(l.ruleMatched(r.rule), style: theme.textTheme.bodySmall),
               if (r.resolved.isNotEmpty)
-                Text(AppLocalizations.of(context).emberSettingsPageText6((r.resolved).toString()), style: theme.textTheme.bodySmall),
+                Text(
+                  AppLocalizations.of(context)
+                      .emberSettingsPageText6((r.resolved).toString()),
+                  style: theme.textTheme.bodySmall,
+                ),
               if (r.portRefused)
                 Text(
                   l.portRefusedNote,
@@ -2438,7 +2469,12 @@ class _DnsResultRow extends StatelessWidget {
     final filtered = _filteredAnswer(r);
     String addrs(List<String> a) => a.isEmpty
         ? '—'
-        : [a.first, if (a.length > 1) AppLocalizations.of(context).emberSettingsPageText((a.length - 1).toString())].join(' ');
+        : [
+            a.first,
+            if (a.length > 1)
+              AppLocalizations.of(context)
+                  .emberSettingsPageText((a.length - 1).toString()),
+          ].join(' ');
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
@@ -2473,8 +2509,14 @@ class _DnsResultRow extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   ok
-                      ? AppLocalizations.of(context).emberSettingsPageText3((l.dnsAnswer).toString(), (ltr(addrs(r.addrs))).toString())
-                      : AppLocalizations.of(context).emberSettingsPageText2((l.dnsAnswer).toString(), (r.error).toString()),
+                      ? AppLocalizations.of(context).emberSettingsPageText3(
+                          (l.dnsAnswer).toString(),
+                          (ltr(addrs(r.addrs))).toString(),
+                        )
+                      : AppLocalizations.of(context).emberSettingsPageText2(
+                          (l.dnsAnswer).toString(),
+                          (r.error).toString(),
+                        ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: ok ? null : StatusColors.bad,
                   ),
@@ -2484,7 +2526,10 @@ class _DnsResultRow extends StatelessWidget {
                 if (r.differs && r.systemAddrs.isNotEmpty)
                   Text(
                     [
-                      AppLocalizations.of(context).emberSettingsPageText4((l.dnsNetworkAnswer).toString(), (ltr(addrs(r.systemAddrs))).toString()),
+                      AppLocalizations.of(context).emberSettingsPageText4(
+                        (l.dnsNetworkAnswer).toString(),
+                        (ltr(addrs(r.systemAddrs))).toString(),
+                      ),
                       if (filtered) l.dnsFiltered,
                     ].join(' · '),
                     style: theme.textTheme.bodySmall?.copyWith(

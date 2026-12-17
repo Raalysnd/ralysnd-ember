@@ -435,7 +435,10 @@ class _DesktopHome extends StatelessWidget {
                 _HomePill(
                   palette: p,
                   child: Text(
-                    AppLocalizations.of(context).emberOverviewPageText4((l.publicIp).toString(), (ltr(ip)).toString()),
+                    AppLocalizations.of(context).emberOverviewPageText4(
+                      (l.publicIp).toString(),
+                      (ltr(ip)).toString(),
+                    ),
                     style: theme.textTheme.labelLarge?.copyWith(color: p.muted),
                   ),
                 ),
@@ -515,7 +518,10 @@ class _DesktopHome extends StatelessWidget {
                   // Where apps set up by hand find the proxy, which always
                   // runs.
                   tooltip: _running && proxy != null
-                      ? AppLocalizations.of(context).emberOverviewPageText3((l.proxyServiceActive).toString(), (proxy.listen).toString())
+                      ? AppLocalizations.of(context).emberOverviewPageText3(
+                          (l.proxyServiceActive).toString(),
+                          (proxy.listen).toString(),
+                        )
                       : '',
                 ),
                 if (status.systemProxySupported)
@@ -1131,7 +1137,10 @@ class _PhoneHome extends StatelessWidget {
                       _HomePill(
                         palette: p,
                         child: Text(
-                          AppLocalizations.of(context).emberOverviewPageText4((l.publicIp).toString(), (ltr(ip)).toString()),
+                          AppLocalizations.of(context).emberOverviewPageText4(
+                            (l.publicIp).toString(),
+                            (ltr(ip)).toString(),
+                          ),
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: p.muted,
                           ),
@@ -1141,7 +1150,11 @@ class _PhoneHome extends StatelessWidget {
                       _HomePill(
                         palette: p,
                         child: Text(
-                          AppLocalizations.of(context).emberOverviewPageText2((l.modeProxyOnly).toString(), (ltr('127.0.0.1:${portOf(proxy.listen) ?? 10810}')).toString()),
+                          AppLocalizations.of(context).emberOverviewPageText2(
+                            (l.modeProxyOnly).toString(),
+                            (ltr('127.0.0.1:${portOf(proxy.listen) ?? 10810}'))
+                                .toString(),
+                          ),
                           style: theme.textTheme.labelLarge?.copyWith(
                             color: p.muted,
                           ),
@@ -1355,7 +1368,10 @@ class _HomeDelay extends StatelessWidget {
       final t => (l.milliseconds(t.responseMs), delayColor(t.responseMs)),
     };
     return Tooltip(
-      message: AppLocalizations.of(context).emberOverviewPageText5((l.realDelay).toString(), (l.testConnection).toString()),
+      message: AppLocalizations.of(context).emberOverviewPageText5(
+        (l.realDelay).toString(),
+        (l.testConnection).toString(),
+      ),
       child: Material(
         color: palette.card,
         shape: StadiumBorder(side: BorderSide(color: palette.cardBorder)),
@@ -1625,7 +1641,11 @@ class _HomeData extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  ltr(AppLocalizations.of(context).emberOverviewPageText6(((fraction * 100).round()).toString())),
+                  ltr(
+                    AppLocalizations.of(context).emberOverviewPageText6(
+                      ((fraction * 100).round()).toString(),
+                    ),
+                  ),
                   style:
                       (compact
                               ? theme.textTheme.labelMedium
@@ -1838,12 +1858,18 @@ class _NoticesState extends State<_Notices> {
                       ],
                     ),
                   ),
-                  IconButton(
-                    tooltip: l.dismiss,
-                    visualDensity: VisualDensity.compact,
-                    icon: const Icon(Icons.close_rounded, size: 16),
-                    onPressed: () =>
-                        setState(() => _dismissedNotices.add(n.key)),
+                  Semantics(
+                    button: true,
+                    label: l.dismiss,
+                    onTap: () => setState(() => _dismissedNotices.add(n.key)),
+                    excludeSemantics: true,
+                    child: IconButton(
+                      tooltip: l.dismiss,
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(Icons.close_rounded, size: 16),
+                      onPressed: () =>
+                          setState(() => _dismissedNotices.add(n.key)),
+                    ),
                   ),
                 ],
               ),
@@ -2062,11 +2088,17 @@ class _UpdateBanner extends StatelessWidget {
                 ),
               ],
               if (onClose != null)
-                IconButton(
-                  tooltip: l.dismiss,
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.close_rounded, size: 18, color: p.muted),
-                  onPressed: onClose,
+                Semantics(
+                  button: true,
+                  label: l.dismiss,
+                  onTap: onClose,
+                  excludeSemantics: true,
+                  child: IconButton(
+                    tooltip: l.dismiss,
+                    visualDensity: VisualDensity.compact,
+                    icon: Icon(Icons.close_rounded, size: 18, color: p.muted),
+                    onPressed: onClose,
+                  ),
                 ),
             ],
           ),
@@ -2190,7 +2222,11 @@ class _UdpNoticeState extends State<_UdpNotice> {
         final programs = [...(tun['programs'] as List<Object?>? ?? const [])];
         final known = programs.any(
           (p) =>
-              p is Map && AppLocalizations.of(context).emberAboutPageText((p['name']).toString()).toLowerCase() == program.toLowerCase(),
+              p is Map &&
+              AppLocalizations.of(context)
+                      .emberAboutPageText((p['name']).toString())
+                      .toLowerCase() ==
+                  program.toLowerCase(),
         );
         if (!known) {
           programs.add({
@@ -2419,16 +2455,27 @@ class _LowQuotaNoticeState extends State<_LowQuotaNotice> {
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: l.close,
-                    visualDensity: VisualDensity.compact,
-                    icon: Icon(Icons.close_rounded, size: 18, color: p.muted),
-                    onPressed: () {
+                  Semantics(
+                    button: true,
+                    label: l.close,
+                    onTap: () {
                       widget.settings.update(
                         lowQuotaDismissedAt: DateTime.now(),
                       );
                       setState(() {});
                     },
+                    excludeSemantics: true,
+                    child: IconButton(
+                      tooltip: l.close,
+                      visualDensity: VisualDensity.compact,
+                      icon: Icon(Icons.close_rounded, size: 18, color: p.muted),
+                      onPressed: () {
+                        widget.settings.update(
+                          lowQuotaDismissedAt: DateTime.now(),
+                        );
+                        setState(() {});
+                      },
+                    ),
                   ),
                 ],
               ),

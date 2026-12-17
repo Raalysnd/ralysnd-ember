@@ -11061,4 +11061,16 @@ class AppLocalizationsTr extends AppLocalizations {
   @override
   String get emberSettingsThisRulesetAddressUses =>
       'This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.';
+
+  @override
+  String get emberA11yRefreshLogs => 'Refresh logs';
+
+  @override
+  String get emberA11yDecreaseCount => 'Decrease count';
+
+  @override
+  String get emberA11yIncreaseCount => 'Increase count';
+
+  @override
+  String get emberProfileRowSelectMultiple => 'Select multiple';
 }

@@ -18,6 +18,7 @@
 /// spec in the build report).
 
 import 'dart:convert';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -55,8 +56,9 @@ class RuleBuilderPage extends StatefulWidget {
 
 class _RuleBuilderPageState extends State<RuleBuilderPage> {
   late final BuilderRule _rule = widget.initial.copy();
-  late final TextEditingController _name =
-      TextEditingController(text: widget.initial.name);
+  late final TextEditingController _name = TextEditingController(
+    text: widget.initial.name,
+  );
 
   @override
   void dispose() {
@@ -76,7 +78,10 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberRuleBuilderPageRuleBuilder, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberRuleBuilderPageRuleBuilder,
+          style: Ember.heading,
+        ),
         actions: [
           TextButton(
             onPressed: () {
@@ -110,7 +115,10 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                 TextField(
                   controller: _name,
                   style: Ember.body,
-                  decoration: emberField(context, AppLocalizations.of(context).emberRuleBuilderPageRuleName),
+                  decoration: emberField(
+                    context,
+                    AppLocalizations.of(context).emberRuleBuilderPageRuleName,
+                  ),
                   onChanged: (_) => _changed(),
                 ),
                 const SizedBox(height: 12),
@@ -125,7 +133,8 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                   ),
                 ),
                 MapSettingRow(
-                  label: AppLocalizations.of(context).emberRuleBuilderPageSendMatchesTo,
+                  label: AppLocalizations.of(context)
+                      .emberRuleBuilderPageSendMatchesTo,
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -159,10 +168,11 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                 // chip selected and nothing said it was inert.
                 if (_rule.outboundTag == bypassWarpOutboundTag &&
                     !widget.warpOverlay)
-                   Padding(
+                  Padding(
                     padding: EdgeInsets.only(bottom: 11),
                     child: Text(
-                      AppLocalizations.of(context).emberRuleBuilderPageThisRuleTargetsBypass,
+                      AppLocalizations.of(context)
+                          .emberRuleBuilderPageThisRuleTargetsBypass,
                       style: TextStyle(
                         fontSize: Ember.fontSmall,
                         color: Ember.warn,
@@ -177,8 +187,10 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                 // stays in the data (stored rules keep it);
                 // this page offers no path to set it.
                 MapSettingRow(
-                  label: AppLocalizations.of(context).emberRuleBuilderPageBlockHttpsSvcbLookups,
-                  subtitle: AppLocalizations.of(context).emberRuleBuilderPageNotSupportedByThe,
+                  label: AppLocalizations.of(context)
+                      .emberRuleBuilderPageBlockHttpsSvcbLookups,
+                  subtitle: AppLocalizations.of(context)
+                      .emberRuleBuilderPageNotSupportedByThe,
                   divider: false,
                   trailing: const MapToggle(value: false, onChanged: null),
                 ),
@@ -188,20 +200,18 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
             MapSettingsPanel(
               title: AppLocalizations.of(context).emberLabelConditions,
               children: [
-                _GroupEditor(
-                  group: _rule.root,
-                  depth: 0,
-                  onChanged: _changed,
-                ),
+                _GroupEditor(group: _rule.root, depth: 0, onChanged: _changed),
               ],
             ),
             const SizedBox(height: 14),
             MapSettingsPanel(
-              title: AppLocalizations.of(context).emberRuleBuilderPageCompiledRules,
+              title: AppLocalizations.of(context)
+                  .emberRuleBuilderPageCompiledRules,
               children: [
                 if (compiled.rules.isEmpty && compiled.issues.isEmpty)
                   Text(
-                    AppLocalizations.of(context).emberRuleBuilderPageNoConditionsYetThis,
+                    AppLocalizations.of(context)
+                        .emberRuleBuilderPageNoConditionsYetThis,
                     style: Ember.dimStyle,
                   ),
                 for (final rule in compiled.rules)
@@ -288,7 +298,10 @@ class _GroupEditor extends StatelessWidget {
                 },
               ),
               const Spacer(),
-              Text(AppLocalizations.of(context).emberRuleBuilderPageNot, style: Ember.caption),
+              Text(
+                AppLocalizations.of(context).emberRuleBuilderPageNot,
+                style: Ember.caption,
+              ),
               const SizedBox(width: 6),
               MapToggle(
                 value: group.negated,
@@ -319,10 +332,17 @@ class _GroupEditor extends StatelessWidget {
                 );
                 onChanged();
               },
-              icon: const Icon(Icons.add_rounded, size: 17, color: Ember.orange),
+              icon: const Icon(
+                Icons.add_rounded,
+                size: 17,
+                color: Ember.orange,
+              ),
               label: Text(
                 AppLocalizations.of(context).emberRuleBuilderPageAddCondition,
-                style: TextStyle(color: Ember.orange, fontSize: Ember.fontSmall),
+                style: TextStyle(
+                  color: Ember.orange,
+                  fontSize: Ember.fontSmall,
+                ),
               ),
             ),
           ),
@@ -419,13 +439,21 @@ class _ConditionRow extends StatelessWidget {
               },
             ),
           ),
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberRuleBuilderPageRemoveCondition,
-            onPressed: onRemove,
-            icon: const Icon(
-              Icons.delete_outline_rounded,
-              color: Ember.dim,
-              size: 20,
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context)
+                .emberRuleBuilderPageRemoveCondition,
+            onTap: onRemove,
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context)
+                  .emberRuleBuilderPageRemoveCondition,
+              onPressed: onRemove,
+              icon: const Icon(
+                Icons.delete_outline_rounded,
+                color: Ember.dim,
+                size: 20,
+              ),
             ),
           ),
         ],

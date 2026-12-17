@@ -11048,4 +11048,16 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get emberSettingsThisRulesetAddressUses =>
       'این نشانی مجموعه‌قانون از http ساده استفاده می‌کند، نه https. هر کسی در مسیر شبکه می‌تواند قانون‌های مسیریابی آن را جایگزین کند. فقط اگر به این شبکه اعتماد دارید واردش کنید.';
+
+  @override
+  String get emberA11yRefreshLogs => 'تازه‌سازی گزارش‌ها';
+
+  @override
+  String get emberA11yDecreaseCount => 'کم کردن تعداد';
+
+  @override
+  String get emberA11yIncreaseCount => 'زیاد کردن تعداد';
+
+  @override
+  String get emberProfileRowSelectMultiple => 'انتخاب چندتایی';
 }

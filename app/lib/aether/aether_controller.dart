@@ -1588,10 +1588,9 @@ class AetherController extends ChangeNotifier {
   /// own teardown only for the attempt that still owns the
   /// session.
   Future<void> _teardownIfOwned(Object busyToken) async {
-    final attemptStartMs =
-        _connectStartedAt?.millisecondsSinceEpoch ?? 0;
+    final attemptStartMs = _connectStartedAt?.millisecondsSinceEpoch ?? 0;
     if (identical(_busyToken, busyToken)) {
-      await _teardown();
+      await _teardown(token: busyToken);
       return;
     }
     // Build 2205 (scan 39): ownership lost to a
@@ -1603,29 +1602,41 @@ class AetherController extends ChangeNotifier {
     // so a fresh connect cannot slip in) and tear down.
     // A claim held by a NEWER attempt still refuses.
     if (_busyToken == null) {
-      // 2205r2 (39): identity, not just an empty claim —
-      // a session that started BEFORE this attempt (an
-      // adopted/live one) is never torn down by it.
-      await refresh();
-      if (_engine.running &&
-          _engine.sinceMs > 0 &&
-          attemptStartMs > 0 &&
-          _engine.sinceMs < attemptStartMs - 5000) {
-        return;
-      }
+      // 2205r3 (R2-1): claim FIRST, synchronously — the
+      // refresh below used to run before the claim, so a
+      // fresh connect B could claim+start inside that
+      // window and this teardown then overwrote B's token
+      // and killed B's live session.
       _busyToken = busyToken;
       try {
-        await _teardown();
+        // 2205r2 (39): identity, not just an empty claim —
+        // a session that started BEFORE this attempt (an
+        // adopted/live one) is never torn down by it.
+        await refresh();
+        if (!identical(_busyToken, busyToken)) return;
+        if (_engine.running &&
+            _engine.sinceMs > 0 &&
+            attemptStartMs > 0 &&
+            _engine.sinceMs < attemptStartMs - 5000) {
+          return;
+        }
+        await _teardown(token: busyToken);
       } finally {
         if (identical(_busyToken, busyToken)) _busyToken = null;
       }
     }
   }
 
-  Future<void> _teardown() async {
+  Future<void> _teardown({Object? token}) async {
     // Build 2205 (scan 80): teardown failures surface
     // instead of vanishing into empty catches — each
     // step still runs whatever the other did.
+    // 2205r3 (R2-1): a token-scoped teardown re-checks
+    // ownership before EACH step — a disconnect that
+    // stole the claim (and a reconnect that followed it)
+    // must not be stopped by this attempt's late step.
+    bool owned() => token == null || identical(_busyToken, token);
+    if (!owned()) return;
     try {
       await AetherPlatform.setTun(
         on: false,
@@ -1637,6 +1648,7 @@ class AetherController extends ChangeNotifier {
     } catch (e) {
       _lastError = 'The VPN tunnel did not stop: $e';
     }
+    if (!owned()) return;
     try {
       await AetherPlatform.stop(slot);
     } catch (e) {
@@ -1653,7 +1665,7 @@ class AetherController extends ChangeNotifier {
     _busyToken = busyToken;
     notifyListeners();
     try {
-      await _teardown();
+      await _teardown(token: busyToken);
       final deadline = DateTime.now().add(const Duration(seconds: 10));
       while (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -1698,19 +1710,21 @@ class AetherController extends ChangeNotifier {
           // name and takes the full teardown.)
           await AetherPlatform.stop(slot);
         } else {
-          await _teardown();
+          await _teardown(token: busyToken);
         }
       }
       // Build 2205 (scan 5): expiry is not success.
-      final stillUp = _engine.running ||
-          (tunRunning && tunName == displayName);
-      if (identical(_busyToken, busyToken) && stillUp) {
+      // 2205r3 (R2-7): expiry NEVER confirms — the loop
+      // above returns true only on a strict read; a
+      // cached/fail-open "stopped" at expiry used to
+      // return true with no confirmation at all.
+      if (identical(_busyToken, busyToken)) {
         _lastError =
             'Disconnect did not finish — the session may '
             'still be running. Try Disconnect again.';
         notifyListeners();
       }
-      return !stillUp;
+      return false;
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       // Build 2175 (component 2): seal this slot's identities on

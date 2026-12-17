@@ -149,21 +149,44 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          IconButton(
-                            tooltip: AppLocalizations.of(context)
+                          Semantics(
+                            button: true,
+                            enabled:
+                                (i == 0 ? null : () => _move(i, -1)) != null,
+                            label: AppLocalizations.of(context)
                                 .emberAutomationPagesMoveUp,
-                            icon: const Icon(Icons.arrow_upward, size: 18),
-                            color: MapUi.faint,
-                            onPressed: i == 0 ? null : () => _move(i, -1),
+                            onTap: i == 0 ? null : () => _move(i, -1),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberAutomationPagesMoveUp,
+                              icon: const Icon(Icons.arrow_upward, size: 18),
+                              color: MapUi.faint,
+                              onPressed: i == 0 ? null : () => _move(i, -1),
+                            ),
                           ),
-                          IconButton(
-                            tooltip: AppLocalizations.of(context)
+                          Semantics(
+                            button: true,
+                            enabled:
+                                (i == s.fallbackChain.length - 1
+                                    ? null
+                                    : () => _move(i, 1)) !=
+                                null,
+                            label: AppLocalizations.of(context)
                                 .emberAutomationPagesMoveDown,
-                            icon: const Icon(Icons.arrow_downward, size: 18),
-                            color: MapUi.faint,
-                            onPressed: i == s.fallbackChain.length - 1
+                            onTap: i == s.fallbackChain.length - 1
                                 ? null
                                 : () => _move(i, 1),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberAutomationPagesMoveDown,
+                              icon: const Icon(Icons.arrow_downward, size: 18),
+                              color: MapUi.faint,
+                              onPressed: i == s.fallbackChain.length - 1
+                                  ? null
+                                  : () => _move(i, 1),
+                            ),
                           ),
                         ],
                       ),
@@ -371,15 +394,25 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
               for (var i = 0; i < s.trustedSsids.length; i++)
                 MapSettingRow(
                   label: s.trustedSsids[i],
-                  trailing: IconButton(
-                    tooltip: AppLocalizations.of(context).remove,
-                    icon: const Icon(Icons.close, size: 18),
-                    color: MapUi.faint,
-                    onPressed: () {
+                  trailing: Semantics(
+                    button: true,
+                    label: AppLocalizations.of(context).remove,
+                    onTap: () {
                       final next = [...s.trustedSsids]..removeAt(i);
                       s.update(trustedSsids: next);
                       setState(() {});
                     },
+                    excludeSemantics: true,
+                    child: IconButton(
+                      tooltip: AppLocalizations.of(context).remove,
+                      icon: const Icon(Icons.close, size: 18),
+                      color: MapUi.faint,
+                      onPressed: () {
+                        final next = [...s.trustedSsids]..removeAt(i);
+                        s.update(trustedSsids: next);
+                        setState(() {});
+                      },
+                    ),
                   ),
                 ),
               Padding(

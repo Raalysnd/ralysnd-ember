@@ -147,6 +147,10 @@ Map<String, dynamic> buildTrustTunnelConfig(
   // the setting; default off = the profile's own
   // anti_dpi alone, byte-identical to before.
   bool sidecarTlsFragment = false,
+  // Build 2205 round 3 (rescan R2-1 audit): loopback
+  // login for the mixed inbound, as buildSingBoxConfig.
+  String inboundUser = '',
+  String inboundPass = '',
 }) {
   final o = p.trustTunnelOpts;
   final quic = o['quic'] == true;
@@ -205,6 +209,10 @@ Map<String, dynamic> buildTrustTunnelConfig(
         'tag': 'in',
         'listen': '127.0.0.1',
         'listen_port': trustTunnelListenPort,
+        if (inboundUser.isNotEmpty && inboundPass.isNotEmpty)
+          'users': [
+            {'username': inboundUser, 'password': inboundPass},
+          ],
       },
     ],
     'outbounds': [outbound],

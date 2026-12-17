@@ -8,6 +8,7 @@
 // the rules themselves.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/sni_spoof.dart';
@@ -63,11 +64,19 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberSettingsSniSpoofingRules, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsSniSpoofingRules,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
+          ),
           children: [
             Text(
               AppLocalizations.of(context).emberSniSpoofPageForADomainIn,
@@ -75,11 +84,11 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
             ),
             const SizedBox(height: 14),
             if (rules.isEmpty)
-               GlassCard(
+              GlassCard(
                 child: EmberEmpty(
                   icon: Icons.visibility_off_outlined,
-                  text:
-                      AppLocalizations.of(context).emberSniSpoofPageNoRulesYetAdd,
+                  text: AppLocalizations.of(context)
+                      .emberSniSpoofPageNoRulesYetAdd,
                 ),
               )
             else
@@ -87,14 +96,12 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
                 child: Column(
                   children: [
                     for (var i = 0; i < rules.length; i++) ...[
-                      if (i > 0)
-                        const Divider(color: Ember.line, height: 18),
+                      if (i > 0) const Divider(color: Ember.line, height: 18),
                       Row(
                         children: [
                           Expanded(
                             child: Column(
-                              crossAxisAlignment:
-                                  CrossAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
                                   rules[i].label,
@@ -105,30 +112,50 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
                                 const SizedBox(height: 2),
                                 Text(
                                   rules[i].method.isEmpty
-                                      ? AppLocalizations.of(context).emberSniSpoofPageCoreDefaultMethod
-                                      : AppLocalizations.of(context).emberSniSpoofPageMethod((rules[i].method).toString()),
+                                      ? AppLocalizations.of(context)
+                                            .emberSniSpoofPageCoreDefaultMethod
+                                      : AppLocalizations.of(context)
+                                            .emberSniSpoofPageMethod(
+                                              (rules[i].method).toString(),
+                                            ),
                                   style: Ember.body,
                                 ),
                               ],
                             ),
                           ),
-                          IconButton(
-                            tooltip: AppLocalizations.of(context).emberSniSpoofPageEditRule,
-                            icon: const Icon(
-                              Icons.edit_outlined,
-                              size: 19,
-                              color: Ember.dim,
+                          Semantics(
+                            button: true,
+                            label: AppLocalizations.of(context)
+                                .emberSniSpoofPageEditRule,
+                            onTap: () => _editRule(rules[i]),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberSniSpoofPageEditRule,
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 19,
+                                color: Ember.dim,
+                              ),
+                              onPressed: () => _editRule(rules[i]),
                             ),
-                            onPressed: () => _editRule(rules[i]),
                           ),
-                          IconButton(
-                            tooltip: AppLocalizations.of(context).emberSniSpoofPageDeleteRule,
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 19,
-                              color: Ember.dim,
+                          Semantics(
+                            button: true,
+                            label: AppLocalizations.of(context)
+                                .emberSniSpoofPageDeleteRule,
+                            onTap: () => _deleteRule(rules[i]),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberSniSpoofPageDeleteRule,
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 19,
+                                color: Ember.dim,
+                              ),
+                              onPressed: () => _deleteRule(rules[i]),
                             ),
-                            onPressed: () => _deleteRule(rules[i]),
                           ),
                         ],
                       ),
@@ -140,12 +167,12 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
             OutlinedButton.icon(
               onPressed: () => _editRule(null),
               icon: const Icon(Icons.add_rounded, size: 19),
-              label:  Text(AppLocalizations.of(context).emberSniSpoofPageAddARule),
+              label: Text(
+                AppLocalizations.of(context).emberSniSpoofPageAddARule,
+              ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Ember.orange,
-                side: BorderSide(
-                  color: Ember.orange.withValues(alpha: 0.7),
-                ),
+                side: BorderSide(color: Ember.orange.withValues(alpha: 0.7)),
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
@@ -176,9 +203,7 @@ class _RuleDialogState extends State<_RuleDialog> {
   late final _domain = TextEditingController(
     text: widget.existing?.domain ?? '',
   );
-  late final _spoof = TextEditingController(
-    text: widget.existing?.spoof ?? '',
-  );
+  late final _spoof = TextEditingController(text: widget.existing?.spoof ?? '');
   late String _method = widget.existing?.method ?? '';
 
   @override
@@ -203,7 +228,9 @@ class _RuleDialogState extends State<_RuleDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(
-        widget.existing == null ? AppLocalizations.of(context).emberSniSpoofPageAddARule : AppLocalizations.of(context).emberSniSpoofPageEditRule,
+        widget.existing == null
+            ? AppLocalizations.of(context).emberSniSpoofPageAddARule
+            : AppLocalizations.of(context).emberSniSpoofPageEditRule,
         style: Ember.heading,
       ),
       content: Column(
@@ -213,13 +240,19 @@ class _RuleDialogState extends State<_RuleDialog> {
           TextField(
             controller: _domain,
             style: Ember.body.copyWith(color: Ember.text),
-            decoration: emberField(context, AppLocalizations.of(context).emberSniSpoofPageDomainEGExample),
+            decoration: emberField(
+              context,
+              AppLocalizations.of(context).emberSniSpoofPageDomainEGExample,
+            ),
           ),
           const SizedBox(height: 10),
           TextField(
             controller: _spoof,
             style: Ember.body.copyWith(color: Ember.text),
-            decoration: emberField(context, AppLocalizations.of(context).emberSniSpoofPageDecoyNameEG),
+            decoration: emberField(
+              context,
+              AppLocalizations.of(context).emberSniSpoofPageDecoyNameEG,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -227,7 +260,8 @@ class _RuleDialogState extends State<_RuleDialog> {
             runSpacing: 7,
             children: [
               EmberChip(
-                label: AppLocalizations.of(context).emberSniSpoofPageCoreDefault,
+                label: AppLocalizations.of(context)
+                    .emberSniSpoofPageCoreDefault,
                 compact: true,
                 selected: _method.isEmpty,
                 onTap: () => setState(() => _method = ''),
@@ -246,7 +280,7 @@ class _RuleDialogState extends State<_RuleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child:  Text(AppLocalizations.of(context).emberShellCancel),
+          child: Text(AppLocalizations.of(context).emberShellCancel),
         ),
         TextButton(
           onPressed: _valid
@@ -261,7 +295,7 @@ class _RuleDialogState extends State<_RuleDialog> {
                   ),
                 )
               : null,
-          child:  Text(
+          child: Text(
             AppLocalizations.of(context).emberRuleBuilderPageSave,
             style: TextStyle(color: Ember.orange),
           ),

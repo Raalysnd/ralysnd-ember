@@ -394,10 +394,16 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
             ),
           ),
           const SizedBox(width: 8),
-          IconButton(
-            icon: const Icon(Icons.copy_rounded, color: Ember.dim, size: 18),
-            tooltip: AppLocalizations.of(context).cloudGroupCopyAll,
-            onPressed: () => _copyText(node.uri),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).cloudGroupCopyAll,
+            onTap: () => _copyText(node.uri),
+            excludeSemantics: true,
+            child: IconButton(
+              icon: const Icon(Icons.copy_rounded, color: Ember.dim, size: 18),
+              tooltip: AppLocalizations.of(context).cloudGroupCopyAll,
+              onPressed: () => _copyText(node.uri),
+            ),
           ),
         ],
       ),

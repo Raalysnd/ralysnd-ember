@@ -238,19 +238,23 @@ class LanternPlatform {
     // Build 2149 (audit A43-27): the stored smart-routing
     // choice; the service applies it after core init.
     bool smartOn = false,
-  }) => _channel.invokeMethod<void>('lanternSetOn', {
-    'on': on,
-    'ipv6': ipv6,
-    'mtu': mtu,
-    'dns': dns,
-    'killSwitch': killSwitch,
-    'tag': tag,
-    'pinCountry': pinCountry,
-    'pinCode': pinCode,
-    'smartOn': smartOn,
-  });
+  }) => _channel
+      .invokeMethod<void>('lanternSetOn', {
+        'on': on,
+        'ipv6': ipv6,
+        'mtu': mtu,
+        'dns': dns,
+        'killSwitch': killSwitch,
+        'tag': tag,
+        'pinCountry': pinCountry,
+        'pinCode': pinCode,
+        'smartOn': smartOn,
+      })
+      .timeout(const Duration(minutes: 3));
 
-  static Future<void> stop() => _channel.invokeMethod<void>('lanternStop').timeout(const Duration(seconds: 15));
+  static Future<void> stop() => _channel
+      .invokeMethod<void>('lanternStop')
+      .timeout(const Duration(seconds: 15));
 
   static Future<LanternState> state() async {
     // Build 2116 (AB-11): catch→stopped, like the rest of
@@ -266,9 +270,9 @@ class LanternPlatform {
   /// 2205r2 (5): stop-confirmation read — throws on a
   /// failed read instead of reading as stopped.
   static Future<LanternState> stateStrict() async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-      'lanternState',
-    ).timeout(const Duration(seconds: 10));
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('lanternState')
+        .timeout(const Duration(seconds: 10));
     if (m == null) throw StateError('lantern state unavailable');
     return LanternState.fromMap(m);
   }
@@ -276,12 +280,14 @@ class LanternPlatform {
   /// Asks the :lantern process to initialize the core and
   /// publish its server list; the list arrives through
   /// [state] (the service publishes it when the fetch lands).
-  static Future<void> fetchServers() =>
-      _channel.invokeMethod<void>('lanternFetchServers');
+  static Future<void> fetchServers() => _channel
+      .invokeMethod<void>('lanternFetchServers')
+      .timeout(const Duration(seconds: 30));
 
   /// The real smart-routing API (Mobile.setSmartRoutingEnabled).
-  static Future<void> setSmartRouting(bool on) =>
-      _channel.invokeMethod<void>('lanternSetSmartRouting', {'on': on});
+  static Future<void> setSmartRouting(bool on) => _channel
+      .invokeMethod<void>('lanternSetSmartRouting', {'on': on})
+      .timeout(const Duration(seconds: 30));
 
   /// Registers a private server through
   /// Mobile.addServerManagerInstance (build 2129, replacing
@@ -292,17 +298,20 @@ class LanternPlatform {
     required int port,
     required String token,
     required String tag,
-  }) => _channel.invokeMethod<void>('lanternAddPrivateServer', {
-    'ip': ip,
-    'port': port,
-    'token': token,
-    'tag': tag,
-  });
+  }) => _channel
+      .invokeMethod<void>('lanternAddPrivateServer', {
+        'ip': ip,
+        'port': port,
+        'token': token,
+        'tag': tag,
+      })
+      .timeout(const Duration(seconds: 30));
 
   /// Removes a private server by its tag
   /// (Mobile.deletePrivateServerByName).
-  static Future<void> removePrivateServer(String tag) =>
-      _channel.invokeMethod<void>('lanternRemovePrivateServer', {'tag': tag});
+  static Future<void> removePrivateServer(String tag) => _channel
+      .invokeMethod<void>('lanternRemovePrivateServer', {'tag': tag})
+      .timeout(const Duration(seconds: 30));
 
   /// Build 2131: switches a RUNNING session to [tag]
   /// ("" = automatic) inside the live tunnel — the service
@@ -313,9 +322,11 @@ class LanternPlatform {
     String tag, {
     String pinCountry = '',
     String pinCode = '',
-  }) => _channel.invokeMethod<void>('lanternSwitch', {
-    'tag': tag,
-    'pinCountry': pinCountry,
-    'pinCode': pinCode,
-  });
+  }) => _channel
+      .invokeMethod<void>('lanternSwitch', {
+        'tag': tag,
+        'pinCountry': pinCountry,
+        'pinCode': pinCode,
+      })
+      .timeout(const Duration(seconds: 30));
 }

@@ -19,6 +19,8 @@
 #   libbox-plugin-src/com/...  — the bridgeplugin sources
 #   $ANDROID_HOME/build-tools/*/d8
 #   kotlin-compiler-embeddable from the Gradle distribution
+#     ($KOTLIN_JAR when set — CI, where there is no local
+#     toolchain tree; otherwise the local toolchain path)
 #   $ANDROID_HOME/platforms/android-37/android.jar
 #
 # Usage: ./build-libbox-plugin.sh [--check-only]
@@ -35,8 +37,11 @@ ANDROID_HOME="${ANDROID_HOME:-/home/hatch/workspace/ember-app/toolchain/android-
 
 D8="$(ls -d "$ANDROID_HOME"/build-tools/*/d8 | sort -V | tail -1)"
 ANDROID_JAR="$(ls -d "$ANDROID_HOME"/platforms/android-*/android.jar | sort -V | tail -1)"
-KOTLIN_JAR="$(find /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper/dists -name 'kotlin-compiler-embeddable-*.jar' 2>/dev/null | head -1)"
-STDLIB_JAR="$(dirname "$KOTLIN_JAR")/kotlin-stdlib-2.2.21.jar"
+KOTLIN_JAR="${KOTLIN_JAR:-$(find /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper/dists -name 'kotlin-compiler-embeddable-*.jar' 2>/dev/null | head -1)}"
+# stdlib ships beside the compiler in the Gradle lib/ dir,
+# at the compiler's own version (2.2.21 in gradle-9.3.1).
+KOTLIN_VER="$(basename "$KOTLIN_JAR" | sed -n 's/^kotlin-compiler-embeddable-\(.*\)\.jar$/\1/p')"
+STDLIB_JAR="$(dirname "$KOTLIN_JAR")/kotlin-stdlib-${KOTLIN_VER:-2.2.21}.jar"
 
 for f in "$D8" "$ANDROID_JAR" "$KOTLIN_JAR" "$STDLIB_JAR" "$LIBS_DIR/libbox.aar"; do
   [ -f "$f" ] || { echo "MISSING: $f" >&2; exit 1; }

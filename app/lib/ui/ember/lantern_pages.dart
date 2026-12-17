@@ -1099,15 +1099,24 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
           style: Ember.heading,
         ),
         actions: [
-          IconButton(
-            onPressed: () => setState(() => _logs = widget.lantern.readLogs()),
-            icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberA11yRefreshLogs,
+            onTap: () => setState(() => _logs = widget.lantern.readLogs()),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberA11yRefreshLogs,
+              onPressed: () =>
+                  setState(() => _logs = widget.lantern.readLogs()),
+              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+            ),
           ),
           // Build 2092 (item 51): Clear carries a tooltip
           // and confirms first, like the other log pages.
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
-            onPressed: () async {
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+            onTap: () async {
               final confirmed = await showEmberConfirm(
                 context,
                 title: AppLocalizations.of(context).emberOpenvpnPagesClearLogs2,
@@ -1119,7 +1128,24 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
               await widget.lantern.clearLogs();
               setState(() => _logs = widget.lantern.readLogs());
             },
-            icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+              onPressed: () async {
+                final confirmed = await showEmberConfirm(
+                  context,
+                  title: AppLocalizations.of(context)
+                      .emberOpenvpnPagesClearLogs2,
+                  message: AppLocalizations.of(context)
+                      .emberLanternPagesDeleteTheSavedLantern,
+                  confirmLabel: AppLocalizations.of(context).emberSettingsClear,
+                );
+                if (!confirmed) return;
+                await widget.lantern.clearLogs();
+                setState(() => _logs = widget.lantern.readLogs());
+              },
+              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            ),
           ),
         ],
       ),

@@ -215,18 +215,18 @@ class _AetherStatusCard extends StatelessWidget {
       children: [
         Center(child: Text(tracked, style: Ember.microLabelOrange)),
         const SizedBox(height: 10),
-        // Build 2147 (strict-audit F11): no FittedBox —
-        // the hero word ellipsises at extreme scales
-        // instead of shrinking off-token. (No Flexible:
-        // this column's height is unbounded.)
+        // Build 2147 (strict-audit F11): no FittedBox.
+        // Round-3 (scan 62): the hero word WRAPS at
+        // large text scales instead of ellipsising —
+        // 'Cloudflare MASQUE' cut to 'Cloudflare MA…'
+        // hid which engine this is. (No Flexible: this
+        // column's height is unbounded.)
         SizedBox(
           width: double.infinity,
           child: Text(
             _aetherHeroWord(controller),
             style: Ember.hero,
             textAlign: TextAlign.center,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
           ),
         ),
         const SizedBox(height: 10),
@@ -237,9 +237,14 @@ class _AetherStatusCard extends StatelessWidget {
               width: 9,
               height: 9,
               decoration: BoxDecoration(
-                color: on
+                // Round-3 (scan 25): green only on the
+                // verified exit trace, like the word.
+                color:
+                    on &&
+                        !controller.exitUnverified &&
+                        controller.exitTrace != null
                     ? Ember.green
-                    : state.running || controller.connecting
+                    : on || state.running || controller.connecting
                     ? Ember.amber
                     : Ember.faint,
                 shape: BoxShape.circle,

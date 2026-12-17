@@ -267,19 +267,26 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
           style: Ember.hero.copyWith(fontSize: Ember.fontDisplay),
         ),
         actions: [
-          IconButton(
-            onPressed: _saving ? null : () => unawaited(_save()),
-            icon: _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Ember.orange,
-                    ),
-                  )
-                : const Icon(Icons.check_rounded, color: Ember.orange),
-            tooltip: AppLocalizations.of(context).save,
+          Semantics(
+            button: true,
+            enabled: (_saving ? null : () => unawaited(_save())) != null,
+            label: AppLocalizations.of(context).save,
+            onTap: _saving ? null : () => unawaited(_save()),
+            excludeSemantics: true,
+            child: IconButton(
+              onPressed: _saving ? null : () => unawaited(_save()),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Ember.orange,
+                      ),
+                    )
+                  : const Icon(Icons.check_rounded, color: Ember.orange),
+              tooltip: AppLocalizations.of(context).save,
+            ),
           ),
         ],
       ),

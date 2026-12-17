@@ -729,6 +729,9 @@ class LanternVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
         LanternStateStore.bindAppContext(this)
     }
 
@@ -770,12 +773,24 @@ class LanternVpnService : VpnService() {
                 startInForeground()
                 val ipv6 = intent.getBooleanExtra(EXTRA_IPV6, true)
                 val mtu = clampMtu(intent.getIntExtra(EXTRA_MTU, MTU))
+                // 2205r3 (R2-10): strict parse, same 1.1.1.1
+                // fallback — invalid v6 ('abcd:ef', ':::')
+                // passed the charset regex before.
                 val dns = intent.getStringExtra(EXTRA_DNS)
                     ?.split(",")?.firstOrNull()?.trim()
-                    ?.takeIf {
-                        it.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) ||
-                            (it.contains(":") &&
-                                it.matches(Regex("""[0-9a-fA-F:.]+""")))
+                    ?.takeIf { candidate ->
+                        val v4 = candidate.matches(
+                            Regex("""\d{1,3}(\.\d{1,3}){3}"""),
+                        ) && candidate.split(".").all {
+                            (it.toIntOrNull() ?: 256) in 0..255
+                        }
+                        val v6 = candidate.contains(":") &&
+                            candidate.matches(Regex("""[0-9a-fA-F:.]+""")) &&
+                            runCatching {
+                                java.net.InetAddress.getByName(candidate)
+                                    .hostAddress?.contains(":") == true
+                            }.getOrDefault(false)
+                        v4 || v6
                     } ?: "1.1.1.1"
                 val tag = intent.getStringExtra(EXTRA_TAG) ?: ""
                 val pinCountry =
@@ -979,7 +994,7 @@ class LanternVpnService : VpnService() {
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.addPrivate", e)
                         LanternStateStore.privateResult =
-                            "error|$tag|Adding your private server failed: " +
+                            "error|${verdictTag(tag)}|Adding your private server failed: " +
                             (e.message ?: e.toString())
                     } finally {
                         LanternStateStore.republish()
@@ -1263,20 +1278,36 @@ class LanternVpnService : VpnService() {
                         // torn down on proof failure (owner
                         // guard); it stays honestly unproven.
                         if (!proofSettled &&
-                            nowMs - connectedSinceMs >= 3_000
+                            nowMs - connectedSinceMs >= 5_000
                         ) {
                             proofSettled = true
                             proofBaseUp = traffic.first
                             proofBaseDown = traffic.second
                         }
-                        val movedBytes = if (proofBaseUp >= 0) {
-                            (traffic.first - proofBaseUp).coerceAtLeast(0) +
-                                (traffic.second - proofBaseDown)
-                                    .coerceAtLeast(0)
+                        // 2205r3 (R2-8): the UID counter also
+                        // counts the core's own control
+                        // traffic — 16 KiB after a 3 s settle
+                        // was reachable by control alone.
+                        // Proof now needs real user volume
+                        // BOTH ways after a 5 s settle:
+                        // >=128 KiB down and >=8 KiB up.
+                        // (Strict request-proof gate remains
+                        // owner-deferred; unproven stays up.)
+                        val movedDown = if (proofBaseDown >= 0) {
+                            (traffic.second - proofBaseDown)
+                                .coerceAtLeast(0)
                         } else {
                             0L
                         }
-                        val moved = proofSettled && movedBytes >= 16_384L
+                        val movedUp = if (proofBaseUp >= 0) {
+                            (traffic.first - proofBaseUp)
+                                .coerceAtLeast(0)
+                        } else {
+                            0L
+                        }
+                        val moved = proofSettled &&
+                            movedDown >= 131_072L &&
+                            movedUp >= 8_192L
                         when {
                             moved -> {
                                 LanternStateStore.proven = true
@@ -1472,6 +1503,7 @@ class LanternVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         underlyingWatch.stop()
         EngineClaim.release(this, EngineClaim.LANTERN)
         startGen.incrementAndGet()

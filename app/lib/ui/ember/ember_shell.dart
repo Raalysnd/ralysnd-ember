@@ -33,6 +33,7 @@ import '../../xray/fallback_groups.dart';
 import '../../xray/wg_conf.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
+import '../../xray/xray_platform.dart';
 import 'aether_pages.dart';
 import 'app_lock.dart';
 import 'battery_report.dart';
@@ -72,6 +73,27 @@ bool xraySectionActive({
 }) {
   if (!running && !connecting) return false;
   return wireGuardSection == sessionIsWireGuard;
+}
+
+/// 2205r5: the proof bar a session must clear before it is
+/// LEARNED as this network's winner — the same bar round 3
+/// set for Lantern/URnetwork (R2-8) and round 4 for plain
+/// WireGuard (R3-3, [wgPeerLiveness]): the controller's
+/// data-plane proof ([XrayState.verified], stamped only for
+/// the session it verified), or real volume both ways past
+/// a settle window — 128 KiB down + 8 KiB up. Up to 2205r4
+/// the winner was learned on up+down > 0 after 10 s, so
+/// handshake retries / control traffic on a session that
+/// never carried data taught the preselection a dead
+/// profile. [nowMs] is the test seam for the settle window.
+/// Pure.
+bool xrayWinnerProofMet(XrayState st, {required int nowMs}) {
+  if (!st.running) return false;
+  if (st.verified) return true;
+  return st.sinceMs > 0 &&
+      nowMs - st.sinceMs >= wgProofSettleMs &&
+      st.downBytes >= wgProofDownBytes &&
+      st.upBytes >= wgProofUpBytes;
 }
 
 /// Claim re-arbitration adoption (build 2193 shape, kept
@@ -1088,25 +1110,45 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // judge on a FRESH status, never the poll cache — a
     // stale phase burned 30 s or skipped the stop, and a
     // null status with the native side on stopped nothing.
-    await core.refreshFresh();
-    var phase = core.status?.state.phase;
-    final nativeOn =
-        phase == null && (await AndroidCore.mozillaOnState()) == true;
+    // 2205r3 (R2-4): refreshFresh is fail-closed — its
+    // bool was discarded and a stale cached "off" judged
+    // over a live Mozilla. A failed fresh read (or a
+    // null phase) consults the native on-state, and an
+    // unknown native state stops anyway (setOn(false)
+    // is idempotent) instead of returning true.
+    final fresh = await core.refreshFresh();
+    var phase = fresh ? core.status?.state.phase : null;
+    final nativeState = phase == null
+        ? await AndroidCore.mozillaOnState()
+        : null;
+    final nativeOn = phase == null && nativeState != false;
     if (phase == Phase.running ||
         phase == Phase.starting ||
         phase == Phase.waiting ||
         phase == Phase.error ||
+        phase == Phase.unknown ||
         core.switchingProxy ||
         nativeOn) {
       await core.setOn(false);
+      var confirmedOff = false;
       for (var i = 0; i < 150; i++) {
-        if (core.status?.state.phase == Phase.off) break;
         await Future<void>.delayed(const Duration(milliseconds: 200));
-        if (i % 5 == 4) await core.refreshFresh();
+        if (i % 5 == 4 || core.status?.state.phase == Phase.off) {
+          // Only a FRESH read confirms off (R2-4).
+          if (await core.refreshFresh() &&
+              core.status?.state.phase == Phase.off) {
+            confirmedOff = true;
+            break;
+          }
+        }
       }
-      await core.refreshFresh();
+      if (!confirmedOff &&
+          await core.refreshFresh() &&
+          core.status?.state.phase == Phase.off) {
+        confirmedOff = true;
+      }
       phase = core.status?.state.phase;
-      if (phase != Phase.off) {
+      if (!confirmedOff) {
         _xray.diagnostics.add(
           'connect',
           'Mozilla did not turn off (phase: ${phase?.name}).',
@@ -2096,6 +2138,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   Timer? _batteryPendingTimer;
   int _batteryLastCheckpointMs = 0;
 
+  /// Round-3 (scan 65): a leftover checkpoint has been
+  /// resolved while the report is OFF (see the OFF arm
+  /// of _batteryTickInner). Reset whenever the report
+  /// is enabled, so toggling off again re-resolves.
+  bool _batteryOffResolved = false;
+
   /// The battery label for the live Xray session: Concord
   /// and every sidecar get their OWN label (scan 27) —
   /// folding them into 'V2Ray' made Concord-vs-Xray drain
@@ -2180,10 +2228,34 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _batteryTracker?.closeOpen(DateTime.now().millisecondsSinceEpoch);
       _batteryTracker = null;
       _batteryLastLabel = null;
-      final log = _batteryLog;
-      if (log != null) unawaited(log.checkpointOpen(null));
+      // Round-3 (scan 65): resolve a leftover checkpoint
+      // even while OFF. Before, an OFF restart never
+      // loaded the log, so the checkpoint sat on disk
+      // until the report was enabled again — then it
+      // could be adopted arbitrarily stale, merging a
+      // dead session into a live one. Cleanup of a
+      // checkpoint written while ON is not new
+      // recording: it recovers as incomplete (or drops
+      // under the noise floor) and is cleared, once.
+      if (!_batteryOffResolved) {
+        _batteryOffResolved = true;
+        try {
+          _batteryLog ??= await BatteryLog.loadDefault();
+        } catch (_) {
+          // Retry on a later OFF tick; the age gate at
+          // adoption is the backstop either way.
+          _batteryOffResolved = false;
+          return;
+        }
+        final log = _batteryLog;
+        if (log != null && log.openSession != null) {
+          log.recoverOpenSession();
+          unawaited(log.checkpointOpen(null));
+        }
+      }
       return;
     }
+    _batteryOffResolved = false;
     if (_batteryTracker == null) {
       if (_batteryLogLoading) return;
       _batteryLogLoading = true;
@@ -2205,6 +2277,21 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       );
     }
     final label = _batteryLabel();
+    // Round-3 (scan 65): an idle tick (no session open,
+    // none running, no checkpoint to resolve) reads
+    // nothing — the 30 s checkpoint timer costs a label
+    // check, not a channel read + disk write.
+    if (label == null &&
+        !_batteryTracker!.hasOpenSession &&
+        _batteryLog?.openSession == null) {
+      _batteryLastLabel = null;
+      return;
+    }
+    // The reading comes first now: adoption needs the
+    // native power marker + watch window (scan 28).
+    final reading = await readBatteryStatus();
+    if (!mounted) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     // Round-2 (scan 65): resolve a checkpoint left by a
     // previous process exactly once. Same engine still
     // running -> adopt it as this session (no split);
@@ -2214,24 +2301,43 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // state), so recovery waits out a 15 s grace window
     // with re-ticks; the checkpoint is never cleared
     // while unresolved (see the checkpoint write below).
+    // Round-3: adoption additionally requires a FRESH
+    // checkpoint (batteryCheckpointAdoptable) — a stale
+    // one is a dead session, however well the label
+    // matches, and recovers as incomplete instead of
+    // merging into the live run.
     final pendingOpen = _batteryLog?.openSession;
     var pendingUnresolved = false;
     if (pendingOpen != null && !_batteryTracker!.hasOpenSession) {
-      if (label == pendingOpen.engine) {
-        _batteryTracker!.seedFromCheckpoint(pendingOpen);
+      if (batteryCheckpointAdoptable(pendingOpen, label: label, nowMs: nowMs)) {
+        // Taint what the gap cannot prove clean: a
+        // power marker inside the window, or a gap
+        // longer than the checkpoint cadence that the
+        // native watch did not cover (plug+unplug
+        // while every watcher was dead).
+        final marker = reading.lastPowerConnectedMs;
+        final gapMs = nowMs - pendingOpen.endMs;
+        final taint =
+            (marker != null &&
+                marker > pendingOpen.startMs &&
+                marker <= nowMs) ||
+            (gapMs > 180000 && !reading.powerWatchCovers(pendingOpen.endMs));
+        _batteryTracker!.seedFromCheckpoint(pendingOpen, chargingTaint: taint);
         _batteryLastLabel = label;
         _batteryPendingSinceMs = 0;
-      } else if (label != null) {
+      } else if (label != null ||
+          nowMs - pendingOpen.endMs > batteryCheckpointMaxAdoptAgeMs) {
+        // Wrong engine, or too stale to ever adopt —
+        // no grace window can change either verdict.
         if (_batteryLog!.recoverOpenSession()) {
           unawaited(_batteryLog!.checkpointOpen(null));
         }
         _batteryPendingSinceMs = 0;
       } else {
-        final nowMs0 = DateTime.now().millisecondsSinceEpoch;
         if (_batteryPendingSinceMs == 0) {
-          _batteryPendingSinceMs = nowMs0;
+          _batteryPendingSinceMs = nowMs;
         }
-        if (nowMs0 - _batteryPendingSinceMs >= 15000) {
+        if (nowMs - _batteryPendingSinceMs >= 15000) {
           if (_batteryLog!.recoverOpenSession()) {
             unawaited(_batteryLog!.checkpointOpen(null));
           }
@@ -2247,20 +2353,17 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       }
     }
     final changed = label != _batteryLastLabel;
-    final reading = await readBatteryStatus();
-    if (!mounted) return;
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
     _batteryTracker?.note(engine: label, nowMs: nowMs, reading: reading);
     _batteryLastLabel = label;
     // Checkpoint the open session on every edge and
-    // every minute (the checkpoint timer calls
+    // every 30 s (the checkpoint timer calls
     // _batteryTick too): a process death then recovers
-    // an incomplete record at most a minute stale
-    // (round-2 scan 65; was 5 minutes), and the minute
-    // sample also catches mid-session charging (scan 28)
-    // even without the power broadcast.
+    // an incomplete record at most 30 s stale
+    // (round-3 scan 65; was 1 minute, before that 5),
+    // and the sample also catches mid-session charging
+    // (scan 28) even without the power broadcast.
     if (!pendingUnresolved &&
-        (changed || nowMs - _batteryLastCheckpointMs >= 60000)) {
+        (changed || nowMs - _batteryLastCheckpointMs >= 30000)) {
       _batteryLastCheckpointMs = nowMs;
       final log = _batteryLog;
       if (log != null) {
@@ -2673,7 +2776,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 5:
         final p = _xray.sessionProfile ?? _xray.selected;
         return _xray.state.running &&
-            (_xray.state.verified || p?.protocol == Protocol.wireguard);
+            (_xray.state.verified ||
+                (p?.protocol == Protocol.wireguard &&
+                    _xray.sessionSidecarKind != 'concord'));
       // Build 2205 (scans 24/25): the engine's own
       // connected word is NOT proof. Lantern carries a
       // real proven flag; OpenVPN reports connected only
@@ -3228,6 +3333,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     } else {
       await _xray.cancelDpiLabRunForUserAction(stopOrigin: true);
     }
+    var stopped = true;
     try {
       switch (m) {
         case 0:
@@ -3240,7 +3346,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           // cancel into a cancelled verdict, and the toggle
           // returns before setOn.
           _bootstrap.cancel();
-          await _stopMozilla();
+          stopped = await _stopMozilla();
         case 1:
         case 5:
           // Build 2095: connecting counts too — disconnect()
@@ -3248,25 +3354,28 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           // aborts the attempt instead of letting it complete
           // behind the screen the user switched to.
           if (_xray.state.running || _xray.connecting) {
-            await _xray.disconnect(labAutomatic: automatic);
+            stopped = await _xray.disconnect(labAutomatic: automatic);
           }
         case 2:
-          await _stopPsiphon();
+          stopped = await _stopPsiphon();
         case 3:
-          await _stopLantern();
+          stopped = await _stopLantern();
         case 4:
-          await _stopOpenVpn();
+          stopped = await _stopOpenVpn();
         case 6:
         case 7:
-          await _stopAether();
+          stopped = await _stopAether();
         case 8:
-          await _stopUr();
+          stopped = await _stopUr();
       }
     } catch (_) {
-      // A failed stop must not wedge the chain; the next engine's
-      // own stopOtherEngine arbitration is the backstop.
+      // 2205r3 (R2-6): a failed stop is reported false —
+      // the next engine's own stopOtherEngine arbitration
+      // is the backstop, but this contract no longer
+      // claims a stop it did not confirm.
+      stopped = false;
     }
-    return true;
+    return stopped;
   }
 
   /// The cross-engine fallback run (build 2065, item 5): tries the
@@ -3343,13 +3452,18 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 
   /// Records the Xray winner for the current network once the
   /// tunnel has had time to prove it carries traffic (item 4).
+  /// 2205r5: learning takes the full proof bar
+  /// ([xrayWinnerProofMet] — data proof, or settle + 128 KiB
+  /// down + 8 KiB up), not any byte movement.
   Future<void> _recordXrayWinnerDelayed() async {
     await Future<void>.delayed(const Duration(seconds: 10));
     if (!mounted) return;
     final st = _xray.state;
-    if (st.running &&
-        st.upBytes + st.downBytes > 0 &&
-        _currentNetworkKey.isNotEmpty) {
+    if (_currentNetworkKey.isNotEmpty &&
+        xrayWinnerProofMet(
+          st,
+          nowMs: DateTime.now().millisecondsSinceEpoch,
+        )) {
       await _xray.rememberWinnerForNetwork(_currentNetworkKey);
     }
   }
@@ -3381,9 +3495,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _budgetTimer = null;
     }
     final batteryNeeded = widget.settings.batteryReportEnabled;
+    // Round-3 (scan 28): the native power watchers in
+    // the VPN services record plug-ins only while the
+    // report is on (default OFF records nothing).
+    unawaited(setBatteryReportEnabledNative(batteryNeeded));
     if (batteryNeeded && _batteryCheckpointTimer == null) {
       _batteryCheckpointTimer = Timer.periodic(
-        const Duration(minutes: 1),
+        const Duration(seconds: 30),
         (_) => unawaited(_batteryTick()),
       );
       unawaited(_batteryTick());
@@ -3391,6 +3509,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _batteryCheckpointTimer?.cancel();
       _batteryCheckpointTimer = null;
       unawaited(_batteryTick()); // closes any open session
+    } else if (!batteryNeeded && !_batteryOffResolved) {
+      // Round-3 (scan 65): an OFF start still resolves
+      // a leftover checkpoint once, instead of leaving
+      // it on disk for a later enable to adopt stale.
+      unawaited(_batteryTick());
     }
   }
 
@@ -5181,6 +5304,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // split, so both states share one composition and
       // no name orphans. Each row still wraps (never
       // shrinks) at large text scales.
+      // Round-3 (scan 92): the connected name's tap
+      // height (~fontMicro + 8) stays as-is — enlarging
+      // engine-switcher touch areas is owner-held
+      // decision F-18 (it touches the composition he
+      // reverted by order in 2159); never auto-fix.
       Widget name(int k) => Semantics(
         button: true,
         selected: _homeEngineOrder[k] == mode,

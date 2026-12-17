@@ -88,8 +88,11 @@ void main() {
       final report = read('lib/ui/ember/battery_report.dart');
       expect(report, isNot(contains('if (log.recoverOpenSession())')));
       final shell = read('lib/ui/ember/ember_shell.dart');
-      expect(shell, contains('seedFromCheckpoint(pendingOpen)'));
-      expect(shell, contains('Duration(minutes: 1)'));
+      // Round-3: adoption carries the gap taint and the
+      // checkpoint cadence is 30 s (scan 65).
+      expect(shell, contains('seedFromCheckpoint('));
+      expect(shell, contains('chargingTaint: taint'));
+      expect(shell, contains('Duration(seconds: 30)'));
       expect(shell, contains('powerChanges.listen'));
     });
   });
@@ -249,7 +252,7 @@ void main() {
       expect(controller, contains('int get profilesVersion'));
       expect(controller, contains('int get delayHistoryVersion'));
       final servers = read('lib/ui/ember/ember_servers.dart');
-      expect(servers, contains('_flatItemsCached()'));
+      expect(servers, contains('_flatItemsCached(fingerprint)'));
       expect(servers, contains('_pingSummaryCached('));
       final pages = read('lib/ui/ember/features_2196_pages.dart');
       expect(pages, contains('_ranksCache'));

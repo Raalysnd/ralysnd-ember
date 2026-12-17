@@ -2410,20 +2410,27 @@ class _BusyRefreshButtonState extends State<_BusyRefreshButton> {
   Widget build(BuildContext context) => SizedBox(
     width: 48,
     height: 48,
-    child: IconButton(
-      padding: EdgeInsets.zero,
-      tooltip: widget.tooltip,
-      onPressed: _busy ? null : () => unawaited(_tap()),
-      icon: _busy
-          ? const SizedBox(
-              width: 19,
-              height: 19,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: Ember.orange,
-              ),
-            )
-          : const Icon(Icons.refresh_rounded, size: 19, color: Ember.dim),
+    child: Semantics(
+      button: true,
+      enabled: (_busy ? null : () => unawaited(_tap())) != null,
+      label: widget.tooltip,
+      onTap: _busy ? null : () => unawaited(_tap()),
+      excludeSemantics: true,
+      child: IconButton(
+        padding: EdgeInsets.zero,
+        tooltip: widget.tooltip,
+        onPressed: _busy ? null : () => unawaited(_tap()),
+        icon: _busy
+            ? const SizedBox(
+                width: 19,
+                height: 19,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Ember.orange,
+                ),
+              )
+            : const Icon(Icons.refresh_rounded, size: 19, color: Ember.dim),
+      ),
     ),
   );
 }

@@ -18288,6 +18288,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.'**
   String get emberSettingsThisRulesetAddressUses;
+
+  /// No description provided for @emberA11yRefreshLogs.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh logs'**
+  String get emberA11yRefreshLogs;
+
+  /// No description provided for @emberA11yDecreaseCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease count'**
+  String get emberA11yDecreaseCount;
+
+  /// No description provided for @emberA11yIncreaseCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase count'**
+  String get emberA11yIncreaseCount;
+
+  /// No description provided for @emberProfileRowSelectMultiple.
+  ///
+  /// In en, this message translates to:
+  /// **'Select multiple'**
+  String get emberProfileRowSelectMultiple;
 }
 
 class _AppLocalizationsDelegate

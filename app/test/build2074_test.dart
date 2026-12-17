@@ -226,7 +226,10 @@ void main() {
           reason: 'the chosen port is substituted');
       expect(cfg.contains('"protocol": "socks"'), isTrue,
           reason: 'SOCKS inbound');
-      expect(cfg.contains('"auth": "noauth", "udp": true'), isTrue);
+      // Build 2205 round 3 (R2-1 audit): ephemeral login,
+      // not noauth — a direct-proxy bypass otherwise.
+      expect(cfg.contains('"auth": "password", "udp": true'), isTrue);
+      expect(cfg.contains('"accounts"'), isTrue);
       expect(cfg.contains('"tag": "exit-node"'), isTrue);
       expect(cfg.contains('"protocol": "freedom"'), isTrue,
           reason: 'freedom outbound');
@@ -243,8 +246,11 @@ void main() {
 
     test('upstream() names the exit the way Aether expects', () {
       final kt = ktSrc('AetherCore.kt');
-      expect(kt.contains('fun upstream(port: Int) = "socks5://127.0.0.1:\$port"'), isTrue,
-          reason: 'AETHER_UPSTREAM is socks5://127.0.0.1:<port>');
+      // Build 2205 round 3 (R2-1): userinfo carries the
+      // ephemeral pair; the bare form is the fallback.
+      expect(kt.contains('"socks5://\$exitUser:\$exitPass@127.0.0.1:\$port"'), isTrue,
+          reason: 'AETHER_UPSTREAM presents the ephemeral login');
+      expect(kt.contains('"socks5://127.0.0.1:\$port"'), isTrue);
     });
 
     test('the exit is a throwaway libxray subprocess, killed with the shared kill', () {

@@ -358,7 +358,9 @@ class AndroidCore {
   /// the read itself failed (the caller fails closed).
   static Future<bool?> mozillaOnState() async {
     try {
-      return await _channel.invokeMethod<bool>('mozillaOnState');
+      return await _channel
+          .invokeMethod<bool>('mozillaOnState')
+          .timeout(const Duration(seconds: 10));
     } catch (_) {
       return null;
     }

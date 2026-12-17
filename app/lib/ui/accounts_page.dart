@@ -306,28 +306,70 @@ class _AccountCard extends StatelessWidget {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l.moveUp,
-                        onPressed: first || busy
+                      Semantics(
+                        button: true,
+                        enabled:
+                            (first || busy
+                                ? null
+                                : () => runShowingErrors(
+                                    context,
+                                    () => core.move(a, -1),
+                                  )) !=
+                            null,
+                        label: l.moveUp,
+                        onTap: first || busy
                             ? null
                             : () => runShowingErrors(
                                 context,
                                 () => core.move(a, -1),
                               ),
-                        icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                        excludeSemantics: true,
+                        child: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: l.moveUp,
+                          onPressed: first || busy
+                              ? null
+                              : () => runShowingErrors(
+                                  context,
+                                  () => core.move(a, -1),
+                                ),
+                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                        ),
                       ),
-                      Text(AppLocalizations.of(context).emberAccountsPageText((a.position).toString()), style: theme.textTheme.titleMedium),
-                      IconButton(
-                        visualDensity: VisualDensity.compact,
-                        tooltip: l.moveDown,
-                        onPressed: last || busy
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberAccountsPageText((a.position).toString()),
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Semantics(
+                        button: true,
+                        enabled:
+                            (last || busy
+                                ? null
+                                : () => runShowingErrors(
+                                    context,
+                                    () => core.move(a, 1),
+                                  )) !=
+                            null,
+                        label: l.moveDown,
+                        onTap: last || busy
                             ? null
                             : () => runShowingErrors(
                                 context,
                                 () => core.move(a, 1),
                               ),
-                        icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        excludeSemantics: true,
+                        child: IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: l.moveDown,
+                          onPressed: last || busy
+                              ? null
+                              : () => runShowingErrors(
+                                  context,
+                                  () => core.move(a, 1),
+                                ),
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                        ),
                       ),
                     ],
                   ),

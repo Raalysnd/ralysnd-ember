@@ -705,7 +705,7 @@ class PsiphonController extends ChangeNotifier {
         exitInfo = info;
         // 2205r2 (N12): an exit answer landing after a
         // disconnect must not mark a dead session proven.
-        if (state.running) trafficProven = true;
+        if (state.running && state.connected) trafficProven = true;
         _exitFailures = 0;
         _exitNextTryAt = null;
         notifyListeners();
@@ -721,6 +721,9 @@ class PsiphonController extends ChangeNotifier {
   /// 2065 winner memory). No-op for the legacy path (no method).
   Future<void> _recordWinner(String method) async {
     if (method.isEmpty) return;
+    // 2205r3 (R2-19): never learn a winner for a session
+    // that is no longer running/connected.
+    if (!state.running || !state.connected) return;
     if (settings.winnerFor(settings.networkKey) == method) return;
     settings.lastMethodByNetwork[settings.networkKey] = method;
     settings.lastMethod = method;
@@ -1192,6 +1195,12 @@ class PsiphonController extends ChangeNotifier {
       }
       // 2205r2 (N12): a disconnect during the proof must
       // not record proven/winner for a dead session.
+      // 2205r3 (R2-19): proven/winner/polling are stamped
+      // only after the LAST await, re-checked — a
+      // disconnect inside _recordWinner's save used to
+      // leave proven+winner+polling on a dead session.
+      checkAlive();
+      await _recordWinner(state.method);
       checkAlive();
       trafficProven = true;
       // Build 2088: the attempt resolved — settle its
@@ -1200,9 +1209,7 @@ class PsiphonController extends ChangeNotifier {
       // the library).
       _settleWatchdog();
       attemptSettled = true;
-      // Build 2065: winner memory — the rung the service reports
-      // is remembered for this network and tried first next time.
-      await _recordWinner(state.method);
+      // Winner memory recorded above, gen-checked (R2-19).
       _lastSample = state;
       _lastSampleAt = DateTime.now();
       _startPolling();

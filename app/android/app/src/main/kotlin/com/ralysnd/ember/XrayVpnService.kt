@@ -20,6 +20,7 @@ import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import android.util.Log
 import java.io.File
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
@@ -181,6 +182,9 @@ class XrayVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
         getSharedPreferences("ember_widget", Context.MODE_PRIVATE)
             .registerOnSharedPreferenceChangeListener(lockMarkerListener)
         // Build 2155: the hev bridge's session log sink —
@@ -786,6 +790,7 @@ class XrayVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         // Build 2169 (mobile analysis M-1): the queues die
         // FIRST and terminally. StartQueue.destroy() flips
         // liveness before dropping the queue, so a start
@@ -1356,9 +1361,19 @@ class XrayVpnService : VpnService() {
         val v4 = v.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) &&
             v.split(".").all { (it.toIntOrNull() ?: 256) in 0..255 }
         if (v4) return v
+        // 2205r3 (R2-10): parse, don't pattern-match —
+        // 'abcd:ef' / ':::' passed the charset regex and
+        // killed establish(). Charset gate first so
+        // getByName can never resolve a hostname.
         val v6 = v.contains(":") &&
-            v.matches(Regex("""[0-9a-fA-F:.]+"""))
-        if (v6 && ipv6) return v
+            v.matches(Regex("""[0-9a-fA-F:.]+""")) &&
+            runCatching {
+                InetAddress.getByName(v).hostAddress?.contains(":") == true
+            }.getOrDefault(false)
+        if (v6 && ipv6) {
+            return runCatching { InetAddress.getByName(v).hostAddress }
+                .getOrNull() ?: v
+        }
         CrashLog.breadcrumb(this, "xray:tun-dns-fallback")
         return "1.1.1.1"
     }
@@ -2709,7 +2724,15 @@ class XrayVpnService : VpnService() {
             Socket().use { s ->
                 s.connect(InetSocketAddress("127.0.0.1", port), 1500)
                 s.soTimeout = 1500
-                s.getOutputStream().write(byteArrayOf(5, 1, 0))
+                // Build 2205 round 3 (rescan R2-1): offer
+                // user/pass too and accept either method as
+                // identity — the main inbound demands the
+                // loopback login by default now, so a
+                // noauth-only greeting is answered 0xFF and
+                // this probe read a healthy authed core as
+                // "not serving". Identity needs no completed
+                // auth; the socket closes either way.
+                s.getOutputStream().write(byteArrayOf(5, 2, 0, 2))
                 val resp = ByteArray(2)
                 var read = 0
                 while (read < 2) {
@@ -2717,7 +2740,8 @@ class XrayVpnService : VpnService() {
                     if (n < 0) return false
                     read += n
                 }
-                resp[0].toInt() == 5 && resp[1].toInt() == 0
+                resp[0].toInt() == 5 &&
+                    (resp[1].toInt() == 0 || resp[1].toInt() == 2)
             }
         } catch (e: Exception) {
             false

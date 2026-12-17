@@ -810,9 +810,26 @@ class MainActivity : FlutterActivity() {
                     } else {
                         false
                     }
+                    // Round-3 (scan 28): the native power
+                    // marker + watch window from the VPN
+                    // services' watcher, so a plug-in the
+                    // UI process slept through still
+                    // taints the session.
                     result.success(
-                        mapOf("level" to level, "charging" to charging),
+                        mapOf(
+                            "level" to level,
+                            "charging" to charging,
+                        ) + PowerTaintWatch.marker(this),
                     )
+                }
+                // Round-3 (scan 28): the battery report
+                // toggle gates native plug-in recording.
+                "setBatteryReportEnabled" -> {
+                    PowerTaintWatch.setEnabled(
+                        this,
+                        call.arguments as? Boolean ?: false,
+                    )
+                    result.success(null)
                 }
                 // Overlay-attack protection (build 2075,
                 // feature item 30): while a sensitive screen
@@ -3369,9 +3386,17 @@ class MainActivity : FlutterActivity() {
         "cfwarp" to Executors.newSingleThreadExecutor(),
         "masque" to Executors.newSingleThreadExecutor(),
     )
-    private val startPool = Executors.newCachedThreadPool()
+    // 2205r3 (R2-22): start pool BOUNDED (was cached/
+    // unbounded — a start flood spawned threads without
+    // limit); control widened so state polls cannot
+    // starve stops. Rejected work answers null (inOn).
+    private val startPool = java.util.concurrent.ThreadPoolExecutor(
+        8, 8, 60L, java.util.concurrent.TimeUnit.SECONDS,
+        java.util.concurrent.ArrayBlockingQueue(32),
+        java.util.concurrent.ThreadPoolExecutor.AbortPolicy(),
+    )
     private val proofPool = Executors.newFixedThreadPool(4)
-    private val controlPool = Executors.newFixedThreadPool(4)
+    private val controlPool = Executors.newFixedThreadPool(8)
 
     /**
      * Build 2187 (owner order: mobile ping 16-at-a-time like
@@ -3427,14 +3452,21 @@ class MainActivity : FlutterActivity() {
         result: Result,
         work: () -> Any?,
     ) {
-        executor.execute {
-            val value = try {
-                work()
-            } catch (e: Throwable) {
-                CrashLog.append(this, "MainActivity.inBackground", e)
-                null
+        try {
+            executor.execute {
+                val value = try {
+                    work()
+                } catch (e: Throwable) {
+                    CrashLog.append(this, "MainActivity.inBackground", e)
+                    null
+                }
+                main.post { result.success(value) }
             }
-            main.post { result.success(value) }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            // Bounded pool saturated: answer, never hang
+            // the Dart future (2205r3 R2-22).
+            CrashLog.append(this, "MainActivity.poolRejected", e)
+            main.post { result.success(null) }
         }
     }
 

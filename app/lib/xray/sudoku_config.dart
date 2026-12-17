@@ -66,7 +66,14 @@ String? sudokuConfigError(Profile p) {
 /// [sudokuConfigError] first; a key the core would reject
 /// still produces a config here (the core's own error then
 /// surfaces through the sidecar start path).
-Map<String, dynamic> buildSudokuConfig(Profile p, {String logLevel = 'warn'}) {
+Map<String, dynamic> buildSudokuConfig(
+  Profile p, {
+  String logLevel = 'warn',
+  // Build 2205 round 3 (rescan R2-1 audit): loopback
+  // login for the mixed inbound, as buildSingBoxConfig.
+  String inboundUser = '',
+  String inboundPass = '',
+}) {
   final opts = p.sudokuOpts;
   final outbound = <String, dynamic>{
     'type': 'sudoku',
@@ -128,6 +135,10 @@ Map<String, dynamic> buildSudokuConfig(Profile p, {String logLevel = 'warn'}) {
         'tag': 'in',
         'listen': '127.0.0.1',
         'listen_port': sudokuListenPort,
+        if (inboundUser.isNotEmpty && inboundPass.isNotEmpty)
+          'users': [
+            {'username': inboundUser, 'password': inboundPass},
+          ],
       },
     ],
     'outbounds': [outbound],

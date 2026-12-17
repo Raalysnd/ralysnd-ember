@@ -7,6 +7,7 @@
 /// feature is on.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/smart_groups.dart';
@@ -76,93 +77,130 @@ class _SmartGroupsPageState extends State<SmartGroupsPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberSettingsSmartGroups, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsSmartGroups,
+          style: Ember.heading,
+        ),
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-        children: [
-          Text(
-            AppLocalizations.of(context).emberSmartGroupsPageASmartGroupGathers,
-            style: Ember.body,
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
           ),
-          const SizedBox(height: 14),
-          if (rules.isEmpty)
-            // Build 2116 (AP-19): the shared empty state,
-            // inside the page's card like before.
-             GlassCard(
-              child: EmberEmpty(
-                icon: Icons.auto_awesome_outlined,
-                text: AppLocalizations.of(context).emberSmartGroupsPageNoRulesYetAdd,
-              ),
-            )
-          else
-            GlassCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < rules.length; i++) ...[
-                    if (i > 0) const Divider(color: Ember.line, height: 18),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                rules[i].label,
-                                style: Ember.heading.copyWith(fontSize: Ember.fontBody),
+          children: [
+            Text(
+              AppLocalizations.of(context)
+                  .emberSmartGroupsPageASmartGroupGathers,
+              style: Ember.body,
+            ),
+            const SizedBox(height: 14),
+            if (rules.isEmpty)
+              // Build 2116 (AP-19): the shared empty state,
+              // inside the page's card like before.
+              GlassCard(
+                child: EmberEmpty(
+                  icon: Icons.auto_awesome_outlined,
+                  text: AppLocalizations.of(context)
+                      .emberSmartGroupsPageNoRulesYetAdd,
+                ),
+              )
+            else
+              GlassCard(
+                child: Column(
+                  children: [
+                    for (var i = 0; i < rules.length; i++) ...[
+                      if (i > 0) const Divider(color: Ember.line, height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  rules[i].label,
+                                  style: Ember.heading.copyWith(
+                                    fontSize: Ember.fontBody,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  AppLocalizations.of(context)
+                                      .emberSmartGroupsPageConfig(
+                                        (_memberCount(rules[i])).toString(),
+                                        (_memberCount(rules[i]) == 1 ? '' : 's')
+                                            .toString(),
+                                      ),
+                                  style: Ember.body,
+                                ),
+                              ],
+                            ),
+                          ),
+                          Semantics(
+                            button: true,
+                            label: AppLocalizations.of(context)
+                                .emberSniSpoofPageEditRule,
+                            onTap: () => _editRule(rules[i]),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberSniSpoofPageEditRule,
+                              icon: const Icon(
+                                Icons.edit_outlined,
+                                size: 19,
+                                color: Ember.dim,
                               ),
-                              const SizedBox(height: 2),
-                              Text(
-                                AppLocalizations.of(context).emberSmartGroupsPageConfig((_memberCount(rules[i])).toString(), (_memberCount(rules[i]) == 1 ? '' : 's').toString()),
-                                style: Ember.body,
+                              onPressed: () => _editRule(rules[i]),
+                            ),
+                          ),
+                          Semantics(
+                            button: true,
+                            label: AppLocalizations.of(context)
+                                .emberSniSpoofPageDeleteRule,
+                            onTap: () => _deleteRule(rules[i]),
+                            excludeSemantics: true,
+                            child: IconButton(
+                              tooltip: AppLocalizations.of(context)
+                                  .emberSniSpoofPageDeleteRule,
+                              icon: const Icon(
+                                Icons.delete_outline_rounded,
+                                size: 19,
+                                color: Ember.dim,
                               ),
-                            ],
+                              onPressed: () => _deleteRule(rules[i]),
+                            ),
                           ),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).emberSniSpoofPageEditRule,
-                          icon: const Icon(
-                            Icons.edit_outlined,
-                            size: 19,
-                            color: Ember.dim,
-                          ),
-                          onPressed: () => _editRule(rules[i]),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).emberSniSpoofPageDeleteRule,
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            size: 19,
-                            color: Ember.dim,
-                          ),
-                          onPressed: () => _deleteRule(rules[i]),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ],
-                ],
+                ),
+              ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () => _editRule(null),
+              icon: const Icon(Icons.add_rounded, size: 19),
+              label: Text(
+                AppLocalizations.of(context).emberSniSpoofPageAddARule,
+              ),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Ember.orange,
+                side: BorderSide(color: Ember.orange.withValues(alpha: 0.7)),
+                padding: const EdgeInsets.symmetric(vertical: 13),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: Ember.fontTitle,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
-          const SizedBox(height: 14),
-          OutlinedButton.icon(
-            onPressed: () => _editRule(null),
-            icon: const Icon(Icons.add_rounded, size: 19),
-            label:  Text(AppLocalizations.of(context).emberSniSpoofPageAddARule),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: Ember.orange,
-              side: BorderSide(color: Ember.orange.withValues(alpha: 0.7)),
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              textStyle: const TextStyle(
-                fontSize: Ember.fontTitle,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      )),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -212,7 +250,9 @@ class _RuleDialogState extends State<_RuleDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(
-        widget.existing == null ? AppLocalizations.of(context).emberSniSpoofPageAddARule : AppLocalizations.of(context).emberSniSpoofPageEditRule,
+        widget.existing == null
+            ? AppLocalizations.of(context).emberSniSpoofPageAddARule
+            : AppLocalizations.of(context).emberSniSpoofPageEditRule,
         style: Ember.heading,
       ),
       content: Column(
@@ -224,7 +264,11 @@ class _RuleDialogState extends State<_RuleDialog> {
             style: Ember.body.copyWith(color: Ember.text),
             // Build 2116 (AP-08): the shared field, like
             // every other form in the app.
-            decoration: emberField(context, AppLocalizations.of(context).emberSmartGroupsPageGroupNameOptional),
+            decoration: emberField(
+              context,
+              AppLocalizations.of(context)
+                  .emberSmartGroupsPageGroupNameOptional,
+            ),
           ),
           const SizedBox(height: 10),
           Wrap(
@@ -251,10 +295,12 @@ class _RuleDialogState extends State<_RuleDialog> {
             decoration: emberField(
               context,
               _field == 'protocol'
-                  ? AppLocalizations.of(context).emberSmartGroupsPageProtocolVlessVmessTrojan
+                  ? AppLocalizations.of(context)
+                        .emberSmartGroupsPageProtocolVlessVmessTrojan
                   : _field == 'latency'
                   ? AppLocalizations.of(context).emberLabelMilliseconds
-                  : AppLocalizations.of(context).emberSmartGroupsPageTextToMatch,
+                  : AppLocalizations.of(context)
+                        .emberSmartGroupsPageTextToMatch,
             ),
           ),
         ],
@@ -262,7 +308,7 @@ class _RuleDialogState extends State<_RuleDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child:  Text(AppLocalizations.of(context).emberShellCancel),
+          child: Text(AppLocalizations.of(context).emberShellCancel),
         ),
         // Build 2116 (AP-08): the shared dialog action — a
         // TextButton in the token orange, not a stock
@@ -280,7 +326,7 @@ class _RuleDialogState extends State<_RuleDialog> {
                     value: _value.text.trim(),
                   ),
                 ),
-          child:  Text(
+          child: Text(
             AppLocalizations.of(context).emberRuleBuilderPageSave,
             style: TextStyle(color: Ember.orange),
           ),

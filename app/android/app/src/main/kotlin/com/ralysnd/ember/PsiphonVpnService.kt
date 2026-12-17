@@ -428,6 +428,9 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
 
     override fun onCreate() {
         super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
         // Build 2073: state publishing needs a context from
         // the moment the first field can change.
         bindAppContext(this)
@@ -612,6 +615,7 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
     }
 
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         // Build 2116 (B7-1): teardown releases the claim
         // (owner-checked). Build 2123 (plan §5): only when
         // this instance claimed it — see ACTION_STOP.
@@ -649,9 +653,12 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         // 2205r2 (N1): a stop that overtook this queued
         // start refuses it — startTunnel used to clear
         // `stopping` itself and resurrect the session.
-        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
-            return
-        }
+        // 2205r3 (R2-5): rechecked through the BODY — a
+        // stop mid-ladder/establish used to be followed
+        // by running=true + TUN + startPsiphonTunnel.
+        fun superseded() =
+            (gen != 0L && gen != startGen.get()) || stopping.get()
+        if (superseded()) return
         // Build 2087: a new attempt clears the previous
         // attempt's wedge record — the flag means "the CURRENT
         // start wedged", and a stale one would fail this
@@ -698,6 +705,10 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         // the device ever being routed into a tunnel that
         // cannot come up (MLM's order, kept).
         if (!preparePsiphonLadder()) return
+        if (superseded()) {
+            running = false
+            return
+        }
         if (inVpnMode) {
             if (prepare(this) != null) {
                 Log.w(TAG, "the VPN has no permission")
@@ -780,6 +791,16 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 failAndStop("Android could not establish the VPN interface")
                 return
             }
+            if (superseded()) {
+                // Close only OUR just-established TUN;
+                // stopProcesses would kill a newer session.
+                try {
+                    pfd.close()
+                } catch (_: Exception) {
+                }
+                running = false
+                return
+            }
             tunPfd = pfd
             trackUnderlyingNetwork()
             logLine("TUN ready — now starting Psiphon on port ${PsiphonConstants.SOCKS_PORT}")
@@ -790,6 +811,10 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                     "(bridge is IPv4-only; containment holds regardless " +
                     "of the ipv6Route setting, currently $inIpv6)",
             )
+        }
+        if (superseded()) {
+            running = false
+            return
         }
         startPsiphonTunnel()
         if (inVpnMode) watchBridge()

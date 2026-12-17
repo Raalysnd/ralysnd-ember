@@ -118,11 +118,33 @@ class _SenpaiPageState extends State<SenpaiPage>
     super.dispose();
   }
 
+  // 2205r4 (R3-2): one state read at a time. The poll
+  // ticks every 2 s and a hung native read now takes
+  // its full 10 s timeout — without this, five reads
+  // queue in the control lane behind the hung one. A
+  // refresh asked for mid-read (start/stop) is not
+  // dropped: it re-runs once the in-flight read lands,
+  // so the post-start state is still fresh.
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
   Future<void> _refresh() async {
-    final s = await SenpaiPlatform.state();
-    if (!mounted) return;
-    setState(() => _state = s);
-    syncVisiblePoll();
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      do {
+        _refreshAgain = false;
+        final s = await SenpaiPlatform.state();
+        if (!mounted) return;
+        setState(() => _state = s);
+        syncVisiblePoll();
+      } while (_refreshAgain);
+    } finally {
+      _refreshing = false;
+    }
   }
 
   SenpaiRequest _formRequest() {

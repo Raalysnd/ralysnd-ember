@@ -506,9 +506,13 @@ class OpenVpnService : VpnService() {
         gen: Long = 0,
     ) {
         // 2205r2 (N1): queued start overtaken by a stop.
-        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
-            return
-        }
+        // 2205r3 (R2-5): rechecked through the BODY — a
+        // stop landing mid-vault/mid-setup used to find
+        // session==null, stop nothing, and this start
+        // then ran the session anyway.
+        fun superseded() =
+            (gen != 0L && gen != startGen.get()) || stopping.get()
+        if (superseded()) return
         OpenVpnCore.resetSession()
         OpenVpnCore.profileId = profileId
         OpenVpnCore.profileName = name
@@ -555,11 +559,21 @@ class OpenVpnService : VpnService() {
             )
         }
         OpenVpnTrace.mark(this, "vault_read_ok")
+        if (superseded()) return
         if (prepare(this) != null) {
             throw IllegalStateException("the VPN has no permission")
         }
+        if (superseded()) return
         val s = Session(profileId, config, username, password)
         session = s
+        if (superseded()) {
+            // Stop landed between session creation and
+            // run(): its stopTunnel saw no session (or
+            // this one, pre-run) — do not run it.
+            if (session === s) session = null
+            running = false
+            return
+        }
         OpenVpnCore.phase = "connecting"
         // Build 2126 (A26-04): a new session starts with
         // no connected evidence.
@@ -645,7 +659,13 @@ class OpenVpnService : VpnService() {
         // the grace/abandon bookkeeping runs on its own thread,
         // never on the main thread (ANR) and never on the worker
         // the session itself occupies (deadlock).
-        val s = session ?: return
+        // 2205r3 (R2-5): no session yet may mean a start is
+        // mid-body — stopping+gen above refuse it at its
+        // rechecks; publish not-running now.
+        val s = session ?: run {
+            running = false
+            return
+        }
         s.stop()
         Thread {
             if (!s.done.await(STOP_GRACE_MS, TimeUnit.MILLISECONDS) && session === s) {
@@ -667,7 +687,15 @@ class OpenVpnService : VpnService() {
         super.onRevoke()
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
+    }
+
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         // Build 2125 (A25-04): a kill-switch-held TUN is
         // released with the service.
         releaseHeldTun()

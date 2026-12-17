@@ -459,10 +459,16 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
         elevation: 0,
         foregroundColor: Ember.text,
         actions: [
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberLeakTestPageRunAgain,
-            icon: const Icon(Icons.refresh_rounded, color: Ember.text),
-            onPressed: () => setState(() {}),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberLeakTestPageRunAgain,
+            onTap: () => setState(() {}),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberLeakTestPageRunAgain,
+              icon: const Icon(Icons.refresh_rounded, color: Ember.text),
+              onPressed: () => setState(() {}),
+            ),
           ),
         ],
       ),

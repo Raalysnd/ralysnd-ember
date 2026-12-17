@@ -1083,15 +1083,21 @@ class MapPanelHeader extends StatelessWidget {
       ),
       ...actions,
       if (onClose != null)
-        IconButton(
-          tooltip: AppLocalizations.of(context).emberDiagnosticsQrDialogClose,
-          onPressed: onClose,
-          icon: const Icon(Icons.close_rounded, size: 19),
-          color: MapUi.dim,
-          visualDensity: VisualDensity.compact,
-          padding: const EdgeInsets.only(left: 4),
-          // Build 2074 (audit item 4): 48 dp hit area, icon unchanged.
-          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+        Semantics(
+          button: true,
+          label: AppLocalizations.of(context).emberDiagnosticsQrDialogClose,
+          onTap: onClose,
+          excludeSemantics: true,
+          child: IconButton(
+            tooltip: AppLocalizations.of(context).emberDiagnosticsQrDialogClose,
+            onPressed: onClose,
+            icon: const Icon(Icons.close_rounded, size: 19),
+            color: MapUi.dim,
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.only(left: 4),
+            // Build 2074 (audit item 4): 48 dp hit area, icon unchanged.
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          ),
         ),
     ],
   );

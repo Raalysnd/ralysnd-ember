@@ -332,13 +332,17 @@ jobs:
       # app/android/libbox-plugin-src/**.kt silently never
       # shipped. The rebuild script asserts the package
       # split (plugin: go.*+libbox.*, bridge: bridgeplugin
-      # only) and fails the build on any mismatch. It
-      # locates the Kotlin compiler under the local
-      # toolchain path; on the runner we stage that path as
-      # a symlink to the Gradle distribution the wrapper
-      # downloads (gradle-9.3.1 ships kotlin-compiler-
-      # embeddable 2.2.21 + kotlin-stdlib-2.2.21.jar in its
-      # lib/, exactly what the script expects).
+      # only) and fails the build on any mismatch. The
+      # script needs the Kotlin compiler from the Gradle
+      # distribution's lib/ (gradle-9.3.1 ships kotlin-
+      # compiler-embeddable 2.2.21 + kotlin-stdlib-2.2.21).
+      # gradlew / gradle-wrapper.jar are gitignored
+      # (app/android/.gitignore, Flutter template) and are
+      # NOT in the checkout — invoking ./gradlew here died
+      # exit 127 on run 49998748722. Fetch the distribution
+      # the committed gradle-wrapper.properties pins (the
+      # same download the wrapper would do) and hand the
+      # script its compiler jar via KOTLIN_JAR.
       - name: Rebuild libbox plugin dexes (verified)
         run: |
           set -eu
@@ -349,15 +353,21 @@ jobs:
               echo "flutter.sdk=$(dirname "$(dirname "$FLUTTER_BIN")")"
             } > app/android/local.properties
           fi
-          (cd app/android && ./gradlew --version >/dev/null)
-          test -d "$HOME/.gradle/wrapper/dists"
-          find "$HOME/.gradle/wrapper/dists" \
-            -name 'kotlin-compiler-embeddable-*.jar' | grep -q .
-          sudo mkdir -p \
-            /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper
-          sudo ln -sfn "$HOME/.gradle/wrapper/dists" \
-            /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper/dists
-          app/android/libbox-plugin-src/build-libbox-plugin.sh
+          DIST_URL=$(sed -n 's/^distributionUrl=//p' \
+            app/android/gradle/wrapper/gradle-wrapper.properties \
+            | sed 's/\\//g')
+          test -n "$DIST_URL"
+          echo "Gradle distribution: $DIST_URL"
+          curl -fsSL "$DIST_URL" -o "$RUNNER_TEMP/gradle-dist.zip"
+          unzip -q "$RUNNER_TEMP/gradle-dist.zip" \
+            -d "$RUNNER_TEMP/gradle-dist"
+          KOTLIN_JAR=$(find "$RUNNER_TEMP/gradle-dist" \
+            -name 'kotlin-compiler-embeddable-*.jar' | head -1)
+          test -n "$KOTLIN_JAR"
+          test -f "$KOTLIN_JAR"
+          echo "Kotlin compiler: $KOTLIN_JAR"
+          KOTLIN_JAR="$KOTLIN_JAR" \
+            app/android/libbox-plugin-src/build-libbox-plugin.sh
 
       - name: Build release APK
         working-directory: app

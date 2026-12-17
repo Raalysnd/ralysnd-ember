@@ -2310,18 +2310,53 @@ String? validTunDns(String? raw) {
   if (raw == null) return null;
   final v = raw.split(',').first.trim();
   if (v.isEmpty) return null;
-  final v4 =
-      RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(v) &&
-      v.split('.').every((o) => (int.tryParse(o) ?? 256) <= 255);
-  if (v4) return v;
-  // IPv6 literal: hex groups, colons, optional v4 tail.
-  if (v.contains(':') &&
-      RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(v) &&
-      !v.startsWith('.') &&
-      !v.endsWith('.')) {
-    return v;
-  }
+  if (isValidIpv4Literal(v)) return v;
+  // 2205r3 (R2-10): a real IPv6 parse — the old
+  // character-class regex accepted 'abcd:ef' and ':::',
+  // which then killed Builder.addDnsServer/establish.
+  if (isValidIpv6Literal(v)) return v;
   return null;
+}
+
+/// Strict dotted-quad (each octet 0-255, no leading
+/// sign/space games).
+bool isValidIpv4Literal(String v) =>
+    RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(v) &&
+    v.split('.').every((o) => (int.tryParse(o) ?? 256) <= 255);
+
+/// Strict IPv6 literal: 1-4 hex-digit groups, at most
+/// one '::' compression, optional IPv4 tail counting as
+/// two groups, exactly 8 groups uncompressed.
+bool isValidIpv6Literal(String v) {
+  if (!v.contains(':') || v.contains(':::')) return false;
+  final halves = v.split('::');
+  if (halves.length > 2) return false;
+  int? groupCount(String part, {required bool tailAllowed}) {
+    if (part.isEmpty) return 0;
+    final groups = part.split(':');
+    var count = 0;
+    for (var i = 0; i < groups.length; i++) {
+      final g = groups[i];
+      if (g.contains('.')) {
+        if (!tailAllowed || i != groups.length - 1) return null;
+        if (!isValidIpv4Literal(g)) return null;
+        count += 2;
+      } else {
+        if (!RegExp(r'^[0-9a-fA-F]{1,4}$').hasMatch(g)) return null;
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  if (halves.length == 2) {
+    final left = groupCount(halves[0], tailAllowed: false);
+    final right = groupCount(halves[1], tailAllowed: true);
+    if (left == null || right == null) return false;
+    // '::' must compress at least one group.
+    return left + right < 8;
+  }
+  return groupCount(v, tailAllowed: true) == 8;
 }
 
 /// Build 2205 round 2 (scan 47): give the loopback proxy a

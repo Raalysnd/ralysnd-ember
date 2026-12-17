@@ -9182,8 +9182,20 @@ class XrayController extends ChangeNotifier {
     // Build 2050: the cadence comes from poll_policy — 2 s
     // foregrounded, a 30 s heartbeat backgrounded. setForeground
     // recreates the timer when the lifecycle flips.
+    // 2205r3 (R2-13): a session carrying a sidecar /
+    // DNSCrypt / Zapret helper polls at 10 s even
+    // backgrounded — the 30 s heartbeat + two-tick
+    // debounce left up to ~60 s blind to a dead helper.
+    // (Dart-process death ends the TUN service in the
+    // same process; helpers are reaped at next birth.)
+    final helperOwned =
+        _sessionSidecarKind.isNotEmpty ||
+        _sessionDnsCrypt ||
+        _sessionZapretStrategy.isNotEmpty;
     _poll ??= Timer.periodic(
-      enginePollPeriod(foreground: _foreground),
+      !_foreground && helperOwned
+          ? const Duration(seconds: 10)
+          : enginePollPeriod(foreground: _foreground),
       (_) => unawaited(_pollTick()),
     );
   }
@@ -9388,14 +9400,14 @@ class XrayController extends ChangeNotifier {
                 ok: false,
               );
               unawaited(
-              XrayPlatform.stop().catchError((Object e) {
-                diagnostics.add(
-                  'connect',
-                  'Session recovery stop failed: $e',
-                  ok: false,
-                );
-              }),
-            );
+                XrayPlatform.stop().catchError((Object e) {
+                  diagnostics.add(
+                    'connect',
+                    'Session recovery stop failed: $e',
+                    ok: false,
+                  );
+                }),
+              );
             }
           }
         } else {
@@ -9423,7 +9435,15 @@ class XrayController extends ChangeNotifier {
                       'restarting it.',
                   ok: false,
                 );
-                unawaited(_startDnsCrypt());
+                unawaited(
+                  _startDnsCrypt().catchError((Object e) {
+                    diagnostics.add(
+                      'dnscrypt',
+                      'DNSCrypt restart failed: $e',
+                      ok: false,
+                    );
+                  }),
+                );
               }
             } else {
               _dnsCryptUnreadyTicks = 0;
@@ -9563,11 +9583,7 @@ class XrayController extends ChangeNotifier {
         _sessionDnsCrypt = false;
         unawaited(
           DnsCryptPlatform.stop().catchError((Object e) {
-            diagnostics.add(
-              'dnscrypt',
-              'DNSCrypt stop failed: $e',
-              ok: false,
-            );
+            diagnostics.add('dnscrypt', 'DNSCrypt stop failed: $e', ok: false);
           }),
         );
       }
@@ -11879,12 +11895,12 @@ class XrayController extends ChangeNotifier {
         return;
       }
       if (!state.running) {
-          unawaited(
-            WarpPlatform.stop().catchError((Object e) {
-              diagnostics.add('warp', 'WARP stop failed: $e', ok: false);
-            }),
-          );
-        }
+        unawaited(
+          WarpPlatform.stop().catchError((Object e) {
+            diagnostics.add('warp', 'WARP stop failed: $e', ok: false);
+          }),
+        );
+      }
       lastError = e.toString();
       // Build 2164 (WS-1b): the same truthful problem
       // report as _connectSelected's catch — a start
@@ -12896,6 +12912,7 @@ class XrayController extends ChangeNotifier {
               settings.socksPort,
               socksUser: _socksUser,
               socksPass: _socksPass,
+              timeout: const Duration(seconds: 8),
             );
             if (gen != _tunnelGen) return;
             carries = ms >= 0;
@@ -13878,10 +13895,16 @@ class XrayController extends ChangeNotifier {
           );
           return false;
         }
+        // 2205r3 (R2-14): the check gets only the
+        // remaining switch-proof budget (capped 8 s) —
+        // one 20 s check used to burn the whole deadline.
+        final remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
+        if (remainingMs <= 0) break;
         final ms = await XrayPlatform.tunnelCheck(
           settings.socksPort,
           socksUser: _socksUser,
           socksPass: _socksPass,
+          timeout: Duration(milliseconds: remainingMs.clamp(1000, 8000)),
         );
         // Build 2167 (WS1): the tunnel check is the
         // pre-check only — the latch below may be stamped
@@ -14394,8 +14417,15 @@ class XrayController extends ChangeNotifier {
     if (_sessionZapretStrategy.isEmpty && !connecting) {
       try {
         await ZapretPlatform.stop();
-      } catch (_) {
-        // Cleanup must not wedge the phase close.
+        diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).');
+      } catch (e) {
+        // Cleanup must not wedge the phase close — but
+        // it is journaled (2205r3 R2-21), never silent.
+        diagnostics.add(
+          'zapret',
+          'Lab Zapret stop failed (phase close): $e',
+          ok: false,
+        );
       }
     }
     _labRealPhaseOpen = false;
@@ -14565,8 +14595,15 @@ class XrayController extends ChangeNotifier {
       if (zapStarted && _sessionZapretStrategy.isEmpty && !connecting) {
         try {
           await ZapretPlatform.stop();
-        } catch (_) {
-          // A release failure must not lose the verdict.
+          diagnostics.add('zapret', 'Lab Zapret proxy stopped (release).');
+        } catch (e) {
+          // A release failure must not lose the verdict —
+          // journaled, never silent (2205r3 R2-21).
+          diagnostics.add(
+            'zapret',
+            'Lab Zapret stop failed (release): $e',
+            ok: false,
+          );
         }
       }
     }
@@ -15240,7 +15277,14 @@ class XrayController extends ChangeNotifier {
       if (_sessionZapretStrategy.isEmpty && !connecting) {
         try {
           await ZapretPlatform.stop();
-        } catch (_) {}
+          diagnostics.add('zapret', 'Lab Zapret proxy stopped (run end).');
+        } catch (e) {
+          diagnostics.add(
+            'zapret',
+            'Lab Zapret stop failed (run end): $e',
+            ok: false,
+          );
+        }
       }
       await AndroidCore.setDpiLabRunning(false);
     }
@@ -16586,7 +16630,16 @@ class XrayController extends ChangeNotifier {
     } catch (_) {
       // Build 2198 (audit High 28): a failed start leaves
       // no plaintext credential config behind.
-      await _deleteSidecarConfigs();
+      // 2205r3 (R2-2): ownership is claimed BEFORE the
+      // start (kind set in each branch), so cleanup is
+      // the confirmed-stop funnel — it stops the possibly
+      // late-spawning helper and deletes ONLY its config
+      // once the stop confirms. The old unconditional
+      // delete-all ran under a process that could still
+      // come up, and wiped other helpers' configs too.
+      if (_sessionSidecarKind.isNotEmpty || _sessionZapretStrategy.isNotEmpty) {
+        await _stopSidecars();
+      }
       rethrow;
     } finally {
       _sidecarBusy = false;
@@ -16622,6 +16675,8 @@ class XrayController extends ChangeNotifier {
               'remote DNS.',
         );
       }
+      // 2205r3 (R2-2): claim ownership before start.
+      _sessionSidecarKind = 'concord';
       final dir = await _sessionConfigDir('concord');
       final configFile = File('${dir.path}/ember.yaml');
       await AtomicJsonStore.writeText(
@@ -16654,6 +16709,8 @@ class XrayController extends ChangeNotifier {
         ),
       );
       if (!started) {
+        // 2205r3 (R2-2): cancel a queued/late spawn.
+        await ConcordPlatform.stop();
         final st = await ConcordPlatform.state();
         throw StateError(
           st.error.isNotEmpty
@@ -16667,7 +16724,6 @@ class XrayController extends ChangeNotifier {
         stop: ConcordPlatform.stop,
         isCancelled: isCancelled,
       );
-      _sessionSidecarKind = 'concord';
       return concordListenPort;
     }
     // Build 2127 (H2): the Sudoku branch — its own fork
@@ -16683,11 +16739,24 @@ class XrayController extends ChangeNotifier {
             'engine (Hiddify sing-box fork).',
         ok: true,
       );
+      // 2205r3 (R2-2): claim ownership before start.
+      _sessionSidecarKind = 'sudokubox';
       final dir = await _sessionConfigDir('sudokubox');
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
         configFile,
-        compactJson(buildSudokuConfig(p, logLevel: settings.logLevel)),
+        compactJson(
+          buildSudokuConfig(
+            p,
+            logLevel: settings.logLevel,
+            inboundUser: settings.inboundAuthReady
+                ? settings.inboundAuthUser
+                : '',
+            inboundPass: settings.inboundAuthReady
+                ? settings.inboundAuthPass
+                : '',
+          ),
+        ),
       );
       final started = await SudokuBoxPlatform.start([
         'run',
@@ -16695,6 +16764,8 @@ class XrayController extends ChangeNotifier {
         configFile.path,
       ]);
       if (!started) {
+        // 2205r3 (R2-2): cancel a queued/late spawn.
+        await SudokuBoxPlatform.stop();
         final st = await SudokuBoxPlatform.state();
         throw StateError(
           st.error.isNotEmpty ? st.error : 'The Sudoku engine could not start.',
@@ -16706,7 +16777,6 @@ class XrayController extends ChangeNotifier {
         stop: SudokuBoxPlatform.stop,
         isCancelled: isCancelled,
       );
-      _sessionSidecarKind = 'sudokubox';
       return sudokuListenPort;
     }
     // TrustTunnel (2026-12-13): its own face on the
@@ -16744,6 +16814,8 @@ class XrayController extends ChangeNotifier {
               'resolver in plaintext, outside the tunnel.',
         );
       }
+      // 2205r3 (R2-2): claim ownership before start.
+      _sessionSidecarKind = 'trusttunnelbox';
       final dir = await _sessionConfigDir('trusttunnel');
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
@@ -16753,6 +16825,12 @@ class XrayController extends ChangeNotifier {
             p,
             logLevel: settings.logLevel,
             sidecarTlsFragment: settings.sidecarTlsFragment,
+            inboundUser: settings.inboundAuthReady
+                ? settings.inboundAuthUser
+                : '',
+            inboundPass: settings.inboundAuthReady
+                ? settings.inboundAuthPass
+                : '',
           ),
         ), // 2198
       );
@@ -16762,6 +16840,8 @@ class XrayController extends ChangeNotifier {
         configFile.path,
       ]);
       if (!started) {
+        // 2205r3 (R2-2): cancel a queued/late spawn.
+        await TrustTunnelBoxPlatform.stop();
         final st = await TrustTunnelBoxPlatform.state();
         throw StateError(
           st.error.isNotEmpty
@@ -16775,16 +16855,19 @@ class XrayController extends ChangeNotifier {
         stop: TrustTunnelBoxPlatform.stop,
         isCancelled: isCancelled,
       );
-      _sessionSidecarKind = 'trusttunnelbox';
       return trustTunnelListenPort;
     }
     if (p.protocol.servedByMieru) {
+      // 2205r3 (R2-2): claim ownership before start.
+      _sessionSidecarKind = 'mieru';
       final err = mieruConfigError(p);
       if (err != null) throw StateError(err);
       final started = await MieruPlatform.start(
         jsonEncode(buildMieruConfig(p, logLevel: settings.logLevel)),
       );
       if (!started) {
+        // 2205r3 (R2-2): cancel a queued/late spawn.
+        await MieruPlatform.stop();
         final st = await MieruPlatform.state();
         throw StateError(
           st.error.isNotEmpty ? st.error : 'The Mieru client could not start.',
@@ -16796,7 +16879,6 @@ class XrayController extends ChangeNotifier {
         stop: MieruPlatform.stop,
         isCancelled: isCancelled,
       );
-      _sessionSidecarKind = 'mieru';
       return mieruListenPort;
     }
     final err = singBoxConfigError(p);
@@ -16840,6 +16922,8 @@ class XrayController extends ChangeNotifier {
         ok: true,
       );
     }
+    // 2205r3 (R2-2): claim ownership before start.
+    _sessionSidecarKind = 'singbox';
     final dir = await _sessionConfigDir('singbox');
     final configFile = File('${dir.path}/config.json');
     // Build 2116 (AB-13): atomic — a kill mid-write tore
@@ -16861,11 +16945,19 @@ class XrayController extends ChangeNotifier {
           sniSpoofRules: settings.sniSpoofEnabled
               ? settings.sniSpoofRules
               : const [],
+          inboundUser: settings.inboundAuthReady
+              ? settings.inboundAuthUser
+              : '',
+          inboundPass: settings.inboundAuthReady
+              ? settings.inboundAuthPass
+              : '',
         ),
       ),
     );
     final started = await SingBoxPlatform.start(['run', '-c', configFile.path]);
     if (!started) {
+      // 2205r3 (R2-2): cancel a queued/late spawn.
+      await SingBoxPlatform.stop();
       final st = await SingBoxPlatform.state();
       throw StateError(
         st.error.isNotEmpty ? st.error : 'The sing-box engine could not start.',
@@ -16877,7 +16969,6 @@ class XrayController extends ChangeNotifier {
       stop: SingBoxPlatform.stop,
       isCancelled: isCancelled,
     );
-    _sessionSidecarKind = 'singbox';
     return singBoxListenPort;
   }
 
@@ -16959,23 +17050,26 @@ class XrayController extends ChangeNotifier {
   Future<bool> _stopSidecars() async {
     final kind = _sessionSidecarKind;
     final zapretOwned = _sessionZapretStrategy.isNotEmpty;
+    // 2205r3 (R2-3): confirmation reads are STRICT — a
+    // broken channel read used to read running=false and
+    // confirm a stop that never happened.
     final owned =
         <String, (Future<void> Function(), Future<SidecarState> Function())>{
           if (kind == 'singbox')
-            'singbox': (SingBoxPlatform.stop, SingBoxPlatform.state),
+            'singbox': (SingBoxPlatform.stop, SingBoxPlatform.stateStrict),
           if (kind == 'mieru')
-            'mieru': (MieruPlatform.stop, MieruPlatform.state),
+            'mieru': (MieruPlatform.stop, MieruPlatform.stateStrict),
           if (kind == 'sudokubox')
-            'sudoku': (SudokuBoxPlatform.stop, SudokuBoxPlatform.state),
+            'sudoku': (SudokuBoxPlatform.stop, SudokuBoxPlatform.stateStrict),
           if (kind == 'trusttunnelbox')
             'trusttunnel': (
               TrustTunnelBoxPlatform.stop,
-              TrustTunnelBoxPlatform.state,
+              TrustTunnelBoxPlatform.stateStrict,
             ),
           if (kind == 'concord')
-            'concord': (ConcordPlatform.stop, ConcordPlatform.state),
+            'concord': (ConcordPlatform.stop, ConcordPlatform.stateStrict),
           if (zapretOwned)
-            'zapret': (ZapretPlatform.stop, ZapretPlatform.state),
+            'zapret': (ZapretPlatform.stop, ZapretPlatform.stateStrict),
         };
     if (owned.isEmpty) {
       _sessionSidecarPort = 0;
@@ -17001,11 +17095,20 @@ class XrayController extends ChangeNotifier {
               ok: false,
             );
           }
-          // Confirm by state (bounded re-checks).
-          for (var i = 0; i < 10 && !ok; i++) {
+          // Confirm by strict state inside a wall-clock
+          // window (2205r3 R2-3: 10x(5s+0.3s) outlived
+          // the teardown step cap, which then declared
+          // disconnect finished over a running stop).
+          final confirmDeadline = DateTime.now().add(
+            const Duration(seconds: 20),
+          );
+          while (!ok && DateTime.now().isBefore(confirmDeadline)) {
             try {
+              final remaining = confirmDeadline.difference(DateTime.now());
               final st = await entry.value.$2().timeout(
-                const Duration(seconds: 5),
+                remaining < const Duration(seconds: 5)
+                    ? remaining
+                    : const Duration(seconds: 5),
               );
               ok = !st.running;
             } catch (_) {}
@@ -17152,6 +17255,9 @@ class XrayController extends ChangeNotifier {
     await ZapretPlatform.stop();
     final started = await ZapretPlatform.start(buildZapretArgs(strategy));
     if (!started) {
+      // 2205r3 (R2-2): cancel a queued/late spawn; the
+      // strategy marker stays so _stopSidecars owns it.
+      await ZapretPlatform.stop();
       final st = await ZapretPlatform.state();
       diagnostics.add(
         'zapret',
@@ -17202,8 +17308,17 @@ class XrayController extends ChangeNotifier {
       // Build 2116 (AB-13): atomic, like the sing-box
       // config above.
       await AtomicJsonStore.writeText(toml, buildDnsCryptConfig(dir.path));
+      // 2205r3 (R2-2): claim before start, cancel on failure.
+      _sessionDnsCrypt = true;
       final started = await DnsCryptPlatform.start(['-config', toml.path]);
       if (!started) {
+        await DnsCryptPlatform.stop();
+        // Marker stands only if it may still be running.
+        try {
+          if (!(await DnsCryptPlatform.stateStrict()).running) {
+            _sessionDnsCrypt = false;
+          }
+        } catch (_) {}
         // Build 2095 (third-pass audit 3-3): the core's own
         // error rides along — the DNSTT path already did
         // this; the bare sentence told the user nothing.
@@ -17217,7 +17332,6 @@ class XrayController extends ChangeNotifier {
         );
         return;
       }
-      _sessionDnsCrypt = true;
       SidecarState? lastSt;
       for (var i = 0; i < 12; i++) {
         final st = await DnsCryptPlatform.state();
@@ -18225,7 +18339,13 @@ class XrayController extends ChangeNotifier {
         _lastChainProblem = '';
         warpArgs = buildWarpArgs(
           warpProfile,
-          upstream: 'socks5://127.0.0.1:$warpExitPort',
+          // Build 2205 round 3 (rescan R2-1): the secondary
+          // inbound demands the loopback login; the core
+          // presents the same pair the builder emitted.
+          upstream: warpUpstreamUrl(
+            user: settings.inboundAuthReady ? settings.inboundAuthUser : '',
+            pass: settings.inboundAuthReady ? settings.inboundAuthPass : '',
+          ),
         );
         diagnostics.add(
           'chain',
@@ -18943,11 +19063,23 @@ class XrayController extends ChangeNotifier {
       // 2205r2 (13/79): judge cleanup on a FRESH strict
       // read, not the stale sample; stops are awaited
       // with their errors journaled, never unawaited.
-      var freshRunning = state.running;
+      // 2205r3 (R2-12): a failed strict read confirms
+      // NOTHING — the stale sample used to decide reap
+      // (stale false = reap under a live session, stale
+      // true = orphan). Unknown = no reap; markers stay
+      // and supervision/disconnect retries.
+      bool? freshRunning;
       try {
         freshRunning = (await XrayPlatform.stateStrict()).running;
-      } catch (_) {}
-      if (!freshRunning) {
+      } catch (_) {
+        diagnostics.add(
+          'connect',
+          'Cleanup state could not be read; helpers kept '
+              'under supervision instead of reaped blind.',
+          ok: false,
+        );
+      }
+      if (freshRunning == false) {
         Future<void> reap(String name, Future<void> Function() stop) async {
           try {
             await stop().timeout(const Duration(seconds: 15));
@@ -19200,9 +19332,13 @@ class XrayController extends ChangeNotifier {
   /// Build 2205 (scan 14/80): one teardown step, isolated
   /// — a throw is journaled, never skips the steps after
   /// it (sidecars/DNSCrypt used to leak behind any throw).
-  Future<bool> _teardownStep(String name, Future<void> Function() step) async {
+  Future<bool> _teardownStep(
+    String name,
+    Future<void> Function() step, {
+    Duration timeout = const Duration(seconds: 20),
+  }) async {
     try {
-      await step().timeout(const Duration(seconds: 20));
+      await step().timeout(timeout);
       return true;
     } catch (e) {
       diagnostics.add('connect', 'Teardown step $name failed: $e', ok: false);
@@ -19297,7 +19433,11 @@ class XrayController extends ChangeNotifier {
         // not leave sidecars/DNSCrypt/bridge running
         // behind an unconfirmed tunnel stop.
         await Future.wait([
-          _teardownStep('sidecars-stop', _stopSidecars),
+          _teardownStep(
+            'sidecars-stop',
+            _stopSidecars,
+            timeout: const Duration(seconds: 45),
+          ),
           if (_sessionDnsCrypt)
             () async {
               _sessionDnsCrypt = false;
@@ -19383,11 +19523,17 @@ class XrayController extends ChangeNotifier {
     // 2205r2 (14): teardown steps run in parallel, each
     // bounded — serial steps stretched disconnect past a
     // minute in the worst case.
+    var sidecarsStopped = true;
     await Future.wait([
       if (_sessionSidecarPort != 0 ||
           _sessionSidecarKind.isNotEmpty ||
           _sessionZapretStrategy.isNotEmpty)
-        _teardownStep('sidecars-stop', _stopSidecars),
+        () async {
+          sidecarsStopped = await _stopSidecars().timeout(
+            const Duration(seconds: 45),
+            onTimeout: () => false,
+          );
+        }(),
       if (_sessionDnsCrypt)
         () async {
           _sessionDnsCrypt = false;
@@ -19397,6 +19543,22 @@ class XrayController extends ChangeNotifier {
     ]);
     exitInfo = null;
     notifyListeners();
+    // 2205r3 (R2-3): an unconfirmed sidecar stop is not
+    // a finished disconnect — markers/config are kept
+    // by _stopSidecars and the caller must not raise
+    // the next engine over the helper.
+    if (!sidecarsStopped) {
+      lastError =
+          'A helper engine did not stop — it may still be '
+          'running. Try Disconnect again.';
+      diagnostics.add(
+        'connect',
+        'Sidecar stop unconfirmed; disconnect not complete.',
+        ok: false,
+      );
+      notifyListeners();
+      return false;
+    }
     return true;
   }
 

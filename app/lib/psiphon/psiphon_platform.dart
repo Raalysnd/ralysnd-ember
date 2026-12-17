@@ -135,28 +135,31 @@ class PsiphonPlatform {
     // arguments this call carries across the channel, and the
     // ladder arguments above are read by the service's MLM
     // host. There is nothing to write before the start.
-    await _channel.invokeMethod('psiphonSetOn', {
-        'on': true,
-        'vpnMode': vpnMode,
-        'region': region,
-        'upstream': upstream,
-        'protocols': protocols,
-        'dns': dns,
-        'mtu': mtu,
-        'ipv6': ipv6,
-        'rungs': rungs,
-        'compartment': compartment,
-        'cleanAkamai': cleanAkamai,
-        'cleanFastly': cleanFastly,
-        'disableTimeouts': disableTimeouts,
-        'cdnFront': cdnFront,
-        'killSwitch': killSwitch,
-        'shiroBootstrap': shiroBootstrap,
-        'strongMode': strongMode,
-      });
+    await _channel
+        .invokeMethod('psiphonSetOn', {
+          'on': true,
+          'vpnMode': vpnMode,
+          'region': region,
+          'upstream': upstream,
+          'protocols': protocols,
+          'dns': dns,
+          'mtu': mtu,
+          'ipv6': ipv6,
+          'rungs': rungs,
+          'compartment': compartment,
+          'cleanAkamai': cleanAkamai,
+          'cleanFastly': cleanFastly,
+          'disableTimeouts': disableTimeouts,
+          'cdnFront': cdnFront,
+          'killSwitch': killSwitch,
+          'shiroBootstrap': shiroBootstrap,
+          'strongMode': strongMode,
+        })
+        .timeout(const Duration(minutes: 3));
   }
 
-  static Future<void> stop() => _channel.invokeMethod('psiphonStop').timeout(const Duration(seconds: 15));
+  static Future<void> stop() =>
+      _channel.invokeMethod('psiphonStop').timeout(const Duration(seconds: 15));
 
   static Future<PsiphonState> state() async {
     try {
@@ -214,8 +217,9 @@ class PsiphonPlatform {
   /// its own SOCKS proxy. Best-effort: null on any failure.
   static Future<Map<String, String>?> exitInfo() async {
     try {
-      final m =
-          await _channel.invokeMapMethod<String, dynamic>('psiphonExitInfo');
+      final m = await _channel.invokeMapMethod<String, dynamic>(
+        'psiphonExitInfo',
+      );
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));
     } catch (_) {

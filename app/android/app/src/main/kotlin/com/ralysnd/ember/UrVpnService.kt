@@ -593,6 +593,9 @@ class UrVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
         UrStateStore.bindAppContext(this)
     }
 
@@ -1515,6 +1518,7 @@ class UrVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         stopping.set(true)
         underlyingWatch.stop()
         EngineClaim.release(this, EngineClaim.URNETWORK)

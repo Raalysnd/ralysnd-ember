@@ -287,35 +287,69 @@ class _XrayLogsPageState extends State<XrayLogsPage>
             // through the controller this page already holds:
             // widget.xray.settings).
             if (widget.xray.settings.visualRulesEnabled)
-              IconButton(
-                tooltip: AppLocalizations.of(context)
+              Semantics(
+                button: true,
+                label: AppLocalizations.of(context)
                     .emberXrayLogsPageRuleFromLogLine,
-                onPressed: () => unawaited(_ruleFromLogLine()),
-                icon: const Icon(Icons.playlist_add_rounded, color: Ember.dim),
+                onTap: () => unawaited(_ruleFromLogLine()),
+                excludeSemantics: true,
+                child: IconButton(
+                  tooltip: AppLocalizations.of(context)
+                      .emberXrayLogsPageRuleFromLogLine,
+                  onPressed: () => unawaited(_ruleFromLogLine()),
+                  icon: const Icon(
+                    Icons.playlist_add_rounded,
+                    color: Ember.dim,
+                  ),
+                ),
               ),
-            IconButton(
-              // Build 2074 (audit item 8): tooltips on both
-              // AppBar actions.
-              tooltip: AppLocalizations.of(context).emberLabelRefresh,
-              onPressed: () => unawaited(_refresh()),
-              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+            Semantics(
+              button: true,
+              label: AppLocalizations.of(context).emberLabelRefresh,
+              onTap: () => unawaited(_refresh()),
+              excludeSemantics: true,
+              child: IconButton(
+                // Build 2074 (audit item 8): tooltips on both
+                // AppBar actions.
+                tooltip: AppLocalizations.of(context).emberLabelRefresh,
+                onPressed: () => unawaited(_refresh()),
+                icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+              ),
             ),
             // Build 2092 (item 51): the wrap toggle.
-            IconButton(
-              tooltip: _wrap
+            Semantics(
+              button: true,
+              label: _wrap
                   ? AppLocalizations.of(context)
                         .emberXrayLogsPageScrollLongLinesSideways
                   : AppLocalizations.of(context).emberXrayLogsPageWrapLines,
-              onPressed: () => setState(() => _wrap = !_wrap),
-              icon: Icon(
-                _wrap ? Icons.wrap_text_rounded : Icons.view_headline_rounded,
-                color: Ember.dim,
+              onTap: () => setState(() => _wrap = !_wrap),
+              excludeSemantics: true,
+              child: IconButton(
+                tooltip: _wrap
+                    ? AppLocalizations.of(context)
+                          .emberXrayLogsPageScrollLongLinesSideways
+                    : AppLocalizations.of(context).emberXrayLogsPageWrapLines,
+                onPressed: () => setState(() => _wrap = !_wrap),
+                icon: Icon(
+                  _wrap ? Icons.wrap_text_rounded : Icons.view_headline_rounded,
+                  color: Ember.dim,
+                ),
               ),
             ),
-            IconButton(
-              tooltip: l.clear,
-              onPressed: () => _confirmClear(context),
-              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            Semantics(
+              button: true,
+              label: l.clear,
+              onTap: () => _confirmClear(context),
+              excludeSemantics: true,
+              child: IconButton(
+                tooltip: l.clear,
+                onPressed: () => _confirmClear(context),
+                icon: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Ember.dim,
+                ),
+              ),
             ),
           ],
         ),

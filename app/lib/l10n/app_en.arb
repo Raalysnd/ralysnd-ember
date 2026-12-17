@@ -6743,5 +6743,9 @@
   "@arenaErrorNoInstaller": {"placeholders": {"code": {"type": "String"}}},
   "arenaErrorFetchConfigs": "Could not fetch configs.",
   "emberSettingsUnencryptedRuleset": "Unencrypted rule-set",
-  "emberSettingsThisRulesetAddressUses": "This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network."
+  "emberSettingsThisRulesetAddressUses": "This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.",
+  "emberA11yRefreshLogs": "Refresh logs",
+  "emberA11yDecreaseCount": "Decrease count",
+  "emberA11yIncreaseCount": "Increase count",
+  "emberProfileRowSelectMultiple": "Select multiple"
 }

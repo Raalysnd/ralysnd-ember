@@ -215,8 +215,7 @@ List<Map<String, dynamic>> bridgeDnsServersFor(
     'tag': 'dns-remote',
     'server': host,
     'server_port': uri.hasPort ? uri.port : defaultPort,
-    if (type == 'https')
-      'path': uri.path.isEmpty ? '/dns-query' : uri.path,
+    if (type == 'https') 'path': uri.path.isEmpty ? '/dns-query' : uri.path,
     'detour': detour,
   };
   if (ip == null) {
@@ -251,6 +250,19 @@ bool isBridgeProfile(Profile p) =>
 String bridgeEndpointTag(Profile p) =>
     p.protocol == Protocol.tailscale ? 'ts-ep' : 'wg-ep';
 
+/// 2205r3 (R2-9): strict CIDR (address/prefix, prefix in
+/// family range). A bare address is not a CIDR here —
+/// WireGuard AllowedIPs entries carry prefixes.
+bool isValidCidr(String v) {
+  final parts = v.split('/');
+  if (parts.length != 2) return false;
+  final prefix = int.tryParse(parts[1]);
+  if (prefix == null || parts[1] != '$prefix') return false;
+  if (isValidIpv4Literal(parts[0])) return prefix >= 0 && prefix <= 32;
+  if (isValidIpv6Literal(parts[0])) return prefix >= 0 && prefix <= 128;
+  return false;
+}
+
 /// Plain-language reason this profile cannot be served by
 /// the L3 bridge, or null when the config can be built.
 /// Checked before any service starts, so the user hears the
@@ -278,6 +290,18 @@ String? bridgeConfigError(Profile p) {
       return 'The WireGuard profile ${p.name} has no valid peer '
           'port, so the L3 bridge cannot start it.';
     }
+    // 2205r3 (R2-9): allowedIPs entries are validated —
+    // junk used to ride raw into route_address/allowed_ips
+    // and kill (or widen) the tunnel at sing-box start.
+    final badAllowed = p.wgAllowedIPs
+        .split(',')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty && !isValidCidr(e));
+    if (badAllowed.isNotEmpty) {
+      return 'The WireGuard profile ${p.name} has an invalid '
+          'AllowedIPs entry (${badAllowed.first}), so the '
+          'L3 bridge cannot start it.';
+    }
   } else {
     if (p.tailscaleAuthKey.isEmpty) {
       return 'The Tailscale profile ${p.name} has no auth key, '
@@ -303,8 +327,8 @@ String? bridgeConfigError(Profile p) {
   String ownPackage = 'com.ralysnd.ember',
 }) {
   if (onlyChosen) {
-    final included =
-        only.where((p) => p.isNotEmpty && p != ownPackage).toList()..sort();
+    final included = only.where((p) => p.isNotEmpty && p != ownPackage).toList()
+      ..sort();
     if (included.isNotEmpty) {
       return (include: included, exclude: const []);
     }
@@ -313,10 +337,7 @@ String? bridgeConfigError(Profile p) {
     // keeps this app out of its own tunnel.
     return (include: const [], exclude: [ownPackage]);
   }
-  final excluded = {
-    ownPackage,
-    ...bypass.where((p) => p.isNotEmpty),
-  }.toList()
+  final excluded = {ownPackage, ...bypass.where((p) => p.isNotEmpty)}.toList()
     ..sort();
   return (include: const [], exclude: excluded);
 }
@@ -359,16 +380,14 @@ String? bridgeConfigError(Profile p) {
       ownPackage,
       ...bypass.where((p) => p.isNotEmpty),
       ...outside.where((p) => p.isNotEmpty),
-    }.toList()
-      ..sort();
+    }.toList()..sort();
     return (include: const [], exclude: excluded);
   }
   final excluded = {
     ...lists.exclude,
     ...bypass.where((p) => p.isNotEmpty),
     ...outside.where((p) => p.isNotEmpty),
-  }.toList()
-    ..sort();
+  }.toList()..sort();
   return (include: lists.include, exclude: excluded);
 }
 
@@ -408,9 +427,7 @@ Map<String, dynamic> buildBridgeConfig(
   // sing-box emitters in this codebase use
   // (singbox_config.dart, rule_builder_model.dart); sing-box
   // suffix matching covers *.ir (and the bare TLD).
-  final smartIranDirect = smartIranTransportDirect(
-    enabled: smartIranEnabled,
-  );
+  final smartIranDirect = smartIranTransportDirect(enabled: smartIranEnabled);
   final smartIranSuffixes = smartIranDirect
       .map((d) => d.startsWith('*.') ? d.substring(2) : d)
       .toList();
@@ -433,12 +450,15 @@ Map<String, dynamic> buildBridgeConfig(
       : const <String>[];
   final allowedV4 = allowed.where((a) => !a.contains(':')).toList();
   final allowedV6 = allowed.where((a) => a.contains(':')).toList();
+  // 2205r3 (R2-9): an allowedIPs list with ONLY v6
+  // entries routes NO v4 into the TUN — the old
+  // allowedV4.isEmpty test turned a v6-only split
+  // tunnel into a full v4 tunnel. Only an ABSENT
+  // allowedIPs (full-tunnel default) routes 0.0.0.0/0.
   final routeAddress = <String>[
-    if (allowedV4.isEmpty) '0.0.0.0/0' else ...allowedV4,
+    if (allowed.isEmpty) '0.0.0.0/0' else ...allowedV4,
     if (ipv6Route && allowedV6.isNotEmpty)
       ...allowedV6
-    else if (ipv6Route && allowed.isEmpty)
-      '::/0'
     else
       '::/0', // capture; rejected below when not routed
   ];

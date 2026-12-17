@@ -1528,15 +1528,22 @@ class _ProfileRow extends StatelessWidget {
                         Text('—', style: Ember.caption),
                       if (onPing != null) ...[
                         const SizedBox(width: 4),
-                        IconButton(
-                          onPressed: onPing,
-                          icon: const Icon(
-                            Icons.bolt_rounded,
-                            size: 18,
-                            color: MapUi.dim,
-                          ),
-                          tooltip: AppLocalizations.of(context)
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
                               .emberOpenvpnPagesMeasureLatency,
+                          onTap: onPing,
+                          excludeSemantics: true,
+                          child: IconButton(
+                            onPressed: onPing,
+                            icon: const Icon(
+                              Icons.bolt_rounded,
+                              size: 18,
+                              color: MapUi.dim,
+                            ),
+                            tooltip: AppLocalizations.of(context)
+                                .emberOpenvpnPagesMeasureLatency,
+                          ),
                         ),
                       ],
                       if (selected) ...[
@@ -1556,37 +1563,58 @@ class _ProfileRow extends StatelessWidget {
                         ),
                       ],
                       if (onCredentials != null)
-                        IconButton(
-                          onPressed: onCredentials,
-                          icon: const Icon(
-                            Icons.key_rounded,
-                            size: 19,
-                            color: MapUi.dim,
-                          ),
-                          tooltip: AppLocalizations.of(context)
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
                               .emberOpenvpnPagesSavedCredentials,
+                          onTap: onCredentials,
+                          excludeSemantics: true,
+                          child: IconButton(
+                            onPressed: onCredentials,
+                            icon: const Icon(
+                              Icons.key_rounded,
+                              size: 19,
+                              color: MapUi.dim,
+                            ),
+                            tooltip: AppLocalizations.of(context)
+                                .emberOpenvpnPagesSavedCredentials,
+                          ),
                         ),
                       if (onRename != null)
-                        IconButton(
-                          onPressed: onRename,
-                          icon: const Icon(
-                            Icons.edit_rounded,
-                            size: 19,
-                            color: MapUi.dim,
-                          ),
-                          tooltip: AppLocalizations.of(context)
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
                               .emberOpenvpnPagesRenameProfile,
+                          onTap: onRename,
+                          excludeSemantics: true,
+                          child: IconButton(
+                            onPressed: onRename,
+                            icon: const Icon(
+                              Icons.edit_rounded,
+                              size: 19,
+                              color: MapUi.dim,
+                            ),
+                            tooltip: AppLocalizations.of(context)
+                                .emberOpenvpnPagesRenameProfile,
+                          ),
                         ),
                       if (onDelete != null)
-                        IconButton(
-                          onPressed: onDelete,
-                          icon: const Icon(
-                            Icons.delete_outline_rounded,
-                            size: 19,
-                            color: MapUi.dim,
-                          ),
-                          tooltip: AppLocalizations.of(context)
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
                               .emberOpenvpnPagesDeleteProfile,
+                          onTap: onDelete,
+                          excludeSemantics: true,
+                          child: IconButton(
+                            onPressed: onDelete,
+                            icon: const Icon(
+                              Icons.delete_outline_rounded,
+                              size: 19,
+                              color: MapUi.dim,
+                            ),
+                            tooltip: AppLocalizations.of(context)
+                                .emberOpenvpnPagesDeleteProfile,
+                          ),
                         ),
                     ],
                   ),
@@ -1901,15 +1929,23 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
           style: Ember.heading,
         ),
         actions: [
-          IconButton(
-            onPressed: _reload,
-            icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberA11yRefreshLogs,
+            onTap: _reload,
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberA11yRefreshLogs,
+              onPressed: _reload,
+              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+            ),
           ),
           // Build 2092 (item 51): Clear carries a tooltip
           // and confirms first, like the other log pages.
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
-            onPressed: () async {
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+            onTap: () async {
               final confirmed = await showEmberConfirm(
                 context,
                 title: AppLocalizations.of(context).emberOpenvpnPagesClearLogs2,
@@ -1921,7 +1957,24 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
               await widget.openvpn.clearLogs();
               _reload();
             },
-            icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+              onPressed: () async {
+                final confirmed = await showEmberConfirm(
+                  context,
+                  title: AppLocalizations.of(context)
+                      .emberOpenvpnPagesClearLogs2,
+                  message: AppLocalizations.of(context)
+                      .emberOpenvpnPagesDeleteTheSavedOpenvpn,
+                  confirmLabel: AppLocalizations.of(context).emberSettingsClear,
+                );
+                if (!confirmed) return;
+                await widget.openvpn.clearLogs();
+                _reload();
+              },
+              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            ),
           ),
         ],
       ),

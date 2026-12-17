@@ -160,8 +160,13 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
   bool _foreground = true;
 
   void _syncTimer() {
+    // Round-3 (scan 93): a covered route stops the poll
+    // too, not only backgrounding / hidden tab.
     final visible =
-        _foreground && (!mounted || TickerMode.valuesOf(context).enabled);
+        _foreground &&
+        (!mounted ||
+            (TickerMode.valuesOf(context).enabled &&
+                (ModalRoute.of(context)?.isCurrent ?? true)));
     if (visible && _timer == null) {
       _timer = Timer.periodic(const Duration(seconds: 1), (_) => _read());
     } else if (!visible && _timer != null) {
@@ -495,24 +500,47 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
   // dim colour, and a successful copy is confirmed with a
   // plain SnackBar — it used to go through the error
   // channel (showError).
-  Widget _copyButton(AppLocalizations l, List<LogEntry> visible) => IconButton(
-    tooltip: l.copyAll,
-    icon: const Icon(Icons.copy_rounded, color: Ember.dim),
-    onPressed: visible.isEmpty
+  Widget _copyButton(AppLocalizations l, List<LogEntry> visible) => Semantics(
+    button: true,
+    enabled:
+        (visible.isEmpty
+            ? null
+            : () {
+                copySensitive(
+                  scrubDiagnosticText(visible.map(_line).join('\n')),
+                );
+                ScaffoldMessenger.of(context)
+                    .showSnackBar(SnackBar(content: Text(l.logsCopied)));
+              }) !=
+        null,
+    label: l.copyAll,
+    onTap: visible.isEmpty
         ? null
         : () {
             copySensitive(scrubDiagnosticText(visible.map(_line).join('\n')));
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.logsCopied)));
           },
+    excludeSemantics: true,
+    child: IconButton(
+      tooltip: l.copyAll,
+      icon: const Icon(Icons.copy_rounded, color: Ember.dim),
+      onPressed: visible.isEmpty
+          ? null
+          : () {
+              copySensitive(scrubDiagnosticText(visible.map(_line).join('\n')));
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(l.logsCopied)));
+            },
+    ),
   );
 
   // Build 2092 (items 17/51): Clear confirms first, like
   // the other log pages.
-  Widget _clearButton(AppLocalizations l) => IconButton(
-    tooltip: l.clear,
-    icon: const Icon(Icons.delete_sweep_outlined, color: Ember.dim),
-    onPressed: () async {
+  Widget _clearButton(AppLocalizations l) => Semantics(
+    button: true,
+    label: l.clear,
+    onTap: () async {
       final confirmed = await showEmberConfirm(
         context,
         title: l.clear,
@@ -526,6 +554,25 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
         _entries.clear();
       });
     },
+    excludeSemantics: true,
+    child: IconButton(
+      tooltip: l.clear,
+      icon: const Icon(Icons.delete_sweep_outlined, color: Ember.dim),
+      onPressed: () async {
+        final confirmed = await showEmberConfirm(
+          context,
+          title: l.clear,
+          message: AppLocalizations.of(context).emberLogsPageClearTheLogLines,
+          confirmLabel: l.clear,
+        );
+        if (!confirmed || !mounted) return;
+        setState(() {
+          widget.core.logsClearedAfter = _after;
+          widget.core.logsClearedAt = DateTime.now();
+          _entries.clear();
+        });
+      },
+    ),
   );
 
   static String _line(LogEntry e) {

@@ -181,13 +181,20 @@ class _DpiLabPageState extends State<DpiLabPage> {
                     padding: const EdgeInsets.fromLTRB(8, 10, 16, 4),
                     child: Row(
                       children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back_rounded,
-                            color: Ember.orange,
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context).emberLabelBack,
+                          onTap: () => Navigator.of(pageContext).pop(),
+                          excludeSemantics: true,
+                          child: IconButton(
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              color: Ember.orange,
+                            ),
+                            tooltip: AppLocalizations.of(context)
+                                .emberLabelBack,
+                            onPressed: () => Navigator.of(pageContext).pop(),
                           ),
-                          tooltip: AppLocalizations.of(context).emberLabelBack,
-                          onPressed: () => Navigator.of(pageContext).pop(),
                         ),
                         Text(
                           AppLocalizations.of(context)
@@ -1145,19 +1152,11 @@ class _LabPageView extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            IconButton(
-                              tooltip: AppLocalizations.of(context)
+                            Semantics(
+                              button: true,
+                              label: AppLocalizations.of(context)
                                   .emberDpiLabPageAboutTheLab,
-                              icon: const Icon(
-                                Icons.info_outline_rounded,
-                                size: 19,
-                                color: Ember.dim,
-                              ),
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              onPressed: () => showDialog<void>(
+                              onTap: () => showDialog<void>(
                                 context: context,
                                 builder: (context) => AlertDialog(
                                   title: Text(
@@ -1178,6 +1177,43 @@ class _LabPageView extends StatelessWidget {
                                       ),
                                     ),
                                   ],
+                                ),
+                              ),
+                              excludeSemantics: true,
+                              child: IconButton(
+                                tooltip: AppLocalizations.of(context)
+                                    .emberDpiLabPageAboutTheLab,
+                                icon: const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 19,
+                                  color: Ember.dim,
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 48,
+                                  minHeight: 48,
+                                ),
+                                onPressed: () => showDialog<void>(
+                                  context: context,
+                                  builder: (context) => AlertDialog(
+                                    title: Text(
+                                      AppLocalizations.of(context)
+                                          .emberDpiLabPageAboutTheLab,
+                                    ),
+                                    content: Text(
+                                      AppLocalizations.of(context)
+                                          .emberDpiLabPageIntroFull,
+                                    ),
+                                    actions: [
+                                      TextButton(
+                                        onPressed: () =>
+                                            Navigator.of(context).pop(),
+                                        child: Text(
+                                          AppLocalizations.of(context)
+                                              .emberDpiLabPageClose,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ),

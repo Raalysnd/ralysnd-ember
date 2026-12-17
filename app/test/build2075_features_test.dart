@@ -620,8 +620,23 @@ proxies:
     });
 
     test('traffic flow proves a plain peer', () {
-      final c = controllerWith(running(down: 1200));
-      expect(wgPeerLiveness(c).proven, isTrue);
+      // 2205r4 (R3-3): the bar is settle + 128 KiB down
+      // + 8 KiB up — 1200 down bytes no longer prove.
+      final small = controllerWith(running(down: 1200));
+      expect(wgPeerLiveness(small).proven, isFalse);
+      final c = controllerWith(
+        XrayState(
+          running: true,
+          name: 'wg',
+          sinceMs: 1000000,
+          upBytes: wgProofUpBytes,
+          downBytes: wgProofDownBytes,
+        ),
+      );
+      expect(
+        wgPeerLiveness(c, null, 1000000 + wgProofSettleMs).proven,
+        isTrue,
+      );
     });
 
     test('a verified exit proves a plain peer', () {

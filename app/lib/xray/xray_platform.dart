@@ -528,32 +528,36 @@ class XrayPlatform {
     // Core crash auto-recovery (build 2161):
     // XraySettings.coreAutoRestart, plumbed like [reuseTun].
     bool coreAutoRestart = false,
-  }) => _channel.invokeMethod('xraySetOn', {
-    'on': true,
-    'config': config,
-    'name': name,
-    'socksPort': socksPort,
-    'dns': dns,
-    'ipv6': ipv6,
-    'mtu': mtu,
-    'underlay': underlay,
-    'underlayRegion': underlayRegion,
-    'underlayUpstream': underlayUpstream,
-    'underlayProtocols': underlayProtocols,
-    'warpArgs': warpArgs,
-    'socksUser': socksUser,
-    'socksPass': socksPass,
-    'killSwitch': killSwitch,
-    'dnsttArgs': dnsttArgs,
-    'wgWstunnel': wgWstunnel,
-    'wstunnelArgs': wstunnelArgs,
-    'olcrtcArgs': olcrtcArgs,
-    'bridge': bridge,
-    // Build 2159 (B15): see the [reuseTun] parameter.
-    'reuseTun': reuseTun,
-    // Build 2161: see the [coreAutoRestart] parameter.
-    'coreAutoRestart': coreAutoRestart,
-  });
+  }) => _channel
+      .invokeMethod('xraySetOn', {
+        'on': true,
+        'config': config,
+        'name': name,
+        'socksPort': socksPort,
+        'dns': dns,
+        'ipv6': ipv6,
+        'mtu': mtu,
+        'underlay': underlay,
+        'underlayRegion': underlayRegion,
+        'underlayUpstream': underlayUpstream,
+        'underlayProtocols': underlayProtocols,
+        'warpArgs': warpArgs,
+        'socksUser': socksUser,
+        'socksPass': socksPass,
+        'killSwitch': killSwitch,
+        'dnsttArgs': dnsttArgs,
+        'wgWstunnel': wgWstunnel,
+        'wstunnelArgs': wstunnelArgs,
+        'olcrtcArgs': olcrtcArgs,
+        'bridge': bridge,
+        // Build 2159 (B15): see the [reuseTun] parameter.
+        'reuseTun': reuseTun,
+        // Build 2161: see the [coreAutoRestart] parameter.
+        'coreAutoRestart': coreAutoRestart,
+      })
+      .timeout(
+        const Duration(minutes: 3) /*2205r3 R2-17: consent wait included*/,
+      );
 
   /// Starts the standalone WARP tunnel (build 2030): the
   /// EmberWarp core must ALREADY be running and ready (the
@@ -569,15 +573,19 @@ class XrayPlatform {
     List<String> warpArgs = const [],
     // Kill switch (build 2063, feature queue #3).
     bool killSwitch = false,
-  }) => _channel.invokeMethod('xraySetOnWarp', {
-    'on': true,
-    'name': name,
-    'dns': dns,
-    'ipv6': ipv6,
-    'mtu': mtu,
-    'warpArgs': warpArgs,
-    'killSwitch': killSwitch,
-  });
+  }) => _channel
+      .invokeMethod('xraySetOnWarp', {
+        'on': true,
+        'name': name,
+        'dns': dns,
+        'ipv6': ipv6,
+        'mtu': mtu,
+        'warpArgs': warpArgs,
+        'killSwitch': killSwitch,
+      })
+      .timeout(
+        const Duration(minutes: 3) /*2205r3 R2-17: consent wait included*/,
+      );
 
   /// Starts the AmneziaWG tunnel (build 2040, queue 2h).
   /// Build 2104: the engine is WG Tunnel's backend —
@@ -611,17 +619,21 @@ class XrayPlatform {
     // Build 2127 (H4): the kill switch (the WG library's
     // lockdown on an unexpected drop).
     bool killSwitch = false,
-  }) => _channel.invokeMethod('awgSetOn', {
-    'on': true,
-    'settings': settings,
-    'name': name,
-    'addresses': addresses,
-    'dns': dns,
-    'ipv6': ipv6,
-    'ipv4': ipv4,
-    'mtu': mtu,
-    'killSwitch': killSwitch,
-  });
+  }) => _channel
+      .invokeMethod('awgSetOn', {
+        'on': true,
+        'settings': settings,
+        'name': name,
+        'addresses': addresses,
+        'dns': dns,
+        'ipv6': ipv6,
+        'ipv4': ipv4,
+        'mtu': mtu,
+        'killSwitch': killSwitch,
+      })
+      .timeout(
+        const Duration(minutes: 3) /*2205r3 R2-17: consent wait included*/,
+      );
 
   /// How long [rotateConfig] waits for the rotation
   /// generation to advance before giving up. A healthy rotate
@@ -653,9 +665,11 @@ class XrayPlatform {
     }
     bool accepted;
     try {
-      final v = await _channel.invokeMethod<bool>('xrayRotateConfig', {
-        'config': config,
-      });
+      final v = await _channel
+          .invokeMethod<bool>('xrayRotateConfig', {'config': config})
+          .timeout(
+            const Duration(minutes: 3) /*2205r3 R2-17: consent wait included*/,
+          );
       accepted = v ?? false;
     } catch (_) {
       return false;
@@ -695,13 +709,19 @@ class XrayPlatform {
   /// 2205r2 (4): the stop-confirmation read — a failed
   /// read THROWS instead of reading as "stopped", so a
   /// disconnect loop can never confirm on a broken read.
-  static Future<XrayState> stateStrict() => _state();
+  static Future<XrayState> stateStrict() => _state(strict: true);
 
-  static Future<XrayState> _state() async {
+  static Future<XrayState> _state({bool strict = false}) async {
     final m = await _channel
         .invokeMapMethod<String, dynamic>('xrayState')
         .timeout(const Duration(seconds: 10));
-    if (m == null) return XrayState.stopped;
+    // 2205r3 (R2-11): strict means strict — a null map
+    // or a missing/non-bool `running` throws instead of
+    // reading as stopped.
+    if (m == null || (strict && m['running'] is! bool)) {
+      if (strict) throw StateError('xray state unavailable');
+      return XrayState.stopped;
+    }
     final awg = m['awg'] as bool? ?? false;
     // The handshake/transfer figures are computed by the
     // Kotlin side from the backend's own ActiveConfig (build

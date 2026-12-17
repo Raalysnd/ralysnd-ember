@@ -931,10 +931,15 @@ class _WarpSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final c = controller;
+    // Round-3 (R2-1): the trailing word follows the
+    // bar's proof rule — Connected only on a verified
+    // exit trace, else the unproven word.
     final stateWord = c == null
         ? l.navSettings
-        : c.connected
+        : c.connected && !c.exitUnverified && c.exitTrace != null
         ? l.statusConnected
+        : c.connected
+        ? l.emberShellTunnelUpNotProven
         : c.state.running || c.connecting
         ? l.stateConnecting
         : l.statusDisconnected;
@@ -1197,8 +1202,10 @@ class _LanternSection extends StatelessWidget {
           MapSettingRow(
             label: 'Lantern',
             trailing: _valueTrailing(
-              lantern.state.connected
+              lantern.state.connected && lantern.state.proven
                   ? l.statusConnected
+                  : lantern.state.connected
+                  ? l.emberShellTunnelUpNotProven
                   : lantern.state.running || lantern.state.coreRunning
                   ? l.stateConnecting
                   : l.statusDisconnected,
@@ -1258,8 +1265,10 @@ class _UrSection extends StatelessWidget {
           MapSettingRow(
             label: 'URnetwork',
             trailing: _valueTrailing(
-              controller.state.connected
+              controller.state.connected && controller.trafficProven
                   ? l.statusConnected
+                  : controller.state.connected
+                  ? l.emberShellTunnelUpNotProven
                   : controller.state.running
                   ? l.stateConnecting
                   : l.statusDisconnected,
@@ -1299,8 +1308,10 @@ class _OpenVpnSection extends StatelessWidget {
           MapSettingRow(
             label: 'OpenVPN',
             trailing: _valueTrailing(
-              openvpn.state.connected
+              openvpn.state.connected && openvpn.state.phase == 'connected'
                   ? l.statusConnected
+                  : openvpn.state.connected
+                  ? l.emberShellTunnelUpNotProven
                   : openvpn.state.running
                   ? l.stateConnecting
                   : l.statusDisconnected,
@@ -5209,10 +5220,10 @@ class _LanAddressRow extends StatelessWidget {
       children: [
         SizedBox(width: 64, child: Text(label, style: Ember.body)),
         Expanded(child: SelectableText(url, style: Ember.body)),
-        IconButton(
-          icon: const Icon(Icons.copy_rounded, color: MapUi.faint, size: 18),
-          tooltip: AppLocalizations.of(context).copyAll,
-          onPressed: () async {
+        Semantics(
+          button: true,
+          label: AppLocalizations.of(context).copyAll,
+          onTap: () async {
             await copySensitive(url);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
@@ -5224,6 +5235,23 @@ class _LanAddressRow extends StatelessWidget {
               );
             }
           },
+          excludeSemantics: true,
+          child: IconButton(
+            icon: const Icon(Icons.copy_rounded, color: MapUi.faint, size: 18),
+            tooltip: AppLocalizations.of(context).copyAll,
+            onPressed: () async {
+              await copySensitive(url);
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      AppLocalizations.of(context).emberSettingsCopied,
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
         ),
       ],
     ),

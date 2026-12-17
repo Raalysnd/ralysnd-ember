@@ -749,8 +749,37 @@ object AetherXrayExit {
     @Volatile private var port = 0
     @Volatile private var process: Process? = null
 
+    // Build 2205 round 3 (rescan R2-1 audit): the exit's
+    // SOCKS inbound carries an EPHEMERAL login, generated
+    // per start and held only in memory + the exit's own
+    // config file (deleted on stop). Noauth, any other app
+    // could use this freedom outbound as a direct proxy
+    // bypassing the tunnel for the exit's whole life. The
+    // aether core presents the pair as userinfo in
+    // AETHER_UPSTREAM (its upstream dialer speaks SOCKS5
+    // user/pass — the vendored binary's own error strings).
+    @Volatile private var exitUser = ""
+    @Volatile private var exitPass = ""
+
     /** What Aether's `AETHER_UPSTREAM` names for an exit on [port]. */
-    fun upstream(port: Int) = "socks5://127.0.0.1:$port"
+    fun upstream(port: Int): String =
+        if (exitUser.isNotEmpty() && exitPass.isNotEmpty()) {
+            "socks5://$exitUser:$exitPass@127.0.0.1:$port"
+        } else {
+            "socks5://127.0.0.1:$port"
+        }
+
+    private fun newExitCredentials() {
+        val rnd = java.security.SecureRandom()
+        val alphabet =
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+        exitUser = "ember-" + (1..8).map {
+            "0123456789abcdef"[rnd.nextInt(16)]
+        }.joinToString("")
+        exitPass = (1..24).map {
+            alphabet[rnd.nextInt(alphabet.length)]
+        }.joinToString("")
+    }
 
     /**
      * A SOCKS inbound on [port] and a freedom outbound that cuts
@@ -773,7 +802,8 @@ object AetherXrayExit {
               "listen": "127.0.0.1",
               "port": $port,
               "protocol": "socks",
-              "settings": {"auth": "noauth", "udp": true}
+              "settings": {"auth": "password", "udp": true,
+                "accounts": [{"user": "$exitUser", "pass": "$exitPass"}]}
             }
           ],
           "outbounds": [
@@ -813,6 +843,7 @@ object AetherXrayExit {
     @Synchronized
     fun start(context: Context): Int? {
         stop(context)
+        newExitCredentials()
         val p = freePort() ?: return null
         val dir = File(XrayVpnService.workDir(context), "aether-exit").apply { mkdirs() }
         // Build 2095 (audit 6-4): sweep stale exit logs from
@@ -840,6 +871,12 @@ object AetherXrayExit {
                 .start()
         } catch (e: Exception) {
             Log.w(TAG, "the tlshello exit did not start", e)
+            exitUser = ""
+            exitPass = ""
+            try {
+                configFile.delete()
+            } catch (_: Exception) {
+            }
             return null
         }
         if (!waitForPort(proc, p, 12_000)) {
@@ -848,6 +885,12 @@ object AetherXrayExit {
             // its own log as well.
             try {
                 logFile.delete()
+            } catch (_: Exception) {
+            }
+            exitUser = ""
+            exitPass = ""
+            try {
+                configFile.delete()
             } catch (_: Exception) {
             }
             Log.w(TAG, "the tlshello exit did not answer on $p")
@@ -872,6 +915,8 @@ object AetherXrayExit {
         if (p == 0 || proc == null || (onlyPort != 0 && onlyPort != p)) return
         port = 0
         process = null
+        exitUser = ""
+        exitPass = ""
         ProcessKill.kill(proc)
         try {
             val dir = File(XrayVpnService.workDir(context), "aether-exit")
@@ -1781,8 +1826,15 @@ class AetherSlot(
         // walk and rotation never arrived. A slice smaller
         // than one rung still lets that SNI try ONE rung
         // (the check runs before rung 2+), then rotates.
-        val sniSliceMs = ladderTotalMs(options.scan) /
-            maxOf(1, sniOrder.size)
+        // 2205r3 (R2-18): a slice is at least one rung's
+        // wait budget (a thinner slice aborted every rung
+        // mid-scan), and each rung now carries a hard
+        // deadline into bringUp — one rung (scan+proof)
+        // used to eat several slices unchecked.
+        val sniSliceMs = maxOf(
+            ladderTotalMs(options.scan) / maxOf(1, sniOrder.size),
+            rungBudgetMs(options.scan),
+        )
         try {
           for ((sniIndex, sniProbe) in sniOrder.withIndex()) {
             val sni = sniProbe.sni
@@ -1813,9 +1865,14 @@ class AetherSlot(
                             ""
                         },
                 )
+                val rungDeadline = minOf(
+                    sniDeadline,
+                    startedAll + ladderTotalMs(options.scan),
+                )
                 val outcome = bringUp(
                     context,
                     rung.applyTo(options).copy(sni = sni),
+                    rungDeadline,
                 )
                 if (outcome.error == null) {
                     if (ladderAbort || superseded(gen)) {
@@ -1910,11 +1967,15 @@ class AetherSlot(
      * down a tunnel that demonstrably carries data.
      * Port of ralysnd's AetherTunEngine.bringUp.
      */
-    private fun bringUp(context: Context, opts: AetherRunOptions): RungOutcome {
+    private fun bringUp(
+        context: Context,
+        opts: AetherRunOptions,
+        deadlineMs: Long = Long.MAX_VALUE,
+    ): RungOutcome {
         if (!start(context, opts)) {
             return RungOutcome(lastError.ifEmpty { "the engine could not start" })
         }
-        if (!awaitConnected(opts.scan)) {
+        if (!awaitConnected(opts.scan, deadlineMs)) {
             val why = when {
                 ladderAbort -> "stopped"
                 stage == AetherStage.FAILED ||
@@ -1931,13 +1992,22 @@ class AetherSlot(
         // carried anything. One retry — the core may still be
         // settling its chosen gateway in the first seconds
         // after CONNECTED (the 2080 Dart flow's finding).
+        // Proof allowance rides past the wait deadline,
+        // bounded: deadline + PROOF_ALLOWANCE_MS.
+        val proofDeadline = deadlineMs + PROOF_ALLOWANCE_MS
         var verdict = dataProbe()
-        if (verdict["ok"] != true) {
+        if (verdict["ok"] != true &&
+            SystemClock.elapsedRealtime() < proofDeadline
+        ) {
             try {
                 Thread.sleep(3_000)
             } catch (_: InterruptedException) {
             }
-            if (!ladderAbort && isConnected()) verdict = dataProbe()
+            if (!ladderAbort && isConnected() &&
+                SystemClock.elapsedRealtime() < proofDeadline
+            ) {
+                verdict = dataProbe()
+            }
         }
         if (verdict["ok"] != true) {
             val detail = verdict["detail"] as? String ?: ""
@@ -1946,7 +2016,7 @@ class AetherSlot(
                 "data did not pass (${detail.ifEmpty { "no detail" }})",
             )
         }
-        return when (warpProofOutcome()) {
+        return when (warpProofOutcome(proofDeadline)) {
             WarpProof.VERIFIED -> RungOutcome(null)
             WarpProof.SILENT ->
                 // Build 2163 (diagnosis-emberwarp-2162 §8.4):
@@ -1991,8 +2061,14 @@ class AetherSlot(
      * The backstop is the scan mode's own deadline plus
      * headroom — ralysnd's awaitSocks budget table.
      */
-    private fun awaitConnected(scan: String): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + rungBudgetMs(scan)
+    private fun awaitConnected(
+        scan: String,
+        deadlineMs: Long = Long.MAX_VALUE,
+    ): Boolean {
+        val deadline = minOf(
+            SystemClock.elapsedRealtime() + rungBudgetMs(scan),
+            deadlineMs,
+        )
         while (SystemClock.elapsedRealtime() < deadline) {
             if (ladderAbort) return false
             if (isConnected()) return true
@@ -2022,8 +2098,13 @@ class AetherSlot(
      * the data proof just carried). Retried briefly while
      * a fresh gateway settles, as before.
      */
-    private fun warpProofOutcome(): WarpProof {
-        val deadline = SystemClock.elapsedRealtime() + 30_000
+    private fun warpProofOutcome(
+        deadlineMs: Long = Long.MAX_VALUE,
+    ): WarpProof {
+        val deadline = minOf(
+            SystemClock.elapsedRealtime() + 30_000,
+            deadlineMs,
+        )
         var sawOff = false
         while (SystemClock.elapsedRealtime() < deadline) {
             if (ladderAbort) return WarpProof.SILENT

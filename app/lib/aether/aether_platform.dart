@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 /// The ralysnd Aether engines (build 2032): the owner's own
@@ -490,9 +492,21 @@ class AetherPlatform {
   static const int cfwarpSocksPort = 20870;
   static const int masqueSocksPort = 20810;
 
-  static Future<bool> start(String engine, AetherOptions options) async =>
-      await _channel.invokeMethod<bool>('aetherStart', options.toMap(engine)) ??
-      false;
+  static Future<bool> start(String engine, AetherOptions options) async {
+    try {
+      return await _channel
+              .invokeMethod<bool>('aetherStart', options.toMap(engine))
+              .timeout(const Duration(seconds: 60)) ??
+          false;
+    } on TimeoutException {
+      // 2205r3 (R2-2/R2-17): cancel the queued/late start
+      // (stop receipt bumps the native generation).
+      try {
+        await stop(engine);
+      } catch (_) {}
+      return false;
+    }
+  }
 
   /// Build 2083: the MASQUE carrier ladder — ONE native
   /// call that walks the rungs (engine start → CONNECTED →
@@ -508,10 +522,14 @@ class AetherPlatform {
     String engine,
     AetherOptions options,
   ) async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-      'aetherConnectMasque',
-      options.toMap(engine),
-    );
+    // 2205r3 (R2-17): bounded by the ladder backstop
+    // formula — native answers first in expected cases.
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>(
+          'aetherConnectMasque',
+          options.toMap(engine),
+        )
+        .timeout(masqueAutoConnectTimeout(options.scan));
     if (m == null) return null;
     return m.map((k, v) => MapEntry(k.toString(), v));
   }
@@ -550,14 +568,17 @@ class AetherPlatform {
   /// makes an identity when the slot has none. Returns the
   /// platform's outcome line.
   static Future<String> ensureIdentity(String engine, String protocol) async =>
-      await _channel.invokeMethod<String>('aetherEnsureIdentity', {
-        'engine': engine,
-        'protocol': protocol,
-      }) ??
+      await _channel
+          .invokeMethod<String>('aetherEnsureIdentity', {
+            'engine': engine,
+            'protocol': protocol,
+          })
+          .timeout(const Duration(minutes: 10)) ??
       '';
 
-  static Future<void> resetIdentity(String engine) =>
-      _channel.invokeMethod<void>('aetherResetIdentity', {'engine': engine});
+  static Future<void> resetIdentity(String engine) => _channel
+      .invokeMethod<void>('aetherResetIdentity', {'engine': engine})
+      .timeout(const Duration(seconds: 30));
 
   /// One Cloudflare trace through the slot's SOCKS (the cfwarp
   /// connect proof and both pages' exit card). Null on failure.

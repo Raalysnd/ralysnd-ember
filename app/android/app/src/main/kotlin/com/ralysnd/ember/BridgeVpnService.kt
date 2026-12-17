@@ -395,6 +395,9 @@ class BridgeVpnService : VpnService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
         createNotificationChannel()
     }
 
@@ -448,6 +451,7 @@ class BridgeVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         val handle = bridgeHandle
         bridgeHandle = null
         try {
@@ -596,7 +600,9 @@ class BridgeVpnService : VpnService() {
             } finally {
                 starting.set(false)
             }
-        }.apply { name = "bridge-start" }.start()
+        // this.name: the `name` parameter shadows
+        // Thread.name inside apply{} (val reassignment).
+        }.apply { this.name = "bridge-start" }.start()
     }
 
     private fun stopBridge() {

@@ -27,6 +27,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -40,26 +41,32 @@ class RecycleBinPage extends StatelessWidget {
 
   final XrayController xray;
 
-  Future<void> _purge(
-    BuildContext context,
-    DeletedProfileEntry entry,
-  ) async {
+  Future<void> _purge(BuildContext context, DeletedProfileEntry entry) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: Text(AppLocalizations.of(context).emberRecycleBinPageDeletePermanently, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberRecycleBinPageDeletePermanently,
+          style: Ember.heading,
+        ),
         content: Text(
-          AppLocalizations.of(context).emberRecycleBinPageWillLeaveThisList((entry.label).toString(), (entry.subscription.name).toString()),
+          AppLocalizations.of(context).emberRecycleBinPageWillLeaveThisList(
+            (entry.label).toString(),
+            (entry.subscription.name).toString(),
+          ),
           style: Ember.body,
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child:  Text(AppLocalizations.of(context).emberShellCancel),
+            child: Text(AppLocalizations.of(context).emberShellCancel),
           ),
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child:  Text(AppLocalizations.of(context).emberRecycleBinPageDeletePermanently2),
+            child: Text(
+              AppLocalizations.of(context)
+                  .emberRecycleBinPageDeletePermanently2,
+            ),
           ),
         ],
       ),
@@ -77,7 +84,10 @@ class RecycleBinPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberRecycleBinPageRecentlyDeleted, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberRecycleBinPageRecentlyDeleted,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: AnimatedBuilder(
@@ -89,7 +99,8 @@ class RecycleBinPage extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberRecycleBinPageNothingHereConfigsYou,
+                    AppLocalizations.of(context)
+                        .emberRecycleBinPageNothingHereConfigsYou,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -97,14 +108,20 @@ class RecycleBinPage extends StatelessWidget {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 Text(
                   // Build 2149 (audit A43-11): entries
                   // deleted from this build on keep their
                   // config's data and restore at once;
                   // older entries keep the refresh restore.
-                  AppLocalizations.of(context).emberRecycleBinPageRestoringAConfigBrings,
+                  AppLocalizations.of(context)
+                      .emberRecycleBinPageRestoringAConfigBrings,
                   style: Ember.dimStyle,
                 ),
                 const SizedBox(height: 14),
@@ -135,9 +152,12 @@ class RecycleBinPage extends StatelessWidget {
                               ),
                               Text(
                                 entry.subscription.name.isEmpty
-                                    ? AppLocalizations.of(context).emberLabelSubscription
+                                    ? AppLocalizations.of(context)
+                                          .emberLabelSubscription
                                     : entry.subscription.name,
-                                style: Ember.dimStyle.copyWith(fontSize: Ember.fontSmall),
+                                style: Ember.dimStyle.copyWith(
+                                  fontSize: Ember.fontSmall,
+                                ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ],
@@ -150,17 +170,27 @@ class RecycleBinPage extends StatelessWidget {
                               entry.key,
                             ),
                           ),
-                          child:  Text(AppLocalizations.of(context).emberRecycleBinPageRestore),
-                        ),
-                        IconButton(
-                          tooltip: AppLocalizations.of(context).emberRecycleBinPageDeletePermanently2,
-                          icon: const Icon(
-                            Icons.delete_forever_rounded,
-                            size: 19,
-                            color: Ember.faint,
+                          child: Text(
+                            AppLocalizations.of(context)
+                                .emberRecycleBinPageRestore,
                           ),
-                          onPressed: () =>
-                              unawaited(_purge(context, entry)),
+                        ),
+                        Semantics(
+                          button: true,
+                          label: AppLocalizations.of(context)
+                              .emberRecycleBinPageDeletePermanently2,
+                          onTap: () => unawaited(_purge(context, entry)),
+                          excludeSemantics: true,
+                          child: IconButton(
+                            tooltip: AppLocalizations.of(context)
+                                .emberRecycleBinPageDeletePermanently2,
+                            icon: const Icon(
+                              Icons.delete_forever_rounded,
+                              size: 19,
+                              color: Ember.faint,
+                            ),
+                            onPressed: () => unawaited(_purge(context, entry)),
+                          ),
                         ),
                       ],
                     ),
@@ -168,7 +198,10 @@ class RecycleBinPage extends StatelessWidget {
                   const SizedBox(height: 9),
                 ],
                 Text(
-                  AppLocalizations.of(context).emberRecycleBinPageDeletedConfig((latDigits(entries.length)).toString(), (entries.length == 1 ? '' : 's').toString()),
+                  AppLocalizations.of(context).emberRecycleBinPageDeletedConfig(
+                    (latDigits(entries.length)).toString(),
+                    (entries.length == 1 ? '' : 's').toString(),
+                  ),
                   style: Ember.dimStyle.copyWith(fontSize: Ember.fontSmall),
                 ),
               ],

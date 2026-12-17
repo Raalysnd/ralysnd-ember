@@ -3082,5 +3082,9 @@
   "arenaErrorNoInstaller": "برای {code} نصابی وجود ندارد.",
   "arenaErrorFetchConfigs": "پیکربندی‌ها دریافت نشدند.",
   "emberSettingsUnencryptedRuleset": "مجموعه‌قانون رمزگذاری‌نشده",
-  "emberSettingsThisRulesetAddressUses": "این نشانی مجموعه‌قانون از http ساده استفاده می‌کند، نه https. هر کسی در مسیر شبکه می‌تواند قانون‌های مسیریابی آن را جایگزین کند. فقط اگر به این شبکه اعتماد دارید واردش کنید."
+  "emberSettingsThisRulesetAddressUses": "این نشانی مجموعه‌قانون از http ساده استفاده می‌کند، نه https. هر کسی در مسیر شبکه می‌تواند قانون‌های مسیریابی آن را جایگزین کند. فقط اگر به این شبکه اعتماد دارید واردش کنید.",
+  "emberA11yRefreshLogs": "تازه‌سازی گزارش‌ها",
+  "emberA11yDecreaseCount": "کم کردن تعداد",
+  "emberA11yIncreaseCount": "زیاد کردن تعداد",
+  "emberProfileRowSelectMultiple": "انتخاب چندتایی"
 }

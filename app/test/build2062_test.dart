@@ -224,7 +224,11 @@ void main() {
       }
     });
 
-    test('buildTestConfig stays loopback/noauth even with sharing on', () {
+    test('buildTestConfig stays loopback, authed with the inbound pair', () {
+      // Build 2205 round 3 (rescan R2-1 audit) supersedes
+      // the noauth pin: the throwaway test core's port is
+      // predictable, so it carries the same login as the
+      // tunnel inbounds (the native tester presents it).
       final s = XraySettings()
         ..lanShareEnabled = true
         ..lanShareAuth = true
@@ -233,8 +237,10 @@ void main() {
       final cfg = decode(buildTestConfig(wsProfile(), s));
       final ib = (cfg['inbounds'] as List).cast<Map<String, dynamic>>().single;
       expect(ib['listen'], '127.0.0.1');
-      expect(ib['settings']['auth'], 'noauth');
-      expect(ib['settings'], isNot(contains('accounts')));
+      expect(ib['settings']['auth'], 'password');
+      expect(ib['settings']['accounts'], [
+        {'user': 'rayan', 'pass': 's3cret'},
+      ]);
     });
   });
 
@@ -380,8 +386,9 @@ void main() {
       // (the bulk pass caps it by its remaining budget); the
       // default keeps the single-test behavior.
       expect(kt, contains('timeoutMs: Int = 8000'));
-      // The sandbox/test cores still call the noauth defaults —
-      // no user/pass rides along — and (build 2109) their delay
+      // The sandbox/test cores call the defaults — their
+      // account rides the registry startInstance fills from
+      // the config (2205 round 3) — and (build 2109) their delay
       // rounds wait the configured delay-test timeout.
       expect(kt, contains('timeRequest(port, timeoutMs = timeoutMs)'));
       expect(kt, contains('exitInfo(port)'));

@@ -41,7 +41,13 @@ import 'ember_theme.dart';
 /// One battery reading: [level] is the charge percent
 /// (0–100), or null when the device does not expose it.
 class BatteryReading {
-  const BatteryReading({this.level, this.charging});
+  const BatteryReading({
+    this.level,
+    this.charging,
+    this.lastPowerConnectedMs,
+    this.powerWatchSinceMs = 0,
+    this.powerWatchUntilMs = 0,
+  });
 
   final int? level;
 
@@ -52,6 +58,31 @@ class BatteryReading {
   /// and drain spent cancel inside the window, so the
   /// level delta is not a drain measurement.
   final bool? charging;
+
+  /// Round-3 (scan 28): the last power-connected moment
+  /// the native watcher recorded (PowerTaintWatch in the
+  /// VPN service processes), or null when none/unknown.
+  /// This is what makes a plug-in visible even when the
+  /// UI process was dead or frozen for the whole plug:
+  /// the service process received the broadcast and
+  /// wrote the marker; the next sampler tick reads it.
+  final int? lastPowerConnectedMs;
+
+  /// The native watch window: [powerWatchSinceMs] is
+  /// when the current watch began, [powerWatchUntilMs]
+  /// when the last watch ended (before the since =
+  /// still watching). A checkpoint gap the watch does
+  /// not cover was unobserved — charging inside it
+  /// cannot be ruled out.
+  final int powerWatchSinceMs;
+  final int powerWatchUntilMs;
+
+  /// Whether the native watch covered [fromMs]..now:
+  /// it began at or before the gap and has not ended.
+  bool powerWatchCovers(int fromMs) =>
+      powerWatchSinceMs > 0 &&
+      powerWatchSinceMs <= fromMs &&
+      powerWatchUntilMs < powerWatchSinceMs;
 }
 
 const _channel = MethodChannel('app/android');
@@ -68,9 +99,15 @@ Future<BatteryReading> readBatteryStatus() async {
         .timeout(const Duration(seconds: 4));
     final level = r?['level'];
     final charging = r?['charging'];
+    final powerMs = r?['lastPowerConnectedMs'];
+    final watchSince = r?['powerWatchSinceMs'];
+    final watchUntil = r?['powerWatchUntilMs'];
     return BatteryReading(
       level: level is int && level >= 0 && level <= 100 ? level : null,
       charging: charging is bool ? charging : null,
+      lastPowerConnectedMs: powerMs is int && powerMs > 0 ? powerMs : null,
+      powerWatchSinceMs: watchSince is int ? watchSince : 0,
+      powerWatchUntilMs: watchUntil is int ? watchUntil : 0,
     );
   } catch (_) {
     // Build 2106 (journey audit F-08): catch ALL, not only
@@ -80,6 +117,18 @@ Future<BatteryReading> readBatteryStatus() async {
     // The function's contract is "never throws".
     return const BatteryReading();
   }
+}
+
+/// Round-3 (scan 28): tells the native side whether
+/// the power watchers in the VPN service processes may
+/// record plug-in markers. Default OFF records
+/// nothing; the marker file is also cleared on OFF so
+/// no plug-in history outlives the toggle. Never
+/// throws (an older MainActivity just has no watcher).
+Future<void> setBatteryReportEnabledNative(bool enabled) async {
+  try {
+    await _channel.invokeMethod<void>('setBatteryReportEnabled', enabled);
+  } catch (_) {}
 }
 
 /// One finished session's battery record.
@@ -94,6 +143,7 @@ class BatterySessionRecord {
     this.endCharging,
     this.chargingSeen = false,
     this.incomplete = false,
+    this.sessionId = '',
   });
 
   /// Canonical, locale-independent engine label (build
@@ -120,6 +170,14 @@ class BatterySessionRecord {
   /// checkpoint, the end level unknown. Counted, never
   /// measured.
   final bool incomplete;
+
+  /// Round-3 (scan 65): identity of the tracker session
+  /// that produced this record/checkpoint. A finished
+  /// record clears the stored checkpoint only when the
+  /// ids match, so one session's close can never erase
+  /// another session's checkpoint. Empty on records
+  /// written before round-3.
+  final String sessionId;
 
   /// True when charging contaminated the window: a
   /// charging edge, or a level GAIN (charge outran drain
@@ -159,6 +217,7 @@ class BatterySessionRecord {
     'endCharging': ?endCharging,
     'chargingSeen': ?(chargingSeen ? true : null),
     'incomplete': ?(incomplete ? true : null),
+    'sessionId': ?(sessionId.isEmpty ? null : sessionId),
   };
 
   static BatterySessionRecord? fromJson(Object? raw) {
@@ -183,6 +242,7 @@ class BatterySessionRecord {
           : null,
       chargingSeen: raw['chargingSeen'] == true,
       incomplete: raw['incomplete'] == true,
+      sessionId: raw['sessionId'] is String ? raw['sessionId'] as String : '',
     );
   }
 }
@@ -303,6 +363,7 @@ class BatteryLog {
           endCharging: open.endCharging,
           chargingSeen: open.chargingSeen,
           incomplete: true,
+          sessionId: open.sessionId,
         ),
       );
       _prune(DateTime.now().millisecondsSinceEpoch);
@@ -352,8 +413,14 @@ class BatteryLog {
   Future<void> add(BatterySessionRecord record) async {
     records.add(record);
     // The finished session is no longer the open one.
-    if (openSession?.startMs == record.startMs &&
-        openSession?.engine == record.engine) {
+    // Round-3 (scan 65): clear the checkpoint only for
+    // THIS session (identity when present, else the
+    // legacy start+engine pair).
+    if (openSession != null &&
+        (record.sessionId.isNotEmpty
+            ? openSession!.sessionId == record.sessionId
+            : openSession!.startMs == record.startMs &&
+                  openSession!.engine == record.engine)) {
       openSession = null;
     }
     _prune(DateTime.now().millisecondsSinceEpoch);
@@ -371,8 +438,14 @@ class BatteryLog {
   /// cancelled when it runs).
   void addSync(BatterySessionRecord record) {
     records.add(record);
-    if (openSession?.startMs == record.startMs &&
-        openSession?.engine == record.engine) {
+    // Round-3 (scan 65): clear the checkpoint only for
+    // THIS session (identity when present, else the
+    // legacy start+engine pair).
+    if (openSession != null &&
+        (record.sessionId.isNotEmpty
+            ? openSession!.sessionId == record.sessionId
+            : openSession!.startMs == record.startMs &&
+                  openSession!.engine == record.engine)) {
       openSession = null;
     }
     _prune(DateTime.now().millisecondsSinceEpoch);
@@ -390,6 +463,31 @@ class BatteryLog {
   }
 }
 
+/// Round-3 (scan 65): how old a checkpoint may be and
+/// still be adopted as the live session. The checkpoint
+/// cadence is 30 s while a session is open, so 15
+/// minutes is ~30 missed checkpoints — past that the
+/// checkpoint cannot be told apart from a dead session
+/// whose engine was restarted (e.g. from the QS tile)
+/// while the app was away, and adopting it would merge
+/// two runs into one measured record. Older checkpoints
+/// recover as incomplete and the live session starts
+/// fresh: a split, never a merge.
+const int batteryCheckpointMaxAdoptAgeMs = 15 * 60 * 1000;
+
+/// Whether [open] may be adopted by the live [label]
+/// session at [nowMs] (round-3, scan 65): same engine,
+/// checkpoint fresh enough, and not from the future.
+bool batteryCheckpointAdoptable(
+  BatterySessionRecord open, {
+  required String? label,
+  required int nowMs,
+}) =>
+    label != null &&
+    label == open.engine &&
+    open.endMs <= nowMs &&
+    nowMs - open.endMs <= batteryCheckpointMaxAdoptAgeMs;
+
 /// The session-edge tracker the shell's sampler drives: feed
 /// it the currently-running engine's label (null when none)
 /// and the current reading; it emits a finished record through
@@ -402,6 +500,8 @@ class BatterySessionTracker {
   final void Function(BatterySessionRecord) onSession;
 
   String? _engine;
+  String _sessionId = '';
+  static int _sessionSeq = 0;
   int _startMs = 0;
   int? _startLevel;
   bool? _startCharging;
@@ -424,6 +524,7 @@ class BatterySessionTracker {
       startCharging: _startCharging,
       endCharging: _lastCharging,
       chargingSeen: _chargingSeen,
+      sessionId: _sessionId,
     );
   }
 
@@ -432,12 +533,20 @@ class BatterySessionTracker {
   /// same start level, same charging taint — instead of
   /// closing it as incomplete and starting a second
   /// session for one live run.
-  void seedFromCheckpoint(BatterySessionRecord open) {
+  void seedFromCheckpoint(
+    BatterySessionRecord open, {
+    bool chargingTaint = false,
+  }) {
     _engine = open.engine;
+    _sessionId = open.sessionId;
     _startMs = open.startMs;
     _startLevel = open.startLevel;
     _startCharging = open.startCharging;
-    _chargingSeen = open.chargingSeen;
+    // Round-3 (scans 28/65): the shell passes the taint
+    // it can prove at adoption — a native power marker
+    // inside the window, or an unobserved gap the
+    // watcher did not cover.
+    _chargingSeen = open.chargingSeen || chargingTaint;
     _lastLevel = open.endLevel;
     _lastCharging = open.endCharging;
   }
@@ -449,6 +558,17 @@ class BatterySessionTracker {
     required int nowMs,
     required BatteryReading reading,
   }) {
+    // Round-3 (scan 28): a native power-connected
+    // marker inside the open window taints it, however
+    // the plug was missed live (UI dead/frozen while
+    // the VPN service kept the watch).
+    final marker = reading.lastPowerConnectedMs;
+    if (_engine != null &&
+        marker != null &&
+        marker > _startMs &&
+        marker <= nowMs) {
+      _chargingSeen = true;
+    }
     if (engine == _engine) {
       // Same engine still running (or still nothing running).
       // An unknown start level stays unknown: backfilling it
@@ -468,6 +588,7 @@ class BatterySessionTracker {
     _close(nowMs, reading.level, reading.charging);
     if (engine != null) {
       _engine = engine;
+      _sessionId = '$nowMs-${++_sessionSeq}';
       _startMs = nowMs;
       _startLevel = reading.level;
       _startCharging = reading.charging;
@@ -518,7 +639,9 @@ class BatterySessionTracker {
       startCharging: _startCharging,
       endCharging: endCharging,
       chargingSeen: _chargingSeen,
+      sessionId: _sessionId,
     );
+    _sessionId = '';
     _startCharging = null;
     _chargingSeen = false;
     _lastLevel = null;

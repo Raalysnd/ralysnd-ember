@@ -66,8 +66,24 @@ bool warpValidPeer(String peer) {
   return port != null && port >= 1 && port <= 65535;
 }
 
+/// The chain mode's exit listener URL for the warp core's
+/// --upstream (build 2205 round 3, rescan R2-1): when the
+/// loopback login is ready the pair rides as
+/// percent-encoded userinfo — the secondary inbound
+/// demands it now, and the core's upstream dialer speaks
+/// SOCKS5 username/password (its own error strings:
+/// "the upstream proxy refused the credentials supplied").
+/// The Mozilla donor shape (mozilla_bootstrap.dart) exactly.
+/// Empty user/pass is the plain noauth URL of every
+/// earlier build (the user's deliberate auth-off choice).
+String warpUpstreamUrl({String user = '', String pass = ''}) =>
+    user.isNotEmpty && pass.isNotEmpty
+    ? 'socks5://${Uri.encodeComponent(user)}:'
+          '${Uri.encodeComponent(pass)}@127.0.0.1:$warpExitPort'
+    : 'socks5://127.0.0.1:$warpExitPort';
+
 /// Builds the core's argv. [upstream] is the chain mode's
-/// exit listener URL (socks5://127.0.0.1:20851); empty in
+/// exit listener URL (see [warpUpstreamUrl]); empty in
 /// standalone mode, where the core dials directly.
 List<String> buildWarpArgs(
   WarpProfile w, {

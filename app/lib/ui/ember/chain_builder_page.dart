@@ -377,15 +377,22 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                         onTap: () => _apply(c),
                       ),
                       const SizedBox(width: 6),
-                      IconButton(
-                        tooltip: AppLocalizations.of(context)
+                      Semantics(
+                        button: true,
+                        label: AppLocalizations.of(context)
                             .emberChainBuilderPageDeleteChain,
-                        icon: const Icon(
-                          Icons.delete_outline_rounded,
-                          color: Ember.red,
-                          size: 20,
+                        onTap: () => _delete(c),
+                        excludeSemantics: true,
+                        child: IconButton(
+                          tooltip: AppLocalizations.of(context)
+                              .emberChainBuilderPageDeleteChain,
+                          icon: const Icon(
+                            Icons.delete_outline_rounded,
+                            color: Ember.red,
+                            size: 20,
+                          ),
+                          onPressed: () => _delete(c),
                         ),
-                        onPressed: () => _delete(c),
                       ),
                     ],
                   ),

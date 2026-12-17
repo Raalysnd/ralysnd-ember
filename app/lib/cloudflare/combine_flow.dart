@@ -48,6 +48,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../l10n/app_localizations.dart';
 import '../net/network_info.dart';
 import '../ui/ember/ember_servers.dart';
 import '../ui/ember/ember_theme.dart';
@@ -89,24 +90,22 @@ Future<void> openCombineFlow(
         'raw configs. You can leave at any step; nothing is '
         'filed or transferred until combinations have actually '
         'been measured working.',
-        style: TextStyle(color: Ember.dim, fontSize: Ember.fontBody, height: 1.5),
+        style: TextStyle(
+          color: Ember.dim,
+          fontSize: Ember.fontBody,
+          height: 1.5,
+        ),
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text(
-            'Not now',
-            style: TextStyle(color: Ember.dim),
-          ),
+          child: const Text('Not now', style: TextStyle(color: Ember.dim)),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: const Text(
             'Yes, start',
-            style: TextStyle(
-              color: Ember.orange,
-              fontWeight: FontWeight.w700,
-            ),
+            style: TextStyle(color: Ember.orange, fontWeight: FontWeight.w700),
           ),
         ),
       ],
@@ -127,7 +126,15 @@ Future<void> openCombineFlow(
 
 enum CombineStatus { done, failed }
 
-enum CombineStage { counting, scanning, building, measuring, filing, done, failed }
+enum CombineStage {
+  counting,
+  scanning,
+  building,
+  measuring,
+  filing,
+  done,
+  failed,
+}
 
 /// What one combine run produced. [status] is `done` only when
 /// at least one healthy combination was filed AND transferred;
@@ -177,15 +184,12 @@ Future<CombineOutcome> runCombinePipeline({
   required Future<int> Function(String ip) delayForCleanIp,
   required Future<int> Function(String uri) delayForCombined,
   required Future<int> Function(List<CloudGroupNode> healthy) transfer,
-  void Function(CombineStage stage, String status, double progress)?
-  onProgress,
+  void Function(CombineStage stage, String status, double progress)? onProgress,
   Future<bool> Function()? noNetworkCheck,
   bool Function()? isCancelled,
 }) async {
-  CombineOutcome failed(String reason) => CombineOutcome(
-    status: CombineStatus.failed,
-    failureReason: reason,
-  );
+  CombineOutcome failed(String reason) =>
+      CombineOutcome(status: CombineStatus.failed, failureReason: reason);
 
   final base = source.nodes.isEmpty ? '' : source.nodes.first.uri;
   if (base.isEmpty) {
@@ -207,11 +211,7 @@ Future<CombineOutcome> runCombinePipeline({
   }
 
   var triedIps = 0;
-  onProgress?.call(
-    CombineStage.scanning,
-    'Scanning clean Cloudflare IPs…',
-    0,
-  );
+  onProgress?.call(CombineStage.scanning, 'Scanning clean Cloudflare IPs…', 0);
   final clean = await pickCleanIps(
     store: winnerStore,
     networkKey: networkKey,
@@ -247,11 +247,7 @@ Future<CombineOutcome> runCombinePipeline({
   );
   onProgress?.call(CombineStage.building, 'Building combinations…', 1);
 
-  onProgress?.call(
-    CombineStage.measuring,
-    'Measuring combinations…',
-    0,
-  );
+  onProgress?.call(CombineStage.measuring, 'Measuring combinations…', 0);
   final healthy = await measureHealthy(
     combined,
     delayFor: delayForCombined,
@@ -285,9 +281,7 @@ Future<CombineOutcome> runCombinePipeline({
   if (filed == null) {
     return failed('Nothing was built — try once more.');
   }
-  final transferred = await transfer(
-    healthy.map((h) => h.node).toList(),
-  );
+  final transferred = await transfer(healthy.map((h) => h.node).toList());
   onProgress?.call(CombineStage.done, 'Done.', 1);
   return CombineOutcome(
     status: CombineStatus.done,
@@ -321,12 +315,7 @@ class CombineFlowPage extends StatefulWidget {
 }
 
 class _CombineFlowPageState extends State<CombineFlowPage> {
-  static const List<String> _steps = [
-    'Count',
-    'Scan IPs',
-    'Measure',
-    'Done',
-  ];
+  static const List<String> _steps = ['Count', 'Scan IPs', 'Measure', 'Done'];
 
   int _wantIps = 2;
   CombineStage _stage = CombineStage.counting;
@@ -355,9 +344,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
       _outcome = null;
       _cancelled = false;
     });
-    final base = widget.group.nodes.isEmpty
-        ? ''
-        : widget.group.nodes.first.uri;
+    final base = widget.group.nodes.isEmpty ? '' : widget.group.nodes.first.uri;
     final xray = widget.xray;
     CombineOutcome outcome;
     try {
@@ -452,7 +439,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 const SizedBox(height: 4),
                 Text(
                   '${widget.group.nodes.length} configs',
-                  style: const TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
+                  style: const TextStyle(
+                    color: Ember.dim,
+                    fontSize: Ember.fontBody,
+                  ),
                 ),
               ],
             ),
@@ -486,12 +476,28 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      IconButton(
-                        onPressed: _wantIps > 1
+                      Semantics(
+                        button: true,
+                        enabled:
+                            (_wantIps > 1
+                                ? () => setState(() => _wantIps--)
+                                : null) !=
+                            null,
+                        label: AppLocalizations.of(context)
+                            .emberA11yDecreaseCount,
+                        onTap: _wantIps > 1
                             ? () => setState(() => _wantIps--)
                             : null,
-                        icon: const Icon(Icons.remove),
-                        color: Ember.orange,
+                        excludeSemantics: true,
+                        child: IconButton(
+                          tooltip: AppLocalizations.of(context)
+                              .emberA11yDecreaseCount,
+                          onPressed: _wantIps > 1
+                              ? () => setState(() => _wantIps--)
+                              : null,
+                          icon: const Icon(Icons.remove),
+                          color: Ember.orange,
+                        ),
                       ),
                       Container(
                         width: 56,
@@ -505,12 +511,28 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        onPressed: _wantIps < 6
+                      Semantics(
+                        button: true,
+                        enabled:
+                            (_wantIps < 6
+                                ? () => setState(() => _wantIps++)
+                                : null) !=
+                            null,
+                        label: AppLocalizations.of(context)
+                            .emberA11yIncreaseCount,
+                        onTap: _wantIps < 6
                             ? () => setState(() => _wantIps++)
                             : null,
-                        icon: const Icon(Icons.add),
-                        color: Ember.orange,
+                        excludeSemantics: true,
+                        child: IconButton(
+                          tooltip: AppLocalizations.of(context)
+                              .emberA11yIncreaseCount,
+                          onPressed: _wantIps < 6
+                              ? () => setState(() => _wantIps++)
+                              : null,
+                          icon: const Icon(Icons.add),
+                          color: Ember.orange,
+                        ),
                       ),
                     ],
                   ),
@@ -534,7 +556,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 children: [
                   Text(
                     _status,
-                    style: const TextStyle(color: Ember.text, fontSize: Ember.fontBody),
+                    style: const TextStyle(
+                      color: Ember.text,
+                      fontSize: Ember.fontBody,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   LinearProgressIndicator(
@@ -556,8 +581,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               ),
             ),
           ],
-          if (outcome != null &&
-              outcome.status == CombineStatus.done) ...[
+          if (outcome != null && outcome.status == CombineStatus.done) ...[
             GlassCard(
               glow: true,
               child: Column(
@@ -565,11 +589,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 children: [
                   const Row(
                     children: [
-                      Icon(
-                        Icons.check_circle,
-                        color: Ember.green,
-                        size: 22,
-                      ),
+                      Icon(Icons.check_circle, color: Ember.green, size: 22),
                       SizedBox(width: 8),
                       Text(
                         'Combined and measured',
@@ -586,47 +606,43 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                     'Clean IPs that answered',
                     '${outcome.cleanIps.length} of ${outcome.triedIps} tried',
                   ),
-                  _resultLine(
-                    'Combinations built',
-                    '${outcome.combinedCount}',
-                  ),
+                  _resultLine('Combinations built', '${outcome.combinedCount}'),
                   _resultLine(
                     'Healthy — filed and transferred',
                     '${outcome.transferred}',
                   ),
                   if (outcome.combinedGroup != null)
-                    _resultLine(
-                      'Combined group',
-                      outcome.combinedGroup!.title,
-                    ),
+                    _resultLine('Combined group', outcome.combinedGroup!.title),
                   const SizedBox(height: 12),
-                  ...outcome.healthy.take(8).map(
-                    (h) => Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              h.node.name,
-                              style: const TextStyle(
-                                color: Ember.dim,
-                                fontSize: Ember.fontBody,
+                  ...outcome.healthy
+                      .take(8)
+                      .map(
+                        (h) => Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  h.node.name,
+                                  style: const TextStyle(
+                                    color: Ember.dim,
+                                    fontSize: Ember.fontBody,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              Text(
+                                '${h.delayMs}ms',
+                                style: const TextStyle(
+                                  color: Ember.green,
+                                  fontSize: Ember.fontBody,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ],
                           ),
-                          Text(
-                            '${h.delayMs}ms',
-                            style: const TextStyle(
-                              color: Ember.green,
-                              fontSize: Ember.fontBody,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
                   if (outcome.healthy.length > 8)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -646,8 +662,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                       onTap: () {
                         Navigator.of(context).pushReplacement(
                           MaterialPageRoute(
-                            builder: (_) =>
-                                V2RayPage(xray: widget.xray),
+                            builder: (_) => V2RayPage(xray: widget.xray),
                           ),
                         );
                       },
@@ -666,19 +681,14 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               ),
             ),
           ],
-          if (outcome != null &&
-              outcome.status == CombineStatus.failed) ...[
+          if (outcome != null && outcome.status == CombineStatus.failed) ...[
             GlassCard(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Row(
                     children: [
-                      Icon(
-                        Icons.error_outline,
-                        color: Ember.red,
-                        size: 22,
-                      ),
+                      Icon(Icons.error_outline, color: Ember.red, size: 22),
                       SizedBox(width: 8),
                       Text(
                         'Nothing to combine',
@@ -726,9 +736,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 Container(
                   height: 4,
                   decoration: BoxDecoration(
-                    color: i <= _stepIndex
-                        ? Ember.orange
-                        : Ember.cardSoft,
+                    color: i <= _stepIndex ? Ember.orange : Ember.cardSoft,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -761,7 +769,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
           Expanded(
             child: Text(
               label,
-              style: const TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
+              style: const TextStyle(
+                color: Ember.dim,
+                fontSize: Ember.fontBody,
+              ),
             ),
           ),
           Text(

@@ -145,37 +145,50 @@ abstract class SubprocessCore(
      *  helper's config only on this verdict). */
     internal fun reapOrphan(context: Context): Boolean {
         val file = pidFile(context)
-        try {
-            val pid = file.readText().trim().toIntOrNull() ?: return true
-            val cmdline = File("/proc/$pid/cmdline")
-            if (cmdline.exists() && cmdline.readText().contains(libName)) {
-                android.os.Process.killProcess(pid)
-                // Build 2198 (audit High 25): verify the
-                // orphan actually died before forgetting
-                // its pid — deleting the record of a live
-                // orphan made it unreapable forever.
-                val deadline = System.currentTimeMillis() + 2_000
-                while (cmdline.exists() &&
-                    System.currentTimeMillis() < deadline
-                ) {
-                    try {
-                        Thread.sleep(50)
-                    } catch (_: InterruptedException) {
-                        break
-                    }
-                }
-                if (cmdline.exists()) return false // still ours, still alive
-            }
+        if (!file.exists()) return true
+        // 2205r3 (R2-16): fail CLOSED — an unreadable pid
+        // record or cmdline used to return true and delete
+        // the record, so the birth sweep deleted a live
+        // orphan's config under it. Only proven-gone /
+        // proven-foreign records are forgotten.
+        val pid = try {
+            file.readText().trim().toIntOrNull()
+        } catch (_: Exception) {
+            return false
+        } ?: run {
             file.delete()
             return true
-        } catch (_: Exception) {
-            // No orphan, or it is already gone.
-            try {
-                file.delete()
-            } catch (_: Exception) {
-            }
+        }
+        val cmdline = File("/proc/$pid/cmdline")
+        if (!cmdline.exists()) {
+            file.delete()
             return true
         }
+        val cmd = try {
+            cmdline.readText()
+        } catch (_: Exception) {
+            return false // alive-or-unreadable: keep record+config
+        }
+        if (!cmd.contains(libName)) {
+            file.delete()
+            return true
+        }
+        android.os.Process.killProcess(pid)
+        // Build 2198 (audit High 25): verify the orphan
+        // actually died before forgetting its pid.
+        val deadline = System.currentTimeMillis() + 2_000
+        while (cmdline.exists() &&
+            System.currentTimeMillis() < deadline
+        ) {
+            try {
+                Thread.sleep(50)
+            } catch (_: InterruptedException) {
+                break
+            }
+        }
+        if (cmdline.exists()) return false // still ours, still alive
+        file.delete()
+        return true
     }
 
     /**
@@ -220,6 +233,16 @@ abstract class SubprocessCore(
         // port let the readiness probe bless a FOREIGN
         // listener while our process died on bind.
         if (tcpProbe && !ProcessKill.waitPortFree(port, 3000)) {
+            stage = "error"
+            lastError = "the $label's port $port is still in use"
+            return false
+        }
+        // 2205r3 (R2-15): a UDP helper's readiness is
+        // "port bound + our process" — that only proves
+        // ownership if the port was FREE before spawn.
+        // A foreign holder used to bless a bind-failed
+        // process as ready.
+        if (!tcpProbe && udpPortBound()) {
             stage = "error"
             lastError = "the $label's port $port is still in use"
             return false
@@ -408,9 +431,13 @@ abstract class SubprocessCore(
      *  to bless any listener; the Process object alone is
      *  identity only when the platform exposes no pid). */
     private fun processIsOurs(p: Process): Boolean {
+        // 2205r3 (R2-15): no pid = no identity = not ours.
+        // (The spawn path records the pid the same way;
+        // a platform that cannot name the process cannot
+        // prove the listener is its helper.)
         val pid = runCatching {
             p.javaClass.getMethod("pid").invoke(p) as? Long
-        }.getOrNull() ?: return true
+        }.getOrNull() ?: return false
         val cmdline = runCatching {
             File("/proc/$pid/cmdline").readText()
         }.getOrNull()

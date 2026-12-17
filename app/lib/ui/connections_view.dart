@@ -9,6 +9,7 @@ import '../core/core_controller.dart';
 import '../core/models.dart';
 import '../l10n/app_localizations.dart';
 import 'ember/ember_theme.dart';
+import 'ember/visible_poll.dart';
 import 'format.dart';
 import 'widgets.dart';
 
@@ -59,9 +60,18 @@ String _title(AppLocalizations l, String key) => switch (key) {
   _ => l.connDestination,
 };
 
-class _ConnectionsViewState extends State<ConnectionsView> {
+class _ConnectionsViewState extends State<ConnectionsView>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-3 (scan 93): the 1 s read runs only while
+  // foregrounded + visible (VisiblePagePoll) — it used
+  // to poll the core for the view's whole mounted life,
+  // backgrounded or covered.
+  @override
+  Duration get pollPeriod => const Duration(seconds: 1);
+  @override
+  void onPollTick() => unawaited(_read());
+
   List<ProxyConnection> _all = const [];
-  Timer? _timer;
   bool _reading = false;
   String _text = '';
   bool _follow = true;
@@ -78,12 +88,11 @@ class _ConnectionsViewState extends State<ConnectionsView> {
   void initState() {
     super.initState();
     _read();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _read());
+    // Armed by VisiblePagePoll from didChangeDependencies.
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     _sideways.dispose();
     _down.dispose();
     super.dispose();
@@ -206,16 +215,28 @@ class _ConnectionsViewState extends State<ConnectionsView> {
                       child: Text(_title(l, c.key)),
                     ),
               ],
-              builder: (context, menu, _) => IconButton(
-                tooltip: l.connColumns,
-                icon: const Icon(Icons.view_column_outlined),
-                onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              builder: (context, menu, _) => Semantics(
+                button: true,
+                label: l.connColumns,
+                onTap: () => menu.isOpen ? menu.close() : menu.open(),
+                excludeSemantics: true,
+                child: IconButton(
+                  tooltip: l.connColumns,
+                  icon: const Icon(Icons.view_column_outlined),
+                  onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+                ),
               ),
             ),
-            IconButton(
-              tooltip: l.clear,
-              icon: const Icon(Icons.delete_sweep_outlined),
-              onPressed: _clear,
+            Semantics(
+              button: true,
+              label: l.clear,
+              onTap: _clear,
+              excludeSemantics: true,
+              child: IconButton(
+                tooltip: l.clear,
+                icon: const Icon(Icons.delete_sweep_outlined),
+                onPressed: _clear,
+              ),
             ),
           ],
         ),
@@ -356,9 +377,17 @@ class _Row extends StatelessWidget {
     if (d.isNegative) d = Duration.zero;
     String two(int n) => n.toString().padLeft(2, '0');
     if (d.inHours > 0) {
-      return l.emberConnectionsViewText2((d.inHours).toString(), (two(d.inMinutes % 60)).toString(), (two(d.inSeconds % 60)).toString());
+      return l.emberConnectionsViewText2(
+        (d.inHours).toString(),
+        (two(d.inMinutes % 60)).toString(),
+        (two(d.inSeconds % 60)).toString(),
+      );
     }
-    if (d.inMinutes > 0) return l.emberConnectionsViewText3((d.inMinutes).toString(), (two(d.inSeconds % 60)).toString());
+    if (d.inMinutes > 0)
+      return l.emberConnectionsViewText3(
+        (d.inMinutes).toString(),
+        (two(d.inSeconds % 60)).toString(),
+      );
     return l.emberConnectionsViewS((d.inSeconds).toString());
   }
 
@@ -381,7 +410,10 @@ class _Row extends StatelessWidget {
       'time' => _oneLine(
         start == null
             ? ''
-            : AppLocalizations.of(context).emberConnectionsViewText((formatTime(start)).toString(), (start.second.toString().padLeft(2, '0')).toString()),
+            : AppLocalizations.of(context).emberConnectionsViewText(
+                (formatTime(start)).toString(),
+                (start.second.toString().padLeft(2, '0')).toString(),
+              ),
         muted,
       ),
       'route' => Align(
@@ -404,7 +436,10 @@ class _Row extends StatelessWidget {
       'inbound' => _oneLine(c.inbound.toUpperCase(), muted),
       'protocol' => _oneLine(c.network.toUpperCase(), muted),
       'traffic' => _oneLine(
-        AppLocalizations.of(context).emberConnectionsViewDownUp((formatBytes(c.down)).toString(), (formatBytes(c.up)).toString()),
+        AppLocalizations.of(context).emberConnectionsViewDownUp(
+          (formatBytes(c.down)).toString(),
+          (formatBytes(c.up)).toString(),
+        ),
         muted,
       ),
       'duration' => Row(
@@ -421,7 +456,12 @@ class _Row extends StatelessWidget {
             ),
           Flexible(
             child: _oneLine(
-              start == null ? '' : _duration((c.end ?? now).difference(start), AppLocalizations.of(context)),
+              start == null
+                  ? ''
+                  : _duration(
+                      (c.end ?? now).difference(start),
+                      AppLocalizations.of(context),
+                    ),
               muted,
             ),
           ),

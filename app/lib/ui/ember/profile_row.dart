@@ -13,6 +13,8 @@
 
 import 'dart:async';
 
+import 'package:flutter/semantics.dart' show CustomSemanticsAction;
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
@@ -431,12 +433,27 @@ class DenseProfileRow extends StatelessWidget {
             selected: selected || (multiSelect && checked),
             excludeSemantics: true,
             onTap: selectTap,
+            // Round-3 (scan 92): long-press multi-select
+            // is a named semantics action, and the label
+            // carries the insecure warning + meta line
+            // the row shows — excluded child texts must
+            // not hide safety information from TalkBack.
+            customSemanticsActions: {
+              if (!multiSelect && onEnterMulti != null)
+                CustomSemanticsAction(
+                  label: AppLocalizations.of(context)
+                      .emberProfileRowSelectMultiple,
+                ): onEnterMulti!,
+            },
             label: [
               profile.displayName,
               segment,
               if (activeHere)
                 AppLocalizations.of(context).emberProfileRowActive,
               if (profile.delayMs >= 0) '${latDigits(profile.delayMs)} ms',
+              if (profile.isInsecureProxy)
+                AppLocalizations.of(context).emberProfileRowNotSecure,
+              if (metaText.isNotEmpty) metaText,
             ].join(', '),
             child: Material(
               color: Colors.transparent,

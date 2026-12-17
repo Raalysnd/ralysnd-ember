@@ -515,7 +515,15 @@ class CoreService : VpnService() {
         turnOff(this)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        // Round-3 (scan 28): native power marker watch
+        // for the battery report (gated by its toggle).
+        PowerTaintWatch.register(this)
+    }
+
     override fun onDestroy() {
+        PowerTaintWatch.unregister(this)
         destroyed = true
         // Build 2116 (B7-1): teardown releases the claim
         // (owner-checked — a displaced engine's late destroy

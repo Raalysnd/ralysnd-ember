@@ -1024,15 +1024,24 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
         foregroundColor: Ember.text,
         title: Text(l.psiphonLogs, style: Ember.heading),
         actions: [
-          IconButton(
-            onPressed: () => setState(() => _logs = widget.psiphon.readLogs()),
-            icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberA11yRefreshLogs,
+            onTap: () => setState(() => _logs = widget.psiphon.readLogs()),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberA11yRefreshLogs,
+              onPressed: () =>
+                  setState(() => _logs = widget.psiphon.readLogs()),
+              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+            ),
           ),
           // Build 2092 (item 51): Clear carries a tooltip
           // and confirms first, like the other log pages.
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
-            onPressed: () async {
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+            onTap: () async {
               final confirmed = await showEmberConfirm(
                 context,
                 title: AppLocalizations.of(context).emberOpenvpnPagesClearLogs2,
@@ -1044,7 +1053,24 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
               await widget.psiphon.clearLogs();
               setState(() => _logs = widget.psiphon.readLogs());
             },
-            icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+              onPressed: () async {
+                final confirmed = await showEmberConfirm(
+                  context,
+                  title: AppLocalizations.of(context)
+                      .emberOpenvpnPagesClearLogs2,
+                  message: AppLocalizations.of(context)
+                      .emberPsiphonPagesDeleteTheSavedPsiphon,
+                  confirmLabel: AppLocalizations.of(context).emberSettingsClear,
+                );
+                if (!confirmed) return;
+                await widget.psiphon.clearLogs();
+                setState(() => _logs = widget.psiphon.readLogs());
+              },
+              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            ),
           ),
         ],
       ),
@@ -1566,8 +1592,19 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                     ? Ember.body
                                     : Ember.caption,
                               ),
-                              IconButton(
-                                tooltip: ranked[i].provider == 'custom'
+                              Semantics(
+                                button: true,
+                                enabled:
+                                    (ranked[i].provider == 'custom'
+                                        ? null
+                                        : () => _edit((s) {
+                                            s.pinnedEdgeId =
+                                                s.pinnedEdgeId == ranked[i].id
+                                                ? ''
+                                                : ranked[i].id;
+                                          })) !=
+                                    null,
+                                label: ranked[i].provider == 'custom'
                                     ? AppLocalizations.of(context)
                                           .emberPsiphonPagesCustomEdgesAreTest
                                     : settings.pinnedEdgeId == ranked[i].id
@@ -1575,16 +1612,7 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                           .emberLabelPinned
                                     : AppLocalizations.of(context)
                                           .emberPsiphonPagesPinThisEdge,
-                                icon: Icon(
-                                  settings.pinnedEdgeId == ranked[i].id
-                                      ? Icons.push_pin_rounded
-                                      : Icons.push_pin_outlined,
-                                  size: 18,
-                                  color: settings.pinnedEdgeId == ranked[i].id
-                                      ? Ember.orange
-                                      : Ember.faint,
-                                ),
-                                onPressed: ranked[i].provider == 'custom'
+                                onTap: ranked[i].provider == 'custom'
                                     ? null
                                     : () => _edit((s) {
                                         s.pinnedEdgeId =
@@ -1592,19 +1620,40 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                             ? ''
                                             : ranked[i].id;
                                       }),
+                                excludeSemantics: true,
+                                child: IconButton(
+                                  tooltip: ranked[i].provider == 'custom'
+                                      ? AppLocalizations.of(context)
+                                            .emberPsiphonPagesCustomEdgesAreTest
+                                      : settings.pinnedEdgeId == ranked[i].id
+                                      ? AppLocalizations.of(context)
+                                            .emberLabelPinned
+                                      : AppLocalizations.of(context)
+                                            .emberPsiphonPagesPinThisEdge,
+                                  icon: Icon(
+                                    settings.pinnedEdgeId == ranked[i].id
+                                        ? Icons.push_pin_rounded
+                                        : Icons.push_pin_outlined,
+                                    size: 18,
+                                    color: settings.pinnedEdgeId == ranked[i].id
+                                        ? Ember.orange
+                                        : Ember.faint,
+                                  ),
+                                  onPressed: ranked[i].provider == 'custom'
+                                      ? null
+                                      : () => _edit((s) {
+                                          s.pinnedEdgeId =
+                                              s.pinnedEdgeId == ranked[i].id
+                                              ? ''
+                                              : ranked[i].id;
+                                        }),
+                                ),
                               ),
                               if (!ranked[i].builtin)
-                                IconButton(
-                                  tooltip: AppLocalizations.of(context).remove,
-                                  icon: const Icon(
-                                    Icons.delete_outline_rounded,
-                                    size: 18,
-                                    color: Ember.faint,
-                                  ),
-                                  // Build 2092 (item 50):
-                                  // deleting a custom edge
-                                  // confirms first.
-                                  onPressed: () async {
+                                Semantics(
+                                  button: true,
+                                  label: AppLocalizations.of(context).remove,
+                                  onTap: () async {
                                     final confirmed = await showEmberConfirm(
                                       context,
                                       title: AppLocalizations.of(context)
@@ -1626,6 +1675,42 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                       }
                                     });
                                   },
+                                  excludeSemantics: true,
+                                  child: IconButton(
+                                    tooltip: AppLocalizations.of(context)
+                                        .remove,
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 18,
+                                      color: Ember.faint,
+                                    ),
+                                    // Build 2092 (item 50):
+                                    // deleting a custom edge
+                                    // confirms first.
+                                    onPressed: () async {
+                                      final confirmed = await showEmberConfirm(
+                                        context,
+                                        title: AppLocalizations.of(context)
+                                            .emberPsiphonPagesRemoveEdge,
+                                        message: AppLocalizations.of(context)
+                                            .emberPsiphonPagesRemoveTheCustomEdge(
+                                              (ranked[i].address).toString(),
+                                            ),
+                                        confirmLabel: AppLocalizations.of(
+                                          context,
+                                        ).remove,
+                                      );
+                                      if (!confirmed) return;
+                                      await _edit((s) {
+                                        s.cdnEdges.removeWhere(
+                                          (e) => e.id == ranked[i].id,
+                                        );
+                                        if (s.pinnedEdgeId == ranked[i].id) {
+                                          s.pinnedEdgeId = '';
+                                        }
+                                      });
+                                    },
+                                  ),
                                 ),
                             ],
                           ),

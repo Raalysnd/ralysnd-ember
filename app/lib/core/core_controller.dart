@@ -642,7 +642,12 @@ class CoreController extends ChangeNotifier {
         try {
           _test = await api.test().timeout(const Duration(seconds: 30));
         } catch (_) {
-          // Unproven, not failed: see above.
+          // 2205r3 (R2-23): stamp the failed test — the
+          // session reads unconfirmed at once, not after
+          // the 20 s grace. Still never torn down.
+          if (gen == _setOnGen) {
+            _test = ConnectionTest.failed(DateTime.now());
+          }
         }
         if (gen == _setOnGen) {
           _retestAt = DateTime.now().add(_retestFirst);

@@ -458,12 +458,33 @@ Map<String, dynamic> _warpExitOutbound(WarpProfile w) {
 /// is spawned with --upstream pointing here, so its gateway
 /// dials, scans and registration all leave through the
 /// exit-node above.
-Map<String, dynamic> _warpSecondaryInbound() => {
+///
+/// Build 2205 round 3 (rescan R2-1): this inbound carries
+/// the SAME login as the main loopback inbounds — the one
+/// [XraySettings.inboundAuthReady] selection (LAN pair when
+/// ready, else the generated local pair). It routes
+/// straight to the exit, so left noauth it was an open
+/// proxy for every other app on the device, bypassing the
+/// round-2 loopback auth entirely. The warp core is its
+/// only client and presents the pair as percent-encoded
+/// userinfo in its --upstream URL (warpUpstreamUrl; the
+/// core's upstream dialer speaks SOCKS5 user/pass — proven
+/// in the vendored binary's own error strings). Auth off
+/// by the user's deliberate choice stays noauth, exactly
+/// like the main inbounds.
+Map<String, dynamic> _warpSecondaryInbound(XraySettings s) => {
   'tag': warpSecondaryTag,
   'listen': '127.0.0.1',
   'port': warpExitPort,
   'protocol': 'mixed',
-  'settings': {'udp': true},
+  'settings': {
+    'auth': s.inboundAuthReady ? 'password' : 'noauth',
+    if (s.inboundAuthReady)
+      'accounts': [
+        {'user': s.inboundAuthUser, 'pass': s.inboundAuthPass},
+      ],
+    'udp': true,
+  },
 };
 
 /// The chain underlay outbound: Psiphon's local SOCKS proxy,
@@ -669,12 +690,34 @@ Map<String, dynamic> wgPeerMap(Profile p) {
 /// build 2101 removes the whole pin family by the owner's
 /// order (see _streamSettings), so no streamSettings rides
 /// this outbound at all now.
-Map<String, dynamic> sidecarProxyOutbound(int port) => {
+/// Build 2205 round 3 (rescan R2-1 audit): the sidecar
+/// ports whose inbound carries the loopback login — the
+/// sing-box family (sing-box 20862, Sudoku 20865,
+/// TrustTunnel 20867; their mixed inbound's `users` field
+/// is in the vendored binaries' HTTPMixedInboundOptions).
+/// Mieru (20863) and Concord (20868) have no proven
+/// inbound-auth grammar, so their outbound presents
+/// nothing — offering credentials to a noauth inbound
+/// would risk the handshake for no gain. The ports are
+/// the fixed listen constants of singbox_config.dart /
+/// sudoku_config.dart / trusttunnel_config.dart.
+const authedSidecarPorts = {20862, 20865, 20867};
+
+Map<String, dynamic> sidecarProxyOutbound(int port, [XraySettings? s]) => {
   'tag': 'proxy',
   'protocol': 'socks',
   'settings': {
     'servers': [
-      {'address': '127.0.0.1', 'port': port},
+      {
+        'address': '127.0.0.1',
+        'port': port,
+        if (s != null &&
+            s.inboundAuthReady &&
+            authedSidecarPorts.contains(port))
+          'users': [
+            {'user': s.inboundAuthUser, 'pass': s.inboundAuthPass},
+          ],
+      },
     ],
   },
 };
@@ -2405,7 +2448,7 @@ String buildTunnelConfig(
             : echOutboundTag)
       : null;
   final outbound = sidecarSocksPort > 0
-      ? sidecarProxyOutbound(sidecarSocksPort)
+      ? sidecarProxyOutbound(sidecarSocksPort, s)
       : buildOutbound(
           p,
           s,
@@ -2577,7 +2620,7 @@ String buildTunnelConfig(
       // egress enters here and leaves through the exit-node.
       // Build 2161: the overlay shares the return path — its
       // rule below sends the egress to ember-exit instead.
-      if (warpChain || overlayActive) _warpSecondaryInbound(),
+      if (warpChain || overlayActive) _warpSecondaryInbound(s),
     ],
     'outbounds': [
       // Build 2161: with the overlay on, its outbound leads
@@ -2694,7 +2737,7 @@ String buildTestConfig(
   bool udpInbound = false,
 }) {
   final outbound = sidecarSocksPort > 0
-      ? sidecarProxyOutbound(sidecarSocksPort)
+      ? sidecarProxyOutbound(sidecarSocksPort, s)
       : buildOutbound(
           p,
           s,
@@ -2747,7 +2790,23 @@ String buildTestConfig(
         'listen': '127.0.0.1',
         'port': 0,
         'protocol': 'socks',
-        'settings': {'auth': 'noauth', 'udp': udpInbound},
+        // Build 2205 round 3 (rescan R2-1 audit): the
+        // throwaway test core carries the same loopback
+        // login as the tunnel inbounds. Its port comes
+        // from a small predictable range, so noauth it was
+        // a scannable open proxy through the tested
+        // profile for the test's whole life. The native
+        // tester reads the account back out of this config
+        // and presents it (XrayTester.startInstance); auth
+        // off by the user's choice stays noauth.
+        'settings': {
+          'auth': s.inboundAuthReady ? 'password' : 'noauth',
+          if (s.inboundAuthReady)
+            'accounts': [
+              {'user': s.inboundAuthUser, 'pass': s.inboundAuthPass},
+            ],
+          'udp': udpInbound,
+        },
       },
     ],
     'outbounds': zapretTestOutbounds,

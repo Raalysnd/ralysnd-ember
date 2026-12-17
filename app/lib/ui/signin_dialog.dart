@@ -363,7 +363,10 @@ class _SignInDialogState extends State<_SignInDialog> {
                           Icons.open_in_browser_rounded,
                           size: 19,
                         ),
-                        label:  Text(AppLocalizations.of(context).emberSigninDialogSignInWithBrowser2),
+                        label: Text(
+                          AppLocalizations.of(context)
+                              .emberSigninDialogSignInWithBrowser2,
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Ember.orange,
                           side: BorderSide(
@@ -380,8 +383,7 @@ class _SignInDialogState extends State<_SignInDialog> {
                         ),
                       ),
                     ],
-                  ]
-                  else if (s == null)
+                  ] else if (s == null)
                     _EmberFilledButton(
                       label: l.signIn,
                       busy: _sending || _checking != null,
@@ -429,7 +431,9 @@ class _SignInDialogState extends State<_SignInDialog> {
             OutlinedButton.icon(
               onPressed: _sending ? null : _startBrowser,
               icon: const Icon(Icons.open_in_browser_rounded, size: 19),
-              label:  Text(AppLocalizations.of(context).emberSigninDialogSignInWithBrowser),
+              label: Text(
+                AppLocalizations.of(context).emberSigninDialogSignInWithBrowser,
+              ),
               style: OutlinedButton.styleFrom(
                 foregroundColor: Ember.orange,
                 side: BorderSide(color: Ember.orange.withValues(alpha: 0.7)),
@@ -460,7 +464,8 @@ class _SignInDialogState extends State<_SignInDialog> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
-                      AppLocalizations.of(context).emberSigninDialogOrWithYourPassword,
+                      AppLocalizations.of(context)
+                          .emberSigninDialogOrWithYourPassword,
                       style: Ember.dimStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -486,7 +491,10 @@ class _SignInDialogState extends State<_SignInDialog> {
               style: Ember.body,
               decoration: emberField(context, l.email).copyWith(
                 labelText: l.email,
-                labelStyle: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
+                labelStyle: const TextStyle(
+                  color: Ember.faint,
+                  fontSize: Ember.fontBody,
+                ),
                 floatingLabelStyle: const TextStyle(color: Ember.orange),
               ),
               validator: (v) => (v ?? '').contains('@') ? null : l.emailInvalid,
@@ -505,16 +513,25 @@ class _SignInDialogState extends State<_SignInDialog> {
               style: Ember.body,
               decoration: emberField(context, l.password).copyWith(
                 labelText: l.password,
-                labelStyle: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
+                labelStyle: const TextStyle(
+                  color: Ember.faint,
+                  fontSize: Ember.fontBody,
+                ),
                 floatingLabelStyle: const TextStyle(color: Ember.orange),
-                suffixIcon: IconButton(
-                  tooltip: _showPassword ? l.hide : l.show,
-                  icon: Icon(
-                    _showPassword ? Icons.visibility_off : Icons.visibility,
-                    color: Ember.dim,
+                suffixIcon: Semantics(
+                  button: true,
+                  label: _showPassword ? l.hide : l.show,
+                  onTap: () => setState(() => _showPassword = !_showPassword),
+                  excludeSemantics: true,
+                  child: IconButton(
+                    tooltip: _showPassword ? l.hide : l.show,
+                    icon: Icon(
+                      _showPassword ? Icons.visibility_off : Icons.visibility,
+                      color: Ember.dim,
+                    ),
+                    onPressed: () =>
+                        setState(() => _showPassword = !_showPassword),
                   ),
-                  onPressed: () =>
-                      setState(() => _showPassword = !_showPassword),
                 ),
               ),
               validator: (v) => (v ?? '').isEmpty ? l.passwordEmpty : null,
@@ -559,8 +576,9 @@ class _SignInDialogState extends State<_SignInDialog> {
   /// The instruction for a step in the app's language; the core's own
   /// message for steps the app does not know.
   String _instruction(AppLocalizations l, SignInState s) => switch (s.step) {
-    SignInStep.needBrowser =>
-      AppLocalizations.of(context).emberSigninDialogFinishTheSignIn,
+    SignInStep.needBrowser => AppLocalizations.of(
+      context,
+    ).emberSigninDialogFinishTheSignIn,
     SignInStep.needEmailCode => l.stepEmailCode(s.email),
     SignInStep.needTotp => l.stepTotp,
     SignInStep.needUnblockCode => l.stepUnblockCode(s.email),
@@ -697,7 +715,10 @@ class _SignInDialogState extends State<_SignInDialog> {
                   labelText: s.step == SignInStep.needCaptcha
                       ? l.captchaLabel
                       : l.codeLabel,
-                  labelStyle: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
+                  labelStyle: const TextStyle(
+                    color: Ember.faint,
+                    fontSize: Ember.fontBody,
+                  ),
                   floatingLabelStyle: const TextStyle(color: Ember.orange),
                 ),
             onSubmitted: (_) => _submitAnswer(),
@@ -814,7 +835,10 @@ class _EmberFilledButton extends StatelessWidget {
       disabledForegroundColor: Ember.dim,
       padding: const EdgeInsets.symmetric(vertical: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      textStyle: const TextStyle(fontSize: Ember.fontTitle, fontWeight: FontWeight.w800),
+      textStyle: const TextStyle(
+        fontSize: Ember.fontTitle,
+        fontWeight: FontWeight.w800,
+      ),
     );
     final child = busy
         ? const SizedBox.square(

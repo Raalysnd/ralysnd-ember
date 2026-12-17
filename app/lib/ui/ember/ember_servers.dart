@@ -641,6 +641,15 @@ class _V2rayServersState extends State<_V2rayServers> {
   Object? _itemsKey;
   final Map<String, (Object, String)> _summaryCache = {};
 
+  /// Round-3 (R2-3): computed ONCE per build and
+  /// passed to every memo key. Round-2 recomputed it
+  /// per subscription card per build —
+  /// O(subs x profiles) hashing on every 2 s tick, the
+  /// exact shape scan 26 removed. The field set covers
+  /// everything the derivations read in place: delay,
+  /// exit country, provider + display (custom) name
+  /// for search/summary, address, protocol and the
+  /// subscription assignment itself.
   int _profileFingerprint() {
     var h = xray.profiles.length;
     for (final p in xray.profiles) {
@@ -650,17 +659,19 @@ class _V2rayServersState extends State<_V2rayServers> {
         p.delayFailed,
         p.exitCountryCode,
         p.name,
+        p.displayName,
         p.address,
         p.protocol,
+        p.subscriptionId,
       );
     }
     return h;
   }
 
-  List<_ServersItem> _flatItemsCached() {
+  List<_ServersItem> _flatItemsCached(int fingerprint) {
     final key = (
       xray.profilesVersion,
-      _profileFingerprint(),
+      fingerprint,
       _query,
       _filter,
       _groupSel,
@@ -680,10 +691,11 @@ class _V2rayServersState extends State<_V2rayServers> {
     int bestMs,
     int lastPingMs,
     List<Profile> members,
+    int fingerprint,
   ) {
     final key = (
       xray.profilesVersion,
-      _profileFingerprint(),
+      fingerprint,
       _query,
       _filter,
       Localizations.localeOf(context).languageCode,
@@ -1258,7 +1270,8 @@ class _V2rayServersState extends State<_V2rayServers> {
             !xray.subscriptions.any((s) => 'sub:${s.id}' == sel0)) {
           _groupSel = null;
         }
-        final items = _flatItemsCached();
+        final fingerprint = _profileFingerprint();
+        final items = _flatItemsCached(fingerprint);
         final hasRows = items.any((i) => i is _ServersProfileItem);
         // Build 2170 (F2): the selected subscription itself,
         // for the Sort menu's 'Update this subscription'
@@ -1277,8 +1290,12 @@ class _V2rayServersState extends State<_V2rayServers> {
         // derived exactly like _StatusStrip below.
         final stripOn = xray.state.running && !xray.warpSession;
         final stripProfile = xray.sessionProfile ?? xray.selected;
+        // Round-3 (R2-1): Concord-dialed WireGuard needs
+        // the data proof, like the shell bar.
         final stripProven =
-            xray.state.verified || stripProfile?.protocol == Protocol.wireguard;
+            xray.state.verified ||
+            (stripProfile?.protocol == Protocol.wireguard &&
+                xray.sessionSidecarKind != 'concord');
         final stripWord = stripOn
             ? (stripProven
                   ? AppLocalizations.of(context).emberHomeConnected
@@ -1676,50 +1693,62 @@ class _V2rayServersState extends State<_V2rayServers> {
                       // card; no Ping All / Test All here.
                       if (!_groupByCountry)
                         for (final sub in xray.subscriptions)
-                          _groupPingCard(
-                            keyName: _subGroupKey(sub),
+                          // Round-3 (R2-3): members derived
+                          // ONCE per card (was twice: card +
+                          // summary), fingerprint shared.
+                          () {
+                            final members = _shown(
+                              _bySubCache[sub.id] ?? const [],
+                            );
+                            return _groupPingCard(
+                              keyName: _subGroupKey(sub),
+                              title:
+                                  '${sub.name} · ${latDigits((_bySubCache[sub.id] ?? const []).length)}',
+                              // Build 2205 (scan 90): Ping
+                              // tests the FILTERED members
+                              // the user sees, not the whole
+                              // group.
+                              members: members,
+                              summary: _pingSummaryCached(
+                                _subGroupKey(sub),
+                                sub.bestPingName,
+                                sub.bestPingMs,
+                                sub.lastPingMs,
+                                members,
+                                fingerprint,
+                              ),
+                              record: (name, ms) {
+                                sub.lastPingMs =
+                                    DateTime.now().millisecondsSinceEpoch;
+                                sub.bestPingName = name;
+                                sub.bestPingMs = ms;
+                              },
+                            );
+                          }(),
+                      if (!_groupByCountry && _looseCache.isNotEmpty)
+                        () {
+                          final members = _shown(_looseCache);
+                          return _groupPingCard(
+                            keyName: _manualGroupKey,
                             title:
-                                '${sub.name} · ${latDigits((_bySubCache[sub.id] ?? const []).length)}',
-                            // Build 2205 (scan 90): Ping
-                            // tests the FILTERED members the
-                            // user sees, not the whole group.
-                            // Round-2 (NEW-5): members derived
-                            // once, summary memoized.
-                            members: _shown(_bySubCache[sub.id] ?? const []),
+                                '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
+                            members: members,
                             summary: _pingSummaryCached(
-                              _subGroupKey(sub),
-                              sub.bestPingName,
-                              sub.bestPingMs,
-                              sub.lastPingMs,
-                              _shown(_bySubCache[sub.id] ?? const []),
+                              _manualGroupKey,
+                              xray.settings.looseBestPingName,
+                              xray.settings.looseBestPingMs,
+                              xray.settings.looseLastPingMs,
+                              members,
+                              fingerprint,
                             ),
                             record: (name, ms) {
-                              sub.lastPingMs =
+                              xray.settings.looseLastPingMs =
                                   DateTime.now().millisecondsSinceEpoch;
-                              sub.bestPingName = name;
-                              sub.bestPingMs = ms;
+                              xray.settings.looseBestPingName = name;
+                              xray.settings.looseBestPingMs = ms;
                             },
-                          ),
-                      if (!_groupByCountry && _looseCache.isNotEmpty)
-                        _groupPingCard(
-                          keyName: _manualGroupKey,
-                          title:
-                              '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
-                          members: _shown(_looseCache),
-                          summary: _pingSummaryCached(
-                            _manualGroupKey,
-                            xray.settings.looseBestPingName,
-                            xray.settings.looseBestPingMs,
-                            xray.settings.looseLastPingMs,
-                            _shown(_looseCache),
-                          ),
-                          record: (name, ms) {
-                            xray.settings.looseLastPingMs =
-                                DateTime.now().millisecondsSinceEpoch;
-                            xray.settings.looseBestPingName = name;
-                            xray.settings.looseBestPingMs = ms;
-                          },
-                        ),
+                          );
+                        }(),
                       const SizedBox(height: 8),
                       // The protocol chips, slimmed to one compact row so
                       // the config rows get the panel's height.
@@ -1867,15 +1896,22 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 style: TextStyle(color: Ember.red),
                               ),
                             ),
-                            IconButton(
-                              tooltip: AppLocalizations.of(context)
+                            Semantics(
+                              button: true,
+                              label: AppLocalizations.of(context)
                                   .emberServersClearSelection,
-                              icon: const Icon(
-                                Icons.close_rounded,
-                                size: 18,
-                                color: MapUi.dim,
+                              onTap: () => setState(_multiSel.clear),
+                              excludeSemantics: true,
+                              child: IconButton(
+                                tooltip: AppLocalizations.of(context)
+                                    .emberServersClearSelection,
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  size: 18,
+                                  color: MapUi.dim,
+                                ),
+                                onPressed: () => setState(_multiSel.clear),
                               ),
-                              onPressed: () => setState(_multiSel.clear),
                             ),
                           ],
                         ),
@@ -2197,7 +2233,10 @@ class _StatusStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = xray.state.running && !xray.warpSession;
     final p = xray.sessionProfile ?? xray.selected;
-    final proven = xray.state.verified || p?.protocol == Protocol.wireguard;
+    final proven =
+        xray.state.verified ||
+        (p?.protocol == Protocol.wireguard &&
+            xray.sessionSidecarKind != 'concord');
     final word = on
         ? (proven
               ? AppLocalizations.of(context).emberHomeConnected

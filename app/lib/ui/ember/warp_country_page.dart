@@ -31,6 +31,7 @@ import '../../warp_country/warp_country.dart';
 import '../../warp_country/warp_probe_identity.dart';
 import '../../xray/xray_controller.dart';
 import 'ember_theme.dart';
+import 'visible_poll.dart';
 
 /// Country codes whose flag SVG is bundled under assets/flags/.
 /// The catalogue's HK / LT / SI flags are NOT bundled — those rows
@@ -46,8 +47,8 @@ class WarpCountryPage extends StatefulWidget {
     this.masque,
     WarpCountryClient? client,
     WarpIdRelay? relay,
-  })  : _client = client,
-        _relay = relay;
+  }) : _client = client,
+       _relay = relay;
 
   final XrayController xray;
 
@@ -70,9 +71,24 @@ class WarpCountryPage extends StatefulWidget {
   State<WarpCountryPage> createState() => _WarpCountryPageState();
 }
 
-class _WarpCountryPageState extends State<WarpCountryPage> {
-  late final WarpCountryClient _client =
-      widget._client ?? WarpCountryClient();
+class _WarpCountryPageState extends State<WarpCountryPage>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-3 (scan 93): the 1 s probe-progress poll runs
+  // only while foregrounded + visible. The probe itself
+  // is native and keeps running backgrounded; progress
+  // (and the final refresh in _pingCountry) lands on
+  // return instead of setState-ing in the background.
+  @override
+  Duration get pollPeriod => const Duration(seconds: 1);
+  @override
+  bool get pollWanted => _pinging;
+  @override
+  void onPollTick() {
+    unawaited(_refreshProbes());
+    _updatePingProgress();
+  }
+
+  late final WarpCountryClient _client = widget._client ?? WarpCountryClient();
   late final WarpIdRelay _relay = widget._relay ?? WarpIdRelay();
 
   bool _loading = true;
@@ -90,7 +106,6 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
   // ping run is measuring ('' when idle) — the Ping All
   // button is gone; each country row pings only itself.
   String _pingCountryCode = '';
-  Timer? _pollTimer;
   String? _applyNote;
 
   /// The last ping failure, shown instead of a silent no-ping
@@ -105,7 +120,6 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     super.dispose();
   }
 
@@ -228,11 +242,7 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
     } catch (e) {
       provisionError = e is StateError ? e.message : e.toString();
     }
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      await _refreshProbes();
-      _updatePingProgress();
-    });
+    syncVisiblePoll();
     try {
       final probes = await _client.startPing(country: code);
       if (!mounted) return;
@@ -252,8 +262,6 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
       // but the reason is still shown.
       if (mounted) setState(() => _pingError = e.toString());
     } finally {
-      _pollTimer?.cancel();
-      _pollTimer = null;
       if (mounted) {
         await _refreshProbes();
         _updatePingProgress();
@@ -263,12 +271,11 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
           // Build 2177: a provisioning failure surfaces only
           // when the probe produced nothing and no probe error
           // was already set — a measured ping wins over it.
-          if (_pingError == null &&
-              provisionError != null &&
-              _probes.isEmpty) {
+          if (_pingError == null && provisionError != null && _probes.isEmpty) {
             _pingError = provisionError;
           }
         });
+        syncVisiblePoll();
       }
     }
   }
@@ -286,8 +293,6 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
   }
 
   Future<void> _cancelPing() async {
-    _pollTimer?.cancel();
-    _pollTimer = null;
     try {
       await _client.cancelPing();
     } catch (_) {
@@ -337,9 +342,8 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _applyNote = null);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.toString())));
     } finally {
       if (widget.cfwarp == null) cfwarp.dispose();
       if (widget.masque == null) masque.dispose();
@@ -349,8 +353,8 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
   String _probeLine(WarpCountryGateway gateway) {
     final l = AppLocalizations.of(context);
     final p = _probes[gateway.key];
-    if (p == null || DateTime.now().millisecondsSinceEpoch - p.at >
-        kWarpProbeFreshMs) {
+    if (p == null ||
+        DateTime.now().millisecondsSinceEpoch - p.at > kWarpProbeFreshMs) {
       return l.warpCountryNotMeasured;
     }
     if (!p.ok) return l.warpCountryDead;
@@ -374,12 +378,7 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
         color: Ember.cardSoft,
         shape: BoxShape.circle,
       ),
-      child: Center(
-        child: Text(
-          code.toUpperCase(),
-          style: Ember.dimStyle,
-        ),
-      ),
+      child: Center(child: Text(code.toUpperCase(), style: Ember.dimStyle)),
     );
   }
 
@@ -390,57 +389,59 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
     required bool selected,
     required VoidCallback? onTap,
     VoidCallback? onPing,
-  }) =>
-      Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: GlassCard(
-          onTap: onTap,
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: Ember.body,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: Ember.caption,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: GlassCard(
+      onTap: onTap,
+      child: Row(
+        children: [
+          leading,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: Ember.body, overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: Ember.caption,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(width: 8),
-              // Build 2183 (W-REVIEWFIX M-4): the per-country
-              // ping action — measures only this row's
-              // country. The old Ping All button is gone.
-              if (onPing != null)
-                IconButton(
-                  icon: const Icon(
-                    Icons.speed_rounded,
-                    color: Ember.orange,
-                    size: 22,
-                  ),
-                  tooltip: 'Ping',
-                  onPressed: onTap == null ? null : onPing,
-                ),
-              if (selected)
-                const Icon(
-                  Icons.check_circle_rounded,
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Build 2183 (W-REVIEWFIX M-4): the per-country
+          // ping action — measures only this row's
+          // country. The old Ping All button is gone.
+          if (onPing != null)
+            Semantics(
+              button: true,
+              enabled: (onTap == null ? null : onPing) != null,
+              label: 'Ping',
+              onTap: onTap == null ? null : onPing,
+              excludeSemantics: true,
+              child: IconButton(
+                icon: const Icon(
+                  Icons.speed_rounded,
                   color: Ember.orange,
                   size: 22,
                 ),
-            ],
-          ),
-        ),
-      );
+                tooltip: 'Ping',
+                onPressed: onTap == null ? null : onPing,
+              ),
+            ),
+          if (selected)
+            const Icon(
+              Icons.check_circle_rounded,
+              color: Ember.orange,
+              size: 22,
+            ),
+        ],
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -466,166 +467,151 @@ class _WarpCountryPageState extends State<WarpCountryPage> {
                 child: CircularProgressIndicator(color: Ember.orange),
               )
             : _error != null
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 32),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            _error!,
-                            style: Ember.dimStyle,
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 16),
-                          EmberButton(
-                            // Build 2183 (W-REVIEWFIX M-4): this
-                            // button retries the page LOAD — it
-                            // was mislabelled with the removed
-                            // Ping All string.
-                            label: l.retry,
-                            onTap: () => unawaited(_load()),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                : ListView(
-                    padding: EdgeInsets.fromLTRB(
-                      18,
-                      MediaQuery.of(context).padding.top +
-                          kToolbarHeight +
-                          6,
-                      18,
-                      24,
-                    ),
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (noIpv6) ...[
-                        GlassCard(
-                          child: Text(
-                            l.warpCountryNoIpv6,
-                            style: Ember.dimStyle,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      if (_effectivePeer.isNotEmpty) ...[
-                        Text(
-                          _peerIsCustom
-                              ? '${l.warpCountryExit}: ${l.warpCountryCustomGateway}'
-                              : '${l.warpCountryExit}: $_effectivePeer',
-                          style: Ember.caption,
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      _row(
-                        leading: const Icon(
-                          Icons.public_rounded,
-                          color: Ember.orange,
-                          size: 28,
-                        ),
-                        title: l.warpCountryAuto,
-                        subtitle: _selection == kWarpCountryDirect
-                            ? l.warpCountrySelected
-                            : '',
-                        selected: _selection == kWarpCountryDirect,
-                        onTap: disabled || _pinging
-                            ? null
-                            : () => unawaited(_select(kWarpCountryDirect)),
+                      Text(
+                        _error!,
+                        style: Ember.dimStyle,
+                        textAlign: TextAlign.center,
                       ),
-                      _row(
-                        leading: const Icon(
-                          Icons.bolt_rounded,
-                          color: Ember.orange,
-                          size: 28,
-                        ),
-                        title: l.warpCountryFastest,
-                        subtitle: _selection == kWarpCountryFastest
-                            ? l.warpCountrySelected
-                            : '',
-                        selected: _selection == kWarpCountryFastest,
-                        onTap: disabled || _pinging
-                            ? null
-                            : () => unawaited(_select(kWarpCountryFastest)),
+                      const SizedBox(height: 16),
+                      EmberButton(
+                        // Build 2183 (W-REVIEWFIX M-4): this
+                        // button retries the page LOAD — it
+                        // was mislabelled with the removed
+                        // Ping All string.
+                        label: l.retry,
+                        onTap: () => unawaited(_load()),
                       ),
-                      const SizedBox(height: 6),
-                      if (_pinging) ...[
-                        Row(
-                          children: [
-                            Expanded(
-                              child: LinearProgressIndicator(
-                                value: _pingTotal > 0
-                                    ? _pingDone / _pingTotal
-                                    : null,
-                                color: Ember.orange,
-                                backgroundColor: Ember.cardSoft,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              '$_pingDone/$_pingTotal',
-                              style: Ember.caption,
-                            ),
-                            const SizedBox(width: 10),
-                            EmberChip(
-                              label: l.cancel,
-                              onTap: () => unawaited(_cancelPing()),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          _pingCountryCode.isEmpty
-                              ? l.warpCountryPinging
-                              : '${l.warpCountryPinging} · ${_pingCountryCode.toUpperCase()}',
-                          style: Ember.caption,
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                      // Build 2183 (W-REVIEWFIX M-4): no Ping All
-                      // button — the global sweep is removed per
-                      // the owner's standing order. Each country
-                      // row below carries its own ping action.
-                      if (_pingError != null && !_pinging) ...[
-                        GlassCard(
-                          child: Text(
-                            _pingError!,
-                            style: Ember.dimStyle,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                      ],
-                      for (final country in _countries)
-                        _row(
-                          leading: _flag(country.code),
-                          title: localizedCountryName(
-                            context,
-                            country.code,
-                            country.code.toUpperCase(),
-                          ),
-                          subtitle: _bestGatewayLine(country.code),
-                          selected: _selection.toUpperCase() ==
-                              country.code.toUpperCase(),
-                          onTap: disabled || _pinging
-                              ? null
-                              : () => unawaited(
-                                  _select(country.code.toLowerCase()),
-                                ),
-                          onPing: disabled
-                              ? null
-                              : () => unawaited(
-                                  _pingCountry(country.code),
-                                ),
-                        ),
-                      if (_applyNote != null) ...[
-                        const SizedBox(height: 6),
-                        Text(
-                          '${l.warpCountryExit}: $_applyNote',
-                          style: Ember.caption,
-                        ),
-                      ],
                     ],
                   ),
+                ),
+              )
+            : ListView(
+                padding: EdgeInsets.fromLTRB(
+                  18,
+                  MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                  18,
+                  24,
+                ),
+                children: [
+                  if (noIpv6) ...[
+                    GlassCard(
+                      child: Text(l.warpCountryNoIpv6, style: Ember.dimStyle),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_effectivePeer.isNotEmpty) ...[
+                    Text(
+                      _peerIsCustom
+                          ? '${l.warpCountryExit}: ${l.warpCountryCustomGateway}'
+                          : '${l.warpCountryExit}: $_effectivePeer',
+                      style: Ember.caption,
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  _row(
+                    leading: const Icon(
+                      Icons.public_rounded,
+                      color: Ember.orange,
+                      size: 28,
+                    ),
+                    title: l.warpCountryAuto,
+                    subtitle: _selection == kWarpCountryDirect
+                        ? l.warpCountrySelected
+                        : '',
+                    selected: _selection == kWarpCountryDirect,
+                    onTap: disabled || _pinging
+                        ? null
+                        : () => unawaited(_select(kWarpCountryDirect)),
+                  ),
+                  _row(
+                    leading: const Icon(
+                      Icons.bolt_rounded,
+                      color: Ember.orange,
+                      size: 28,
+                    ),
+                    title: l.warpCountryFastest,
+                    subtitle: _selection == kWarpCountryFastest
+                        ? l.warpCountrySelected
+                        : '',
+                    selected: _selection == kWarpCountryFastest,
+                    onTap: disabled || _pinging
+                        ? null
+                        : () => unawaited(_select(kWarpCountryFastest)),
+                  ),
+                  const SizedBox(height: 6),
+                  if (_pinging) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: _pingTotal > 0
+                                ? _pingDone / _pingTotal
+                                : null,
+                            color: Ember.orange,
+                            backgroundColor: Ember.cardSoft,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Text('$_pingDone/$_pingTotal', style: Ember.caption),
+                        const SizedBox(width: 10),
+                        EmberChip(
+                          label: l.cancel,
+                          onTap: () => unawaited(_cancelPing()),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _pingCountryCode.isEmpty
+                          ? l.warpCountryPinging
+                          : '${l.warpCountryPinging} · ${_pingCountryCode.toUpperCase()}',
+                      style: Ember.caption,
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  // Build 2183 (W-REVIEWFIX M-4): no Ping All
+                  // button — the global sweep is removed per
+                  // the owner's standing order. Each country
+                  // row below carries its own ping action.
+                  if (_pingError != null && !_pinging) ...[
+                    GlassCard(child: Text(_pingError!, style: Ember.dimStyle)),
+                    const SizedBox(height: 12),
+                  ],
+                  for (final country in _countries)
+                    _row(
+                      leading: _flag(country.code),
+                      title: localizedCountryName(
+                        context,
+                        country.code,
+                        country.code.toUpperCase(),
+                      ),
+                      subtitle: _bestGatewayLine(country.code),
+                      selected:
+                          _selection.toUpperCase() ==
+                          country.code.toUpperCase(),
+                      onTap: disabled || _pinging
+                          ? null
+                          : () =>
+                                unawaited(_select(country.code.toLowerCase())),
+                      onPing: disabled
+                          ? null
+                          : () => unawaited(_pingCountry(country.code)),
+                    ),
+                  if (_applyNote != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      '${l.warpCountryExit}: $_applyNote',
+                      style: Ember.caption,
+                    ),
+                  ],
+                ],
+              ),
       ),
     );
   }

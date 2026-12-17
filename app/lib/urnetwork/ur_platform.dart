@@ -133,16 +133,20 @@ class UrPlatform {
     String locationName = '',
     String locationCode = '',
     bool killSwitch = false,
-  }) => _channel.invokeMethod<void>('urSetOn', {
-    'on': on,
-    'jwt': jwt,
-    'locationId': locationId,
-    'locationName': locationName,
-    'locationCode': locationCode,
-    'killSwitch': killSwitch,
-  });
+  }) => _channel
+      .invokeMethod<void>('urSetOn', {
+        'on': on,
+        'jwt': jwt,
+        'locationId': locationId,
+        'locationName': locationName,
+        'locationCode': locationCode,
+        'killSwitch': killSwitch,
+      })
+      .timeout(const Duration(minutes: 3));
 
-  static Future<void> stop() => _channel.invokeMethod<void>('urStop').timeout(const Duration(seconds: 15));
+  static Future<void> stop() => _channel
+      .invokeMethod<void>('urStop')
+      .timeout(const Duration(seconds: 15));
 
   static Future<UrState> state() async {
     // Build 2116 (AB-11) pattern: catch→stopped — a thrown

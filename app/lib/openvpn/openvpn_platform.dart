@@ -176,19 +176,23 @@ class OpenVpnPlatform {
     bool needsCreds = false,
     // Build 2125 (audit A25-04): the kill switch.
     bool killSwitch = false,
-  }) => _channel.invokeMethod<void>('openVpnSetOn', {
-    'on': true,
-    'profileId': profileId,
-    'name': name,
-    'config': config,
-    'credKey': credKey,
-    'user': user,
-    'pass': pass,
-    'needsCreds': needsCreds,
-    'killSwitch': killSwitch,
-  });
+  }) => _channel
+      .invokeMethod<void>('openVpnSetOn', {
+        'on': true,
+        'profileId': profileId,
+        'name': name,
+        'config': config,
+        'credKey': credKey,
+        'user': user,
+        'pass': pass,
+        'needsCreds': needsCreds,
+        'killSwitch': killSwitch,
+      })
+      .timeout(const Duration(minutes: 3));
 
-  static Future<void> stop() => _channel.invokeMethod<void>('openVpnStop').timeout(const Duration(seconds: 15));
+  static Future<void> stop() => _channel
+      .invokeMethod<void>('openVpnStop')
+      .timeout(const Duration(seconds: 15));
 
   static Future<OpenVpnState> state() async {
     // Build 2116 (AB-11): catch→stopped, like the rest of
@@ -204,9 +208,9 @@ class OpenVpnPlatform {
   /// 2205r2 (N3): stop-confirmation read — throws on a
   /// failed read instead of reading as stopped.
   static Future<OpenVpnState> stateStrict() async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-      'openVpnState',
-    ).timeout(const Duration(seconds: 10));
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('openVpnState')
+        .timeout(const Duration(seconds: 10));
     if (m == null) throw StateError('openvpn state unavailable');
     return OpenVpnState.fromMap(m);
   }

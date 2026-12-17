@@ -337,6 +337,14 @@ Map<String, dynamic> buildSingBoxConfig(
   // same name). Default false = the 2125 route section,
   // byte-identical.
   bool sidecarTlsFragment = false,
+  // Build 2205 round 3 (rescan R2-1 audit): the loopback
+  // login for the mixed inbound (the mixed inbound's
+  // `users` field — HTTPMixedInboundOptions in the
+  // vendored binary). Empty = noauth, the deliberate
+  // auth-off choice; the Xray sidecar outbound presents
+  // the same pair (config_builder.authedSidecarPorts).
+  String inboundUser = '',
+  String inboundPass = '',
   // Build 2127 (H3): the per-route SNI spoofing rules
   // (the XraySettings list, passed in by the controller
   // only while its toggle is on). Each becomes a
@@ -563,6 +571,10 @@ Map<String, dynamic> buildSingBoxConfig(
         'tag': 'in',
         'listen': '127.0.0.1',
         'listen_port': singBoxListenPort,
+        if (inboundUser.isNotEmpty && inboundPass.isNotEmpty)
+          'users': [
+            {'username': inboundUser, 'password': inboundPass},
+          ],
       },
     ],
     if (outbound != null) 'outbounds': [outbound, ?shadowTlsOutbound],

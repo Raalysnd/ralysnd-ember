@@ -452,22 +452,29 @@ class UrAboutView extends StatelessWidget {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: state.connected
+                          // Round-3 (R2-1): same proof rule as
+                          // the UR home hero — green + bare
+                          // Connected only on traffic proof.
+                          color: state.connected && ur.trafficProven
                               ? Ember.green
-                              : state.running
+                              : state.connected || state.running
                               ? Ember.amber
                               : Ember.faint,
                           shape: BoxShape.circle,
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        state.connected
-                            ? l.statusConnected
-                            : state.running
-                            ? l.stateConnecting
-                            : l.statusDisconnected,
-                        style: Ember.heading,
+                      Expanded(
+                        child: Text(
+                          state.connected && ur.trafficProven
+                              ? l.statusConnected
+                              : state.connected
+                              ? l.emberShellTunnelUpNotProven
+                              : state.running
+                              ? l.stateConnecting
+                              : l.statusDisconnected,
+                          style: Ember.heading,
+                        ),
                       ),
                     ],
                   ),
@@ -608,7 +615,12 @@ class UrEngineSettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        state.connected
+                        // 2205r4 (R3-1): same proof rule as
+                        // the UR home/About — bare Connected
+                        // only on traffic proof; an unproven
+                        // tunnel says so (the exit line is
+                        // still a fact, so it stays).
+                        state.connected && ur.trafficProven
                             ? AppLocalizations.of(context)
                                   .emberUrnetworkEnginePagesConnected(
                                     (state.exitLine.isNotEmpty
@@ -616,6 +628,9 @@ class UrEngineSettingsPage extends StatelessWidget {
                                             : '')
                                         .toString(),
                                   )
+                            : state.connected
+                            ? '${AppLocalizations.of(context).emberShellTunnelUpNotProven}'
+                                  '${state.exitLine.isNotEmpty ? ' · ${state.exitLine}' : ''}'
                             : state.running
                             ? AppLocalizations.of(context)
                                   .emberWgScanPageConnecting
@@ -684,13 +699,21 @@ class _UrLogsPageState extends State<UrLogsPage> {
           style: Ember.heading,
         ),
         actions: [
-          IconButton(
-            onPressed: () => setState(() => _logs = widget.ur.readLogs()),
-            icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberA11yRefreshLogs,
+            onTap: () => setState(() => _logs = widget.ur.readLogs()),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberA11yRefreshLogs,
+              onPressed: () => setState(() => _logs = widget.ur.readLogs()),
+              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
+            ),
           ),
-          IconButton(
-            tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
-            onPressed: () async {
+          Semantics(
+            button: true,
+            label: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+            onTap: () async {
               final confirmed = await showEmberConfirm(
                 context,
                 title: AppLocalizations.of(context).emberOpenvpnPagesClearLogs2,
@@ -702,7 +725,24 @@ class _UrLogsPageState extends State<UrLogsPage> {
               await widget.ur.clearLogs();
               setState(() => _logs = widget.ur.readLogs());
             },
-            icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            excludeSemantics: true,
+            child: IconButton(
+              tooltip: AppLocalizations.of(context).emberOpenvpnPagesClearLogs,
+              onPressed: () async {
+                final confirmed = await showEmberConfirm(
+                  context,
+                  title: AppLocalizations.of(context)
+                      .emberOpenvpnPagesClearLogs2,
+                  message: AppLocalizations.of(context)
+                      .emberUrnetworkEnginePagesDeleteTheSavedUrnetwork,
+                  confirmLabel: AppLocalizations.of(context).emberSettingsClear,
+                );
+                if (!confirmed) return;
+                await widget.ur.clearLogs();
+                setState(() => _logs = widget.ur.readLogs());
+              },
+              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            ),
           ),
         ],
       ),

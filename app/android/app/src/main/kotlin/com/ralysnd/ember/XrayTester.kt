@@ -181,18 +181,114 @@ object XrayTester {
 
     /** Sets (or clears, when empty) the SOCKS credentials for [port]. */
     private fun setSocksAuth(user: String, pass: String, port: Int) {
-        if (!socksAuthInstalled) {
-            synchronized(SocksAuth) {
-                if (!socksAuthInstalled) {
-                    Authenticator.setDefault(SocksAuth)
-                    socksAuthInstalled = true
-                }
-            }
+        // Build 2205 round 3 (R2-1 audit): reinstall on
+        // every registration — ArenaRacePlugin replaces the
+        // default Authenticator for its own bind (and clears
+        // it after), so install-once left every later probe
+        // with no authenticator at all. Sequential binds
+        // self-heal; a truly concurrent Arena race + probe
+        // still share one JDK slot (pre-existing).
+        synchronized(SocksAuth) {
+            Authenticator.setDefault(SocksAuth)
+            socksAuthInstalled = true
         }
         if (user.isEmpty() || pass.isEmpty()) {
             SocksAuth.byPort.remove(port)
         } else {
             SocksAuth.byPort[port] = user to pass
+        }
+    }
+
+    /**
+     * Build 2205 round 3 (rescan R2-1 audit): the throwaway
+     * test core's inbound carries the loopback login now
+     * (config_builder.buildTestConfig), and [startInstance]
+     * registers its account here from the config itself —
+     * so every probe of that instance (java.net via the
+     * Authenticator above, raw handshakes via
+     * [socksGreeting]) presents the same pair without each
+     * call site threading credentials. A config with no
+     * account clears the port (the deliberate auth-off
+     * choice, and stale-registry hygiene on port reuse).
+     */
+    private fun registerTestCoreAuth(configJson: String, port: Int) {
+        val account = runCatching {
+            val inbounds = org.json.JSONObject(configJson)
+                .optJSONArray("inbounds")
+            var found: Pair<String, String>? = null
+            if (inbounds != null) {
+                for (i in 0 until inbounds.length()) {
+                    val accounts = inbounds.optJSONObject(i)
+                        ?.optJSONObject("settings")
+                        ?.optJSONArray("accounts")
+                    val first = accounts?.optJSONObject(0)
+                    if (first != null) {
+                        val user = first.optString("user")
+                        val pass = first.optString("pass")
+                        if (user.isNotEmpty() && pass.isNotEmpty()) {
+                            found = user to pass
+                            break
+                        }
+                    }
+                }
+            }
+            found
+        }.getOrNull()
+        if (account != null) {
+            setSocksAuth(account.first, account.second, port)
+        } else {
+            setSocksAuth("", "", port)
+        }
+    }
+
+    /** The credentials registered for [port], if any. */
+    private fun registeredCreds(port: Int): Pair<String, String>? =
+        SocksAuth.byPort[port]
+
+    /**
+     * One SOCKS5 greeting (+ RFC 1929 subnegotiation when
+     * the server picks user/pass) on an open socket.
+     * [user]/[pass] empty falls back to the pair registered
+     * for [port] (a test core's account). True when the
+     * handshake may proceed to a request.
+     */
+    private fun socksGreeting(
+        out: java.io.OutputStream,
+        input: java.io.InputStream,
+        port: Int,
+        user: String = "",
+        pass: String = "",
+    ): Boolean {
+        val creds = if (user.isNotEmpty() && pass.isNotEmpty()) {
+            user to pass
+        } else {
+            registeredCreds(port)
+        }
+        if (creds == null) {
+            out.write(byteArrayOf(0x05, 0x01, 0x00))
+        } else {
+            out.write(byteArrayOf(0x05, 0x02, 0x00, 0x02))
+        }
+        out.flush()
+        val greeting = readExactly(input, 2) ?: return false
+        if (greeting[0] != 0x05.toByte()) return false
+        return when (greeting[1]) {
+            0x00.toByte() -> true
+            0x02.toByte() -> {
+                if (creds == null) return false
+                val u = creds.first.toByteArray(Charsets.UTF_8)
+                val pw = creds.second.toByteArray(Charsets.UTF_8)
+                if (u.size > 255 || pw.size > 255) return false
+                out.write(0x01)
+                out.write(u.size)
+                out.write(u)
+                out.write(pw.size)
+                out.write(pw)
+                out.flush()
+                val auth = readExactly(input, 2) ?: return false
+                auth[1] == 0x00.toByte()
+            }
+            else -> false
         }
     }
 
@@ -378,10 +474,7 @@ object XrayTester {
             val input = s.getInputStream()
             // SOCKS5 greeting + CONNECT by domain (the core
             // resolves it), once for the whole run.
-            out.write(byteArrayOf(5, 1, 0))
-            out.flush()
-            val greeting = readExactly(input, 2) ?: return failed
-            if (greeting[0].toInt() != 5) return failed
+            if (!socksGreeting(out, input, port)) return failed
             val hostBytes = host.toByteArray(Charsets.US_ASCII)
             out.write(
                 byteArrayOf(5, 1, 0, 3, hostBytes.size.toByte()) +
@@ -553,10 +646,9 @@ object XrayTester {
                 "the service-check core did not start — the config may be rejected",
             )
         try {
-            // Test cores are noauth: clear any LAN-sharing
-            // credentials left by a live-tunnel probe, the
-            // same way timeRequest does for its callers.
-            setSocksAuth("", "", port)
+            // Build 2205 round 3 (R2-1): the test core's
+            // account is registered by startInstance; do
+            // not clear it here.
             val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
             try {
                 val futures = cleanHosts.associateWith { host ->
@@ -702,7 +794,6 @@ object XrayTester {
                 "results" to clean.associateWith { -1L },
             )
         try {
-            setSocksAuth("", "", port)
             return mapOf(
                 "ok" to 1,
                 "error" to "",
@@ -758,7 +849,6 @@ object XrayTester {
                 "results" to clean.associateWith { "" },
             )
         try {
-            setSocksAuth("", "", port)
             val results = mutableMapOf<String, String>()
             for (server in clean) {
                 val (host, hostPort) = splitHostPort(server, 3478)
@@ -795,12 +885,7 @@ object XrayTester {
             control.soTimeout = timeoutMs
             val out = control.getOutputStream()
             val input = control.getInputStream()
-            out.write(byteArrayOf(0x05, 0x01, 0x00))
-            out.flush()
-            val greeting = readExactly(input, 2) ?: return ""
-            if (greeting[0] != 0x05.toByte() || greeting[1] != 0x00.toByte()) {
-                return ""
-            }
+            if (!socksGreeting(out, input, port)) return ""
             // UDP ASSOCIATE, bound 0.0.0.0:0.
             out.write(
                 byteArrayOf(
@@ -1077,17 +1162,26 @@ object XrayTester {
         pass: String = "",
     ): Long {
         val entry = server.trim()
+        // Build 2205 round 3 (R2-1): a test core's account
+        // rides the registry when the caller brought none.
+        val creds = if (user.isNotEmpty() && pass.isNotEmpty()) {
+            user to pass
+        } else {
+            registeredCreds(port)
+        }
+        val effUser = creds?.first ?: ""
+        val effPass = creds?.second ?: ""
         return when {
             entry.startsWith("https://") || entry.startsWith("https+one://") ->
                 dohViaSocks(port, entry.replace("https+one://", "https://"), timeoutMs)
             entry.startsWith("tcp://") -> {
                 val (host, hostPort) = splitHostPort(entry.removePrefix("tcp://"), 53)
-                dnsOverTcpViaSocks(port, user, pass, host, hostPort, timeoutMs)
+                dnsOverTcpViaSocks(port, effUser, effPass, host, hostPort, timeoutMs)
             }
             isIpLiteral(entry) -> {
-                val udp = dnsOverUdpViaSocks(port, user, pass, entry, timeoutMs)
+                val udp = dnsOverUdpViaSocks(port, effUser, effPass, entry, timeoutMs)
                 if (udp >= 0) udp
-                else dnsOverTcpViaSocks(port, user, pass, entry, 53, timeoutMs)
+                else dnsOverTcpViaSocks(port, effUser, effPass, entry, 53, timeoutMs)
             }
             else -> -2L
         }
@@ -1198,8 +1292,9 @@ object XrayTester {
      * Opens a SOCKS5 connection through 127.0.0.1:[port] to
      * [targetHost]:[targetPort] and returns the connected
      * socket (caller closes). Username/password auth is
-     * offered when [user] is non-empty; test cores are
-     * noauth. Null on any handshake failure.
+     * offered when [user] is non-empty (a test core's
+     * account reaches here via probeDnsViaSocks' registry
+     * fallback). Null on any handshake failure.
      */
     private fun socksConnect(
         port: Int,
@@ -2259,7 +2354,6 @@ object XrayTester {
                 "status" to -1, "error" to "core",
             )
         try {
-            setSocksAuth("", "", port)
             return fetchViaSocks(port, url, minBytes, timeoutMs)
         } finally {
             try {
@@ -2665,7 +2759,12 @@ object XrayTester {
             // Build 2187 (review R-2): clear-after-probe —
             // the registry must not retain the live port's
             // LAN password past the probe that needed it.
-            setSocksAuth("", "", port)
+            // Build 2205 round 3 (R2-1): only when this call
+            // brought the credentials — a test core's
+            // registered account belongs to its instance.
+            if (user.isNotEmpty() && pass.isNotEmpty()) {
+                setSocksAuth("", "", port)
+            }
         }
     }
 
@@ -2674,7 +2773,9 @@ object XrayTester {
         user: String = "",
         pass: String = "",
     ): Map<String, String>? {
-        setSocksAuth(user, pass, port)
+        if (user.isNotEmpty() && pass.isNotEmpty()) {
+            setSocksAuth(user, pass, port)
+        }
         // (1) Cloudflare's trace — the only source that also
         // gives a country code, so it stays first.
         try {
@@ -2905,6 +3006,10 @@ object XrayTester {
         // finally-delete race-free against a same-port
         // successor (16-wide ping included).
         val configFile = File(dir, uniqueTestConfigName("config-$port"))
+        // Build 2205 round 3 (R2-1): register the test
+        // core's inbound account before it can answer, so
+        // no probe races an unregistered port.
+        registerTestCoreAuth(configJson, port)
         return try {
             // Build 2071: atomic write, as in validateConfig.
             AtomicFile.writeText(configFile, configJson)
@@ -2966,9 +3071,9 @@ object XrayTester {
      * Times a full request through the tunnel on [port]: a 204 from a
      * generate_204 endpoint, first byte counted at the status line.
      * LAN sharing (build 2062): [user]/[pass] authenticate to a
-     * password-protected inbound (set — or cleared when empty —
-     * before the request); test cores are noauth, so their callers
-     * pass the defaults and the fields are cleared for them.
+     * password-protected inbound (set before the request when
+     * given); test-core callers pass the defaults and ride the
+     * account startInstance registered for the port.
      */
     private fun timeRequest(
         port: Int,
@@ -2976,7 +3081,12 @@ object XrayTester {
         pass: String = "",
         timeoutMs: Int = 8000,
     ): Long {
-        setSocksAuth(user, pass, port)
+        // Build 2205 round 3 (R2-1): empty creds keep the
+        // pair startInstance registered for a test core;
+        // the live-tunnel caller (tunnelCheck) clears after.
+        if (user.isNotEmpty() && pass.isNotEmpty()) {
+            setSocksAuth(user, pass, port)
+        }
         for (target in listOf(
             "http://www.gstatic.com/generate_204",
             "https://www.google.com/generate_204",

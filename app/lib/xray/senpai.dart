@@ -24,6 +24,7 @@
 /// step runs short test connections only.
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -276,6 +277,29 @@ class SenpaiState {
   final int rowsTotal;
   final List<SenpaiRow> rows;
 
+  /// A copy carrying [error] (2205r4, R3-2): the channel
+  /// failure the native state has no word for — the
+  /// sidecar platforms' lastStartError shape.
+  SenpaiState withError(
+    String error, {
+    String? stage,
+    bool? available,
+  }) => SenpaiState(
+    available: available ?? this.available,
+    running: running,
+    stage: stage ?? this.stage,
+    error: error,
+    phase: phase,
+    tested: tested,
+    total: total,
+    healthy: healthy,
+    cancelled: cancelled,
+    resumable: resumable,
+    workDir: workDir,
+    rowsTotal: rowsTotal,
+    rows: rows,
+  );
+
   static const idle = SenpaiState(
     available: false,
     running: false,
@@ -330,21 +354,90 @@ class SenpaiState {
 
 /// The platform channel to SenpaiCore (the shared
 /// 'app/android' channel MainActivity serves).
+///
+/// 2205r4 (R3-2): every call is bounded — the sidecar
+/// platforms' 45/15/10 shape. These futures were the
+/// last unbounded channel calls in the family: a hung
+/// native start left the page's _starting set forever
+/// (its finally never ran), and a hung state read
+/// stacked a fresh poll behind it every 2 s.
 class SenpaiPlatform {
   static const _channel = MethodChannel('app/android');
 
-  static Future<bool> start(String requestJson) async =>
-      await _channel.invokeMethod<bool>('senpaiStart', {
-        'request': requestJson,
-      }) ??
-      false;
+  /// The last start/stop channel failure's text — see
+  /// [SenpaiState.withError]; state() surfaces it when
+  /// the core reports no error of its own.
+  static String lastStartError = '';
+  static String lastStopError = '';
 
-  static Future<void> stop() => _channel.invokeMethod('senpaiStop');
+  static Future<bool> start(String requestJson) async {
+    try {
+      final v = await _channel
+          .invokeMethod<bool>('senpaiStart', {'request': requestJson})
+          .timeout(const Duration(seconds: 45));
+      // Any completed answer supersedes an older
+      // channel failure; a native refusal carries its
+      // own error in state().
+      if (v != null) lastStartError = '';
+      return v ?? false;
+    } catch (e) {
+      lastStartError = '$e';
+      // A Dart-side timeout does not cancel the native
+      // start — issue the stop so its receipt bumps the
+      // generation and a queued/late spawn is refused
+      // or killed, never orphaned unsupervised (the
+      // 2205r3 R2-2 sidecar discipline).
+      if (e is TimeoutException) await stop();
+      return false;
+    }
+  }
+
+  static Future<void> stop() async {
+    try {
+      await _channel
+          .invokeMethod('senpaiStop')
+          .timeout(const Duration(seconds: 15));
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
+    }
+  }
 
   static Future<SenpaiState> state() async {
-    final m = await _channel.invokeMapMethod<String, dynamic>('senpaiState');
-    if (m == null) return SenpaiState.idle;
-    return SenpaiState.fromMap(m);
+    try {
+      final m = await _channel
+          .invokeMapMethod<String, dynamic>('senpaiState')
+          .timeout(const Duration(seconds: 10));
+      if (m == null) return SenpaiState.idle;
+      final s = SenpaiState.fromMap(m);
+      if (s.error.isNotEmpty) return s;
+      // The sidecar gating: a start failure surfaces
+      // while not running, a stop failure while still
+      // running — neither outlives its relevance.
+      if (!s.running && lastStartError.isNotEmpty) {
+        return s.withError(
+          lastStartError,
+          stage: s.stage == 'idle' ? 'error' : s.stage,
+        );
+      }
+      if (s.running && lastStopError.isNotEmpty) {
+        return s.withError(
+          'stop failed: $lastStopError',
+          stage: 'error',
+        );
+      }
+      return s;
+    } catch (e) {
+      // A failed/timed-out read is an error state with
+      // the reason, never a throw into the poll (the
+      // page's refresh had no catch) and never the idle
+      // shape, which reads as "binary missing".
+      return SenpaiState.idle.withError(
+        '$e',
+        stage: 'error',
+        available: true,
+      );
+    }
   }
 }
 

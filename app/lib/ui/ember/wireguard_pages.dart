@@ -296,16 +296,30 @@ class _WgNameFieldState extends State<_WgNameField> {
   }
 }
 
+/// 2205r4 (R3-3): the counter-proof bar for a plain
+/// WireGuard session — the same bar round 3 set for
+/// Lantern/URnetwork (R2-8): a settle window, then real
+/// volume both ways. One downloaded byte used to prove
+/// the peer; the counters are UID totals since session
+/// start (XrayVpnService.sessionTraffic), so handshake
+/// retries and control traffic move them without the
+/// peer ever carrying data.
+const wgProofSettleMs = 5000;
+const wgProofDownBytes = 131072;
+const wgProofUpBytes = 8192;
+
 /// Peer liveness for the live WireGuard session (build
 /// 2075, feature item 18): "the core is running" is NOT
 /// proof the peer answered. An AmneziaWG session proves it
 /// with the UAPI handshake age; a plain WireGuard session
-/// proves it with a verified exit or with traffic that has
-/// actually flowed. Anything else is "no response yet" —
-/// never a green Connected.
+/// proves it with a verified exit or with traffic past
+/// the counter bar above. Anything else is "no response
+/// yet" — never a green Connected. [nowMs] is the test
+/// seam for the settle window.
 ({bool proven, String line}) wgPeerLiveness(
   XrayController xray, [
   AppLocalizations? l,
+  int? nowMs,
 ]) {
   final s = xray.state;
   if (!s.running) return (proven: false, line: '');
@@ -334,10 +348,24 @@ class _WgNameFieldState extends State<_WgNameField> {
           'Exit verified through the tunnel',
     );
   }
-  if (s.downBytes > 0) {
+  final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
+  if (s.sinceMs > 0 &&
+      now - s.sinceMs >= wgProofSettleMs &&
+      s.downBytes >= wgProofDownBytes &&
+      s.upBytes >= wgProofUpBytes) {
     return (
       proven: true,
       line: l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing',
+    );
+  }
+  if (s.downBytes > 0 || s.upBytes > 0) {
+    // Some bytes moved but the bar is not met — the
+    // zero-traffic line below would be a false claim.
+    return (
+      proven: false,
+      line:
+          l?.emberShellTunnelUpNotProven ??
+          'Tunnel up — traffic not proven',
     );
   }
   return (

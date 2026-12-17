@@ -73,6 +73,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import '../../l10n/app_localizations.dart';
 import 'ember_theme.dart';
+import 'visible_poll.dart';
 
 Future<void> openArenaPage(BuildContext context, {XrayController? xray}) =>
     Navigator.of(context).push(
@@ -221,7 +222,21 @@ class ArenaPage extends StatefulWidget {
   State<ArenaPage> createState() => _ArenaPageState();
 }
 
-class _ArenaPageState extends State<ArenaPage> {
+class _ArenaPageState extends State<ArenaPage>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-3 (scan 93): the 750 ms race poll runs only
+  // while foregrounded + visible. The race itself is
+  // native and keeps running backgrounded; its result
+  // is collected on the fresh tick when the page
+  // returns, instead of channel-polling + setState-ing
+  // in the background.
+  @override
+  Duration get pollPeriod => const Duration(milliseconds: 750);
+  @override
+  bool get pollWanted => _raceDone != null;
+  @override
+  void onPollTick() => unawaited(_pollRaceTick());
+
   late final CloudAccounts _accounts;
   late final PanelCandidatesFetcher _fetcher;
   late final ArenaMeasurer _measurer;
@@ -232,7 +247,10 @@ class _ArenaPageState extends State<ArenaPage> {
   // here (its files stay for the test suite — see
   // build2180-copy-log.md §7).
   late final ArenaRaceClient _raceClient;
-  Timer? _pollTimer;
+  Completer<ArenaSession?>? _raceDone;
+  ArenaMode _raceMode = ArenaMode.quick;
+  String _raceNetwork = '';
+  bool _raceTickBusy = false;
   ArenaRaceState _state = const ArenaRaceState();
   ArenaSession? _session;
   CloudAccount? _account;
@@ -599,15 +617,24 @@ class _ArenaPageState extends State<ArenaPage> {
   /// the family verdict and the clean-IP winner are recorded for
   /// the next race, and the account Kotlin left behind is merged
   /// and persisted. Returns the session, or null on a stop/error.
-  Future<ArenaSession?> _pollRace(ArenaMode mode, String network) async {
+  Future<ArenaSession?> _pollRace(ArenaMode mode, String network) {
     final done = Completer<ArenaSession?>();
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(milliseconds: 750), (
-      timer,
-    ) async {
+    _raceDone = done;
+    _raceMode = mode;
+    _raceNetwork = network;
+    syncVisiblePoll();
+    // First read at once, not after a 750 ms blank.
+    unawaited(_pollRaceTick());
+    return done.future;
+  }
+
+  Future<void> _pollRaceTick() async {
+    final done = _raceDone;
+    if (done == null || _raceTickBusy) return;
+    _raceTickBusy = true;
+    try {
       if (!mounted) {
-        timer.cancel();
-        if (!done.isCompleted) done.complete(null);
+        _finishRace(null);
         return;
       }
       ArenaRaceClientState s;
@@ -617,14 +644,12 @@ class _ArenaPageState extends State<ArenaPage> {
         return; // transient channel error — keep polling
       }
       if (!mounted) {
-        timer.cancel();
-        if (!done.isCompleted) done.complete(null);
+        _finishRace(null);
         return;
       }
-      setState(() => _state = s.toRaceState(mode));
+      setState(() => _state = s.toRaceState(_raceMode));
       if (!s.running) {
-        timer.cancel();
-        _pollTimer = null;
+        final network = _raceNetwork;
         if (s.familyV4 != null || s.familyV6 != null) {
           await _store
               .recordFamily(network, v4: s.familyV4, v6: s.familyV6)
@@ -641,10 +666,18 @@ class _ArenaPageState extends State<ArenaPage> {
           _account = merged;
           await _accounts.update(merged).catchError((_) => false);
         }
-        if (!done.isCompleted) done.complete(s.session);
+        _finishRace(s.session);
       }
-    });
-    return done.future;
+    } finally {
+      _raceTickBusy = false;
+    }
+  }
+
+  void _finishRace(ArenaSession? session) {
+    final done = _raceDone;
+    _raceDone = null;
+    syncVisiblePoll();
+    if (done != null && !done.isCompleted) done.complete(session);
   }
 
   /// The live tunnel's SOCKS port (0 = no tunnel): the Kotlin
@@ -677,8 +710,12 @@ class _ArenaPageState extends State<ArenaPage> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
-    _pollTimer = null;
+    // Complete a pending race poll so _run never hangs
+    // on a disposed page (the old timer did the same
+    // from its next tick).
+    final done = _raceDone;
+    _raceDone = null;
+    if (done != null && !done.isCompleted) done.complete(null);
     super.dispose();
   }
 
@@ -762,8 +799,10 @@ class _ArenaPageState extends State<ArenaPage> {
 
   void _stop() {
     _userCancelled = true;
-    _pollTimer?.cancel();
-    _pollTimer = null;
+    // Round-3 (scan 93): completing the poll here also
+    // ends _run's await — the old shape cancelled the
+    // timer and left the completer hanging forever.
+    _finishRace(null);
     _raceClient.stop().catchError((_) {});
   }
 

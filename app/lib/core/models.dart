@@ -455,6 +455,28 @@ class ConnectionTest {
   final String exitCity;
   final String exitNetwork;
   final String exitError;
+
+  /// 2205r3 (R2-23): a test that threw/timed out is a
+  /// FAILED test stamped now — runningUnconfirmed keys
+  /// on a test landing for this session, and a throw
+  /// used to leave no stamp, so the first 20 s read
+  /// plain "Connected" on the phase alone.
+  ConnectionTest.failed(this.at)
+    : ok = false,
+      error = 'connection test did not answer',
+      errorCode = '',
+      target = '',
+      httpStatus = 0,
+      tunnelMs = 0,
+      tlsMs = 0,
+      responseMs = 0,
+      totalMs = 0,
+      exitIpv4 = '',
+      exitIpv6 = '',
+      exitCountry = '',
+      exitCity = '',
+      exitNetwork = '',
+      exitError = '';
 }
 
 /// `GET /api/status`.

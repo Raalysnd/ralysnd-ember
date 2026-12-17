@@ -322,6 +322,7 @@ class MozillaBootstrap extends ChangeNotifier {
       }
       if (gen != _generation) return const BootstrapVerdict.cancelled();
       if (donor == 'shared') return const BootstrapVerdict.proceed();
+      var donorStopped = false;
       try {
         final startError = await _startDonor(l);
         if (gen != _generation) return const BootstrapVerdict.cancelled();
@@ -338,9 +339,21 @@ class MozillaBootstrap extends ChangeNotifier {
           (api) => api.prepareBootstrapSocks(donorSocksAddress()!),
         );
         if (gen != _generation) return const BootstrapVerdict.cancelled();
+        // 2205r3 (R2-6): proceed only on a CONFIRMED donor
+        // stop — the finally below used to discard the
+        // disconnect verdict and Mozilla rose over a
+        // possibly-live donor.
+        if (!await _stopDonor()) {
+          return BootstrapVerdict.failed(
+            l?.emberMozillaBootstrapBootstrapViaFailed(donorName(donor, l)) ??
+                'Bootstrap via ${donorName(donor)} failed — the donor '
+                    'did not stop.',
+          );
+        }
+        donorStopped = true;
         return const BootstrapVerdict.proceed();
       } finally {
-        await _stopDonor();
+        if (!donorStopped) await _stopDonor();
       }
     } on CoreApiException {
       // Build 2074 (audit item 6): a plain sentence — the core's
@@ -400,19 +413,17 @@ class MozillaBootstrap extends ChangeNotifier {
     return null;
   }
 
-  Future<void> _stopDonor() async {
+  /// 2205r3 (R2-6): true only on a confirmed donor stop.
+  Future<bool> _stopDonor() async {
     try {
-      switch (donor) {
-        case 'psiphon':
-          await psiphon.disconnect();
-        case 'v2ray':
-          await xray.disconnect();
-        case 'warp':
-          await warp.disconnect();
-      }
+      return switch (donor) {
+        'psiphon' => await psiphon.disconnect(),
+        'v2ray' => await xray.disconnect(),
+        'warp' => await warp.disconnect(),
+        _ => true,
+      };
     } catch (_) {
-      // Cleanup only: a donor that will not stop must not mask the
-      // handoff's own result.
+      return false;
     }
   }
 

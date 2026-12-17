@@ -46,6 +46,15 @@ class UrEngineController extends ChangeNotifier {
   bool trafficProven = false;
   int? _proofBaseUp;
   int? _proofBaseDown;
+  DateTime? _proofConnectedSince;
+  bool _proofSettled = false;
+
+  /// 2205r3 (R2-8): counter-proof bar, shared by the
+  /// poll and the connect wait — settle, then real
+  /// volume both ways (control traffic alone is neither).
+  static const proofSettle = Duration(seconds: 5);
+  static const proofDownBytes = 131072;
+  static const proofUpBytes = 8192;
 
   String? _lastError;
   String? get lastError => _state.error ?? _lastError ?? storeError;
@@ -312,16 +321,27 @@ class UrEngineController extends ChangeNotifier {
     final before = _state;
     _state = await UrPlatform.state();
     // Build 2205 (scans 24/25): proof bookkeeping.
+    // 2205r3 (R2-8): the poll used to prove on ONE byte —
+    // the connect path's settle+volume bar now applies
+    // here too, so the Connected word/colour never rides
+    // control traffic.
     if (!_state.connected) {
       trafficProven = false;
       _proofBaseUp = null;
       _proofBaseDown = null;
-    } else if (_state.countersReported) {
-      if (_proofBaseUp == null) {
-        _proofBaseUp = _state.upBytes;
-        _proofBaseDown = _state.downBytes;
-      } else if (_state.upBytes > _proofBaseUp! ||
-          _state.downBytes > _proofBaseDown!) {
+      _proofConnectedSince = null;
+      _proofSettled = false;
+    } else if (_state.countersReported && !trafficProven) {
+      _proofConnectedSince ??= DateTime.now();
+      if (!_proofSettled) {
+        if (DateTime.now().difference(_proofConnectedSince!) >= proofSettle) {
+          _proofSettled = true;
+          _proofBaseUp = _state.upBytes;
+          _proofBaseDown = _state.downBytes;
+        }
+      } else if (_proofBaseUp != null &&
+          _state.downBytes - _proofBaseDown! >= proofDownBytes &&
+          _state.upBytes - _proofBaseUp! >= proofUpBytes) {
         trafficProven = true;
       }
     }
@@ -524,8 +544,8 @@ class UrEngineController extends ChangeNotifier {
           // own control traffic — settle 3 s, rebase, then
           // require real volume, not one byte. Bounded;
           // unproven stays up (never torn down on proof).
-          final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
-          await Future<void>.delayed(const Duration(seconds: 3));
+          final proofDeadline = DateTime.now().add(const Duration(seconds: 25));
+          await Future<void>.delayed(proofSettle);
           if (gen != _startGen) {
             await UrPlatform.stop();
             return;
@@ -534,9 +554,8 @@ class UrEngineController extends ChangeNotifier {
           final baseUp = _state.upBytes;
           final baseDown = _state.downBytes;
           bool moved() =>
-              (_state.upBytes - baseUp).clamp(0, 1 << 62) +
-                  (_state.downBytes - baseDown).clamp(0, 1 << 62) >=
-              16384;
+              _state.downBytes - baseDown >= proofDownBytes &&
+              _state.upBytes - baseUp >= proofUpBytes;
           var proven = moved();
           while (!proven &&
               _state.connected &&
@@ -550,6 +569,7 @@ class UrEngineController extends ChangeNotifier {
             proven = moved();
           }
           if (gen != _startGen) return;
+          if (_state.connected && proven) trafficProven = true;
           if (_state.connected && !proven) {
             _lastError =
                 'URnetwork connected, but no traffic has '

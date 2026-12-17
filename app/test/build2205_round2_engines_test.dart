@@ -56,10 +56,7 @@ void main() {
     test('DoT stays tls; plain stays udp; junk falls back', () {
       expect(bridgeDnsServersFor('tls://1.1.1.1', 'x').first['type'], 'tls');
       expect(bridgeDnsServersFor('8.8.8.8', 'x').first['type'], 'udp');
-      expect(
-        bridgeDnsServersFor('fakedns', 'x').first['server'],
-        '8.8.8.8',
-      );
+      expect(bridgeDnsServersFor('fakedns', 'x').first['server'], '8.8.8.8');
     });
     test('ipv6 off: captured and rejected, not routed', () {
       final cfg = buildBridgeConfig(_wg(), ipv6Route: false);
@@ -153,10 +150,11 @@ void main() {
     });
     test('proof needs real bytes after settle (N7/N8)', () {
       final k = _read('$_kt/LanternVpnService.kt');
-      expect(k, contains('16_384'));
+      // 2205r3 (R2-8): proof bar raised both-ways.
+      expect(k, contains('131_072'));
       expect(k, contains('switchSeq'));
       final ur = _read('lib/urnetwork/ur_engine_controller.dart');
-      expect(ur, contains('16384'));
+      expect(ur, contains('proofDownBytes = 131072'));
     });
     test('sidecar stop owned-only + confirmed (34/N15)', () {
       final c = _read('lib/xray/xray_controller.dart');

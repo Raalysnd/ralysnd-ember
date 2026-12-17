@@ -5,6 +5,8 @@
 /// the 2072 SubprocessCore lifecycle). One state shape for
 /// all three — the native `state()` maps are identical.
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 class SidecarState {
@@ -56,6 +58,25 @@ SidecarState _stateFrom(Map<String, dynamic>? m) {
     step: t('step', ''),
     code: t('code', ''),
   );
+}
+
+/// 2205r3 (R2-3): stop-confirmation read — a channel
+/// error, a null map, or a missing/non-bool `running`
+/// THROWS instead of reading running=false. The lenient
+/// state() above remains for supervision polls.
+Future<SidecarState> _stateStrict(
+  MethodChannel channel,
+  String method,
+  String startError,
+  String stopError,
+) async {
+  final m = await channel
+      .invokeMapMethod<String, dynamic>(method)
+      .timeout(const Duration(seconds: 10));
+  if (m == null || m['running'] is! bool) {
+    throw StateError('$method state unavailable');
+  }
+  return _withStopError(_withStartError(_stateFrom(m), startError), stopError);
 }
 
 /// Build 2198 (audit High 25): a stop() whose channel
@@ -119,6 +140,11 @@ class SingBoxPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -151,6 +177,10 @@ class SingBoxPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'singboxState', lastStartError, lastStopError);
 }
 
 /// The Sudoku engine (build 2127, H2): Hiddify's sing-box
@@ -176,6 +206,11 @@ class SudokuBoxPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -208,6 +243,10 @@ class SudokuBoxPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'sudokuBoxState', lastStartError, lastStopError);
 }
 
 /// The TrustTunnel engine (2026-12-13): the same
@@ -234,6 +273,11 @@ class TrustTunnelBoxPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -266,6 +310,14 @@ class TrustTunnelBoxPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() => _stateStrict(
+    _channel,
+    'trustTunnelBoxState',
+    lastStartError,
+    lastStopError,
+  );
 }
 
 /// The Concord engine (build 2197): concord-net's Rust
@@ -303,6 +355,11 @@ class ConcordPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -335,6 +392,10 @@ class ConcordPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'concordState', lastStartError, lastStopError);
 }
 
 /// The Zapret desync proxy (build 2127, H1): ciadpi, a
@@ -360,6 +421,11 @@ class ZapretPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -392,6 +458,10 @@ class ZapretPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'zapretState', lastStartError, lastStopError);
 }
 
 /// The Mieru client: start carries the whole client config
@@ -414,6 +484,11 @@ class MieruPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -446,6 +521,10 @@ class MieruPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'mieruState', lastStartError, lastStopError);
 }
 
 /// The DNSCrypt proxy: the caller writes the generated TOML
@@ -468,6 +547,11 @@ class DnsCryptPlatform {
       return v ?? false;
     } catch (e) {
       lastStartError = '$e';
+      // 2205r3 (R2-2): a Dart-side timeout does not cancel
+      // the native start — issue the stop so its receipt
+      // bumps the generation and a queued/late spawn is
+      // refused or killed, never orphaned unsupervised.
+      if (e is TimeoutException) await stop();
       return false;
     }
   }
@@ -500,4 +584,8 @@ class DnsCryptPlatform {
       return SidecarState(stage: 'error', error: '$e');
     }
   }
+
+  /// 2205r3 (R2-3): strict stop-confirmation read.
+  static Future<SidecarState> stateStrict() =>
+      _stateStrict(_channel, 'dnscryptState', lastStartError, lastStopError);
 }
