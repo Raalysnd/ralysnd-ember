@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2089 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2089/.test(src('renderer/templates.json')) && /BUILD 2089</.test(src('renderer/templates.json')) && /2089 · Windows/.test(src('renderer/templates.json')) && />2089 &middot;/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2089 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2089/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2089/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2090 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2090/.test(src('renderer/templates.json')) && /BUILD 2090</.test(src('renderer/templates.json')) && /2090 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2090/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2090 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
+    /\$BuildNumber = 2090/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2089 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2089/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2089/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -552,7 +552,7 @@ function loadSubs(stub) {
     }
     const rbStart = src('main.js').indexOf('async function readBodyCapped');
     const ftSrc = src('main.js').slice(rbStart, start) + src('main.js').slice(start, end);
-    const ftCtx = { console, Buffer, AbortController, setTimeout, clearTimeout, fetch: async (url, o) => { ftCtx.__last = { url, headers: (o && o.headers) || {} }; return { ok: true, status: 200, text: async () => 'ok' }; } };
+    const ftCtx = { console, Buffer, AbortController, setTimeout, clearTimeout, URL, fetch: async (url, o) => { ftCtx.__last = { url, headers: (o && o.headers) || {} }; return { ok: true, status: 200, headers: { get: () => null }, body: null, text: async () => 'ok' }; } };
     vm.createContext(ftCtx);
     vm.runInContext(ftSrc + '\nthis.__ft = fetchTextNet;', ftCtx);
     let r = await vm.runInContext('__ft({ url: "http://127.0.0.1:49202/connections", headers: { authorization: "Bearer secret1" } })', ftCtx);
@@ -1011,7 +1011,7 @@ function loadSubs(stub) {
   check('H-7 sysproxy runner refuses a missing server before spawning', /needs a server/.test(spSrc));
   const intSrc = src('host/integration.js');
   check('H-7 router wires the sysproxy.* family (set/restore/clear/state)', /case 'sysproxy\.set'/.test(intSrc) && /case 'sysproxy\.restore'/.test(intSrc) && /case 'sysproxy\.clear'/.test(intSrc) && /case 'sysproxy\.state'/.test(intSrc) && /case 'sysproxy': return sysproxyCall/.test(intSrc));
-  check('H-7 router refuses a missing server with a named error (never a guessed value)', /sysproxy: set needs a server/.test(intSrc));
+  check('H-7 router refuses a missing/foreign server with a named error (REPAIR 2090: loopback SOCKS only)', /sysproxy: server must be socks=127\.0\.0\.1:<port>/.test(intSrc));
   check('H-7 main.js wires one shared sysproxy run fn into the settle + router', /const sysproxyRunRaw = createSysproxyRun/.test(mainSrc) && /sysproxy: \{ restore:/.test(mainSrc) && /sysproxyRun,/.test(mainSrc));
   check('H-7 main.js tracks the server set this session for the settle restore', /let sysproxyServer = null/.test(mainSrc) && /sysproxyServer = String\(target\.server\)/.test(mainSrc));
   check('H-7 quit-settle accepts a sysproxy dep', /this\.sysproxy = deps\.sysproxy/.test(qsSrc));
@@ -2188,7 +2188,7 @@ function loadSubs(stub) {
   check('REVIEW W-8 the proof fetch is bounded to 10 s (not the 60 s speed-test default)',
     /apiPost\('\/api\/net\/speed-test', \{ socksPort, url: SOCKS_PROOF_URL, timeoutMs: 10000 \}\)/.test(ctrlSrc));
   check('REVIEW W-8 speedTestNet honours opts.timeoutMs (default stays 60 s for real speed tests)',
-    /const timeoutMs = \(opts && Number\.isInteger\(opts\.timeoutMs\) && opts\.timeoutMs > 0\) \? opts\.timeoutMs : 60000;/.test(mainSrc) && /socksHttpsGet\(\{ socksPort: port, url, timeoutMs \}\)/.test(mainSrc));
+    /const timeoutMs = Math\.min\(\(opts && Number\.isInteger\(opts\.timeoutMs\) && opts\.timeoutMs > 0\) \? opts\.timeoutMs : 60000, 120000\);/.test(mainSrc) && /socksHttpsGet\(\{ socksPort: port, url, timeoutMs \}\)/.test(mainSrc));
   check('REVIEW W-8 the trace fetch is not awaited in the proof path (fire-and-forget, lands into the globals + onExitIp)',
     /apiPost\('\/api\/net\/fetch-text-via-socks', \{ socksPort, url: EXIT_IP_TRACE_URL \}\)\s*\n\s*\.catch/.test(ctrlSrc) && !/await apiPost\('\/api\/net\/fetch-text-via-socks', \{ socksPort, url: EXIT_IP_TRACE_URL/.test(ctrlSrc));
   check('REVIEW W-8 app.js repaints the strip when the background trace lands (onExitIp)',

@@ -405,7 +405,7 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
       promptQueue.push('1234', '1234');
       R.out.pinSet = await setPinFlow();
       R.out.pinHash = secretsMap.get(APP_LOCK_PIN_KEY);
-      R.out.pinHashIsSha = /^[0-9a-f]{64}$/.test(R.out.pinHash || '');
+      R.out.pinHashIsSha = /^v2:[0-9a-f]+:210000:[0-9a-f]{64}$/.test(R.out.pinHash || ''); // REPAIR 2090 H15 salted PBKDF2
       promptQueue.push('9999');
       R.out.pinWrongRefused = await setPinFlow();
       R.out.pinHashAfterWrong = secretsMap.get(APP_LOCK_PIN_KEY);
@@ -564,7 +564,7 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
     'C Session budget: a traffic delta PAST the budget disconnects the session engine and notes why', JSON.stringify(R.out.budgetOverCalls));
   ok(R.out.budgetOff === 0, 'C Session budget: toggle OFF zeroes sessionBudgetMb (consumer disarmed)');
   ok(R.out.pinSet === true && R.out.pinHashIsSha === true,
-    'C App Lock Set PIN: only the SHA-256 hash of the PIN lands in the vault', R.out.pinHash);
+    'C App Lock Set PIN: only the salted PBKDF2 hash of the PIN lands in the vault (H15)', R.out.pinHash);
   ok(R.out.pinWrongRefused === false && R.out.pinHashAfterWrong === R.out.pinHash,
     'C App Lock Set PIN: a wrong current PIN refuses the change and the vault hash is untouched');
   ok(R.out.pinChanged === true && R.out.pinHashChanged === true,
@@ -747,7 +747,8 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
   // DPI Lab card glue: chips pick the strategy, Start/Stop calls toggle(selected), Cancel sets the flag.
   ok(dpiCardSrc.includes("const s = ZAPRET_STRATEGIES.find(x => x.label === name);") &&
      dpiCardSrc.includes('await BYEDPI.toggle(selected);') &&
-     dpiCardSrc.includes('cancelBtn.onclick = () => { dpiScanCancelRequested = true;'),
+     dpiCardSrc.includes('cancelBtn.onclick = () => {') && dpiCardSrc.includes('dpiScanCancelRequested = true;') &&
+     dpiCardSrc.includes('dpiScanAbort.abort()'),
     'E DPI Lab card: chip pick resolves the strategy id by label, Start/Stop calls BYEDPI.toggle(selected) (controller proven in B), Cancel sets the flag the scan loop reads (proven in C)');
   ok(dpiCardSrc.includes("disableWithReason(btn, 'The DPI Lab is off") && dpiCardSrc.includes("disableWithReason(scanBtn, 'The DPI Lab is off"),
     'E DPI Lab card: with the lab off, Start and Scan are disabled with the true reason (the enable toggle itself is proven in B)');

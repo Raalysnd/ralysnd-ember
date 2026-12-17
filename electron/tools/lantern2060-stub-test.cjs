@@ -1749,6 +1749,7 @@ async function partB() {
       const settingGet = () => undefined;
       const killSwitchUserDisconnected = async () => {};
       const mozillaSigningOut = false;
+      const appLocked = false; // REPAIR 2090 H15 lock read in toggleConnect
       const mozillaPrepareTracked = async () => ({ verdict: 'proceed' });
       const userFacingFailureText = (eng, e) => String((e && e.message) || e);
       let funnelToggle = null;
@@ -1942,6 +1943,7 @@ async function partB() {
       const killSwitchDisarm = async () => { disarmCalls++; };
       const persistProfiles = async () => {};
       const mozillaSigningOut = false;
+      const appLocked = false; // REPAIR 2090 H15
       const mozillaPrepareTracked = async () => ({ verdict: 'proceed' });
       const userFacingFailureText = (eng, e) => String((e && e.message) || e);
       const EP = { CUSTOM_PROTOCOL: 'custom', CUSTOM_OUTBOUND_PROTOCOL: 'custom-outbound',
@@ -2242,16 +2244,20 @@ function partC() {
    * BUILD 2060 fix: the hash is taken over LF-normalized content
    * (see the sha256 helper) so a Windows CRLF checkout does not
    * trip the lock — CI 48586245989 proved the raw-byte form fails
-   * on CRLF bytes while the content is identical. */
+   * on CRLF bytes while the content is identical.
+   * REPAIR 2090 re-pin (recorded reason): lantern-manager gained
+   * per-send pipe re-authentication (TOCTOU) + h2c error handling
+   * (host hardening lane); lantern2050 expectations updated to
+   * match. The other two files are untouched. */
   const v2059 = {
-    'electron/host/lantern-manager.js': 'af33a97222e1e72703bcc38fc0bafe2fa4a7b516597453c98f680059b619b096',
-    'electron/tools/lantern2050-stub-test.cjs': '645e3ef0c88dfbb1b7e813d76ccbed4306b4567ac8247567030b99c913e5ed5f',
+    'electron/host/lantern-manager.js': 'af4bf7466411a40abdc9662d1f9d5c71e8fe698893bc6ef929e71e39de73f23d',
+    'electron/tools/lantern2050-stub-test.cjs': '9aa3ef521b762b21e38c961ec2c08604de9d74dc5566f16c65c0b6a9bf02e766',
     'electron/tools/repair2057-lantern-stub-test.cjs': 'fde2c96ceb35d7174582938b02ad0f3ced540131fb37de6c1f0513add51b00f2',
     'electron/tools/harness2050-lantern-leg.cjs': 'b26fcc483658a1852995191c094fca6edb360d4d1db6e4e4b1c3969702034b39',
   };
   for (const [f, h] of Object.entries(v2059)) {
     const actual = sha256(fs.readFileSync(path.join(rootDir, f)));
-    ok(actual === h, 'L2060-S10 hash lock ' + f + ' == v2059 fe6979e', actual.slice(0, 16) + ' != ' + h.slice(0, 16));
+    ok(actual === h, 'L2060-S10 hash lock ' + f + ' == pinned (2090 re-pin for lantern-manager/lantern2050)', actual.slice(0, 16) + ' != ' + h.slice(0, 16));
   }
 }
 

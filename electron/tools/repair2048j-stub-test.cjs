@@ -768,8 +768,8 @@ async function startHost() {
     // nor closes the window.
     let ev = mkEv();
     w1.webContents.handlers['will-navigate'](ev, 'https://evil.example/phish');
-    ok(ev.prevented === false && (await probeSettled(view1.viewId)) === 'unsettled' && !w1.closedFlag,
-      'H1: a foreign main-frame navigation is NOT intercepted (success-prefix-only guard, BUILD 2053 M3) — the flow stays unsettled and the window stays open');
+    ok(ev.prevented === true && (await probeSettled(view1.viewId)) === 'unsettled' && !w1.closedFlag,
+      'H1: REPAIR 2090 nav guard — a foreign main-frame navigation is prevented; the flow stays unsettled and the window stays open');
     // Another client's success URL: NOT intercepted (full client-id prefix).
     ev = mkEv();
     w1.webContents.handlers['will-navigate'](ev, 'https://accounts.firefox.com/oauth/success/ZZZ999?code=x&state=y');

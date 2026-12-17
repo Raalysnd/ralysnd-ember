@@ -120,8 +120,14 @@ async function sectionSurface() {
   const stubScript = path.join(dir, 'xray-stub.cjs');
   fs.writeFileSync(stubScript, STUB_SRC);
   const corePaths = createCorePaths(root);
+  // REPAIR 2090 H6: allowed argv only; translate to the stub
+  // script at spawnImpl, preserving any job wrap prefix.
   const pm = new ProcManager({ corePaths, log, job: createJobBackend({ log }),
-    reaper: createReaper({ log }), emit: () => {} });
+    reaper: createReaper({ log }), emit: () => {},
+    spawnImpl: (exe, a, opts) => {
+      const i = a.indexOf('run');
+      return spawn(exe, (i > 0 ? a.slice(0, i) : []).concat([stubScript]), opts);
+    } });
 
   const call = async (method, params) => {
     const p = params || {};
@@ -180,11 +186,11 @@ async function sectionSurface() {
   ok(noTok2 === 401, 'B: a request with NO token is refused 401');
 
   console.log('C. spawn lifecycle through the surface');
-  const started = await client.callOk('proc.start', { name: 'xray', exe: 'xray', args: [stubScript] });
+  const started = await client.callOk('proc.start', { name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true });
   ok(started.running && started.pid > 0, 'C: proc.start through the surface spawns the stub engine (running + pid)');
   const st = await client.callOk('proc.state', { name: 'xray' });
   ok(st.running === true && st.pid === started.pid, 'C: proc.state reports the same live child');
-  const dup = await client.call('proc.start', { name: 'xray', exe: 'xray', args: [stubScript] });
+  const dup = await client.call('proc.start', { name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true });
   ok(dup.ok === false && /already running/.test(dup.error), 'C: a duplicate start is refused through the surface (name-claim holds)');
   const stopped = await client.callOk('proc.stop', { name: 'xray' });
   ok(stopped.running === false, 'C: proc.stop ends the child through the surface');
@@ -237,8 +243,8 @@ async function sectionSeam() {
   const order = [];
   const logs = [];
   const conv = new Converge({ log: { log: (l) => logs.push(l) }, stateDir: tmpRoot(),
-    listProcesses: async () => [{ pid: 4241, image: 'xray.exe' }, { pid: 4242, image: 'sing-box.exe' }],
-    engineImages: ['xray.exe', 'sing-box.exe'], ownedPids: async () => new Set(),
+    listProcesses: async () => [{ pid: 4241, image: '/app/xray/xray.exe' }, { pid: 4242, image: '/app/sing-box/sing-box.exe' }],
+    enginePaths: ['/app/xray/xray.exe', '/app/sing-box/sing-box.exe'], ownedPids: async () => new Set(),
     enableDebugPrivilege: async () => { order.push('priv'); return true; },
     killProcess: async (pid) => { order.push('kill:' + pid); return pid === 4241; } });
   const sum = await conv.runConverge();
@@ -255,8 +261,9 @@ async function sectionSeam() {
   ok(typeof deps.listProcesses === 'function' && typeof deps.killProcess === 'function'
     && typeof deps.enableDebugPrivilege === 'function',
     'F: buildConvergeDeps wires listProcesses/killProcess/enableDebugPrivilege from the seam');
-  ok(Array.isArray(deps.engineImages) && deps.engineImages.includes('xray.exe') && deps.engineImages.includes('lanternd.exe'),
-    'F: engineImages are the core-paths exe names');
+  ok(Array.isArray(deps.enginePaths) && deps.enginePaths.some((p) => /xray/.test(p)) &&
+    !deps.enginePaths.some((p) => /lanternd/.test(p)),
+    'F: enginePaths are exact core paths, lanternd excluded (H8)');
   const owned = deps.ownedPids();
   ok(owned.has(777) && !owned.has(778), 'F: ownedPids are proc-manager\'s LIVE children only');
   const { CONVERGE_ABSENT_SEAMS } = require(path.join(hostDir, 'integration'));

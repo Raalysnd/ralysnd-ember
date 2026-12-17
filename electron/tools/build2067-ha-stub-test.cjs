@@ -1157,6 +1157,7 @@ const firstIdxAfter = (method, idx) =>
       const autoReconnectState = { timer: null, attempts: 0, engine: null };
       const userStoppedEngine = {};
       let mozillaSigningOut = false;
+      const appLocked = false; // REPAIR 2090 H15
       let mozillaConnectFlight = null;
       const mozillaPrepareTracked = async () => {
         F.prepareCalls++; return F.prepareImpl();
@@ -2867,6 +2868,7 @@ const firstIdxAfter = (method, idx) =>
         const autoReconnectState = { timer: null, attempts: 0, engine: null };
         const userStoppedEngine = {};
         let mozillaSigningOut = false;
+      const appLocked = false; // REPAIR 2090 H15
         let mozillaConnectFlight = null;
         const mozillaPrepareTracked = async () => ({ verdict: 'proceed' });
         const refreshRailStates = () => {};

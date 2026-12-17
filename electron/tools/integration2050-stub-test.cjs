@@ -152,8 +152,9 @@ function sectionConverge() {
   ok(typeof full.listProcesses === 'function' && typeof full.killProcess === 'function'
     && typeof full.enableDebugPrivilege === 'function',
     'C: step 3 seam is REAL (processSeam wired)');
-  ok(Array.isArray(full.engineImages) && full.engineImages.includes('xray.exe') && full.engineImages.includes('lanternd.exe'),
-    'C: step 3 engineImages are the core-paths exe names');
+  ok(Array.isArray(full.enginePaths) && full.enginePaths.some((p) => /xray/.test(p)) &&
+    !full.enginePaths.some((p) => /lanternd/.test(p)),
+    'C: step 3 enginePaths are exact core paths, lanternd excluded (H8)');
   ok(typeof full.ownedPids === 'function' && full.ownedPids().has(777) && !full.ownedPids().has(778),
     'C: step 3 ownedPids are proc-manager\'s LIVE children only');
   ok(typeof full.lanternState === 'function' && full.lanternState().pid === 4242,
@@ -161,7 +162,7 @@ function sectionConverge() {
   /* Nothing supplied: only log + the port block survive. */
   const bare = buildConvergeDeps({ log: { log: () => {} } });
   for (const absent of ['readSystemProxy', 'releaseSystemProxy', 'isListening',
-    'listProcesses', 'killProcess', 'enableDebugPrivilege', 'engineImages', 'ownedPids', 'lanternState']) {
+    'listProcesses', 'killProcess', 'enableDebugPrivilege', 'enginePaths', 'ownedPids', 'lanternState']) {
     ok(!(absent in bare), 'C: absent seam stays ABSENT (skip-and-log, never faked): ' + absent);
   }
   ok(Array.isArray(bare.knownSocksPorts) && bare.knownSocksPorts === EMBER_KNOWN_SOCKS_PORTS,

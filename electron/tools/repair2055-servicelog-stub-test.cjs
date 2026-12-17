@@ -25,6 +25,7 @@
  *      best-effort discipline: failures never block startup).
  * Plain node; the exit code is the gate. */
 const fs = require('fs');
+const { spawn } = require('child_process');
 const os = require('os');
 const path = require('path');
 
@@ -68,9 +69,13 @@ async function sectionProc(tmp) {
   fs.writeFileSync(stubScript, STUB_SRC);
 
   const log = captureLog();
-  const pm = new ProcManager({ corePaths: createCorePaths(root), log });
-  const args = [stubScript, '--token', MARKER, '--config', MARKER + '-2'];
-  const st = await pm.start({ name: 'xray', exe: 'xray', args });
+  // REPAIR 2090 H6: only allowed argv shapes spawn; the fixture
+  // translates the allowed shape to the stub script at the
+  // spawnImpl seam (production validation runs for real).
+  const pm = new ProcManager({ corePaths: createCorePaths(root), log,
+    spawnImpl: (exe, a, opts) => spawn(exe, [stubScript], opts) });
+  const args = ['run', '-config', 'stdin:'];
+  const st = await pm.start({ name: 'xray', exe: 'xray', args, stdin: true });
   ok(st.running && st.pid > 0, 'A: start with marker-bearing args runs');
   const startLine = log.lines.find((l) => l.includes('proc.start name=xray'));
   ok(!!startLine && startLine.includes('argc=' + args.length),
@@ -94,6 +99,13 @@ async function sectionProc(tmp) {
     'A: the REFUSED record is still logged for a refused start');
   ok(!log.text().includes(MARKER),
     'A: the refused start\'s records contain no marker either');
+  // REPAIR 2090 H6: marker-bearing argv is refused by the
+  // allowlist and the refusal record still leaks nothing.
+  let refused2 = '';
+  try { await pm.start({ name: 'xray', exe: 'xray', args: [stubScript, '--token', MARKER] }); }
+  catch (e) { refused2 = e.message; }
+  ok(/not an allowed xray shape/.test(refused2), 'A/H6: arbitrary argv refused by allowlist', refused2);
+  ok(!log.text().includes(MARKER), 'A/H6: allowlist refusal record contains no marker');
 }
 
 /* ================= B. host-log DACL via the applier seam ================= */

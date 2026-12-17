@@ -229,7 +229,13 @@ class MozillaArmanController {
   // from disk). One failed read while the core answered is retried at once.
   startStatusPolling() {
     if (this._statusTimer) return;
-    this._statusTimer = setInterval(() => { this.refresh().catch(() => {}); }, STATUS_POLL_MS);
+    this._statusTimer = setInterval(() => {
+      /* REPAIR 2090 perf: no status/accounts HTTP into a hidden
+       * window; the next visible tick (<=2 s) catches up.
+       * Explicit refresh() calls (connect etc.) are untouched. */
+      if (typeof document !== 'undefined' && document.hidden) return;
+      this.refresh().catch(() => {});
+    }, STATUS_POLL_MS);
     this.refresh().catch(() => {});
   }
 

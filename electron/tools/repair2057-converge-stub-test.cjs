@@ -43,16 +43,16 @@ async function main() {
         { pid: 111, image: 'C:\\app\\xray\\xray.exe' },   // a REAL engine image name
         { pid: 333, image: 'C:\\Windows\\explorer.exe' },
       ],
-      engineImages: [],                                    // EMPTY wanted list
+      enginePaths: [],                                     // EMPTY wanted list
       killProcess: async (pid) => { killed.push(pid); return true; },
     });
     const sum = await new Converge(deps).runConverge();
-    ok(killed.length === 0, 'H-3 empty engineImages: the orphan filter matches NO process (incl. a real engine image)',
+    ok(killed.length === 0, 'H-3 empty enginePaths: the orphan filter matches NO process (incl. a real engine image)',
       'killed=' + JSON.stringify(killed));
     ok(sum.occupied.length === 0 && sum.steps[2].changed === 0,
-      'H-3 empty engineImages: orphans step reports no kills and no occupied evidence');
+      'H-3 empty enginePaths: orphans step reports no kills and no occupied evidence');
 
-    /* engineImages ABSENT entirely — same verdict */
+    /* enginePaths ABSENT entirely — same verdict */
     const logs2 = [];
     const killed2 = [];
     const deps2 = baseDeps(path.join(dir, 'j2.json'), logs2, {
@@ -60,21 +60,21 @@ async function main() {
       killProcess: async (pid) => { killed2.push(pid); return true; },
     });
     await new Converge(deps2).runConverge();
-    ok(killed2.length === 0, 'H-3 absent engineImages: the orphan filter still matches NO process');
+    ok(killed2.length === 0, 'H-3 absent enginePaths: the orphan filter still matches NO process');
 
     /* control: a non-empty wanted list still kills its matches */
     const logs3 = [];
     const killed3 = [];
     const deps3 = baseDeps(path.join(dir, 'j3.json'), logs3, {
       listProcesses: async () => [
-        { pid: 111, image: 'xray.exe' }, { pid: 333, image: 'explorer.exe' },
+        { pid: 111, image: 'C:\\app\\xray\\xray.exe' }, { pid: 333, image: 'C:\\other\\xray.exe' },
       ],
-      engineImages: ['xray.exe'],
+      enginePaths: ['C:\\app\\xray\\xray.exe'],
       killProcess: async (pid) => { killed3.push(pid); return true; },
     });
     await new Converge(deps3).runConverge();
     ok(killed3.length === 1 && killed3[0] === 111,
-      'H-3 control: a non-empty engineImages list still kills exactly its matches',
+      'H8 control: exact engine path kills, foreign same-basename xray.exe survives',
       'killed=' + JSON.stringify(killed3));
   }
 

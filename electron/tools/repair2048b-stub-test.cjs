@@ -67,7 +67,7 @@ const mozStartSlice = sliceOf(driverSrc, 'async _start()', 'this._running = true
 check('BUILD 2060 — the driver spawns the core with [-app, -data-dir, <dataDir>] and a real stdin pipe (the parent-death leash)',
   /MOZILLA_ARMAN\.coreArgv/.test(mozStartSlice) && /this\.dataDir/.test(mozStartSlice) && /stdio: \['pipe'/.test(mozStartSlice), mozStartSlice.slice(0, 300));
 check('BUILD 2060 — main.js mozillaEnsureCore re-aims the dashboard base at the listen the driver settled on (prepared-listen rule)',
-  /currentMozillaListen = await MozillaCoreLocator\.dashboardListen/.test(mainSrc));
+  /currentMozillaListen = mozillaLoopbackListen\(await MozillaCoreLocator\.dashboardListen/.test(mainSrc));
 const mozClassSlice = sliceOf(ctrlSrc, 'class MozillaController', '/* ---------- V2Ray traffic accounting poller');
 /* BUILD 2060 — SUPERSEDES the 2048 "stop closes stdin before
  * proc.stop" lock AND the 2056 L2 super.stop() shape: the core

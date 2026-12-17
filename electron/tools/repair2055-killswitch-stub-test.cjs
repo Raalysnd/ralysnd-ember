@@ -252,8 +252,8 @@ check(!!CTRLS && !!engineState, 'harness: controllers load (real engineState + w
     await F.killSwitchArm('v2ray');
     check(ksCalls('killswitch.arm').length === 0,
       '(ii) setting OFF + Connected stamp → no arm');
-    check(/engineState\.on\(\(eng, word\) => \{ if \(eng && isConnectedWord\(word\)\) killSwitchArm\(eng\)\.catch/.test(appSrc),
-      '(ii) boot registers the Connected-stamp arm listener on engineState (adoption listener idiom)');
+    check(/engineState\.on\(\(eng, word\) => \{[\s\S]{0,200}\(isConnectedWord\(word\) \|\| isInFlightWord\(word\)\)\) killSwitchArm\(eng\)\.catch/.test(appSrc),
+      '(ii) boot registers the arm listener on engineState — REPAIR 2090: arms at connect START (in-flight), not only Connected');
   }
 
   /* ================= (iii) user disconnect disarms ================= */

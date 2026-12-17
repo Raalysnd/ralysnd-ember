@@ -215,11 +215,12 @@ ok(/btn\.classList\.remove\('dis'\); btn\.removeAttribute\('title'\);/.test(app)
   const started = await apiSrv.start();
   try {
     const base = 'http://127.0.0.1:' + started.port;
-    const idx = await (await fetch(base + '/')).text();
-    const tok = /window\.__EMBER_API_TOKEN__\s*=\s*"([0-9a-f]+)"/.exec(idx)[1];
+    const bootRes = await fetch(base + apiSrv.bootstrapPath());
+    await bootRes.text();
+    const cookie = (bootRes.headers.get('set-cookie') || '').split(';')[0];
     const post = (signal) => fetch(base + '/api/mozilla/dashboard-stream', {
       method: 'POST', signal,
-      headers: { 'content-type': 'application/json', 'x-ember-api-token': tok, origin: base, connection: 'close' },
+      headers: { 'content-type': 'application/json', cookie, origin: base, connection: 'close' },
       body: JSON.stringify({ method: 'POST', path: '/api/locations/ping', body: { codes: ['DE'], fresh: true, stream: true }, timeoutMs: 30000 }),
     });
     const ac = new AbortController();
@@ -245,7 +246,7 @@ ok(/btn\.classList\.remove\('dis'\); btn\.removeAttribute\('title'\);/.test(app)
     const postSettings = async () => {
       const r = await fetch(base + '/api/mozilla/settings', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-ember-api-token': tok, origin: base, connection: 'close' },
+        headers: { 'content-type': 'application/json', cookie, origin: base, connection: 'close' },
         body: '{}',
       });
       return r.json();

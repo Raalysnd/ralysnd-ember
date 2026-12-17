@@ -1138,13 +1138,36 @@ function isNewerVersion(tag, current) {
 }
 /* The app version a Windows release carries lives in its Setup
  * asset's name — scripts/build-windows.ps1 names it
- * Ralysnd-Ember-<version>-Windows-Setup-x64.exe — NOT in the
- * release tag: the standing Windows route publishes channel tags
- * (v<build>-windows) that parseSemver deliberately refuses (see
- * the updater lock). Returns the version string or null. */
+ * Ralysnd-Ember-<version>-b<build>-Windows-Setup-x64.exe — NOT
+ * in the release tag: the standing Windows route publishes
+ * channel tags (v<build>-windows) that parseSemver deliberately
+ * refuses (see the updater lock). REPAIR 2090: the old regex
+ * demanded -Windows immediately after the version, so it never
+ * matched the real -b<build> name and every channel update was
+ * invisible. The build number in the name is the comparison
+ * that matters (version stays 2.2.0 across builds). */
+const CURRENT_BUILD = 2090; // re-pinned per build (stamps)
 function windowsAssetVersion(assetName) {
-  const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)-Windows-Setup/.exec(String(assetName || ''));
+  const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;
+}
+function windowsAssetBuild(assetName) {
+  const m = /^Ralysnd-Ember-\d+\.\d+\.\d+-b(\d+)-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
+  return m ? Number(m[1]) : null;
+}
+/* GitHub's asset digest ("sha256:<64 hex>") when present. The
+ * app does not download/install in-process (the user opens the
+ * release page), so this cannot verify bytes here — it pins
+ * what the release claims, is shown in the confirm, and a
+ * present-but-malformed digest refuses the offer outright.
+ * Absent digest (older assets) is reported as null, never
+ * invented. Signature verification needs a signed installer +
+ * in-app download — recorded, not faked. */
+function updateAssetDigest(asset) {
+  const d = asset && asset.digest;
+  if (d === undefined || d === null || d === '') return null;
+  const m = /^sha256:([0-9a-f]{64})$/.exec(String(d));
+  return m ? m[1] : false;
 }
 function checkUpdates() {
   return new Promise((resolve) => {
@@ -1173,11 +1196,14 @@ function checkUpdates() {
             const list = Array.isArray(parsed) ? parsed : [parsed];
             for (const rel of list) {
               if (!rel || !Array.isArray(rel.assets)) continue;
-              const asset = rel.assets.find(a => a.name.includes('Setup') && a.name.endsWith('.exe'));
+              const asset = rel.assets.find(a => windowsAssetVersion(a.name));
               if (!asset) continue;
               const assetVer = windowsAssetVersion(asset.name);
+              const assetBuild = windowsAssetBuild(asset.name);
               const newer = isNewerVersion(rel.tag_name, app.getVersion()) ||
-                (assetVer ? isNewerVersion('v' + assetVer, app.getVersion()) : false);
+                (assetVer ? isNewerVersion('v' + assetVer, app.getVersion()) : false) ||
+                (assetBuild !== null && assetBuild > CURRENT_BUILD &&
+                  !isNewerVersion('v' + app.getVersion(), assetVer));
               if (!newer) {
                 return resolve({ available: false,
                   reason: 'You are up to date — the newest Windows release is ' + rel.tag_name + '.' });
@@ -1187,7 +1213,13 @@ function checkUpdates() {
                   !/^https:\/\/github\.com\/Raalysnd\/ralysnd-ember\/releases\/download\//.test(dl)) {
                 return resolve({ available: false, reason: 'Update asset URL is not on the Ember GitHub releases path — refused.' });
               }
+              const digest = updateAssetDigest(asset);
+              if (digest === false) {
+                return resolve({ available: false, reason: 'Update asset digest is malformed — refused.' });
+              }
               return resolve({ available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
+                        build: assetBuild, digest,
+                        size: typeof asset.size === 'number' ? asset.size : null,
                         url: dl, name: asset.name });
             }
             resolve({ available: false, reason: 'No Windows installer found in the recent releases.' });
@@ -2968,7 +3000,7 @@ else {
     try {
       if (stateCache.settings && stateCache.settings.updateCheckOnLaunch) {
         checkUpdates().then(r => {
-          if (r && r.available) emitSvcEvent({ v: 1, event: 'update.available', data: { version: r.version, url: r.url, name: r.name } });
+          if (r && r.available) emitSvcEvent({ v: 1, event: 'update.available', data: { version: r.version, build: r.build, digest: r.digest, url: r.url, name: r.name } });
         }).catch(() => {});
       }
     } catch {}

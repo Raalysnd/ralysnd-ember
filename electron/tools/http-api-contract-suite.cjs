@@ -886,11 +886,11 @@ function wsConnect(suffix) {
     },
   });
   let sock = null;
-  req.on('upgrade', (res, socket) => {
+  req.on('upgrade', (res, socket, head) => {
     sock = socket;
     openResolve();
     let buf = Buffer.alloc(0);
-    socket.on('data', (chunk) => {
+    const onData = (chunk) => {
       buf = Buffer.concat([buf, chunk]);
       for (;;) {
         if (buf.length < 2) return;
@@ -906,7 +906,11 @@ function wsConnect(suffix) {
           try { events.push(JSON.parse(payload)); } catch { events.push({ raw: payload }); }
         }
       }
-    });
+    };
+    socket.on('data', onData);
+    /* The snapshot frame can arrive coalesced with the 101
+     * response — Node hands those bytes as `head`, not 'data'. */
+    if (head && head.length) onData(head);
     socket.on('error', () => {});
   });
   req.on('response', (res) => { res.resume(); openReject(new Error('ws upgrade refused: HTTP ' + res.statusCode)); });

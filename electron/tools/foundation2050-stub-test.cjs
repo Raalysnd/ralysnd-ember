@@ -205,41 +205,57 @@ async function sectionProcManager(tmp) {
   const events = [];
   const boundary = createBoundary(log);
   const job = createJobBackend({ log });
+  // REPAIR 2090 H6: only allowed argv/env shapes spawn through
+  // proc-manager. The fixture drives the stub through the
+  // spawnImpl seam: production validation runs on the allowed
+  // shape, translation to the stub script happens at spawn.
+  let stubMode = 'sleep', stubMerged;
   const pm = new ProcManager({ corePaths: createCorePaths(root), log, boundary, job,
     reaper: { reapExePath: (exe, owned) => { pm._reapCalls.push({ exe, owned: [...owned] }); } },
-    emit: (ev) => events.push(ev) });
+    emit: (ev) => events.push(ev),
+    spawnImpl: (exe, a, opts) => {
+      const i = a.indexOf('run');
+      const env = Object.assign({}, opts.env, { STUB_MODE: stubMode });
+      if (stubMerged !== undefined) env.STUB_MERGED = stubMerged;
+      return spawn(exe, (i > 0 ? a.slice(0, i) : []).concat([stubScript]),
+        Object.assign({}, opts, { env }));
+    } });
+  const startStub = (spec, mode, merged) => {
+    stubMode = mode || 'sleep'; stubMerged = merged;
+    return pm.start(Object.assign({ args: ['run', '-config', 'stdin:'] }, spec));
+  };
   pm._reapCalls = [];
   const outLines = (name) => events.filter((e) => e.event === 'proc.output' && e.data.name === name)
     .map((e) => e.data.line);
 
   // R-05 env merge-over + exit record + proc.exit payload.
-  const st = await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'echo-env', STUB_MERGED: 'spec-wins' } });
+  const st = await startStub({ name: 'xray', exe: 'xray' }, 'echo-env', 'spec-wins');
   ok(st.running && st.pid > 0, 'C: start returns a running state with a pid');
   // BUILD 2064 sweep flake: fixed 400 ms raced child exit under VM
   // load (concurrent Android suite). Poll for the exit event with a
   // deadline — same assertions, honest wait.
   for (let i = 0; i < 200 && !events.some((e) => e.event === 'proc.exit' && e.data.name === 'xray'); i++) await sleep(50);
-  ok(outLines('xray').includes('MERGED=spec-wins'), 'C: spec env reaches the child (merge-over)');
+  ok(outLines('xray').includes('MERGED=spec-wins'), 'C: fixture env reaches the child at the spawn seam (renderer env refused, H6)');
   ok(outLines('xray').includes('HOSTVAR=from-host'), 'C: host env reaches the child (merge base)');
   const exitEv = events.find((e) => e.event === 'proc.exit' && e.data.name === 'xray');
   ok(exitEv && exitEv.data.code === 3, 'C: proc.exit payload is {name, code} with the real code');
   ok(pm.state('xray').exitCode === 3 && pm.state('xray').exited, 'C: exit is recorded on the state');
 
   // Line cap: a 9000-char line arrives truncated to 8192 + '…'.
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'longline' } });
+  await startStub({ name: 'xray', exe: 'xray' }, 'longline');
   await sleep(400);
   const ll = outLines('xray').find((l) => l.startsWith('LLL'));
   ok(ll && ll.length === MAX_LINE + 1 && ll.endsWith('…'),
     'C: the 8 KiB line cap truncates with … (exec_launcher.go)', ll ? 'len=' + ll.length : 'no line');
 
   // R-06 name-claim: duplicate start refused, never a second orphan.
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'sleep' } });
+  await startStub({ name: 'xray', exe: 'xray' }, 'sleep');
   let dupErr = '';
-  try { await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'sleep' } }); } catch (e) { dupErr = e.message; }
+  try { await startStub({ name: 'xray', exe: 'xray' }, 'sleep'); } catch (e) { dupErr = e.message; }
   ok(/already running/.test(dupErr), 'C: a duplicate start for a running name is refused', dupErr);
   pm.starting.add('mozilla');
   let progErr = '';
-  try { await pm.start({ name: 'mozilla', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'sleep' } }); } catch (e) { progErr = e.message; }
+  try { await startStub({ name: 'mozilla', exe: 'xray' }, 'sleep'); } catch (e) { progErr = e.message; }
   ok(/start already in progress/.test(progErr), 'C: a start already in progress is refused (claim branch)', progErr);
   pm.starting.delete('mozilla');
   let badErr = '';
@@ -265,7 +281,7 @@ async function sectionProcManager(tmp) {
   ok(right.stopped === true && !pm.state('xray').running, 'C: stopPID with the recorded pid stops it');
 
   // R-05 stdin flow + polite stop: stdin-echo ends on EOF.
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], stdin: true, env: { STUB_MODE: 'stdin-echo' } });
+  await startStub({ name: 'xray', exe: 'xray', stdin: true }, 'stdin-echo');
   await pm.write('xray', 'line-one');
   await pm.write('xray', 'line-two');
   await pm.closeStdin('xray');
@@ -280,18 +296,25 @@ async function sectionProcManager(tmp) {
   const dirs = spawnDirs({ workDir: '/w', args: ['--data-path', '/d1', '--log-path=/d2', '--other', '/no'] });
   ok(JSON.stringify(dirs) === JSON.stringify(['/w', '/d1', '/d2']),
     'C: ensureSpawnDirs set = workDir + --data-path v + --log-path=v (both forms)', JSON.stringify(dirs));
-  const wd = path.join(tmp, 'wd'), dd = path.join(tmp, 'data');
-  await pm.start({ name: 'tun-test', exe: 'xray', workDir: wd,
-    args: [stubScript, '--data-path', dd], env: { STUB_MODE: 'sleep' } });
-  ok(fs.existsSync(wd) && fs.existsSync(dd), 'C: spawn dirs are created before launch');
+  // REPAIR 2090 H6: workDir must be the engine folder and the
+  // data/log dirs ride the allowed lanternd shape.
+  const lanterndExe = path.join(root, 'lantern', 'lanternd.exe');
+  fs.mkdirSync(path.dirname(lanterndExe), { recursive: true });
+  fs.copyFileSync(process.execPath, lanterndExe);
+  try { fs.chmodSync(lanterndExe, 0o755); } catch {}
+  const wd = path.dirname(lanterndExe), dd = path.join(tmp, 'data', 'lantern');
+  await startStub({ name: 'tun-test', exe: 'lanternd', workDir: wd, stdin: true,
+    args: ['run', '--data-path', dd, '--log-path', path.join(dd, 'logs')] }, 'sleep');
+  ok(fs.existsSync(wd) && fs.existsSync(dd) && fs.existsSync(path.join(dd, 'logs')),
+    'C: spawn dirs are created before launch');
   await pm.stop('tun-test');
 
   // R-10 lifecycle discipline: TUN logs every line; a plain proc
   // logs stderr only; mozilla logs both; LastErrorLine recorded.
   log.lines.length = 0;
-  await pm.start({ name: 'tun-x', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'lines' } });
-  await pm.start({ name: 'plain', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'lines' } });
-  await pm.start({ name: 'mozilla', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'lines' } });
+  await startStub({ name: 'tun-x', exe: 'xray' }, 'lines');
+  await startStub({ name: 'plain', exe: 'xray' }, 'lines');
+  await startStub({ name: 'mozilla', exe: 'xray' }, 'lines');
   await sleep(600);
   const lt = log.text();
   ok(lt.includes('tun-x stdout: a stdout line') && lt.includes('tun-x stderr: a stderr line'),
@@ -306,7 +329,7 @@ async function sectionProcManager(tmp) {
   // R-01 layer 2 at the pump: a throwing line hook is contained.
   log.lines.length = 0;
   pm.addLineHook(() => { throw new Error('hook boom'); });
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'echo-env', STUB_MERGED: 'x' } });
+  await startStub({ name: 'xray', exe: 'xray' }, 'echo-env', 'x');
   await sleep(400);
   ok(log.text().includes('PANIC contained'), 'C: a throwing line hook is contained + logged, pump survives');
   ok(events.some((e) => e.event === 'proc.exit' && e.data.name === 'xray'),
@@ -315,13 +338,13 @@ async function sectionProcManager(tmp) {
   // R-11 stop semantics: polite (stdin EOF) stop is fast and
   // never reaches the kill; a stubborn child is killed after
   // exactly the 1.5 s grace.
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], stdin: true, env: { STUB_MODE: 'stdin-echo' } });
+  await startStub({ name: 'xray', exe: 'xray', stdin: true }, 'stdin-echo');
   const t0 = Date.now();
   await pm.stop('xray');
   ok(Date.now() - t0 < STOP_GRACE_MS, 'C: a stdin-polite child stops inside the grace, unkilled');
   ok(!log.text().includes('proc.stop name=xray: grace period elapsed'),
     'C: no kill line for the polite stop');
-  await pm.start({ name: 'xray', exe: 'xray', args: [stubScript], stdin: true, env: { STUB_MODE: 'stubborn' } });
+  await startStub({ name: 'xray', exe: 'xray', stdin: true }, 'stubborn');
   const stubbornPid = pm.state('xray').pid;
   const t1 = Date.now();
   await pm.stop('xray');
@@ -334,8 +357,8 @@ async function sectionProcManager(tmp) {
   ok(!alive, 'C: the killed child is really gone');
 
   // stopAll: serial, everything ends.
-  await pm.start({ name: 'one', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'sleep' } });
-  await pm.start({ name: 'two', exe: 'xray', args: [stubScript], env: { STUB_MODE: 'sleep' } });
+  await startStub({ name: 'one', exe: 'xray' }, 'sleep');
+  await startStub({ name: 'two', exe: 'xray' }, 'sleep');
   await pm.stopAll();
   ok(!pm.state('one').running && !pm.state('two').running, 'C: stopAll ends every running child');
 }
@@ -401,8 +424,11 @@ const { ProcManager } = require(${JSON.stringify(path.join(hostDir, 'proc-manage
 const log = { log: () => {} };
 (async () => {
   const pm = new ProcManager({ corePaths: createCorePaths(${JSON.stringify(root)}),
-    log, job: createJobBackend({ log }), reaper: createReaper({ log }), emit: () => {} });
-  const st = await pm.start({ name: 'xray', exe: 'xray', args: [${JSON.stringify(stubScript)}] });
+    log, job: createJobBackend({ log }), reaper: createReaper({ log }), emit: () => {},
+    spawnImpl: (exe, a, opts) => { const i = a.indexOf('run');
+      return require('child_process').spawn(exe,
+        (i > 0 ? a.slice(0, i) : []).concat([${JSON.stringify(stubScript)}]), opts); } });
+  const st = await pm.start({ name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'] });
   console.log('CHILD_PID=' + st.pid);
   setInterval(() => {}, 1000);
 })().catch((e) => { console.error(e); process.exit(2); });
@@ -517,8 +543,9 @@ function sectionEdges() {
   const arman = fs.readFileSync(path.join(electronDir, 'renderer/mozilla-arman-controller.js'), 'utf8');
   ok(app.includes('CTRLS.mozilla.startStatusPolling()') && app.includes('CTRLS.mozilla.stopStatusPolling()') && !app.includes('mozillaStatusTimer'),
     'F: BUILD 2060 — the Mozilla status poll delegates to the controller (no app.js telemetryEvery loop, no mozillaStatusTimer)');
-  ok(arman.includes('setInterval(() => { this.refresh().catch(() => {}); }, STATUS_POLL_MS') && !arman.includes('telemetryEvery') && !arman.includes('mvEvery'),
-    'F: BUILD 2060 — the controller status poll is a plain 2 s setInterval, never mvEvery');
+  ok(arman.includes('setInterval(() => {') && arman.includes('document.hidden) return;') &&
+     arman.includes('}, STATUS_POLL_MS);') && !arman.includes('telemetryEvery') && !arman.includes('mvEvery'),
+    'F: controller status poll is a 2 s setInterval, never mvEvery (REPAIR 2090: hidden-window tick skipped)');
   ok(app.includes('telemetryEvery(() => {') && app.includes('.cs-sess-time'),
     'F: the session clock runs through mvEvery');
   ok(!ctrls.includes('_raceSignInPrompt') && !ctrls.includes('setInterval(() => { if (ctx.cancelled)'),

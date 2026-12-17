@@ -48,6 +48,12 @@ function makeFakeSc(services, calls) {
       for (const name of services.keys()) out += '\r\nSERVICE_NAME: ' + name + '\r\n        TYPE               : 10  WIN32_OWN_PROCESS\r\n';
       return { code: 0, stdout: out, stderr: '' };
     }
+    if (verb === 'qc') { // REPAIR 2090 H13 ownership probe
+      const s = services.get(a);
+      if (!s) return { code: 1060, stdout: '', stderr: '' };
+      const bin = s.bin || (s.foreign ? 'C:\\OtherApp\\svc.exe' : 'C:\\EmberInstall\\core\\svc.exe');
+      return { code: 0, stdout: '        BINARY_PATH_NAME   : "' + bin + '"\r\n', stderr: '' };
+    }
     if (verb === 'query') {
       const s = services.get(a);
       if (!s) return { code: 1060, stdout: '', stderr: '[SC] OpenService FAILED 1060' };
@@ -80,6 +86,7 @@ function makeCleanup(services, extra) {
     run: makeFakeSc(services, calls),
     log: (l) => lines.push(String(l)),
     scExe: 'C:\\Windows\\System32\\sc.exe',
+    installRoot: 'C:\\EmberInstall', // REPAIR 2090 H13
     pollMs: 1, stopTimeoutMs: 60, goneTimeoutMs: 60,
     ...(extra || {}),
   });
@@ -99,7 +106,8 @@ async function sectionCleanup() {
     const services = new Map([
       ['AmneziaWGTunnel$ember', { state: 4, stopAfter: 2 }],
       ['AmneziaWGTunnel$de', { state: 1 }],
-      ['FirefoxVPNTun', { state: 4 }],
+      ['FirefoxVPNTun', { state: 4, foreign: true }],
+      ['AmneziaWGTunnel$foreign', { state: 4, foreign: true }],
       ['SomeOtherService', { state: 4 }],
     ]);
     const tapCalls = [];
@@ -108,7 +116,11 @@ async function sectionCleanup() {
     const scCalls = [];
     const combined = UC.createCleanup({
       run: async (file, args) => {
-        if (path.basename(String(file).replace(/\\/g, '/')).toLowerCase() === 'tapctl.exe') {
+        const bn = path.basename(String(file).replace(/\\/g, '/')).toLowerCase();
+        if (bn === 'ember-killswitch.exe' || bn === 'ember-sysproxy.exe') {
+          return { code: 0, stdout: '{"armed":false}', stderr: '' };
+        }
+        if (bn === 'tapctl.exe') {
           tapCalls.push(args.join(' '));
           return { code: 0, stdout: '', stderr: '' };
         }
@@ -116,6 +128,7 @@ async function sectionCleanup() {
       },
       log: (l) => lines.push(String(l)),
       scExe: 'C:\\Windows\\System32\\sc.exe', tapctlPath: '/fake/tapctl.exe',
+      installRoot: 'C:\\EmberInstall',
       fsx: { statSync: () => ({}) },
       pollMs: 1, stopTimeoutMs: 60, goneTimeoutMs: 60,
     });
@@ -123,6 +136,7 @@ async function sectionCleanup() {
     ok(r.ok && r.failures.length === 0, 'B: happy path ok', JSON.stringify(r.failures));
     ok(!services.has('AmneziaWGTunnel$ember') && !services.has('AmneziaWGTunnel$de'), 'B: both tunnels deleted');
     ok(services.has('FirefoxVPNTun') && services.has('SomeOtherService'), 'B: non-AWG services untouched');
+    ok(services.has('AmneziaWGTunnel$foreign'), 'B/H13: foreign AmneziaWG tunnel NEVER touched');
     ok(scCalls.some((c) => c.includes('stop AmneziaWGTunnel$ember')), 'B: running tunnel was stop-proven before delete');
     const stopIdx = scCalls.findIndex((c) => c.includes('stop AmneziaWGTunnel$ember'));
     const delIdx = scCalls.findIndex((c) => c.includes('delete AmneziaWGTunnel$ember'));
@@ -272,7 +286,7 @@ async function sectionCleanup() {
   {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uc-report-'));
     const report = path.join(dir, 'uninstall-cleanup-failures.txt');
-    const services = new Map([['AmneziaWGTunnel$stuck', { state: 4, neverStop: true }]]);
+    const services = new Map([['AmneziaWGTunnel$stuck', { state: 4, neverStop: true, bin: path.join(dir, 'core', 'svc.exe') }]]);
     const c = UC.createCleanup({
       run: makeFakeSc(services, []),
       log: () => {}, scExe: 'sc.exe', tapctlPath: '/nope/tapctl.exe',
@@ -843,7 +857,7 @@ function sectionPins() {
     'H: D-24 — the fetch script defines no $radianceSrcDir variable anymore');
 
   const build = fs.readFileSync(path.join(winWork, 'scripts/build-windows.ps1'), 'utf8');
-  ok(/\[int\]\$BuildNumber = 2089/.test(build), 'I: BuildNumber default is 2089 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2090/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),

@@ -249,11 +249,13 @@ async function main() {
     const r = await mgr.call({ method: 'GET', path: '/vpn/status' });
     ok(r.status === 200 && r.body === 'connected',
       'LAN status: radiance\'s BARE JSON STRING body is the word (fixture: "connected")');
-    ok(authCalls.length === 1 && authCalls[0].pid === 4242 && authCalls[0].exe === mgr.corePaths.path('lanternd'),
+    ok(authCalls.length >= 1 && authCalls.every((a) => a.pid === 4242 && a.exe === mgr.corePaths.path('lanternd')),
       'LAN pipe server authenticated by PID + launched image before the first call');
     ok(transport.rec.sends[0].timeoutMs === 20000, 'LAN ordinary call carries the 20 s proxy context');
+    const authsBeforeSecond = authCalls.length;
     await mgr.call({ method: 'GET', path: '/servers' });
-    ok(authCalls.length === 1, 'LAN authentication is cached per daemon run (PID-guarded)');
+    ok(authCalls.length > authsBeforeSecond,
+      'LAN REPAIR 2090: pipe re-authenticated before EVERY send (TOCTOU), not cached per run');
     const rc = await mgr.call({ method: 'POST', path: '/vpn/connect', body: {} });
     ok(transport.rec.sends[transport.rec.sends.length - 1].timeoutMs === 300000,
       'LAN /vpn/connect carries the 300 s proxy context');
@@ -362,10 +364,11 @@ async function main() {
       transportFactory: fakeTransport(async () => BARE_CONNECTED) });
     mgr3.exePath = mgr3.corePaths.path('lanternd');
     await mgr3.call({ method: 'GET', path: '/vpn/status' });
+    const authsFirstRun = auths;
     await mgr3.stop();
     proc3.setRunning(true, 5555);
     await mgr3.call({ method: 'GET', path: '/vpn/status' });
-    ok(auths === 2, 'LAN stop clears pipe authentication; a new daemon run re-authenticates');
+    ok(auths > authsFirstRun, 'LAN stop clears pipe authentication; a new daemon run re-authenticates');
   }
 
   /* ---- B-LAN containment ---- */

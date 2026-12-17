@@ -313,8 +313,8 @@ async function portChecks() {
     /selectServer\(id\)/.test(appSrc),
     'J2 server list loads and tap selects via tracked selectServer');
   ok(/startLanternLivePolling/.test(appSrc) && /lantern-speed/.test(appSrc) &&
-    /setInterval\(tick, 2000\)/.test(appSrc),
-    'J3 live polling paints speed/session while page open');
+    /telemetryEvery\(tick, 2000\)/.test(appSrc),
+    'J3 live polling paints speed/session while page open (REPAIR 2090: visibility-paused)');
   ok(/\.gcard, \.panel/.test(appSrc) && /\.ptitle/.test(appSrc),
     'J4 cardByHead finds panel-shaped Lantern cards (decoration root)');
   const pingChipHtml = new Function(

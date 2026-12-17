@@ -26,7 +26,7 @@ const ok = (cond, name, extra) => {
   if (!cond) fails++;
 };
 function tmpRoot() { return fs.mkdtempSync(path.join(os.tmpdir(), 'conv2050-')); }
-const ENGINE_IMAGES = ['xray.exe', 'sing-box.exe', 'lanternd.exe', 'ember-tun-bridge.exe'];
+const ENGINE_PATHS = ['C:\\app\\xray\\xray.exe', 'C:\\app\\sing-box\\sing-box.exe', 'C:\\app\\tun\\ember-tun-bridge.exe']; // H8 exact paths, lanternd excluded
 
 /* A full seam fixture with an order recorder. */
 function fixture(opts) {
@@ -53,7 +53,7 @@ function fixture(opts) {
         e.preState && e.preState.port === (opts.proxy || {}).port));
     },
     listProcesses: async () => { order.push('3:list'); return procs; },
-    engineImages: ENGINE_IMAGES,
+    enginePaths: ENGINE_PATHS,
     ownedPids: async () => new Set(opts.owned || []),
     enableDebugPrivilege: async () => { order.push('3:sedebug'); return opts.priv !== false; },
     killProcess: async (pid) => {
@@ -144,16 +144,16 @@ async function main() {
   }
   /* ---- step 3: an UNKILLABLE orphan is occupied evidence, never adopted ---- */
   {
-    const f = fixture({ procs: [{ pid: 555, image: 'C:\\app\\lantern\\lanternd.exe' }], unkillable: [555] });
+    const f = fixture({ procs: [{ pid: 555, image: 'C:\\app\\xray\\xray.exe' }], unkillable: [555] });
     const c = new Converge(f.deps);
     const sum = await c.runConverge();
-    ok(sum.occupied.length === 1 && sum.occupied[0].pid === 555 && /lanternd/.test(sum.occupied[0].image),
+    ok(sum.occupied.length === 1 && sum.occupied[0].pid === 555 && /xray/.test(sum.occupied[0].image),
       'CONV unkillable orphan is reported as occupied evidence by image + PID');
     ok(f.logs.some((l) => /could NOT be killed/.test(l) && l.includes('555')),
       'CONV unkillable orphan is named in the log as occupied, never adopted');
     ok(sum.steps[1].changed === 0, 'CONV an unkillable orphan counts as no change');
     /* owned pids are skipped entirely */
-    const f2 = fixture({ procs: [{ pid: 777, image: 'xray.exe' }], owned: [777] });
+    const f2 = fixture({ procs: [{ pid: 777, image: 'C:\\app\\xray\\xray.exe' }], owned: [777] });
     const c2 = new Converge(f2.deps);
     await c2.runConverge();
     ok(!f2.killed.includes(777) && !f2.order.some((o) => o === '3:kill:777'),
@@ -193,7 +193,7 @@ async function main() {
   /* ---- idempotence: a second run over the converged machine changes nothing ---- */
   {
     const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808 }, notePort: 10808,
-      procs: [{ pid: 111, image: 'xray.exe' }], tunResidue: [{ id: 'tun-1' }] });
+      procs: [{ pid: 111, image: 'C:\\app\\xray\\xray.exe' }], tunResidue: [{ id: 'tun-1' }] });
     let proxyReleased = false;
     f.deps.releaseSystemProxy = async () => { proxyReleased = true; f.deps.readSystemProxy = async () => null; };
     let tunCleared = false;

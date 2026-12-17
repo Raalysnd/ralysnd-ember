@@ -1843,7 +1843,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2089</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2090</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1854,7 +1854,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2089</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2090</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -9764,7 +9764,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2089');
+  lines.push('Build: 2090');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -11962,7 +11962,8 @@ async function paintLanternServers() {
 }
 async function paintLanternLive() {
   if (currentScreen !== 'lantern') return;
-  const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+  const set = (id, txt) => { const el = document.getElementById(id);
+    if (el && el.textContent !== txt) el.textContent = txt; };
   paintLanternSessions();
   const connected = isConnectedWord(engineState.get('lantern'));
   if (connected && lanternLiveLatencyMs != null) {
@@ -11979,8 +11980,8 @@ async function paintLanternLive() {
     try { live = await CTRLS.lantern.liveStats(); } catch { live = null; }
   }
   if (currentScreen !== 'lantern') return;
-  const speedCard = cardByHead(document, /speed/i);
   if (connected && live && live.ok) {
+    const speedCard = cardByHead(document, /speed/i);
     setStat(speedCard, 'upload', live.sessionUpBytes);
     setStat(speedCard, 'download', live.sessionDownBytes);
     if (live.sessionDownBytes != null) set('lantern-last-down', fmtBytes(live.sessionDownBytes));
@@ -12002,14 +12003,17 @@ function startLanternLivePolling() {
   let ticking = false;
   const tick = () => {
     if (currentScreen !== 'lantern') {
-      clearInterval(lanternLiveTimer); lanternLiveTimer = null; lanternLivePrev = null;
+      if (lanternLiveTimer) lanternLiveTimer.stop();
+      lanternLiveTimer = null; lanternLivePrev = null;
       return;
     }
     if (ticking) return; // never overlap paints
     ticking = true;
     paintLanternLive().catch(() => {}).finally(() => { ticking = false; });
   };
-  lanternLiveTimer = setInterval(tick, 2000);
+  /* REPAIR 2090 perf: visibility-paused like every telemetry
+   * poll (was a plain interval painting into a hidden window). */
+  lanternLiveTimer = telemetryEvery(tick, 2000);
   tick();
 }
 function paintLanternSessions() {
@@ -12817,7 +12821,10 @@ async function boot() {
   engineState.on((eng, word) => sysproxyOnWord(eng, word));
   subscribePush('update.available', async d => {
     notifyIfEnabled('Update available', 'Ralysnd Ember ' + (d.version || '') + ' is available.');
-    if (d && d.url && await emberConfirm('Ralysnd Ember ' + (d.version || '') + ' is available. Open the download page?')) openExternalUrl(d.url);
+    if (d && d.url && await emberConfirm('Ralysnd Ember ' + (d.version || '') +
+      (d.build ? ' build ' + d.build : '') + ' is available.' +
+      (d.digest ? ' SHA-256: ' + String(d.digest).slice(0, 16) + '…' : '') +
+      ' Open the download page?')) openExternalUrl(d.url);
   });
   // Home corner SESSION clock tick (1 s): repaints only the time
   // span when Home is on screen with a live session.
@@ -12826,7 +12833,8 @@ async function boot() {
     const t = document.querySelector('.cs-sess-time');
     if (t) {
       const start = eng ? sessionStartByEngine[eng] : null;
-      t.textContent = start ? fmtElapsed(Date.now() - start) : '00:00:00';
+      const clockTxt = start ? fmtElapsed(Date.now() - start) : '00:00:00';
+      if (t.textContent !== clockTxt) t.textContent = clockTxt;
     }
     /* BUILD 2062 FIX (scan L-1): the "Verified … ago" line ages
      * with the same tick, or it would freeze at the paint time.

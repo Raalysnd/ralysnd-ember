@@ -251,17 +251,24 @@ function fakeCoreSpawn(record, behaviour) {
       keyForExePath: (p) => (String(p).endsWith('xray.exe') ? 'xray' : String(p).endsWith('singbox.exe') ? 'singbox' : null),
     },
     geoAssets: geo, // updated pair active in tmp/geo-assets? (reset above hit geo2 same dir) -> bundled now
+    configDir: '/fake/engine-configs', // REPAIR 2090 H6 config confinement
     spawnImpl: (exe, args, opts) => { spawns.push({ exe, args, opts }); return fakeChild(); },
     log: { log: () => {} }, emit: () => {},
   });
-  await pm.start({ name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true, env: { XRAY_LOCATION_ASSET: '/evil' } });
-  check('L-1 proc-manager xray spawn: renderer override stripped when bundled',
+  // REPAIR 2090 H6: a renderer-supplied env is refused outright
+  // (stronger than the old strip); the geo env is host-set only.
+  let envRefused = '';
+  try { await pm.start({ name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true, env: { XRAY_LOCATION_ASSET: '/evil' } }); }
+  catch (e) { envRefused = e.message; }
+  check('L-1/H6 proc-manager refuses renderer-supplied env outright', /env key .* is not allowed/.test(envRefused), envRefused);
+  await pm.start({ name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true });
+  check('L-1 proc-manager xray spawn: no asset override when bundled',
     !('XRAY_LOCATION_ASSET' in spawns[0].opts.env));
   await pm.start({ name: 'xray-speedtest', exe: '/fake/xray.exe', args: ['run', '-config', 'stdin:'], stdin: true });
   check('L-1 proc-manager app scratch spawn also geo-env disciplined',
     !('XRAY_LOCATION_ASSET' in spawns[1].opts.env));
-  await pm.start({ name: 'singbox', exe: 'singbox', args: ['run', '-c', 'x.json'], env: { KEEP: '1' } });
-  check('L-1 sing-box spawn env untouched', spawns[2].opts.env.KEEP === '1');
+  await pm.start({ name: 'singbox', exe: 'singbox', args: ['run', '-c', '/fake/engine-configs/x.json'] });
+  check('L-1 sing-box spawn gets no geo asset env', !('XRAY_LOCATION_ASSET' in spawns[2].opts.env));
   /* Re-activate and prove the updated dir reaches proc spawns. */
   await geo.update();
   await pm.start({ name: 'xray2', exe: 'xray', args: ['run', '-config', 'stdin:'], stdin: true });

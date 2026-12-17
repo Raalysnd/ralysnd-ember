@@ -1006,6 +1006,8 @@ async function pingInFlight(src) {
       autoReconnectState: { timer: null, attempts: 0, engine: null },
       userStoppedEngine: {},
       mozillaSigningOut: false,
+      appLocked: false, // REPAIR 2090 H15: toggleConnect reads the lock
+      shellLog: () => {},
       mozillaConnectFlight: null,
       mozillaPrepareTracked: async () => { st.prepareCalls++; return st.prepareImpl(); },
       refreshRailStates: () => {}, refreshConnectBar: () => {},

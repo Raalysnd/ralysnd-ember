@@ -856,7 +856,7 @@ async function part3() {
     }
     on(ev, fn) { this._h[ev] = fn; }
     center() {} loadFile() {}
-    loadURL() { return Promise.resolve(); }
+    loadURL(u) { this.loadedUrl = u; return Promise.resolve(); }
     isDestroyed() { return false; }
     isVisible() { return true; }
     isMaximized() { return this._max; }
@@ -957,14 +957,20 @@ async function part3() {
   ok(!!mcalls.loginItem && mcalls.loginItem.openAtLogin === false,
     'P3 Migration (BUILD 2059 Phase 4): the login item was cleared at ready from the migrated store', JSON.stringify(mcalls.loginItem));
   const base = 'http://127.0.0.1:' + portInfo.port;
-  const indexRes = await fetch(base + '/');
-  const indexText = await indexRes.text();
-  const tm = /window\.__EMBER_API_TOKEN__="([0-9a-f]+)"/.exec(indexText);
-  const token = tm ? tm[1] : '';
-  ok(!!token, 'P3 Misc: GET / embeds the API token for the renderer');
+  /* REPAIR 2090 Blocker 1: no token in the page; main loads the
+   * one-time bootstrap URL, exchanged for the HttpOnly cookie. */
+  const unauthRes = await fetch(base + '/');
+  ok(unauthRes.status === 401 && !(await unauthRes.text()).includes('__EMBER_API_TOKEN__'),
+    'P3 Misc: unauthenticated GET / is 401 and carries no token');
+  const bootUrl = FakeBW.last && FakeBW.last.loadedUrl;
+  const bootRes = await fetch(bootUrl);
+  const cookie = (bootRes.headers.get('set-cookie') || '').split(';')[0];
+  ok(bootRes.status === 200 && /ember_api=[0-9a-f]{48}/.test(cookie) &&
+     !(await bootRes.text()).includes('__EMBER_API_TOKEN__'),
+    'P3 Misc: bootstrap URL exchanges for the HttpOnly session cookie, page token-free');
   const api = async (method, p, body) => {
     const r = await fetch(base + p, { method,
-      headers: { 'x-ember-api-token': token, Origin: base, 'Content-Type': 'application/json' },
+      headers: { Cookie: cookie, Origin: base, 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body) });
     return r.json().catch(() => null);
   };
@@ -1001,15 +1007,45 @@ async function part3() {
     'P3 Shortcut: globalShortcut ON registers Ctrl+Alt+E');
   // Watch the push channel for the shortcut broadcast.
   const wsMsgs = [];
-  const ws = new WebSocket(base.replace('http', 'ws') + '/ws?token=' + token);
-  await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; setTimeout(() => rej(new Error('ws open timeout')), 5000); });
-  ws.onmessage = ev => { try { wsMsgs.push(JSON.parse(ev.data)); } catch {} };
+  /* REPAIR 2090: WS auth is the session cookie, never a token in
+   * the URL. Node's WebSocket cannot set headers, so upgrade raw
+   * (the contract suite's shape) and parse text frames. */
+  const wsSock = await new Promise((res, rej) => {
+    const req = require('http').request({
+      host: '127.0.0.1', port: portInfo.port, path: '/ws',
+      headers: { Connection: 'Upgrade', Upgrade: 'websocket',
+        'Sec-WebSocket-Key': Buffer.from('ember-2048i-key').toString('base64'),
+        'Sec-WebSocket-Version': '13', Origin: base, Cookie: cookie },
+    });
+    req.on('upgrade', (r, socket, head) => {
+      let buf = Buffer.alloc(0);
+      const onData = (chunk) => {
+        buf = Buffer.concat([buf, chunk]);
+        for (;;) {
+          if (buf.length < 2) return;
+          let len = buf[1] & 0x7f; let off = 2;
+          if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+          else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+          if (buf.length < off + len) return;
+          const payload = buf.subarray(off, off + len).toString('utf8');
+          buf = buf.subarray(off + len);
+          try { wsMsgs.push(JSON.parse(payload)); } catch {}
+        }
+      };
+      socket.on('data', onData);
+      if (head && head.length) onData(head);
+      res(socket);
+    });
+    req.on('error', rej);
+    setTimeout(() => rej(new Error('ws open timeout')), 5000);
+    req.end();
+  });
   await sleep(30);
   mcalls.shortcutReg[0][1]();
   await sleep(150);
   ok(wsMsgs.some(m => (m.event || m.type) === 'app.shortcutToggle'),
     'P3 Shortcut: pressing it broadcasts app.shortcutToggle to the renderer (toggleConnect lives there)', JSON.stringify(wsMsgs));
-  try { ws.close(); } catch {}
+  try { wsSock.destroy(); } catch {}
   await api('PUT', '/api/store/settings', { value: { closeToTray: true, globalShortcut: false, startOnBoot: false } });
   ok(mcalls.shortcutUnreg.includes('CommandOrControl+Alt+E') && mcalls.loginItem.openAtLogin === false,
     'P3 Shortcut: globalShortcut OFF unregisters; startOnBoot OFF clears the login item');

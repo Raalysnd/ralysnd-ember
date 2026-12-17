@@ -21,10 +21,10 @@
  *     verb. The other deps (store, meta, net probes, Mozilla
  *     dashboard/stream, sign-in view, window controls) have
  *     shoot-safe defaults the suite can override per route.
- *   - GETs / once, extracts the per-process token, and publishes
- *     it as global.window.__EMBER_API_TOKEN__ (creating
- *     global.window when the suite has not already). The
- *     renderer's apiFetch attaches it as x-ember-api-token.
+ *   - exchanges the one-time bootstrap secret (api.bootstrapPath,
+ *     main-only) for the HttpOnly session cookie and presents it
+ *     on forwarded fetches, as the browser does (REPAIR 2090
+ *     Blocker 1: no token ever enters page JS).
  *   - installs a global.fetch wrapper: a relative '/api/...' URL
  *     (what the renderer sends) is rewritten to the live loopback
  *     base and delegated to the real fetch; anything else passes
@@ -240,14 +240,17 @@ async function startStubHost(opts) {
   const port = started.port;
   const base = 'http://127.0.0.1:' + port;
 
-  // The token the server injected into GET / — the renderer
-  // reads it as window.__EMBER_API_TOKEN__.
-  const indexRes = await fetch(base + '/');
-  const indexText = await indexRes.text();
-  const m = /window\.__EMBER_API_TOKEN__="([0-9a-f]+)"/.exec(indexText);
-  const token = m ? m[1] : '';
+  // REPAIR 2090 (Blocker 1): no token in the page. Like main,
+  // exchange the one-time bootstrap secret for the HttpOnly
+  // session cookie; the fetch wrapper below presents it exactly
+  // as the browser would. Page JS never sees a token.
+  const bootRes = await fetch(base + api.bootstrapPath());
+  await bootRes.text();
+  const setCookie = bootRes.headers.get('set-cookie') || '';
+  const cookie = setCookie.split(';')[0];
+  const token = '';
   if (typeof global.window === 'undefined' || !global.window) global.window = {};
-  global.window.__EMBER_API_TOKEN__ = token;
+  delete global.window.__EMBER_API_TOKEN__;
 
   const realFetch = global.fetch;
   const realWebSocket = global.WebSocket;
@@ -272,9 +275,10 @@ async function startStubHost(opts) {
       if (typeof Headers !== 'undefined' && h instanceof Headers) {
         const hh = new Headers(h);
         hh.set('Origin', base);
+        if (cookie && !hh.has('Cookie')) hh.set('Cookie', cookie);
         fwd.headers = hh;
       } else {
-        fwd.headers = Object.assign({}, h, { Origin: base });
+        fwd.headers = Object.assign({}, h, { Origin: base }, cookie && !h.Cookie && !h.cookie ? { Cookie: cookie } : {});
       }
       return realFetch(base + u, fwd);
     }

@@ -211,6 +211,7 @@ const notices = { notes: [], errors: [], dialogs: [] };
   const isConnectedWord = EC.isConnectedWord;
   const isInFlightWord = w => /connecting|starting|registering|stopping|disconnecting/i.test(String(w || ''));
   const shellLog = () => {};
+  const appLocked = false; // REPAIR 2090 H15
   const showSvcNote = t => notices.notes.push(String(t));
   const showSvcError = e => notices.errors.push(String((e && e.message) || e));
   const showEmergencyAlternatives = (engine, err) => notices.dialogs.push(String((err && err.message) || err));
