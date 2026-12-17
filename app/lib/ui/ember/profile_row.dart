@@ -697,7 +697,18 @@ Future<void> actOnProfile(
         ).emberProfileRowDeleteThisCannotBe((profile.displayName).toString()),
         confirmLabel: AppLocalizations.of(context).emberServersDelete,
       );
-      if (confirmed) await xray.deleteProfile(profile);
+      // 2208 (L2): surface an aborted delete (disconnect
+      // unconfirmed) instead of an unhandled error.
+      if (confirmed) {
+        try {
+          await xray.deleteProfile(profile);
+        } on StateError catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(e.message)));
+          }
+        }
+      }
   }
 }
 

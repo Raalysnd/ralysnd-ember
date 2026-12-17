@@ -43,15 +43,15 @@ void main() {
       const channel = MethodChannel(kWarpCountryChannel);
       var pinged = false;
       Map<String, dynamic> cannedProbe() => {
-            warpGatewayKey(_dePrefix)!: {
-              'ok': true,
-              'rttMs': 120,
-              'mbps': 7.4,
-              'loc': 'DE',
-              'colo': 'FRA',
-              'at': DateTime.now().millisecondsSinceEpoch,
-            },
-          };
+        warpGatewayKey(_dePrefix)!: {
+          'ok': true,
+          'rttMs': 120,
+          'mbps': 7.4,
+          'loc': 'DE',
+          'colo': 'FRA',
+          'at': DateTime.now().millisecondsSinceEpoch,
+        },
+      };
       messenger.setMockMethodCallHandler(android, (call) async {
         if (call.method == 'dataDir') return temp.path;
         return null;
@@ -129,8 +129,9 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('card shows the live selection and opens the country page',
-        (tester) async {
+    testWidgets('card shows the live selection and opens the country page', (
+      tester,
+    ) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       mockPlatform(messenger, selection: 'DE');
@@ -154,8 +155,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.byType(WarpCountryPage), findsOneWidget);
-      final page =
-          tester.widget<WarpCountryPage>(find.byType(WarpCountryPage));
+      final page = tester.widget<WarpCountryPage>(find.byType(WarpCountryPage));
       // The SAME live instances — a country picked here applies
       // to the live WARP slot the same session (F-2 pattern).
       expect(identical(page.cfwarp, cfwarp), isTrue);
@@ -163,8 +163,9 @@ void main() {
       expect(identical(page.xray, xray), isTrue);
     });
 
-    testWidgets('Per-country ping is reachable from the engine page',
-        (tester) async {
+    testWidgets('Per-country ping is reachable from the engine page', (
+      tester,
+    ) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       mockPlatform(messenger, selection: 'DE');
@@ -187,8 +188,20 @@ void main() {
       // button — the per-country ping action (the speed
       // icon on a row) is the ping entry now. DE is the
       // first row in the mock catalogue.
-      expect(find.byTooltip('Ping'), findsWidgets);
-      await tester.tap(find.byTooltip('Ping').first);
+      expect(
+        // PIN UPDATED 2208 (LC-3): ping tooltip names the country.
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+        findsWidgets,
+      );
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+            )
+            .first,
+      );
       await tester.pump();
       // Build 2177: the tap provisions the probe identity first,
       // which reads the relay prefs through real file I/O — that
@@ -209,8 +222,9 @@ void main() {
       expect(find.textContaining('DE / FRA'), findsWidgets);
     });
 
-    testWidgets('Auto selection reads as "Auto (nearest)" on the card',
-        (tester) async {
+    testWidgets('Auto selection reads as "Auto (nearest)" on the card', (
+      tester,
+    ) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       mockPlatform(messenger, selection: '');
@@ -238,8 +252,7 @@ void main() {
       expect(find.text('Warp country'), findsNothing);
     });
 
-    testWidgets('Cloudflare card opens the Cloudflare page',
-        (tester) async {
+    testWidgets('Cloudflare card opens the Cloudflare page', (tester) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       mockPlatform(messenger, selection: 'DE');
@@ -265,8 +278,9 @@ void main() {
       expect(find.byType(CloudflarePage), findsOneWidget);
     });
 
-    testWidgets('Cloudflare card renders without an Xray controller',
-        (tester) async {
+    testWidgets('Cloudflare card renders without an Xray controller', (
+      tester,
+    ) async {
       final messenger =
           TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       mockPlatform(messenger, selection: 'DE');

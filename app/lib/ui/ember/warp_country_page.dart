@@ -285,9 +285,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   /// message.
   String _pingErrorText(PlatformException e) {
     if (e.code == 'identity') {
-      return 'The Warp ping identity could not be made — Ping '
-          'needs one before it can measure. Check the connection '
-          'and try again.';
+      return AppLocalizations.of(context).warpPingIdentityError;
     }
     return (e.message?.isNotEmpty == true) ? e.message! : e.code;
   }
@@ -398,17 +396,34 @@ class _WarpCountryPageState extends State<WarpCountryPage>
           leading,
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: Ember.body, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: Ember.caption,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
+            // Build 2208 (rescan 2207 LC-3): the selected
+            // check was icon-only. The title column carries
+            // button + selected + the full line (title and
+            // subtitle, which holds the ping result); the
+            // nested ping button keeps its own node.
+            child: Semantics(
+              button: true,
+              selected: selected,
+              enabled: onTap != null,
+              label: subtitle.isEmpty ? title : '$title, $subtitle',
+              excludeSemantics: true,
+              onTap: onTap,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Ember.body,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: Ember.caption,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -419,7 +434,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
             Semantics(
               button: true,
               enabled: (onTap == null ? null : onPing) != null,
-              label: 'Ping',
+              label: AppLocalizations.of(context).warpPingCountry(title),
               onTap: onTap == null ? null : onPing,
               excludeSemantics: true,
               child: IconButton(
@@ -428,7 +443,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                   color: Ember.orange,
                   size: 22,
                 ),
-                tooltip: 'Ping',
+                tooltip: AppLocalizations.of(context).warpPingCountry(title),
                 onPressed: onTap == null ? null : onPing,
               ),
             ),

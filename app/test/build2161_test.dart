@@ -1088,7 +1088,7 @@ void _checkpoint4Tests() {
       // The restart reuses the session's own start path and
       // demands the session's own port back.
       expect(c, contains('final port = await _startSidecarFor(p);'));
-      expect(c, contains('if (port != _sessionSidecarPort)'));
+      expect(c, contains('if (port != sessionPort)')); // PIN UPDATED 2208 L4 generation guard
       // A fresh session re-arms the one restart.
       expect(c, contains('_sidecarInPlaceRestartUsed = false;'));
     });
@@ -1161,7 +1161,15 @@ void _checkpoint4Tests() {
       final c = _read('lib/xray/xray_controller.dart');
       expect(c, contains('_leakCheckTick2161(sample);'));
       expect(c, contains('_maybeCaptureLeakBaseline2161();'));
-      expect(c, contains("'directExitBaselineIp': _directExitBaselineIp"));
+      // PIN UPDATED by build 2208 (rescan LB7-2): the
+      // baseline address is vault-only now — the document
+      // carries it scrubbed, never plaintext.
+      expect(
+        c,
+        contains(
+          "'directExitBaselineIp': scrubSecrets ? '' : _directExitBaselineIp",
+        ),
+      );
       expect(c, contains('ProblemTypes.leakWarning'));
       final home = _read('lib/ui/ember/ember_home.dart');
       // PIN UPDATED by build 2167 (WS4): the Home row is

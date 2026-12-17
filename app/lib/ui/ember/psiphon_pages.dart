@@ -86,44 +86,55 @@ class PsiphonRegionsPanel extends StatelessWidget {
     final chainUnderlay = !psiphon.settings.vpnMode;
     Widget row(String code, String label) {
       final on = selected == code;
-      return InkWell(
+      return Semantics(
+        button: true,
+        selected: on,
+        label: (on && chainUnderlay) ? '$label, ${l.psiphonProxyOnly}' : label,
+        excludeSemantics: true,
         onTap: () => _pick(code),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: MapUi.line, width: 1)),
-          ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: TextStyle(
-                        // Batch 4 (pro6-psiphon): the sample's
-                        // typographic row scale (was fontDisplay).
-                        // Batch 5: the size is the theme's
-                        // fontRegion token (value unchanged).
-                        fontSize: Ember.fontRegion,
-                        fontWeight: FontWeight.w300,
-                        color: on ? Ember.text : MapUi.body,
+        child: InkWell(
+          onTap: () => _pick(code),
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: MapUi.line, width: 1)),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          // Batch 4 (pro6-psiphon): the sample's
+                          // typographic row scale (was fontDisplay).
+                          // Batch 5: the size is the theme's
+                          // fontRegion token (value unchanged).
+                          fontSize: Ember.fontRegion,
+                          fontWeight: FontWeight.w300,
+                          color: on ? Ember.text : MapUi.body,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
                       ),
-                      overflow: TextOverflow.ellipsis,
-                      maxLines: 1,
-                    ),
-                    if (on && chainUnderlay) ...[
-                      const SizedBox(height: 4),
-                      Text(l.psiphonProxyOnly, style: Ember.microLabelOrange),
+                      if (on && chainUnderlay) ...[
+                        const SizedBox(height: 4),
+                        Text(l.psiphonProxyOnly, style: Ember.microLabelOrange),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (on)
-                const Icon(Icons.check_rounded, size: 18, color: Ember.orange),
-            ],
+                if (on)
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 18,
+                    color: Ember.orange,
+                  ),
+              ],
+            ),
           ),
         ),
       );
@@ -945,7 +956,10 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                 children: [
                   for (var i = 0; i < psiphonTransports.length; i++) ...[
                     if (i > 0) const Divider(color: Ember.line, height: 1),
-                    InkWell(
+                    Semantics(
+                      checked: selected.contains(psiphonTransports[i].value),
+                      label: psiphonTransports[i].label,
+                      excludeSemantics: true,
                       onTap: () async {
                         final t = psiphonTransports[i];
                         final next = PsiphonSettings.fromJson(
@@ -957,29 +971,44 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                         await widget.psiphon.updateSettings(next);
                         if (mounted) setState(() {});
                       },
-                      child: Padding(
-                        // Build 2092 (item 50): the transport
-                        // rows reach the 48 dp floor (was ~43).
-                        padding: const EdgeInsets.symmetric(vertical: 14),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                psiphonTransports[i].label,
-                                style: Ember.body,
+                      child: InkWell(
+                        onTap: () async {
+                          final t = psiphonTransports[i];
+                          final next = PsiphonSettings.fromJson(
+                            widget.psiphon.settings.toJson(),
+                          );
+                          if (!next.protocols.remove(t.value)) {
+                            next.protocols.add(t.value);
+                          }
+                          await widget.psiphon.updateSettings(next);
+                          if (mounted) setState(() {});
+                        },
+                        child: Padding(
+                          // Build 2092 (item 50): the transport
+                          // rows reach the 48 dp floor (was ~43).
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  psiphonTransports[i].label,
+                                  style: Ember.body,
+                                ),
                               ),
-                            ),
-                            Icon(
-                              selected.contains(psiphonTransports[i].value)
-                                  ? Icons.check_box_rounded
-                                  : Icons.check_box_outline_blank_rounded,
-                              color:
-                                  selected.contains(psiphonTransports[i].value)
-                                  ? Ember.orange
-                                  : Ember.faint,
-                              size: 21,
-                            ),
-                          ],
+                              Icon(
+                                selected.contains(psiphonTransports[i].value)
+                                    ? Icons.check_box_rounded
+                                    : Icons.check_box_outline_blank_rounded,
+                                color:
+                                    selected.contains(
+                                      psiphonTransports[i].value,
+                                    )
+                                    ? Ember.orange
+                                    : Ember.faint,
+                                size: 21,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

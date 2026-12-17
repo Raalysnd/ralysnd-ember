@@ -501,6 +501,7 @@ Future<SubResult> fetchSubscription(
   try {
     return await _fetchOnce(
       uri,
+      allowCleartext: allowCleartext,
       certPin: certPin,
       hwid: hwid,
       headers: headers,
@@ -521,6 +522,7 @@ Future<SubResult> fetchSubscription(
       // Build 2207 (rescan LB-1): the fallback validates
       // against ITS OWN confirm, never the primary's.
       _validateSubUrl(fb, allowCleartext: allowCleartextFallback),
+      allowCleartext: allowCleartextFallback,
       certPin: certPin,
       hwid: hwid,
       headers: headers,
@@ -548,6 +550,185 @@ Future<SubResult> fetchSubscription(
 /// cleartext-confirm guard reads. Pure.
 bool isCleartextHttpUrl(String url) =>
     Uri.tryParse(url.trim())?.scheme == 'http';
+
+bool _isLoopbackHost(String host) {
+  final h = host.toLowerCase();
+  return h == 'localhost' || h == '127.0.0.1' || h == '::1';
+}
+
+bool _sameOrigin(Uri a, Uri b) =>
+    a.scheme == b.scheme &&
+    a.host.toLowerCase() == b.host.toLowerCase() &&
+    a.port == b.port;
+
+/// Build 2208 (rescan LB7-1): may a redirect hop land on
+/// [next]? dart:io's automatic following re-validated
+/// nothing, so an https subscription/ruleset whose server
+/// (or an open redirector on it) answered 302 to plain
+/// http was fetched cleartext — configs/rules MITM-
+/// replaceable, x-hwid/custom headers re-sent unencrypted
+/// — bypassing the exact-address cleartext confirm. The
+/// updater fixed this class for the APK download
+/// (ember_updater.dart _openGetChecked: manual hops,
+/// per-hop policy); this is the same shape for the
+/// subscription + ruleset fetchers. Pure.
+///
+/// Policy, re-checked on EVERY hop:
+/// - only http/https naming a host;
+/// - https never downgrades to http, loopback included —
+///   a confirm was never given for the redirect target,
+///   and the target was not the address the user saw;
+/// - a plain-http hop is allowed only when the ORIGINAL
+///   address was itself plain http, the hop stays on that
+///   exact origin (the confirmed address's host:port —
+///   a redirect to another http host is an unconfirmed
+///   cleartext address), and either the cleartext confirm
+///   covers the original or the origin is loopback (the
+///   standing loopback exemption).
+bool redirectHopAllowed({
+  required Uri original,
+  required Uri current,
+  required Uri next,
+  required bool allowCleartext,
+}) {
+  if ((next.scheme != 'http' && next.scheme != 'https') || next.host.isEmpty) {
+    return false;
+  }
+  if (next.scheme == 'https') return true;
+  // Plain-http hop: never a downgrade from https, at any
+  // point in the chain (http -> https -> http included).
+  if (original.scheme == 'https' || current.scheme == 'https') {
+    return false;
+  }
+  if (!_sameOrigin(original, next)) return false;
+  return allowCleartext || _isLoopbackHost(next.host);
+}
+
+/// Build 2208 (rescan LB7-1): may the sensitive request
+/// headers (x-hwid, custom subscription headers) ride a
+/// hop to [next]? Only to the original host — a redirect
+/// to another host (the CDN shape) must not carry the
+/// panel's headers there; dart:io strips Authorization
+/// itself but re-sends everything else. An http -> https
+/// upgrade on the same host keeps them (encrypted now).
+/// Pure.
+bool redirectHeadersMayRide({required Uri original, required Uri next}) =>
+    original.host.toLowerCase() == next.host.toLowerCase();
+
+/// Build 2208 (rescan LB7-1): a redirect chain the policy
+/// refused (downgrade / unconfirmed cleartext / bad
+/// target / too many hops / missing Location). Callers
+/// map it to their own user-ready error type; the
+/// refusal happens BEFORE any socket to the refused hop
+/// opens, so no header ever rides it.
+class CheckedRedirectRefusal implements Exception {
+  final String message;
+  final int? statusCode;
+  const CheckedRedirectRefusal(this.message, {this.statusCode});
+  @override
+  String toString() => message;
+}
+
+/// Build 2208 (rescan LB7-1): opens [original] with GET
+/// and follows redirects MANUALLY (followRedirects=false
+/// on every request), re-validating every hop with
+/// [redirectHopAllowed] — the ember_updater shape.
+/// [decorate] sets the caller's headers per hop; its
+/// `headersMayRide` is [redirectHeadersMayRide] for that
+/// hop (true on the first), so sensitive headers are
+/// never re-sent to another host and never cleartext.
+/// At most 5 redirects are followed, like the updater.
+Future<HttpClientResponse> openRedirectCheckedGet(
+  HttpClient client,
+  Uri original, {
+  required bool allowCleartext,
+  required Duration responseTimeout,
+  required void Function(HttpClientRequest request, bool headersMayRide)
+  decorate,
+}) async {
+  var current = original;
+  for (var hop = 0; hop <= 5; hop++) {
+    if (!redirectHopAllowed(
+      original: original,
+      current: current,
+      next: current,
+      allowCleartext: allowCleartext,
+    )) {
+      throw CheckedRedirectRefusal(
+        'That address is plain http and was not confirmed '
+        'for cleartext — the fetch was refused before any '
+        'request was sent.',
+      );
+    }
+    final request = await client.getUrl(current);
+    request.followRedirects = false;
+    decorate(
+      request,
+      redirectHeadersMayRide(original: original, next: current),
+    );
+    final response = await request.close().timeout(responseTimeout);
+    final status = response.statusCode;
+    if (status != 301 &&
+        status != 302 &&
+        status != 303 &&
+        status != 307 &&
+        status != 308) {
+      return response;
+    }
+    final location = response.headers.value(HttpHeaders.locationHeader);
+    try {
+      await response.drain<void>().timeout(
+        responseTimeout < const Duration(seconds: 5)
+            ? responseTimeout
+            : const Duration(seconds: 5),
+      );
+    } catch (_) {
+      // A redirect body that will not drain must not hang
+      // the fetch; the client is force-closed by callers
+      // on error and the next hop opens a fresh request.
+    }
+    if (location == null || location.trim().isEmpty) {
+      throw CheckedRedirectRefusal(
+        'The server answered a redirect (HTTP $status) '
+        'with no destination — the link may be wrong or '
+        'expired.',
+        statusCode: status,
+      );
+    }
+    if (hop == 5) {
+      throw CheckedRedirectRefusal(
+        'The server redirected too many times — the link '
+        'may be wrong or expired.',
+        statusCode: status,
+      );
+    }
+    final next = current.resolve(location.trim());
+    if (!redirectHopAllowed(
+      original: original,
+      current: current,
+      next: next,
+      allowCleartext: allowCleartext,
+    )) {
+      throw CheckedRedirectRefusal(
+        next.scheme == 'http'
+            ? 'The server tried to redirect this fetch to '
+                  'plain http (${next.host}) — that would send '
+                  'the request and receive the answer '
+                  'unencrypted, so it was refused. Use an '
+                  'https:// address that does not downgrade.'
+            : 'The server tried to redirect this fetch to '
+                  'an address that is not http(s) — it was '
+                  'refused.',
+        statusCode: status,
+      );
+    }
+    current = next;
+  }
+  throw const CheckedRedirectRefusal(
+    'The server redirected too many times — the link '
+    'may be wrong or expired.',
+  );
+}
 
 /// Scheme + host validation BEFORE any socket opens (audit
 /// C-3: the add path previously passed the raw string straight
@@ -600,6 +781,7 @@ bool isSubscriptionUrl(String text) {
 
 Future<SubResult> _fetchOnce(
   Uri uri, {
+  required bool allowCleartext,
   required String certPin,
   required String hwid,
   required Map<String, String> headers,
@@ -658,20 +840,43 @@ Future<SubResult> _fetchOnce(
     };
   }
   try {
-    final request = await client.getUrl(uri);
-    request.headers.set('accept', '*/*');
-    if (hwid.isNotEmpty) request.headers.set('x-hwid', hwid);
-    for (final entry in headers.entries) {
-      if (entry.key.toLowerCase() == 'user-agent') continue;
-      request.headers.set(entry.key, entry.value);
-    }
     // Build 2094: the wait for the response HEADERS is
     // bounded too — connectionTimeout covers only the socket
     // connect and the 30 s below covers the body, so a server
     // that accepted the connection and then never answered
     // hung the add sheet's spinner forever. A timeout here
     // classifies as the timeout kind, like the others.
-    final response = await request.close().timeout(responseTimeout);
+    // Build 2208 (rescan LB7-1): redirects are followed
+    // manually with every hop re-validated — an https
+    // subscription can no longer 302 to plain http and
+    // have its hwid/custom headers re-sent cleartext.
+    // Sensitive headers ride only hops to the original
+    // host (redirectHeadersMayRide).
+    final HttpClientResponse response;
+    try {
+      response = await openRedirectCheckedGet(
+        client,
+        uri,
+        allowCleartext: allowCleartext,
+        responseTimeout: responseTimeout,
+        decorate: (request, headersMayRide) {
+          request.headers.set('accept', '*/*');
+          if (!headersMayRide) return;
+          if (hwid.isNotEmpty) request.headers.set('x-hwid', hwid);
+          for (final entry in headers.entries) {
+            if (entry.key.toLowerCase() == 'user-agent') continue;
+            request.headers.set(entry.key, entry.value);
+          }
+        },
+      );
+    } on CheckedRedirectRefusal catch (e) {
+      throw SubFetchException(
+        kind: SubFetchErrorKind.invalidUrl,
+        message: e.message,
+        statusCode: e.statusCode,
+        cause: e,
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw SubFetchException(
         kind: SubFetchErrorKind.http,

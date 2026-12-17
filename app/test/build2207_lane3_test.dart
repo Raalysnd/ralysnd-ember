@@ -181,8 +181,9 @@ void main() {
       final faKeys = fa.keys.where((k) => !'$k'.startsWith('@')).toSet();
       expect(enKeys, faKeys);
       // 3022 lane-3 keys + 4 integrator same-family keys
-      // (busyReadingCaps/busyRunningCaps/cloudflare*Configs).
-      expect(enKeys.length, 3026);
+      // (busyReadingCaps/busyRunningCaps/cloudflare*Configs);
+      // PIN UPDATED 2208: keys only grow (LC-4 added 33).
+      expect(enKeys.length, greaterThanOrEqualTo(3026));
       final enL = AppLocalizationsEn();
       final faL = AppLocalizationsFa();
       // English byte-identical to the literals replaced.

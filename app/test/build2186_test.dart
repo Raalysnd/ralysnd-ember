@@ -38,7 +38,7 @@ void main() {
 
   group('H-1 — build number derives from pubspec', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2207'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2208'));
     });
 
     test('guard script parses pubspec and fails on mismatch', () {

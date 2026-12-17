@@ -255,6 +255,9 @@ void main() {
             if (call.method == 'dataDir') {
               return Directory.systemTemp.path;
             }
+            // PIN UPDATED 2208 L2: stop confirms true, else delete aborts.
+            if (call.method == 'xrayState') return {'running': false};
+            if (call.method.endsWith('Stop')) return true;
             return null;
           });
     });

@@ -204,7 +204,9 @@ void main() {
       expect(home, contains('final on = xray.sessionUp;'));
       final c = _read('lib/xray/xray_controller.dart');
       // Restore guard + connect funnels.
-      expect(c, contains('if (xraySessionLive) await disconnect();'));
+      // PIN UPDATED 2208 (L2): the restore honours a
+      // false disconnect and aborts.
+      expect(c, contains('if (xraySessionLive && !await disconnect())'));
       expect(
         'sessionUp && !await _stopTunnel()'.allMatches(c).length,
         greaterThanOrEqualTo(4),

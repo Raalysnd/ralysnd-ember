@@ -290,6 +290,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                     // five rows visible in the sheet).
                     _SubRow(
                       selected: selection == 'fastest',
+                      semanticsLabel: '${l.smartPick}, ${l.optimalChip}',
                       onTap: () => _pick('fastest'),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -336,6 +337,9 @@ class _MozillaServersState extends State<_MozillaServers> {
                     // picked.
                     _SubRow(
                       selected: selection == '',
+                      semanticsLabel:
+                          '${l.recommendedLocation}, '
+                          '${l.useRecommendedLocation}',
                       onTap: () => _pick(''),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 12,
@@ -449,6 +453,7 @@ class _SubRow extends StatelessWidget {
     this.selected = false,
     this.onTap,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    this.semanticsLabel,
   });
 
   final Widget child;
@@ -456,9 +461,14 @@ class _SubRow extends StatelessWidget {
   final VoidCallback? onTap;
   final EdgeInsets padding;
 
+  /// Build 2208 (rescan 2207 LC-3): selection was rim/check
+  /// only. When a label is given the row announces as a
+  /// selectable button carrying it.
+  final String? semanticsLabel;
+
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final row = Material(
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
@@ -490,6 +500,16 @@ class _SubRow extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+    if (semanticsLabel == null) return row;
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: row,
     );
   }
 }
@@ -561,31 +581,57 @@ class _LocationRow extends StatelessWidget {
         ],
       ],
     );
+    // Build 2208 (LC-3): selected was check/rim only; the
+    // row announces button + selected + name/ping line.
+    final semanticsLabel = [
+      primary,
+      if (location.city.isNotEmpty) name,
+      if (ms > 0)
+        '${latDigits(ms)} ${l.msUnit}'
+      else if (location.pingError.isNotEmpty)
+        AppLocalizations.of(context).emberServersFailed,
+    ].join(', ');
     if (selected) {
       return _SubRow(
         selected: true,
+        semanticsLabel: semanticsLabel,
         onTap: onTap,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: row,
       );
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Material(
-          color: Colors.transparent,
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              child: row,
+    return Semantics(
+      button: true,
+      selected: false,
+      label: semanticsLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(10),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: row,
+              ),
             ),
           ),
-        ),
-        if (divider)
-          const Divider(height: 1, thickness: 1, indent: 12, color: MapUi.line),
-      ],
+          if (divider)
+            const Divider(
+              height: 1,
+              thickness: 1,
+              indent: 12,
+              color: MapUi.line,
+            ),
+        ],
+      ),
     );
   }
 }
@@ -746,10 +792,24 @@ class _V2rayServersState extends State<_V2rayServers> {
       confirmLabel: AppLocalizations.of(context).emberServersDelete,
     );
     if (!ok || !mounted) return;
+    // 2208 (L2): a delete whose disconnect could not be
+    // confirmed aborts in the controller; the rest of
+    // the batch still deletes, and the abort is named.
+    String? abortWord;
     for (final p in targets) {
-      await widget.xray.deleteProfile(p);
+      try {
+        await widget.xray.deleteProfile(p);
+      } on StateError catch (e) {
+        abortWord = e.message;
+      }
     }
-    if (mounted) setState(_multiSel.clear);
+    if (mounted) {
+      setState(_multiSel.clear);
+      if (abortWord != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(abortWord)));
+      }
+    }
   }
 
   Future<void> _multiTest() async {
@@ -1519,21 +1579,29 @@ class _V2rayServersState extends State<_V2rayServers> {
                               ),
                               PopupMenuItem(
                                 value: 'country',
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        AppLocalizations.of(context)
-                                            .emberServersByCountry,
+                                // Build 2208 (LC-3): checked state
+                                // was icon-only (checkMenuItem shape).
+                                child: Semantics(
+                                  label: AppLocalizations.of(context)
+                                      .emberServersByCountry,
+                                  checked: _groupByCountry,
+                                  excludeSemantics: true,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Text(
+                                          AppLocalizations.of(context)
+                                              .emberServersByCountry,
+                                        ),
                                       ),
-                                    ),
-                                    if (_groupByCountry)
-                                      const Icon(
-                                        Icons.check_rounded,
-                                        size: 17,
-                                        color: Ember.orange,
-                                      ),
-                                  ],
+                                      if (_groupByCountry)
+                                        const Icon(
+                                          Icons.check_rounded,
+                                          size: 17,
+                                          color: Ember.orange,
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                               if (xray.profiles.any((p) => p.delayFailed))

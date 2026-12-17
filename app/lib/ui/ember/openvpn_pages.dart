@@ -1487,33 +1487,48 @@ class _ProfileRow extends StatelessWidget {
                       ),
                       const SizedBox(width: 11),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              primary,
-                              style: Ember.heading.copyWith(
-                                fontSize: Ember.fontTitle,
+                        // Build 2208 (LC-3 family): selected was
+                        // tint/check only; nested actions keep
+                        // their own nodes.
+                        child: Semantics(
+                          button: true,
+                          selected: selected,
+                          label:
+                              '$primary, '
+                              '${remote != null ? '${remote.host}:${latDigits(remote.port)} · ' : ''}'
+                              '${p.proto.toUpperCase()}'
+                              '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
+                              '${ping != null && ping!.measured ? ', ${latDigits(ping!.ms)} ms' : ''}',
+                          excludeSemantics: true,
+                          onTap: onTap,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                primary,
+                                style: Ember.heading.copyWith(
+                                  fontSize: Ember.fontTitle,
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            Text(
-                              // Build 2144 (pro6 reskin): the
-                              // mono micro-line — protocol, port
-                              // and the cipher the profile itself
-                              // declares, from its own data.
-                              remote != null
-                                  ? '${remote.host}:${latDigits(remote.port)}'
-                                        ' · ${p.proto.toUpperCase()}'
-                                        '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
-                                  : '${p.proto.toUpperCase()}'
-                                        '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}',
-                              style: Ember.caption.copyWith(
-                                fontFamily: 'monospace',
+                              Text(
+                                // Build 2144 (pro6 reskin): the
+                                // mono micro-line — protocol, port
+                                // and the cipher the profile itself
+                                // declares, from its own data.
+                                remote != null
+                                    ? '${remote.host}:${latDigits(remote.port)}'
+                                          ' · ${p.proto.toUpperCase()}'
+                                          '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
+                                    : '${p.proto.toUpperCase()}'
+                                          '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}',
+                                style: Ember.caption.copyWith(
+                                  fontFamily: 'monospace',
+                                ),
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                       if (ping != null && ping!.measured)

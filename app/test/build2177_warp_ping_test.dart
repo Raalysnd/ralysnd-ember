@@ -451,8 +451,19 @@ void main() {
       // tap now; `_pingCountry` provisions first, same as
       // the old sweep did.
       await _pumpCountryPage(tester, xray, relay: relay);
-      expect(find.byTooltip('Ping'), findsOneWidget);
-      await tester.tap(find.byTooltip('Ping'));
+      expect(
+        // PIN UPDATED 2208 (LC-3): ping tooltip/label now
+        // names the country ('Ping <country>').
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+      );
       await tester.pump();
       // The tap's provisioning reads the relay prefs (real file
       // I/O) — drain it before the result pumps.
@@ -521,7 +532,11 @@ void main() {
       await _pumpCountryPage(tester, xray, relay: relay);
       // Build 2183 (W-SCANZERO): M-4 removed Ping All — the
       // per-country ping action on the GB row is the tap now.
-      await tester.tap(find.byTooltip('Ping'));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+      );
       await tester.pump();
       await _drainRealIo(tester);
       await tester.pump(const Duration(seconds: 2));
@@ -545,7 +560,11 @@ void main() {
       await _pumpCountryPage(tester, xray, relay: relay);
       // Build 2183 (W-SCANZERO): M-4 removed Ping All — the
       // per-country ping action on the GB row is the tap now.
-      await tester.tap(find.byTooltip('Ping'));
+      await tester.tap(
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+      );
       await tester.pump();
       await _drainRealIo(tester);
       await tester.pump(const Duration(seconds: 2));

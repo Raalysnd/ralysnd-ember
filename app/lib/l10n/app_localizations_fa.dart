@@ -7844,6 +7844,10 @@ class AppLocalizationsFa extends AppLocalizations {
       'مستقیم کاویده شد — اتصالی برقرار نیست.';
 
   @override
+  String get emberDnsPresetsPageProbedDirectlyBridgeUp =>
+      'مستقیم کاویده شد — نشست پل L3 برقرار است، اما پورت پروکسی برای کاوش از طریق آن ندارد.';
+
+  @override
   String get emberDnsPresetsPageAntiSanctionsResolversRun =>
       'ریزولورهای ضدتحریم از داخل ایران اجرا می‌شوند. روی شبکه‌های ایرانی پاسخ می‌دهند؛ نشانی‌های خصوصی 10.202 هرگز از خارج پاسخ نمی‌دهند.';
 
@@ -11128,4 +11132,142 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get cloudflareGettingConfigs => 'در حال دریافت کانفیگ‌ها…';
+
+  @override
+  String get profileShadowTlsUnsupported =>
+      'این افزونه ShadowTLS را نمی‌توان به‌عنوان front به کار برد (نسخه پشتیبانی نمی‌شود) — پروفایل بدون آن وصل می‌شود.';
+
+  @override
+  String get profileShadowTlsNoHost =>
+      'این افزونه ShadowTLS مقدار host= ندارد — تا وقتی تنظیم نشود نمی‌توان آن را به‌عنوان front به کار برد.';
+
+  @override
+  String profileShadowTlsNoPassword(String version) {
+    return 'این افزونه ShadowTLS نسخه $version مقدار password= ندارد — تا وقتی تنظیم نشود نمی‌توان آن را به‌عنوان front به کار برد.';
+  }
+
+  @override
+  String profileShadowTlsFrontOn(String version, String host) {
+    return 'front نسخه $version از ShadowTLS (میزبان $host) — تا وقتی ShadowTLS fronting در تنظیمات روشن است، موتور sing-box آن را اعمال می‌کند. فقط TCP.';
+  }
+
+  @override
+  String profileShadowTlsFrontOff(String version, String host) {
+    return 'front نسخه $version از ShadowTLS (میزبان $host) — وقتی ShadowTLS fronting در تنظیمات خاموش است اعمال نمی‌شود؛ پروفایل بدون آن وصل می‌شود.';
+  }
+
+  @override
+  String get profileEchConfigListBase64 => 'فهرست پیکربندی ECH (base64)';
+
+  @override
+  String get profileSkipCertVerification => 'رد کردن بررسی گواهی (ناامن)';
+
+  @override
+  String profileNotAppliedByEngine(String fields) {
+    return 'موتور اعمال نمی‌کند: $fields.';
+  }
+
+  @override
+  String profileNaiveUnapplied(String fields) {
+    return 'پارامترهای پیوند که موتور نمی‌تواند اعمال کند: $fields. نگه داشته و اشتراک‌گذاری می‌شوند، اما نشست بدون آن‌ها اجرا می‌شود.';
+  }
+
+  @override
+  String get profileTrustTunnelSni => 'SNI (نام سرور)';
+
+  @override
+  String get profileTrustTunnelAntiDpi => 'ضد-DPI (تکه‌تکه‌سازی TLS)';
+
+  @override
+  String get profileTrustTunnelAntiDpiHttp3 =>
+      'تکه‌تکه‌سازی ضد-DPI روی HTTP/3 اعمال نمی‌شود (QUIC رکورد TLS برای تکه‌تکه‌سازی ندارد).';
+
+  @override
+  String get profileTrustTunnelServedNote =>
+      'تا وقتی کلید آن در تنظیمات روشن است، موتور TrustTunnel آن را اجرا می‌کند. برای استفاده از نشانی سرور، SNI را خالی بگذارید.';
+
+  @override
+  String get profileTrustTunnelProbeNote =>
+      'موتور TrustTunnel هنگام شروع نشست، یک کاوش اتصال از طریق سرور اجرا می‌کند (پایش آن را نمی‌توان خاموش کرد؛ تکرار دوره‌ای آن بی‌صدا شده است).';
+
+  @override
+  String get aetherEchInvalid =>
+      'خالی (پیش‌فرض)، auto یا یک پیکربندی ECH به‌صورت base64 وارد کنید.';
+
+  @override
+  String get aetherMasqueSniBody =>
+      'خالی گذاشتن به برنامه اجازه می‌دهد گزینه‌های شناخته‌شده را آزمایش کند و سریع‌ترین گزینه‌ای را که در این شبکه پاسخ می‌دهد به کار ببرد. نام میزبانی که تنظیم کنید اول آزمایش می‌شود.';
+
+  @override
+  String get aetherTestedAutomatically => 'به‌صورت خودکار آزمایش می‌شود';
+
+  @override
+  String get cloudflareNoConfigsCameBack => 'هیچ کانفیگی برنگشت.';
+
+  @override
+  String cloudflareConfigsReceived(String count) {
+    return '$count کانفیگ دریافت شد';
+  }
+
+  @override
+  String cloudflareUsageLine(String script, String requests, String errors) {
+    return '$script: $requests درخواست، $errors خطا';
+  }
+
+  @override
+  String cloudflareUsageBreakdown(
+    String status,
+    String requests,
+    String errors,
+    String subrequests,
+    String cpu,
+  ) {
+    return '$status: $requests درخواست، $errors خطا · $subrequests زیر‌درخواست · CPU p99 $cpu میلی‌ثانیه';
+  }
+
+  @override
+  String cloudflareErrorsLast24(String total, String hour, String worst) {
+    return 'خطاها در 24 ساعت گذشته: $total (بدترین ساعت $hour: $worst)';
+  }
+
+  @override
+  String get cloudflareUpdateOnCloudflare => 'به‌روزرسانی در Cloudflare';
+
+  @override
+  String get cloudflareInstallOnCloudflare => 'نصب در Cloudflare';
+
+  @override
+  String get iranStopCaps => 'توقف';
+
+  @override
+  String iranRetryLowerMtu(String mtu) {
+    return 'تلاش دوباره با MTU کمتر ($mtu)';
+  }
+
+  @override
+  String get warpPingIdentityError =>
+      'هویت پینگ Warp ساخته نشد — پینگ پیش از اندازه‌گیری به آن نیاز دارد. اتصال را بررسی کنید و دوباره تلاش کنید.';
+
+  @override
+  String warpPingCountry(String country) {
+    return 'پینگ $country';
+  }
+
+  @override
+  String get dpiBestCaps => 'بهترین';
+
+  @override
+  String get dpiQuickMs => 'میلی‌ثانیه سریع';
+
+  @override
+  String dpiForgetNetwork(String network) {
+    return 'فراموش کردن $network';
+  }
+
+  @override
+  String get appLockBackspace => 'حذف قبلی';
+
+  @override
+  String get shellTrustTunnelOff =>
+      'TrustTunnel خاموش است. برای اتصال این کانفیگ، موتور TrustTunnel را در تنظیمات روشن کنید.';
 }

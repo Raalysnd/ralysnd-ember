@@ -34,13 +34,12 @@ WarpCountryGateway gw(
   String country,
   String city, {
   bool verified = false,
-}) =>
-    WarpCountryGateway(
-      prefix: prefix,
-      country: country,
-      city: city,
-      verified: verified,
-    );
+}) => WarpCountryGateway(
+  prefix: prefix,
+  country: country,
+  city: city,
+  verified: verified,
+);
 
 WarpCountryProbe probe({
   bool ok = true,
@@ -49,15 +48,14 @@ WarpCountryProbe probe({
   String? exitLoc,
   String? colo,
   int at = _now,
-}) =>
-    WarpCountryProbe(
-      ok: ok,
-      rttMs: rttMs,
-      mbps: mbps,
-      exitLoc: exitLoc,
-      colo: colo,
-      at: at,
-    );
+}) => WarpCountryProbe(
+  ok: ok,
+  rttMs: rttMs,
+  mbps: mbps,
+  exitLoc: exitLoc,
+  colo: colo,
+  at: at,
+);
 
 void main() {
   group('C-1 mirror — NAT64 endpoint math (donor embed/endpoint)', () {
@@ -102,11 +100,10 @@ void main() {
       expect(kWarpProbePorts.toSet().length, 4);
     });
 
-    testWidgets('mocked startPing returns a canned probe map',
-        (tester) async {
+    testWidgets('mocked startPing returns a canned probe map', (tester) async {
       const channel = MethodChannel(kWarpCountryChannel);
-      final messenger = TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final de = gw(_dePrefix, 'DE', 'Nuremberg', verified: true);
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'startPing') {
@@ -133,8 +130,9 @@ void main() {
       expect(p.colo, 'FRA');
     });
 
-    testWidgets('page state shows the canned probe after a per-country ping',
-        (tester) async {
+    testWidgets('page state shows the canned probe after a per-country ping', (
+      tester,
+    ) async {
       // Build 2183 (W-SCANZERO): M-4 removed Ping All — the
       // per-row ping action provisions the probe identity
       // first (same `_pingCountry` path), which needs
@@ -142,8 +140,8 @@ void main() {
       // takes the sync reuse path (no registration, no real
       // I/O under the FakeAsync zone). Without the mock the
       // unanswered channel call hangs the provisioning step.
-      final messenger = TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       final temp = Directory.systemTemp.createTempSync('warp2175-c5');
       addTearDown(() => temp.deleteSync(recursive: true));
       const android = MethodChannel('app/android');
@@ -155,11 +153,13 @@ void main() {
       addTearDown(() => messenger.setMockMethodCallHandler(android, null));
       final lane0 = File('${temp.path}/no_backup/warp/probe0/tunnel.toml');
       lane0.parent.createSync(recursive: true);
-      lane0.writeAsStringSync('device_id = '
-          '"11111111-2222-3333-4444-555555555555"\n'
-          'access_token = "seeded-token"\n'
-          'wg_private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="\n'
-          'wg_peer_public_key = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="\n');
+      lane0.writeAsStringSync(
+        'device_id = '
+        '"11111111-2222-3333-4444-555555555555"\n'
+        'access_token = "seeded-token"\n'
+        'wg_private_key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="\n'
+        'wg_peer_public_key = "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB="\n',
+      );
       final fake = _FakeClient();
       await tester.pumpWidget(
         MaterialApp(
@@ -174,8 +174,21 @@ void main() {
       // icon on a row) is the ping entry now. DE is the
       // first row, and the fake returns the canned DE probe
       // for it.
-      expect(find.byTooltip('Ping'), findsWidgets);
-      await tester.tap(find.byTooltip('Ping').first);
+      expect(
+        // PIN UPDATED 2208 (LC-3): ping tooltip/label now
+        // names the country ('Ping <country>').
+        find.byWidgetPredicate(
+          (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+        ),
+        findsWidgets,
+      );
+      await tester.tap(
+        find
+            .byWidgetPredicate(
+              (w) => w is Tooltip && (w.message?.startsWith('Ping ') ?? false),
+            )
+            .first,
+      );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       // The canned DE probe: 120 ms, 7.4 Mbit/s, exit DE / FRA.
@@ -284,13 +297,12 @@ void main() {
       );
     });
 
-    test('applyCountryToWarp pins the peer on every live path',
-        () async {
+    test('applyCountryToWarp pins the peer on every live path', () async {
       final temp = await Directory.systemTemp.createTemp('warp2175');
       addTearDown(() => temp.delete(recursive: true));
       const android = MethodChannel('app/android');
-      final messenger = TestDefaultBinaryMessengerBinding.instance
-          .defaultBinaryMessenger;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(android, (call) async {
         if (call.method == 'dataDir') return temp.path;
         return null;
@@ -309,10 +321,7 @@ void main() {
       );
       expect(endpoint, isNotNull);
       expect(cfwarp.options.peer, endpoint);
-      expect(
-        cfwarp.options.toMap('cfwarp')['peer'],
-        endpoint,
-      );
+      expect(cfwarp.options.toMap('cfwarp')['peer'], endpoint);
       expect(xray.warpProfile.peer, endpoint);
       // Auto clears every peer again.
       final cleared = await applyCountryToWarp(
@@ -324,10 +333,7 @@ void main() {
       );
       expect(cleared, isNull);
       expect(cfwarp.options.peer, isNull);
-      expect(
-        cfwarp.options.toMap('cfwarp').containsKey('peer'),
-        isFalse,
-      );
+      expect(cfwarp.options.toMap('cfwarp').containsKey('peer'), isFalse);
       expect(xray.warpProfile.peer, '');
       cfwarp.dispose();
       masque.dispose();
@@ -335,126 +341,135 @@ void main() {
     });
   });
 
-  group('F-2 — live controller threading (same-session country application)', () {
-    // Sync temp dir: async file I/O never completes under the
-    // testWidgets FakeAsync zone (build 2175, F-2 diagnosis).
-    Directory mockPlatform(TestDefaultBinaryMessenger messenger) {
-      final temp = Directory.systemTemp.createTempSync('warp2175-f2');
-      addTearDown(() => temp.deleteSync(recursive: true));
-      const android = MethodChannel('app/android');
-      const channel = MethodChannel(kWarpCountryChannel);
-      messenger.setMockMethodCallHandler(android, (call) async {
-        if (call.method == 'dataDir') return temp.path;
-        return null;
-      });
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        switch (call.method) {
-          case 'hasIpv6Route':
-            return true;
-          case 'getSelection':
-            return '';
-          case 'getCountries':
-            return <dynamic>[];
-          case 'getGateways':
-            return <dynamic>[];
-          case 'getProbes':
-            return <String, dynamic>{};
-        }
-        return null;
-      });
-      addTearDown(() => messenger.setMockMethodCallHandler(android, null));
-      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
-      return temp;
-    }
+  group(
+    'F-2 — live controller threading (same-session country application)',
+    () {
+      // Sync temp dir: async file I/O never completes under the
+      // testWidgets FakeAsync zone (build 2175, F-2 diagnosis).
+      Directory mockPlatform(TestDefaultBinaryMessenger messenger) {
+        final temp = Directory.systemTemp.createTempSync('warp2175-f2');
+        addTearDown(() => temp.deleteSync(recursive: true));
+        const android = MethodChannel('app/android');
+        const channel = MethodChannel(kWarpCountryChannel);
+        messenger.setMockMethodCallHandler(android, (call) async {
+          if (call.method == 'dataDir') return temp.path;
+          return null;
+        });
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          switch (call.method) {
+            case 'hasIpv6Route':
+              return true;
+            case 'getSelection':
+              return '';
+            case 'getCountries':
+              return <dynamic>[];
+            case 'getGateways':
+              return <dynamic>[];
+            case 'getProbes':
+              return <String, dynamic>{};
+          }
+          return null;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(android, null));
+        addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+        return temp;
+      }
 
-    testWidgets('openWarpSettings carries the live controllers',
-        (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      mockPlatform(messenger);
-      final cfwarp = AetherController('cfwarp');
-      final masque = AetherController('masque');
-      final xray = XrayController();
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Builder(
-            builder: (context) => Scaffold(
-              body: TextButton(
-                onPressed: () => openWarpSettings(
-                  context,
-                  xray,
-                  cfwarp: cfwarp,
-                  masque: masque,
+      testWidgets('openWarpSettings carries the live controllers', (
+        tester,
+      ) async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        mockPlatform(messenger);
+        final cfwarp = AetherController('cfwarp');
+        final masque = AetherController('masque');
+        final xray = XrayController();
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => openWarpSettings(
+                    context,
+                    xray,
+                    cfwarp: cfwarp,
+                    masque: masque,
+                  ),
+                  child: const Text('open'),
                 ),
-                child: const Text('open'),
               ),
             ),
           ),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      // Bounded pumps, not pumpAndSettle: the shell's live
-      // controllers keep frames coming (poll timers), so settle
-      // never returns. The pushed page's fields are set at
-      // construction — a few pumped frames are enough.
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 100));
-      final page = tester.widget<WarpSettingsPage>(
-        find.byType(WarpSettingsPage),
-      );
-      expect(identical(page.cfwarp, cfwarp), isTrue);
-      expect(identical(page.masque, masque), isTrue);
-      cfwarp.dispose();
-      masque.dispose();
-      xray.dispose();
-    });
+        );
+        await tester.tap(find.text('open'));
+        // Bounded pumps, not pumpAndSettle: the shell's live
+        // controllers keep frames coming (poll timers), so settle
+        // never returns. The pushed page's fields are set at
+        // construction — a few pumped frames are enough.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 100));
+        final page = tester.widget<WarpSettingsPage>(
+          find.byType(WarpSettingsPage),
+        );
+        expect(identical(page.cfwarp, cfwarp), isTrue);
+        expect(identical(page.masque, masque), isTrue);
+        cfwarp.dispose();
+        masque.dispose();
+        xray.dispose();
+      });
 
-    testWidgets(
+      testWidgets(
         'WarpSettingsPage forwards the live controllers to the country page',
         (tester) async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      mockPlatform(messenger);
-      // Tall viewport: the settings page is long and its text
-      // fields each own a Scrollable, so scrolling to the row
-      // by finder is ambiguous — make the whole page fit.
-      tester.view.physicalSize = const Size(800, 3000);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final cfwarp = AetherController('cfwarp');
-      final masque = AetherController('masque');
-      final xray = XrayController();
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: WarpSettingsPage(xray: xray, cfwarp: cfwarp, masque: masque),
-        ),
+          final messenger =
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+          mockPlatform(messenger);
+          // Tall viewport: the settings page is long and its text
+          // fields each own a Scrollable, so scrolling to the row
+          // by finder is ambiguous — make the whole page fit.
+          tester.view.physicalSize = const Size(800, 3000);
+          tester.view.devicePixelRatio = 1.0;
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          final cfwarp = AetherController('cfwarp');
+          final masque = AetherController('masque');
+          final xray = XrayController();
+          await tester.pumpWidget(
+            MaterialApp(
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: WarpSettingsPage(
+                xray: xray,
+                cfwarp: cfwarp,
+                masque: masque,
+              ),
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
+          await tester.tap(find.text('Warp country'));
+          // Bounded pumps, not pumpAndSettle (see the test above).
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          await tester.pump(const Duration(milliseconds: 100));
+          final page = tester.widget<WarpCountryPage>(
+            find.byType(WarpCountryPage),
+          );
+          // The SAME instances — the country page applies the peer to
+          // these, so a same-session connect sees the picked country
+          // without a restart.
+          expect(identical(page.cfwarp, cfwarp), isTrue);
+          expect(identical(page.masque, masque), isTrue);
+          cfwarp.dispose();
+          masque.dispose();
+          xray.dispose();
+        },
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-      await tester.tap(find.text('Warp country'));
-      // Bounded pumps, not pumpAndSettle (see the test above).
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      await tester.pump(const Duration(milliseconds: 100));
-      final page = tester.widget<WarpCountryPage>(
-        find.byType(WarpCountryPage),
-      );
-      // The SAME instances — the country page applies the peer to
-      // these, so a same-session connect sees the picked country
-      // without a restart.
-      expect(identical(page.cfwarp, cfwarp), isTrue);
-      expect(identical(page.masque, masque), isTrue);
-      cfwarp.dispose();
-      masque.dispose();
-      xray.dispose();
-    });
-  });
+    },
+  );
 
   group('fix C — ladder/country/cleanup (adversarial review)', () {
     Directory mockDataDir(TestDefaultBinaryMessenger messenger) {
@@ -515,64 +530,68 @@ void main() {
       expect(client.selection, 'DE');
     });
 
-    test('H2: reapply is a no-op for Auto — the quick-start pins stand',
-        () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      mockDataDir(messenger);
-      final cfwarp = AetherController('cfwarp');
-      final masque = AetherController('masque');
-      final xray = XrayController();
-      addTearDown(() {
-        cfwarp.dispose();
-        masque.dispose();
-        xray.dispose();
-      });
-      final fake = _FakeClient();
-      const winner = '[2a01:4f8:c2c:123f:64:5::]:2408';
-      await cfwarp.setOptions(cfwarp.options.copyWith(peer: winner));
-      xray.warpProfile.peer = winner;
-      await xray.saveWarpProfile();
-      final out = await reapplyCountryAfterQuickStart(
-        cfwarp: cfwarp,
-        masque: masque,
-        xray: xray,
-        client: fake,
-      );
-      expect(out, isNull);
-      expect(cfwarp.options.peer, winner);
-      expect(xray.warpProfile.peer, winner);
-    });
+    test(
+      'H2: reapply is a no-op for Auto — the quick-start pins stand',
+      () async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        mockDataDir(messenger);
+        final cfwarp = AetherController('cfwarp');
+        final masque = AetherController('masque');
+        final xray = XrayController();
+        addTearDown(() {
+          cfwarp.dispose();
+          masque.dispose();
+          xray.dispose();
+        });
+        final fake = _FakeClient();
+        const winner = '[2a01:4f8:c2c:123f:64:5::]:2408';
+        await cfwarp.setOptions(cfwarp.options.copyWith(peer: winner));
+        xray.warpProfile.peer = winner;
+        await xray.saveWarpProfile();
+        final out = await reapplyCountryAfterQuickStart(
+          cfwarp: cfwarp,
+          masque: masque,
+          xray: xray,
+          client: fake,
+        );
+        expect(out, isNull);
+        expect(cfwarp.options.peer, winner);
+        expect(xray.warpProfile.peer, winner);
+      },
+    );
 
-    test('H2: reapply re-pins the stored country after a quick-start',
-        () async {
-      final messenger =
-          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-      mockDataDir(messenger);
-      final cfwarp = AetherController('cfwarp');
-      final masque = AetherController('masque');
-      final xray = XrayController();
-      addTearDown(() {
-        cfwarp.dispose();
-        masque.dispose();
-        xray.dispose();
-      });
-      final fake = _FakeClient();
-      await fake.setSelection('DE');
-      await cfwarp.setOptions(
-        cfwarp.options.copyWith(peer: 'winner-scan:2408'),
-      );
-      final out = await reapplyCountryAfterQuickStart(
-        cfwarp: cfwarp,
-        masque: masque,
-        xray: xray,
-        client: fake,
-      );
-      expect(out, isNotNull);
-      expect(out, isNot('winner-scan:2408'));
-      expect(cfwarp.options.peer, out);
-      expect(xray.warpProfile.peer, out);
-    });
+    test(
+      'H2: reapply re-pins the stored country after a quick-start',
+      () async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        mockDataDir(messenger);
+        final cfwarp = AetherController('cfwarp');
+        final masque = AetherController('masque');
+        final xray = XrayController();
+        addTearDown(() {
+          cfwarp.dispose();
+          masque.dispose();
+          xray.dispose();
+        });
+        final fake = _FakeClient();
+        await fake.setSelection('DE');
+        await cfwarp.setOptions(
+          cfwarp.options.copyWith(peer: 'winner-scan:2408'),
+        );
+        final out = await reapplyCountryAfterQuickStart(
+          cfwarp: cfwarp,
+          masque: masque,
+          xray: xray,
+          client: fake,
+        );
+        expect(out, isNotNull);
+        expect(out, isNot('winner-scan:2408'));
+        expect(cfwarp.options.peer, out);
+        expect(xray.warpProfile.peer, out);
+      },
+    );
 
     test('H2: reapply throws when the stored country cannot be '
         'resolved', () async {
@@ -692,8 +711,8 @@ void main() {
       // High 12; previously ANY failure marked it).
       final ladderFile = File('${temp.path}/warp/ladder.json');
       if (await ladderFile.exists()) {
-        final doc = jsonDecode(await ladderFile.readAsString())
-            as Map<String, dynamic>;
+        final doc =
+            jsonDecode(await ladderFile.readAsString()) as Map<String, dynamic>;
         expect(doc.containsKey('140bedbf9c3f6d56|v4|masque'), isFalse);
       }
     });
@@ -732,35 +751,47 @@ void main() {
       // The old rule needed BOTH mbps and rttMs on both sides:
       // Frankfurt's 40 Mbit/s with no rtt reading never won.
       expect(
-        warpBestMeasuredGateway([a, b], {
-          a.key: probe(rttMs: 50, mbps: 5.0, at: _now),
-          b.key: probe(mbps: 40.0, at: _now),
-        }),
+        warpBestMeasuredGateway(
+          [a, b],
+          {
+            a.key: probe(rttMs: 50, mbps: 5.0, at: _now),
+            b.key: probe(mbps: 40.0, at: _now),
+          },
+        ),
         b,
       );
       // Higher speed wins when both measured one; rtt breaks the tie.
       expect(
-        warpBestMeasuredGateway([a, b], {
-          a.key: probe(rttMs: 200, mbps: 40.0, at: _now),
-          b.key: probe(rttMs: 60, mbps: 40.0, at: _now),
-        }),
+        warpBestMeasuredGateway(
+          [a, b],
+          {
+            a.key: probe(rttMs: 200, mbps: 40.0, at: _now),
+            b.key: probe(rttMs: 60, mbps: 40.0, at: _now),
+          },
+        ),
         b,
       );
       // Shorter rtt wins when neither measured a speed.
       expect(
-        warpBestMeasuredGateway([a, b], {
-          a.key: probe(rttMs: 120, at: _now),
-          b.key: probe(rttMs: 60, at: _now),
-        }),
+        warpBestMeasuredGateway(
+          [a, b],
+          {
+            a.key: probe(rttMs: 120, at: _now),
+            b.key: probe(rttMs: 60, at: _now),
+          },
+        ),
         b,
       );
       // Nothing measured → first listed; dead gateways are skipped.
       expect(warpBestMeasuredGateway([a, b], {}), a);
       expect(
-        warpBestMeasuredGateway([a, b], {
-          a.key: probe(ok: false, at: _now),
-          b.key: probe(rttMs: 90, at: _now),
-        }),
+        warpBestMeasuredGateway(
+          [a, b],
+          {
+            a.key: probe(ok: false, at: _now),
+            b.key: probe(rttMs: 90, at: _now),
+          },
+        ),
         b,
       );
     });
@@ -789,9 +820,9 @@ class _FakeClient extends WarpCountryClient {
 
   @override
   Future<List<WarpCountryInfo>> getCountries() async => const [
-        WarpCountryInfo(code: 'DE', verified: true, gatewayCount: 2),
-        WarpCountryInfo(code: 'GB', verified: true, gatewayCount: 1),
-      ];
+    WarpCountryInfo(code: 'DE', verified: true, gatewayCount: 2),
+    WarpCountryInfo(code: 'GB', verified: true, gatewayCount: 1),
+  ];
 
   @override
   Future<List<WarpCountryGateway>> getGateways(String country) async {
@@ -812,8 +843,7 @@ class _FakeClient extends WarpCountryClient {
   }
 
   @override
-  Future<Map<String, WarpCountryProbe>> getProbes() async =>
-      Map.of(_probes);
+  Future<Map<String, WarpCountryProbe>> getProbes() async => Map.of(_probes);
 
   @override
   Future<Map<String, WarpCountryProbe>> startPing({String? country}) async {

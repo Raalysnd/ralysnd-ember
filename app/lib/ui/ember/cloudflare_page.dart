@@ -357,9 +357,12 @@ class _CloudflarePageState extends State<CloudflarePage> {
       );
       if (!mounted) return;
       if (group == null) {
-        _toast('No configs came back.');
+        _toast(AppLocalizations.of(context).cloudflareNoConfigsCameBack);
       } else {
-        _toast('${links.length} configs received');
+        _toast(
+          AppLocalizations.of(context)
+              .cloudflareConfigsReceived(links.length.toString()),
+        );
         // _refresh reloads the groups W-B's received module shows.
         await _refresh();
         // Build 2177 (coordinator wiring): donor `CombineCoach.offer` —
@@ -523,7 +526,11 @@ class _CloudflarePageState extends State<CloudflarePage> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Text(
-                      '${row['scriptName']}: ${row['requests']} requests, ${row['errors']} errors',
+                      AppLocalizations.of(context).cloudflareUsageLine(
+                        '${row['scriptName']}',
+                        '${row['requests']}',
+                        '${row['errors']}',
+                      ),
                       style: Ember.body,
                     ),
                   ),
@@ -540,10 +547,13 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     Padding(
                       padding: const EdgeInsets.only(left: 12, bottom: 2),
                       child: Text(
-                        '${f.status}: ${f.requests} requests, '
-                        '${f.errors} errors · ${f.subrequests} '
-                        'subrequests · CPU p99 '
-                        '${f.cpuP99.toStringAsFixed(1)} ms',
+                        AppLocalizations.of(context).cloudflareUsageBreakdown(
+                          f.status,
+                          '${f.requests}',
+                          '${f.errors}',
+                          '${f.subrequests}',
+                          f.cpuP99.toStringAsFixed(1),
+                        ),
                         style: Ember.caption,
                       ),
                     ),
@@ -574,8 +584,9 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     return Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        'Errors in the last 24 hours: $total '
-                        '(worst hour $worstHour: $worst)',
+                        AppLocalizations.of(
+                          context,
+                        ).cloudflareErrorsLast24('$total', worstHour, '$worst'),
                         style: Ember.caption,
                       ),
                     );
@@ -694,8 +705,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     onPressed: _busy ? null : () => _deploy(deployer),
                     child: Text(
                       installed
-                          ? 'Update on Cloudflare'
-                          : 'Install on Cloudflare',
+                          ? AppLocalizations.of(context)
+                                .cloudflareUpdateOnCloudflare
+                          : AppLocalizations.of(context)
+                                .cloudflareInstallOnCloudflare,
                     ),
                   ),
                   // Build 2178: the last deploy failure, on the row

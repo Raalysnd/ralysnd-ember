@@ -152,6 +152,18 @@ const warpProfileSecretsVaultKey = 'warp_profile_secrets';
 String subscriptionSecretsVaultKey(String subscriptionId) =>
     'subscription_secrets_$subscriptionId';
 
+/// Build 2208 (rescan LB7-2): the vault key the direct-
+/// exit baseline IP rides under. It is the user's own
+/// direct-connection address (captured only while the
+/// opt-in leakWarnings gate is on) — more sensitive than
+/// a profile's vaulted exitIp (scan 43), yet it rode
+/// state.json plaintext and every backup export. Now:
+/// vault-only, scrubbed from the document and backups,
+/// device-local on restore (the wgWstunnelUrl pattern).
+/// The capture timestamp stays in the document (it names
+/// no address) so freshness survives the rehydrate.
+const directExitBaselineVaultKey = 'direct_exit_baseline_ip';
+
 bool _nonEmptyString(Object? v) => v is String && v.isNotEmpty;
 
 /// The secret fields of a profile JSON map, as a vault

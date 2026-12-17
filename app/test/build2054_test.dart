@@ -61,9 +61,8 @@ Profile _vless(String id, String address) => Profile(
 
 String _read(String path) => File(path).readAsStringSync();
 
-String _kt(String name) => _read(
-  'android/app/src/main/kotlin/com/ralysnd/ember/$name',
-);
+String _kt(String name) =>
+    _read('android/app/src/main/kotlin/com/ralysnd/ember/$name');
 
 /// The fake 'app/android' channel for the rotate/backup
 /// groups: a running session whose core answers tunnelCheck,
@@ -135,10 +134,7 @@ void main() {
     tearDown(() {
       XrayPlatform.rotateGenerationTimeout = savedTimeout;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
     });
 
     test('rotateConfig returns true once the generation advances', () async {
@@ -147,40 +143,43 @@ void main() {
       expect(fake.gen, 2);
     });
 
+    test('a rotation the native side never completes returns false, '
+        'even though the old core still answers tunnelCheck', () async {
+      fake.advanceGenOnRotate = false;
+      XrayPlatform.rotateGenerationTimeout = const Duration(seconds: 1);
+      expect(await XrayPlatform.rotateConfig('{}'), isFalse);
+      // The old core answers — the proof must not be allowed
+      // to pass on it. (rotateConfig itself refuses first.)
+      expect(await XrayPlatform.tunnelCheck(10808), 50);
+    });
+
     test(
-      'a rotation the native side never completes returns false, '
-      'even though the old core still answers tunnelCheck',
+      'rotateConfig returns false at once when the channel refuses',
       () async {
-        fake.advanceGenOnRotate = false;
-        XrayPlatform.rotateGenerationTimeout = const Duration(seconds: 1);
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('app/android'),
+              (call) async => call.method == 'xrayRotateConfig' ? false : null,
+            );
         expect(await XrayPlatform.rotateConfig('{}'), isFalse);
-        // The old core answers — the proof must not be allowed
-        // to pass on it. (rotateConfig itself refuses first.)
-        expect(await XrayPlatform.tunnelCheck(10808), 50);
       },
     );
 
-    test('rotateConfig returns false at once when the channel refuses', () async {
-      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            (call) async => call.method == 'xrayRotateConfig' ? false : null,
-          );
-      expect(await XrayPlatform.rotateConfig('{}'), isFalse);
-    });
-
-    test('rotateConfig returns false when the session dies mid-rotate', () async {
-      fake.advanceGenOnRotate = false;
-      XrayPlatform.rotateGenerationTimeout = const Duration(seconds: 5);
-      // The session dies 300 ms in: the generation wait must
-      // notice and give up instead of waiting out the timeout.
-      Future<void>.delayed(const Duration(milliseconds: 300), () {
-        fake.running = false;
-      });
-      final stopwatch = Stopwatch()..start();
-      expect(await XrayPlatform.rotateConfig('{}'), isFalse);
-      expect(stopwatch.elapsed.inSeconds, lessThan(5));
-    });
+    test(
+      'rotateConfig returns false when the session dies mid-rotate',
+      () async {
+        fake.advanceGenOnRotate = false;
+        XrayPlatform.rotateGenerationTimeout = const Duration(seconds: 5);
+        // The session dies 300 ms in: the generation wait must
+        // notice and give up instead of waiting out the timeout.
+        Future<void>.delayed(const Duration(milliseconds: 300), () {
+          fake.running = false;
+        });
+        final stopwatch = Stopwatch()..start();
+        expect(await XrayPlatform.rotateConfig('{}'), isFalse);
+        expect(stopwatch.elapsed.inSeconds, lessThan(5));
+      },
+    );
   });
 
   group('Source pins: Batch 5 lifecycle races', () {
@@ -271,7 +270,10 @@ void main() {
       // The old destroy/grace/forcibly-with-no-post-wait pattern
       // is gone from the stop paths.
       expect(_kt('PsiphonVpnService.kt'), isNot(contains('destroyForcibly()')));
-      expect(_kt('LanternVpnService.kt'), isNot(contains('p.destroyForcibly()')));
+      expect(
+        _kt('LanternVpnService.kt'),
+        isNot(contains('p.destroyForcibly()')),
+      );
     });
 
     test('F-M1: the orphan sweep waits for its kills to land', () {
@@ -301,7 +303,10 @@ void main() {
       final kt = _kt('XrayVpnService.kt');
       expect(kt, contains('AtomicFile.writeText(configFile, configJson)'));
       expect(kt, contains('isValidConfigJson(configFile)'));
-      expect(kt, contains('session config.json is torn; rewriting from memory'));
+      expect(
+        kt,
+        contains('session config.json is torn; rewriting from memory'),
+      );
       expect(_kt('AtomicFile.kt'), contains('fun writeText('));
       expect(_kt('AtomicFile.kt'), contains('fd.sync()'));
     });
@@ -375,97 +380,90 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('ember2054-seed-');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            (call) async {
-              switch (call.method) {
-                case 'dataDir':
-                  return '${tempDir.path}/core';
-                case 'openVpnState':
-                  return <String, Object?>{
-                    'available': true,
-                    'running': false,
-                    'connected': false,
-                    'phase': 'idle',
-                    'profileId': '',
-                    'profileName': '',
-                    'sinceMs': 0,
-                    'up': 0,
-                    'down': 0,
-                    'exitIp': '',
-                    'exitCountry': '',
-                    'exitCode': '',
-                    'error': null,
-                    'logTail': <String>[],
-                    'lastExitReason': '',
-                    'lastStage': '',
-                    'lastException': '',
-                  };
-                case 'psiphonState':
-                  return <String, Object?>{
-                    'running': false,
-                    'connected': false,
-                    'vpnMode': true,
-                    'sinceMs': 0,
-                    'up': 0,
-                    'down': 0,
-                    'region': '',
-                    'clientAddress': '',
-                    'regions': <String>[],
-                  };
-                default:
-                  return null;
-              }
-            },
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), (
+            call,
+          ) async {
+            switch (call.method) {
+              case 'dataDir':
+                return '${tempDir.path}/core';
+              case 'openVpnState':
+                return <String, Object?>{
+                  'available': true,
+                  'running': false,
+                  'connected': false,
+                  'phase': 'idle',
+                  'profileId': '',
+                  'profileName': '',
+                  'sinceMs': 0,
+                  'up': 0,
+                  'down': 0,
+                  'exitIp': '',
+                  'exitCountry': '',
+                  'exitCode': '',
+                  'error': null,
+                  'logTail': <String>[],
+                  'lastExitReason': '',
+                  'lastStage': '',
+                  'lastException': '',
+                };
+              case 'psiphonState':
+                return <String, Object?>{
+                  'running': false,
+                  'connected': false,
+                  'vpnMode': true,
+                  'sinceMs': 0,
+                  'up': 0,
+                  'down': 0,
+                  'region': '',
+                  'clientAddress': '',
+                  'regions': <String>[],
+                };
+              default:
+                return null;
+            }
+          });
     });
 
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
       await tempDir.delete(recursive: true);
     });
 
-    test('OpenVPN: a torn store is quarantined, not silently emptied', () async {
-      final file = File('${tempDir.path}/openvpn/state.json');
-      await file.parent.create(recursive: true);
-      await file.writeAsString('{"selectedId": "x", "profiles": [');
-      final c = OpenVpnController();
-      addTearDown(c.dispose);
-      await c.load();
-      expect(c.userProfiles, isEmpty);
-      expect(
-        await File('${tempDir.path}/openvpn/state.json.corrupt').exists(),
-        isTrue,
-      );
-      // And the next save does not silently overwrite the
-      // quarantine with an empty store: the .corrupt copy
-      // still holds the torn bytes.
-      expect(
-        await File(
-          '${tempDir.path}/openvpn/state.json.corrupt',
-        ).readAsString(),
-        '{"selectedId": "x", "profiles": [',
-      );
-    });
+    test(
+      'OpenVPN: a torn store is quarantined, not silently emptied',
+      () async {
+        final file = File('${tempDir.path}/openvpn/state.json');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('{"selectedId": "x", "profiles": [');
+        final c = OpenVpnController();
+        addTearDown(c.dispose);
+        await c.load();
+        expect(c.userProfiles, isEmpty);
+        expect(
+          await File('${tempDir.path}/openvpn/state.json.corrupt').exists(),
+          isTrue,
+        );
+        // And the next save does not silently overwrite the
+        // quarantine with an empty store: the .corrupt copy
+        // still holds the torn bytes.
+        expect(
+          await File('${tempDir.path}/openvpn/state.json.corrupt')
+              .readAsString(),
+          '{"selectedId": "x", "profiles": [',
+        );
+      },
+    );
 
     test('OpenVPN: one bad entry is skipped, the good ones survive', () async {
-      const cfg =
-          'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
+      const cfg = 'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
       final file = File('${tempDir.path}/openvpn/state.json');
       await file.parent.create(recursive: true);
       await file.writeAsString(
         jsonEncode({
           'selectedId': 'good-1',
           'profiles': [
-            {
-              'id': 'good-1',
-              'name': 'Good',
-              'config': cfg,
-            },
+            {'id': 'good-1', 'name': 'Good', 'config': cfg},
             {
               // No config at all: fromJson must not take the
               // whole load down with it.
@@ -480,31 +478,25 @@ void main() {
       final c = OpenVpnController();
       addTearDown(c.dispose);
       await c.load();
-      expect(
-        c.userProfiles.map((p) => p.id),
-        ['good-1', 'good-2'],
-        reason: 'the damaged entry is dropped, never the store',
-      );
+      expect(c.userProfiles.map((p) => p.id), [
+        'good-1',
+        'good-2',
+      ], reason: 'the damaged entry is dropped, never the store');
       expect(c.selectedId, 'good-1');
       // A save now persists the survivors, not an empty store.
       c.select('good-2');
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      final saved =
-          jsonDecode(
-                await File(
-                  '${tempDir.path}/openvpn/state.json',
-                ).readAsString(),
-              )
-              as Map<String, dynamic>;
-      expect(
-        (saved['profiles'] as List).map((e) => (e as Map)['id']),
-        ['good-1', 'good-2'],
-      );
+      final saved = jsonDecode(
+        await File('${tempDir.path}/openvpn/state.json').readAsString(),
+      ) as Map<String, dynamic>;
+      expect((saved['profiles'] as List).map((e) => (e as Map)['id']), [
+        'good-1',
+        'good-2',
+      ]);
     });
 
     test('OpenVPN: a save before load never overwrites the store', () async {
-      const cfg =
-          'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
+      const cfg = 'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
       final file = File('${tempDir.path}/openvpn/state.json');
       await file.parent.create(recursive: true);
       await file.writeAsString(
@@ -528,19 +520,22 @@ void main() {
       );
     });
 
-    test('Psiphon: a torn store is quarantined, settings reset visibly', () async {
-      final file = File('${tempDir.path}/psiphon/state.json');
-      await file.parent.create(recursive: true);
-      await file.writeAsString('{"settings": {"vpnMode": tru');
-      final c = PsiphonController();
-      addTearDown(c.dispose);
-      await c.load();
-      expect(c.settings.vpnMode, isTrue, reason: 'defaults, not a crash');
-      expect(
-        await File('${tempDir.path}/psiphon/state.json.corrupt').exists(),
-        isTrue,
-      );
-    });
+    test(
+      'Psiphon: a torn store is quarantined, settings reset visibly',
+      () async {
+        final file = File('${tempDir.path}/psiphon/state.json');
+        await file.parent.create(recursive: true);
+        await file.writeAsString('{"settings": {"vpnMode": tru');
+        final c = PsiphonController();
+        addTearDown(c.dispose);
+        await c.load();
+        expect(c.settings.vpnMode, isTrue, reason: 'defaults, not a crash');
+        expect(
+          await File('${tempDir.path}/psiphon/state.json.corrupt').exists(),
+          isTrue,
+        );
+      },
+    );
 
     test('Psiphon: settings survive a load/save round-trip', () async {
       final c = PsiphonController();
@@ -550,13 +545,9 @@ void main() {
         ..vpnMode = false
         ..region = 'NL';
       await c.updateSettings(next);
-      final saved =
-          jsonDecode(
-                await File(
-                  '${tempDir.path}/psiphon/state.json',
-                ).readAsString(),
-              )
-              as Map<String, dynamic>;
+      final saved = jsonDecode(
+        await File('${tempDir.path}/psiphon/state.json').readAsString(),
+      ) as Map<String, dynamic>;
       expect(saved['settings']['vpnMode'], isFalse);
       expect(saved['settings']['region'], 'NL');
       expect(
@@ -578,9 +569,8 @@ void main() {
       await c.load();
       expect(c.options.protocol, 'wg', reason: 'cfwarp pins wg either way');
       expect(
-        await File(
-          '${tempDir.path}/aether_cfwarp_options.json.corrupt',
-        ).exists(),
+        await File('${tempDir.path}/aether_cfwarp_options.json.corrupt')
+            .exists(),
         isTrue,
       );
     });
@@ -591,13 +581,9 @@ void main() {
       await c.load();
       final next = c.options.copyWith(scan: 'balanced');
       await c.setOptions(next);
-      final saved =
-          jsonDecode(
-                await File(
-                  '${tempDir.path}/aether_masque_options.json',
-                ).readAsString(),
-              )
-              as Map<String, dynamic>;
+      final saved = jsonDecode(
+        await File('${tempDir.path}/aether_masque_options.json').readAsString(),
+      ) as Map<String, dynamic>;
       expect(saved['scan'], 'balanced');
       final c2 = AetherController('masque');
       addTearDown(c2.dispose);
@@ -614,7 +600,10 @@ void main() {
       // post-migration user (flag set) owns the value.
       s.update(language: 'fa', emberMode: 2, emberEnDefaultApplied: true);
       await Future<void>.delayed(const Duration(milliseconds: 200));
-      expect(await File('${tempDir.path}/app-settings.json.tmp').exists(), isFalse);
+      expect(
+        await File('${tempDir.path}/app-settings.json.tmp').exists(),
+        isFalse,
+      );
       final back = await AppSettings.load(tempDir.path);
       expect(back.language, 'fa');
       expect(back.emberMode, 2);
@@ -641,21 +630,17 @@ void main() {
       tempDir = await Directory.systemTemp.createTemp('ember2054-backup-');
       fake = _FakeAndroid()..running = false;
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            (call) async {
-              if (call.method == 'dataDir') return '${tempDir.path}/core';
-              return fake.handler(call);
-            },
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), (
+            call,
+          ) async {
+            if (call.method == 'dataDir') return '${tempDir.path}/core';
+            return fake.handler(call);
+          });
     });
 
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
       await tempDir.delete(recursive: true);
     });
 
@@ -713,17 +698,20 @@ void main() {
       expect(c.profiles.map((p) => p.id), ['good']);
     });
 
-    test('a document that is not a backup returns false, state untouched', () async {
-      final c = seeded();
-      addTearDown(c.dispose);
-      final before = c.profiles.map((p) => p.id).toList();
-      expect(await c.importBackup('{"profiles": "nope"}'), isNull);
-      expect(await c.importBackup('not json at all'), isNull);
-      expect(await c.importBackup('{"nope": true}'), isNull);
-      expect(c.profiles.map((p) => p.id), before);
-      expect(c.selectedProfileId, 'a');
-      expect(c.warpProfile.protocol, 'wg');
-    });
+    test(
+      'a document that is not a backup returns false, state untouched',
+      () async {
+        final c = seeded();
+        addTearDown(c.dispose);
+        final before = c.profiles.map((p) => p.id).toList();
+        expect(await c.importBackup('{"profiles": "nope"}'), isNull);
+        expect(await c.importBackup('not json at all'), isNull);
+        expect(await c.importBackup('{"nope": true}'), isNull);
+        expect(c.profiles.map((p) => p.id), before);
+        expect(c.selectedProfileId, 'a');
+        expect(c.warpProfile.protocol, 'wg');
+      },
+    );
 
     test('a future schema version returns false, state untouched', () async {
       final c = seeded();
@@ -784,7 +772,13 @@ void main() {
   });
 
   group('F-M16 wrong-typed fromJson fuzz', () {
-    const wrongValues = [42, true, 1.5, ['x'], {'a': 1}];
+    const wrongValues = [
+      42,
+      true,
+      1.5,
+      ['x'],
+      {'a': 1},
+    ];
 
     test('Profile.fromJson never throws on a wrong-typed value', () {
       final good = _vless('a', 'a.example.com').toJson();
@@ -869,33 +863,29 @@ void main() {
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('ember2054-geo-');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            (call) async {
-              switch (call.method) {
-                case 'dataDir':
-                  return '${tempDir.path}/core';
-                case 'xrayState':
-                  return <String, Object?>{
-                    'running': false,
-                    'name': '',
-                    'sinceMs': 0,
-                    'up': 0,
-                    'down': 0,
-                  };
-                default:
-                  return null;
-              }
-            },
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), (
+            call,
+          ) async {
+            switch (call.method) {
+              case 'dataDir':
+                return '${tempDir.path}/core';
+              case 'xrayState':
+                return <String, Object?>{
+                  'running': false,
+                  'name': '',
+                  'sinceMs': 0,
+                  'up': 0,
+                  'down': 0,
+                };
+              default:
+                return null;
+            }
+          });
     });
 
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
       await tempDir.delete(recursive: true);
     });
 
@@ -904,9 +894,8 @@ void main() {
       await dir.create(recursive: true);
       // The old "> 1 MB" check passed this 5 MB torn file
       // forever; the exact-length compare must not.
-      await File(
-        '${dir.path}/geoip.dat',
-      ).writeAsBytes(List<int>.filled(5000000, 0));
+      await File('${dir.path}/geoip.dat')
+          .writeAsBytes(List<int>.filled(5000000, 0));
       final c = XrayController();
       addTearDown(c.dispose);
       await c.load();
@@ -956,23 +945,28 @@ void main() {
   });
 
   group('F-M18 core config atomic write (behavioural)', () {
-    test('setDashboardListen rewrites atomically, keeping other keys', () async {
-      final tempDir = await Directory.systemTemp.createTemp('ember2054-core-');
-      addTearDown(() => tempDir.delete(recursive: true));
-      final file = File('${tempDir.path}/config.json');
-      await file.writeAsString(
-        jsonEncode({
-          'dashboard': {'listen': '127.0.0.1:8080'},
-          'token': 'keep-me',
-        }),
-      );
-      await CoreLocator.setDashboardListen(tempDir.path, '127.0.0.1:9090');
-      final back =
-          jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      expect((back['dashboard'] as Map)['listen'], '127.0.0.1:9090');
-      expect(back['token'], 'keep-me');
-      expect(await File('${tempDir.path}/config.json.tmp').exists(), isFalse);
-    });
+    test(
+      'setDashboardListen rewrites atomically, keeping other keys',
+      () async {
+        final tempDir = await Directory.systemTemp.createTemp(
+          'ember2054-core-',
+        );
+        addTearDown(() => tempDir.delete(recursive: true));
+        final file = File('${tempDir.path}/config.json');
+        await file.writeAsString(
+          jsonEncode({
+            'dashboard': {'listen': '127.0.0.1:8080'},
+            'token': 'keep-me',
+          }),
+        );
+        await CoreLocator.setDashboardListen(tempDir.path, '127.0.0.1:9090');
+        final back =
+            jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+        expect((back['dashboard'] as Map)['listen'], '127.0.0.1:9090');
+        expect(back['token'], 'keep-me');
+        expect(await File('${tempDir.path}/config.json.tmp').exists(), isFalse);
+      },
+    );
 
     test('source pin: the write goes through AtomicJsonStore', () {
       expect(
@@ -1012,15 +1006,15 @@ void main() {
       // establishment-evidence dump appends the box log tail to
       // crash.log — still a log file, never a store.
       expect(
-        'writeAsString('.allMatches(
-          _read('lib/openvpn/openvpn_controller.dart'),
-        ).length,
+        'writeAsString('
+            .allMatches(_read('lib/openvpn/openvpn_controller.dart'))
+            .length,
         0,
       );
       expect(
-        'writeAsString('.allMatches(
-          _read('lib/psiphon/psiphon_controller.dart'),
-        ).length,
+        'writeAsString('
+            .allMatches(_read('lib/psiphon/psiphon_controller.dart'))
+            .length,
         3,
       );
       final psi = _read('lib/psiphon/psiphon_controller.dart');
@@ -1033,7 +1027,9 @@ void main() {
 
     test('F-H9: restore decodes into locals, swaps once, disconnects last', () {
       final dart = _read('lib/xray/xray_controller.dart');
-      final fn = dart.substring(dart.indexOf('Future<BackupRestoreResult?> importBackup'));
+      final fn = dart.substring(
+        dart.indexOf('Future<BackupRestoreResult?> importBackup'),
+      );
       expect(fn, contains('newProfiles = _decodeList'));
       expect(fn, contains('newWarpProfile'));
       expect(fn, contains('newCfGoodIps'));
@@ -1045,7 +1041,8 @@ void main() {
       // attempt — a restore landing mid-connect used to
       // swap the store under the in-flight attempt.
       expect(
-        fn.indexOf('if (xraySessionLive) await disconnect();'),
+        // PIN UPDATED 2208 (L2): false disconnect aborts.
+        fn.indexOf('if (xraySessionLive && !await disconnect())'),
         greaterThan(fn.indexOf('} catch (_) {')),
       );
     });

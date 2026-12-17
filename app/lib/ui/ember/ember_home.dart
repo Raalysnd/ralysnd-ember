@@ -584,6 +584,9 @@ class _V2rayHome extends StatelessWidget {
                   ? l.noProfileSelected
                   : '${l.emberHomeV2raySelectedConfig}: ${p.displayName}',
               hint: l.navServers,
+              // Build 2208 (LC-2): the button node itself
+              // must carry the tap for TalkBack activation.
+              onTap: onOpenServers,
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onOpenServers,
@@ -1000,7 +1003,17 @@ class _V2rayHome extends StatelessWidget {
               Center(
                 child: Text(
                   [
-                    'CONNECTED',
+                    // 2208 (LC-1): the strip's status word is
+                    // the hero's own proof word, localized —
+                    // sessionUp alone (an unproven adopted
+                    // Bridge included) never prints a bare
+                    // Connected the hero contradicts.
+                    (xraySessionProven(xray)
+                            ? l.emberHomeConnected
+                            : xray.connecting
+                            ? l.emberShellConnecting
+                            : l.emberShellConnectedNotAnswering)
+                        .toUpperCase(),
                     if (xray.exitInfo != null &&
                         xray.exitInfo!.displayName.isNotEmpty)
                       xray.exitInfo!.displayName.toUpperCase(),
@@ -1730,37 +1743,53 @@ class _PsiphonHome extends StatelessWidget {
             // hero card (the exit line's old glass strip is
             // folded in here). The hero is a tap zone for the
             // shell's power closure, like the V2Ray ring.
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            Semantics(
+              button: true,
+              enabled: onPowerTap != null,
+              label:
+                  (on && psiphon.trafficProven
+                      ? l.emberHomeConnected
+                      : on
+                      ? l.emberShellTunnelUpNotProven
+                      : state.running
+                      ? l.emberShellConnecting
+                      : l.emberHomeDisconnected) +
+                  (on && exit != null ? ', ${exit.line}' : ''),
+              hint: on ? l.tapToDisconnectPhone : l.tapToConnectPhone,
+              excludeSemantics: true,
               onTap: onPowerTap,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    // Build 2205 (scan 25): never bare
-                    // 'Connected' on the engine's word.
-                    // Round-2: the controller's proof flag
-                    // upgrades the hero, like the bar.
-                    on && psiphon.trafficProven
-                        ? AppLocalizations.of(context).emberHomeConnected
-                        : on
-                        ? AppLocalizations.of(context)
-                              .emberShellTunnelUpNotProven
-                        : state.running
-                        ? AppLocalizations.of(context).emberShellConnecting
-                        : AppLocalizations.of(context).emberHomeDisconnected,
-                    style: Ember.hero,
-                  ),
-                  if (on && exit != null) ...[
-                    const SizedBox(height: 4),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onPowerTap,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      exit.line,
-                      style: Ember.dimStyle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                      // Build 2205 (scan 25): never bare
+                      // 'Connected' on the engine's word.
+                      // Round-2: the controller's proof flag
+                      // upgrades the hero, like the bar.
+                      on && psiphon.trafficProven
+                          ? AppLocalizations.of(context).emberHomeConnected
+                          : on
+                          ? AppLocalizations.of(context)
+                                .emberShellTunnelUpNotProven
+                          : state.running
+                          ? AppLocalizations.of(context).emberShellConnecting
+                          : AppLocalizations.of(context).emberHomeDisconnected,
+                      style: Ember.hero,
                     ),
+                    if (on && exit != null) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        exit.line,
+                        style: Ember.dimStyle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -2236,41 +2265,62 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
 /// its own when no profile is selected, so an offer whose
 /// profile has left the list is still reachable.
 Widget _labOfferRow(BuildContext context, XrayController xray) {
-  return GestureDetector(
-    behavior: HitTestBehavior.opaque,
+  return Semantics(
+    button: true,
+    label: xray.dpiLabOfferProfile != null
+        ? AppLocalizations.of(
+            context,
+          ).emberHomeTheConnectionToFailed(xray.dpiLabOfferProfile!.displayName)
+        : AppLocalizations.of(context).emberHomeAConnectionFailedRun,
+    excludeSemantics: true,
     onTap: () => Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) =>
             DpiLabPage(xray: xray, initialProfileId: xray.dpiLabOfferProfileId),
       ),
     ),
-    child: Row(
-      children: [
-        const Icon(Icons.science_rounded, size: 15, color: Ember.orange),
-        const SizedBox(width: 6),
-        Expanded(
-          child: Text(
-            // The offer is set for ANY
-            // terminal connect failure, not
-            // only a proven block — the text
-            // offers a test, it does not
-            // assert a cause (build 2107,
-            // verification iteration 1). It
-            // names the config that failed,
-            // which is not necessarily the
-            // config this card shows.
-            xray.dpiLabOfferProfile != null
-                ? AppLocalizations.of(context).emberHomeTheConnectionToFailed(
-                    (xray.dpiLabOfferProfile!.displayName).toString(),
-                  )
-                : AppLocalizations.of(context).emberHomeAConnectionFailedRun,
-            style: Ember.caption,
-            overflow: TextOverflow.ellipsis,
-            maxLines: 2,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => DpiLabPage(
+            xray: xray,
+            initialProfileId: xray.dpiLabOfferProfileId,
           ),
         ),
-        const Icon(Icons.chevron_right_rounded, size: 15, color: Ember.orange),
-      ],
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.science_rounded, size: 15, color: Ember.orange),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              // The offer is set for ANY
+              // terminal connect failure, not
+              // only a proven block — the text
+              // offers a test, it does not
+              // assert a cause (build 2107,
+              // verification iteration 1). It
+              // names the config that failed,
+              // which is not necessarily the
+              // config this card shows.
+              xray.dpiLabOfferProfile != null
+                  ? AppLocalizations.of(context).emberHomeTheConnectionToFailed(
+                      (xray.dpiLabOfferProfile!.displayName).toString(),
+                    )
+                  : AppLocalizations.of(context).emberHomeAConnectionFailedRun,
+              style: Ember.caption,
+              overflow: TextOverflow.ellipsis,
+              maxLines: 2,
+            ),
+          ),
+          const Icon(
+            Icons.chevron_right_rounded,
+            size: 15,
+            color: Ember.orange,
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -2355,39 +2405,47 @@ class _DisconnectedHero extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Center(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
+          child: Semantics(
+            button: true,
+            enabled: onPowerTap != null,
+            label: AppLocalizations.of(context).emberHomeConnect,
+            hint: AppLocalizations.of(context).tapToConnectPhone,
+            excludeSemantics: true,
             onTap: onPowerTap,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const SizedBox(
-                  // R1 (pro5-off): the sample's ring spans
-                  // roughly two-thirds of the width — 264 dp
-                  // at the owner's 411 dp surface.
-                  // Build 2148 (FIX 7, class 2): at 264 the
-                  // block outgrew the first viewport — the
-                  // 'Disconnected' hero word was clipped at
-                  // the list's bottom edge, half-painted.
-                  // The ring steps to 224 and the gaps
-                  // tighten so the whole composition (ring,
-                  // CONNECT, hero word) fits above the fold;
-                  // same composition, same proportions.
-                  width: 224,
-                  height: 224,
-                  child: CustomPaint(painter: _PowerRingPainter()),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  AppLocalizations.of(context).emberHomeConnect,
-                  style: const TextStyle(
-                    fontSize: Ember.fontDisplay,
-                    fontWeight: FontWeight.w300,
-                    letterSpacing: 8,
-                    color: Ember.text,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onPowerTap,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(
+                    // R1 (pro5-off): the sample's ring spans
+                    // roughly two-thirds of the width — 264 dp
+                    // at the owner's 411 dp surface.
+                    // Build 2148 (FIX 7, class 2): at 264 the
+                    // block outgrew the first viewport — the
+                    // 'Disconnected' hero word was clipped at
+                    // the list's bottom edge, half-painted.
+                    // The ring steps to 224 and the gaps
+                    // tighten so the whole composition (ring,
+                    // CONNECT, hero word) fits above the fold;
+                    // same composition, same proportions.
+                    width: 224,
+                    height: 224,
+                    child: CustomPaint(painter: _PowerRingPainter()),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 12),
+                  Text(
+                    AppLocalizations.of(context).emberHomeConnect,
+                    style: const TextStyle(
+                      fontSize: Ember.fontDisplay,
+                      fontWeight: FontWeight.w300,
+                      letterSpacing: 8,
+                      color: Ember.text,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

@@ -354,6 +354,21 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
 
   LeakFacts _facts() {
     final xray = widget.xray;
+    // 2208 (L1): a Bridge session is its own engine here —
+    // adopted (state.running false over a live TUN) or own
+    // (a Tailscale bridge used to read as V2Ray below).
+    // DNS stays an honest unknown: the bridge dials its
+    // resolver inside libbox and the app cannot watch it.
+    if (xray.bridgeSessionActive) {
+      final exit = xray.exitInfo;
+      return LeakFacts(
+        engineLabel: AppLocalizations.of(context).emberHomeL3BridgeTo(
+          xray.bridgeSessionKind == 'tailscale' ? 'Tailscale' : 'WireGuard',
+        ),
+        exitIp: exit?.ip ?? '',
+        exitCountryCode: exit?.countryCode ?? '',
+      );
+    }
     if (xray.state.running) {
       final exit = xray.exitInfo;
       return LeakFacts(
@@ -444,7 +459,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                   100 /
                   definitive.length)
               .round();
-    final pingMs = widget.xray.state.running
+    // 2208 (L1): sessionUp — an adopted Bridge session's
+    // profile delay shows too, not a blank over a live TUN.
+    final pingMs = widget.xray.sessionUp
         ? (widget.xray.sessionProfile?.delayMs ?? -1)
         : -1;
     final journal = widget.xray.diagnostics.entries;

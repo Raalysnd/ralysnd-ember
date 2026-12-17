@@ -7856,6 +7856,10 @@ class AppLocalizationsTr extends AppLocalizations {
       'Probed directly — no connection is up.';
 
   @override
+  String get emberDnsPresetsPageProbedDirectlyBridgeUp =>
+      'Probed directly — an L3 bridge session is up, but it has no proxy port to probe through.';
+
+  @override
   String get emberDnsPresetsPageAntiSanctionsResolversRun =>
       'Anti-sanctions resolvers run from inside Iran. They answer on Iranian networks; the private 10.202 addresses never answer from abroad.';
 
@@ -11141,4 +11145,143 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get cloudflareGettingConfigs => 'Getting the configs…';
+
+  @override
+  String get profileShadowTlsUnsupported =>
+      'This ShadowTLS plugin cannot be fronted (unsupported version) — the profile connects without it.';
+
+  @override
+  String get profileShadowTlsNoHost =>
+      'This ShadowTLS plugin has no host= value — it cannot be fronted until one is set.';
+
+  @override
+  String profileShadowTlsNoPassword(String version) {
+    return 'This ShadowTLS v$version plugin has no password= value — it cannot be fronted until one is set.';
+  }
+
+  @override
+  String profileShadowTlsFrontOn(String version, String host) {
+    return 'ShadowTLS v$version front (host $host) — applied by the sing-box engine while ShadowTLS fronting is on in Settings. TCP only.';
+  }
+
+  @override
+  String profileShadowTlsFrontOff(String version, String host) {
+    return 'ShadowTLS v$version front (host $host) — NOT applied while ShadowTLS fronting is off in Settings; the profile connects without it.';
+  }
+
+  @override
+  String get profileEchConfigListBase64 => 'ECH config list (base64)';
+
+  @override
+  String get profileSkipCertVerification =>
+      'Skip certificate verification (insecure)';
+
+  @override
+  String profileNotAppliedByEngine(String fields) {
+    return 'Not applied by the engine: $fields.';
+  }
+
+  @override
+  String profileNaiveUnapplied(String fields) {
+    return 'Link parameters the engine cannot apply: $fields. They are kept and shared, but the session runs without them.';
+  }
+
+  @override
+  String get profileTrustTunnelSni => 'SNI (server name)';
+
+  @override
+  String get profileTrustTunnelAntiDpi => 'Anti-DPI (TLS fragment)';
+
+  @override
+  String get profileTrustTunnelAntiDpiHttp3 =>
+      'Anti-DPI fragmentation does not apply to HTTP/3 (QUIC has no TLS records to fragment).';
+
+  @override
+  String get profileTrustTunnelServedNote =>
+      'Served by the TrustTunnel engine while its switch is on in Settings. Leave SNI empty to use the server address.';
+
+  @override
+  String get profileTrustTunnelProbeNote =>
+      'The TrustTunnel engine runs one connectivity probe through the server when a session starts (its monitoring cannot be switched off; the periodic repeat is silenced).';
+
+  @override
+  String get aetherEchInvalid =>
+      'Use empty (default), auto, or a base64 ECH config.';
+
+  @override
+  String get aetherMasqueSniBody =>
+      'Empty lets the app test the known candidates and use the fastest that answers on this network. A hostname you set is tested first.';
+
+  @override
+  String get aetherTestedAutomatically => 'Tested automatically';
+
+  @override
+  String get cloudflareNoConfigsCameBack => 'No configs came back.';
+
+  @override
+  String cloudflareConfigsReceived(String count) {
+    return '$count configs received';
+  }
+
+  @override
+  String cloudflareUsageLine(String script, String requests, String errors) {
+    return '$script: $requests requests, $errors errors';
+  }
+
+  @override
+  String cloudflareUsageBreakdown(
+    String status,
+    String requests,
+    String errors,
+    String subrequests,
+    String cpu,
+  ) {
+    return '$status: $requests requests, $errors errors · $subrequests subrequests · CPU p99 $cpu ms';
+  }
+
+  @override
+  String cloudflareErrorsLast24(String total, String hour, String worst) {
+    return 'Errors in the last 24 hours: $total (worst hour $hour: $worst)';
+  }
+
+  @override
+  String get cloudflareUpdateOnCloudflare => 'Update on Cloudflare';
+
+  @override
+  String get cloudflareInstallOnCloudflare => 'Install on Cloudflare';
+
+  @override
+  String get iranStopCaps => 'STOP';
+
+  @override
+  String iranRetryLowerMtu(String mtu) {
+    return 'Retry with lower MTU ($mtu)';
+  }
+
+  @override
+  String get warpPingIdentityError =>
+      'The Warp ping identity could not be made — Ping needs one before it can measure. Check the connection and try again.';
+
+  @override
+  String warpPingCountry(String country) {
+    return 'Ping $country';
+  }
+
+  @override
+  String get dpiBestCaps => 'BEST';
+
+  @override
+  String get dpiQuickMs => 'quick ms';
+
+  @override
+  String dpiForgetNetwork(String network) {
+    return 'Forget $network';
+  }
+
+  @override
+  String get appLockBackspace => 'Backspace';
+
+  @override
+  String get shellTrustTunnelOff =>
+      'TrustTunnel is off. Enable the TrustTunnel engine in Settings to connect this config.';
 }

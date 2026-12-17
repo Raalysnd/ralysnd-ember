@@ -1632,8 +1632,7 @@ Future<String?> _editEch(BuildContext context, String current) async {
                 Navigator.of(context).pop(true);
               } else {
                 setState(
-                  () => error =
-                      'Use empty (default), auto, or a base64 ECH config.',
+                  () => error = AppLocalizations.of(context).aetherEchInvalid,
                 );
               }
             },
@@ -1676,9 +1675,7 @@ Future<String?> _editSni(BuildContext context, String current) async {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Empty lets the app test the known candidates and '
-          'use the fastest that answers on this network. '
-          'A hostname you set is tested first.',
+          AppLocalizations.of(context).aetherMasqueSniBody,
           style: Ember.body,
         ),
         const SizedBox(height: 12),
@@ -1999,7 +1996,8 @@ class AetherOptionsPage extends StatelessWidget {
                                   const SizedBox(height: 3),
                                   Text(
                                     o.sni.isEmpty
-                                        ? 'Tested automatically'
+                                        ? AppLocalizations.of(context)
+                                              .aetherTestedAutomatically
                                         : o.sni,
                                     style: Ember.body,
                                   ),

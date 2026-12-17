@@ -756,27 +756,38 @@ class _SenpaiPageState extends State<SenpaiPage>
 
   Widget _actionButton(String label, IconData icon, VoidCallback? onTap) {
     final enabledBtn = onTap != null;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: enabledBtn ? Ember.orange : Ember.surface,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: enabledBtn ? Colors.white : Ember.dim),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: Ember.body.copyWith(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            color: enabledBtn ? Ember.orange : Ember.surface,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 18,
                 color: enabledBtn ? Colors.white : Ember.dim,
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: Ember.body.copyWith(
+                  color: enabledBtn ? Colors.white : Ember.dim,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

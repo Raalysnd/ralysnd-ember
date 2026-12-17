@@ -106,6 +106,10 @@ class _FakeHttpRequest extends Fake implements HttpClientRequest {
   @override
   HttpHeaders get headers => _FakeHeaders();
 
+  // PIN UPDATED 2208 LB7-1: fetcher sets followRedirects=false per hop.
+  @override
+  set followRedirects(bool v) {}
+
   @override
   Future<HttpClientResponse> close() async {
     final bytes = net.bodies[url.host];

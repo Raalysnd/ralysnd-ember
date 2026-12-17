@@ -139,7 +139,17 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
       confirmLabel: AppLocalizations.of(context).remove,
     );
     if (!confirmed) return;
-    await widget.xray.removeUrNetworkAccount(account.id);
+    // 2208 (L2): an unconfirmed disconnect aborts the
+    // removal in the controller — surface its word.
+    try {
+      await widget.xray.removeUrNetworkAccount(account.id);
+    } on StateError catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
     if (!mounted) return;
     setState(() {
       _proxies.remove(account.id);
@@ -163,6 +173,9 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
     try {
       await widget.xray.deleteUrNetworkProxy(account.id, proxy);
       await _loadProxies(account.id);
+    } on StateError catch (e) {
+      // 2208 (L2): disconnect unconfirmed — nothing deleted.
+      if (mounted) setState(() => _errors[account.id] = e.message);
     } on UrNetworkException catch (e) {
       if (mounted) setState(() => _errors[account.id] = e.message);
     } finally {

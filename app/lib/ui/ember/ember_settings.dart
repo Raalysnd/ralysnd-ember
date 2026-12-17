@@ -36,7 +36,8 @@ import '../../xray/hwid.dart';
 import '../../xray/rule_builder_model.dart';
 import '../../xray/ruleset_import.dart';
 import '../../xray/service_exceptions.dart';
-import '../../xray/sub_fetcher.dart' show applySubFetchProxy;
+import '../../xray/sub_fetcher.dart'
+    show CheckedRedirectRefusal, applySubFetchProxy, openRedirectCheckedGet;
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import '../../xray/xray_platform.dart';
@@ -2192,7 +2193,11 @@ class _XraySection extends StatelessWidget {
   /// (lib/xray/sub_fetcher.dart): bounded waits, and the
   /// fetch-via-tunnel proxy directive honoured exactly as
   /// subscription fetches honour it.
-  Future<String> _fetchRulesetBody(String url, AppLocalizations l) async {
+  Future<String> _fetchRulesetBody(
+    String url,
+    AppLocalizations l, {
+    bool allowCleartext = false,
+  }) async {
     final uri = Uri.tryParse(url.trim());
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -2204,11 +2209,24 @@ class _XraySection extends StatelessWidget {
     client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
     applySubFetchProxy(client);
     try {
-      final request = await client.getUrl(uri);
-      request.headers.set('accept', 'application/json');
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
+      // Build 2208 (rescan LB7-1): manual redirects, every
+      // hop re-validated — an https rule-set can no longer
+      // 302 to plain http past the cleartext confirm.
+      // [allowCleartext] is the confirm for THIS address
+      // only; a downgrade hop is refused regardless.
+      final HttpClientResponse response;
+      try {
+        response = await openRedirectCheckedGet(
+          client,
+          uri,
+          allowCleartext: allowCleartext,
+          responseTimeout: const Duration(seconds: 30),
+          decorate: (request, _) =>
+              request.headers.set('accept', 'application/json'),
+        );
+      } on CheckedRedirectRefusal catch (e) {
+        throw FormatException(e.message);
+      }
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw FormatException(
           l.emberSettingsTheRuleSetServer((response.statusCode).toString()),
@@ -2286,7 +2304,11 @@ class _XraySection extends StatelessWidget {
     try {
       result = await importRemoteRuleset(
         url,
-        fetcher: (u) => _fetchRulesetBody(u, AppLocalizations.of(context)),
+        fetcher: (u) => _fetchRulesetBody(
+          u,
+          AppLocalizations.of(context),
+          allowCleartext: allowCleartext,
+        ),
         allowCleartext: allowCleartext,
       );
     } catch (e) {

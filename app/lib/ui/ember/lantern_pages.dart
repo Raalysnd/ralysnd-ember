@@ -628,47 +628,58 @@ class _ServerPickerRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      enabled: onTap != null,
+      label: caption.isEmpty ? label : '$label, $caption',
+      excludeSemantics: true,
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        // The sample's private row carries the orange left
-        // edge; other rows keep a transparent edge of the
-        // same width so the columns stay aligned, over a
-        // hairline under every row.
-        decoration: BoxDecoration(
-          border: Border(
-            left: BorderSide(
-              color: isPrivate ? Ember.orange : Colors.transparent,
-              width: 2,
-            ),
-            bottom: const BorderSide(color: MapUi.line, width: 1),
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
-          child: Row(
-            children: [
-              if (isPrivate) ...[
-                const Icon(Icons.home_rounded, size: 22, color: Ember.orange),
-                const SizedBox(width: 9),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: isPrivate ? Ember.heading : Ember.body),
-                    if (caption.isNotEmpty)
-                      Text(
-                        caption,
-                        style: isPrivate ? Ember.microLabel : Ember.caption,
-                      ),
-                  ],
-                ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          // The sample's private row carries the orange left
+          // edge; other rows keep a transparent edge of the
+          // same width so the columns stay aligned, over a
+          // hairline under every row.
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: isPrivate ? Ember.orange : Colors.transparent,
+                width: 2,
               ),
-              if (selected)
-                Icon(Icons.check_rounded, size: 18, color: Ember.orange),
-            ],
+              bottom: const BorderSide(color: MapUi.line, width: 1),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+            child: Row(
+              children: [
+                if (isPrivate) ...[
+                  const Icon(Icons.home_rounded, size: 22, color: Ember.orange),
+                  const SizedBox(width: 9),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        style: isPrivate ? Ember.heading : Ember.body,
+                      ),
+                      if (caption.isNotEmpty)
+                        Text(
+                          caption,
+                          style: isPrivate ? Ember.microLabel : Ember.caption,
+                        ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  Icon(Icons.check_rounded, size: 18, color: Ember.orange),
+              ],
+            ),
           ),
         ),
       ),

@@ -138,3 +138,42 @@ bool pauseCountdownTickerNeeded({
   required bool pauseScheduled,
   required bool foreground,
 }) => pauseScheduled && foreground;
+
+/// Build 2208 (rescan E1): the wait before the next
+/// BatteryLog.loadDefault() retry after [failures]
+/// consecutive failures: 30 s, 60 s, 120 s, then a
+/// 5-minute cap. The D1 wiring made the tick-end re-sync
+/// re-fire the load immediately, so a persistently
+/// failing load (the exact case BatteryLog's uncached
+/// failure anticipates) spun channel/CPU churn for the
+/// process's life — from startup, even with the report
+/// at its default OFF. Bounded backoff, never a spin;
+/// 30 s first matches the pre-2207 checkpoint cadence
+/// the retry used to ride.
+Duration batteryLogRetryDelay(int failures) {
+  if (failures <= 1) return const Duration(seconds: 30);
+  if (failures == 2) return const Duration(seconds: 60);
+  if (failures == 3) return const Duration(seconds: 120);
+  return const Duration(minutes: 5);
+}
+
+/// Build 2208 (rescan E1): how many consecutive load
+/// failures the report-OFF arm tolerates before it
+/// stops retrying entirely. OFF, the load exists only
+/// to resolve a leftover checkpoint once — a cleanup,
+/// not recording — so a persistently failing load must
+/// not wake the process forever for a feature that is
+/// off. After this many attempts the OFF arm latches
+/// resolved (the checkpoint's age gate at adoption is
+/// the backstop, as before); toggling the report on
+/// and off again re-arms a fresh bounded round. With
+/// the report ON the retry continues at the capped
+/// backoff — a live session's checkpointing is waiting
+/// on the load — but never faster than
+/// [batteryLogRetryDelay].
+const batteryLogOffMaxAttempts = 4;
+
+bool batteryLogRetryAllowed({
+  required bool reportEnabled,
+  required int failures,
+}) => reportEnabled || failures < batteryLogOffMaxAttempts;

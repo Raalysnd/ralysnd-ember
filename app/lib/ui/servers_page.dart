@@ -170,6 +170,9 @@ class _ServersPageState extends State<ServersPage> {
               delay: recommended == null
                   ? null
                   : _Delay(location: recommended, testing: _testing),
+              delayLabel: recommended == null
+                  ? null
+                  : _Delay.labelFor(l, recommended, _testing),
               selected: chosen == '',
               busy: _busy == '',
               onTap: () => _choose(''),
@@ -232,6 +235,7 @@ class _ServersPageState extends State<ServersPage> {
                   title: locationName(l, loc.code, loc.name),
                   subtitle: _subtitle(loc),
                   delay: _Delay(location: loc, testing: _testing),
+                  delayLabel: _Delay.labelFor(l, loc, _testing),
                   selected: chosen == loc.code.toLowerCase(),
                   busy: _busy?.toLowerCase() == loc.code.toLowerCase(),
                   onTap: () => _choose(loc.code),
@@ -329,12 +333,18 @@ class _ChoiceRow extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.delay,
+    this.delayLabel,
   });
 
   final Widget leading;
   final String title;
   final String? subtitle;
   final Widget? delay;
+
+  /// Build 2208 (rescan 2207 LC-3): the delay badge's words,
+  /// so the row's semantics label can carry them when the
+  /// visual subtree is excluded.
+  final String? delayLabel;
   final bool selected;
   final bool busy;
   final VoidCallback onTap;
@@ -343,62 +353,74 @@ class _ChoiceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Material(
-      color: selected
-          ? scheme.primary.withValues(alpha: 0.08)
-          : Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
-          child: Row(
-            children: [
-              leading,
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w500,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 2),
+    // Build 2208 (LC-3): selected was radio-icon only.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: [
+        title,
+        if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
+        if (delayLabel != null && delayLabel!.isNotEmpty) delayLabel!,
+      ].join(', '),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: selected
+            ? scheme.primary.withValues(alpha: 0.08)
+            : Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(14, 12, 12, 12),
+            child: Row(
+              children: [
+                leading,
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Text(
-                        subtitle!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: selected
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                         ),
-                        maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
-              ),
-              if (delay != null) ...[const SizedBox(width: 10), delay!],
-              const SizedBox(width: 6),
-              SizedBox.square(
-                dimension: 24,
-                child: busy
-                    ? const Padding(
-                        padding: EdgeInsets.all(3),
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(
-                        selected
-                            ? Icons.radio_button_checked_rounded
-                            : Icons.radio_button_unchecked_rounded,
-                        color: selected ? scheme.primary : scheme.outline,
-                      ),
-              ),
-            ],
+                if (delay != null) ...[const SizedBox(width: 10), delay!],
+                const SizedBox(width: 6),
+                SizedBox.square(
+                  dimension: 24,
+                  child: busy
+                      ? const Padding(
+                          padding: EdgeInsets.all(3),
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Icon(
+                          selected
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_unchecked_rounded,
+                          color: selected ? scheme.primary : scheme.outline,
+                        ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -416,19 +438,25 @@ class _Delay extends StatelessWidget {
   final Location location;
   final bool testing;
 
+  /// The badge's words (build 2208 LC-3: shared with the
+  /// choice row's semantics label so they cannot drift).
+  static String labelFor(AppLocalizations l, Location loc, bool testing) =>
+      testing
+      ? ''
+      : loc.answered
+      ? l.milliseconds(loc.pingMs)
+      : loc.pingError.isNotEmpty
+      ? l.noAnswer
+      : '—';
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
     final loc = location;
-    final (text, color) = testing
-        ? ('', muted)
-        : loc.answered
-        ? (l.milliseconds(loc.pingMs), delayColor(loc.pingMs))
-        : loc.pingError.isNotEmpty
-        ? (l.noAnswer, muted)
-        : ('—', muted);
+    final text = labelFor(l, loc, testing);
+    final color = (!testing && loc.answered) ? delayColor(loc.pingMs) : muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(

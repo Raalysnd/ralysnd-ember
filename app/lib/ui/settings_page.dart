@@ -1652,6 +1652,11 @@ class _RunningProgramsDialogState extends State<_RunningProgramsDialog> {
                               enabled: !widget.added.contains(
                                 p.name.toLowerCase(),
                               ),
+                              // Build 2208 (LC-3 family): the
+                              // added check was icon-only.
+                              selected: widget.added.contains(
+                                p.name.toLowerCase(),
+                              ),
                               onTap: () => Navigator.pop(context, p),
                             ),
                         ],

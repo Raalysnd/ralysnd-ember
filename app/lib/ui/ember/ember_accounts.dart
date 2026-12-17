@@ -853,7 +853,16 @@ class _V2raySubsState extends State<_V2raySubs> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    await xray.deleteSubscription(sub);
+    // 2208 (L2): an unconfirmed disconnect aborts the
+    // delete in the controller — surface its word.
+    try {
+      await xray.deleteSubscription(sub);
+    } on StateError catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 
   /// Refreshes this subscription, surfacing the fetcher's
@@ -1620,16 +1629,23 @@ class _SubBandState extends State<_SubBand> {
                       ),
                       PopupMenuItem(
                         value: 'autoupdate',
-                        child: Row(
-                          children: [
-                            Expanded(child: Text(l.subAutoUpdate)),
-                            if (sub.autoUpdate)
-                              const Icon(
-                                Icons.check_rounded,
-                                size: 17,
-                                color: Ember.orange,
-                              ),
-                          ],
+                        // Build 2208 (LC-3): checked state was
+                        // icon-only (checkMenuItem shape).
+                        child: Semantics(
+                          label: l.subAutoUpdate,
+                          checked: sub.autoUpdate,
+                          excludeSemantics: true,
+                          child: Row(
+                            children: [
+                              Expanded(child: Text(l.subAutoUpdate)),
+                              if (sub.autoUpdate)
+                                const Icon(
+                                  Icons.check_rounded,
+                                  size: 17,
+                                  color: Ember.orange,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                       PopupMenuItem(

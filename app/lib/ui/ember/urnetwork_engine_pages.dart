@@ -317,30 +317,37 @@ class _PickRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: subtitle == null ? label : '$label, $subtitle',
+      excludeSemantics: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 9),
-        child: Row(
-          children: [
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              size: 18,
-              color: selected ? Ember.orange : Ember.faint,
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label, style: Ember.body),
-                  if (subtitle != null) Text(subtitle!, style: Ember.caption),
-                ],
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 18,
+                color: selected ? Ember.orange : Ember.faint,
               ),
-            ),
-          ],
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: Ember.body),
+                    if (subtitle != null) Text(subtitle!, style: Ember.caption),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -360,25 +367,32 @@ class _CountryRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: '${country.name}, ${latDigits(country.providerCount)}',
+      excludeSemantics: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 7),
-        child: Row(
-          children: [
-            CountryFlag(code: country.countryCode, width: 24),
-            const SizedBox(width: 10),
-            Expanded(child: Text(country.name, style: Ember.body)),
-            Text(latDigits(country.providerCount), style: Ember.caption),
-            const SizedBox(width: 8),
-            Icon(
-              selected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_unchecked_rounded,
-              size: 18,
-              color: selected ? Ember.orange : Ember.faint,
-            ),
-          ],
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(
+            children: [
+              CountryFlag(code: country.countryCode, width: 24),
+              const SizedBox(width: 10),
+              Expanded(child: Text(country.name, style: Ember.body)),
+              Text(latDigits(country.providerCount), style: Ember.caption),
+              const SizedBox(width: 8),
+              Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 18,
+                color: selected ? Ember.orange : Ember.faint,
+              ),
+            ],
+          ),
         ),
       ),
     );

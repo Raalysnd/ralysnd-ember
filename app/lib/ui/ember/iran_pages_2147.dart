@@ -226,7 +226,7 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
                       : _scan,
                   child: Text(
                     _scanning
-                        ? 'STOP'
+                        ? AppLocalizations.of(context).iranStopCaps
                         : AppLocalizations.of(context)
                               .emberIranPages2147RunScan,
                   ),
@@ -433,8 +433,8 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
                       if (mounted) setState(() {});
                     },
               child: Text(
-                'Retry with lower MTU '
-                '(${xray.lastFreezeFinding!.loweredMtu})',
+                AppLocalizations.of(context)
+                    .iranRetryLowerMtu('${xray.lastFreezeFinding!.loweredMtu}'),
               ),
             ),
           ),

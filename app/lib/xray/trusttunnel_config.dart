@@ -122,18 +122,13 @@ List<String> trustTunnelUnappliedFields(Profile p) {
   ];
 }
 
-/// Build 2198 (2197 audit): the fork binary's outbound
-/// monitoring cannot be switched off — one generate_204
-/// probe runs at start-up through the outbound (the
-/// periodic repeat is silenced to 24h in the config
-/// below). Surfaced in the profile editor so the probe
-/// is disclosed where the profile is made, not only in
-/// a code comment.
-const String trustTunnelStartupProbeNote =
-    'The TrustTunnel engine runs one connectivity probe '
-    'through the server when a session starts (its '
-    'monitoring cannot be switched off; the periodic '
-    'repeat is silenced).';
+// Build 2198 (2197 audit): the fork binary's outbound
+// monitoring cannot be switched off — one generate_204
+// probe runs at start-up through the outbound (the
+// periodic repeat is silenced to 24h in the config
+// below). The disclosure shown in the profile editor is
+// the localized profileTrustTunnelProbeNote (build 2208
+// LC-4; it was a hardcoded English const here).
 
 /// The sidecar config for [p]. Callers gate on
 /// [trustTunnelConfigError] first.

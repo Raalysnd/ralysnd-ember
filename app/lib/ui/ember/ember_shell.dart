@@ -861,6 +861,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _budgetTimer?.cancel();
     _batteryCheckpointTimer?.cancel();
     _batteryPendingTimer?.cancel();
+    _batteryLogRetryTimer?.cancel();
     // Round-2 (scan 65): checkpoint the open battery
     // session synchronously instead of closing it — the
     // engine may still be running in its service process
@@ -1580,11 +1581,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // off — the same plain-words refusal.
         'ssh-off' => AppLocalizations.of(context).emberShellSshIsOffEnable,
         // TrustTunnel (2026-12-13): the engine switch is
-        // off — plain words, literal English like the
-        // other engine-specific refusals.
-        'trusttunnel-off' =>
-          'TrustTunnel is off. Enable the TrustTunnel '
-              'engine in Settings to connect this config.',
+        // off — plain words (localized build 2208 LC-4,
+        // like the other engine-specific refusals).
+        'trusttunnel-off' => l.shellTrustTunnelOff,
         // Build 2162 (item 8): a gateway-mode SOCKS profile
         // on a network that reports no default gateway.
         'gateway-unavailable' => AppLocalizations.of(
@@ -2155,6 +2154,60 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// is enabled, so toggling off again re-resolves.
   bool _batteryOffResolved = false;
 
+  /// Build 2208 (rescan E1): bounded backoff for a
+  /// persistently failing BatteryLog.loadDefault(). The
+  /// D1 tick-end re-sync re-fired the load immediately
+  /// on failure — an unbounded spin, from startup, even
+  /// with the report OFF. Now: consecutive failures wait
+  /// batteryLogRetryDelay (30 s -> 5 min cap) behind a
+  /// one-shot retry timer, the sync branches below do
+  /// not fire a tick while a retry is pending, and the
+  /// OFF arm gives up after batteryLogOffMaxAttempts
+  /// (latching _batteryOffResolved) instead of waking
+  /// forever for a feature that is off.
+  int _batteryLogLoadFailures = 0;
+  int _batteryLogRetryAfterMs = 0;
+  Timer? _batteryLogRetryTimer;
+
+  bool get _batteryLogLoadDue =>
+      DateTime.now().millisecondsSinceEpoch >= _batteryLogRetryAfterMs;
+
+  void _noteBatteryLogLoadSuccess() {
+    _batteryLogLoadFailures = 0;
+    _batteryLogRetryAfterMs = 0;
+    _batteryLogRetryTimer?.cancel();
+    _batteryLogRetryTimer = null;
+  }
+
+  /// Records one load failure and arms the one-shot
+  /// retry when policy allows another attempt. Returns
+  /// whether a retry was armed; false = the OFF arm has
+  /// exhausted its bounded attempts and must latch.
+  bool _noteBatteryLogLoadFailure({required bool reportEnabled}) {
+    _batteryLogLoadFailures++;
+    if (!batteryLogRetryAllowed(
+      reportEnabled: reportEnabled,
+      failures: _batteryLogLoadFailures,
+    )) {
+      // No retry pending: clear the gate so toggling the
+      // report ON later attempts at once instead of
+      // waiting out a delay nobody will re-fire.
+      _batteryLogRetryAfterMs = 0;
+      _batteryLogRetryTimer?.cancel();
+      _batteryLogRetryTimer = null;
+      return false;
+    }
+    final delay = batteryLogRetryDelay(_batteryLogLoadFailures);
+    _batteryLogRetryAfterMs =
+        DateTime.now().millisecondsSinceEpoch + delay.inMilliseconds;
+    _batteryLogRetryTimer?.cancel();
+    _batteryLogRetryTimer = Timer(delay, () {
+      _batteryLogRetryTimer = null;
+      if (mounted) unawaited(_batteryTick());
+    });
+    return true;
+  }
+
   /// The battery label for the live Xray session: Concord
   /// and every sidecar get their OWN label (scan 27) —
   /// folding them into 'V2Ray' made Concord-vs-Xray drain
@@ -2283,15 +2336,23 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // recording: it recovers as incomplete (or drops
       // under the noise floor) and is cleared, once.
       if (!_batteryOffResolved) {
+        // Build 2208 (E1): a pending backoff retry is
+        // the only re-fire — never the tick-end re-sync.
+        if (_batteryLog == null && !_batteryLogLoadDue) return;
         _batteryOffResolved = true;
         try {
           _batteryLog ??= await BatteryLog.loadDefault();
         } catch (_) {
-          // Retry on a later OFF tick; the age gate at
-          // adoption is the backstop either way.
-          _batteryOffResolved = false;
+          // Bounded retry (E1): backoff behind a one-shot
+          // timer, and after batteryLogOffMaxAttempts the
+          // OFF arm latches resolved — the age gate at
+          // adoption is the backstop either way, and an
+          // OFF feature must not wake the process forever.
+          final retryArmed = _noteBatteryLogLoadFailure(reportEnabled: false);
+          _batteryOffResolved = !retryArmed;
           return;
         }
+        _noteBatteryLogLoadSuccess();
         final log = _batteryLog;
         if (log != null && log.openSession != null) {
           log.recoverOpenSession();
@@ -2303,17 +2364,25 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _batteryOffResolved = false;
     if (_batteryTracker == null) {
       if (_batteryLogLoading) return;
+      // Build 2208 (E1): while a backoff retry is
+      // pending, ticks (event, checkpoint timer, tick-end
+      // re-sync) must not re-attempt the load — the
+      // one-shot retry timer is the re-fire.
+      if (_batteryLog == null && !_batteryLogLoadDue) return;
       _batteryLogLoading = true;
       try {
         _batteryLog ??= await BatteryLog.loadDefault();
       } catch (_) {
-        // The load is retried on a later tick (BatteryLog does
-        // not cache the failure); the flag must reset either
-        // way or no tick would ever retry.
+        // The load is retried after a bounded backoff
+        // (E1; BatteryLog does not cache the failure);
+        // the flag must reset either way or no tick
+        // would ever retry.
         _batteryLogLoading = false;
+        _noteBatteryLogLoadFailure(reportEnabled: true);
         return;
       }
       _batteryLogLoading = false;
+      _noteBatteryLogLoadSuccess();
       _batteryTracker = BatterySessionTracker(
         onSession: (record) {
           final log = _batteryLog;
@@ -3644,14 +3713,23 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     } else if (!batteryNeeded &&
         reportEnabled &&
         _batteryLog == null &&
-        !_batteryLogLoading) {
+        !_batteryLogLoading &&
+        // Build 2208 (E1): never fire the first-sync tick
+        // into a pending backoff — tick-end re-sync would
+        // loop it. The retry timer re-fires when due.
+        _batteryLogLoadDue) {
       // First sync before the log has loaded: one
       // event tick loads it and resolves/adopts any
       // leftover checkpoint; the tick-end re-sync arms
       // the timer if one is pending or a session is
       // live by then.
       unawaited(_batteryTick());
-    } else if (!batteryNeeded && !reportEnabled && !_batteryOffResolved) {
+    } else if (!batteryNeeded &&
+        !reportEnabled &&
+        !_batteryOffResolved &&
+        // Build 2208 (E1): same backoff gate on the OFF
+        // resolve tick — no loop while the report is OFF.
+        (_batteryLog != null || _batteryLogLoadDue)) {
       // Round-3 (scan 65): an OFF start still resolves
       // a leftover checkpoint once, instead of leaving
       // it on disk for a later enable to adopt stale.
@@ -5857,7 +5935,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Tooltip(
                                   message: _chainStatus,
-                                  child: GestureDetector(
+                                  child: Semantics(
+                                    button: true,
+                                    label: _chainStatus,
+                                    excludeSemantics: true,
                                     onTap: () {
                                       showModalBottomSheet<void>(
                                         context: context,
@@ -5878,12 +5959,35 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                         ),
                                       );
                                     },
-                                    child: Text(
-                                      _chainStatus,
-                                      style: Ember.caption,
-                                      textAlign: TextAlign.center,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        showModalBottomSheet<void>(
+                                          context: context,
+                                          backgroundColor: Ember.surface,
+                                          builder: (sheetContext) => SafeArea(
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.fromLTRB(
+                                                    20,
+                                                    18,
+                                                    20,
+                                                    18,
+                                                  ),
+                                              child: Text(
+                                                _chainStatus,
+                                                style: Ember.body,
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                      child: Text(
+                                        _chainStatus,
+                                        style: Ember.caption,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   ),
                                 ),

@@ -164,7 +164,7 @@ void main() {
 
   group('Build 2192 — source locks', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2207'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2208'));
     });
 
     test('Lab phase never opens or borrows the TUN', () {
@@ -304,14 +304,14 @@ void main() {
       // callback and the catch stop stay
       // ownership-guarded (2 guards).
       final zapAt = controller.indexOf(
-        'Future<void> _startZapretForConnect(String strategy)',
+        'Future<void> _startZapretForConnect(', // PIN UPDATED 2208 L4 supervisionEpoch param
       );
       expect(zapAt, greaterThan(0));
       final zap = controller.substring(
         zapAt,
-        controller.indexOf('Future<void> _startDnsCrypt()', zapAt),
+        controller.indexOf('Future<void> _startDnsCrypt(', zapAt) // PIN UPDATED 2208 L4,
       );
-      expect('if (_sessionZapretStrategy.isEmpty) {'.allMatches(zap).length, 2);
+      expect('if (_sessionZapretStrategy.isEmpty) {'.allMatches(zap).length, 4); // PIN UPDATED 2208 L4: +2 superseded-orphan guards
       final claimAt = zap.indexOf('_sessionZapretStrategy = strategy;');
       expect(claimAt, greaterThan(0));
       // Claim is the entry statement, immediately
@@ -586,6 +586,10 @@ void main() {
         controller,
         contains(
           'Future<bool> _stopTunnel() async {\n'
+          '    // Build 2208 (L4): teardown supersedes any helper\n'
+          '    // supervision read/restart in flight for the ending\n'
+          '    // session — it must not respawn a helper behind us.\n'
+          '    _helperSupervisionEpoch++;\n'
           '    // Build 2206 (A3): the ending session\'s exit\n'
           '    // identity ends at the START of teardown — a\n'
           '    // fetch still in flight through it must not land\n'

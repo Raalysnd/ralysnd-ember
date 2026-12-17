@@ -686,193 +686,203 @@ class WireGuardHomePage extends StatelessWidget {
           // table as a hairline panel under it. The whole
           // composition keeps the old card's tap-through to the
           // configurations panel (the same onOpenServers).
-          GestureDetector(
+          Semantics(
+            button: true,
+            label:
+                '${AppLocalizations.of(context).emberWireguardPagesEngineWireguard}, ${on && wgSelected != null ? (liveness!.proven ? AppLocalizations.of(context).emberHomeConnected : AppLocalizations.of(context).emberWireguardPagesNoResponseYet) : AppLocalizations.of(context).emberShellNotConnected}, ${wgSelected?.displayName ?? AppLocalizations.of(context).emberWireguardPagesWireguard}',
+            hint: AppLocalizations.of(context).navServers,
             onTap: onOpenServers,
-            behavior: HitTestBehavior.opaque,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Build 2144 (reskin, pro6-wireguard sample): the
-                // tracked engine label over the status word.
-                Text(
-                  AppLocalizations.of(context)
-                      .emberWireguardPagesEngineWireguard,
-                  style: Ember.microLabelOrange,
-                ),
-                const SizedBox(height: 10),
-                // Build 2145: the liveness dot and its word move
-                // to a tracked status line — the hero slot below
-                // now carries the profile name, as in the sample.
-                Row(
-                  children: [
-                    Container(
-                      width: 9,
-                      height: 9,
-                      decoration: BoxDecoration(
-                        color: on && wgSelected != null
-                            ? (liveness!.proven ? Ember.green : Ember.warn)
-                            : Ember.faint,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        on && wgSelected != null
-                            ? (liveness!.proven
-                                  ? AppLocalizations.of(context)
-                                        .emberHomeConnected
-                                  : AppLocalizations.of(context)
-                                        .emberWireguardPagesNoResponseYet)
-                            : AppLocalizations.of(context)
-                                  .emberShellNotConnected,
-                        style: Ember.microLabel,
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right_rounded, color: MapUi.faint),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                // Build 2145: the hero profile name at Ember.hero
-                // (the sample's huge light name); with no
-                // selection the hero carries the engine word, as
-                // the status row did before.
-                // Build 2147 (strict-audit F11): no
-                // FittedBox shrink — the name ellipsises at
-                // the column's width instead. (A Flexible
-                // here broke layout: this column scrolls,
-                // so its height is unbounded.)
-                Text(
-                  wgSelected != null
-                      ? wgSelected.displayName
-                      : AppLocalizations.of(context)
-                            .emberWireguardPagesWireguard,
-                  style: Ember.hero,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 6),
-                if (wgSelected != null)
-                  // Build 2145: the sample's mono ENDPOINT line —
-                  // the profile's real endpoint, nothing else.
-                  Text(
-                    AppLocalizations.of(context).emberWireguardPagesEndpoint(
-                      (wgSelected.address).toString(),
-                      (wgSelected.port).toString(),
-                    ),
-                    style: Ember.body.copyWith(
-                      fontFamily: 'monospace',
-                      color: MapUi.body,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                else
-                  Text(
-                    count > 0
-                        ? AppLocalizations.of(context)
-                              .emberWireguardPagesWireguardConfigPickOne(
-                                (latDigits(count)).toString(),
-                                (count == 1 ? '' : 's').toString(),
-                              )
-                        : AppLocalizations.of(context)
-                              .emberWireguardPagesNoWireguardConfigsYet,
-                    style: Ember.body,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                // Build 2144 (pro6-wireguard): the last
-                // handshake as the sample's enormous light
-                // numeral — only the real UAPI handshake age
-                // of a live AmneziaWG session, the one age
-                // this page actually has.
-                if (on &&
-                    wgSelected != null &&
-                    xray.awgSession &&
-                    xray.state.awgHandshakeAgeSec >= 0) ...[
-                  const SizedBox(height: 14),
+            child: GestureDetector(
+              onTap: onOpenServers,
+              behavior: HitTestBehavior.opaque,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Build 2144 (reskin, pro6-wireguard sample): the
+                  // tracked engine label over the status word.
                   Text(
                     AppLocalizations.of(context)
-                        .emberWireguardPagesLastHandshake,
-                    style: Ember.microLabel,
+                        .emberWireguardPagesEngineWireguard,
+                    style: Ember.microLabelOrange,
                   ),
+                  const SizedBox(height: 10),
+                  // Build 2145: the liveness dot and its word move
+                  // to a tracked status line — the hero slot below
+                  // now carries the profile name, as in the sample.
                   Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
                     children: [
-                      Text(
-                        latDigits(xray.state.awgHandshakeAgeSec),
-                        style: Ember.numeral,
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: on && wgSelected != null
+                              ? (liveness!.proven ? Ember.green : Ember.warn)
+                              : Ember.faint,
+                          shape: BoxShape.circle,
+                        ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        AppLocalizations.of(context).emberWireguardPagesSAgo,
-                        style: Ember.dimStyle,
+                      Expanded(
+                        child: Text(
+                          on && wgSelected != null
+                              ? (liveness!.proven
+                                    ? AppLocalizations.of(context)
+                                          .emberHomeConnected
+                                    : AppLocalizations.of(context)
+                                          .emberWireguardPagesNoResponseYet)
+                              : AppLocalizations.of(context)
+                                    .emberShellNotConnected,
+                          style: Ember.microLabel,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: MapUi.faint,
                       ),
                     ],
                   ),
-                ],
-                if (on && wgSelected != null && xray.exitInfo != null) ...[
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 10),
+                  // Build 2145: the hero profile name at Ember.hero
+                  // (the sample's huge light name); with no
+                  // selection the hero carries the engine word, as
+                  // the status row did before.
+                  // Build 2147 (strict-audit F11): no
+                  // FittedBox shrink — the name ellipsises at
+                  // the column's width instead. (A Flexible
+                  // here broke layout: this column scrolls,
+                  // so its height is unbounded.)
                   Text(
-                    AppLocalizations.of(
-                      context,
-                    ).emberWireguardPagesExit((xray.exitInfo!.line).toString()),
-                    style: Ember.caption,
+                    wgSelected != null
+                        ? wgSelected.displayName
+                        : AppLocalizations.of(context)
+                              .emberWireguardPagesWireguard,
+                    style: Ember.hero,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                ],
-                // Build 2116 (audit WGX): the WG session's
-                // exit was measured and came back unproven —
-                // the card says so instead of staying silent.
-                if (on &&
-                    wgSelected != null &&
-                    xray.exitInfo == null &&
-                    xray.wgExitUnverified) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesExitUnverified,
-                    style: Ember.caption,
-                  ),
+                  if (wgSelected != null)
+                    // Build 2145: the sample's mono ENDPOINT line —
+                    // the profile's real endpoint, nothing else.
+                    Text(
+                      AppLocalizations.of(context).emberWireguardPagesEndpoint(
+                        (wgSelected.address).toString(),
+                        (wgSelected.port).toString(),
+                      ),
+                      style: Ember.body.copyWith(
+                        fontFamily: 'monospace',
+                        color: MapUi.body,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    )
+                  else
+                    Text(
+                      count > 0
+                          ? AppLocalizations.of(context)
+                                .emberWireguardPagesWireguardConfigPickOne(
+                                  (latDigits(count)).toString(),
+                                  (count == 1 ? '' : 's').toString(),
+                                )
+                          : AppLocalizations.of(context)
+                                .emberWireguardPagesNoWireguardConfigsYet,
+                      style: Ember.body,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  // Build 2144 (pro6-wireguard): the last
+                  // handshake as the sample's enormous light
+                  // numeral — only the real UAPI handshake age
+                  // of a live AmneziaWG session, the one age
+                  // this page actually has.
+                  if (on &&
+                      wgSelected != null &&
+                      xray.awgSession &&
+                      xray.state.awgHandshakeAgeSec >= 0) ...[
+                    const SizedBox(height: 14),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWireguardPagesLastHandshake,
+                      style: Ember.microLabel,
+                    ),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.baseline,
+                      textBaseline: TextBaseline.alphabetic,
+                      children: [
+                        Text(
+                          latDigits(xray.state.awgHandshakeAgeSec),
+                          style: Ember.numeral,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          AppLocalizations.of(context).emberWireguardPagesSAgo,
+                          style: Ember.dimStyle,
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (on && wgSelected != null && xray.exitInfo != null) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      AppLocalizations.of(context).emberWireguardPagesExit(
+                        (xray.exitInfo!.line).toString(),
+                      ),
+                      style: Ember.caption,
+                    ),
+                  ],
+                  // Build 2116 (audit WGX): the WG session's
+                  // exit was measured and came back unproven —
+                  // the card says so instead of staying silent.
+                  if (on &&
+                      wgSelected != null &&
+                      xray.exitInfo == null &&
+                      xray.wgExitUnverified) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWireguardPagesExitUnverified,
+                      style: Ember.caption,
+                    ),
+                  ],
+                  // Build 2116 (audit WGX-3): the effective
+                  // per-app routing, visible where the user
+                  // looks — an exclusion-caused bypass (the
+                  // browser bypass-listed, an Only set missing
+                  // it) is a WG-surface fact, not a Settings
+                  // secret.
+                  if (wgSelected != null) ...[
+                    const SizedBox(height: 6),
+                    const _WgAppRoutingLine(),
+                  ],
+                  // Build 2075 (item 18): an unproven peer says
+                  // so on the card, in words.
+                  if (liveness != null && !liveness.proven) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      liveness.line,
+                      style: Ember.caption.copyWith(color: Ember.warn),
+                    ),
+                  ],
+                  // Build 2050 (audit C-1): an AmneziaWG profile
+                  // running as plain WireGuard says so here — the
+                  // session is not obfuscated, and the card must
+                  // not imply it is.
+                  if (on && xray.awgFallbackNotice.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      xray.awgFallbackNotice,
+                      style: Ember.caption.copyWith(color: Ember.warn),
+                    ),
+                  ],
+                  // Build 2145: the sample's mono data table as a
+                  // hairline panel under the hero block — the
+                  // selected profile's/session's real figures.
+                  if (wgSelected != null) ...[
+                    const SizedBox(height: 14),
+                    _WgSessionTable(xray: xray, profile: wgSelected),
+                  ],
                 ],
-                // Build 2116 (audit WGX-3): the effective
-                // per-app routing, visible where the user
-                // looks — an exclusion-caused bypass (the
-                // browser bypass-listed, an Only set missing
-                // it) is a WG-surface fact, not a Settings
-                // secret.
-                if (wgSelected != null) ...[
-                  const SizedBox(height: 6),
-                  const _WgAppRoutingLine(),
-                ],
-                // Build 2075 (item 18): an unproven peer says
-                // so on the card, in words.
-                if (liveness != null && !liveness.proven) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    liveness.line,
-                    style: Ember.caption.copyWith(color: Ember.warn),
-                  ),
-                ],
-                // Build 2050 (audit C-1): an AmneziaWG profile
-                // running as plain WireGuard says so here — the
-                // session is not obfuscated, and the card must
-                // not imply it is.
-                if (on && xray.awgFallbackNotice.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    xray.awgFallbackNotice,
-                    style: Ember.caption.copyWith(color: Ember.warn),
-                  ),
-                ],
-                // Build 2145: the sample's mono data table as a
-                // hairline panel under the hero block — the
-                // selected profile's/session's real figures.
-                if (wgSelected != null) ...[
-                  const SizedBox(height: 14),
-                  _WgSessionTable(xray: xray, profile: wgSelected),
-                ],
-              ],
+              ),
             ),
           ),
           const SizedBox(height: 12),
@@ -1668,8 +1678,17 @@ class _WgProfileRow extends StatelessWidget {
                     ),
                   );
                   if (confirm != true || !context.mounted) return;
-                  if (live) await xray.disconnect();
-                  await xray.deleteProfile(p);
+                  // 2208 (L2): deleteProfile's own guard
+                  // disconnects and aborts on an
+                  // unconfirmed stop — surface it.
+                  try {
+                    await xray.deleteProfile(p);
+                  } on StateError catch (e) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(e.message)));
+                    }
+                  }
                 },
               ),
             ],

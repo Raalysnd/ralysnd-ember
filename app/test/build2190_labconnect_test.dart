@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2207'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2208'));
     });
   });
 
@@ -1401,7 +1401,9 @@ void main() {
         'Future<bool> maybeRunScheduledHealth()',
         'Future<void> _runScopedHealth(',
       );
-      expect(_count(health, 'if (_dpiLabRunning) return false;'), 2);
+      // PIN UPDATED 2208 L3: post-await recheck merged with sessionUp.
+      expect(_count(health, 'if (_dpiLabRunning) return false;'), 1);
+      expect(health, contains('if (_dpiLabRunning || sessionUp || scanRunning || connecting)'));
       final housekeeping = _region(
         controller,
         'Future<void> _housekeepingTick2147()',

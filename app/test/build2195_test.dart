@@ -23,7 +23,7 @@ String _dart(String rel) => _read('lib/$rel');
 
 void main() {
   test('pubspec is 2.2.0+2206', () {
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2207'));
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2208'));
   });
 
   group('M1 backup census', () {

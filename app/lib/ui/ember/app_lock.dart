@@ -554,7 +554,8 @@ class _AppLockPageState extends State<AppLockPage> {
                                         child: Semantics(
                                           button: true,
                                           label: key == '<'
-                                              ? 'Backspace'
+                                              ? AppLocalizations.of(context)
+                                                    .appLockBackspace
                                               : key == '='
                                               ? AppLocalizations.of(context)
                                                     .emberAppLockConfirmPin

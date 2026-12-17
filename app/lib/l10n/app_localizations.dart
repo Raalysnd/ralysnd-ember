@@ -13061,6 +13061,12 @@ abstract class AppLocalizations {
   /// **'Probed directly — no connection is up.'**
   String get emberDnsPresetsPageProbedDirectlyNoConnection;
 
+  /// No description provided for @emberDnsPresetsPageProbedDirectlyBridgeUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Probed directly — an L3 bridge session is up, but it has no proxy port to probe through.'**
+  String get emberDnsPresetsPageProbedDirectlyBridgeUp;
+
   /// No description provided for @emberDnsPresetsPageAntiSanctionsResolversRun.
   ///
   /// In en, this message translates to:
@@ -18444,6 +18450,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Getting the configs…'**
   String get cloudflareGettingConfigs;
+
+  /// No description provided for @profileShadowTlsUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This ShadowTLS plugin cannot be fronted (unsupported version) — the profile connects without it.'**
+  String get profileShadowTlsUnsupported;
+
+  /// No description provided for @profileShadowTlsNoHost.
+  ///
+  /// In en, this message translates to:
+  /// **'This ShadowTLS plugin has no host= value — it cannot be fronted until one is set.'**
+  String get profileShadowTlsNoHost;
+
+  /// No description provided for @profileShadowTlsNoPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'This ShadowTLS v{version} plugin has no password= value — it cannot be fronted until one is set.'**
+  String profileShadowTlsNoPassword(String version);
+
+  /// No description provided for @profileShadowTlsFrontOn.
+  ///
+  /// In en, this message translates to:
+  /// **'ShadowTLS v{version} front (host {host}) — applied by the sing-box engine while ShadowTLS fronting is on in Settings. TCP only.'**
+  String profileShadowTlsFrontOn(String version, String host);
+
+  /// No description provided for @profileShadowTlsFrontOff.
+  ///
+  /// In en, this message translates to:
+  /// **'ShadowTLS v{version} front (host {host}) — NOT applied while ShadowTLS fronting is off in Settings; the profile connects without it.'**
+  String profileShadowTlsFrontOff(String version, String host);
+
+  /// No description provided for @profileEchConfigListBase64.
+  ///
+  /// In en, this message translates to:
+  /// **'ECH config list (base64)'**
+  String get profileEchConfigListBase64;
+
+  /// No description provided for @profileSkipCertVerification.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip certificate verification (insecure)'**
+  String get profileSkipCertVerification;
+
+  /// No description provided for @profileNotAppliedByEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Not applied by the engine: {fields}.'**
+  String profileNotAppliedByEngine(String fields);
+
+  /// No description provided for @profileNaiveUnapplied.
+  ///
+  /// In en, this message translates to:
+  /// **'Link parameters the engine cannot apply: {fields}. They are kept and shared, but the session runs without them.'**
+  String profileNaiveUnapplied(String fields);
+
+  /// No description provided for @profileTrustTunnelSni.
+  ///
+  /// In en, this message translates to:
+  /// **'SNI (server name)'**
+  String get profileTrustTunnelSni;
+
+  /// No description provided for @profileTrustTunnelAntiDpi.
+  ///
+  /// In en, this message translates to:
+  /// **'Anti-DPI (TLS fragment)'**
+  String get profileTrustTunnelAntiDpi;
+
+  /// No description provided for @profileTrustTunnelAntiDpiHttp3.
+  ///
+  /// In en, this message translates to:
+  /// **'Anti-DPI fragmentation does not apply to HTTP/3 (QUIC has no TLS records to fragment).'**
+  String get profileTrustTunnelAntiDpiHttp3;
+
+  /// No description provided for @profileTrustTunnelServedNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Served by the TrustTunnel engine while its switch is on in Settings. Leave SNI empty to use the server address.'**
+  String get profileTrustTunnelServedNote;
+
+  /// No description provided for @profileTrustTunnelProbeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'The TrustTunnel engine runs one connectivity probe through the server when a session starts (its monitoring cannot be switched off; the periodic repeat is silenced).'**
+  String get profileTrustTunnelProbeNote;
+
+  /// No description provided for @aetherEchInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Use empty (default), auto, or a base64 ECH config.'**
+  String get aetherEchInvalid;
+
+  /// No description provided for @aetherMasqueSniBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty lets the app test the known candidates and use the fastest that answers on this network. A hostname you set is tested first.'**
+  String get aetherMasqueSniBody;
+
+  /// No description provided for @aetherTestedAutomatically.
+  ///
+  /// In en, this message translates to:
+  /// **'Tested automatically'**
+  String get aetherTestedAutomatically;
+
+  /// No description provided for @cloudflareNoConfigsCameBack.
+  ///
+  /// In en, this message translates to:
+  /// **'No configs came back.'**
+  String get cloudflareNoConfigsCameBack;
+
+  /// No description provided for @cloudflareConfigsReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} configs received'**
+  String cloudflareConfigsReceived(String count);
+
+  /// No description provided for @cloudflareUsageLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{script}: {requests} requests, {errors} errors'**
+  String cloudflareUsageLine(String script, String requests, String errors);
+
+  /// No description provided for @cloudflareUsageBreakdown.
+  ///
+  /// In en, this message translates to:
+  /// **'{status}: {requests} requests, {errors} errors · {subrequests} subrequests · CPU p99 {cpu} ms'**
+  String cloudflareUsageBreakdown(
+    String status,
+    String requests,
+    String errors,
+    String subrequests,
+    String cpu,
+  );
+
+  /// No description provided for @cloudflareErrorsLast24.
+  ///
+  /// In en, this message translates to:
+  /// **'Errors in the last 24 hours: {total} (worst hour {hour}: {worst})'**
+  String cloudflareErrorsLast24(String total, String hour, String worst);
+
+  /// No description provided for @cloudflareUpdateOnCloudflare.
+  ///
+  /// In en, this message translates to:
+  /// **'Update on Cloudflare'**
+  String get cloudflareUpdateOnCloudflare;
+
+  /// No description provided for @cloudflareInstallOnCloudflare.
+  ///
+  /// In en, this message translates to:
+  /// **'Install on Cloudflare'**
+  String get cloudflareInstallOnCloudflare;
+
+  /// No description provided for @iranStopCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'STOP'**
+  String get iranStopCaps;
+
+  /// No description provided for @iranRetryLowerMtu.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry with lower MTU ({mtu})'**
+  String iranRetryLowerMtu(String mtu);
+
+  /// No description provided for @warpPingIdentityError.
+  ///
+  /// In en, this message translates to:
+  /// **'The Warp ping identity could not be made — Ping needs one before it can measure. Check the connection and try again.'**
+  String get warpPingIdentityError;
+
+  /// No description provided for @warpPingCountry.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping {country}'**
+  String warpPingCountry(String country);
+
+  /// No description provided for @dpiBestCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'BEST'**
+  String get dpiBestCaps;
+
+  /// No description provided for @dpiQuickMs.
+  ///
+  /// In en, this message translates to:
+  /// **'quick ms'**
+  String get dpiQuickMs;
+
+  /// No description provided for @dpiForgetNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget {network}'**
+  String dpiForgetNetwork(String network);
+
+  /// No description provided for @appLockBackspace.
+  ///
+  /// In en, this message translates to:
+  /// **'Backspace'**
+  String get appLockBackspace;
+
+  /// No description provided for @shellTrustTunnelOff.
+  ///
+  /// In en, this message translates to:
+  /// **'TrustTunnel is off. Enable the TrustTunnel engine in Settings to connect this config.'**
+  String get shellTrustTunnelOff;
 }
 
 class _AppLocalizationsDelegate

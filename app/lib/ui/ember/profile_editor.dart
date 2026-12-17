@@ -15,7 +15,6 @@ import '../../xray/link_parser.dart' show newProfileId;
 import '../../xray/profile_validation.dart';
 import '../../xray/singbox_config.dart'
     show anyTlsUnappliedFields, naiveUnappliedExtras;
-import '../../xray/trusttunnel_config.dart' show trustTunnelStartupProbeNote;
 import '../../xray/tls_cert_pin.dart';
 import '../../xray/vless_encryption.dart';
 import '../../xray/xray_controller.dart';
@@ -1052,30 +1051,21 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     final st = parseShadowTlsPlugin(plugin);
     if (st == null) {
       if (plugin.trim().toLowerCase().startsWith('shadow-tls')) {
-        return 'This ShadowTLS plugin cannot be fronted '
-            '(unsupported version) — the profile connects '
-            'without it.';
+        return AppLocalizations.of(context).profileShadowTlsUnsupported;
       }
       return AppLocalizations.of(context).emberProfileEditorThisPluginIsNot;
     }
     if (st.host.isEmpty) {
-      return 'This ShadowTLS plugin has no host= value — '
-          'it cannot be fronted until one is set.';
+      return AppLocalizations.of(context).profileShadowTlsNoHost;
     }
     if (st.version >= 2 && st.password.isEmpty) {
-      return 'This ShadowTLS v${st.version} plugin has no '
-          'password= value — it cannot be fronted until '
-          'one is set.';
+      return AppLocalizations.of(context)
+          .profileShadowTlsNoPassword(st.version.toString());
     }
+    final l = AppLocalizations.of(context);
     return widget.xray.settings.shadowTlsFronting
-        ? 'ShadowTLS v${st.version} front (host ${st.host}) '
-              '— applied by the sing-box engine while '
-              'ShadowTLS fronting is on in Settings. '
-              'TCP only.'
-        : 'ShadowTLS v${st.version} front (host ${st.host}) '
-              '— NOT applied while ShadowTLS fronting is '
-              'off in Settings; the profile connects '
-              'without it.';
+        ? l.profileShadowTlsFrontOn(st.version.toString(), st.host)
+        : l.profileShadowTlsFrontOff(st.version.toString(), st.host);
   }
 
   Widget _text(
@@ -2689,19 +2679,22 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       // seen nor undone in the editor.
                       _text(
                         'echConfigList',
-                        'ECH config list (base64)',
+                        AppLocalizations.of(context).profileEchConfigListBase64,
                         multiline: true,
                         mono: true,
                       ),
                       _toggleRow(
-                        'Skip certificate verification (insecure)',
+                        AppLocalizations.of(context)
+                            .profileSkipCertVerification,
                         _p.allowInsecure,
                         (v) => _p.allowInsecure = v,
                       ),
                       if (anyTlsUnappliedFields(_p).isNotEmpty)
                         Text(
-                          'Not applied by the engine: '
-                          '${anyTlsUnappliedFields(_p).join(', ')}.',
+                          AppLocalizations.of(context)
+                              .profileNotAppliedByEngine(
+                                anyTlsUnappliedFields(_p).join(', '),
+                              ),
                           style: Ember.caption,
                         ),
                     ]),
@@ -2911,22 +2904,22 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         ),
                         _text(
                           'echConfigList',
-                          'ECH config list (base64)',
+                          AppLocalizations.of(context)
+                              .profileEchConfigListBase64,
                           multiline: true,
                           mono: true,
                         ),
                         _toggleRow(
-                          'Skip certificate verification (insecure)',
+                          AppLocalizations.of(context)
+                              .profileSkipCertVerification,
                           _p.allowInsecure,
                           (v) => _p.allowInsecure = v,
                         ),
                         if (naiveUnappliedExtras(_p).isNotEmpty)
                           Text(
-                            'Link parameters the engine cannot '
-                            'apply: '
-                            '${naiveUnappliedExtras(_p).join(', ')}. '
-                            'They are kept and shared, but the '
-                            'session runs without them.',
+                            AppLocalizations.of(context).profileNaiveUnapplied(
+                              naiveUnappliedExtras(_p).join(', '),
+                            ),
                             style: Ember.caption,
                           ),
                         Text(
@@ -3074,11 +3067,19 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                     ),
                   if (proto == Protocol.trusttunnel)
                     _section('TrustTunnel', [
-                      _text('sni', 'SNI (server name)'),
-                      _dropdown<String>('Transport', _ttTransport, const [
-                        ('http2', 'HTTP/2 (TLS)'),
-                        ('http3', 'HTTP/3 (QUIC)'),
-                      ], (v) => setState(() => _ttTransport = v)),
+                      _text(
+                        'sni',
+                        AppLocalizations.of(context).profileTrustTunnelSni,
+                      ),
+                      _dropdown<String>(
+                        AppLocalizations.of(context).fieldNetwork,
+                        _ttTransport,
+                        const [
+                          ('http2', 'HTTP/2 (TLS)'),
+                          ('http3', 'HTTP/3 (QUIC)'),
+                        ],
+                        (v) => setState(() => _ttTransport = v),
+                      ),
                       // Build 2198 (2197 audit): anti-DPI
                       // fragmentation is a TLS-record effect
                       // — meaningless on HTTP/3, so the
@@ -3086,27 +3087,37 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       // HTTP/3 form says why.
                       if (_ttTransport == 'http2')
                         _dropdown<String>(
-                          'Anti-DPI (TLS fragment)',
+                          AppLocalizations.of(context)
+                              .profileTrustTunnelAntiDpi,
                           _ttAntiDpi,
-                          const [('off', 'Off'), ('on', 'On')],
+                          [
+                            (
+                              'off',
+                              AppLocalizations.of(context)
+                                  .emberMozillaBootstrapOff,
+                            ),
+                            ('on', AppLocalizations.of(context).emberLabelOn),
+                          ],
                           (v) => setState(() => _ttAntiDpi = v),
                         )
                       else
                         Text(
-                          'Anti-DPI fragmentation does not '
-                          'apply to HTTP/3 (QUIC has no TLS '
-                          'records to fragment).',
+                          AppLocalizations.of(context)
+                              .profileTrustTunnelAntiDpiHttp3,
                           style: Ember.caption,
                         ),
                       Text(
-                        'Served by the TrustTunnel engine while '
-                        'its switch is on in Settings. Leave SNI '
-                        'empty to use the server address.',
+                        AppLocalizations.of(context)
+                            .profileTrustTunnelServedNote,
                         style: Ember.caption,
                       ),
                       // Build 2198: the start-up probe is
                       // disclosed where the profile is made.
-                      Text(trustTunnelStartupProbeNote, style: Ember.caption),
+                      Text(
+                        AppLocalizations.of(context)
+                            .profileTrustTunnelProbeNote,
+                        style: Ember.caption,
+                      ),
                     ]),
                   if (proto == Protocol.sudoku)
                     _section(

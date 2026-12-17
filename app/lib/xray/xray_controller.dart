@@ -3264,6 +3264,11 @@ class XrayController extends ChangeNotifier {
   /// a baseline to compare against.
   String _directExitBaselineIp = '';
   int _directExitBaselineAtMs = 0;
+
+  /// Build 2208 (rescan LB7-2): test seam for the vault
+  /// round-trip — the baseline itself is never shown.
+  @visibleForTesting
+  String get directExitBaselineIpForTest => _directExitBaselineIp;
   bool _leakBaselineFetching = false;
 
   /// The current leak warning ('' = none): set when a
@@ -3380,6 +3385,28 @@ class XrayController extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  /// Build 2208 (rescan 2207 L2): disconnect for a store
+  /// mutation guard, honouring the verdict. A false
+  /// disconnect means the stop is UNCONFIRMED — the TUN
+  /// may still be live — so the mutation aborts with a
+  /// plain StateError the caller surfaces, instead of
+  /// deleting/restoring under a possibly-live tunnel.
+  /// [action] names what was not done, in user words.
+  Future<void> _disconnectOrAbort(String action) async {
+    if (await disconnect()) return;
+    diagnostics.add(
+      'connect',
+      'Disconnect could not be confirmed; $action was '
+          'not done. The session may still be live.',
+      ok: false,
+    );
+    throw StateError(
+      'The disconnect could not be confirmed, so $action '
+      'was not done — the session may still be live. '
+      'Disconnect manually, then try again.',
+    );
   }
 
   /// Build 2207 (N1): the Bridge session is gone
@@ -3572,6 +3599,25 @@ class XrayController extends ChangeNotifier {
   int _sidecarCheckAtMs = 0;
   int _dnsCryptUnreadyTicks = 0;
   int _zapretUnreadyTicks = 0;
+
+  /// Build 2208 (rescan 2207 L4): helper-supervision
+  /// session epoch — bumped at every teardown funnel
+  /// (_stopTunnel entry, the poll drop reap), so a
+  /// supervision read/restart that started under the
+  /// ending session can tell it was superseded and must
+  /// not (re)spawn its helper after teardown. One
+  /// restart in flight per helper, and restarts are
+  /// BOUNDED per epoch: a helper that never readies is
+  /// not stop/start-cycled every ~20 s forever (each
+  /// Zapret cycle dropped the traffic it desyncs).
+  int _helperSupervisionEpoch = 0;
+  final Set<String> _helperRestartInFlight = {};
+  final Map<String, int> _helperRestartAttempts = {};
+  final Map<String, int> _helperRestartEpoch = {};
+  static const int _helperRestartMaxAttempts = 3;
+
+  bool _helperSuperseded(int? epoch) =>
+      epoch != null && epoch != _helperSupervisionEpoch;
 
   /// Build 2125 (audit A25-27): consecutive sidecar
   /// supervision checks that found the process running
@@ -4838,8 +4884,12 @@ class XrayController extends ChangeNotifier {
       // Build 2161: the last native teardown reason + when.
       'lastTeardownReason': lastTeardownReason,
       'lastTeardownAtMs': lastTeardownAtMs,
-      // Build 2161: the leak baseline, same document.
-      'directExitBaselineIp': _directExitBaselineIp,
+      // Build 2161: the leak baseline. Build 2208
+      // (rescan LB7-2): the address itself is vault-only
+      // (directExitBaselineVaultKey) — scrubbed from the
+      // disk document and from every backup export, like
+      // a profile's exitIp. Only the timestamp rides.
+      'directExitBaselineIp': scrubSecrets ? '' : _directExitBaselineIp,
       'directExitBaselineAtMs': _directExitBaselineAtMs,
       'cfGoodIps': cfGoodIps,
       'shapeCache': shapeCache.toJson(),
@@ -5082,6 +5132,20 @@ class XrayController extends ChangeNotifier {
         extractSubscriptionSecrets(s.toJson()),
       );
     }
+    // Build 2208 (rescan LB7-2): the direct-exit baseline
+    // IP vaults with the store secrets — same vault-first
+    // fail-closed ride: a failed write here blocks the
+    // scrubbed document exactly like a profile blob, and
+    // an empty baseline deletes its vault copy so a
+    // cleared address can never resurrect.
+    if (_directExitBaselineIp.isEmpty) {
+      await SecretStore.delete(directExitBaselineVaultKey);
+    } else if (!await SecretStore.store(
+      directExitBaselineVaultKey,
+      _directExitBaselineIp,
+    )) {
+      ok = false;
+    }
     return ok;
   }
 
@@ -5204,6 +5268,24 @@ class XrayController extends ChangeNotifier {
       }
       final blob = await _loadVaultBlob(subscriptionSecretsVaultKey(s.id));
       if (blob.isNotEmpty) _fillSubscriptionSecrets(s, blob);
+    }
+    // Build 2208 (rescan LB7-2): the direct-exit baseline
+    // IP under the same doctrine — a non-empty document
+    // value is a pre-2208 plaintext store (or legacy
+    // backup data already in memory) and wins, reporting
+    // plaintext so the load caller runs the migration
+    // save that vaults + scrubs it this session; the
+    // vault fills only an empty baseline. On a restore
+    // this is device-local: importBackup never decodes a
+    // baseline from the backup document, so the value
+    // here is always this device's own.
+    if (_directExitBaselineIp.isNotEmpty) {
+      foundPlaintext = true;
+    } else {
+      final vaulted = await SecretStore.load(directExitBaselineVaultKey);
+      if (vaulted != null && vaulted.isNotEmpty) {
+        _directExitBaselineIp = vaulted;
+      }
     }
     return foundPlaintext;
   }
@@ -5654,18 +5736,32 @@ class XrayController extends ChangeNotifier {
     client.connectionTimeout = const Duration(seconds: 20);
     client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
     try {
-      final request = await client.getUrl(uri);
-      final response = await request.close().timeout(
-        const Duration(seconds: 30),
-      );
-      // Scan N1: capped while streaming.
-      final body = await decodeRulesetBodyCapped(response);
+      // Build 2208 (rescan LB7-1): manual redirects, every
+      // hop re-validated. This paste path has no cleartext
+      // confirm (importRemoteRuleset refuses a plain-http
+      // initial address), so allowCleartext stays false
+      // and an https -> http downgrade hop is refused
+      // before any cleartext request is sent.
+      final HttpClientResponse response;
+      try {
+        response = await openRedirectCheckedGet(
+          client,
+          uri,
+          allowCleartext: false,
+          responseTimeout: const Duration(seconds: 30),
+          decorate: (request, _) =>
+              request.headers.set('accept', 'application/json'),
+        );
+      } on CheckedRedirectRefusal catch (e) {
+        throw FormatException(e.message);
+      }
       if (response.statusCode != 200) {
         throw FormatException(
           'The rule-set server answered HTTP ${response.statusCode}.',
         );
       }
-      return body;
+      // Scan N1: capped while streaming.
+      return await decodeRulesetBodyCapped(response);
     } finally {
       client.close(force: true);
     }
@@ -6166,14 +6262,28 @@ class XrayController extends ChangeNotifier {
     // tunnel there is nothing to protect (the raw
     // selectedProfileId exclusion below already covers
     // the selection exactly as before).
-    final sessionId = state.running ? (sessionProfile?.id ?? '') : '';
+    // 2208 (L3): sessionUp — an adopted Bridge session
+    // protects its profile exactly like a running one,
+    // by connected id as well as the session profile
+    // (selection may have drifted off it).
+    final sessionId = sessionUp ? (sessionProfile?.id ?? '') : '';
     final victims = profiles
         .where(
           (p) =>
               p.delayFailed &&
               p.id != selectedProfileId &&
               p.id != sessionId &&
+              !(sessionUp && p.id == _connectedProfileId) &&
               p.id != _connectingProfileId &&
+              p.id != switchingProfileId &&
+              // 2208 (L3): while a Bridge session is up,
+              // its Tailscale profile is never a victim —
+              // when adoption could not restore the
+              // identity, no id above names it, and
+              // deleting it (vault secrets included)
+              // under the live TUN is the harm. WireGuard
+              // is already excluded below.
+              !(bridgeSessionActive && p.protocol == Protocol.tailscale) &&
               // WireGuard profiles are managed on their own page;
               // their delay tests ride the Xray core and fail for
               // UDP-filtered endpoints, so this V2Ray-page cleanup
@@ -7419,7 +7529,8 @@ class XrayController extends ChangeNotifier {
             urAccountIdOfProfileId(p.id) == accountId &&
             (p.id == liveId || p.id == selectedProfileId),
       );
-      if (hitsLive) await disconnect();
+      // 2208 (L2): an unconfirmed stop aborts the removal.
+      if (hitsLive) await _disconnectOrAbort('the account removal');
     }
     // Build 2159 (S-1): the removed profiles' own secret
     // blobs go with them (captured before the removal —
@@ -7665,7 +7776,8 @@ class XrayController extends ChangeNotifier {
             p.id.startsWith(prefix) &&
             (p.id == liveId || p.id == selectedProfileId),
       );
-      if (hitsLive) await disconnect();
+      // 2208 (L2): abort before the API removal too.
+      if (hitsLive) await _disconnectOrAbort('the proxy deletion');
     }
     try {
       final client = await _urClientFor(account);
@@ -7900,7 +8012,8 @@ class XrayController extends ChangeNotifier {
             p.subscriptionId == sub.id &&
             (p.id == liveId || p.id == selectedProfileId),
       );
-      if (hitsLive) await disconnect();
+      // 2208 (L2): an unconfirmed stop aborts the delete.
+      if (hitsLive) await _disconnectOrAbort('the subscription deletion');
     }
     // Build 2159 (S-1): the subscription's vault blob and
     // its profiles' blobs go with them (the profile ids are
@@ -8101,11 +8214,26 @@ class XrayController extends ChangeNotifier {
           (p) => p.id.startsWith('proton-') || p.subscriptionId == 'proton',
         )
         .toList();
+    var aborted = false;
     for (final p in doomed) {
-      await deleteProfile(p);
+      try {
+        await deleteProfile(p);
+      } on StateError catch (e) {
+        // 2208 (L2): disconnect unconfirmed — the profile
+        // stays for the next launch's purge, and the
+        // launch chain must not die on it.
+        aborted = true;
+        diagnostics.add(
+          'connect',
+          'Proton purge deferred: ${e.message}',
+          ok: false,
+        );
+      }
     }
-    await SecretStore.delete('proton_session_v1');
-    await SecretStore.delete('proton_wg_v1');
+    if (!aborted) {
+      await SecretStore.delete('proton_session_v1');
+      await SecretStore.delete('proton_wg_v1');
+    }
     try {
       final filesDir = File(await AndroidCore.dataDir()).parent.path;
       final options = File('$filesDir/proton_options.json');
@@ -8151,7 +8279,8 @@ class XrayController extends ChangeNotifier {
             _connectedProfileId == p.id ||
             _connectingProfileId == p.id ||
             switchingProfileId == p.id)) {
-      await disconnect();
+      // 2208 (L2): an unconfirmed stop aborts the delete.
+      await _disconnectOrAbort('the profile deletion');
     }
     profiles.removeWhere((e) => e.id == p.id);
     // Build 2159 (S-1): the profile's vault blob goes with
@@ -8583,7 +8712,20 @@ class XrayController extends ChangeNotifier {
     // 2207 (N1): an adopted Bridge session goes too —
     // the store never swaps under its live TUN (and
     // the connected-id clear below then tells truth).
-    if (xraySessionLive) await disconnect();
+    // 2208 (L2): an UNCONFIRMED stop aborts the restore
+    // (null = the callers' restore-failed surface); the
+    // store and the connected id stay exactly as they
+    // were under the possibly-live TUN.
+    if (xraySessionLive && !await disconnect()) {
+      diagnostics.add(
+        'connect',
+        'Disconnect could not be confirmed; the backup '
+            'restore was not done. The session may still '
+            'be live.',
+        ok: false,
+      );
+      return null;
+    }
     profiles = newProfiles;
     subscriptions = newSubscriptions;
     settings = newSettings;
@@ -9734,7 +9876,9 @@ class XrayController extends ChangeNotifier {
             label: 'DNSCrypt proxy',
             read: DnsCryptPlatform.stateStrict,
             ticks: _dnsCryptUnreadyTicks,
-            restart: _startDnsCrypt,
+            restart: (epoch) => _startDnsCrypt(supervisionEpoch: epoch),
+            stillOwned: () => _sessionDnsCrypt,
+            stopOrphan: DnsCryptPlatform.stop,
           );
         }
         if (_sessionZapretStrategy.isNotEmpty) {
@@ -9744,7 +9888,10 @@ class XrayController extends ChangeNotifier {
             label: 'Zapret desync proxy',
             read: ZapretPlatform.stateStrict,
             ticks: _zapretUnreadyTicks,
-            restart: () => _startZapretForConnect(strategy),
+            restart: (epoch) =>
+                _startZapretForConnect(strategy, supervisionEpoch: epoch),
+            stillOwned: () => _sessionZapretStrategy == strategy,
+            stopOrphan: ZapretPlatform.stop,
           );
         }
       }
@@ -9832,6 +9979,9 @@ class XrayController extends ChangeNotifier {
       // Zapret desync proxy reaps on the same condition —
       // its session is a plain Xray one, so neither sidecar
       // marker is set for it.
+      // Build 2208 (L4): the drop supersedes helper
+      // supervision for the dead session, as teardown does.
+      _helperSupervisionEpoch++;
       if (_sessionSidecarPort != 0 ||
           _sessionSidecarKind.isNotEmpty ||
           _sessionZapretStrategy.isNotEmpty) {
@@ -10382,13 +10532,35 @@ class XrayController extends ChangeNotifier {
   /// wedged helper restarts instead of sitting silent
   /// under "Connected" forever. Returns the new tick
   /// count (0 when ready, or when the restart fired).
+  /// Build 2208 (rescan 2207 L4): generation + in-flight
+  /// + bounded — the epoch/tunnel generation are
+  /// captured before the read and re-checked after it
+  /// and around the restart, so a disconnect landing
+  /// inside either window never leaves an orphan helper
+  /// running with no session; one restart per helper is
+  /// in flight at a time; and a helper that never
+  /// readies gets at most [_helperRestartMaxAttempts]
+  /// restarts per session epoch, then supervision
+  /// stands down (journaled once) instead of cycling
+  /// it forever. A ready read resets the budget.
   Future<int> _superviseHelper({
     required String tag,
     required String label,
     required Future<SidecarState> Function() read,
     required int ticks,
-    required Future<void> Function() restart,
+    required Future<void> Function(int epoch) restart,
+    bool Function()? stillOwned,
+    Future<void> Function()? stopOrphan,
   }) async {
+    // One restart in flight per helper: a check landing
+    // mid-restart neither ticks nor queues a second one.
+    if (_helperRestartInFlight.contains(tag)) return ticks;
+    final epoch = _helperSupervisionEpoch;
+    final gen = _tunnelGen;
+    bool superseded() =>
+        _helperSuperseded(epoch) ||
+        gen != _tunnelGen ||
+        (stillOwned != null && !stillOwned());
     SidecarState? st;
     Object? readError;
     try {
@@ -10396,7 +10568,15 @@ class XrayController extends ChangeNotifier {
     } catch (e) {
       readError = e;
     }
-    if (readError == null && st!.running && st.ready) return 0;
+    // The session ended (or was replaced) inside the
+    // read window: this check belongs to a dead session
+    // — no tick, no journal noise, no restart.
+    if (superseded()) return 0;
+    if (readError == null && st!.running && st.ready) {
+      _helperRestartAttempts.remove(tag);
+      _helperRestartEpoch.remove(tag);
+      return 0;
+    }
     final next = ticks + 1;
     if (readError != null) {
       diagnostics.add(
@@ -10407,17 +10587,69 @@ class XrayController extends ChangeNotifier {
       );
     }
     if (next < 2) return next;
+    if (_helperRestartEpoch[tag] != epoch) {
+      _helperRestartEpoch[tag] = epoch;
+      _helperRestartAttempts[tag] = 0;
+    }
+    final attempts = _helperRestartAttempts[tag] ?? 0;
+    if (attempts >= _helperRestartMaxAttempts) {
+      if (attempts == _helperRestartMaxAttempts) {
+        // Journal the give-up once per epoch.
+        _helperRestartAttempts[tag] = attempts + 1;
+        diagnostics.add(
+          tag,
+          'The $label did not come back after '
+          '$_helperRestartMaxAttempts restarts this '
+          'session; supervision stands down until the '
+          'next session.',
+          ok: false,
+        );
+      }
+      return 2;
+    }
+    _helperRestartAttempts[tag] = attempts + 1;
+    _helperRestartInFlight.add(tag);
     diagnostics.add(
       tag,
       'The $label stopped or stopped answering '
-      'mid-session; restarting it.',
+      'mid-session; restarting it '
+      '(attempt ${attempts + 1} of '
+      '$_helperRestartMaxAttempts).',
       ok: false,
     );
-    unawaited(
-      restart().catchError((Object e) {
-        diagnostics.add(tag, '$label restart failed: $e', ok: false);
-      }),
-    );
+    unawaited(() async {
+      try {
+        await restart(epoch);
+      } catch (e) {
+        if (!superseded()) {
+          diagnostics.add(tag, '$label restart failed: $e', ok: false);
+        }
+      } finally {
+        _helperRestartInFlight.remove(tag);
+        // No orphan on disconnect: the session ended
+        // inside the restart and no current session owns
+        // the helper, so whatever the restart spawned
+        // after teardown's own stop is reaped here. A
+        // new session that owns the helper is never
+        // stopped from under itself.
+        if (superseded() &&
+            stopOrphan != null &&
+            (stillOwned == null || !stillOwned())) {
+          try {
+            await stopOrphan();
+            diagnostics.add(
+              tag,
+              'The $label restart landed after the '
+              'session ended; the orphan helper was '
+              'stopped.',
+              ok: false,
+            );
+          } catch (e) {
+            diagnostics.add(tag, 'Orphan $label stop failed: $e', ok: false);
+          }
+        }
+      }
+    }());
     return 0;
   }
 
@@ -10427,13 +10659,22 @@ class XrayController extends ChangeNotifier {
     required Future<SidecarState> Function() read,
     required int ticks,
     required Future<void> Function() restart,
+    bool Function()? stillOwned,
+    Future<void> Function()? stopOrphan,
   }) => _superviseHelper(
     tag: 'dnscrypt',
     label: 'DNSCrypt proxy',
     read: read,
     ticks: ticks,
-    restart: restart,
+    restart: (_) => restart(),
+    stillOwned: stillOwned,
+    stopOrphan: stopOrphan,
   );
+
+  /// Ends the helper-supervision session epoch exactly
+  /// as teardown does (2208 L4 seam).
+  @visibleForTesting
+  void testEndHelperSession() => _helperSupervisionEpoch++;
 
   /// Drives one state-poll tick against the platform channel's
   /// current answer (build 2081, V-8 test seam): the poll's
@@ -16547,7 +16788,9 @@ class XrayController extends ChangeNotifier {
     // Build 2095 (audit 2.6): a connect in flight is not
     // "idle" — the old gate read only state.running, which
     // stays false through the whole pre-start window.
-    if (state.running || scanRunning || connecting) return false;
+    // 2208 (L3): sessionUp — an adopted Bridge session
+    // is a tunnel up; the scan never runs beside it.
+    if (sessionUp || scanRunning || connecting) return false;
     final subId = selected?.subscriptionId ?? '';
     if (subId.isEmpty) return false;
     final members = profiles.where((p) => p.subscriptionId == subId).toList();
@@ -16557,10 +16800,20 @@ class XrayController extends ChangeNotifier {
         settings.lastSubHealthAtMs +
         settings.subHealthIntervalHours * 3600 * 1000;
     if (now < due) return false;
+    final prevHealthAtMs = settings.lastSubHealthAtMs;
     settings.lastSubHealthAtMs = now;
     await _save();
     // Build 2190 (LC-7): post-await re-check.
-    if (_dpiLabRunning) return false;
+    // 2208 (L3): the session gate re-checks too — a
+    // session (Bridge included) that came up during the
+    // save stands the scan down, and the interval stamp
+    // is handed back so the stand-down does not consume
+    // a whole interval.
+    if (_dpiLabRunning || sessionUp || scanRunning || connecting) {
+      settings.lastSubHealthAtMs = prevHealthAtMs;
+      unawaited(_save());
+      return false;
+    }
     unawaited(_runScopedHealth(members, subId));
     return true;
   }
@@ -17367,12 +17620,22 @@ class XrayController extends ChangeNotifier {
     }
     final p = _profileById(_connectedProfileId);
     if (p == null || _sessionSidecarPort == 0) return false;
-    _sidecarInPlaceRestartUsed = true;
-    _sidecarRestartInFlight = true;
-    try {
-      // Stop ONLY this session's kind — the other engines'
-      // processes are not this session's to reap.
-      switch (_sessionSidecarKind) {
+    // Build 2208 (L4): generation guard — a disconnect
+    // landing inside the stop/start below must not
+    // respawn the sidecar (Concord included, config with
+    // credentials) after teardown.
+    final epoch = _helperSupervisionEpoch;
+    final gen = _tunnelGen;
+    final kind = _sessionSidecarKind;
+    final sessionPort = _sessionSidecarPort;
+    bool superseded() =>
+        _helperSuperseded(epoch) ||
+        gen != _tunnelGen ||
+        _connectedProfileId != p.id ||
+        _sessionSidecarKind != kind ||
+        _sessionSidecarPort != sessionPort;
+    Future<void> stopKind() async {
+      switch (kind) {
         case 'mieru':
           await MieruPlatform.stop();
         case 'sudokubox':
@@ -17384,12 +17647,37 @@ class XrayController extends ChangeNotifier {
         default:
           await SingBoxPlatform.stop();
       }
+    }
+
+    _sidecarInPlaceRestartUsed = true;
+    _sidecarRestartInFlight = true;
+    try {
+      // Stop ONLY this session's kind — the other engines'
+      // processes are not this session's to reap.
+      await stopKind();
+      if (superseded()) return false;
       final port = await _startSidecarFor(p);
-      if (port != _sessionSidecarPort) {
+      if (superseded()) {
+        // Spawned behind teardown: reap it when no
+        // current session owns a sidecar; a new
+        // session's own sidecar is never stopped here.
+        if (_sessionSidecarKind.isEmpty && _sessionSidecarPort == 0) {
+          await stopKind();
+          diagnostics.add(
+            'connect',
+            'The in-place sidecar restart landed after '
+                'the session ended; the orphan sidecar '
+                'was stopped.',
+            ok: false,
+          );
+        }
+        return false;
+      }
+      if (port != sessionPort) {
         diagnostics.add(
           'connect',
           'The $_sidecarLabel restarted on a different port '
-              '($port, the session expects $_sessionSidecarPort); '
+              '($port, the session expects $sessionPort); '
               'the session is being recovered instead.',
           ok: false,
         );
@@ -17629,12 +17917,26 @@ class XrayController extends ChangeNotifier {
   /// there would blackhole the session under a "Connected"
   /// label — the connect throws StateError('zapret-start')
   /// and the shell shows the plain line instead.
-  Future<void> _startZapretForConnect(String strategy) async {
+  Future<void> _startZapretForConnect(
+    String strategy, {
+    int? supervisionEpoch,
+  }) async {
     // Adversarial H2 r5: claim ownership synchronously,
     // before any await — Lab guards see the session owns
     // the proxy throughout the start window.
     _sessionZapretStrategy = strategy;
     await ZapretPlatform.stop();
+    // 2208 (L4): a supervision restart superseded by
+    // teardown inside the stop must not spawn behind it.
+    // With no current owner the stop is re-issued (a
+    // queued spawn is cancelled); a new session's own
+    // Zapret is never stopped from under it.
+    if (_helperSuperseded(supervisionEpoch)) {
+      if (_sessionZapretStrategy.isEmpty) {
+        await ZapretPlatform.stop();
+      }
+      throw StateError('zapret-superseded');
+    }
     final started = await ZapretPlatform.start(buildZapretArgs(strategy));
     if (!started) {
       // 2205r3 (R2-2): cancel a queued/late spawn; the
@@ -17667,6 +17969,15 @@ class XrayController extends ChangeNotifier {
       }
       throw StateError('zapret-start');
     }
+    // 2208 (L4): superseded inside the start/ready
+    // window — never re-stamp ownership for a dead
+    // session, and reap the spawn when nobody owns it.
+    if (_helperSuperseded(supervisionEpoch)) {
+      if (_sessionZapretStrategy.isEmpty) {
+        await ZapretPlatform.stop();
+      }
+      throw StateError('zapret-superseded');
+    }
     _sessionZapretStrategy = strategy;
     diagnostics.add(
       'zapret',
@@ -17681,7 +17992,7 @@ class XrayController extends ChangeNotifier {
   /// diagnostics warning, not a connect failure: the built
   /// config always carries a plain fallback resolver behind
   /// the proxy (see _dnsSection), so DNS still answers.
-  Future<void> _startDnsCrypt() async {
+  Future<void> _startDnsCrypt({int? supervisionEpoch}) async {
     try {
       final coreDir = await AndroidCore.dataDir();
       final dir = Directory('${File(coreDir).parent.path}/dnscrypt');
@@ -17690,9 +18001,18 @@ class XrayController extends ChangeNotifier {
       // Build 2116 (AB-13): atomic, like the sing-box
       // config above.
       await AtomicJsonStore.writeText(toml, buildDnsCryptConfig(dir.path));
+      // 2208 (L4): superseded by teardown inside the
+      // write window — do not claim or spawn behind it.
+      if (_helperSuperseded(supervisionEpoch)) return;
       // 2205r3 (R2-2): claim before start, cancel on failure.
       _sessionDnsCrypt = true;
       final started = await DnsCryptPlatform.start(['-config', toml.path]);
+      // 2208 (L4): superseded inside the start — reap
+      // the spawn when no current session owns it.
+      if (_helperSuperseded(supervisionEpoch)) {
+        if (!_sessionDnsCrypt) await DnsCryptPlatform.stop();
+        return;
+      }
       if (!started) {
         await DnsCryptPlatform.stop();
         // Marker stands only if it may still be running.
@@ -17716,6 +18036,12 @@ class XrayController extends ChangeNotifier {
       }
       SidecarState? lastSt;
       for (var i = 0; i < 12; i++) {
+        // 2208 (L4): teardown inside the ready wait ends
+        // it; an unowned spawn is reaped, never orphaned.
+        if (_helperSuperseded(supervisionEpoch)) {
+          if (!_sessionDnsCrypt) await DnsCryptPlatform.stop();
+          return;
+        }
         final st = await DnsCryptPlatform.state();
         lastSt = st;
         if (st.ready) return;
@@ -19772,6 +20098,10 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<bool> _stopTunnel() async {
+    // Build 2208 (L4): teardown supersedes any helper
+    // supervision read/restart in flight for the ending
+    // session — it must not respawn a helper behind us.
+    _helperSupervisionEpoch++;
     // Build 2206 (A3): the ending session's exit
     // identity ends at the START of teardown — a
     // fetch still in flight through it must not land
@@ -19918,6 +20248,15 @@ class XrayController extends ChangeNotifier {
         bridgeSessionProven = false;
       }
     }
+    // Build 2208 (L2): captured so an UNCONFIRMED Bridge
+    // stop can keep the live session's identity (below)
+    // instead of clearing it under a possibly-live TUN.
+    final endingConnectedId = _connectedProfileId;
+    final endingUnderlay = _sessionUnderlay;
+    final endingChainOverlay = _sessionChainOverlay;
+    final endingZapretMarker = _sessionZapretMarker;
+    final endingDnsCryptMarker = _sessionDnsCryptMarker;
+    final endingWgWstunnelMarker = _sessionWgWstunnelMarker;
     _connectedProfileId = '';
     // Build 2098 (post-2097 audit M16): the session's
     // captured underlay ends with the session.
@@ -19983,6 +20322,23 @@ class XrayController extends ChangeNotifier {
     // by _stopSidecars and the caller must not raise
     // the next engine over the helper.
     if (!sidecarsStopped || !bridgeStopped || !dnscryptStopped) {
+      // Build 2208 (L2): the Bridge TUN may still be
+      // live — its session identity and label markers
+      // stay with it (only when nothing newer claimed
+      // the identity meanwhile), so surfaces and guards
+      // keep naming the session that is still up.
+      if (!bridgeStopped &&
+          bridgeSessionActive &&
+          _connectedProfileId.isEmpty &&
+          endingConnectedId.isNotEmpty) {
+        _connectedProfileId = endingConnectedId;
+        _sessionUnderlay = endingUnderlay;
+        _sessionChainOverlay = endingChainOverlay;
+        _sessionZapretMarker = endingZapretMarker;
+        _sessionDnsCryptMarker = endingDnsCryptMarker;
+        _sessionWgWstunnelMarker = endingWgWstunnelMarker;
+        unawaited(_save());
+      }
       lastError =
           'A helper engine did not stop — it may still be '
           'running. Try Disconnect again.';
@@ -20033,7 +20389,9 @@ class XrayController extends ChangeNotifier {
         false,
       );
     }
-    if (_sessionSidecarPort != 0 || state.running || _sidecarBusy) {
+    // 2208 (L3): sessionUp — a test sidecar never starts
+    // beside a live Bridge session either.
+    if (_sessionSidecarPort != 0 || sessionUp || _sidecarBusy) {
       throw StateError('sidecar-busy');
     }
     final port = await _startSidecarFor(p);
@@ -20765,7 +21123,11 @@ class XrayController extends ChangeNotifier {
   /// is stamped or stored.
   Future<Map<String, int>> testPresetDns(List<String> servers) async {
     if (servers.isEmpty) return const {};
-    if (state.running) {
+    // 2208 (L1): a Bridge session has no SOCKS inbound to
+    // probe through (own sessions stamp running with no
+    // Xray core behind the port) — direct, as the DNS
+    // presets caption now says.
+    if (state.running && !bridgeSessionActive) {
       return XrayPlatform.dnsPingViaPort(
         settings.socksPort,
         servers,
@@ -20874,6 +21236,9 @@ class XrayController extends ChangeNotifier {
           settings.regionHopPanelUrl,
           settings.deviceHwid,
           settings.wgWstunnelUrl,
+          // Build 2208 (LB7-2): the user's own direct
+          // address never rides a share bundle.
+          _directExitBaselineIp,
         ],
       );
     } catch (_) {

@@ -224,6 +224,7 @@ class _DpiLabPageState extends State<DpiLabPage> {
                               '${p.protocol.label} · ${p.address}:${p.port}',
                               style: Ember.caption,
                             ),
+                            selected: p.id == _profileId,
                             onTap: () => Navigator.of(pageContext).pop(p.id),
                           ),
                       ],
@@ -590,6 +591,28 @@ class _DpiLabPageState extends State<DpiLabPage> {
         SnackBar(
           content: Text(
             AppLocalizations.of(context).emberDpiLabPageASessionIsPaused,
+          ),
+        ),
+      );
+      return;
+    }
+    // 2208 (L1): a Bridge session (adopted — running
+    // false — or own) is live and is never bounced to
+    // apply a winner: the winner IS it when the connected
+    // id names it, and any other winner is another
+    // engine's session, named instead of dropped through
+    // a full reconnect. An unknown connected id cannot
+    // claim the winner is the live config.
+    if (xray.bridgeSessionActive) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            xray.connectedProfileId.isNotEmpty &&
+                    xray.connectedProfileId == p.id
+                ? AppLocalizations.of(context)
+                      .emberDpiLabPageAlreadyConnectedToThis
+                : AppLocalizations.of(context)
+                      .emberDpiLabPageAnotherEngineSessionIs,
           ),
         ),
       );
@@ -1240,7 +1263,9 @@ class _LabPageView extends StatelessWidget {
                             ),
                           ],
                         ),
-                        if (xray.state.running) ...[
+                        // 2208 (L1): sessionUp — an adopted
+                        // Bridge session is live here too.
+                        if (xray.sessionUp) ...[
                           const SizedBox(height: 6),
                           Text(
                             AppLocalizations.of(context)
@@ -1310,51 +1335,65 @@ class _LabPageView extends StatelessWidget {
                             ),
                           ],
                         ] else ...[
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            // Gated on acting too (iteration 4): a
-                            // picker sheet opened during Connect-now
-                            // would be the route the success pop()
-                            // closes, wedging the page in acting.
+                          Semantics(
+                            button: true,
+                            label: profile == null
+                                ? AppLocalizations.of(context)
+                                      .emberDpiLabPageChooseAConfig
+                                : '${profile.displayName}, ${profile.protocol.label} · ${profile.address}:${profile.port}',
+                            excludeSemantics: true,
                             onTap: (running || acting)
                                 ? () => onExplainMessage(
                                     AppLocalizations.of(context)
                                         .emberDpiLabPageDisabledWhileRunning,
                                   )
                                 : onPickProfile,
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        profile?.displayName ??
-                                            AppLocalizations.of(context)
-                                                .emberDpiLabPageChooseAConfig,
-                                        style: Ember.body.copyWith(
-                                          color: Ember.text,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              // Gated on acting too (iteration 4): a
+                              // picker sheet opened during Connect-now
+                              // would be the route the success pop()
+                              // closes, wedging the page in acting.
+                              onTap: (running || acting)
+                                  ? () => onExplainMessage(
+                                      AppLocalizations.of(context)
+                                          .emberDpiLabPageDisabledWhileRunning,
+                                    )
+                                  : onPickProfile,
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          profile?.displayName ??
+                                              AppLocalizations.of(context)
+                                                  .emberDpiLabPageChooseAConfig,
+                                          style: Ember.body.copyWith(
+                                            color: Ember.text,
+                                          ),
                                         ),
-                                      ),
-                                      Text(
-                                        profile != null
-                                            ? '${profile.protocol.label} · '
-                                                  '${profile.address}:${profile.port}'
-                                            : AppLocalizations.of(
-                                                context,
-                                              ).emberDpiLabPageThePreviousConfigIs,
-                                        style: Ember.caption,
-                                      ),
-                                    ],
+                                        Text(
+                                          profile != null
+                                              ? '${profile.protocol.label} · '
+                                                    '${profile.address}:${profile.port}'
+                                              : AppLocalizations.of(
+                                                  context,
+                                                ).emberDpiLabPageThePreviousConfigIs,
+                                          style: Ember.caption,
+                                        ),
+                                      ],
+                                    ),
                                   ),
-                                ),
-                                const Icon(
-                                  Icons.unfold_more_rounded,
-                                  size: 18,
-                                  color: Ember.orange,
-                                ),
-                              ],
+                                  const Icon(
+                                    Icons.unfold_more_rounded,
+                                    size: 18,
+                                    color: Ember.orange,
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                           if (excluded > 0) ...[
@@ -1458,8 +1497,14 @@ class _LabPageView extends StatelessWidget {
                       // exact defect this build exists to fix.
                       Row(
                         children: [
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          Semantics(
+                            button: true,
+                            enabled:
+                                (running || acting) ||
+                                labTicked != labCandidates.length,
+                            label: AppLocalizations.of(context)
+                                .emberDpiLabPageSelectAll,
+                            excludeSemantics: true,
                             onTap: (running || acting)
                                 ? () => onExplainMessage(
                                     AppLocalizations.of(context)
@@ -1468,29 +1513,46 @@ class _LabPageView extends StatelessWidget {
                                 : labTicked == labCandidates.length
                                 ? null
                                 : onSelectAll,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: 1,
-                                child: Text(
-                                  AppLocalizations.of(context)
-                                      .emberDpiLabPageSelectAll,
-                                  style: Ember.caption.copyWith(
-                                    color:
-                                        (running ||
-                                            acting ||
-                                            labTicked == labCandidates.length)
-                                        ? Ember.faint
-                                        : Ember.orange,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: (running || acting)
+                                  ? () => onExplainMessage(
+                                      AppLocalizations.of(context)
+                                          .emberDpiLabPageDisabledWhileRunning,
+                                    )
+                                  : labTicked == labCandidates.length
+                                  ? null
+                                  : onSelectAll,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1,
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .emberDpiLabPageSelectAll,
+                                    style: Ember.caption.copyWith(
+                                      color:
+                                          (running ||
+                                              acting ||
+                                              labTicked == labCandidates.length)
+                                          ? Ember.faint
+                                          : Ember.orange,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 16),
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                          Semantics(
+                            button: true,
+                            enabled: (running || acting) || labTicked != 0,
+                            label: AppLocalizations.of(context)
+                                .emberDpiLabPageSelectNone,
+                            excludeSemantics: true,
                             onTap: (running || acting)
                                 ? () => onExplainMessage(
                                     AppLocalizations.of(context)
@@ -1499,18 +1561,32 @@ class _LabPageView extends StatelessWidget {
                                 : labTicked == 0
                                 ? null
                                 : onSelectNone,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(minHeight: 48),
-                              child: Align(
-                                alignment: Alignment.centerLeft,
-                                widthFactor: 1,
-                                child: Text(
-                                  AppLocalizations.of(context)
-                                      .emberDpiLabPageSelectNone,
-                                  style: Ember.caption.copyWith(
-                                    color: (running || acting || labTicked == 0)
-                                        ? Ember.faint
-                                        : Ember.orange,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: (running || acting)
+                                  ? () => onExplainMessage(
+                                      AppLocalizations.of(context)
+                                          .emberDpiLabPageDisabledWhileRunning,
+                                    )
+                                  : labTicked == 0
+                                  ? null
+                                  : onSelectNone,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.centerLeft,
+                                  widthFactor: 1,
+                                  child: Text(
+                                    AppLocalizations.of(context)
+                                        .emberDpiLabPageSelectNone,
+                                    style: Ember.caption.copyWith(
+                                      color:
+                                          (running || acting || labTicked == 0)
+                                          ? Ember.faint
+                                          : Ember.orange,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -1717,12 +1793,11 @@ class _LabPageView extends StatelessWidget {
                                   style: Ember.microLabelOrange,
                                 ),
                               ),
-                              GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                // Not while a remember is in flight —
-                                // the two would race (iteration 4).
-                                // Build 2192: dimmed, and the tap
-                                // explains instead of vanishing.
+                              Semantics(
+                                button: true,
+                                label: AppLocalizations.of(context)
+                                    .emberDpiLabPageForgetAll,
+                                excludeSemantics: true,
                                 onTap: acting
                                     ? () => onExplainMessage(
                                         AppLocalizations.of(
@@ -1730,20 +1805,34 @@ class _LabPageView extends StatelessWidget {
                                         ).emberDpiLabPageDisabledWhileRunning,
                                       )
                                     : onForgetAll,
-                                child: ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    minHeight: 48,
-                                  ),
-                                  child: Align(
-                                    alignment: Alignment.centerRight,
-                                    widthFactor: 1,
-                                    child: Text(
-                                      AppLocalizations.of(context)
-                                          .emberDpiLabPageForgetAll,
-                                      style: Ember.caption.copyWith(
-                                        color: acting
-                                            ? Ember.faint
-                                            : Ember.orange,
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  // Not while a remember is in flight —
+                                  // the two would race (iteration 4).
+                                  // Build 2192: dimmed, and the tap
+                                  // explains instead of vanishing.
+                                  onTap: acting
+                                      ? () => onExplainMessage(
+                                          AppLocalizations.of(
+                                            context,
+                                          ).emberDpiLabPageDisabledWhileRunning,
+                                        )
+                                      : onForgetAll,
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      widthFactor: 1,
+                                      child: Text(
+                                        AppLocalizations.of(context)
+                                            .emberDpiLabPageForgetAll,
+                                        style: Ember.caption.copyWith(
+                                          color: acting
+                                              ? Ember.faint
+                                              : Ember.orange,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -1787,8 +1876,13 @@ class _LabPageView extends StatelessWidget {
                                       ],
                                     ),
                                   ),
-                                  GestureDetector(
-                                    behavior: HitTestBehavior.opaque,
+                                  Semantics(
+                                    button: true,
+                                    label: AppLocalizations.of(context)
+                                        .dpiForgetNetwork(
+                                          dpiLabNetworkLabel(e.key),
+                                        ),
+                                    excludeSemantics: true,
                                     onTap: acting
                                         ? () => onExplainMessage(
                                             AppLocalizations.of(
@@ -1796,13 +1890,23 @@ class _LabPageView extends StatelessWidget {
                                             ).emberDpiLabPageDisabledWhileRunning,
                                           )
                                         : () => onForgetWin(e.key),
-                                    child: const SizedBox(
-                                      width: 48,
-                                      height: 48,
-                                      child: Icon(
-                                        Icons.delete_outline_rounded,
-                                        size: 18,
-                                        color: Ember.dim,
+                                    child: GestureDetector(
+                                      behavior: HitTestBehavior.opaque,
+                                      onTap: acting
+                                          ? () => onExplainMessage(
+                                              AppLocalizations.of(
+                                                context,
+                                              ).emberDpiLabPageDisabledWhileRunning,
+                                            )
+                                          : () => onForgetWin(e.key),
+                                      child: const SizedBox(
+                                        width: 48,
+                                        height: 48,
+                                        child: Icon(
+                                          Icons.delete_outline_rounded,
+                                          size: 18,
+                                          color: Ember.dim,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -2194,8 +2298,10 @@ class _ResultRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 // Build 2192: checkbox-only tick, 48 dp.
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                Semantics(
+                  checked: !excluded,
+                  label: candidate.label,
+                  excludeSemantics: true,
                   onTap: (running || acting)
                       ? () => onExplainMessage(
                           l.emberDpiLabPageDisabledWhileRunning,
@@ -2206,19 +2312,32 @@ class _ResultRow extends StatelessWidget {
                             !xray.dpiLabSweepExcluded.contains(candidate.id),
                           ),
                         ),
-                  child: SizedBox(
-                    width: 48,
-                    height: 48,
-                    child: Align(
-                      alignment: Alignment.topLeft,
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 1),
-                        child: Icon(
-                          excluded
-                              ? Icons.check_box_outline_blank_rounded
-                              : Icons.check_box_rounded,
-                          size: 20,
-                          color: excluded ? Ember.faint : Ember.orange,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: (running || acting)
+                        ? () => onExplainMessage(
+                            l.emberDpiLabPageDisabledWhileRunning,
+                          )
+                        : () => unawaited(
+                            xray.setDpiLabCandidateExcluded(
+                              candidate.id,
+                              !xray.dpiLabSweepExcluded.contains(candidate.id),
+                            ),
+                          ),
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            excluded
+                                ? Icons.check_box_outline_blank_rounded
+                                : Icons.check_box_rounded,
+                            size: 20,
+                            color: excluded ? Ember.faint : Ember.orange,
+                          ),
                         ),
                       ),
                     ),
@@ -2228,67 +2347,76 @@ class _ResultRow extends StatelessWidget {
                 const SizedBox(width: 9),
                 // Build 2192: row body selects.
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: Semantics(
+                    button: true,
+                    selected: pickedId == candidate.id,
+                    label: isWinner
+                        ? '${candidate.label}, ${l.dpiBestCaps}, $verdict'
+                        : '${candidate.label}, $verdict',
+                    excludeSemantics: true,
                     onTap: selectRow,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  candidate.label,
-                                  style: TextStyle(
-                                    fontSize: Ember.fontTitle,
-                                    fontWeight: FontWeight.w500,
-                                    color: dimmed && !livePhase
-                                        ? Ember.faint
-                                        : Ember.text,
-                                  ),
-                                ),
-                              ),
-                              if (isWinner) ...[
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Ember.orange,
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                  child: const Text(
-                                    'BEST',
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: selectRow,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    candidate.label,
                                     style: TextStyle(
-                                      fontSize: Ember.fontMicro,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1A1206),
+                                      fontSize: Ember.fontTitle,
+                                      fontWeight: FontWeight.w500,
+                                      color: dimmed && !livePhase
+                                          ? Ember.faint
+                                          : Ember.text,
                                     ),
                                   ),
                                 ),
+                                if (isWinner) ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 3,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Ember.orange,
+                                      borderRadius: BorderRadius.circular(999),
+                                    ),
+                                    child: Text(
+                                      l.dpiBestCaps,
+                                      style: TextStyle(
+                                        fontSize: Ember.fontMicro,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF1A1206),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                          Text(
-                            verdict,
-                            style: Ember.caption.copyWith(color: color),
-                          ),
-                          if (saved != null && result == null)
-                            Text(
-                              l.emberDpiLabPageSaved(
-                                (ageLabel(saved.measuredMs)).toString(),
-                                (saved.networkFp.isEmpty
-                                        ? ''
-                                        : ' · ${dpiLabNetworkLabel(saved.networkFp)}')
-                                    .toString(),
-                              ),
-                              style: Ember.caption,
                             ),
-                        ],
+                            Text(
+                              verdict,
+                              style: Ember.caption.copyWith(color: color),
+                            ),
+                            if (saved != null && result == null)
+                              Text(
+                                l.emberDpiLabPageSaved(
+                                  (ageLabel(saved.measuredMs)).toString(),
+                                  (saved.networkFp.isEmpty
+                                          ? ''
+                                          : ' · ${dpiLabNetworkLabel(saved.networkFp)}')
+                                      .toString(),
+                                ),
+                                style: Ember.caption,
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -2307,7 +2435,7 @@ class _ResultRow extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        numeralIsQuick ? 'quick ms' : 'ms',
+                        numeralIsQuick ? l.dpiQuickMs : l.msUnit,
                         style: Ember.caption,
                       ),
                     ],
@@ -2343,23 +2471,30 @@ class _ResultRow extends StatelessWidget {
                               ),
                             ],
                           )
-                        : GestureDetector(
-                            behavior: HitTestBehavior.opaque,
+                        : Semantics(
+                            button: true,
+                            label:
+                                '${l.emberDpiLabPageUseThis}: ${candidate.label}',
+                            excludeSemantics: true,
                             onTap: selectRow,
-                            child: SizedBox(
-                              width: 84,
-                              height: 48,
-                              child: Align(
-                                alignment: Alignment.topRight,
-                                child: Text(
-                                  l.emberDpiLabPageUseThis,
-                                  style: Ember.caption.copyWith(
-                                    color:
-                                        (acting ||
-                                            shown.verdict ==
-                                                DpiLabVerdict.blocked)
-                                        ? Ember.faint
-                                        : Ember.orange,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: selectRow,
+                              child: SizedBox(
+                                width: 84,
+                                height: 48,
+                                child: Align(
+                                  alignment: Alignment.topRight,
+                                  child: Text(
+                                    l.emberDpiLabPageUseThis,
+                                    style: Ember.caption.copyWith(
+                                      color:
+                                          (acting ||
+                                              shown.verdict ==
+                                                  DpiLabVerdict.blocked)
+                                          ? Ember.faint
+                                          : Ember.orange,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -2371,25 +2506,35 @@ class _ResultRow extends StatelessWidget {
             ),
             Padding(
               padding: const EdgeInsets.only(left: 75, top: 2),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              child: Semantics(
+                button: true,
+                label: '${l.emberDpiLabPageTestOnlyThis}: ${candidate.label}',
+                excludeSemantics: true,
                 onTap: (running || acting)
                     ? () => onExplainMessage(
                         l.emberDpiLabPageDisabledWhileRunning,
                       )
                     : () => onTestSolo(candidate),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 48),
-                  child: Align(
-                    alignment: Alignment.topLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(top: 4),
-                      child: Text(
-                        l.emberDpiLabPageTestOnlyThis,
-                        style: Ember.caption.copyWith(
-                          color: (running || acting)
-                              ? Ember.faint
-                              : Ember.orange,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: (running || acting)
+                      ? () => onExplainMessage(
+                          l.emberDpiLabPageDisabledWhileRunning,
+                        )
+                      : () => onTestSolo(candidate),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 48),
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(
+                          l.emberDpiLabPageTestOnlyThis,
+                          style: Ember.caption.copyWith(
+                            color: (running || acting)
+                                ? Ember.faint
+                                : Ember.orange,
+                          ),
                         ),
                       ),
                     ),

@@ -290,7 +290,14 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    widget.xray?.state.running == true
+                    // 2208 (L1): an adopted Bridge session is
+                    // up but has no SOCKS port, so the probe
+                    // still goes direct — the caption says
+                    // both halves instead of "no connection".
+                    widget.xray?.bridgeSessionActive == true
+                        ? AppLocalizations.of(context)
+                              .emberDnsPresetsPageProbedDirectlyBridgeUp
+                        : widget.xray?.state.running == true
                         ? AppLocalizations.of(context)
                               .emberDnsPresetsPageProbedThroughTheCurrent
                         : AppLocalizations.of(context)
