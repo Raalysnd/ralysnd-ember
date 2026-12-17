@@ -59,11 +59,20 @@ const hostLog = require(path.join(electronDir, 'host', 'host-log.js'));
     });
   });
   await new Promise(r => socksServer.listen(0, '127.0.0.1', r));
-  const fnStart = mainSrc.indexOf('function socksHttpsGet');
+  /* REPAIR 2090: socksHttpsGet now calls mozillaSocksAuthForPort
+   * (defined, with its cache, immediately above it) — extract from
+   * the cache declaration so the child runs the REAL helper, as
+   * main-blocks.cjs does. The helper reads <userData>/config.json
+   * via app.getPath/fs/path; point userData at the fixture tmp
+   * (no config.json there -> helper returns null -> the no-auth
+   * SOCKS path this suite's stub server speaks). */
+  const fnStart = mainSrc.indexOf('let mozillaSocksAuthCache');
   const fnEnd = mainSrc.indexOf('async function speedTestNet');
+  if (fnStart < 0 || fnEnd <= fnStart) throw new Error('build2088: socksHttpsGet extraction markers moved in main.js');
   const child = path.join(tmp, 'child.cjs');
   fs.writeFileSync(child,
-    "const net=require('net'),tls=require('tls');\n" +
+    "const net=require('net'),tls=require('tls'),fs=require('fs'),path=require('path');\n" +
+    'const app={getPath:()=>' + JSON.stringify(tmp) + '};\n' +
     mainSrc.slice(fnStart, fnEnd) +
     "\n(async()=>{const t=Date.now();const r=await socksHttpsGet({socksPort:" +
     socksServer.address().port +

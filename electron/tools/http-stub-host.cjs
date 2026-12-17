@@ -280,7 +280,29 @@ async function startStubHost(opts) {
       } else {
         fwd.headers = Object.assign({}, h, { Origin: base }, cookie && !h.Cookie && !h.cookie ? { Cookie: cookie } : {});
       }
-      return realFetch(base + u, fwd);
+      try {
+        return await realFetch(base + u, fwd);
+      } catch (e) {
+        /* REPAIR 2090 sweep: build2067-lb died once with
+         * "Ember host unreachable for /api/proc/ciadpi/state:
+         * fetch failed" mid-suite, green alone — the stale
+         * keep-alive socket race (host keepAliveTimeout is
+         * 5 s; a pooled socket the server has just closed is
+         * reused and reset). Chromium, the real renderer
+         * transport, transparently retries an idempotent
+         * request on a stale reused connection; Node's fetch
+         * does not, so the fixture was stricter than
+         * production. Mirror the browser: ONE retry, GET
+         * only (idempotent — cannot double-apply), never on
+         * abort/timeout. A genuinely down host fails the
+         * retry too and the error surfaces unchanged. The
+         * call was recorded once above; the retry is
+         * transport-only. */
+        const aborted = (init && init.signal && init.signal.aborted) ||
+          (e && (e.name === 'AbortError' || e.name === 'TimeoutError'));
+        if (method !== 'GET' || aborted) throw e;
+        return realFetch(base + u, fwd);
+      }
     }
     return realFetch(url, init);
   };

@@ -11,7 +11,8 @@
  * and §2.4 (mvEvery telemetry timers; proof loops untouched).
  *
  * The proc-manager legs run REAL child processes: a stub
- * "xray.exe" — a byte copy of the running Node binary, so it is
+ * "xray.exe" — the running Node binary hardlinked (byte copy
+ * where linking is refused), so it is
  * a REAL executable on every platform (CI fix 1: a JS text file
  * named .exe spawns only via the POSIX shell fallback and is
  * rejected by Windows CreateProcess) — under a temp install
@@ -37,6 +38,22 @@ const ok = (cond, name, extra) => {
 };
 const skip = (name, reason) => { skips++; console.log('SKIP ' + name + ' :: ' + reason); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/* Place the stub executable (the running Node binary) at dest.
+ * Hardlink first: this suite places THREE stub exes in one temp
+ * root, and three byte copies of a ~122 MB binary peak at
+ * ~366 MB — past the sweep runner's 256 MB free-space guard, so
+ * the third copy died ENOSPC on a 512 MB tmpfs with other
+ * tenants (REPAIR 2090 sweep). A hardlink is the same real
+ * executable at zero extra space; where linking is refused
+ * (cross-volume temp, filesystem policy) fall back to the byte
+ * copy. chmod only the copy: chmod on a hardlink would chmod
+ * the real Node binary, and the link already carries its
+ * executable bit. */
+function placeNodeStubExe(dest) {
+  try { fs.linkSync(process.execPath, dest); return; } catch {}
+  fs.copyFileSync(process.execPath, dest);
+  try { fs.chmodSync(dest, 0o755); } catch {}
+}
 
 const { createCorePaths, BINARIES } = require(path.join(hostDir, 'core-paths'));
 const { HostLog, RotatingLogWriter, sanitizeShellLine,
@@ -196,8 +213,7 @@ async function sectionProcManager(tmp) {
   const root = path.join(tmp, 'install');
   const stubExe = path.join(root, 'xray', 'xray.exe');
   fs.mkdirSync(path.dirname(stubExe), { recursive: true });
-  fs.copyFileSync(process.execPath, stubExe);
-  try { fs.chmodSync(stubExe, 0o755); } catch {}
+  placeNodeStubExe(stubExe);
   const stubScript = path.join(tmp, 'xray-stub.cjs');
   fs.writeFileSync(stubScript, STUB_SRC);
   process.env.STUB_HOSTVAR = 'from-host';
@@ -300,8 +316,7 @@ async function sectionProcManager(tmp) {
   // data/log dirs ride the allowed lanternd shape.
   const lanterndExe = path.join(root, 'lantern', 'lanternd.exe');
   fs.mkdirSync(path.dirname(lanterndExe), { recursive: true });
-  fs.copyFileSync(process.execPath, lanterndExe);
-  try { fs.chmodSync(lanterndExe, 0o755); } catch {}
+  placeNodeStubExe(lanterndExe);
   const wd = path.dirname(lanterndExe), dd = path.join(tmp, 'data', 'lantern');
   await startStub({ name: 'tun-test', exe: 'lanternd', workDir: wd, stdin: true,
     args: ['run', '--data-path', dd, '--log-path', path.join(dd, 'logs')] }, 'sleep');
@@ -361,6 +376,16 @@ async function sectionProcManager(tmp) {
   await startStub({ name: 'two', exe: 'xray' }, 'sleep');
   await pm.stopAll();
   ok(!pm.state('one').running && !pm.state('two').running, 'C: stopAll ends every running child');
+
+  /* REPAIR 2090 sweep: every child of this section has ended,
+   * so free the install root (two stub-exe copies where the
+   * hardlink was refused — e.g. tmpfs temp vs overlay Node =
+   * EXDEV) before §D places its own. Peak temp use then stays
+   * at two copies (~244 MB), inside the sweep runner's 256 MB
+   * free-space guard; holding all three (~366 MB) died ENOSPC
+   * on the 512 MB tmpfs. Best-effort: a briefly-locked exe on
+   * Windows just leaves the copy for the suite-end cleanup. */
+  try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
 }
 
 /* ================= D. kill-on-host-death (R-09) ================= */
@@ -410,8 +435,7 @@ async function sectionJobObject(tmp) {
   const root = path.join(tmp, 'death-install');
   const stubExe = path.join(root, 'xray', 'xray.exe');
   fs.mkdirSync(path.dirname(stubExe), { recursive: true });
-  fs.copyFileSync(process.execPath, stubExe);
-  try { fs.chmodSync(stubExe, 0o755); } catch {}
+  placeNodeStubExe(stubExe);
   const stubScript = path.join(tmp, 'death-sleeper.cjs');
   fs.writeFileSync(stubScript, 'setInterval(() => {}, 1000);\n');
   const hostScript = path.join(tmp, 'death-host.cjs');
