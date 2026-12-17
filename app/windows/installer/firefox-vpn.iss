@@ -3015,10 +3015,10 @@ end;
 // setup script. Used only to refuse restoring a backup that
 // is itself an Ember setting (a legacy overwritten backup),
 // never to claim a foreign proxy.
-function IsEmberFamilyProxyShape(Enabled: Cardinal; Server, Override, Script: String): Boolean;
+function IsEmberFamilyProxyShape(Enabled: Cardinal; Server, Bypass, Script: String): Boolean;
 begin
   Result := (Enabled = 1) and (Script = '') and
-    (Override = EmberProxyBypass) and
+    (Bypass = EmberProxyBypass) and
     ((Pos('127.0.0.1:', Server) = 1) or (Pos('socks=127.0.0.1:', Server) = 1));
 end;
 
