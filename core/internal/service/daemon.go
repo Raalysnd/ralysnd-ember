@@ -591,7 +591,7 @@ func (d *Daemon) ProxyEndpoint() (addr, user, password string) {
 	}
 	// The login that engine's server was built with: a new one in the
 	// config takes effect when the engine restarts.
-	user, password := d.effectiveSocksAuth(engine.cfg)
+	user, password = d.effectiveSocksAuth(engine.cfg)
 	return addr, user, password
 }
 

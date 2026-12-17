@@ -176,7 +176,7 @@ func TestRunPrintsExactlyOneJSONLine(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("run arm: exit %d, stderr %q", code, serr.String())
 	}
-	if got, want := out.String(), "{\"armed\":true,\"interfaceIndex\":11}\n"; got != want {
+	if got, want := out.String(), "{\"armed\":true,\"pending\":false,\"interfaceIndex\":11}\n"; got != want {
 		t.Errorf("run arm stdout = %q, want exactly %q", got, want)
 	}
 	if serr.Len() != 0 {
