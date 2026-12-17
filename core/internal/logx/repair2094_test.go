@@ -79,7 +79,7 @@ func TestScrubLogLineSecretKeyForms(t *testing.T) {
 		`secret_key is hunter2value`:   `secret_key is ****`,
 		`session-id is abc123session`:  `session-id is ****`,
 		`secretKey is abc123secret`:    `secretKey is ****`,
-		`secretKey value is abc123s`:   `secretKey value is ****`,
+		`secretKey value is abc123secret`:   `secretKey value is ****`,
 		`secret is key hunter2value`:   `secret is key ****`,
 		// Prose and ordinary fields are not credentials.
 		`secret key is missing`:                `secret key is missing`,
