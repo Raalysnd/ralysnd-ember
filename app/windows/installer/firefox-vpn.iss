@@ -2942,7 +2942,7 @@ end;
 // only the admin's), and WinINet is notified so running
 // apps drop the dead proxy immediately.
 function InternetSetOptionW(hInternet: THandle; dwOption: DWORD;
-  lpBuffer: Pointer; dwBufferLength: DWORD): BOOL;
+  lpBuffer: Integer; dwBufferLength: DWORD): BOOL;
   external 'InternetSetOptionW@wininet.dll stdcall';
 
 procedure NotifyProxyChanged;
@@ -2950,8 +2950,8 @@ begin
   try
     // INTERNET_OPTION_SETTINGS_CHANGED (39) + REFRESH (37),
     // the same pair the sysproxy helper announces with.
-    InternetSetOptionW(0, 39, nil, 0);
-    InternetSetOptionW(0, 37, nil, 0);
+    InternetSetOptionW(0, 39, 0, 0);
+    InternetSetOptionW(0, 37, 0, 0);
   except
   end;
 end;
