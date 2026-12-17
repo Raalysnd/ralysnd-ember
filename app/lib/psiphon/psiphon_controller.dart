@@ -14,6 +14,8 @@ import '../atomic_json_store.dart';
 import '../core/android_core.dart';
 import '../core/poll_policy.dart';
 import '../net/geo_country.dart';
+import '../net/network_info.dart'
+    show isPlaintextSsidNetworkKey, persistedNetworkKey, persistedNetworkKeyMap;
 import '../net/probe.dart';
 import '../xray/exit_info.dart';
 import '../xray/xray_platform.dart';
@@ -194,10 +196,17 @@ class PsiphonSettings {
   int edgesTestedAtMs = 0;
 
   /// The network key the settings were last used on (the shell
-  /// updates it; the winner memory is keyed by it).
-  String networkKey = '';
+  /// updates it; the winner memory is keyed by it). Build
+  /// 2208 round 2 (rescan LB8-2): stored hashed — the shell
+  /// hands the raw NetworkIdentity.key and the setter
+  /// canonicalises, so the SSID never reaches the winner
+  /// map, the persisted document or a backup.
+  String _networkKey = '';
+  String get networkKey => _networkKey;
+  set networkKey(String key) => _networkKey = persistedNetworkKey(key);
 
-  String winnerFor(String key) => lastMethodByNetwork[key] ?? lastMethod;
+  String winnerFor(String key) =>
+      lastMethodByNetwork[persistedNetworkKey(key)] ?? lastMethod;
 
   Map<String, dynamic> toJson() => {
     'vpnMode': vpnMode,
@@ -253,8 +262,12 @@ class PsiphonSettings {
         ? bridge
         : 'auto';
     final winners = j['lastMethodByNetwork'];
-    s.lastMethodByNetwork = (winners is Map ? winners : const {}).map(
-      (k, v) => MapEntry(k.toString(), v.toString()),
+    // Build 2208 round 2 (LB8-2): legacy raw SSID keys
+    // hash on decode (load and backup restore alike).
+    s.lastMethodByNetwork = persistedNetworkKeyMap(
+      (winners is Map ? winners : const {}).map(
+        (k, v) => MapEntry(k.toString(), v.toString()),
+      ),
     );
     s.lastMethod = str(j['lastMethod']);
     s.compartmentId = str(j['compartmentId']);
@@ -320,6 +333,17 @@ Map<String, dynamic> scrubPsiphonSettingsJson(
 ) {
   final out = Map<String, dynamic>.of(settingsJson);
   if (out.containsKey('upstream')) out['upstream'] = '';
+  // Build 2208 round 2 (LB8-2): winner-map keys hashed in
+  // the persisted/exported shape (defence; the in-memory
+  // map is already canonical).
+  final winners = out['lastMethodByNetwork'];
+  if (winners is Map) {
+    out['lastMethodByNetwork'] = persistedNetworkKeyMap({
+      for (final e in winners.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    });
+  }
   return out;
 }
 
@@ -493,6 +517,7 @@ class PsiphonController extends ChangeNotifier {
 
   Future<void> load() async {
     var legacyUpstreamPlaintext = false;
+    var legacySsidKeys = false;
     try {
       final store = await _atomicStore();
       final doc = await store.read();
@@ -541,6 +566,17 @@ class PsiphonController extends ChangeNotifier {
         storeError = storeDamagedMessage;
       }
       if (doc != null && doc['settings'] is Map) {
+        // Build 2208 round 2 (LB8-2): raw SSID winner keys
+        // in the stored document join the migration save
+        // below (fromJson hashes them in memory).
+        final rawWinners =
+            (doc['settings'] as Map)['lastMethodByNetwork'];
+        if (rawWinners is Map &&
+            rawWinners.keys.any(
+              (k) => k is String && isPlaintextSsidNetworkKey(k),
+            )) {
+          legacySsidKeys = true;
+        }
         settings = PsiphonSettings.fromJson(
           (doc['settings'] as Map).cast<String, dynamic>(),
         );
@@ -570,7 +606,7 @@ class PsiphonController extends ChangeNotifier {
     } finally {
       _loaded = true;
     }
-    if (legacyUpstreamPlaintext) await _save();
+    if (legacyUpstreamPlaintext || legacySsidKeys) await _save();
     await refreshState();
     notifyListeners();
   }

@@ -11270,4 +11270,205 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get shellTrustTunnelOff =>
       'TrustTunnel خاموش است. برای اتصال این کانفیگ، موتور TrustTunnel را در تنظیمات روشن کنید.';
+
+  @override
+  String get psiphonMethodAuto => 'خودکار (نردبانی)';
+
+  @override
+  String get psiphonMethodCdnFronting => 'پوشش CDN';
+
+  @override
+  String get psiphonMethodCleanIp => 'IP پاک';
+
+  @override
+  String get psiphonMethodDirect => 'مستقیم (همهٔ پروتکل‌ها)';
+
+  @override
+  String get psiphonMethodConduit => 'Conduit (از طریق کاربران دیگر)';
+
+  @override
+  String get psiphonMethodPersonalConduit => 'Conduit شخصی';
+
+  @override
+  String get psiphonMethodProxyServer => 'سرور پروکسی';
+
+  @override
+  String get psiphonTransportSsh => 'SSH';
+
+  @override
+  String get psiphonTransportObfuscatedSsh => 'SSH مبهم‌سازی‌شده';
+
+  @override
+  String get psiphonTransportTlsObfuscatedSsh => 'SSH مبهم‌سازی‌شده با TLS';
+
+  @override
+  String get psiphonTransportShadowsocksSsh => 'SSH روی Shadowsocks';
+
+  @override
+  String get psiphonTransportQuic => 'QUIC';
+
+  @override
+  String get psiphonTransportMeekFronted => 'Meek (پوششی)';
+
+  @override
+  String get psiphonTransportMeekFrontedHttp => 'Meek (پوششی HTTP)';
+
+  @override
+  String get psiphonTransportMeekFrontedQuic => 'Meek (پوششی QUIC)';
+
+  @override
+  String get psiphonTransportMeekUnfronted => 'Meek (بدون پوشش)';
+
+  @override
+  String get psiphonTransportMeekUnfrontedHttps => 'Meek (بدون پوشش HTTPS)';
+
+  @override
+  String get psiphonTransportMeekUnfrontedSessionTicket =>
+      'Meek (بدون پوشش، بلیت نشست)';
+
+  @override
+  String get psiphonTransportConjure => 'Conjure';
+
+  @override
+  String get combineOfferTitle => 'این کانفیگ‌ها با IPهای پاک ترکیب شوند؟';
+
+  @override
+  String get combineOfferBody =>
+      'ترکیب یعنی سوار کردن همین کانفیگ‌ها روی IPهای پاک Cloudflare — معمولاً چند برابر سریع‌تر از کانفیگ‌های خام. در هر مرحله می‌توانید بیرون بیایید؛ تا وقتی کار کردن ترکیب‌ها واقعاً سنجیده نشده، چیزی ثبت یا منتقل نمی‌شود.';
+
+  @override
+  String get combineYesStart => 'بله، شروع کن';
+
+  @override
+  String get combineTitle => 'ترکیب با IPهای پاک';
+
+  @override
+  String get combineStepCount => 'تعداد';
+
+  @override
+  String get combineStepScanIps => 'اسکن IPها';
+
+  @override
+  String get combineStepMeasure => 'سنجش';
+
+  @override
+  String get combineHowMany => 'چند IP پاک امتحان شود؟';
+
+  @override
+  String get combineHowManyBody =>
+      'هر IP واقعاً از طریق کانفیگ پایه امتحان می‌شود. IPهای بیشتر طول می‌کشند ولی بیشتر وقت‌ها آدرس کارآمد پیدا می‌کنند.';
+
+  @override
+  String get combineStartScan => 'شروع اسکن';
+
+  @override
+  String get combineScanning => 'در حال اسکن IPهای پاک Cloudflare…';
+
+  @override
+  String combineScanningProgress(String done, String total) {
+    return 'در حال اسکن IPهای پاک Cloudflare… $done از $total';
+  }
+
+  @override
+  String get combineBuilding => 'در حال ساخت ترکیب‌ها…';
+
+  @override
+  String get combineMeasuring => 'در حال سنجش ترکیب‌ها…';
+
+  @override
+  String combineMeasuringProgress(String done, String total) {
+    return 'در حال سنجش ترکیب‌ها… $done از $total';
+  }
+
+  @override
+  String get combineFiling => 'در حال ثبت سالم‌ها…';
+
+  @override
+  String get combineDoneStatus => 'تمام شد.';
+
+  @override
+  String get combineFailedStatus => 'ناموفق بود.';
+
+  @override
+  String get combineNoNetwork =>
+      'اتصال شبکه‌ای نیست — گوشی هیچ انتقالی را گزارش نمی‌کند. دوباره وصل شوید و امتحان کنید.';
+
+  @override
+  String get combineStopped => 'متوقف شد — چیزی ثبت یا منتقل نشد.';
+
+  @override
+  String get combineNothingBuilt => 'چیزی ساخته نشد — یک بار دیگر امتحان کنید.';
+
+  @override
+  String get combineStoppedUnexpected =>
+      'ترکیب به‌طور غیرمنتظره متوقف شد — چیزی ثبت یا منتقل نشد. دوباره امتحان کنید.';
+
+  @override
+  String get combineCombinedMeasured => 'ترکیب و سنجیده شد';
+
+  @override
+  String get combineCleanIpsAnswered => 'IPهای پاکی که پاسخ دادند';
+
+  @override
+  String combineAnsweredOfTried(String answered, String tried) {
+    return '$answered از $tried امتحان‌شده';
+  }
+
+  @override
+  String get combineCombinationsBuilt => 'ترکیب‌های ساخته‌شده';
+
+  @override
+  String get combineHealthyFiled => 'سالم — ثبت و منتقل‌شده';
+
+  @override
+  String get combineCombinedGroup => 'گروه ترکیبی';
+
+  @override
+  String combineMoreCount(String count) {
+    return '+$count دیگر';
+  }
+
+  @override
+  String combineDelayMs(String ms) {
+    return '$ms میلی‌ثانیه';
+  }
+
+  @override
+  String get combineOpenConnectionList => 'باز کردن فهرست اتصال‌ها';
+
+  @override
+  String get combineNothingToCombine => 'چیزی برای ترکیب نیست';
+
+  @override
+  String get combineDiagEmptyBase =>
+      'کانفیگ پایه خالی است — اول یک کانفیگ انتخاب کنید.';
+
+  @override
+  String get combineDiagUnparsableBase => 'کانفیگ پایه قابل خواندن نبود.';
+
+  @override
+  String get combineDiagLocalBase =>
+      'این کانفیگ همین حالا به دستگاه محلی (127.0.0.1) اشاره می‌کند — ترکیبش معنایی ندارد. یک کانفیگ مستقیم انتخاب کنید.';
+
+  @override
+  String get combineDiagTunnelRunning =>
+      'یک تونل برقرار است و اسکن از داخل آن تونل را می‌سنجد، نه خط را. قطع کنید و دوباره اسکن کنید.';
+
+  @override
+  String get combineDiagNoneTested =>
+      'هیچ IPای امتحان نشد — اتصال دستگاه را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String combineDiagNoneAnswered(String count) {
+    return 'هیچ‌کدام از $count IP امتحان‌شده پاسخ ندادند. شاید خط همین حالا بازهٔ Cloudflare را مسدود کرده باشد — دوباره امتحان کنید، یا تعداد را بالا ببرید تا آدرس کارآمد پیدا شود.';
+  }
+
+  @override
+  String get combineDiagNoCombinations =>
+      'IPهای کارآمد پیدا شدند، ولی هیچ ترکیبی ساخته نشد — گروه کانفیگی برای ترکیب نداشت.';
+
+  @override
+  String combineDiagNoneHealthy(String count) {
+    return '$count ترکیب ساخته شد، ولی هیچ‌کدام پاسخ ندادند. احتمالاً خود کانفیگ پایه روی این خط کار نمی‌کند — بررسی‌اش کنید و دوباره امتحان کنید.';
+  }
 }

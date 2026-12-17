@@ -363,7 +363,9 @@ void main() {
       expect(ticks, 0);
       expect(restarts, 1);
       // A second check mid-restart neither ticks nor
-      // queues another restart.
+      // queues another restart. 2208r2 (A5): the count
+      // is supervision-owned and the fired restart
+      // reset it, so the overlapping check reads 0.
       final again = await c.testSuperviseHelper(
         read: () async => stopped,
         ticks: 1,
@@ -371,7 +373,7 @@ void main() {
         stillOwned: () => owned,
         stopOrphan: () async => orphanStops++,
       );
-      expect(again, 1);
+      expect(again, 0);
       expect(restarts, 1);
       // Disconnect lands inside the restart.
       owned = false;
@@ -385,50 +387,75 @@ void main() {
       );
     });
 
-    test('never-ready helper: bounded restarts, ready resets', () async {
-      final c = XrayController();
-      addTearDown(c.dispose);
-      var restarts = 0;
-      for (var i = 0; i < 6; i++) {
+    test(
+      'never-ready helper: bounded restarts, sustained ready resets',
+      () async {
+        final c = XrayController();
+        addTearDown(c.dispose);
+        var restarts = 0;
+        var now = DateTime(2026, 12, 17, 20);
+        c.nowForHelperSupervision = () => now;
+        for (var i = 0; i < 6; i++) {
+          await c.testSuperviseHelper(
+            read: () async => stopped,
+            ticks: 1,
+            restart: () async => restarts++,
+          );
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(restarts, 3);
+        expect(
+          c.diagnostics.entries
+              .where((e) => e.text.contains('supervision stands down'))
+              .length,
+          1,
+        );
+        // 2208r2 (lane D F1): ONE ready read no longer
+        // resets the budget (the flap hole) — only a
+        // sustained-ready streak does.
+        await c.testSuperviseHelper(
+          read: () async => ready,
+          ticks: 0,
+          restart: () async => restarts++,
+        );
         await c.testSuperviseHelper(
           read: () async => stopped,
           ticks: 1,
           restart: () async => restarts++,
         );
         await Future<void>.delayed(Duration.zero);
-      }
-      expect(restarts, 3);
-      expect(
-        c.diagnostics.entries
-            .where((e) => e.text.contains('supervision stands down'))
-            .length,
-        1,
-      );
-      // A ready read resets the budget.
-      await c.testSuperviseHelper(
-        read: () async => ready,
-        ticks: 0,
-        restart: () async => restarts++,
-      );
-      await c.testSuperviseHelper(
-        read: () async => stopped,
-        ticks: 1,
-        restart: () async => restarts++,
-      );
-      await Future<void>.delayed(Duration.zero);
-      expect(restarts, 4);
-      // A new session epoch also resets the budget.
-      c.testEndHelperSession();
-      for (var i = 0; i < 5; i++) {
+        expect(restarts, 3);
+        await c.testSuperviseHelper(
+          read: () async => ready,
+          ticks: 0,
+          restart: () async => restarts++,
+        );
+        now = now.add(const Duration(minutes: 3));
+        await c.testSuperviseHelper(
+          read: () async => ready,
+          ticks: 0,
+          restart: () async => restarts++,
+        );
         await c.testSuperviseHelper(
           read: () async => stopped,
           ticks: 1,
           restart: () async => restarts++,
         );
         await Future<void>.delayed(Duration.zero);
-      }
-      expect(restarts, 7);
-    });
+        expect(restarts, 4);
+        // A new session epoch also resets the budget.
+        c.testEndHelperSession();
+        for (var i = 0; i < 5; i++) {
+          await c.testSuperviseHelper(
+            read: () async => stopped,
+            ticks: 1,
+            restart: () async => restarts++,
+          );
+          await Future<void>.delayed(Duration.zero);
+        }
+        expect(restarts, 7);
+      },
+    );
 
     test('epoch bumps + start checkpoints + sidecar guard pinned', () {
       final c = _read('lib/xray/xray_controller.dart');

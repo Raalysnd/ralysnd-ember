@@ -22,6 +22,48 @@ import 'map_widgets.dart';
 
 String regionName(String code) => englishCountryNames[code] ?? code;
 
+/// Build 2208 round 2 (LD-1): the localized display name of a
+/// connection method. The canonical English table
+/// ([psiphonMethods]) stays the data/journal shape; the UI
+/// never prints it raw, so the fa UI no longer shows English
+/// method names. An unknown rung falls back to its letter,
+/// exactly as [psiphonMethodName] did.
+String psiphonMethodLabel(AppLocalizations l, String method) =>
+    switch (method) {
+      '' => l.psiphonMethodAuto,
+      'A' => l.psiphonMethodCdnFronting,
+      'E' => l.psiphonMethodCleanIp,
+      'D' => l.psiphonMethodDirect,
+      'C' => l.psiphonMethodConduit,
+      'P' => l.psiphonMethodPersonalConduit,
+      'X' => l.psiphonMethodProxyServer,
+      _ => method,
+    };
+
+/// Build 2208 round 2 (LD-1): the localized display name of a
+/// tunnel transport, keyed by its core protocol value. Proper
+/// protocol names (SSH/QUIC/Meek/Conjure) stay; the descriptive
+/// words (obfuscated, fronted/unfronted, session ticket) are
+/// localized. An unknown value falls back to the canonical
+/// English label from [psiphonTransports].
+String psiphonTransportLabel(AppLocalizations l, PsiphonTransport t) =>
+    switch (t.value) {
+      'SSH' => l.psiphonTransportSsh,
+      'OSSH' => l.psiphonTransportObfuscatedSsh,
+      'TLS-OSSH' => l.psiphonTransportTlsObfuscatedSsh,
+      'SHADOWSOCKS-OSSH' => l.psiphonTransportShadowsocksSsh,
+      'QUIC-OSSH' => l.psiphonTransportQuic,
+      'FRONTED-MEEK-OSSH' => l.psiphonTransportMeekFronted,
+      'FRONTED-MEEK-HTTP-OSSH' => l.psiphonTransportMeekFrontedHttp,
+      'FRONTED-MEEK-QUIC-OSSH' => l.psiphonTransportMeekFrontedQuic,
+      'UNFRONTED-MEEK-OSSH' => l.psiphonTransportMeekUnfronted,
+      'UNFRONTED-MEEK-HTTPS-OSSH' => l.psiphonTransportMeekUnfrontedHttps,
+      'UNFRONTED-MEEK-SESSION-TICKET-OSSH' =>
+        l.psiphonTransportMeekUnfrontedSessionTicket,
+      'CONJURE-OSSH' => l.psiphonTransportConjure,
+      _ => t.label,
+    };
+
 /// Build 2145 (pro6 composition rebuild): the flat hairline
 /// panel — a solid card fill and a 1 px hairline edge, no
 /// blur, no luminous ring — that replaces MapGlass on the
@@ -647,7 +689,7 @@ class _PsiphonSettingsPageState extends State<PsiphonSettingsPage> {
                     icon: Icons.route_rounded,
                     label: AppLocalizations.of(context)
                         .emberPsiphonPagesConnectionMethod,
-                    value: psiphonMethodName(settings.method),
+                    value: psiphonMethodLabel(l, settings.method),
                     onTap: () async {
                       await Navigator.of(context).push(
                         MaterialPageRoute(
@@ -958,7 +1000,7 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                     if (i > 0) const Divider(color: Ember.line, height: 1),
                     Semantics(
                       checked: selected.contains(psiphonTransports[i].value),
-                      label: psiphonTransports[i].label,
+                      label: psiphonTransportLabel(l, psiphonTransports[i]),
                       excludeSemantics: true,
                       onTap: () async {
                         final t = psiphonTransports[i];
@@ -991,7 +1033,10 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  psiphonTransports[i].label,
+                                  psiphonTransportLabel(
+                                    l,
+                                    psiphonTransports[i],
+                                  ),
                                   style: Ember.body,
                                 ),
                               ),
@@ -1289,10 +1334,11 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberPsiphonPagesLastWinnerOnThis(
-                        (psiphonMethodName(winner)).toString(),
-                      ),
+                  AppLocalizations.of(
+                    context,
+                  ).emberPsiphonPagesLastWinnerOnThis(
+                    psiphonMethodLabel(AppLocalizations.of(context), winner),
+                  ),
                   style: Ember.caption,
                 ),
               ),
@@ -1303,43 +1349,60 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
                 children: [
                   for (var i = 0; i < psiphonMethods.length; i++) ...[
                     if (i > 0) const Divider(color: Ember.line, height: 1),
-                    InkWell(
+                    // Build 2208 round 2 (LD-1): the picked method
+                    // is announced (button + selected + localized
+                    // name/hint), like the region and transport
+                    // rows — selection was icon-only before.
+                    Semantics(
+                      button: true,
+                      selected:
+                          settings.method == psiphonMethods.keys.elementAt(i),
+                      label:
+                          '${psiphonMethodLabel(AppLocalizations.of(context), psiphonMethods.keys.elementAt(i))}, '
+                          '${_hintsFor(AppLocalizations.of(context))[psiphonMethods.keys.elementAt(i)] ?? ''}',
+                      excludeSemantics: true,
                       onTap: () => _pick(psiphonMethods.keys.elementAt(i)),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 11),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    psiphonMethods.values.elementAt(i),
-                                    style: Ember.body,
-                                  ),
-                                  Text(
-                                    _hintsFor(
-                                          AppLocalizations.of(context),
-                                        )[psiphonMethods.keys.elementAt(i)] ??
-                                        '',
-                                    style: Ember.caption,
-                                  ),
-                                ],
+                      child: InkWell(
+                        onTap: () => _pick(psiphonMethods.keys.elementAt(i)),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      psiphonMethodLabel(
+                                        AppLocalizations.of(context),
+                                        psiphonMethods.keys.elementAt(i),
+                                      ),
+                                      style: Ember.body,
+                                    ),
+                                    Text(
+                                      _hintsFor(
+                                            AppLocalizations.of(context),
+                                          )[psiphonMethods.keys.elementAt(i)] ??
+                                          '',
+                                      style: Ember.caption,
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                            Icon(
-                              settings.method ==
-                                      psiphonMethods.keys.elementAt(i)
-                                  ? Icons.check_circle_rounded
-                                  : Icons.circle_outlined,
-                              color:
-                                  settings.method ==
-                                      psiphonMethods.keys.elementAt(i)
-                                  ? Ember.orange
-                                  : Ember.faint,
-                              size: 21,
-                            ),
-                          ],
+                              Icon(
+                                settings.method ==
+                                        psiphonMethods.keys.elementAt(i)
+                                    ? Icons.check_circle_rounded
+                                    : Icons.circle_outlined,
+                                color:
+                                    settings.method ==
+                                        psiphonMethods.keys.elementAt(i)
+                                    ? Ember.orange
+                                    : Ember.faint,
+                                size: 21,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),

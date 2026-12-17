@@ -33,6 +33,7 @@ import 'dart:math' as math;
 
 import '../atomic_json_store.dart';
 import '../core/android_core.dart';
+import '../net/network_key.dart';
 import 'cf_model.dart';
 
 /// Confidence with no evidence yet — the "unknown" midpoint the
@@ -191,7 +192,17 @@ class StrategyStore {
               }
             }
           }
-          _nets[entry.key] = book;
+          // Build 2208 round 2 (LB8-2): legacy raw SSID
+          // network keys hash on load (callers now hand
+          // the hashed form); the next persist rewrites
+          // the file without the SSID.
+          final key = persistedNetworkKey(entry.key);
+          final existing = _nets[key];
+          if (existing == null) {
+            _nets[key] = book;
+          } else {
+            existing.addAll(book);
+          }
         }
       }
     } catch (_) {
@@ -216,7 +227,7 @@ class StrategyStore {
 
   Future<Map<String, CfStat>> _bookFor(String network) async {
     await _load();
-    return _nets.putIfAbsent(network, () => {});
+    return _nets.putIfAbsent(persistedNetworkKey(network), () => {});
   }
 
   bool _aged(CfStat s, String signature) => s.sig.isNotEmpty && s.sig != signature;

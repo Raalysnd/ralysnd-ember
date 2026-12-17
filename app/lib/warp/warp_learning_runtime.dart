@@ -77,8 +77,13 @@ class WarpLearningRuntime {
     }();
   }
 
-  /// This network's key, via the tree's NetworkInfoService.
-  Future<String> networkKey() async => (await NetworkInfoService.current()).key;
+  /// This network's key, via the tree's NetworkInfoService,
+  /// in its persisted (hashed) form — build 2208 round 2
+  /// (LB8-2): every consumer of this key persists it
+  /// (learning file, WG endpoint memory, cfnet strategy
+  /// store), so the SSID itself never leaves memory.
+  Future<String> networkKey() async =>
+      persistedNetworkKey((await NetworkInfoService.current()).key);
 
   /// Build 2159 (B2): AetherOptions → attempt params —
   /// noiseMode←options.noize, ipVersion←options.ip.

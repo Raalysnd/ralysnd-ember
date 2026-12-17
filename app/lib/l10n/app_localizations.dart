@@ -18654,6 +18654,360 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'TrustTunnel is off. Enable the TrustTunnel engine in Settings to connect this config.'**
   String get shellTrustTunnelOff;
+
+  /// No description provided for @psiphonMethodAuto.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto (ladder)'**
+  String get psiphonMethodAuto;
+
+  /// No description provided for @psiphonMethodCdnFronting.
+  ///
+  /// In en, this message translates to:
+  /// **'CDN fronting'**
+  String get psiphonMethodCdnFronting;
+
+  /// No description provided for @psiphonMethodCleanIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean IP'**
+  String get psiphonMethodCleanIp;
+
+  /// No description provided for @psiphonMethodDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct (all protocols)'**
+  String get psiphonMethodDirect;
+
+  /// No description provided for @psiphonMethodConduit.
+  ///
+  /// In en, this message translates to:
+  /// **'Conduit (via other users)'**
+  String get psiphonMethodConduit;
+
+  /// No description provided for @psiphonMethodPersonalConduit.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal Conduit'**
+  String get psiphonMethodPersonalConduit;
+
+  /// No description provided for @psiphonMethodProxyServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy server'**
+  String get psiphonMethodProxyServer;
+
+  /// No description provided for @psiphonTransportSsh.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH'**
+  String get psiphonTransportSsh;
+
+  /// No description provided for @psiphonTransportObfuscatedSsh.
+  ///
+  /// In en, this message translates to:
+  /// **'Obfuscated SSH'**
+  String get psiphonTransportObfuscatedSsh;
+
+  /// No description provided for @psiphonTransportTlsObfuscatedSsh.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS Obfuscated SSH'**
+  String get psiphonTransportTlsObfuscatedSsh;
+
+  /// No description provided for @psiphonTransportShadowsocksSsh.
+  ///
+  /// In en, this message translates to:
+  /// **'Shadowsocks SSH'**
+  String get psiphonTransportShadowsocksSsh;
+
+  /// No description provided for @psiphonTransportQuic.
+  ///
+  /// In en, this message translates to:
+  /// **'QUIC'**
+  String get psiphonTransportQuic;
+
+  /// No description provided for @psiphonTransportMeekFronted.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (fronted)'**
+  String get psiphonTransportMeekFronted;
+
+  /// No description provided for @psiphonTransportMeekFrontedHttp.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (fronted HTTP)'**
+  String get psiphonTransportMeekFrontedHttp;
+
+  /// No description provided for @psiphonTransportMeekFrontedQuic.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (fronted QUIC)'**
+  String get psiphonTransportMeekFrontedQuic;
+
+  /// No description provided for @psiphonTransportMeekUnfronted.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (unfronted)'**
+  String get psiphonTransportMeekUnfronted;
+
+  /// No description provided for @psiphonTransportMeekUnfrontedHttps.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (unfronted HTTPS)'**
+  String get psiphonTransportMeekUnfrontedHttps;
+
+  /// No description provided for @psiphonTransportMeekUnfrontedSessionTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (unfronted, session ticket)'**
+  String get psiphonTransportMeekUnfrontedSessionTicket;
+
+  /// No description provided for @psiphonTransportConjure.
+  ///
+  /// In en, this message translates to:
+  /// **'Conjure'**
+  String get psiphonTransportConjure;
+
+  /// No description provided for @combineOfferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Combine these configs with clean IPs?'**
+  String get combineOfferTitle;
+
+  /// No description provided for @combineOfferBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Combining means riding these same configs on clean Cloudflare IPs — usually several times faster than the raw configs. You can leave at any step; nothing is filed or transferred until combinations have actually been measured working.'**
+  String get combineOfferBody;
+
+  /// No description provided for @combineYesStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes, start'**
+  String get combineYesStart;
+
+  /// No description provided for @combineTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Combine with clean IPs'**
+  String get combineTitle;
+
+  /// No description provided for @combineStepCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Count'**
+  String get combineStepCount;
+
+  /// No description provided for @combineStepScanIps.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan IPs'**
+  String get combineStepScanIps;
+
+  /// No description provided for @combineStepMeasure.
+  ///
+  /// In en, this message translates to:
+  /// **'Measure'**
+  String get combineStepMeasure;
+
+  /// No description provided for @combineHowMany.
+  ///
+  /// In en, this message translates to:
+  /// **'How many clean IPs to try?'**
+  String get combineHowMany;
+
+  /// No description provided for @combineHowManyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Each IP is tried for real through the base config. More IPs take longer but find a working address more often.'**
+  String get combineHowManyBody;
+
+  /// No description provided for @combineStartScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Start scan'**
+  String get combineStartScan;
+
+  /// No description provided for @combineScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning clean Cloudflare IPs…'**
+  String get combineScanning;
+
+  /// No description provided for @combineScanningProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning clean Cloudflare IPs… {done} of {total}'**
+  String combineScanningProgress(String done, String total);
+
+  /// No description provided for @combineBuilding.
+  ///
+  /// In en, this message translates to:
+  /// **'Building combinations…'**
+  String get combineBuilding;
+
+  /// No description provided for @combineMeasuring.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring combinations…'**
+  String get combineMeasuring;
+
+  /// No description provided for @combineMeasuringProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Measuring combinations… {done} of {total}'**
+  String combineMeasuringProgress(String done, String total);
+
+  /// No description provided for @combineFiling.
+  ///
+  /// In en, this message translates to:
+  /// **'Filing the healthy ones…'**
+  String get combineFiling;
+
+  /// No description provided for @combineDoneStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Done.'**
+  String get combineDoneStatus;
+
+  /// No description provided for @combineFailedStatus.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed.'**
+  String get combineFailedStatus;
+
+  /// No description provided for @combineNoNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'No network connection — the phone reports no transport at all. Reconnect and try again.'**
+  String get combineNoNetwork;
+
+  /// No description provided for @combineStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped — nothing was filed or transferred.'**
+  String get combineStopped;
+
+  /// No description provided for @combineNothingBuilt.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing was built — try once more.'**
+  String get combineNothingBuilt;
+
+  /// No description provided for @combineStoppedUnexpected.
+  ///
+  /// In en, this message translates to:
+  /// **'The combine stopped unexpectedly — nothing was filed or transferred. Try again.'**
+  String get combineStoppedUnexpected;
+
+  /// No description provided for @combineCombinedMeasured.
+  ///
+  /// In en, this message translates to:
+  /// **'Combined and measured'**
+  String get combineCombinedMeasured;
+
+  /// No description provided for @combineCleanIpsAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean IPs that answered'**
+  String get combineCleanIpsAnswered;
+
+  /// No description provided for @combineAnsweredOfTried.
+  ///
+  /// In en, this message translates to:
+  /// **'{answered} of {tried} tried'**
+  String combineAnsweredOfTried(String answered, String tried);
+
+  /// No description provided for @combineCombinationsBuilt.
+  ///
+  /// In en, this message translates to:
+  /// **'Combinations built'**
+  String get combineCombinationsBuilt;
+
+  /// No description provided for @combineHealthyFiled.
+  ///
+  /// In en, this message translates to:
+  /// **'Healthy — filed and transferred'**
+  String get combineHealthyFiled;
+
+  /// No description provided for @combineCombinedGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Combined group'**
+  String get combineCombinedGroup;
+
+  /// No description provided for @combineMoreCount.
+  ///
+  /// In en, this message translates to:
+  /// **'+{count} more'**
+  String combineMoreCount(String count);
+
+  /// No description provided for @combineDelayMs.
+  ///
+  /// In en, this message translates to:
+  /// **'{ms}ms'**
+  String combineDelayMs(String ms);
+
+  /// No description provided for @combineOpenConnectionList.
+  ///
+  /// In en, this message translates to:
+  /// **'Open connection list'**
+  String get combineOpenConnectionList;
+
+  /// No description provided for @combineNothingToCombine.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing to combine'**
+  String get combineNothingToCombine;
+
+  /// No description provided for @combineDiagEmptyBase.
+  ///
+  /// In en, this message translates to:
+  /// **'The base config is empty — pick a config first.'**
+  String get combineDiagEmptyBase;
+
+  /// No description provided for @combineDiagUnparsableBase.
+  ///
+  /// In en, this message translates to:
+  /// **'The base config could not be parsed.'**
+  String get combineDiagUnparsableBase;
+
+  /// No description provided for @combineDiagLocalBase.
+  ///
+  /// In en, this message translates to:
+  /// **'This config already points at the local machine (127.0.0.1) — combining it makes no sense. Pick a direct config.'**
+  String get combineDiagLocalBase;
+
+  /// No description provided for @combineDiagTunnelRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'A tunnel is up, and scanning from inside it measures the tunnel, not the line. Disconnect and scan again.'**
+  String get combineDiagTunnelRunning;
+
+  /// No description provided for @combineDiagNoneTested.
+  ///
+  /// In en, this message translates to:
+  /// **'No IP was tested — check the device connection and try again.'**
+  String get combineDiagNoneTested;
+
+  /// No description provided for @combineDiagNoneAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'None of the {count} IPs tested answered. The line may have just blocked the Cloudflare range — try again, or raise the count so a working address is found.'**
+  String combineDiagNoneAnswered(String count);
+
+  /// No description provided for @combineDiagNoCombinations.
+  ///
+  /// In en, this message translates to:
+  /// **'Working IPs were found, but no combination could be built — the group had no configs to combine.'**
+  String get combineDiagNoCombinations;
+
+  /// No description provided for @combineDiagNoneHealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} combinations were built, but none answered. The base config itself probably does not work on this line — check it, then try again.'**
+  String combineDiagNoneHealthy(String count);
 }
 
 class _AppLocalizationsDelegate

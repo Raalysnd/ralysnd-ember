@@ -23,9 +23,11 @@
 /// choices, not search variables, so they are NOT learned.
 ///
 /// NETWORK KEY: the tree's own identity — `NetworkIdentity.key`
-/// (lib/net/network_info.dart): `wifi:<ssid>` when Android hands
-/// out the SSID, else coarse `wifi` / `mobile:<operator>` /
-/// `mobile` / transport. There is NO BSSID anywhere in-tree and
+/// (lib/net/network_info.dart) in its persisted form
+/// (lib/net/network_key.dart, build 2208 round 2 LB8-2):
+/// `wifi:h:<sha256>` when Android hands out the SSID (the
+/// name itself never persists), else coarse `wifi` /
+/// `mobile:<operator>` / `mobile` / transport. There is NO BSSID anywhere in-tree and
 /// no finer fingerprint; records keyed `wifi` therefore lump all
 /// SSID-less Wi-Fi together. That is the honest best available
 /// (same doctrine as the existing per-network winner memories:
@@ -34,6 +36,8 @@
 library;
 
 import 'dart:convert';
+
+import '../net/network_key.dart';
 
 /// Build 2159 (B2): one concrete WARP attempt shape — the values
 /// a connect actually varied. All strings are the cores' own
@@ -259,7 +263,21 @@ class WarpLearning {
         if (doc is Map && doc['networks'] is List) {
           for (final e in (doc['networks'] as List).whereType<Map>()) {
             final r = WarpNetworkRecord.fromJson(e.cast<String, dynamic>());
-            if (r.networkKey.isNotEmpty) _records[r.networkKey] = r;
+            if (r.networkKey.isEmpty) continue;
+            // Build 2208 round 2 (LB8-2): legacy raw SSID
+            // keys hash on load, merging into any record
+            // already under the hashed key; the next save
+            // rewrites the file without the SSID.
+            final key = persistedNetworkKey(r.networkKey);
+            final existing = _records[key];
+            if (existing == null) {
+              _records[key] = WarpNetworkRecord(
+                networkKey: key,
+                byParams: r.byParams,
+              );
+            } else {
+              existing.byParams.addAll(r.byParams);
+            }
           }
         }
       }
@@ -280,7 +298,8 @@ class WarpLearning {
     );
   }
 
-  WarpNetworkRecord? recordFor(String networkKey) => _records[networkKey];
+  WarpNetworkRecord? recordFor(String networkKey) =>
+      _records[persistedNetworkKey(networkKey)];
 
   /// The non-stale winner for [networkKey] in [engine]'s
   /// vocabulary, or null (unknown network, nothing ever won
@@ -288,7 +307,8 @@ class WarpLearning {
   /// is required in effect: omitting it returns null
   /// (build 2198 fail-closed, see [WarpNetworkRecord]).
   WarpParamStats? winnerFor(String networkKey, {String engine = ''}) {
-    final w = _records[networkKey]?.winnerForEngine(engine);
+    final w = _records[persistedNetworkKey(networkKey)]
+        ?.winnerForEngine(engine);
     if (w == null) return null;
     final ageMs = _now().millisecondsSinceEpoch - w.lastWinMs;
     if (ageMs > staleAfter.inMilliseconds) return null;
@@ -296,7 +316,8 @@ class WarpLearning {
   }
 
   bool isStaleWinner(String networkKey, {String engine = ''}) {
-    final w = _records[networkKey]?.winnerForEngine(engine);
+    final w = _records[persistedNetworkKey(networkKey)]
+        ?.winnerForEngine(engine);
     return w != null && winnerFor(networkKey, engine: engine) == null;
   }
 
@@ -310,6 +331,8 @@ class WarpLearning {
     // what can never be safely read back.
     if (params.engine.isEmpty) return;
     if (!_loaded) await load();
+    // Build 2208 round 2 (LB8-2): canonical hashed key.
+    networkKey = persistedNetworkKey(networkKey);
     final record = _records.putIfAbsent(
       networkKey,
       () => WarpNetworkRecord(networkKey: networkKey, byParams: {}),
@@ -341,7 +364,7 @@ class WarpLearning {
     String networkKey,
     List<WarpAttemptParams> candidates,
   ) {
-    final record = _records[networkKey];
+    final record = _records[persistedNetworkKey(networkKey)];
     if (record == null || candidates.length < 2) return List.of(candidates);
     // Build 2198: candidates carry their engine in the key,
     // so a record from the other core can never rank a

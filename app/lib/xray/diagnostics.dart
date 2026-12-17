@@ -216,7 +216,8 @@ Future<int> socksDomainRequestMs(
     final head = String.fromCharCodes(await responses.next);
     if (!head.startsWith('HTTP/')) return -1;
     final code = int.tryParse(head.split(' ').elementAt(1)) ?? -1;
-    final answered = code == 204 ||
+    final answered =
+        code == 204 ||
         code == 200 ||
         (acceptAnyStatus && code >= 100 && code < 600);
     return answered ? sw.elapsedMilliseconds : -1;
@@ -485,6 +486,45 @@ class ConnectionChecker {
       }
     }
     return stages;
+  }
+
+  /// Build 2208 round 2 (rescan lane A A2): checks a
+  /// live L3 Bridge session. A Bridge session has NO
+  /// SOCKS inbound (own sessions stamp running with no
+  /// Xray core behind the port; adopted ones read
+  /// running=false), so the SOCKS stages of [checkLive]
+  /// reported "the tunnel core is not running" over a
+  /// proven tunnel, and the profile arm tested the
+  /// SELECTED profile instead of the live one. The
+  /// honest stages here are the session itself and its
+  /// native traffic proof — proven means data crossed;
+  /// unproven says exactly that, never a dead-port
+  /// verdict.
+  List<CheckStage> checkBridge({required bool proven, String kind = ''}) {
+    final label = kind == 'tailscale'
+        ? 'Tailscale'
+        : kind == 'wireguard'
+        ? 'WireGuard'
+        : 'L3 bridge';
+    return [
+      CheckStage(
+        title: 'L3 bridge session is up',
+        ok: true,
+        detail:
+            'The live session runs through the $label bridge '
+            'tunnel; it has no local proxy port to probe.',
+      ),
+      CheckStage(
+        title: 'Traffic crosses inside the tunnel',
+        ok: proven,
+        detail: proven
+            ? 'The bridge has reported traffic flowing through '
+                  'the tunnel — the data plane is proven.'
+            : 'The bridge is up but no traffic has proven '
+                  'through it yet, so names and data inside '
+                  'the tunnel are not verified.',
+      ),
+    ];
   }
 
   /// Checks the tunnel that is already running: the local

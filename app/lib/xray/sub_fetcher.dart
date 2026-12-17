@@ -629,6 +629,55 @@ class CheckedRedirectRefusal implements Exception {
   String toString() => message;
 }
 
+/// Build 2208 round 2 (rescan lane D, F2): the byte budget
+/// for a discarded response body (a redirect hop's, an
+/// error answer's). The body is never read for content, so
+/// draining it to completion only burns data/radio against
+/// a server that streams full-rate on every hop; past this
+/// budget the subscription is cancelled instead. 64 KiB is
+/// far above any real redirect/error page.
+const discardedBodyDrainCapBytes = 64 * 1024;
+
+/// Build 2208 round 2 (rescan lane D, F2): discards
+/// [response]'s body under BOTH bounds — at most
+/// [discardedBodyDrainCapBytes] bytes and at most
+/// [timeout] of wall time — then cancels the subscription
+/// rather than draining to completion. Never throws: a
+/// body that errors, stalls or floods must not hang or
+/// fail the fetch that is discarding it (the caller
+/// force-closes the client on its own error paths).
+Future<void> drainDiscardedBodyBounded(
+  HttpClientResponse response, {
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  final done = Completer<void>();
+  var bytes = 0;
+  late final StreamSubscription<List<int>> sub;
+  late final Timer timer;
+  void finish() {
+    timer.cancel();
+    if (!done.isCompleted) done.complete();
+  }
+
+  timer = Timer(timeout, () {
+    unawaited(sub.cancel());
+    finish();
+  });
+  sub = response.listen(
+    (chunk) {
+      bytes += chunk.length;
+      if (bytes > discardedBodyDrainCapBytes) {
+        unawaited(sub.cancel());
+        finish();
+      }
+    },
+    onError: (_) => finish(),
+    onDone: finish,
+    cancelOnError: true,
+  );
+  await done.future;
+}
+
 /// Build 2208 (rescan LB7-1): opens [original] with GET
 /// and follows redirects MANUALLY (followRedirects=false
 /// on every request), re-validating every hop with
@@ -676,17 +725,16 @@ Future<HttpClientResponse> openRedirectCheckedGet(
       return response;
     }
     final location = response.headers.value(HttpHeaders.locationHeader);
-    try {
-      await response.drain<void>().timeout(
-        responseTimeout < const Duration(seconds: 5)
-            ? responseTimeout
-            : const Duration(seconds: 5),
-      );
-    } catch (_) {
-      // A redirect body that will not drain must not hang
-      // the fetch; the client is force-closed by callers
-      // on error and the next hop opens a fresh request.
-    }
+    // Build 2208 round 2 (rescan lane D, F2): the redirect
+    // body is discarded under a byte cap as well as the
+    // time cap — a hostile server streaming full-rate on
+    // every hop no longer gets 5 s of radio per hop.
+    await drainDiscardedBodyBounded(
+      response,
+      timeout: responseTimeout < const Duration(seconds: 5)
+          ? responseTimeout
+          : const Duration(seconds: 5),
+    );
     if (location == null || location.trim().isEmpty) {
       throw CheckedRedirectRefusal(
         'The server answered a redirect (HTTP $status) '

@@ -20,8 +20,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'link_parser.dart';
 import 'profile_validation.dart';
+import 'sub_fetcher.dart' show CheckedRedirectRefusal, openRedirectCheckedGet;
 import 'xray_models.dart';
 
 /// An import failure with a user-facing, English explanation.
@@ -147,18 +150,48 @@ typedef LanternHttpGet = Future<({int statusCode, String body})> Function(
   Uri url,
 );
 
-Future<({int statusCode, String body})> _directGet(Uri url) async {
-  final client = HttpClient();
+/// The connect-config body cap: a sing-box client config
+/// is kilobytes; anything past this is not one.
+const lanternConnectConfigCapBytes = 1024 * 1024;
+
+Future<({int statusCode, String body})> _directGet(
+  Uri url, {
+  HttpClient? clientForTest,
+}) async {
+  final client = clientForTest ?? HttpClient();
   client.connectionTimeout = const Duration(seconds: 15);
   client.userAgent = 'RalysndEmber/2.0';
   try {
-    final request = await client.getUrl(url);
-    final response = await request.close();
-    final body = await response
-        .transform(utf8.decoder)
-        .join()
-        .timeout(const Duration(seconds: 15));
-    return (statusCode: response.statusCode, body: body);
+    // Build 2208 round 2 (rescan LB8-1): redirects are
+    // followed manually through the checked helper with
+    // cleartext refused — the manager URL carries the
+    // access token and answers the Shadowsocks
+    // credentials, so an https→http downgrade hop must
+    // never be fetched (dart:io's automatic following
+    // fetched it cleartext). An https→https hop still
+    // serves, exactly as before; no sensitive header
+    // rides any hop (the token is in the URL the server
+    // itself redirects from).
+    final response = await openRedirectCheckedGet(
+      client,
+      url,
+      allowCleartext: false,
+      responseTimeout: const Duration(seconds: 15),
+      decorate: (request, headersMayRide) {},
+    );
+    final bytes = <int>[];
+    await for (final chunk in response.timeout(const Duration(seconds: 15))) {
+      bytes.addAll(chunk);
+      if (bytes.length > lanternConnectConfigCapBytes) {
+        throw const HttpException(
+          'the connect-config answer is too large to import safely',
+        );
+      }
+    }
+    return (
+      statusCode: response.statusCode,
+      body: utf8.decode(bytes, allowMalformed: true),
+    );
   } finally {
     client.close(force: true);
   }
@@ -170,12 +203,19 @@ Future<({int statusCode, String body})> _directGet(Uri url) async {
 Future<Profile> fetchLanternPrivateServerProfile(
   LanternPrivateServerLink link, {
   LanternHttpGet? get,
+  @visibleForTesting HttpClient? clientForTest,
 }) async {
-  final transport = get ?? _directGet;
+  final transport =
+      get ?? ((url) => _directGet(url, clientForTest: clientForTest));
   final ({int statusCode, String body}) response;
   try {
     response = await transport(link.connectConfigUri)
         .timeout(const Duration(seconds: 15));
+  } on CheckedRedirectRefusal catch (e) {
+    // Build 2208 round 2 (LB8-1): a refused redirect hop
+    // (the https→http downgrade above all) is named in
+    // plain words, never fetched cleartext.
+    throw LanternImportException(e.message);
   } on TimeoutException {
     throw LanternImportException(
       'The Lantern server at ${link.ip} did not answer in time. '

@@ -25,7 +25,7 @@
 /// stores default to their sealed SecretStore backends. The
 /// offer dialog explains combining the donor's way (riding the
 /// same configs on clean IPs, usually several times faster);
-/// "Yes, start" pushes the flow page, which runs
+/// Accepting pushes the flow page, which runs
 /// [runCombinePipeline] and ends on a result section: N healthy
 /// transferred, the combined group, and an "Open connection
 /// list" action (the V2Ray page — the connection list).
@@ -41,6 +41,13 @@
 /// concurrency-3 cap is safe here.
 /// No `CombineCoach.offer` call on the filing path (the
 /// coordinator wires the offer after W-A/W-C land).
+///
+/// Build 2208 round 2 (LD-2): every user-facing string in this
+/// flow is localized (en/fa parity) — the offer dialog, steps,
+/// statuses, failures (via [CombineDiagnosis] kinds, never the
+/// engine's English sentences) and result rows. The pipeline
+/// takes the caller's [AppLocalizations]; omitted (unit tests)
+/// it falls back to English, byte-identical to the old literals.
 ///
 /// No telemetry, no activity logging; nothing here logs a full
 /// URI (credentials ride in them). Counts + IPs only.
@@ -59,8 +66,28 @@ import 'clean_ip.dart';
 import 'cloud_groups.dart';
 import 'combine_engine.dart';
 
+/// The localized diagnosis sentence for a [CombineDiagnosis]
+/// kind (LD-2). Counts ride as Latin-digit strings, like every
+/// other numeral in the app.
+String combineDiagnosisText(
+  AppLocalizations l,
+  CombineDiagnosis kind, {
+  int testedCount = 0,
+  int combinedCount = 0,
+}) => switch (kind) {
+  CombineDiagnosis.emptyBase => l.combineDiagEmptyBase,
+  CombineDiagnosis.unparsableBase => l.combineDiagUnparsableBase,
+  CombineDiagnosis.localBase => l.combineDiagLocalBase,
+  CombineDiagnosis.tunnelRunning => l.combineDiagTunnelRunning,
+  CombineDiagnosis.noneTested => l.combineDiagNoneTested,
+  CombineDiagnosis.noneAnswered => l.combineDiagNoneAnswered('$testedCount'),
+  CombineDiagnosis.noCombinations => l.combineDiagNoCombinations,
+  CombineDiagnosis.noneHealthy => l.combineDiagNoneHealthy('$combinedCount'),
+  CombineDiagnosis.nothingBuilt => l.combineNothingBuilt,
+};
+
 /// THE entry point the group page calls. See the header for the
-/// exact signature. Shows the offer dialog; on "Yes, start" the
+/// exact signature. Shows the offer dialog; on accept the
 /// flow page takes over.
 Future<void> openCombineFlow(
   BuildContext context,
@@ -76,21 +103,17 @@ Future<void> openCombineFlow(
         borderRadius: BorderRadius.circular(16),
         side: const BorderSide(color: Ember.line),
       ),
-      title: const Text(
-        'Combine these configs with clean IPs?',
-        style: TextStyle(
+      title: Text(
+        AppLocalizations.of(dialogContext).combineOfferTitle,
+        style: const TextStyle(
           color: Ember.text,
           fontSize: Ember.fontHeadline,
           fontWeight: FontWeight.w700,
         ),
       ),
-      content: const Text(
-        'Combining means riding these same configs on clean '
-        'Cloudflare IPs — usually several times faster than the '
-        'raw configs. You can leave at any step; nothing is '
-        'filed or transferred until combinations have actually '
-        'been measured working.',
-        style: TextStyle(
+      content: Text(
+        AppLocalizations.of(dialogContext).combineOfferBody,
+        style: const TextStyle(
           color: Ember.dim,
           fontSize: Ember.fontBody,
           height: 1.5,
@@ -99,13 +122,19 @@ Future<void> openCombineFlow(
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: const Text('Not now', style: TextStyle(color: Ember.dim)),
+          child: Text(
+            AppLocalizations.of(dialogContext).notNow,
+            style: const TextStyle(color: Ember.dim),
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
-          child: const Text(
-            'Yes, start',
-            style: TextStyle(color: Ember.orange, fontWeight: FontWeight.w700),
+          child: Text(
+            AppLocalizations.of(dialogContext).combineYesStart,
+            style: const TextStyle(
+              color: Ember.orange,
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],
@@ -187,31 +216,50 @@ Future<CombineOutcome> runCombinePipeline({
   void Function(CombineStage stage, String status, double progress)? onProgress,
   Future<bool> Function()? noNetworkCheck,
   bool Function()? isCancelled,
+  AppLocalizations? strings,
 }) async {
+  // LD-2: statuses/failures in the caller's locale; English
+  // (the template) when no UI supplied one.
+  final l = strings ?? lookupAppLocalizations(const Locale('en'));
   CombineOutcome failed(String reason) =>
       CombineOutcome(status: CombineStatus.failed, failureReason: reason);
+  CombineOutcome failedDiagnosis(
+    String baseConfig, {
+    required int testedCount,
+    required int foundCount,
+    required int combinedCount,
+    required int healthyCount,
+  }) => failed(
+    combineDiagnosisText(
+      l,
+      diagnoseCombineKind(
+        baseConfig: baseConfig,
+        testedCount: testedCount,
+        foundCount: foundCount,
+        combinedCount: combinedCount,
+        healthyCount: healthyCount,
+      ),
+      testedCount: testedCount,
+      combinedCount: combinedCount,
+    ),
+  );
 
   final base = source.nodes.isEmpty ? '' : source.nodes.first.uri;
   if (base.isEmpty) {
-    return failed(
-      diagnoseCombine(
-        baseConfig: '',
-        testedCount: 0,
-        foundCount: 0,
-        combinedCount: 0,
-        healthyCount: 0,
-      ),
+    return failedDiagnosis(
+      '',
+      testedCount: 0,
+      foundCount: 0,
+      combinedCount: 0,
+      healthyCount: 0,
     );
   }
   if (noNetworkCheck != null && await noNetworkCheck()) {
-    return failed(
-      'No network connection — the phone reports no transport '
-      'at all. Reconnect and try again.',
-    );
+    return failed(l.combineNoNetwork);
   }
 
   var triedIps = 0;
-  onProgress?.call(CombineStage.scanning, 'Scanning clean Cloudflare IPs…', 0);
+  onProgress?.call(CombineStage.scanning, l.combineScanning, 0);
   final clean = await pickCleanIps(
     store: winnerStore,
     networkKey: networkKey,
@@ -220,69 +268,65 @@ Future<CombineOutcome> runCombinePipeline({
     onLog: (tried) => triedIps = tried,
     onProgress: (done, total) => onProgress?.call(
       CombineStage.scanning,
-      'Scanning clean Cloudflare IPs… $done of $total',
+      l.combineScanningProgress('$done', '$total'),
       total == 0 ? 1 : done / total,
     ),
   );
   if (clean.isEmpty) {
-    return failed(
-      diagnoseCombine(
-        baseConfig: base,
-        testedCount: triedIps,
-        foundCount: 0,
-        combinedCount: 0,
-        healthyCount: 0,
-      ),
+    return failedDiagnosis(
+      base,
+      testedCount: triedIps,
+      foundCount: 0,
+      combinedCount: 0,
+      healthyCount: 0,
     );
   }
   if (isCancelled?.call() ?? false) {
-    return failed('Stopped — nothing was filed or transferred.');
+    return failed(l.combineStopped);
   }
 
-  onProgress?.call(CombineStage.building, 'Building combinations…', 0);
+  onProgress?.call(CombineStage.building, l.combineBuilding, 0);
   final combined = combine(
     source.nodes,
     clean.map((r) => r.ip).toList(),
     source.title,
   );
-  onProgress?.call(CombineStage.building, 'Building combinations…', 1);
+  onProgress?.call(CombineStage.building, l.combineBuilding, 1);
 
-  onProgress?.call(CombineStage.measuring, 'Measuring combinations…', 0);
+  onProgress?.call(CombineStage.measuring, l.combineMeasuring, 0);
   final healthy = await measureHealthy(
     combined,
     delayFor: delayForCombined,
     onProgress: (done, total) => onProgress?.call(
       CombineStage.measuring,
-      'Measuring combinations… $done of $total',
+      l.combineMeasuringProgress('$done', '$total'),
       total == 0 ? 1 : done / total,
     ),
   );
   if (healthy.isEmpty) {
-    return failed(
-      diagnoseCombine(
-        baseConfig: base,
-        testedCount: triedIps,
-        foundCount: clean.length,
-        combinedCount: combined.length,
-        healthyCount: 0,
-      ),
+    return failedDiagnosis(
+      base,
+      testedCount: triedIps,
+      foundCount: clean.length,
+      combinedCount: combined.length,
+      healthyCount: 0,
     );
   }
   if (isCancelled?.call() ?? false) {
-    return failed('Stopped — nothing was filed or transferred.');
+    return failed(l.combineStopped);
   }
 
-  onProgress?.call(CombineStage.filing, 'Filing the healthy ones…', 0);
+  onProgress?.call(CombineStage.filing, l.combineFiling, 0);
   final filed = await fileCombinedGroup(
     groupStore,
     source: source,
     nodes: healthy.map((h) => h.node).toList(),
   );
   if (filed == null) {
-    return failed('Nothing was built — try once more.');
+    return failed(l.combineNothingBuilt);
   }
   final transferred = await transfer(healthy.map((h) => h.node).toList());
-  onProgress?.call(CombineStage.done, 'Done.', 1);
+  onProgress?.call(CombineStage.done, l.combineDoneStatus, 1);
   return CombineOutcome(
     status: CombineStatus.done,
     combinedGroup: filed,
@@ -315,7 +359,13 @@ class CombineFlowPage extends StatefulWidget {
 }
 
 class _CombineFlowPageState extends State<CombineFlowPage> {
-  static const List<String> _steps = ['Count', 'Scan IPs', 'Measure', 'Done'];
+  // LD-2: step labels localized at build time (see _stepStrip).
+  List<String> _steps(AppLocalizations l) => [
+    l.combineStepCount,
+    l.combineStepScanIps,
+    l.combineStepMeasure,
+    l.done,
+  ];
 
   int _wantIps = 2;
   CombineStage _stage = CombineStage.counting;
@@ -337,9 +387,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
       _stage != CombineStage.failed;
 
   Future<void> _run() async {
+    final l = AppLocalizations.of(context);
     setState(() {
       _stage = CombineStage.scanning;
-      _status = 'Scanning clean Cloudflare IPs…';
+      _status = l.combineScanning;
       _progress = 0;
       _outcome = null;
       _cancelled = false;
@@ -356,7 +407,9 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
         networkKey: await currentCleanIpNetworkKey(),
         noNetworkCheck: NetworkInfoService.noNetworkAffirmed2162,
         isCancelled: () => _cancelled,
+        strings: l,
         delayForCleanIp: (ip) async {
+          // Internal probe profile name — never displayed/filed.
           final uri = rewrite(base, ip, 'probe [$ip]');
           final profile = parseLink(uri);
           if (profile == null) return -1;
@@ -386,11 +439,9 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
         },
       );
     } catch (_) {
-      outcome = const CombineOutcome(
+      outcome = CombineOutcome(
         status: CombineStatus.failed,
-        failureReason:
-            'The combine stopped unexpectedly — nothing was filed '
-            'or transferred. Try again.',
+        failureReason: l.combineStoppedUnexpected,
       );
     }
     if (!mounted) return;
@@ -400,29 +451,30 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
           ? CombineStage.done
           : CombineStage.failed;
       _status = outcome.status == CombineStatus.done
-          ? 'Done.'
-          : (outcome.failureReason ?? 'Failed.');
+          ? l.combineDoneStatus
+          : (outcome.failureReason ?? l.combineFailedStatus);
       _progress = 1;
     });
   }
 
   @override
   Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
     final outcome = _outcome;
     return Scaffold(
       backgroundColor: Ember.bg,
       appBar: AppBar(
         backgroundColor: Ember.bg,
         foregroundColor: Ember.text,
-        title: const Text(
-          'Combine with clean IPs',
-          style: TextStyle(fontWeight: FontWeight.w700),
+        title: Text(
+          l.combineTitle,
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
       ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          _stepStrip(),
+          _stepStrip(l),
           const SizedBox(height: 16),
           GlassCard(
             child: Column(
@@ -438,7 +490,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${widget.group.nodes.length} configs',
+                  l.profilesCount('${widget.group.nodes.length}'),
                   style: const TextStyle(
                     color: Ember.dim,
                     fontSize: Ember.fontBody,
@@ -453,20 +505,18 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'How many clean IPs to try?',
-                    style: TextStyle(
+                  Text(
+                    l.combineHowMany,
+                    style: const TextStyle(
                       color: Ember.text,
                       fontSize: Ember.fontTitle,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
-                    'Each IP is tried for real through the base '
-                    'config. More IPs take longer but find a '
-                    'working address more often.',
-                    style: TextStyle(
+                  Text(
+                    l.combineHowManyBody,
+                    style: const TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontBody,
                       height: 1.5,
@@ -540,7 +590,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   SizedBox(
                     width: double.infinity,
                     child: EmberButton(
-                      label: 'Start scan',
+                      label: l.combineStartScan,
                       onTap: _run,
                       icon: Icons.bolt,
                     ),
@@ -573,7 +623,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   SizedBox(
                     width: double.infinity,
                     child: EmberButton(
-                      label: 'Stop',
+                      label: l.emberLabelStop,
                       onTap: () => setState(() => _cancelled = true),
                     ),
                   ),
@@ -587,13 +637,17 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.check_circle, color: Ember.green, size: 22),
-                      SizedBox(width: 8),
+                      const Icon(
+                        Icons.check_circle,
+                        color: Ember.green,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
                       Text(
-                        'Combined and measured',
-                        style: TextStyle(
+                        l.combineCombinedMeasured,
+                        style: const TextStyle(
                           color: Ember.text,
                           fontSize: Ember.fontTitle,
                           fontWeight: FontWeight.w700,
@@ -603,16 +657,22 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   ),
                   const SizedBox(height: 12),
                   _resultLine(
-                    'Clean IPs that answered',
-                    '${outcome.cleanIps.length} of ${outcome.triedIps} tried',
+                    l.combineCleanIpsAnswered,
+                    l.combineAnsweredOfTried(
+                      '${outcome.cleanIps.length}',
+                      '${outcome.triedIps}',
+                    ),
                   ),
-                  _resultLine('Combinations built', '${outcome.combinedCount}'),
                   _resultLine(
-                    'Healthy — filed and transferred',
-                    '${outcome.transferred}',
+                    l.combineCombinationsBuilt,
+                    '${outcome.combinedCount}',
                   ),
+                  _resultLine(l.combineHealthyFiled, '${outcome.transferred}'),
                   if (outcome.combinedGroup != null)
-                    _resultLine('Combined group', outcome.combinedGroup!.title),
+                    _resultLine(
+                      l.combineCombinedGroup,
+                      outcome.combinedGroup!.title,
+                    ),
                   const SizedBox(height: 12),
                   ...outcome.healthy
                       .take(8)
@@ -632,7 +692,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                                 ),
                               ),
                               Text(
-                                '${h.delayMs}ms',
+                                l.combineDelayMs('${h.delayMs}'),
                                 style: const TextStyle(
                                   color: Ember.green,
                                   fontSize: Ember.fontBody,
@@ -647,7 +707,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(
-                        '+${outcome.healthy.length - 8} more',
+                        l.combineMoreCount('${outcome.healthy.length - 8}'),
                         style: const TextStyle(
                           color: Ember.dim,
                           fontSize: Ember.fontBody,
@@ -658,7 +718,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   SizedBox(
                     width: double.infinity,
                     child: EmberButton(
-                      label: 'Open connection list',
+                      label: l.combineOpenConnectionList,
                       onTap: () {
                         Navigator.of(context).pushReplacement(
                           MaterialPageRoute(
@@ -673,7 +733,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   SizedBox(
                     width: double.infinity,
                     child: EmberButton(
-                      label: 'Done',
+                      label: l.done,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                   ),
@@ -686,13 +746,17 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.error_outline, color: Ember.red, size: 22),
-                      SizedBox(width: 8),
+                      const Icon(
+                        Icons.error_outline,
+                        color: Ember.red,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
                       Text(
-                        'Nothing to combine',
-                        style: TextStyle(
+                        l.combineNothingToCombine,
+                        style: const TextStyle(
                           color: Ember.text,
                           fontSize: Ember.fontTitle,
                           fontWeight: FontWeight.w700,
@@ -702,7 +766,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    outcome.failureReason ?? 'Failed.',
+                    outcome.failureReason ?? l.combineFailedStatus,
                     style: const TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontBody,
@@ -713,7 +777,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   SizedBox(
                     width: double.infinity,
                     child: EmberButton(
-                      label: 'Close',
+                      label: l.close,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                   ),
@@ -726,10 +790,11 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
     );
   }
 
-  Widget _stepStrip() {
+  Widget _stepStrip(AppLocalizations l) {
+    final steps = _steps(l);
     return Row(
       children: [
-        for (var i = 0; i < _steps.length; i++) ...[
+        for (var i = 0; i < steps.length; i++) ...[
           Expanded(
             child: Column(
               children: [
@@ -742,7 +807,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  _steps[i],
+                  steps[i],
                   style: TextStyle(
                     color: i <= _stepIndex ? Ember.text : Ember.dim,
                     fontSize: Ember.fontMicro,
@@ -755,7 +820,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               ],
             ),
           ),
-          if (i < _steps.length - 1) const SizedBox(width: 6),
+          if (i < steps.length - 1) const SizedBox(width: 6),
         ],
       ],
     );

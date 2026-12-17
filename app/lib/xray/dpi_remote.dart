@@ -33,8 +33,11 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'anti_filter.dart';
 import 'dpi_lab.dart';
+import 'sub_fetcher.dart' show CheckedRedirectRefusal, openRedirectCheckedGet;
 
 /// The community strategy feed: the project repository's
 /// own list, so a strategy update is a data commit, not a
@@ -295,9 +298,11 @@ List<DpiRemoteStrategy> dpiRemoteStrategiesFromJson(Object? raw) =>
 Future<String> fetchDpiStrategyFeedBody({
   String? proxy,
   ({String user, String pass})? proxyCredentials,
+  @visibleForTesting String? feedUrlForTest,
+  @visibleForTesting HttpClient? clientForTest,
 }) async {
-  final uri = Uri.parse(dpiStrategyFeedUrl);
-  final client = HttpClient();
+  final uri = Uri.parse(feedUrlForTest ?? dpiStrategyFeedUrl);
+  final client = clientForTest ?? HttpClient();
   client.connectionTimeout = const Duration(seconds: 20);
   client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
   if (proxy != null) {
@@ -327,10 +332,20 @@ Future<String> fetchDpiStrategyFeedBody({
     }
   }
   try {
-    final request = await client.getUrl(uri);
-    request.headers.set('accept', 'application/json');
-    final response = await request.close().timeout(
-      const Duration(seconds: 30),
+    // Build 2208 round 2 (rescan LB8-1): redirects are
+    // followed manually through the checked helper with
+    // cleartext refused — the feed installs strategies,
+    // so an https→http downgrade hop (direct or through
+    // the session proxy) must never be fetched. An
+    // https→https hop still serves, exactly as before.
+    final response = await openRedirectCheckedGet(
+      client,
+      uri,
+      allowCleartext: false,
+      responseTimeout: const Duration(seconds: 30),
+      decorate: (request, headersMayRide) {
+        request.headers.set('accept', 'application/json');
+      },
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw DpiStrategyFeedException(
@@ -350,6 +365,12 @@ Future<String> fetchDpiStrategyFeedBody({
       }
     }
     return utf8.decode(builder.toBytes());
+  } on CheckedRedirectRefusal catch (e) {
+    // Build 2208 round 2 (LB8-1): the refused hop is
+    // named, not folded into the generic reachability
+    // line — the user should know the feed tried to
+    // downgrade.
+    throw DpiStrategyFeedException(e.message);
   } on DpiStrategyFeedException {
     rethrow;
   } catch (_) {

@@ -14,6 +14,8 @@ import 'package:flutter/services.dart';
 
 import 'launcher_shortcuts.dart';
 
+export 'network_key.dart';
+
 class NetworkIdentity {
   final String transport; // wifi | mobile | ethernet | other | none
   final String ssid;
@@ -37,6 +39,10 @@ class NetworkIdentity {
   bool get isMobile => transport == 'mobile';
 
   /// The memory key: finest identity the platform exposed.
+  /// This raw form is for IN-MEMORY comparison only
+  /// (trusted-network checks, change detection) — anything
+  /// persisted or exported keys on [persistedNetworkKey]
+  /// instead (build 2208 round 2, rescan LB8-2).
   String get key {
     switch (transport) {
       case 'wifi':

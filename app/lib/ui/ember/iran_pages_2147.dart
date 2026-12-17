@@ -329,7 +329,9 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
     });
     final rungs = <DiagnosisRung>[];
     final selected = xray.selected;
-    if (!xray.state.running && selected != null) {
+    // 2208r2 (A2): an adopted Bridge is a live
+    // session — no selected-profile DNS rung over it.
+    if (!xray.sessionUp && selected != null) {
       // Rung 1 (the page's own): does the profile's host
       // resolve at all on this network?
       try {
@@ -398,7 +400,8 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
       title: AppLocalizations.of(context).emberSettingsGuidedDiagnosis,
       children: [
         Text(
-          xray.state.running
+          // 2208r2 (A2): a Bridge session counts as running.
+          xray.sessionUp
               ? AppLocalizations.of(context)
                     .emberIranPages2147WalksTheRunningTunnel
               : AppLocalizations.of(context)

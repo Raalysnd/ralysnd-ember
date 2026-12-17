@@ -11283,4 +11283,206 @@ class AppLocalizationsAz extends AppLocalizations {
   @override
   String get shellTrustTunnelOff =>
       'TrustTunnel is off. Enable the TrustTunnel engine in Settings to connect this config.';
+
+  @override
+  String get psiphonMethodAuto => 'Auto (ladder)';
+
+  @override
+  String get psiphonMethodCdnFronting => 'CDN fronting';
+
+  @override
+  String get psiphonMethodCleanIp => 'Clean IP';
+
+  @override
+  String get psiphonMethodDirect => 'Direct (all protocols)';
+
+  @override
+  String get psiphonMethodConduit => 'Conduit (via other users)';
+
+  @override
+  String get psiphonMethodPersonalConduit => 'Personal Conduit';
+
+  @override
+  String get psiphonMethodProxyServer => 'Proxy server';
+
+  @override
+  String get psiphonTransportSsh => 'SSH';
+
+  @override
+  String get psiphonTransportObfuscatedSsh => 'Obfuscated SSH';
+
+  @override
+  String get psiphonTransportTlsObfuscatedSsh => 'TLS Obfuscated SSH';
+
+  @override
+  String get psiphonTransportShadowsocksSsh => 'Shadowsocks SSH';
+
+  @override
+  String get psiphonTransportQuic => 'QUIC';
+
+  @override
+  String get psiphonTransportMeekFronted => 'Meek (fronted)';
+
+  @override
+  String get psiphonTransportMeekFrontedHttp => 'Meek (fronted HTTP)';
+
+  @override
+  String get psiphonTransportMeekFrontedQuic => 'Meek (fronted QUIC)';
+
+  @override
+  String get psiphonTransportMeekUnfronted => 'Meek (unfronted)';
+
+  @override
+  String get psiphonTransportMeekUnfrontedHttps => 'Meek (unfronted HTTPS)';
+
+  @override
+  String get psiphonTransportMeekUnfrontedSessionTicket =>
+      'Meek (unfronted, session ticket)';
+
+  @override
+  String get psiphonTransportConjure => 'Conjure';
+
+  @override
+  String get combineOfferTitle => 'Combine these configs with clean IPs?';
+
+  @override
+  String get combineOfferBody =>
+      'Combining means riding these same configs on clean Cloudflare IPs — usually several times faster than the raw configs. You can leave at any step; nothing is filed or transferred until combinations have actually been measured working.';
+
+  @override
+  String get combineYesStart => 'Yes, start';
+
+  @override
+  String get combineTitle => 'Combine with clean IPs';
+
+  @override
+  String get combineStepCount => 'Count';
+
+  @override
+  String get combineStepScanIps => 'Scan IPs';
+
+  @override
+  String get combineStepMeasure => 'Measure';
+
+  @override
+  String get combineHowMany => 'How many clean IPs to try?';
+
+  @override
+  String get combineHowManyBody =>
+      'Each IP is tried for real through the base config. More IPs take longer but find a working address more often.';
+
+  @override
+  String get combineStartScan => 'Start scan';
+
+  @override
+  String get combineScanning => 'Scanning clean Cloudflare IPs…';
+
+  @override
+  String combineScanningProgress(String done, String total) {
+    return 'Scanning clean Cloudflare IPs… $done of $total';
+  }
+
+  @override
+  String get combineBuilding => 'Building combinations…';
+
+  @override
+  String get combineMeasuring => 'Measuring combinations…';
+
+  @override
+  String combineMeasuringProgress(String done, String total) {
+    return 'Measuring combinations… $done of $total';
+  }
+
+  @override
+  String get combineFiling => 'Filing the healthy ones…';
+
+  @override
+  String get combineDoneStatus => 'Done.';
+
+  @override
+  String get combineFailedStatus => 'Failed.';
+
+  @override
+  String get combineNoNetwork =>
+      'No network connection — the phone reports no transport at all. Reconnect and try again.';
+
+  @override
+  String get combineStopped => 'Stopped — nothing was filed or transferred.';
+
+  @override
+  String get combineNothingBuilt => 'Nothing was built — try once more.';
+
+  @override
+  String get combineStoppedUnexpected =>
+      'The combine stopped unexpectedly — nothing was filed or transferred. Try again.';
+
+  @override
+  String get combineCombinedMeasured => 'Combined and measured';
+
+  @override
+  String get combineCleanIpsAnswered => 'Clean IPs that answered';
+
+  @override
+  String combineAnsweredOfTried(String answered, String tried) {
+    return '$answered of $tried tried';
+  }
+
+  @override
+  String get combineCombinationsBuilt => 'Combinations built';
+
+  @override
+  String get combineHealthyFiled => 'Healthy — filed and transferred';
+
+  @override
+  String get combineCombinedGroup => 'Combined group';
+
+  @override
+  String combineMoreCount(String count) {
+    return '+$count more';
+  }
+
+  @override
+  String combineDelayMs(String ms) {
+    return '${ms}ms';
+  }
+
+  @override
+  String get combineOpenConnectionList => 'Open connection list';
+
+  @override
+  String get combineNothingToCombine => 'Nothing to combine';
+
+  @override
+  String get combineDiagEmptyBase =>
+      'The base config is empty — pick a config first.';
+
+  @override
+  String get combineDiagUnparsableBase =>
+      'The base config could not be parsed.';
+
+  @override
+  String get combineDiagLocalBase =>
+      'This config already points at the local machine (127.0.0.1) — combining it makes no sense. Pick a direct config.';
+
+  @override
+  String get combineDiagTunnelRunning =>
+      'A tunnel is up, and scanning from inside it measures the tunnel, not the line. Disconnect and scan again.';
+
+  @override
+  String get combineDiagNoneTested =>
+      'No IP was tested — check the device connection and try again.';
+
+  @override
+  String combineDiagNoneAnswered(String count) {
+    return 'None of the $count IPs tested answered. The line may have just blocked the Cloudflare range — try again, or raise the count so a working address is found.';
+  }
+
+  @override
+  String get combineDiagNoCombinations =>
+      'Working IPs were found, but no combination could be built — the group had no configs to combine.';
+
+  @override
+  String combineDiagNoneHealthy(String count) {
+    return '$count combinations were built, but none answered. The base config itself probably does not work on this line — check it, then try again.';
+  }
 }

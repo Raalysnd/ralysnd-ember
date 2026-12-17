@@ -118,6 +118,56 @@ enum FastestPruneState {
   nothingToPrune,
 }
 
+/// Build 2208 round 2 (rescan lane A A4): the tri-state
+/// outcome of a sidecar in-place restart. [superseded]
+/// (the session ended / was replaced inside the restart)
+/// is NOT a failure: the poll's recovery stop must never
+/// answer it, or it kills the NEW session that replaced
+/// the dead one.
+enum SidecarRestartOutcome { restarted, failed, superseded }
+
+/// Build 2208 round 2 (A4): the poll issues its recovery
+/// stop only for a genuine restart failure of the SAME
+/// session generation, and never while a Lab run owns
+/// the tunnel. Pure, so the truth table is testable.
+bool sidecarRecoveryStopDue({
+  required SidecarRestartOutcome outcome,
+  required bool generationCurrent,
+  required bool labRunning,
+}) =>
+    outcome == SidecarRestartOutcome.failed && generationCurrent && !labRunning;
+
+/// Build 2208 round 2 (rescan lane D F1): helper
+/// restarts are bounded in a ROLLING window, not only
+/// per never-ready streak — a helper that readies then
+/// dies (flap) used to earn a fresh budget on its one
+/// ready read and cycle ~2-3x/min forever. At most
+/// [helperRestartMaxInWindow] restarts per
+/// [helperRestartWindowMs]; the budget also clears
+/// after [helperSustainedReadyMs] of continuous ready
+/// reads (a genuinely recovered helper is not punished
+/// for an old flap).
+const int helperRestartMaxInWindow = 3;
+const int helperRestartWindowMs = 10 * 60 * 1000;
+const int helperSustainedReadyMs = 2 * 60 * 1000;
+
+/// The restart timestamps still inside the rolling
+/// window at [nowMs]. Pure (F1).
+List<int> helperRestartsInWindow(List<int> restartTimesMs, int nowMs) => [
+  for (final t in restartTimesMs)
+    if (nowMs - t < helperRestartWindowMs) t,
+];
+
+/// Build 2208 round 2 (rescan lane A A1): a Bridge
+/// snapshot positively reports the session dead — the
+/// native side answered, nothing is running or ready,
+/// and no kill-switch hold owns the TUN. A stale
+/// snapshot demotes running/ready/held to false
+/// natively, so a dead :bridge process lands here too;
+/// an unavailable snapshot is unknown, never death.
+bool bridgeSnapshotPositivelyDead(BridgeState s) =>
+    s.available && !s.running && !s.ready && !s.killSwitchHeld;
+
 /// The plan for one "keep only the fastest N" prune (build
 /// 2076, feature queue #6): computed pure from the scope, so
 /// the confirmation sheet can state exact counts before
@@ -197,6 +247,10 @@ FastestPrunePlan planFastestPrune(
   String activeId = '',
   String selectedId = '',
   Set<String> excludedCountries = const {},
+  // Build 2208 round 2 (A3): extra ids that must never
+  // be victims (the identity-unrestored adopted
+  // Bridge's kind blanket — no single id names it).
+  Set<String> protectedIds = const {},
 }) {
   final count = n < 0 ? 0 : n;
   final testedCount = scope.where((p) => p.delayMs >= 0).length;
@@ -252,7 +306,7 @@ FastestPrunePlan planFastestPrune(
   // never-deleted contract for both. activeKeptOutsideN keeps
   // naming the first rescue for the sheet's notice.
   Profile? activeKeptOutsideN;
-  for (final id in [activeId, selectedId]) {
+  for (final id in [activeId, selectedId, ...protectedIds]) {
     if (id.isEmpty || keepIds.contains(id)) continue;
     for (final p in scope) {
       if (p.id == id) {
@@ -396,6 +450,22 @@ Map<String, Object?> scrubSettingsSecrets(Map<String, Object?> settingsJson) {
   final out = Map<String, Object?>.of(settingsJson);
   for (final key in settingsSecretFields) {
     if (out.containsKey(key)) out[key] = '';
+  }
+  // Build 2208 round 2 (rescan LB8-2): the per-network
+  // winner map's keys are hashed in the persisted/exported
+  // shape — a raw `wifi:<SSID>` key is location history
+  // and must not ride state.json or a backup (the
+  // trusted_ssids class). The in-memory map is already
+  // canonical (rememberWinnerForNetwork/preselectForNetwork
+  // hash at the boundary); this is the defence for any
+  // raw key that reached memory another way.
+  final byNetwork = out['lastProfileByNetwork'];
+  if (byNetwork is Map) {
+    out['lastProfileByNetwork'] = persistedNetworkKeyMap({
+      for (final e in byNetwork.entries)
+        if (e.key is String && e.value is String)
+          e.key as String: e.value as String,
+    });
   }
   return out;
 }
@@ -1020,6 +1090,19 @@ class XrayController extends ChangeNotifier {
 
   Timer? _poll;
 
+  /// Build 2208 round 2 (rescan lane A A1): the Bridge
+  /// session's own supervision poll — a Bridge session
+  /// had NO live supervision (only the shell's on-resume
+  /// re-arbitration), so a :bridge process dying in the
+  /// foreground left Connected/proven standing over a
+  /// dead TUN. Armed whenever a Bridge session is
+  /// adopted/connected, cancelled when it ends; the
+  /// epoch invalidates a read that straddles teardown
+  /// or a replacement session.
+  Timer? _bridgePoll;
+  bool _bridgePollInFlight = false;
+  int _bridgeSessionEpoch = 0;
+
   /// Build 2095 (V2Ray journey audit #5): the periodic
   /// subscription auto-update cadence (see load()).
   Timer? _subAutoTimer;
@@ -1068,6 +1151,7 @@ class XrayController extends ChangeNotifier {
     _housekeepingTimer2147?.cancel();
     _healthTimer2206?.cancel();
     _poll?.cancel();
+    _bridgePoll?.cancel(); // 2208r2 A1
     _statsFlushTimer?.cancel();
     // Build 2157 (feature pick 3): the detailed-logging
     // window's timer — the 2148 leak class if left running.
@@ -3346,6 +3430,25 @@ class XrayController extends ChangeNotifier {
   /// connected itself (which also stamps state.running).
   bool get adoptedBridgeSession => bridgeSessionActive && !state.running;
 
+  /// Build 2208 round 2 (rescan lane A A3): a Bridge
+  /// session whose profile identity adoption could not
+  /// restore (selection had drifted off it) — no id
+  /// names the live profile, so delete/prune guards
+  /// must blanket-protect its kind, exactly as
+  /// keepOnlyWorking already did for Tailscale (L3).
+  bool get bridgeIdentityUnrestored =>
+      bridgeSessionActive && _connectedProfileId.isEmpty;
+
+  /// Whether [p] could be the unrestored Bridge
+  /// session's profile, by the session's kind (a
+  /// kindless snapshot protects both Bridge kinds).
+  bool isBridgeKindProfile(Profile p) =>
+      (bridgeSessionKind == 'wireguard' && p.protocol == Protocol.wireguard) ||
+      (bridgeSessionKind == 'tailscale' && p.protocol == Protocol.tailscale) ||
+      (bridgeSessionKind.isEmpty &&
+          (p.protocol == Protocol.wireguard ||
+              p.protocol == Protocol.tailscale));
+
   /// Build 2207 (N1): which section the Bridge session
   /// lights — its kind names it; a kindless snapshot
   /// falls back to the connected profile's protocol.
@@ -3384,8 +3487,111 @@ class XrayController extends ChangeNotifier {
         _connectedProfileId = sel.id;
       }
     }
+    // 2208r2 (A1): an adopted Bridge is supervised
+    // live, exactly like an own one.
+    _startBridgePolling();
     notifyListeners();
   }
+
+  /// Build 2208 round 2 (A1): arm the Bridge
+  /// supervision poll (idempotent) at the engine poll
+  /// cadence — 2 s foreground, 30 s background
+  /// heartbeat (poll_policy, the sibling engines'
+  /// shape; no new cadence invented).
+  void _startBridgePolling() {
+    if (_disposed || !bridgeSessionActive) return;
+    _bridgePoll ??= Timer.periodic(
+      enginePollPeriod(foreground: _foreground),
+      (_) => unawaited(_bridgePollTick()),
+    );
+  }
+
+  void _stopBridgePolling() {
+    _bridgePoll?.cancel();
+    _bridgePoll = null;
+  }
+
+  /// Build 2208 round 2 (A1): one Bridge supervision
+  /// tick. A strict snapshot read: a channel error /
+  /// timeout is unknown and ends nothing (the
+  /// sidecar-supervision shape). A positively dead
+  /// snapshot ends the session claim at once — flags,
+  /// proof, expectation and identity together,
+  /// journaled — instead of printing Connected over a
+  /// dead TUN until the next resume. A kill-switch
+  /// hold keeps the session (the TUN is held) but
+  /// drops the proof word. A live snapshot refreshes
+  /// kind/proof (proof latches: traffic once proven
+  /// stays proven for this session).
+  Future<void> _bridgePollTick({Future<BridgeState> Function()? read}) async {
+    if (_disposed || !bridgeSessionActive || _bridgePollInFlight) return;
+    _bridgePollInFlight = true;
+    final epoch = _bridgeSessionEpoch;
+    try {
+      BridgeState st;
+      try {
+        st = await (read ?? BridgePlatform.stateStrict)().timeout(
+          const Duration(seconds: 5),
+        );
+      } catch (_) {
+        return; // unknown — never a death claim
+      }
+      // Teardown / a replacement session landed inside
+      // the read: this snapshot is not ours to judge.
+      if (_disposed || epoch != _bridgeSessionEpoch || !bridgeSessionActive) {
+        return;
+      }
+      if (bridgeSnapshotPositivelyDead(st)) {
+        _bridgeSessionEpoch++;
+        _stopBridgePolling();
+        bridgeSessionActive = false;
+        bridgeSessionKind = '';
+        bridgeSessionProven = false;
+        _expectRunning = false;
+        _connectedProfileId = '';
+        _helperSupervisionEpoch++;
+        state = const XrayState(
+          running: false,
+          name: '',
+          sinceMs: 0,
+          upBytes: 0,
+          downBytes: 0,
+        );
+        diagnostics.add(
+          'bridge',
+          'The L3 bridge session ended on its own; the '
+              'session is disconnected.',
+          ok: false,
+        );
+        unawaited(_save());
+        notifyListeners();
+        return;
+      }
+      var changed = false;
+      if (st.kind.isNotEmpty && st.kind != bridgeSessionKind) {
+        bridgeSessionKind = st.kind;
+        changed = true;
+      }
+      if (st.running && st.trafficProven && !bridgeSessionProven) {
+        bridgeSessionProven = true;
+        changed = true;
+      }
+      if (st.killSwitchHeld && bridgeSessionProven) {
+        // Held TUN, no carrier: not answering, never
+        // proven (the adoption shape).
+        bridgeSessionProven = false;
+        changed = true;
+      }
+      if (changed) notifyListeners();
+    } finally {
+      _bridgePollInFlight = false;
+    }
+  }
+
+  /// Drives one Bridge supervision tick (2208r2 A1 seam).
+  @visibleForTesting
+  Future<void> testBridgePollTick(Future<BridgeState> Function() read) =>
+      _bridgePollTick(read: read);
 
   /// Build 2208 (rescan 2207 L2): disconnect for a store
   /// mutation guard, honouring the verdict. A false
@@ -3413,6 +3619,10 @@ class XrayController extends ChangeNotifier {
   /// (displaced by a verifiably live other engine) —
   /// every Bridge stamp ends together, proof included.
   void clearBridgeSession() {
+    // 2208r2 (A1): supervision ends with the claim; a
+    // read in flight is superseded by the epoch bump.
+    _bridgeSessionEpoch++;
+    _stopBridgePolling();
     bridgeSessionActive = false;
     bridgeSessionKind = '';
     bridgeSessionProven = false;
@@ -3597,8 +3807,13 @@ class XrayController extends ChangeNotifier {
   /// (build 2075): the sidecar's state is read every fifth
   /// tick, not every tick.
   int _sidecarCheckAtMs = 0;
-  int _dnsCryptUnreadyTicks = 0;
-  int _zapretUnreadyTicks = 0;
+
+  /// Build 2208 round 2 (rescan lane A A5): helper
+  /// unready-tick counts live HERE, owned by
+  /// [_superviseHelper] — the poll caller used to
+  /// assign the returned count, so an overlapping tick
+  /// could overwrite a newer count with its stale one.
+  final Map<String, int> _helperUnreadyTicks = {};
 
   /// Build 2208 (rescan 2207 L4): helper-supervision
   /// session epoch — bumped at every teardown funnel
@@ -3611,10 +3826,26 @@ class XrayController extends ChangeNotifier {
   /// not stop/start-cycled every ~20 s forever (each
   /// Zapret cycle dropped the traffic it desyncs).
   int _helperSupervisionEpoch = 0;
+
+  /// 2208r2 (A5): claimed BEFORE the state read, held
+  /// through the restart — overlapping poll ticks can
+  /// no longer both enter supervision for one helper
+  /// (double restart, double budget charge).
   final Set<String> _helperRestartInFlight = {};
-  final Map<String, int> _helperRestartAttempts = {};
+
+  /// 2208r2 (lane D F1): restart timestamps for the
+  /// rolling-window bound, the current ready streak's
+  /// start (sustained-ready budget reset), and the
+  /// window-oldest a give-up was journaled for.
+  final Map<String, List<int>> _helperRestartTimesMs = {};
   final Map<String, int> _helperRestartEpoch = {};
-  static const int _helperRestartMaxAttempts = 3;
+  final Map<String, int> _helperReadySinceMs = {};
+  final Map<String, int> _helperBudgetJournaledOldest = {};
+
+  /// Clock for the F1 rolling window (test seam, the
+  /// nowForUi shape).
+  @visibleForTesting
+  DateTime Function() nowForHelperSupervision = DateTime.now;
 
   bool _helperSuperseded(int? epoch) =>
       epoch != null && epoch != _helperSupervisionEpoch;
@@ -4491,6 +4722,19 @@ class XrayController extends ChangeNotifier {
     // document (a pre-2149 store) triggers the migration
     // save below, so the secrets move to the vault in
     // this session.
+    // Build 2208 round 2 (rescan LB8-2): a pre-hash
+    // store's raw `wifi:<SSID>` winner keys are hashed in
+    // memory here and join the migration-save trigger
+    // below, so the SSID leaves state.json in this
+    // session — the same doctrine as the vault migration.
+    var ssidKeysMigrated = false;
+    if (docDecoded &&
+        settings.lastProfileByNetwork.keys.any(isPlaintextSsidNetworkKey)) {
+      settings.lastProfileByNetwork = persistedNetworkKeyMap(
+        settings.lastProfileByNetwork,
+      );
+      ssidKeysMigrated = true;
+    }
     var secretsPlaintextFound = false;
     if (docDecoded) {
       secretsPlaintextFound = await _overlayVaultSecrets();
@@ -4520,6 +4764,7 @@ class XrayController extends ChangeNotifier {
     if (fingerprintMigrated ||
         addressNamesHealed ||
         secretsPlaintextFound ||
+        ssidKeysMigrated ||
         localProxyCredsGenerated ||
         (settings.localProxyAuthJustMigrated && (!docPresent || docDecoded)) ||
         (settings.defaultsJustMigrated2103 && (!docPresent || docDecoded))) {
@@ -5146,6 +5391,9 @@ class XrayController extends ChangeNotifier {
     )) {
       ok = false;
     }
+    // Build 2208 round 2 (LB8-3): the full ride vaulted
+    // every profile's exit identity with its blob.
+    if (ok) _dirtyExitIdentityIds.clear();
     return ok;
   }
 
@@ -5191,6 +5439,25 @@ class XrayController extends ChangeNotifier {
     p.username = pick('username', p.username);
     p.naiveExtraParams = pick('naiveExtraParams', p.naiveExtraParams);
     p.wgExtraKeys = pick('wgExtraKeys', p.wgExtraKeys);
+    // Build 2208 round 2 (rescan LB8-3): exitIp/
+    // exitCountryCode rehydrate from the vault — up to
+    // this build the vault copy was write-only and the
+    // plaintext stats sidecar was the de-facto store.
+    // The remaining picks complete profileSecretFields:
+    // they were vaulted + scrubbed (2194/2198/2205) but
+    // never filled back, the same write-only class.
+    p.exitIp = pick('exitIp', p.exitIp);
+    p.exitCountryCode = pick('exitCountryCode', p.exitCountryCode);
+    p.sshUser = pick('sshUser', p.sshUser);
+    p.xhttpExtra = pick('xhttpExtra', p.xhttpExtra);
+    p.finalMask = pick('finalMask', p.finalMask);
+    p.spiderX = pick('spiderX', p.spiderX);
+    p.transportHeaders = pick('transportHeaders', p.transportHeaders);
+    p.plugin = pick('plugin', p.plugin);
+    p.wgPreUp = pick('wgPreUp', p.wgPreUp);
+    p.wgPostUp = pick('wgPostUp', p.wgPostUp);
+    p.wgPreDown = pick('wgPreDown', p.wgPreDown);
+    p.wgPostDown = pick('wgPostDown', p.wgPostDown);
   }
 
   /// Build 2159 (S-1): fills a subscription's secret fields
@@ -5341,8 +5608,13 @@ class XrayController extends ChangeNotifier {
           'totalDown': p.totalDownBytes,
           'totalUp': p.totalUpBytes,
           'statsUpdatedMs': p.statsUpdatedMs,
-          'exitIp': p.exitIp,
-          'exitCountryCode': p.exitCountryCode,
+          // Build 2208 round 2 (rescan LB8-3): exitIp/
+          // exitCountryCode do NOT ride the sidecar — they
+          // are vault-only profile secrets (scan 43), and
+          // the plaintext sidecar copy made the vault
+          // write-only. _fillProfileSecrets rehydrates
+          // them; a fresh stamp vaults on the sidecar ride
+          // (see _vaultDirtyExitIdentities).
           // Build 2149: the node test's rates + timestamp
           // are volatile results like the delay — they ride
           // the sidecar so a hot test persists without a
@@ -5377,7 +5649,11 @@ class XrayController extends ChangeNotifier {
     if (_delayHistory2159.isNotEmpty)
       'delayHistory2159': {
         for (final net in _delayHistory2159.entries)
-          net.key: {
+          // Build 2208 round 2 (LB8-2): hashed network
+          // keys in the sidecar, never a raw SSID (the
+          // in-memory map is already canonical; this is
+          // the defence, like scrubSettingsSecrets).
+          persistedNetworkKey(net.key): {
             for (final prof in net.value.entries)
               prof.key: [
                 for (final o in prof.value)
@@ -5392,6 +5668,76 @@ class XrayController extends ChangeNotifier {
       },
   };
 
+  /// Build 2208 round 2 (rescan LB8-3): profiles whose
+  /// exit identity was stamped since the last vault write.
+  /// The stamp sites (delay/sandbox/speed tests) persist
+  /// through the stats sidecar only — the whole-store
+  /// write is what they exist to avoid (2123 B-02) — and
+  /// the sidecar no longer carries exitIp, so the stamp
+  /// vaults on the sidecar ride instead (below), or the
+  /// fresh exit would revert to the vault's older value
+  /// at the next launch.
+  final Set<String> _dirtyExitIdentityIds = {};
+
+  /// Build 2208 round 2 (LB8-3): stamps a measured exit
+  /// identity on [p] and marks it for the vault ride.
+  /// An empty [ip]/[cc] leaves the stored value standing
+  /// (the stamp sites' rule); an unchanged stamp marks
+  /// nothing.
+  void _stampExitIdentity(Profile p, String ip, String cc) {
+    var changed = false;
+    if (ip.isNotEmpty && p.exitIp != ip) {
+      p.exitIp = ip;
+      changed = true;
+    }
+    if (cc.isNotEmpty && p.exitCountryCode != cc) {
+      p.exitCountryCode = cc;
+      changed = true;
+    }
+    if (changed) _dirtyExitIdentityIds.add(p.id);
+  }
+
+  /// Build 2208 round 2 (LB8-3): vaults the dirty exit
+  /// identities, merging into each profile's existing
+  /// vault blob (never replacing it — the blob's
+  /// credentials are not this ride's to rewrite). A
+  /// failed write keeps the id dirty for the next ride;
+  /// the sidecar document itself carries no exit
+  /// identity either way, so nothing plaintext waits on
+  /// this. A deleted profile's id is dropped, never
+  /// resurrected.
+  Future<void> _vaultDirtyExitIdentities() async {
+    if (_dirtyExitIdentityIds.isEmpty) return;
+    for (final id in List.of(_dirtyExitIdentityIds)) {
+      final p = _profileById(id);
+      if (p == null) {
+        _dirtyExitIdentityIds.remove(id);
+        continue;
+      }
+      final blob = Map<String, Object?>.of(
+        await _loadVaultBlob(profileSecretsVaultKey(id)),
+      );
+      if (p.exitIp.isEmpty) {
+        blob.remove('exitIp');
+      } else {
+        blob['exitIp'] = p.exitIp;
+      }
+      if (p.exitCountryCode.isEmpty) {
+        blob.remove('exitCountryCode');
+      } else {
+        blob['exitCountryCode'] = p.exitCountryCode;
+      }
+      final ok = blob.isEmpty
+          ? await SecretStore.delete(profileSecretsVaultKey(id))
+                .then((_) => true)
+          : await SecretStore.store(
+              profileSecretsVaultKey(id),
+              jsonEncode(blob),
+            );
+      if (ok) _dirtyExitIdentityIds.remove(id);
+    }
+  }
+
   /// Serialized through the same chain as the main store,
   /// so a sidecar write can never interleave with a store
   /// write or another sidecar write.
@@ -5404,6 +5750,9 @@ class XrayController extends ChangeNotifier {
     if (!_loaded) return;
     if (_storeFromNewerVersion) return;
     if (_storeUnreadable) return;
+    // Build 2208 round 2 (LB8-3): fresh exit stamps vault
+    // on this ride (see _dirtyExitIdentityIds).
+    await _vaultDirtyExitIdentities();
     try {
       final file = await _statsFile();
       await file.parent.create(recursive: true);
@@ -5428,6 +5777,59 @@ class XrayController extends ChangeNotifier {
   /// write re-stamps the sidecar and it leads again.
   /// Best-effort throughout: any failure leaves the main
   /// document's values standing, exactly as before 2123.
+  /// Build 2208 round 2 (rescan LB8-2/LB8-3): scrubs a
+  /// pre-fix sidecar document IN PLACE — exitIp/
+  /// exitCountryCode removed (vault-only now), raw
+  /// `wifi:<SSID>` delay-history keys hashed — preserving
+  /// every other field and the file's mtime, so the
+  /// freshness rule below judges the scrubbed file
+  /// exactly as it judged the original. Runs whether or
+  /// not the overlay applies: a stale sidecar's plaintext
+  /// must not wait for the next hot write to leave disk.
+  /// Best-effort like the overlay itself.
+  Future<void> _scrubLegacyStatsSidecar(
+    File statsFile,
+    Map<String, dynamic> decoded,
+    DateTime modified,
+  ) async {
+    var changed = false;
+    final byId = decoded['profiles'];
+    if (byId is Map) {
+      for (final entry in byId.values) {
+        if (entry is Map) {
+          if (entry.remove('exitIp') != null) changed = true;
+          if (entry.remove('exitCountryCode') != null) changed = true;
+        }
+      }
+    }
+    final history = decoded['delayHistory2159'];
+    if (history is Map &&
+        history.keys.any((k) => k is String && isPlaintextSsidNetworkKey(k))) {
+      final scrubbed = <String, dynamic>{};
+      history.forEach((key, value) {
+        final hashed = persistedNetworkKey(key.toString());
+        final existing = scrubbed[hashed];
+        if (existing is Map && value is Map) {
+          existing.addAll(value.cast<String, dynamic>());
+        } else {
+          scrubbed[hashed] = value;
+        }
+      });
+      decoded['delayHistory2159'] = scrubbed;
+      changed = true;
+    }
+    if (!changed) return;
+    try {
+      final tmp = File('${statsFile.path}.tmp');
+      await tmp.writeAsString(jsonEncode(decoded), flush: true);
+      await tmp.rename(statsFile.path);
+      await statsFile.setLastModified(modified);
+    } catch (_) {
+      // The next hot sidecar write rewrites the document
+      // in the scrubbed shape regardless.
+    }
+  }
+
   Future<void> _overlayStatsSidecar() async {
     try {
       final statsFile = await _statsFile();
@@ -5435,9 +5837,32 @@ class XrayController extends ChangeNotifier {
       final stateFile = await _stateFile();
       final statsModified = (await statsFile.stat()).modified;
       final stateModified = (await stateFile.stat()).modified;
-      if (stateModified.isAfter(statsModified)) return;
       final decoded = jsonDecode(await statsFile.readAsString());
       if (decoded is! Map<String, dynamic>) return;
+      // Build 2208 round 2 (LB8-3): capture the legacy
+      // exit identities BEFORE the in-place scrub removes
+      // them — a fresh sidecar's values are the newest
+      // stamps (it was the de-facto store) and are adopted
+      // below, then vaulted by the load's migration save.
+      final legacyExits = <String, (String, String)>{};
+      final rawById = decoded['profiles'];
+      if (rawById is Map) {
+        rawById.forEach((id, entry) {
+          if (entry is Map) {
+            final ip = entry['exitIp'];
+            final cc = entry['exitCountryCode'];
+            if ((ip is String && ip.isNotEmpty) ||
+                (cc is String && cc.isNotEmpty)) {
+              legacyExits[id.toString()] = (
+                ip is String ? ip : '',
+                cc is String ? cc : '',
+              );
+            }
+          }
+        });
+      }
+      await _scrubLegacyStatsSidecar(statsFile, decoded, statsModified);
+      if (stateModified.isAfter(statsModified)) return;
       final byId = decoded['profiles'];
       if (byId is! Map<String, dynamic>) return;
       for (final p in profiles) {
@@ -5468,10 +5893,16 @@ class XrayController extends ChangeNotifier {
         if (statsUpdatedMs is num && statsUpdatedMs.isFinite) {
           p.statsUpdatedMs = statsUpdatedMs.toInt();
         }
-        final exitIp = entry['exitIp'];
-        if (exitIp is String) p.exitIp = exitIp;
-        final exitCountryCode = entry['exitCountryCode'];
-        if (exitCountryCode is String) p.exitCountryCode = exitCountryCode;
+        // Build 2208 round 2 (LB8-3): adopt the legacy
+        // sidecar exit identity (captured pre-scrub) —
+        // non-empty wins, an empty legacy value never
+        // blanks. The vault overlay after this fills only
+        // what is still empty, and the migration save
+        // vaults the adopted value.
+        final legacyExit = legacyExits[p.id];
+        if (legacyExit != null) {
+          _stampExitIdentity(p, legacyExit.$1, legacyExit.$2);
+        }
         // Build 2149: the node-test trio (see
         // _buildStatsDoc) — finite-checked like every
         // numeric field here; absent in older sidecars.
@@ -5555,8 +5986,12 @@ class XrayController extends ChangeNotifier {
               outcomes.removeRange(0, outcomes.length - 8);
             }
             if (outcomes.isNotEmpty) {
-              (_delayHistory2159[net.key.toString()] ??= {})[prof.key
-                      .toString()] =
+              // Build 2208 round 2 (LB8-2): legacy raw
+              // SSID keys hash on read (the in-place scrub
+              // already rewrote the file; this covers a
+              // scrub that could not land).
+              (_delayHistory2159[persistedNetworkKey(net.key.toString())] ??=
+                      {})[prof.key.toString()] =
                   outcomes;
               _delayHistoryVersion++;
             }
@@ -6360,6 +6795,16 @@ class XrayController extends ChangeNotifier {
         activeId: _connectedProfileId,
         selectedId: selectedProfileId,
         excludedCountries: settings.excludedCountries.toSet(),
+        // 2208r2 (A3): the unrestored Bridge's kind is
+        // blanket-protected — its profile may be any of
+        // these, and pruning it deletes vault secrets
+        // under the live TUN.
+        protectedIds: bridgeIdentityUnrestored
+            ? {
+                for (final p in scope)
+                  if (isBridgeKindProfile(p)) p.id,
+              }
+            : const {},
       );
 
   /// Applies the prune [plan] describes: only the profiles
@@ -6370,24 +6815,37 @@ class XrayController extends ChangeNotifier {
     if (plan.state != FastestPruneState.ready || plan.remove.isEmpty) {
       return 0;
     }
+    // 2208r2 (A3): a plan computed before the Bridge
+    // session (or before its identity was lost) must
+    // not delete the live profile at apply time — the
+    // connected id and the unrestored Bridge's kind
+    // are re-judged here, on the fresh state.
+    final remove = plan.remove
+        .where(
+          (p) =>
+              p.id != _connectedProfileId &&
+              !(bridgeIdentityUnrestored && isBridgeKindProfile(p)),
+        )
+        .toList();
+    if (remove.isEmpty) return 0;
     // Build 2097 (post-2096 audit C5): tombstone + forget
     // shapes, as a single delete does — the prune used to
     // resurrect its victims at the next refresh.
-    for (final p in plan.remove) {
+    for (final p in remove) {
       _tombstoneProfile(p);
       shapeCache.forgetProfile(p.id);
       // Build 2159 (S-1): the profile's vault blob goes
       // with it, as in keepOnlyWorking.
       _deleteProfileVaultSecrets(p.id);
     }
-    final ids = plan.remove.map((p) => p.id).toSet();
+    final ids = remove.map((p) => p.id).toSet();
     profiles.removeWhere((p) => ids.contains(p.id));
     // Build 2098 (L12): the same bulk-removal housekeeping
     // keepOnlyWorking owes (counts, shortcuts, selection).
-    _afterBulkRemoval(plan.remove);
+    _afterBulkRemoval(remove);
     await _save();
     notifyListeners();
-    return plan.remove.length;
+    return remove.length;
   }
 
   /// Adds a subscription by URL and fetches it. [certPin] pins
@@ -8010,7 +8468,12 @@ class XrayController extends ChangeNotifier {
       final hitsLive = profiles.any(
         (p) =>
             p.subscriptionId == sub.id &&
-            (p.id == liveId || p.id == selectedProfileId),
+            (p.id == liveId ||
+                p.id == selectedProfileId ||
+                // 2208r2 (A3): the unrestored Bridge's
+                // profile may sit in this subscription
+                // unnamed by any id — its kind hits.
+                (bridgeIdentityUnrestored && isBridgeKindProfile(p))),
       );
       // 2208 (L2): an unconfirmed stop aborts the delete.
       if (hitsLive) await _disconnectOrAbort('the subscription deletion');
@@ -8278,7 +8741,13 @@ class XrayController extends ChangeNotifier {
         (sessionProfile?.id == p.id ||
             _connectedProfileId == p.id ||
             _connectingProfileId == p.id ||
-            switchingProfileId == p.id)) {
+            switchingProfileId == p.id ||
+            // 2208r2 (A3): identity-unrestored adopted
+            // Bridge — this profile may BE the live one
+            // (selection drifted off it, so sessionProfile
+            // names the selection, not it). Disconnect
+            // first, as for a named live profile.
+            (bridgeIdentityUnrestored && isBridgeKindProfile(p)))) {
       // 2208 (L2): an unconfirmed stop aborts the delete.
       await _disconnectOrAbort('the profile deletion');
     }
@@ -8658,6 +9127,13 @@ class XrayController extends ChangeNotifier {
       if (newSettings.wgWstunnelUrl.isEmpty) {
         newSettings.wgWstunnelUrl = settings.wgWstunnelUrl;
       }
+      // Build 2208 round 2 (rescan LB8-2): a legacy
+      // backup's raw `wifi:<SSID>` winner keys hash on
+      // restore — the SSID is never re-persisted, and the
+      // hashed key still matches this device's network.
+      newSettings.lastProfileByNetwork = persistedNetworkKeyMap(
+        newSettings.lastProfileByNetwork,
+      );
       // Build 2054 (audit F-H9/F-M14): the fields the old
       // import silently dropped — a restore used to keep the
       // TARGET's warp profile and CF IPs and re-persist them.
@@ -9610,6 +10086,12 @@ class XrayController extends ChangeNotifier {
       _poll = null;
       _startPolling();
     }
+    // 2208r2 (A1): the Bridge poll follows the same
+    // foreground cadence flip.
+    if (_bridgePoll != null) {
+      _stopBridgePolling();
+      _startBridgePolling();
+    }
   }
 
   void _startPolling() {
@@ -9635,7 +10117,24 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<void> _pollTick() async {
+    // 2208r2 (A1): a Bridge session owns the TUN; the
+    // Xray sample reads stopped for it by design. This
+    // tick must never run the Xray drop path over it
+    // (it wiped the Bridge identity when a leftover
+    // Xray poll ticked after an Xray->Bridge switch) —
+    // Bridge supervision is the Bridge poll's job.
+    if (bridgeSessionActive) {
+      await _bridgePollTick();
+      return;
+    }
     final sample = await XrayPlatform.state();
+    // 2208r2 (A1): the Bridge connected inside this
+    // tick's sample read — same exemption, judged on
+    // the fresh flag before any state is stamped.
+    if (bridgeSessionActive) {
+      await _bridgePollTick();
+      return;
+    }
     final now = DateTime.now();
     final last = _lastSample;
     final lastAt = _lastSampleAt;
@@ -9791,14 +10290,28 @@ class XrayController extends ChangeNotifier {
           // Build 2161 (fault isolation): one in-place
           // restart first, when the owner armed it — the
           // tunnel stays up; the drop below is the fallback.
-          if (!await _trySidecarInPlaceRestart()) {
-            // Build 2190 (LC-2): a Lab run that started
-            // during the restart await stands this stop
-            // down — the first post-run tick re-judges.
-            if (_dpiLabRunning) {
+          // 2208r2 (A4): tri-state outcome + generation
+          // re-check — a superseded restart (disconnect
+          // + reconnect inside it) must never answer
+          // with the recovery stop that kills the NEW
+          // session. Build 2190 (LC-2): a Lab run that
+          // started during the restart await likewise
+          // stands this stop down.
+          final restartGen = _tunnelGen;
+          final restartEpoch = _helperSupervisionEpoch;
+          final outcome = await _trySidecarInPlaceRestart();
+          if (!sidecarRecoveryStopDue(
+            outcome: outcome,
+            generationCurrent:
+                restartGen == _tunnelGen &&
+                restartEpoch == _helperSupervisionEpoch,
+            labRunning: _dpiLabRunning,
+          )) {
+            if (outcome != SidecarRestartOutcome.restarted) {
               notifyListeners();
               return;
             }
+          } else {
             diagnostics.add(
               'connect',
               'The $_sidecarLabel '
@@ -9829,13 +10342,23 @@ class XrayController extends ChangeNotifier {
             _sidecarUnreadyTicks = 0;
             // Build 2161: the wedged listener gets the same
             // one in-place restart chance as a dead process.
-            if (!await _trySidecarInPlaceRestart()) {
-              // Build 2190 (LC-2): post-await stand-down,
-              // as above.
-              if (_dpiLabRunning) {
+            // 2208r2 (A4): tri-state + generation
+            // re-check, as above.
+            final restartGen = _tunnelGen;
+            final restartEpoch = _helperSupervisionEpoch;
+            final outcome = await _trySidecarInPlaceRestart();
+            if (!sidecarRecoveryStopDue(
+              outcome: outcome,
+              generationCurrent:
+                  restartGen == _tunnelGen &&
+                  restartEpoch == _helperSupervisionEpoch,
+              labRunning: _dpiLabRunning,
+            )) {
+              if (outcome != SidecarRestartOutcome.restarted) {
                 notifyListeners();
                 return;
               }
+            } else {
               diagnostics.add(
                 'connect',
                 'The $_sidecarLabel '
@@ -9870,12 +10393,13 @@ class XrayController extends ChangeNotifier {
         // like any unready check (the old catch (_) {}
         // neither ticked nor journaled, so a wedged
         // helper was never restarted).
+        // 2208r2 (A5): tick counts are supervision-owned
+        // (no caller assignment to go stale).
         if (_sessionDnsCrypt) {
-          _dnsCryptUnreadyTicks = await _superviseHelper(
+          await _superviseHelper(
             tag: 'dnscrypt',
             label: 'DNSCrypt proxy',
             read: DnsCryptPlatform.stateStrict,
-            ticks: _dnsCryptUnreadyTicks,
             restart: (epoch) => _startDnsCrypt(supervisionEpoch: epoch),
             stillOwned: () => _sessionDnsCrypt,
             stopOrphan: DnsCryptPlatform.stop,
@@ -9883,11 +10407,10 @@ class XrayController extends ChangeNotifier {
         }
         if (_sessionZapretStrategy.isNotEmpty) {
           final strategy = _sessionZapretStrategy;
-          _zapretUnreadyTicks = await _superviseHelper(
+          await _superviseHelper(
             tag: 'zapret',
             label: 'Zapret desync proxy',
             read: ZapretPlatform.stateStrict,
-            ticks: _zapretUnreadyTicks,
             restart: (epoch) =>
                 _startZapretForConnect(strategy, supervisionEpoch: epoch),
             stillOwned: () => _sessionZapretStrategy == strategy,
@@ -10537,123 +11060,167 @@ class XrayController extends ChangeNotifier {
   /// captured before the read and re-checked after it
   /// and around the restart, so a disconnect landing
   /// inside either window never leaves an orphan helper
-  /// running with no session; one restart per helper is
-  /// in flight at a time; and a helper that never
-  /// readies gets at most [_helperRestartMaxAttempts]
-  /// restarts per session epoch, then supervision
-  /// stands down (journaled once) instead of cycling
-  /// it forever. A ready read resets the budget.
+  /// running with no session.
+  /// Build 2208 round 2 (lane A A5 + lane D F1): the
+  /// in-flight tag is claimed BEFORE the read (an
+  /// overlapping poll tick neither re-enters nor
+  /// overwrites the tick count — counts are owned
+  /// here), and restarts are bounded in a rolling
+  /// window: a helper that readies then dies no longer
+  /// earns a fresh budget on one ready read; only a
+  /// sustained-ready streak (or the window sliding, or
+  /// a new session epoch) clears it.
   Future<int> _superviseHelper({
     required String tag,
     required String label,
     required Future<SidecarState> Function() read,
-    required int ticks,
     required Future<void> Function(int epoch) restart,
     bool Function()? stillOwned,
     Future<void> Function()? stopOrphan,
   }) async {
-    // One restart in flight per helper: a check landing
-    // mid-restart neither ticks nor queues a second one.
-    if (_helperRestartInFlight.contains(tag)) return ticks;
-    final epoch = _helperSupervisionEpoch;
-    final gen = _tunnelGen;
-    bool superseded() =>
-        _helperSuperseded(epoch) ||
-        gen != _tunnelGen ||
-        (stillOwned != null && !stillOwned());
-    SidecarState? st;
-    Object? readError;
+    // A5: one check/restart in flight per helper,
+    // claimed before any await.
+    if (!_helperRestartInFlight.add(tag)) {
+      return _helperUnreadyTicks[tag] ?? 0;
+    }
+    var restartLaunched = false;
     try {
-      st = await read().timeout(const Duration(seconds: 5));
-    } catch (e) {
-      readError = e;
-    }
-    // The session ended (or was replaced) inside the
-    // read window: this check belongs to a dead session
-    // — no tick, no journal noise, no restart.
-    if (superseded()) return 0;
-    if (readError == null && st!.running && st.ready) {
-      _helperRestartAttempts.remove(tag);
-      _helperRestartEpoch.remove(tag);
-      return 0;
-    }
-    final next = ticks + 1;
-    if (readError != null) {
-      diagnostics.add(
-        tag,
-        'The $label state read failed ($readError); '
-        'unready check $next of 2.',
-        ok: false,
-      );
-    }
-    if (next < 2) return next;
-    if (_helperRestartEpoch[tag] != epoch) {
-      _helperRestartEpoch[tag] = epoch;
-      _helperRestartAttempts[tag] = 0;
-    }
-    final attempts = _helperRestartAttempts[tag] ?? 0;
-    if (attempts >= _helperRestartMaxAttempts) {
-      if (attempts == _helperRestartMaxAttempts) {
-        // Journal the give-up once per epoch.
-        _helperRestartAttempts[tag] = attempts + 1;
+      final epoch = _helperSupervisionEpoch;
+      final gen = _tunnelGen;
+      bool superseded() =>
+          _helperSuperseded(epoch) ||
+          gen != _tunnelGen ||
+          (stillOwned != null && !stillOwned());
+      SidecarState? st;
+      Object? readError;
+      try {
+        st = await read().timeout(const Duration(seconds: 5));
+      } catch (e) {
+        readError = e;
+      }
+      // The session ended (or was replaced) inside the
+      // read window: this check belongs to a dead
+      // session — no tick, no journal, no restart, and
+      // the dead session's count ends with it.
+      if (superseded()) {
+        _helperUnreadyTicks[tag] = 0;
+        return 0;
+      }
+      final nowMs = nowForHelperSupervision().millisecondsSinceEpoch;
+      if (readError == null && st!.running && st.ready) {
+        _helperUnreadyTicks[tag] = 0;
+        // F1: a ready read starts/continues the streak;
+        // only a SUSTAINED streak clears the budget.
+        final since = _helperReadySinceMs.putIfAbsent(tag, () => nowMs);
+        if (nowMs - since >= helperSustainedReadyMs) {
+          _helperRestartTimesMs.remove(tag);
+          _helperRestartEpoch.remove(tag);
+          _helperReadySinceMs.remove(tag);
+          _helperBudgetJournaledOldest.remove(tag);
+        }
+        return 0;
+      }
+      _helperReadySinceMs.remove(tag);
+      final next = (_helperUnreadyTicks[tag] ?? 0) + 1;
+      _helperUnreadyTicks[tag] = next;
+      if (readError != null) {
         diagnostics.add(
           tag,
-          'The $label did not come back after '
-          '$_helperRestartMaxAttempts restarts this '
-          'session; supervision stands down until the '
-          'next session.',
+          'The $label state read failed ($readError); '
+          'unready check $next of 2.',
           ok: false,
         );
       }
-      return 2;
-    }
-    _helperRestartAttempts[tag] = attempts + 1;
-    _helperRestartInFlight.add(tag);
-    diagnostics.add(
-      tag,
-      'The $label stopped or stopped answering '
-      'mid-session; restarting it '
-      '(attempt ${attempts + 1} of '
-      '$_helperRestartMaxAttempts).',
-      ok: false,
-    );
-    unawaited(() async {
-      try {
-        await restart(epoch);
-      } catch (e) {
-        if (!superseded()) {
-          diagnostics.add(tag, '$label restart failed: $e', ok: false);
+      if (next < 2) return next;
+      if (_helperRestartEpoch[tag] != epoch) {
+        // A new session epoch starts with a clean budget.
+        _helperRestartEpoch[tag] = epoch;
+        _helperRestartTimesMs[tag] = [];
+        _helperBudgetJournaledOldest.remove(tag);
+      }
+      final inWindow = helperRestartsInWindow(
+        _helperRestartTimesMs[tag] ?? const [],
+        nowMs,
+      );
+      _helperRestartTimesMs[tag] = inWindow;
+      if (inWindow.length >= helperRestartMaxInWindow) {
+        // F1: flap bound — stand down until the window
+        // slides (the tick count stays at the threshold
+        // so the next due check re-judges), journaled
+        // once per exhausted window.
+        if (_helperBudgetJournaledOldest[tag] != inWindow.first) {
+          _helperBudgetJournaledOldest[tag] = inWindow.first;
+          diagnostics.add(
+            tag,
+            'The $label keeps stopping after '
+            '$helperRestartMaxInWindow restarts in '
+            '${helperRestartWindowMs ~/ 60000} minutes; '
+            'supervision stands down until the window '
+            'slides or the next session.',
+            ok: false,
+          );
         }
-      } finally {
-        _helperRestartInFlight.remove(tag);
-        // No orphan on disconnect: the session ended
-        // inside the restart and no current session owns
-        // the helper, so whatever the restart spawned
-        // after teardown's own stop is reaped here. A
-        // new session that owns the helper is never
-        // stopped from under itself.
-        if (superseded() &&
-            stopOrphan != null &&
-            (stillOwned == null || !stillOwned())) {
-          try {
-            await stopOrphan();
-            diagnostics.add(
-              tag,
-              'The $label restart landed after the '
-              'session ended; the orphan helper was '
-              'stopped.',
-              ok: false,
-            );
-          } catch (e) {
-            diagnostics.add(tag, 'Orphan $label stop failed: $e', ok: false);
+        _helperUnreadyTicks[tag] = 2;
+        return 2;
+      }
+      _helperRestartTimesMs[tag] = [...inWindow, nowMs];
+      _helperBudgetJournaledOldest.remove(tag);
+      _helperUnreadyTicks[tag] = 0;
+      diagnostics.add(
+        tag,
+        'The $label stopped or stopped answering '
+        'mid-session; restarting it '
+        '(attempt ${inWindow.length + 1} of '
+        '$helperRestartMaxInWindow in '
+        '${helperRestartWindowMs ~/ 60000} minutes).',
+        ok: false,
+      );
+      restartLaunched = true;
+      unawaited(() async {
+        try {
+          await restart(epoch);
+        } catch (e) {
+          if (!superseded()) {
+            diagnostics.add(tag, '$label restart failed: $e', ok: false);
+          }
+        } finally {
+          _helperRestartInFlight.remove(tag);
+          // No orphan on disconnect: the session ended
+          // inside the restart and no current session
+          // owns the helper, so whatever the restart
+          // spawned after teardown's own stop is reaped
+          // here. A new session that owns the helper is
+          // never stopped from under itself.
+          if (superseded() &&
+              stopOrphan != null &&
+              (stillOwned == null || !stillOwned())) {
+            try {
+              await stopOrphan();
+              diagnostics.add(
+                tag,
+                'The $label restart landed after the '
+                'session ended; the orphan helper was '
+                'stopped.',
+                ok: false,
+              );
+            } catch (e) {
+              diagnostics.add(tag, 'Orphan $label stop failed: $e', ok: false);
+            }
           }
         }
-      }
-    }());
-    return 0;
+      }());
+      return 0;
+    } finally {
+      // The claim is held through the restart when one
+      // launched (its finally releases it); every other
+      // exit releases it here.
+      if (!restartLaunched) _helperRestartInFlight.remove(tag);
+    }
   }
 
   /// Drives one helper supervision check (2207 N4 seam).
+  /// [ticks] seeds the supervision-owned count, unless a
+  /// check for the helper is already in flight (A5).
   @visibleForTesting
   Future<int> testSuperviseHelper({
     required Future<SidecarState> Function() read,
@@ -10661,15 +11228,19 @@ class XrayController extends ChangeNotifier {
     required Future<void> Function() restart,
     bool Function()? stillOwned,
     Future<void> Function()? stopOrphan,
-  }) => _superviseHelper(
-    tag: 'dnscrypt',
-    label: 'DNSCrypt proxy',
-    read: read,
-    ticks: ticks,
-    restart: (_) => restart(),
-    stillOwned: stillOwned,
-    stopOrphan: stopOrphan,
-  );
+  }) {
+    if (!_helperRestartInFlight.contains('dnscrypt')) {
+      _helperUnreadyTicks['dnscrypt'] = ticks;
+    }
+    return _superviseHelper(
+      tag: 'dnscrypt',
+      label: 'DNSCrypt proxy',
+      read: read,
+      restart: (_) => restart(),
+      stillOwned: stillOwned,
+      stopOrphan: stopOrphan,
+    );
+  }
 
   /// Ends the helper-supervision session epoch exactly
   /// as teardown does (2208 L4 seam).
@@ -11809,7 +12380,16 @@ class XrayController extends ChangeNotifier {
         socksPass: _socksPass,
       );
       final List<CheckStage> stages;
-      if (state.running) {
+      // 2208r2 (A2): a Bridge session (own or adopted)
+      // is checked as itself — never the dead SOCKS
+      // port, never a throwaway test of the selection.
+      if (bridgeSessionActive) {
+        diagnostics.add('check', 'Checking the L3 bridge session…');
+        stages = checker.checkBridge(
+          proven: bridgeSessionProven,
+          kind: bridgeSessionKind,
+        );
+      } else if (state.running) {
         diagnostics.add('check', 'Checking the running tunnel…');
         stages = await checker.checkLive(
           socksPort: settings.socksPort,
@@ -11832,14 +12412,16 @@ class XrayController extends ChangeNotifier {
       // Check on a live tunnel — the per-domain probe rides
       // the same tunnel, one journal line per domain, so the
       // tap itself produces the decidable evidence.
-      if (state.running) {
+      // 2208r2 (A2): no SOCKS domain probe over a
+      // Bridge session (no inbound to probe through).
+      if (state.running && !bridgeSessionActive) {
         await runLiveDomainProbe();
       }
       // Build 2149 (expansion 4): a failed TLS-handshake
       // stage of the guided check is the day's handshake
       // entry — the one place a handshake verdict is
       // actually measured.
-      if (!state.running && selected != null) {
+      if (!state.running && !bridgeSessionActive && selected != null) {
         for (final stage in stages) {
           if (!stage.ok && stage.title == 'TLS handshake answers') {
             recordProblem(
@@ -13052,6 +13634,7 @@ class XrayController extends ChangeNotifier {
               ? 'tailscale'
               : 'wireguard';
           bridgeSessionProven = false; // 2207 N1: unproven, worded so
+          _startBridgePolling(); // 2208r2 A1: supervised while kept
           throw StateError('bridge-stop-failed');
         }
         return false;
@@ -13078,6 +13661,13 @@ class XrayController extends ChangeNotifier {
             'proven: traffic flowing through the tunnel.',
         ok: true,
       );
+      // 2208r2 (A1): live supervision from the stamp;
+      // the leftover Xray poll is cancelled (its tick
+      // is Bridge-exempt as the backstop for a tick
+      // already in flight).
+      _poll?.cancel();
+      _poll = null;
+      _startBridgePolling();
       notifyListeners();
       unawaited(_save());
       return true;
@@ -14129,8 +14719,7 @@ class XrayController extends ChangeNotifier {
         );
       } else {
         wgExitUnverified = false;
-        p.exitIp = ip;
-        if (cc.isNotEmpty) p.exitCountryCode = cc;
+        _stampExitIdentity(p, ip, cc);
         exitInfo = ExitInfo(ip: ip, countryCode: cc, countryEn: '');
         final routed = wgRoutedFamilies(p);
         if (cc == 'IR' && routed.v4 && routed.v6) {
@@ -14873,10 +15462,22 @@ class XrayController extends ChangeNotifier {
     String? profileId,
   }) async {
     if (networkKey.isEmpty) return;
+    // Build 2208 round 2 (rescan LB8-2): canonicalise at
+    // the boundary — the winner memory keys on the hashed
+    // form, so the SSID itself never reaches memory's
+    // persisted map, state.json or a backup.
+    final key = persistedNetworkKey(networkKey);
     final p = profileId == null ? selected : _profileById(profileId);
     if (p == null) return;
-    if (settings.lastProfileByNetwork[networkKey] == p.id) return;
-    settings.lastProfileByNetwork[networkKey] = p.id;
+    if (settings.lastProfileByNetwork[key] == p.id &&
+        (key == networkKey ||
+            !settings.lastProfileByNetwork.containsKey(networkKey))) {
+      return;
+    }
+    if (key != networkKey) {
+      settings.lastProfileByNetwork.remove(networkKey);
+    }
+    settings.lastProfileByNetwork[key] = p.id;
     await _save();
   }
 
@@ -16703,6 +17304,13 @@ class XrayController extends ChangeNotifier {
   /// sets the selection directly instead of through [select],
   /// so it can never trigger a session switch.
   bool preselectForNetwork(String networkKey) {
+    // Build 2208 round 2 (rescan LB8-2): canonicalise at
+    // the boundary — every per-network memory below (the
+    // winner map, the delay-history buffers, the WARP
+    // learning key that reads _lastNetworkKey2159) keys
+    // on the hashed form, never the raw SSID.
+    final rawNetworkKey = networkKey;
+    networkKey = persistedNetworkKey(networkKey);
     // Build 2159 (B5): this is where the controller learns
     // the current NetworkIdentity.key (the shell hands it
     // here on every network application) — testDelay keys
@@ -16750,7 +17358,17 @@ class XrayController extends ChangeNotifier {
         }
       }
     }
-    final id = settings.lastProfileByNetwork[networkKey];
+    var id = settings.lastProfileByNetwork[networkKey];
+    if ((id == null || id.isEmpty) && rawNetworkKey != networkKey) {
+      // Build 2208 round 2 (LB8-2): a raw key that reached
+      // memory without the boundary (a direct map write)
+      // still preselects, and migrates to the hashed form
+      // so it never persists raw.
+      id = settings.lastProfileByNetwork.remove(rawNetworkKey);
+      if (id != null && id.isNotEmpty) {
+        settings.lastProfileByNetwork[networkKey] = id;
+      }
+    }
     if (id == null || id.isEmpty) return false;
     if (selectedProfileId == id) return false;
     for (final p in profiles) {
@@ -17607,19 +18225,26 @@ class XrayController extends ChangeNotifier {
 
   /// Build 2161 (sidecar fault isolation): ONE in-place
   /// restart of the session's sidecar, tunnel untouched.
-  /// Returns true when the sidecar is back on the session's
-  /// own port — the core's outbound reconnects to it on its
-  /// next dial, so the session never dropped. Every failure
-  /// (gate off, restart already spent, no live profile, a
-  /// start error, a different port than the session's)
-  /// returns false and the caller takes the recovery drop
-  /// the poll has always used.
-  Future<bool> _trySidecarInPlaceRestart() async {
+  /// Returns [SidecarRestartOutcome.restarted] when the
+  /// sidecar is back on the session's own port — the
+  /// core's outbound reconnects to it on its next dial,
+  /// so the session never dropped. A genuine failure
+  /// (gate off, restart already spent, no live profile,
+  /// a start error, a different port than the session's)
+  /// returns [SidecarRestartOutcome.failed] and the
+  /// caller takes the recovery drop the poll has always
+  /// used. 2208r2 (A4): a restart superseded by
+  /// teardown / a replacement session returns
+  /// [SidecarRestartOutcome.superseded] — never the
+  /// recovery stop, which would kill the new session.
+  Future<SidecarRestartOutcome> _trySidecarInPlaceRestart() async {
     if (!settings.sidecarInPlaceRestart || _sidecarInPlaceRestartUsed) {
-      return false;
+      return SidecarRestartOutcome.failed;
     }
     final p = _profileById(_connectedProfileId);
-    if (p == null || _sessionSidecarPort == 0) return false;
+    if (p == null || _sessionSidecarPort == 0) {
+      return SidecarRestartOutcome.failed;
+    }
     // Build 2208 (L4): generation guard — a disconnect
     // landing inside the stop/start below must not
     // respawn the sidecar (Concord included, config with
@@ -17655,7 +18280,7 @@ class XrayController extends ChangeNotifier {
       // Stop ONLY this session's kind — the other engines'
       // processes are not this session's to reap.
       await stopKind();
-      if (superseded()) return false;
+      if (superseded()) return SidecarRestartOutcome.superseded;
       final port = await _startSidecarFor(p);
       if (superseded()) {
         // Spawned behind teardown: reap it when no
@@ -17671,7 +18296,7 @@ class XrayController extends ChangeNotifier {
             ok: false,
           );
         }
-        return false;
+        return SidecarRestartOutcome.superseded;
       }
       if (port != sessionPort) {
         diagnostics.add(
@@ -17681,7 +18306,7 @@ class XrayController extends ChangeNotifier {
               'the session is being recovered instead.',
           ok: false,
         );
-        return false;
+        return SidecarRestartOutcome.failed;
       }
       diagnostics.add(
         'connect',
@@ -17689,15 +18314,19 @@ class XrayController extends ChangeNotifier {
             'tunnel stayed up.',
         ok: true,
       );
-      return true;
+      return SidecarRestartOutcome.restarted;
     } catch (e) {
+      // 2208r2 (A4): an error inside a superseded
+      // restart is the dead session's, not a failure
+      // the new session must be recovered from.
+      if (superseded()) return SidecarRestartOutcome.superseded;
       diagnostics.add(
         'connect',
         'The $_sidecarLabel could not be restarted in place '
             '($e); the session is being recovered.',
         ok: false,
       );
-      return false;
+      return SidecarRestartOutcome.failed;
     } finally {
       _sidecarRestartInFlight = false;
     }
@@ -17921,6 +18550,13 @@ class XrayController extends ChangeNotifier {
     String strategy, {
     int? supervisionEpoch,
   }) async {
+    // 2208r2 (A5): a supervision restart already
+    // superseded at entry must not claim ownership or
+    // issue its entry stop — that stop could land on a
+    // brand-new session's Zapret.
+    if (_helperSuperseded(supervisionEpoch)) {
+      throw StateError('zapret-superseded');
+    }
     // Adversarial H2 r5: claim ownership synchronously,
     // before any await — Lab guards see the session owns
     // the proxy throughout the start window.
@@ -20102,6 +20738,12 @@ class XrayController extends ChangeNotifier {
     // supervision read/restart in flight for the ending
     // session — it must not respawn a helper behind us.
     _helperSupervisionEpoch++;
+    // 2208r2 (A1): teardown owns the Bridge ending —
+    // its poll stands down (epoch bump supersedes a
+    // read in flight); an unconfirmed stop re-arms it
+    // below, where the session is kept.
+    _bridgeSessionEpoch++;
+    _stopBridgePolling();
     // Build 2206 (A3): the ending session's exit
     // identity ends at the START of teardown — a
     // fetch still in flight through it must not land
@@ -20208,6 +20850,9 @@ class XrayController extends ChangeNotifier {
               }
             }(),
         ]);
+        // 2208r2 (A1): a Bridge session kept by an
+        // unconfirmed stop is supervised again.
+        if (bridgeSessionActive) _startBridgePolling();
         notifyListeners();
         return false;
       }
@@ -20339,6 +20984,9 @@ class XrayController extends ChangeNotifier {
         _sessionWgWstunnelMarker = endingWgWstunnelMarker;
         unawaited(_save());
       }
+      // 2208r2 (A1): the kept Bridge session (if any)
+      // is supervised again after the unconfirmed stop.
+      if (bridgeSessionActive) _startBridgePolling();
       lastError =
           'A helper engine did not stop — it may still be '
           'running. Try Disconnect again.';
@@ -20503,8 +21151,7 @@ class XrayController extends ChangeNotifier {
       if (ms >= 0) {
         final ip = (r['ip'] as String?) ?? '';
         final cc = (r['countryCode'] as String?) ?? '';
-        if (ip.isNotEmpty) p.exitIp = ip;
-        if (cc.isNotEmpty) p.exitCountryCode = cc;
+        _stampExitIdentity(p, ip, cc);
       }
       // Build 2159 (B5): record the verdict in the
       // per-network ring buffer before the sidecar save, so
@@ -20904,8 +21551,7 @@ class XrayController extends ChangeNotifier {
       if (r.ok) {
         p.delayMs = r.delayMs;
         p.delayFailed = false;
-        if (r.exitIp.isNotEmpty) p.exitIp = r.exitIp;
-        if (r.countryCode.isNotEmpty) p.exitCountryCode = r.countryCode;
+        _stampExitIdentity(p, r.exitIp, r.countryCode);
       } else {
         p.delayMs = -1;
         p.delayFailed = true;
@@ -20999,8 +21645,7 @@ class XrayController extends ChangeNotifier {
       if (ms >= 0) {
         final ip = (r['ip'] as String?) ?? '';
         final cc = (r['countryCode'] as String?) ?? '';
-        if (ip.isNotEmpty) p.exitIp = ip;
-        if (cc.isNotEmpty) p.exitCountryCode = cc;
+        _stampExitIdentity(p, ip, cc);
       }
       final bps = await XrayPlatform.speedTest(config);
       p.lastSpeedBps = bps;
@@ -21281,7 +21926,12 @@ class XrayController extends ChangeNotifier {
     if (oncePerSession && !settings.autoFreezeDiagnostics) {
       return const {};
     }
-    if (_liveProbeInFlight || !state.running) return const {};
+    // 2208r2 (A2): a Bridge session has no SOCKS
+    // inbound — the probe would journal dead-port
+    // failures over a proven tunnel.
+    if (_liveProbeInFlight || !state.running || bridgeSessionActive) {
+      return const {};
+    }
     final sinceMs = state.sinceMs;
     if (oncePerSession && _liveProbeAutoRunFor == sinceMs) {
       return const {};

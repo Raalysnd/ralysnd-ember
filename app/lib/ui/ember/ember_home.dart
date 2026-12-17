@@ -1657,7 +1657,8 @@ class _ConnectionCheckCard extends StatelessWidget {
           if (stages.isEmpty && !xray.checking) ...[
             const SizedBox(height: 8),
             Text(
-              xray.state.running
+              // 2208r2 (A2): a Bridge session counts as live.
+              xray.sessionUp
                   ? AppLocalizations.of(context).emberHomeWalksTheLiveTunnel
                   : AppLocalizations.of(context)
                         .emberHomeChecksTheSelectedServer,

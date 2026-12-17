@@ -33,6 +33,7 @@ import '../../app_settings.dart';
 import '../../core/android_core.dart';
 import '../../xray/delta_update.dart';
 import '../../xray/sha256.dart';
+import '../../xray/sub_fetcher.dart' show drainDiscardedBodyBounded;
 
 /// The release feed: the latest release of the app's own repo.
 const emberUpdateFeedUrl =
@@ -1081,7 +1082,7 @@ class EmberUpdater extends ChangeNotifier {
           status == 308) {
         final location = resp.headers.value(HttpHeaders.locationHeader);
         try {
-          await resp.drain<void>();
+          await drainDiscardedBodyBounded(resp);
         } catch (_) {}
         if (location == null || hop == 5) {
           throw HttpException(
@@ -1251,7 +1252,7 @@ class EmberUpdater extends ChangeNotifier {
         final resp = await _openGetChecked(candidate, r.deltaUrl, rangeFrom: 0);
         if (resp.statusCode != 200) {
           try {
-            await resp.drain<void>();
+            await drainDiscardedBodyBounded(resp);
           } catch (_) {}
           continue;
         }
@@ -1541,7 +1542,7 @@ class EmberUpdater extends ChangeNotifier {
                   return resp;
                 }
                 try {
-                  await resp.drain<void>();
+                  await drainDiscardedBodyBounded(resp);
                 } catch (_) {}
                 await part.delete().catchError((_) => part);
                 resumeFrom = 0;

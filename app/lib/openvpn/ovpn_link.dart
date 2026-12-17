@@ -25,6 +25,10 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import '../xray/sub_fetcher.dart' show openRedirectCheckedGet;
+
 /// The largest profile a link fetch may return — the
 /// .ovpn file intake's cap (build 2085), applied to the
 /// link form too.
@@ -198,15 +202,32 @@ OvpnLinkPayload? parseOvpnLink(String link) {
 /// — the caller reports one plain sentence for all of
 /// them. The body is size-capped as it arrives, so a
 /// hostile URL cannot stream without bound.
-Future<String?> fetchOvpnProfileText(String url) async {
+///
+/// Build 2208 round 2 (rescan LB8-1): redirects are
+/// followed manually through [openRedirectCheckedGet]
+/// with cleartext refused — an https profile URL that
+/// 302s to plain http used to be fetched cleartext under
+/// dart:io's automatic following, and the profile (which
+/// can embed keys) was MITM-replaceable. An https→https
+/// hop still serves, exactly as before.
+Future<String?> fetchOvpnProfileText(
+  String url, {
+  @visibleForTesting HttpClient? clientForTest,
+}) async {
   final uri = Uri.tryParse(url);
-  if (uri == null || uri.scheme != 'https') return null;
-  final client = HttpClient()
-    ..connectionTimeout = const Duration(seconds: 15);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return null;
+  final client = clientForTest ?? HttpClient();
+  client.connectionTimeout = const Duration(seconds: 15);
   try {
-    final req = await client.getUrl(uri);
-    req.headers.set(HttpHeaders.userAgentHeader, 'RalysndEmber');
-    final res = await req.close();
+    final res = await openRedirectCheckedGet(
+      client,
+      uri,
+      allowCleartext: false,
+      responseTimeout: const Duration(seconds: 20),
+      decorate: (request, headersMayRide) {
+        request.headers.set(HttpHeaders.userAgentHeader, 'RalysndEmber');
+      },
+    );
     if (res.statusCode != 200) return null;
     final bytes = <int>[];
     await for (final chunk in res.timeout(const Duration(seconds: 20))) {

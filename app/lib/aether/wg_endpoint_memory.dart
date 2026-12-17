@@ -31,6 +31,8 @@
 /// SSID.
 library;
 
+import '../net/network_key.dart';
+
 /// One proven winner: [endpoint] carried real data on
 /// the network named by [networkKey] at [provenAtMs].
 class WgEndpointWinner {
@@ -53,7 +55,9 @@ class WgEndpointWinner {
   factory WgEndpointWinner.fromJson(Map<String, dynamic> j) =>
       WgEndpointWinner(
         endpoint: (j['endpoint'] as String?) ?? '',
-        networkKey: (j['networkKey'] as String?) ?? '',
+        networkKey: persistedNetworkKey(
+          (j['networkKey'] as String?) ?? '',
+        ),
         provenAtMs: (j['provenAtMs'] as num?)?.toInt() ?? 0,
       );
 }
@@ -81,7 +85,9 @@ class WgEndpointDemotion {
   factory WgEndpointDemotion.fromJson(Map<String, dynamic> j) =>
       WgEndpointDemotion(
         endpoint: (j['endpoint'] as String?) ?? '',
-        networkKey: (j['networkKey'] as String?) ?? '',
+        networkKey: persistedNetworkKey(
+          (j['networkKey'] as String?) ?? '',
+        ),
         untilMs: (j['untilMs'] as num?)?.toInt() ?? 0,
       );
 }
@@ -104,18 +110,25 @@ class WgEndpointMemory {
   final List<WgEndpointWinner> winners;
   final List<WgEndpointDemotion> demotions;
 
-  bool isDemoted(String endpoint, String networkKey, int nowMs) =>
-      demotions.any(
-        (d) =>
-            d.endpoint == endpoint &&
-            d.networkKey == networkKey &&
-            d.untilMs > nowMs,
-      );
+  // Build 2208 round 2 (LB8-2): every method keys on the
+  // hashed form (persistedNetworkKey) — the header's
+  // "a hash, never an SSID" is now true by construction,
+  // and legacy raw keys hash in fromJson.
+  bool isDemoted(String endpoint, String networkKey, int nowMs) {
+    final key = persistedNetworkKey(networkKey);
+    return demotions.any(
+      (d) =>
+          d.endpoint == endpoint &&
+          d.networkKey == key &&
+          d.untilMs > nowMs,
+    );
+  }
 
   /// The proven winner for [networkKey], or null when
   /// none is recorded or the winner is currently
   /// demoted.
   String? winnerFor(String networkKey, int nowMs) {
+    networkKey = persistedNetworkKey(networkKey);
     WgEndpointWinner? best;
     for (final w in winners) {
       if (w.networkKey != networkKey || w.endpoint.isEmpty) continue;
@@ -132,6 +145,7 @@ class WgEndpointMemory {
   /// re-proved itself.
   void recordProof(String endpoint, String networkKey, int nowMs) {
     if (endpoint.isEmpty) return;
+    networkKey = persistedNetworkKey(networkKey);
     winners.removeWhere((w) => w.networkKey == networkKey);
     winners.add(
       WgEndpointWinner(
@@ -150,6 +164,7 @@ class WgEndpointMemory {
   /// stops being that network's winner if it was.
   void recordRefusal(String endpoint, String networkKey, int nowMs) {
     if (endpoint.isEmpty) return;
+    networkKey = persistedNetworkKey(networkKey);
     demotions.removeWhere(
       (d) => d.endpoint == endpoint && d.networkKey == networkKey,
     );

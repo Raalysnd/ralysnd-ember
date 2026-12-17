@@ -18,6 +18,7 @@ library;
 
 import 'dart:io';
 
+import 'package:firefox_vpn/net/network_key.dart';
 import 'package:firefox_vpn/ui/ember/wireguard_pages.dart';
 import 'package:firefox_vpn/xray/exit_info.dart';
 import 'package:firefox_vpn/xray/xray_controller.dart';
@@ -181,7 +182,14 @@ void main() {
         'wifi:home',
         profileId: 'proven',
       );
-      expect(c.settings.lastProfileByNetwork['wifi:home'], 'proven');
+      // Pin updated 2208 round 2 (LB8-2): the winner map
+      // keys on the hashed network form, never the SSID.
+      expect(
+        c.settings.lastProfileByNetwork[persistedNetworkKey('wifi:home')],
+        'proven',
+      );
+      expect(c.settings.lastProfileByNetwork.containsKey('wifi:home'),
+          isFalse);
     });
 
     test('unknown / deleted captured id learns nothing', () async {

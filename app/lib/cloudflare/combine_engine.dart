@@ -112,13 +112,15 @@ String rewrite(String uri, String ip, String newName, {int? port}) {
     // config's own. Cloudflare proxies all its TLS ports to the
     // same origin, so an exit that only opened on 2053 still
     // reaches this worker — but only if the config asks for 2053.
-    final effectivePort = port?.toString() ??
+    final effectivePort =
+        port?.toString() ??
         (portIndex != -1 ? hostPort.substring(portIndex + 1) : '443');
     final newHostPort = ip.contains(':')
         ? '[$ip]:$effectivePort'
         : '$ip:$effectivePort';
 
-    newUri = newUri.substring(0, atIndex + 1) +
+    newUri =
+        newUri.substring(0, atIndex + 1) +
         newHostPort +
         newUri.substring(endOfHostPortIndex);
 
@@ -130,7 +132,8 @@ String rewrite(String uri, String ip, String newName, {int? port}) {
           : (hIndex != -1 ? hIndex : newUri.length);
       final prefix = qIndex == -1 ? '?' : '';
       final suffix = qIndex != -1 ? '&' : '';
-      newUri = newUri.substring(0, insertPos) +
+      newUri =
+          newUri.substring(0, insertPos) +
           prefix +
           param +
           suffix +
@@ -209,12 +212,7 @@ String _encodeB64NoPad(String text) =>
 /// `host` and `sni` take the ORIGINAL address when they are
 /// empty; `ps` is updated too. Null when the link does not parse
 /// (the caller then returns the original URI).
-String? rewriteVmess(
-  String uri,
-  String ip,
-  String newName, {
-  int? port,
-}) {
+String? rewriteVmess(String uri, String ip, String newName, {int? port}) {
   try {
     final body = uri.substring('vmess://'.length).split('#').first;
     final decoded = _decodeB64(body);
@@ -263,8 +261,9 @@ String? rewriteLegacyShadowsocks(
     final credentials = decoded.substring(0, split);
     final endpoint = decoded.substring(split + 1);
     final portSep = endpoint.lastIndexOf(':');
-    final originalPort =
-        portSep != -1 ? endpoint.substring(portSep + 1) : '443';
+    final originalPort = portSep != -1
+        ? endpoint.substring(portSep + 1)
+        : '443';
     final effectivePort = port?.toString() ?? originalPort;
     return 'ss://${_encodeB64NoPad('$credentials@$ip:$effectivePort')}#'
         '${Uri.encodeComponent(newName)}';
@@ -326,9 +325,7 @@ String? _withVmessParams(String uri, Map<String, String?> params) {
         json[key] = value;
       }
     });
-    final remark = uri.contains('#')
-        ? uri.substring(uri.indexOf('#'))
-        : '';
+    final remark = uri.contains('#') ? uri.substring(uri.indexOf('#')) : '';
     return 'vmess://${_encodeB64NoPad(jsonEncode(json))}$remark';
   } catch (_) {
     return null;
@@ -340,9 +337,7 @@ String _newUuidV4([Random? random]) {
   final bytes = List<int>.generate(16, (_) => r.nextInt(256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  final hex = bytes
-      .map((b) => b.toRadixString(16).padLeft(2, '0'))
-      .join();
+  final hex = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
       '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
       '${hex.substring(20)}';
@@ -357,20 +352,14 @@ List<CloudGroupNode> combine(
   List<String> ips,
   String groupTitle, {
   int? Function(String ip)? portFor,
-  Map<String, String?> Function(CloudGroupNode node, String ip)?
-  handshakeFor,
+  Map<String, String?> Function(CloudGroupNode node, String ip)? handshakeFor,
   Random? random,
 }) {
   final out = <CloudGroupNode>[];
   for (final node in sourceNodes) {
     for (final ip in ips) {
       final newName = '${node.name} [$ip]';
-      final rewritten = rewrite(
-        node.uri,
-        ip,
-        newName,
-        port: portFor?.call(ip),
-      );
+      final rewritten = rewrite(node.uri, ip, newName, port: portFor?.call(ip));
       final withHandshake = handshakeFor == null
           ? rewritten
           : withParams(rewritten, handshakeFor(node, ip));
@@ -515,10 +504,7 @@ Future<List<MeasuredNode>> measureHealthy(
   var done = 0;
   final total = nodes.length;
   for (var i = 0; i < nodes.length; i += concurrency) {
-    final batch = nodes.sublist(
-      i,
-      (i + concurrency).clamp(0, nodes.length),
-    );
+    final batch = nodes.sublist(i, (i + concurrency).clamp(0, nodes.length));
     final settled = await Future.wait(
       batch.map((node) async {
         try {
@@ -565,11 +551,50 @@ Future<CloudGroup?> fileCombinedGroup(
   return group;
 }
 
-/// Donor `CombineEngine.diagnose`: why a scan or a combine
-/// produced nothing, in one sentence the user can act on.
-/// Guessing is worse than silence, so each branch is a condition
-/// the app can actually observe. The last one is the honest "we
-/// do not know", and it still names the next move.
+/// Why a scan or a combine produced nothing, as a code the UI
+/// localizes (build 2208 round 2, LD-2). The branch conditions
+/// live once, in [diagnoseCombineKind]; [diagnoseCombine] keeps
+/// the donor's English wording for non-UI callers/tests, and
+/// the combine flow maps each kind to its localized sentence.
+enum CombineDiagnosis {
+  emptyBase,
+  unparsableBase,
+  localBase,
+  tunnelRunning,
+  noneTested,
+  noneAnswered,
+  noCombinations,
+  noneHealthy,
+  nothingBuilt,
+}
+
+/// Donor `CombineEngine.diagnose` branch logic: guessing is
+/// worse than silence, so each branch is a condition the app
+/// can actually observe. The last one is the honest "we do not
+/// know", and it still names the next move.
+CombineDiagnosis diagnoseCombineKind({
+  required String baseConfig,
+  required int testedCount,
+  required int foundCount,
+  required int combinedCount,
+  required int healthyCount,
+  bool tunnelRunning = false,
+}) {
+  if (baseConfig.trim().isEmpty) return CombineDiagnosis.emptyBase;
+  final address = _addressOf(baseConfig);
+  if (address.isEmpty) return CombineDiagnosis.unparsableBase;
+  if (address == '127.0.0.1') return CombineDiagnosis.localBase;
+  if (tunnelRunning) return CombineDiagnosis.tunnelRunning;
+  if (testedCount == 0) return CombineDiagnosis.noneTested;
+  if (foundCount == 0) return CombineDiagnosis.noneAnswered;
+  if (combinedCount == 0) return CombineDiagnosis.noCombinations;
+  if (healthyCount == 0) return CombineDiagnosis.noneHealthy;
+  return CombineDiagnosis.nothingBuilt;
+}
+
+/// The donor's English diagnosis sentence for [diagnoseCombineKind]
+/// (byte-identical to the pre-LD-2 wording). The user-facing
+/// flow does NOT print this — it localizes the kind instead.
 String diagnoseCombine({
   required String baseConfig,
   required int testedCount,
@@ -578,40 +603,40 @@ String diagnoseCombine({
   required int healthyCount,
   bool tunnelRunning = false,
 }) {
-  if (baseConfig.trim().isEmpty) {
-    return 'The base config is empty — pick a config first.';
-  }
-  final address = _addressOf(baseConfig);
-  if (address.isEmpty) {
-    return 'The base config could not be parsed.';
-  }
-  if (address == '127.0.0.1') {
-    return 'This config already points at the local machine '
-        '(127.0.0.1) — combining it makes no sense. '
-        'Pick a direct config.';
-  }
-  if (tunnelRunning) {
-    return 'A tunnel is up, and scanning from inside it measures '
-        'the tunnel, not the line. Disconnect and scan again.';
-  }
-  if (testedCount == 0) {
-    return 'No IP was tested — check the device connection and try again.';
-  }
-  if (foundCount == 0) {
-    return 'None of the $testedCount IPs tested answered. The line '
-        'may have just blocked the Cloudflare range — try again, '
-        'or raise the count so a working address is found.';
-  }
-  if (combinedCount == 0) {
-    return 'Working IPs were found, but no combination could be '
-        'built — the group had no configs to combine.';
-  }
-  if (healthyCount == 0) {
-    return '$combinedCount combinations were built, but none '
-        'answered. The base config itself probably does not work '
-        'on this line — check it, then try again.';
-  }
-  return 'Nothing was built — try once more.';
+  final kind = diagnoseCombineKind(
+    baseConfig: baseConfig,
+    testedCount: testedCount,
+    foundCount: foundCount,
+    combinedCount: combinedCount,
+    healthyCount: healthyCount,
+    tunnelRunning: tunnelRunning,
+  );
+  return switch (kind) {
+    CombineDiagnosis.emptyBase =>
+      'The base config is empty — pick a config first.',
+    CombineDiagnosis.unparsableBase => 'The base config could not be parsed.',
+    CombineDiagnosis.localBase =>
+      'This config already points at the local machine '
+          '(127.0.0.1) — combining it makes no sense. '
+          'Pick a direct config.',
+    CombineDiagnosis.tunnelRunning =>
+      'A tunnel is up, and scanning from inside it measures '
+          'the tunnel, not the line. Disconnect and scan again.',
+    CombineDiagnosis.noneTested =>
+      'No IP was tested — check the device connection and try again.',
+    CombineDiagnosis.noneAnswered =>
+      'None of the $testedCount IPs tested answered. The line '
+          'may have just blocked the Cloudflare range — try again, '
+          'or raise the count so a working address is found.',
+    CombineDiagnosis.noCombinations =>
+      'Working IPs were found, but no combination could be '
+          'built — the group had no configs to combine.',
+    CombineDiagnosis.noneHealthy =>
+      '$combinedCount combinations were built, but none '
+          'answered. The base config itself probably does not work '
+          'on this line — check it, then try again.',
+    CombineDiagnosis.nothingBuilt => 'Nothing was built — try once more.',
+  };
 }
 
 /// The pure half of the transfer (donor ScannerTab.kt:862-897):
@@ -620,10 +645,7 @@ String diagnoseCombine({
 /// group page. [existingUris] is the connection list's URIs
 /// (`profileToLink` per stored profile). Candidates are also
 /// deduped against each other, first occurrence kept.
-List<String> dedupeUris(
-  List<String> candidates,
-  Set<String> existingUris,
-) {
+List<String> dedupeUris(List<String> candidates, Set<String> existingUris) {
   final seen = <String>{};
   final out = <String>[];
   for (final uri in candidates) {
