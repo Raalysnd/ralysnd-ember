@@ -1,14 +1,17 @@
 package accounts
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/fxa"
+	"github.com/armanlife/firefox-vpn-client/core/internal/securefile"
 )
 
 func TestPasswordIsEncryptedAndSurvivesTokenUpdates(t *testing.T) {
@@ -28,12 +31,43 @@ func TestPasswordIsEncryptedAndSurvivesTokenUpdates(t *testing.T) {
 	if err := store.SetPassword(acc.ID, secret); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "accounts", acc.ID, "credentials.json"))
+	credPath := filepath.Join(dir, "accounts", acc.ID, "credentials.json")
+	raw, err := os.ReadFile(credPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(raw), secret) || !strings.Contains(string(raw), `"password": "v1:`) {
-		t.Fatalf("the password must be stored encrypted:\n%s", raw)
+	// The plaintext password must never appear in the on-disk bytes,
+	// whatever wrapping the platform applies. Compare as bytes: on
+	// Windows the file is a binary DPAPI blob, not text.
+	if bytes.Contains(raw, []byte(secret)) {
+		t.Fatalf("the plaintext password is in the credentials file on disk (%d bytes)", len(raw))
+	}
+	if runtime.GOOS == "windows" {
+		// On Windows the whole credentials file is DPAPI-protected
+		// (securefile.WriteSecret): the EMBER-DPAPI1 magic followed by
+		// a binary blob. The inner JSON, including the v1: password
+		// blob, must not be visible in the clear.
+		magic := []byte("EMBER-DPAPI1\n")
+		if !bytes.HasPrefix(raw, magic) || len(raw) <= len(magic) {
+			head := raw
+			if len(head) > len(magic) {
+				head = head[:len(magic)]
+			}
+			t.Fatalf("the Windows credentials file must be in DPAPI format (EMBER-DPAPI1 + blob), got prefix %q, %d bytes", head, len(raw))
+		}
+		if bytes.Contains(raw, []byte(`"password": "v1:`)) {
+			t.Fatal("the DPAPI blob exposes the inner credentials JSON in the clear")
+		}
+	}
+	// Unwrapped (DPAPI-unprotected on Windows, the file itself
+	// elsewhere), the contents must hold only the v1: encrypted
+	// password, never the plaintext.
+	plain, err := securefile.ReadSecret(credPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(plain, []byte(secret)) || !bytes.Contains(plain, []byte(`"password": "v1:`)) {
+		t.Fatalf("the password must be stored encrypted:\n%s", plain)
 	}
 
 	// Refreshed tokens keep the password, and the tokens still read back.
