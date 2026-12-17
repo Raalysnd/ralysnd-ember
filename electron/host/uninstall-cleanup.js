@@ -341,7 +341,29 @@ function createCleanup(deps) {
   /* H13: restore the system proxy if Ember set it. The staged
    * helper restores ONLY when the current proxy is exactly
    * the named Ember server (a foreign proxy is untouched);
-   * both known Ember SOCKS ports are tried. */
+   * both known Ember SOCKS ports are tried, plus the user's
+   * configured socksPort from the state store when it differs
+   * (a custom port is still Ember's own SOCKS). REPAIR 2090
+   * (CI 50005781924): the argv MUST be the helper's documented
+   * shape ['restore', '--server', server] — the positional
+   * ['restore', server] this shipped with is rejected by
+   * ember-sysproxy's parseArgs ("takes no positional
+   * arguments", exit 1) for BOTH servers, so every silent
+   * uninstall aborted on this duty. The failure line now
+   * carries the helper's own output (killswitch shape) so a
+   * future refusal names itself instead of only an exit code. */
+  function configuredSocksServer() {
+    if (!deps.installRoot || typeof fsx.readFileSync !== 'function') return null;
+    try {
+      const raw = fsx.readFileSync(
+        path.join(deps.installRoot, 'user-data', 'ember-state.json'), 'utf8');
+      const port = Number(JSON.parse(raw)?.settings?.socksPort);
+      if (Number.isInteger(port) && port >= 1024 && port <= 65535) {
+        return 'socks=127.0.0.1:' + port;
+      }
+    } catch { /* no/unreadable state: the known ports still run */ }
+    return null;
+  }
   async function restoreSystemProxy(failures) {
     let helper = deps.sysproxyPath || null;
     if (!helper && deps.installRoot) helper = path.join(deps.installRoot, 'core', 'ember-sysproxy.exe');
@@ -351,10 +373,21 @@ function createCleanup(deps) {
       logLine('no staged ember-sysproxy.exe — system proxy restore skipped (nothing staged to restore with)');
       return;
     }
-    for (const server of ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862']) {
-      const r = await run(helper, ['restore', server]);
+    if (!probe.exists) {
+      // L-14 (killswitch shape): a non-absence stat error is
+      // logged, never folded into "missing" — attempt anyway.
+      logLine('WARNING: could not stat the staged ember-sysproxy.exe at ' + helper + ' (' +
+        String((probe.error && probe.error.message) || probe.error) +
+        ') — attempting the system proxy restore anyway');
+    }
+    const servers = ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862'];
+    const configured = configuredSocksServer();
+    if (configured && !servers.includes(configured)) servers.push(configured);
+    for (const server of servers) {
+      const r = await run(helper, ['restore', '--server', server]);
       if (r.code !== 0) {
-        failures.push('restore the system proxy (' + server + '): ember-sysproxy exited ' + r.code);
+        failures.push('restore the system proxy (' + server + '): ember-sysproxy exited ' + r.code +
+          ' (output: ' + truncHelperOutput(r.stdout + ' ' + r.stderr) + ')');
       }
     }
     logLine('system proxy restore attempted for the known Ember SOCKS servers');

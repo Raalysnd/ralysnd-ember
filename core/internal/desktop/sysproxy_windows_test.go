@@ -93,6 +93,42 @@ func TestSystemProxySetAndRestore(t *testing.T) {
 	}
 }
 
+// REPAIR 2090: switching Ember SOCKS ports (Xray 10808 -> sing-box
+// 20862) while our setting is in place preserves the pre-Ember
+// backup; restore of the new server brings the user's setting back,
+// never the outgoing Ember server. The uninstall duty tries both
+// servers in sequence, so the first (non-current) restore is a
+// no-op and the second must still find the backup intact.
+func TestSystemProxyPortSwitchPreservesBackup(t *testing.T) {
+	k := useTestProxyKeys(t)
+	corp := proxySetting{enabled: true, server: "corp.example:8080", override: "*.corp.example"}
+	if err := writeProxySetting(k, corp); err != nil {
+		t.Fatal(err)
+	}
+	if err := setSystemProxy("socks=127.0.0.1:10808"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setSystemProxy("socks=127.0.0.1:20862"); err != nil {
+		t.Fatal(err)
+	}
+	if p := setting(t); p.server != "socks=127.0.0.1:20862" || !p.enabled {
+		t.Fatalf("after port switch: %+v", p)
+	}
+	// Uninstall order: the stale server first (no-op), then current.
+	if err := restoreSystemProxy("socks=127.0.0.1:10808"); err != nil {
+		t.Fatal(err)
+	}
+	if p := setting(t); p.server != "socks=127.0.0.1:20862" {
+		t.Fatalf("stale-server restore must be a no-op: %+v", p)
+	}
+	if err := restoreSystemProxy("socks=127.0.0.1:20862"); err != nil {
+		t.Fatal(err)
+	}
+	if p := setting(t); p != corp {
+		t.Fatalf("the pre-Ember setting must come back after a port switch: %+v", p)
+	}
+}
+
 func trayStatus(phase, mode string) *service.TrayStatus {
 	st := &service.TrayStatus{SystemProxy: mode}
 	st.State.Phase = phase

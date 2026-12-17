@@ -461,7 +461,7 @@ const SERVER = 'socks=127.0.0.1:10808';
      * restore (the exact ADV8-3 race). ---- */
     {
       const mutated = restoreSyncFn.replace(
-        'try { sysproxyRunRaw.terminateInFlightSync(); } catch {}',
+        'try { sysproxyRunRaw.terminateInFlightSync(500); } catch {}',
         '/* mutated: no terminate */');
       ok(mutated !== restoreSyncFn, 'MB-9a mutation applied (terminate removed)');
       const P = { proxy: null, order: [] };

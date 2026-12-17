@@ -25,7 +25,7 @@ function fakeProc(order) {
 }
 
 async function main() {
-  ok(SETTLE_DEADLINE_MS === 10000, 'QS the async settle deadline is a named bound');
+  ok(SETTLE_DEADLINE_MS === 8000, 'QS the async settle deadline is a named bound (REPAIR 2090: 8s so the whole WM_CLOSE quit fits the uninstaller 20s grace)');
 
   /* ---- order: Lantern disconnect-then-stop BEFORE serial stopAll ---- */
   {

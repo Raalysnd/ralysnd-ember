@@ -303,7 +303,15 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
       .then(() => { try { clearStaleEngineConfigs(); } catch {} }),
     cancelSync: () => { try { svcRouter('v2ray.cancelPingRunSync', {}); } catch {}
       try { clearStaleEngineConfigs(); } catch {} } },
-  killswitch: { disarm: () => killswitchRun('disarm'), disarmSync: () => killswitchDisarmSync(killswitchExe) },
+  /* REPAIR 2090 (CI 50005781924 WM_CLOSE): the sync helpers run
+   * AFTER the settle deadline (or at session-end), so
+   * their 5 s defaults stacked past 20 s before the
+   * post-settle stops even started — past the uninstaller's
+   * 20 s WM_CLOSE grace, hence the force kill. 1.5 s each keeps
+   * the whole quit inside that grace; a helper that cannot
+   * finish in 1.5 s is the converge/uninstall-cleanup backstop's
+   * job, not a hung quit's. */
+  killswitch: { disarm: () => killswitchRun('disarm'), disarmSync: () => killswitchDisarmSync(killswitchExe, { timeoutMs: 1500 }) },
   sysproxy: { restore: () => { sysproxySealed = true; return sysproxyServer ? sysproxyRun('restore', { server: sysproxyServer }) : Promise.resolve({ restored: true, ours: false }); },
     /* BUILD 2067 fix ADV8-3 (adversarial round-8 Low): the
      * deadline/session-end sync path was unsealed against
@@ -326,13 +334,44 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
      * the seal/tracker are in-memory only. */
     restoreSync: () => {
       sysproxySealed = true;
-      try { sysproxyRunRaw.terminateInFlightSync(); } catch {}
+      try { sysproxyRunRaw.terminateInFlightSync(500); } catch {}
       if (!sysproxyServer) return true;
-      const ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer);
+      const ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer, { timeoutMs: 1500 });
       if (ok) sysproxyServer = null;
       return ok;
     } } });
 installUncaughtPolicy({ log: hostLog, settle: () => { try { quitSettle.syncSettle(); } catch {} } });
+
+/* REPAIR 2090 (CI 50005781924 WM_CLOSE): a post-settle quit step
+ * bounded by a hard race. The settle deadline capped only
+ * settleForQuit; mozillaStopDriverCore (exit POST 3 s + stdin
+ * 1 s + exit wait 3 s + kill wait 2 s) and tunManager.serviceStop
+ * (SCM stop-prove up to 30 s) ran AFTER it, unbounded in sum —
+ * settle + sync helpers + up to ~9 s Mozilla + up to 30 s
+ * TUN could hold before-quit far past the uninstaller's 20 s
+ * WM_CLOSE grace (StopRunningApp), so Inno force-killed the app
+ * (~23 s in CI) and the polite path never proved itself. Each
+ * step now gets a named budget and a logged timeout; on timeout
+ * quit proceeds — the Mozilla core's stdin leash ends it when
+ * this process exits, and a TUN service that outlives the budget
+ * is removed by the uninstall cleanup / observed by converge at
+ * next launch. Leaves behind: nothing new. */
+async function quitStepBounded(label, budgetMs, fn) {
+  let timer = null;
+  try {
+    const outcome = await Promise.race([
+      Promise.resolve().then(fn).then(() => 'done', () => 'failed'),
+      new Promise((resolve) => { timer = setTimeout(() => resolve('timeout'), budgetMs); }),
+    ]);
+    if (outcome === 'timeout') {
+      hostLog.log('ember-host: quit step "' + label + '" exceeded its ' + budgetMs +
+        ' ms budget — quit proceeds (backstops: stdin leash / converge / uninstall cleanup)');
+    }
+    return outcome;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
 /* ---------- BUILD 2060: Mozilla core, driver-owned ----------
  * The arman driver (host/mozilla-arman-driver.js) owns the
@@ -3111,13 +3150,17 @@ else {
      * politely here (exit POST + close stdin, ≤3 s) — the
      * proc-manager stopAll above never sees it. A session-end
      * quit never reaches this handler; there the stdin-pipe
-     * leash ends the core when this process dies. */
-    try { await mozillaStopDriverCore(); } catch {}
+     * leash ends the core when this process dies. REPAIR 2090:
+     * bounded (quitStepBounded) so the whole WM_CLOSE quit
+     * stays inside the uninstaller's 20 s grace. */
+    await quitStepBounded('mozilla core stop', 3500, () => mozillaStopDriverCore());
     /* BUILD 2069 (adversarial F1): the core held the TUN session
      * until the polite stop above; stop the demand-started
      * FirefoxVPNTun service after it too (idempotent with the
-     * settle's own stop) so quit leaves no resident service. */
-    try { await tunManager.serviceStop(); } catch {}
+     * settle's own stop) so quit leaves no resident service.
+     * REPAIR 2090: bounded for the same WM_CLOSE budget — its
+     * SCM stop-prove alone allows 30 s. */
+    await quitStepBounded('TUN service stop', 2500, () => tunManager.serviceStop());
     /* BUILD 2062 (appearance/H-4): Clear connection log on exit —
      * the setting's consumer. Best-effort, sync, last: the log is
      * truncated only after the settle + driver stop above. */

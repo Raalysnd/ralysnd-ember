@@ -24,7 +24,12 @@
  *     guarantee behind it. lanternd is a proc-family child, so
  *     it is ended here too — without the disconnect courtesy,
  *     which is exactly the session-end trade §2.6 records. */
-const SETTLE_DEADLINE_MS = 10000;   // the P6 bound on the whole async settle
+/* REPAIR 2090: 8 s, not 10 s — the deadline is only the first
+ * slice of the WM_CLOSE quit budget (sync helpers + Mozilla
+ * core stop + TUN service stop follow it in before-quit), and
+ * the sum must stay inside the uninstaller's 20 s WM_CLOSE
+ * grace (CI 50005781924 force-killed at ~23 s). */
+const SETTLE_DEADLINE_MS = 8000;    // the P6 bound on the whole async settle
 
 class QuitSettle {
   /* deps: { proc, lantern, log, deadlineMs, setTimeoutImpl,

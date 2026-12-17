@@ -112,12 +112,17 @@ async function sectionCleanup() {
     ]);
     const tapCalls = [];
     const lines = [];
+    const sysproxyCalls = [];
     // Combined run: the sc fake for sc.exe, a tapctl fake otherwise.
     const scCalls = [];
     const combined = UC.createCleanup({
       run: async (file, args) => {
         const bn = path.basename(String(file).replace(/\\/g, '/')).toLowerCase();
-        if (bn === 'ember-killswitch.exe' || bn === 'ember-sysproxy.exe') {
+        if (bn === 'ember-sysproxy.exe') {
+          sysproxyCalls.push(args.slice());
+          return { code: 0, stdout: '{"enabled":false,"server":"","ours":false}', stderr: '' };
+        }
+        if (bn === 'ember-killswitch.exe') {
           return { code: 0, stdout: '{"armed":false}', stderr: '' };
         }
         if (bn === 'tapctl.exe') {
@@ -141,6 +146,47 @@ async function sectionCleanup() {
     const stopIdx = scCalls.findIndex((c) => c.includes('stop AmneziaWGTunnel$ember'));
     const delIdx = scCalls.findIndex((c) => c.includes('delete AmneziaWGTunnel$ember'));
     ok(stopIdx >= 0 && delIdx > stopIdx, 'B: stop precedes delete');
+    // REPAIR 2090 regression lock (CI 50005781924): the helper
+    // argv is its documented shape — positional ['restore', server]
+    // exits 1 in ember-sysproxy parseArgs and aborted every
+    // silent uninstall. This fake previously returned 0 for any
+    // argv, which is how the bug shipped.
+    ok(JSON.stringify(sysproxyCalls) === JSON.stringify([
+      ['restore', '--server', 'socks=127.0.0.1:10808'],
+      ['restore', '--server', 'socks=127.0.0.1:20862'],
+    ]), 'B/2090: sysproxy restore argv is [restore, --server, <server>] for both Ember SOCKS ports',
+      JSON.stringify(sysproxyCalls));
+  }
+
+  // REPAIR 2090: a failing sysproxy restore aggregates a failure
+  // carrying the helper's own output; a configured custom
+  // socksPort from the state store is tried too.
+  {
+    const calls = [];
+    const c = UC.createCleanup({
+      run: async (file, args) => {
+        const bn = path.basename(String(file).replace(/\\/g, '/')).toLowerCase();
+        if (bn === 'ember-sysproxy.exe') {
+          calls.push(args.slice());
+          return { code: 1, stdout: '', stderr: 'ember-sysproxy: restore takes no positional arguments' };
+        }
+        return { code: 0, stdout: '', stderr: '' };
+      },
+      log: () => {}, scExe: 'sc.exe', tapctlPath: '/nope/tapctl.exe',
+      installRoot: '/fake/install',
+      fsx: {
+        statSync: () => ({}),
+        readFileSync: () => JSON.stringify({ settings: { socksPort: 19090 } }),
+      },
+      pollMs: 1, stopTimeoutMs: 20, goneTimeoutMs: 20,
+    });
+    const r = await c.runCleanup({ deleteData: false });
+    ok(!r.ok && r.failures.length === 3 &&
+      r.failures.every((f) => f.includes('restore the system proxy') && f.includes('takes no positional')),
+      'B/2090: failing sysproxy restore aggregates named failures with helper output',
+      JSON.stringify(r.failures));
+    ok(calls.some((a) => JSON.stringify(a) === '["restore","--server","socks=127.0.0.1:19090"]'),
+      'B/2090: configured custom socksPort is restored too', JSON.stringify(calls));
   }
 
   // Failure aggregation: one tunnel never stops, one lingers after

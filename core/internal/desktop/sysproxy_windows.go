@@ -82,16 +82,62 @@ func writeProxySetting(k registry.Key, p proxySetting) error {
 	return k.SetDWordValue("ProxyEnable", enabled)
 }
 
+// backupOwnerPrefix marks a backup this program family took. The
+// suffix is the server that was being set when the backup was taken;
+// it is NOT an exact-match requirement (REPAIR 2090): Ember sets
+// socks=127.0.0.1:10808 (Xray) or :20862 (sing-box) and the Mozilla
+// core sets 127.0.0.1:10810, all through this same backup key, and a
+// port/engine switch must preserve the pre-Ember setting instead of
+// discarding it (exact-owner match) or overwriting it with the
+// previous Ember setting (setSystemProxy below).
+const backupOwnerPrefix = "firefox-vpn-core:"
+
+// backupOwner returns the Owner marker, "" when absent/unreadable
+// (a pre-marker backup).
+func backupOwner() string {
+	backup, err := registry.OpenKey(registry.CURRENT_USER, backupKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer backup.Close()
+	owner, _, err := backup.GetStringValue("Owner")
+	if err != nil {
+		return ""
+	}
+	return owner
+}
+
+// isOurFamily reports whether p has the exact shape this program
+// writes (enabled, a loopback server, our bypass list, no script),
+// for any of its ports — as opposed to isOurs, one exact server.
+func (p proxySetting) isOurFamily() bool {
+	if !p.enabled || p.script != "" || p.override != systemProxyBypass {
+		return false
+	}
+	hostPort := strings.TrimPrefix(p.server, "socks=")
+	host, port, ok := strings.Cut(hostPort, ":")
+	if !ok || host != "127.0.0.1" || port == "" {
+		return false
+	}
+	for _, c := range port {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // readBackup reads the saved previous setting. A corrupt backup (wrong
 // types, absurd lengths, another owner's marker) restores to "no proxy"
-// rather than to a half-read setting.
+// rather than to a half-read setting. A family marker for a DIFFERENT
+// server is still our backup (see backupOwnerPrefix).
 func readBackup(server string) proxySetting {
 	backup, err := registry.OpenKey(registry.CURRENT_USER, backupKey, registry.QUERY_VALUE)
 	if err != nil {
 		return proxySetting{}
 	}
 	defer backup.Close()
-	if owner, _, err := backup.GetStringValue("Owner"); err == nil && owner != "" && owner != "firefox-vpn-core:"+server {
+	if owner, _, err := backup.GetStringValue("Owner"); err == nil && owner != "" && !strings.HasPrefix(owner, backupOwnerPrefix) {
 		return proxySetting{}
 	}
 	on, _, err1 := backup.GetIntegerValue("ProxyEnable")
@@ -133,9 +179,27 @@ func setSystemProxy(server string) error {
 		if err != nil {
 			return err
 		}
-		err = writeProxySetting(backup, current)
-		if err == nil {
-			err = backup.SetStringValue("Owner", "firefox-vpn-core:"+server)
+		// REPAIR 2090: switching ports/engines (10808 -> 20862,
+		// Ember -> Mozilla core) while our setting is in place
+		// must NOT overwrite the pre-Ember backup with the
+		// outgoing Ember setting — restore would then resurrect
+		// a dead local SOCKS and the user's own proxy would be
+		// lost. With a family-marked backup, preserve it and
+		// only re-point the marker; a family-shaped current with
+		// no marked backup is a leftover of ours, so the honest
+		// previous is "no proxy", never the leftover itself.
+		preserve := current.isOurFamily() && strings.HasPrefix(backupOwner(), backupOwnerPrefix)
+		if preserve {
+			err = backup.SetStringValue("Owner", backupOwnerPrefix+server)
+		} else {
+			previous := current
+			if current.isOurFamily() {
+				previous = proxySetting{}
+			}
+			err = writeProxySetting(backup, previous)
+			if err == nil {
+				err = backup.SetStringValue("Owner", backupOwnerPrefix+server)
+			}
 		}
 		backup.Close()
 		if err != nil {
@@ -163,7 +227,11 @@ func restoreSystemProxy(server string) error {
 		return nil
 	}
 	previous := readBackup(server)
-	if previous.isOurs(server) {
+	if previous.isOurs(server) || previous.isOurFamily() {
+		// A family-shaped backup is a legacy overwritten backup
+		// (the outgoing Ember setting), never the user's own:
+		// restoring it would point the system at a dead local
+		// SOCKS after quit/uninstall.
 		previous = proxySetting{}
 	}
 	if err := writeProxySetting(k, previous); err != nil {
