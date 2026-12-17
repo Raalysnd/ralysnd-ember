@@ -61,6 +61,7 @@ function sliceOf(hay, from, to) {
 function loadMainBlocks(mainSrc, stubs) {
   const s = stubs || {};
   const dashboard = sliceOf(mainSrc, 'let currentMozillaListen', '/* Speed test through a live SOCKS port');
+  const capped = sliceOf(mainSrc, 'async function readBodyCapped', 'async function fetchTextNet');
   const prepare = sliceOf(mainSrc, 'function mozillaPortOf', '/* Lantern data-dir path');
   const lantern = sliceOf(mainSrc, 'function prepareLanternData()', '/* BUILD 2048E');
   const view = sliceOf(mainSrc, 'let mozillaSignInWin = null;', 'async function shellOpen(url)');
@@ -68,7 +69,7 @@ function loadMainBlocks(mainSrc, stubs) {
   if (!prepare || prepare.length < 200) throw new Error('main-blocks: prepare block marker moved in main.js');
   if (!lantern || lantern.length < 100) throw new Error('main-blocks: lantern block marker moved in main.js');
   if (!view || view.length < 200) throw new Error('main-blocks: sign-in view block marker moved in main.js');
-  const code = dashboard + '\n' + prepare + '\n' + lantern + '\n' + view +
+  const code = capped + '\n' + dashboard + '\n' + prepare + '\n' + lantern + '\n' + view +
     '\nreturn { mozillaDashboard, mozillaDashboardStream, httpLocalValidate, httpLocalTimeoutMs, ' +
     'httpLocalFetchInit, mozillaApiBase, mozillaDashboardPort, mozillaPortOf, mozillaWithPort, ' +
     'mozillaPortIsFree, mozillaChooseListen, mozillaRecordedListen, mozillaProbeListen, ' +

@@ -620,7 +620,7 @@ let B; // loadMainBlocks instance (Mozilla dashboard/prepare/view)
 let H; // loadMainHandlers instance (store/secrets/updater/net/window/shell)
 let Hshoot; // SHOOT=true handlers instance (shoot-mode store guard)
 let hostLog, hostBoundary, corePaths, jobBackend, procManager, tunManager, lanternManager;
-let svcRouter, httpApi, apiPort = 0, BASE = '', TOKEN = '';
+let svcRouter, httpApi, apiPort = 0, BASE = '', TOKEN = '', COOKIE = '';
 let wsBroadcast = null;
 const emitSvcEvent = (ev) => { try { if (typeof wsBroadcast === 'function') wsBroadcast(ev); } catch {} };
 
@@ -803,14 +803,23 @@ async function buildHost() {
   apiPort = started.port;
   BASE = 'http://127.0.0.1:' + apiPort;
   wsBroadcast = (ev) => httpApi.broadcast(ev);
-  /* The token is learned the way the renderer learns it: GET /
-   * and read the injected window.__EMBER_API_TOKEN__ (T17 proves
-   * the injection shape; here it also boots the suite). */
+  /* Blocker 1 lock: unauthenticated GET / is refused and
+   * carries no token; the one-time bootstrap path (main-only)
+   * exchanges for the HttpOnly cookie the renderer rides. */
   const indexRes = await fetch(BASE + '/');
   const indexText = await indexRes.text();
-  const m = /window\.__EMBER_API_TOKEN__\s*=\s*"([0-9a-f]+)"/.exec(indexText);
-  ok(m, 'boot: index.html carries no injected token');
-  TOKEN = m[1];
+  eq(indexRes.status, 401, 'boot: unauthenticated GET / is 401');
+  ok(!indexText.includes('__EMBER_API_TOKEN__'), 'boot: 401 body carries no token global');
+  const bootRes = await fetch(BASE + httpApi.bootstrapPath());
+  eq(bootRes.status, 200, 'boot: bootstrap GET / is 200');
+  const bootText = await bootRes.text();
+  ok(!bootText.includes('__EMBER_API_TOKEN__'), 'boot: index.html carries no injected token');
+  const setCookie = bootRes.headers.get('set-cookie') || '';
+  ok(/ember_api=[0-9a-f]{48}/.test(setCookie), 'boot: bootstrap sets the session cookie');
+  ok(/HttpOnly/i.test(setCookie), 'boot: session cookie is HttpOnly');
+  ok(/SameSite=Strict/i.test(setCookie), 'boot: session cookie is SameSite=Strict');
+  COOKIE = setCookie.split(';')[0];
+  TOKEN = COOKIE.split('=')[1];
   ok(TOKEN.length === 48, 'boot: token is 24 random bytes hex (48 chars), got ' + TOKEN.length);
 }
 
@@ -831,6 +840,7 @@ global.fetch = async (url, init) => {
   /* The page's Origin WITH its port, exactly as the browser
    * sends it (the guard's allowlist is port-sensitive). */
   if (!headers.Origin && !headers.origin) headers.Origin = BASE;
+  if (COOKIE && !headers.Cookie && !headers.cookie && u.startsWith(BASE)) headers.Cookie = COOKIE;
   return realFetch(u, Object.assign({}, init, { headers }));
 };
 /* api() — the renderer's call shape: token header on every call,
@@ -861,21 +871,67 @@ function apiRaw({ method, path: p, headers, body }) {
     req.end();
   });
 }
-/* WS client over the real Node WebSocket. */
+/* WS client: raw upgrade carrying the session cookie (the
+ * browser does the same; no token ever rides the URL). */
 function wsConnect(suffix) {
-  const ws = new WebSocket(BASE.replace('http://', 'ws://') + (suffix || ('/ws?token=' + TOKEN)));
   const events = [];
   let openResolve, openReject;
   const opened = new Promise((resolve, reject) => { openResolve = resolve; openReject = reject; });
-  ws.onopen = () => openResolve();
-  ws.onerror = (e) => { try { openReject(new Error('ws error: ' + (e && e.message ? e.message : 'unknown'))); } catch {} };
-  ws.onmessage = (ev) => { try { events.push(JSON.parse(ev.data)); } catch { events.push({ raw: String(ev.data) }); } };
+  const req = http.request({
+    host: '127.0.0.1', port: apiPort, path: suffix || '/ws',
+    headers: {
+      Connection: 'Upgrade', Upgrade: 'websocket',
+      'Sec-WebSocket-Key': Buffer.from('ember-contract-key').toString('base64'),
+      'Sec-WebSocket-Version': '13', Origin: BASE, Cookie: COOKIE,
+    },
+  });
+  let sock = null;
+  req.on('upgrade', (res, socket) => {
+    sock = socket;
+    openResolve();
+    let buf = Buffer.alloc(0);
+    socket.on('data', (chunk) => {
+      buf = Buffer.concat([buf, chunk]);
+      for (;;) {
+        if (buf.length < 2) return;
+        const opcode = buf[0] & 0x0f;
+        let len = buf[1] & 0x7f;
+        let off = 2;
+        if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+        else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+        if (buf.length < off + len) return;
+        const payload = buf.subarray(off, off + len).toString('utf8');
+        buf = buf.subarray(off + len);
+        if (opcode === 1) {
+          try { events.push(JSON.parse(payload)); } catch { events.push({ raw: payload }); }
+        }
+      }
+    });
+    socket.on('error', () => {});
+  });
+  req.on('response', (res) => { res.resume(); openReject(new Error('ws upgrade refused: HTTP ' + res.statusCode)); });
+  req.on('error', (e) => openReject(e));
+  req.end();
   return {
-    ws, events, opened,
+    ws: {
+      get readyState() { return sock && !sock.destroyed ? 1 : 3; },
+      send(text) {
+        if (!sock) return;
+        const payload = Buffer.from(String(text), 'utf8');
+        const mask = Buffer.from([1, 2, 3, 4]);
+        const head = payload.length < 126
+          ? Buffer.from([0x81, 0x80 | payload.length])
+          : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+        const masked = Buffer.from(payload.map((b, i) => b ^ mask[i % 4]));
+        sock.write(Buffer.concat([head, mask, masked]));
+      },
+      close() { try { if (sock) sock.destroy(); } catch {} },
+    },
+    events, opened,
     async waitFor(pred, timeoutMs, label) {
       return waitFor(() => events.find(pred) || null, timeoutMs, label);
     },
-    close() { try { ws.close(); } catch {} },
+    close() { try { if (sock) sock.destroy(); } catch {} },
   };
 }
 
@@ -894,13 +950,65 @@ function evalRenderer() {
      * app folder" on the first INSTALL_ROOT simulation). */
     __appRoot: INSTALL_ROOT || APP_ROOT,
     __emberSettings: { mozillaBootstrap: 'off', tunMode: true },
-    __EMBER_API_TOKEN__: TOKEN,
     addEventListener: () => {},
     setTimeout, clearTimeout,
   };
   global.CustomEvent = class { constructor(type, init) { this.type = type; this.detail = init && init.detail; } };
   global.window.dispatchEvent = () => {};
   global.location = { protocol: 'http:', host: '127.0.0.1:' + apiPort, hostname: '127.0.0.1' };
+  /* Browser WebSocket sends the session cookie automatically;
+   * Node's cannot set headers — shim the upgrade with it. */
+  global.WebSocket = class {
+    static OPEN = 1; static CONNECTING = 0; static CLOSING = 2; static CLOSED = 3;
+    constructor(url) {
+      this.readyState = 0;
+      const u = new URL(url);
+      const req = http.request({
+        host: u.hostname, port: Number(u.port), path: u.pathname + u.search,
+        headers: {
+          Connection: 'Upgrade', Upgrade: 'websocket',
+          'Sec-WebSocket-Key': Buffer.from('ember-renderer-key').toString('base64'),
+          'Sec-WebSocket-Version': '13', Origin: BASE, Cookie: COOKIE,
+        },
+      });
+      req.on('upgrade', (res, socket) => {
+        this._sock = socket;
+        this.readyState = 1;
+        if (this.onopen) this.onopen();
+        let buf = Buffer.alloc(0);
+        socket.on('data', (chunk) => {
+          buf = Buffer.concat([buf, chunk]);
+          for (;;) {
+            if (buf.length < 2) return;
+            const opcode = buf[0] & 0x0f;
+            let len = buf[1] & 0x7f; let off = 2;
+            if (len === 126) { if (buf.length < 4) return; len = buf.readUInt16BE(2); off = 4; }
+            else if (len === 127) { if (buf.length < 10) return; len = Number(buf.readBigUInt64BE(2)); off = 10; }
+            if (buf.length < off + len) return;
+            const payload = buf.subarray(off, off + len).toString('utf8');
+            buf = buf.subarray(off + len);
+            if (opcode === 1 && this.onmessage) this.onmessage({ data: payload });
+            if (opcode === 8) { this.readyState = 3; if (this.onclose) this.onclose(); }
+          }
+        });
+        socket.on('close', () => { this.readyState = 3; if (this.onclose) this.onclose(); });
+        socket.on('error', () => { if (this.onerror) this.onerror(new Error('ws socket error')); });
+      });
+      req.on('response', (res) => { res.resume(); this.readyState = 3; if (this.onerror) this.onerror(new Error('ws refused ' + res.statusCode)); if (this.onclose) this.onclose(); });
+      req.on('error', (e) => { this.readyState = 3; if (this.onerror) this.onerror(e); if (this.onclose) this.onclose(); });
+      req.end();
+    }
+    send(text) {
+      if (!this._sock) return;
+      const payload = Buffer.from(String(text), 'utf8');
+      const mask = Buffer.from([5, 6, 7, 8]);
+      const head = payload.length < 126
+        ? Buffer.from([0x81, 0x80 | payload.length])
+        : Buffer.from([0x81, 0x80 | 126, payload.length >> 8, payload.length & 0xff]);
+      this._sock.write(Buffer.concat([head, mask, Buffer.from(payload.map((b, i) => b ^ mask[i % 4]))]));
+    }
+    close() { this.readyState = 3; try { if (this._sock) this._sock.destroy(); } catch {} }
+  };
   eval(fs.readFileSync(path.join(ROOT, 'renderer', 'profiles.js'), 'utf8'));
   /* BUILD 2060: the arman controller, loaded BEFORE
    * controllers.js (the adapter reads window.
@@ -1324,7 +1432,7 @@ test('T7 net probes — tcp-ping + fetch-text against live endpoints', async () 
   await new Promise((resolve) => echo.listen(0, '127.0.0.1', resolve));
   const echoPort = echo.address().port;
   try {
-    const ftHttp = await api('POST', '/api/net/fetch-text', { url: 'http://127.0.0.1:' + echoPort + '/x' });
+    const ftHttp = await api('POST', '/api/net/fetch-text', { url: 'http://127.0.0.1:' + echoPort + '/connections' });
     eq(ftHttp.json.result.ok, true, 'fetch-text ACCEPTS http:// (shipped behaviour, doc claim corrected)');
     ok(String(ftHttp.json.result.text || '').includes('echo-headers:'), 'fetch-text returns the echo body');
     const hdrs = JSON.parse(String(ftHttp.json.result.text).slice('echo-headers:'.length));
@@ -1345,7 +1453,7 @@ test('T8 mozilla dashboard — fake-core legs + M3 base pin', async (rec) => {
   eq(base.json.result.base, 'http://127.0.0.1:' + fakeCorePort, 'M3: current-base is the fake core base');
   const status = await api('POST', '/api/mozilla/dashboard', { method: 'GET', path: '/api/status' });
   eq(status.json.ok, true, 'dashboard status answers');
-  eq(status.json.result.status, 200, 'dashboard status is 200');
+  eq(status.json.result.status, 200, 'dashboard status is 200: ' + JSON.stringify(status.json.result));
   eq(status.json.result.json.status, 'ready', 'dashboard status body is the core answer');
   const loc = await api('POST', '/api/mozilla/dashboard', { method: 'GET', path: '/api/location' });
   eq(loc.json.result.json.country, 'de', 'dashboard location country de');
@@ -1992,7 +2100,8 @@ test('T15 WS push — proc.output in order, proc.exit causes, upgrade guard', as
   }
   await expectUpgradeDestroyed('H5: /ws with a wrong token is destroyed without a 101', '/ws?token=deadbeef', BASE);
   await expectUpgradeDestroyed('H5: /ws with a missing token is destroyed without a 101', '/ws', BASE);
-  await expectUpgradeDestroyed('H5: /ws with a bad Origin is destroyed without a 101', '/ws?token=' + TOKEN, 'https://evil.example');
+  await expectUpgradeDestroyed('H5: /ws with a bad Origin is destroyed without a 101', '/ws', 'https://evil.example');
+  await expectUpgradeDestroyed('Blocker 1: /ws without the session cookie is destroyed', '/ws', BASE);
   /* A client→server text frame is accepted and ignored (no echo, no crash). */
   ws.ws.send(JSON.stringify({ v: 1, event: 'client.noise', data: {} }));
   await sleep(300);
@@ -2066,8 +2175,7 @@ test('T16 security — host/origin/token/content-type/bind guards', async () => 
       s.once('close', () => fin({ refused: false, buf }));
       s.setTimeout(2000, () => fin({ refused: false, buf, timeout: true }));
     });
-    const isEmberAnswer = !answer.refused &&
-      (answer.buf.includes('__EMBER_API_TOKEN__') || answer.buf.includes('"bad host"'));
+    const isEmberAnswer = !answer.refused && answer.buf.includes('"bad host"');
     ok(!isEmberAnswer, 'the Ember host does not answer on the LAN IP ' + lanIp + ':' + apiPort +
       ' (loopback-only bind)' + (answer.refused ? ' — TCP refused' : ' — the answer was not the host\'s: ' + JSON.stringify(answer.buf.slice(0, 120))));
   }
@@ -2083,20 +2191,39 @@ test('T16 security — host/origin/token/content-type/bind guards', async () => 
 
 /* ================= T17 — static serving + boot ================= */
 test('T17 static serving + boot — zero window.ember in renderer/', async () => {
-  const idx = await apiRaw({ method: 'GET', path: '/', headers: { host: '127.0.0.1:' + apiPort } });
-  eq(idx.status, 200, 'GET / is 200');
-  match(/window\.__EMBER_API_TOKEN__="[0-9a-f]{48}"/, idx.text, 'index.html injects the per-process token');
+  const unauth = await apiRaw({ method: 'GET', path: '/', headers: { host: '127.0.0.1:' + apiPort } });
+  eq(unauth.status, 401, 'Blocker 1: unauthenticated GET / is 401');
+  ok(!unauth.text.includes(TOKEN), 'Blocker 1: 401 body carries no token');
+  const unauthJs = await apiRaw({ method: 'GET', path: '/app.js', headers: { host: '127.0.0.1:' + apiPort } });
+  eq(unauthJs.status, 401, 'Blocker 1: unauthenticated GET /app.js is 401');
+  const authH = { host: '127.0.0.1:' + apiPort, cookie: COOKIE };
+  const idx = await apiRaw({ method: 'GET', path: '/', headers: authH });
+  eq(idx.status, 200, 'GET / with the session cookie is 200');
+  ok(!idx.text.includes('__EMBER_API_TOKEN__'), 'index.html carries no injected token');
+  ok(!idx.text.includes(TOKEN), 'index.html does not contain the session token');
+  ok(/content-security-policy/i.test(JSON.stringify(idx.headers)), 'static responses carry a CSP header');
   ok(!idx.text.includes('window.ember'), 'served index.html has no window.ember reference');
   ok(!idx.text.includes('wg-scan-candidates'), 'served index.html has no wg-scan-candidates reference (L2)');
   for (const [p, file] of [['/templates.json', 'templates.json'], ['/app.js', 'app.js'], ['/controllers.js', 'controllers.js'], ['/app.css', 'app.css']]) {
-    const r = await apiRaw({ method: 'GET', path: p, headers: { host: '127.0.0.1:' + apiPort } });
+    const r = await apiRaw({ method: 'GET', path: p, headers: authH });
     eq(r.status, 200, 'GET ' + p + ' is 200');
     eq(r.text, fs.readFileSync(path.join(ROOT, 'renderer', file), 'utf8'), p + ' bytes equal the file on disk');
   }
-  const missing = await apiRaw({ method: 'GET', path: '/nonexistent.js', headers: { host: '127.0.0.1:' + apiPort } });
+  const missing = await apiRaw({ method: 'GET', path: '/nonexistent.js', headers: authH });
   eq(missing.status, 404, 'GET /nonexistent.js is 404');
-  const trav = await apiRaw({ method: 'GET', path: '/../main.js', headers: { host: '127.0.0.1:' + apiPort } });
+  const trav = await apiRaw({ method: 'GET', path: '/../main.js', headers: authH });
   eq(trav.status, 404, 'GET /../main.js traversal is 404');
+  /* Bootstrap secret rotates: replaying a used path fails. */
+  const bp = httpApi.bootstrapPath();
+  const first = await apiRaw({ method: 'GET', path: bp, headers: { host: '127.0.0.1:' + apiPort } });
+  eq(first.status, 200, 'bootstrap path exchanges once');
+  const replay = await apiRaw({ method: 'GET', path: bp, headers: { host: '127.0.0.1:' + apiPort } });
+  eq(replay.status, 401, 'bootstrap replay is refused (rotated)');
+  /* Blocker 2: sysproxy routes exist and validate the server. */
+  const spBad = await api('POST', '/api/sysproxy/set', { server: 'socks=evil.example:1080' });
+  ok(spBad.json && spBad.json.ok === false, 'sysproxy.set refuses a non-loopback server: ' + JSON.stringify(spBad.json));
+  const spState = await api('POST', '/api/sysproxy/state', {});
+  ok(spState.status !== 404, 'sysproxy.state route exists (status ' + spState.status + ')');
   /* Boot sequence: meta + whole store with the token. */
   const meta = await api('GET', '/api/meta');
   eq(meta.json.ok, true, 'boot: GET /api/meta answers');
@@ -2473,7 +2600,7 @@ test('T19 app.js boot + wrappers — DOM-stubbed boot against the live host', as
   await answerDialog('1234');
   await answerDialog('1234');
   eq(await pinP, true, 'app.js setPinFlow completes with matching PINs');
-  eq(await AT.secretsGet('appLockPinHash'), await AT.sha256Hex('1234'), 'app.js PIN flow stores the sha256 of the PIN in the vault');
+  ok(/^v2:[0-9a-f]{32}:\d+:[0-9a-f]{64}$/.test(await AT.secretsGet('appLockPinHash')), 'app.js PIN flow stores a salted PBKDF2 hash in the vault');
   eq(await AT.secretsHas('appLockPinHash'), true, 'app.js PIN flow: the PIN hash exists afterwards');
   /* Window controls through the app's own wiring. */
   AT.wireWindowControls();
@@ -2988,9 +3115,11 @@ async function eaddrinuseFallbackCheck() {
     eq(info.port, started.port, 'the port file reads back with the fallback port');
     eq(info.host, '127.0.0.1', 'the port file carries the loopback host');
     const idx = await fetch('http://127.0.0.1:' + started.port + '/');
-    ok(idx.status === 200, 'GET / answers on the fallback port (status ' + idx.status + ')');
-    const idxText = await idx.text();
-    ok(/window\.__EMBER_API_TOKEN__="[0-9a-f]+"/.test(idxText), 'the fallback server injects the API token');
+    ok(idx.status === 401, 'unauthenticated GET / is 401 on the fallback port (status ' + idx.status + ')');
+    const boot = await fetch('http://127.0.0.1:' + started.port + api2.bootstrapPath());
+    ok(boot.status === 200, 'bootstrap GET / answers on the fallback port (status ' + boot.status + ')');
+    const idxText = await boot.text();
+    ok(!idxText.includes('__EMBER_API_TOKEN__'), 'the fallback server injects no token');
   } catch (e) {
     rec.status = 'fail'; rec.error = (e && e.stack) || String(e);
   } finally {

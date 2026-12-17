@@ -81,13 +81,10 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
  * (R-HTTP §2.2 route table) and one WebSocket push channel
  * (/ws, §2.6). One shared helper unwraps the always-200
  * envelope {ok:true, result} | {ok:false, error}: a !ok body
- * throws the error string. The token is
- * window.__EMBER_API_TOKEN__ (injected by the server into
- * index.html) and rides as the x-ember-api-token header on EVERY
- * /api call. */
-function emberApiToken() {
-  return (typeof window !== 'undefined' && window.__EMBER_API_TOKEN__) || '';
-}
+ * throws the error string. Authentication is the host's
+ * HttpOnly SameSite=Strict session cookie (Blocker 1): the
+ * token never enters page JS, so same-origin fetch and the
+ * WebSocket handshake carry it without renderer code. */
 function emberApiTimeoutSignal(timeoutMs) {
   if (!timeoutMs) return undefined;
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
@@ -97,12 +94,14 @@ function emberApiTimeoutSignal(timeoutMs) {
 }
 async function apiFetch(path, opts) {
   const o = opts || {};
-  const init = { method: o.method || 'GET', headers: { 'x-ember-api-token': emberApiToken() } };
+  const init = { method: o.method || 'GET', headers: {} };
   if (o.body !== undefined) {
     init.headers['Content-Type'] = 'application/json';
     init.body = typeof o.body === 'string' ? o.body : JSON.stringify(o.body);
   }
-  const signal = emberApiTimeoutSignal(o.timeoutMs);
+  const timeoutSignal = emberApiTimeoutSignal(o.timeoutMs);
+  const signal = o.signal && timeoutSignal && typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
+    ? AbortSignal.any([o.signal, timeoutSignal]) : (o.signal || timeoutSignal);
   if (signal) init.signal = signal;
   let res;
   try {
@@ -121,7 +120,7 @@ async function apiFetch(path, opts) {
   return body.result;
 }
 async function apiGet(path, timeoutMs) { return apiFetch(path, { method: 'GET', timeoutMs }); }
-async function apiPost(path, body, timeoutMs) { return apiFetch(path, { method: 'POST', body: body === undefined ? {} : body, timeoutMs }); }
+async function apiPost(path, body, timeoutMs, opts) { return apiFetch(path, { method: 'POST', body: body === undefined ? {} : body, timeoutMs, signal: opts && opts.signal }); }
 async function apiPut(path, body) { return apiFetch(path, { method: 'PUT', body: body === undefined ? {} : body }); }
 async function apiDelete(path) { return apiFetch(path, { method: 'DELETE' }); }
 /* POST /api/shell/open (L2): returns the bare bool the old
@@ -160,7 +159,7 @@ async function apiDashboardStream(method, path, body, timeoutMs, onLine, opts) {
   try {
     res = await fetch('/api/mozilla/dashboard-stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-ember-api-token': emberApiToken() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ method, path, body: body === undefined ? {} : body, timeoutMs }),
       signal: callerSignal
         ? (typeof AbortSignal !== 'undefined' && typeof AbortSignal.any === 'function'
@@ -247,7 +246,7 @@ async function apiDashboardStream(method, path, body, timeoutMs, onLine, opts) {
   return { status: 200, streamed: true };
 }
 /* ---------- BUILD 2059 (R-HTTP §2.6, P-5): the single push channel ----------
- * One WebSocket to /ws?token=<token>; messages are the existing
+ * One WebSocket to /ws (cookie-authenticated); messages are the existing
  * {v:1, event, data} envelopes (a {type, ...} shape is accepted
  * too, for the sign-in result message). Reconnect-on-drop with
  * backoff; on reconnect the engine states are fully re-read
@@ -264,7 +263,7 @@ let __wsWasOpen = false;
 function __wsUrl() {
   const proto = (typeof location !== 'undefined' && location.protocol === 'https:') ? 'wss:' : 'ws:';
   const host = (typeof location !== 'undefined' && location.host) ? location.host : '127.0.0.1:35281';
-  return proto + '//' + host + '/ws?token=' + encodeURIComponent(emberApiToken());
+  return proto + '//' + host + '/ws';
 }
 function __wsNotifyDrop() { for (const fn of Array.from(__wsDropListeners)) { try { fn(); } catch { /* listener-only */ } } }
 function __wsDispatch(msg) {
@@ -906,6 +905,12 @@ async function svc(method, params) {
     case 'killswitch.arm': return apiPost('/api/killswitch/arm', p);
     case 'killswitch.disarm': return apiPost('/api/killswitch/disarm', p);
     case 'killswitch.state': return apiGet('/api/killswitch/state');
+    /* Blocker 2: Proxy capture mode — these verbs existed in
+     * the host but had no svc mapping or HTTP route. */
+    case 'sysproxy.set': return apiPost('/api/sysproxy/set', p);
+    case 'sysproxy.restore': return apiPost('/api/sysproxy/restore', p);
+    case 'sysproxy.clear': return apiPost('/api/sysproxy/clear', p);
+    case 'sysproxy.state': return apiPost('/api/sysproxy/state', p);
     /* BUILD 2060 (engine-2060-v2ray) — the v2ray family. The host side
      * (host/integration.js v2ray family → host/v2ray-manager.js) is
      * wired; the matching /api/v2ray/* routes in host/http-api.js are
@@ -5378,7 +5383,11 @@ const trafficPoller = {
       this.last = null;
       this.clashApiAbsent = false; // a new session re-probes the capability
       this.failStreak = 0; this.failReason = null;
-      this.timer = telemetryEvery(() => { this.tick().catch(() => {}); }, 5000);
+      this.timer = telemetryEvery(() => {
+        if (this._ticking) return; // overlap guard: a slow tick never stacks
+        this._ticking = true;
+        this.tick().catch(() => {}).finally(() => { this._ticking = false; });
+      }, 5000);
       this.tick().catch(() => {});
     } else if (!live && this.timer) {
       this.timer.stop(); this.timer = null; this.last = null;

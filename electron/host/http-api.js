@@ -17,23 +17,26 @@
  *     on the preferred port retries with port 0 (random);
  *     the actual port is written to the port file beside the
  *     host log; a 15 s listen watchdog fails loudly.
- *   - static: serves renderer/ files; GET / (and
- *     /index.html) injects the per-process token as
- *     window.__EMBER_API_TOKEN__ (exact name — the renderer
- *     worker reads it). No secret is ever injected.
+ *   - static: serves renderer/ files ONLY to a request
+ *     carrying the session cookie (or the one-time bootstrap
+ *     secret main alone knows, exchanged for that cookie).
+ *     The API token is NEVER injected into the page and
+ *     never served to an unauthenticated local process
+ *     (scan 2026-12-17 Blocker 1).
  *   - guard (R-HTTP §3.2 rule 4) on ALL /api/* routes and
  *     the WS upgrade: Host allowlist (port read from the
  *     socket, never a captured variable) + Origin check
  *     (absent Origin is fine for GET only, never for a
- *     state-changing request) + per-process token
- *     (crypto.randomBytes per process, never persisted,
- *     never logged) + JSON content-type on non-GET requests
+ *     state-changing request) + per-process token carried
+ *     ONLY in an HttpOnly SameSite=Strict cookie (set after
+ *     the bootstrap exchange; header form kept for the
+ *     in-process contract suite) + JSON content-type
  *     that carry a body (a bodiless DELETE/POST passes —
  *     the renderer's apiDelete shape carries no body and
- *     no Content-Type; T11 lock). The token is defence in
- *     depth only (any local process can read it from an
- *     unauthenticated GET /); the Host allowlist is the real
- *     anti-rebinding control.
+ *     no Content-Type; T11 lock). A local process without
+ *     the bootstrap secret (known only inside main, passed
+ *     once in the window URL, rotated on use) cannot obtain
+ *     the cookie or the token.
  *   - response envelope (D-25): ALWAYS 200 with
  *     {ok:true, result} | {ok:false, error} for route
  *     results — a handler throw becomes {ok:false, error},
@@ -44,8 +47,8 @@
  *     envelope: it streams text/event-stream per R-HTTP
  *     §2.5 P-2.
  *   - WS: a single /ws, upgrade-gated to that path only
- *     (every other upgrade is destroyed), token verified on
- *     upgrade via ?token=, messages are the existing
+ *     (every other upgrade is destroyed), cookie verified on
+ *     upgrade (no token in the URL); messages are the existing
  *     {v:1, event, data} envelopes. proc.output lines are
  *     batched per 400 ms window (MLM's discipline); any
  *     other event flushes queued lines first so a proc.exit
@@ -68,6 +71,10 @@ const { EMBER_HTTP_API_PORT } = require('./converge');
 const PREFERRED_PORT = EMBER_HTTP_API_PORT || 35281;
 const PORT_FILE_NAME = 'ember2059-api.json';
 const TOKEN_HEADER = 'x-ember-api-token';
+const COOKIE_NAME = 'ember_api';
+const WS_MAX_BUFFER_BYTES = 64 * 1024; // client->server frames are ignored; cap accumulation
+const WS_MAX_CLIENTS = 16;
+const WS_MAX_SEND_BUFFER_BYTES = 4 * 1024 * 1024; // slow-consumer backpressure bound
 const WS_PATH = '/ws';
 const BODY_LIMIT_BYTES = 8 * 1024 * 1024; // transport cap (fetchText's 8 MiB); per-route caps live in the handlers
 const LISTEN_WATCHDOG_MS = 15000;
@@ -144,6 +151,12 @@ function createHttpApi(deps) {
   const portFilePath = deps.portFilePath
     || path.join(require('os').tmpdir(), 'Ralysnd Ember', PORT_FILE_NAME);
   const token = crypto.randomBytes(24).toString('hex');
+  /* Blocker 1: one-time bootstrap secret, known only in this
+   * process. main reads it via bootstrapPath() and passes it
+   * once in the window URL; a valid presentation is exchanged
+   * for the HttpOnly session cookie and the secret rotates,
+   * so a captured URL cannot be replayed. */
+  let bootstrap = crypto.randomBytes(24).toString('hex');
   let server = null;
   let port = 0;
   const clients = new Set(); // { socket, buf, fragments }
@@ -166,10 +179,25 @@ function createHttpApi(deps) {
     return origin === 'http://127.0.0.1:' + localPort
       || origin === 'http://localhost:' + localPort;
   }
-  function tokenMatches(presented) {
+  function secretMatches(presented, secret) {
     const a = Buffer.from(String(presented || ''));
-    const b = Buffer.from(token);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    const b = Buffer.from(String(secret || ''));
+    return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
+  }
+  function tokenMatches(presented) { return secretMatches(presented, token); }
+  function cookieToken(req) {
+    const raw = String((req.headers && req.headers.cookie) || '');
+    for (const part of raw.split(';')) {
+      const eq = part.indexOf('=');
+      if (eq > 0 && part.slice(0, eq).trim() === COOKIE_NAME) return part.slice(eq + 1).trim();
+    }
+    return '';
+  }
+  function requestAuthed(req) {
+    return tokenMatches(cookieToken(req)) || tokenMatches(req.headers[TOKEN_HEADER]);
+  }
+  function sessionCookieHeader() {
+    return COOKIE_NAME + '=' + token + '; HttpOnly; SameSite=Strict; Path=/';
   }
   /* guard(req, {allowAbsentOrigin}) → null when the request
    * passes, else {code, error}. Token is required on every
@@ -183,7 +211,7 @@ function createHttpApi(deps) {
     } else if (!(opts && opts.allowAbsentOrigin)) {
       return { code: 403, error: 'bad origin' };
     }
-    if (!tokenMatches(req.headers[TOKEN_HEADER])) {
+    if (!requestAuthed(req)) {
       return { code: 401, error: 'missing or invalid api token' };
     }
     return null;
@@ -211,6 +239,14 @@ function createHttpApi(deps) {
     const payload = Buffer.from(JSON.stringify(ev), 'utf8');
     for (const c of [...clients]) {
       if (c.closed) { clients.delete(c); continue; }
+      /* Backpressure: a renderer that stopped reading must not
+       * grow host memory without bound — drop the slow client
+       * (it reconnects and re-reads state). */
+      if (c.socket.writableLength > WS_MAX_SEND_BUFFER_BYTES) {
+        c.closed = true; clients.delete(c);
+        try { c.socket.destroy(); } catch {}
+        continue;
+      }
       sendFrame(c.socket, 1, payload);
     }
   }
@@ -250,11 +286,19 @@ function createHttpApi(deps) {
       try { client.socket.destroy(); } catch {}
       return;
     }
-    // text / continuation: accumulate until FIN
+    // text / continuation: accumulate until FIN, capped —
+    // client messages are ignored, never buffered unbounded.
+    client.fragmentBytes = (client.fragmentBytes || 0) + payload.length;
+    if (client.fragmentBytes > WS_MAX_BUFFER_BYTES) {
+      client.closed = true;
+      try { client.socket.destroy(); } catch {}
+      return;
+    }
     client.fragments.push(payload);
     if (!fin) return;
     const msg = Buffer.concat(client.fragments);
     client.fragments = [];
+    client.fragmentBytes = 0;
     /* The push channel is server→renderer only; a client
      * message is accepted and ignored (never dispatched). */
     void msg;
@@ -278,6 +322,7 @@ function createHttpApi(deps) {
         if (hi !== 0) { client.closed = true; try { client.socket.destroy(); } catch {} return; } // > 4 GiB frame: refuse
         len = buf.readUInt32BE(6); off = 10;
       }
+      if (len > WS_MAX_BUFFER_BYTES) { client.closed = true; try { client.socket.destroy(); } catch {} return; }
       const maskLen = masked ? 4 : 0;
       if (buf.length < off + maskLen + len) break;
       let payload = buf.subarray(off + maskLen, off + maskLen + len);
@@ -301,7 +346,8 @@ function createHttpApi(deps) {
     if (!hostAllowed(req)) { socket.destroy(); return; }
     const origin = req.headers.origin;
     if (origin !== undefined && !originAllowed(req)) { socket.destroy(); return; }
-    if (!tokenMatches(url.searchParams.get('token') || '')) { socket.destroy(); return; }
+    if (!requestAuthed(req)) { socket.destroy(); return; }
+    if (clients.size >= WS_MAX_CLIENTS) { socket.destroy(); return; }
     const key = req.headers['sec-websocket-key'];
     if (!key || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.destroy(); return; }
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
@@ -310,6 +356,11 @@ function createHttpApi(deps) {
     clients.add(client);
     socket.on('data', (chunk) => {
       if (client.closed) return;
+      if (client.buf.length + chunk.length > WS_MAX_BUFFER_BYTES + 14) {
+        client.closed = true; clients.delete(client);
+        try { socket.destroy(); } catch {}
+        return;
+      }
       client.buf = Buffer.concat([client.buf, chunk]);
       try { parseWsFrames(client); } catch { client.closed = true; try { socket.destroy(); } catch {} }
       if (client.closed) clients.delete(client);
@@ -361,13 +412,28 @@ function createHttpApi(deps) {
   }
 
   /* ---------- static serving ---------- */
-  function serveStatic(req, res, pathname) {
+  function serveStatic(req, res, pathname, query) {
     if (req.method !== 'GET') return sendJson(res, 405, { ok: false, error: 'method not allowed' });
     if (!hostAllowed(req)) return sendJson(res, 403, { ok: false, error: 'bad host' });
     let rel = pathname;
     try { rel = decodeURIComponent(pathname); } catch { return sendJson(res, 400, { ok: false, error: 'bad path' }); }
     if (rel.includes('\0')) return sendJson(res, 400, { ok: false, error: 'bad path' });
     const isIndex = rel === '/' || rel === '/index.html';
+    /* Blocker 1: static content requires the session cookie,
+     * or (index only) the one-time bootstrap secret main
+     * passed in the window URL — exchanged here for the
+     * HttpOnly cookie, after which the secret rotates. An
+     * unauthenticated local process gets 401 and no token. */
+    let setCookie = null;
+    if (!requestAuthed(req)) {
+      const presented = isIndex && query ? query.get('b') : null;
+      if (presented && secretMatches(presented, bootstrap)) {
+        bootstrap = crypto.randomBytes(24).toString('hex');
+        setCookie = sessionCookieHeader();
+      } else {
+        return sendJson(res, 401, { ok: false, error: 'missing or invalid api token' });
+      }
+    }
     /* BUILD 2063 (F-3): the two vendored QR libraries live in
      * node_modules beside renderer/ and lazy-load from
      * ../node_modules/... — over HTTP that resolves to
@@ -398,27 +464,13 @@ function createHttpApi(deps) {
     const headers = {
       'content-type': MIME[ext] || 'application/octet-stream',
       'x-frame-options': 'DENY',
-      'content-security-policy': "frame-ancestors 'none'",
+      'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self' ws://127.0.0.1:*; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
       'cache-control': 'no-cache',
       'content-length': 0, // set below (injection changes the length)
     };
-    if (isIndex) {
-      /* Token injection: the per-process token rides in the
-       * served page as window.__EMBER_API_TOKEN__ (exact
-       * name). No secret is ever injected. */
-      const injection = '<script>window.__EMBER_API_TOKEN__=' + JSON.stringify(token) + ';</script>';
-      let html = data.toString('utf8');
-      html = html.includes('</head>')
-        ? html.replace('</head>', injection + '</head>')
-        : injection + html;
-      const body = Buffer.from(html, 'utf8');
-      headers['content-length'] = body.length;
-      headers['cache-control'] = 'no-store';
-      res.writeHead(200, headers);
-      res.end(body);
-      return;
-    }
+    if (setCookie) headers['set-cookie'] = setCookie;
+    if (isIndex) headers['cache-control'] = 'no-store';
     headers['content-length'] = data.length;
     res.writeHead(200, headers);
     res.end(data);
@@ -516,6 +568,13 @@ function createHttpApi(deps) {
     { method: 'POST', pattern: ['api', 'killswitch', 'arm'], run: (c) => needFn('hostCall')('killswitch.arm', c.body) },
     { method: 'POST', pattern: ['api', 'killswitch', 'disarm'], run: () => needFn('hostCall')('killswitch.disarm', {}) },
     { method: 'GET', pattern: ['api', 'killswitch', 'state'], run: () => needFn('hostCall')('killswitch.state', {}) },
+    // Blocker 2: sysproxy.* — Proxy capture mode. The host
+    // implementation (integration.js sysproxy family) existed
+    // but no route reached it; the renderer calls these verbs.
+    { method: 'POST', pattern: ['api', 'sysproxy', 'set'], run: (c) => needFn('hostCall')('sysproxy.set', c.body) },
+    { method: 'POST', pattern: ['api', 'sysproxy', 'restore'], run: (c) => needFn('hostCall')('sysproxy.restore', c.body) },
+    { method: 'POST', pattern: ['api', 'sysproxy', 'clear'], run: () => needFn('hostCall')('sysproxy.clear', {}) },
+    { method: 'POST', pattern: ['api', 'sysproxy', 'state'], run: (c) => needFn('hostCall')('sysproxy.state', c.body) },
     // I. shell log
     { method: 'POST', pattern: ['api', 'shell', 'log'], run: (c) => needFn('hostCall')('shell.log', c.body) },
     { method: 'GET', pattern: ['api', 'shell', 'log-tail'], run: () => needFn('hostCall')('shell.logTail', {}) },
@@ -857,7 +916,7 @@ function createHttpApi(deps) {
       return sendJson(res, 400, { ok: false, error: 'bad url' });
     }
     const pathname = url.pathname;
-    if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname);
+    if (!pathname.startsWith('/api/')) return serveStatic(req, res, pathname, url.searchParams);
     const isGet = req.method === 'GET';
     const g = guard(req, { allowAbsentOrigin: isGet });
     if (g) return sendJson(res, g.code, { ok: false, error: g.error });
@@ -1003,6 +1062,9 @@ function createHttpApi(deps) {
 
   return {
     start, stop, broadcast,
+    /* Main-only: the path (with one-time bootstrap secret)
+     * the window loads. Never logged, never served. */
+    bootstrapPath() { return '/?b=' + bootstrap; },
     get port() { return port; },
     get portFile() { return portFilePath; },
   };

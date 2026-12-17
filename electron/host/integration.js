@@ -504,26 +504,21 @@ function createSvcRouter(deps) {
     const p = params || {};
     const run = deps.sysproxyRun;
     if (typeof run !== 'function') throw new Error(SYSPROXY_NO_HELPER_REASON);
+    /* Only Ember's own loopback SOCKS shape may ever be
+     * written as the system proxy — never an arbitrary
+     * ProxyServer value from the renderer. */
+    const ownServer = (v) => {
+      const m = /^socks=127\.0\.0\.1:(\d{1,5})$/.exec(String(v || ''));
+      if (!m || Number(m[1]) < 1 || Number(m[1]) > 65535) {
+        throw new Error('sysproxy: server must be socks=127.0.0.1:<port> (Ember\'s own SOCKS)');
+      }
+      return 'socks=127.0.0.1:' + Number(m[1]);
+    };
     switch (method) {
-      case 'sysproxy.set': {
-        if (!p.server || typeof p.server !== 'string') {
-          throw new Error('sysproxy: set needs a server (the ProxyServer value)');
-        }
-        return run('set', { server: p.server });
-      }
-      case 'sysproxy.restore': {
-        if (!p.server || typeof p.server !== 'string') {
-          throw new Error('sysproxy: restore needs a server (the ProxyServer value)');
-        }
-        return run('restore', { server: p.server });
-      }
+      case 'sysproxy.set': return run('set', { server: ownServer(p.server) });
+      case 'sysproxy.restore': return run('restore', { server: ownServer(p.server) });
       case 'sysproxy.clear': return run('clear');
-      case 'sysproxy.state': {
-        if (!p.server || typeof p.server !== 'string') {
-          throw new Error('sysproxy: state needs a server (the ProxyServer value)');
-        }
-        return run('state', { server: p.server });
-      }
+      case 'sysproxy.state': return run('state', { server: ownServer(p.server) });
       default: throw new Error('unknown sysproxy method ' + String(method));
     }
   });
@@ -615,7 +610,10 @@ function buildConvergeDeps(deps) {
       out.enableDebugPrivilege = () => deps.processSeam.enableDebugPrivilege();
     }
     if (deps.corePaths && typeof deps.corePaths.keys === 'function') {
-      out.engineImages = deps.corePaths.keys().map((k) => deps.corePaths.exeName(k));
+      /* H8: exact paths, lanternd excluded (adopted daemon). */
+      out.enginePaths = deps.corePaths.keys()
+        .filter((k) => k !== 'lanternd')
+        .map((k) => deps.corePaths.path(k));
     }
     if (deps.procManager && typeof deps.procManager.states === 'function') {
       const pm = deps.procManager;
