@@ -59,7 +59,7 @@ func TestKillSwitchReadbackPrograms(t *testing.T) {
 	// A program permit flipped to block on one layer fails.
 	obs := killSwitchObs(42, programs...)
 	for i := range obs {
-		if obs[i].Program != "" && obs[i].Layer == ksRecvV6 {
+		if obs[i].Program != "" && obs[i].Layer == KillSwitchLayerRecvAcceptV6 {
 			obs[i].Action = ksActionBlock
 			break
 		}
