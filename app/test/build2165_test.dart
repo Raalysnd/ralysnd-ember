@@ -177,14 +177,18 @@ void main() {
       // All scope: every profile is listed.
       expect(find.text('Alpha One'), findsOneWidget);
       expect(find.text('Beta One'), findsOneWidget);
+      Finder chip(String label) => find.descendant(
+        of: find.byType(EmberChip),
+        matching: find.text(label),
+      );
       // The Beta Sub chip scopes the list to that sub only.
-      await tester.tap(find.text('Beta Sub · 1'));
+      await tester.tap(chip('Beta Sub · 1'));
       await tester.pump();
       expect(find.text('Beta One'), findsOneWidget);
       expect(find.text('Alpha One'), findsNothing);
       expect(find.text('Alpha Two'), findsNothing);
       // Back to All.
-      await tester.tap(find.text('All · 3'));
+      await tester.tap(chip('All · 3'));
       await tester.pump();
       expect(find.text('Alpha One'), findsOneWidget);
       expect(find.text('Beta One'), findsOneWidget);
@@ -209,10 +213,14 @@ void main() {
         ),
       );
       await tester.pump();
-      await tester.tap(find.text('Beta Sub · 1'));
+      Finder chipText(String label) => find.descendant(
+        of: find.byType(EmberChip),
+        matching: find.text(label),
+      );
+      await tester.tap(chipText('Beta Sub · 1'));
       await tester.pump();
       EmberChip chipOf(String label) => tester.widget<EmberChip>(
-        find.ancestor(of: find.text(label), matching: find.byType(EmberChip)),
+        find.ancestor(of: chipText(label), matching: find.byType(EmberChip)),
       );
       expect(chipOf('Beta Sub · 1').selected, isTrue);
       // The chip rides at the end of the scrolling
@@ -294,14 +302,14 @@ void main() {
       await tester.tap(find.text('Beta Sub · 1'));
       await tester.pump();
 
-      // Update refreshes Beta only.
-      await tester.tap(find.text('Update'));
+      // Update refreshes Beta only (Beta's band is second).
+      await tester.tap(find.text('Update').at(1));
       await tester.pump();
       expect(xray.updatedSubIds, ['sub-b']);
 
       // Ping tests Beta's profiles only and records the
       // best into Beta's fields; Alpha stays untouched.
-      await tester.tap(find.text('Ping'));
+      await tester.tap(find.text('Ping').at(1));
       await tester.pump();
       await tester.pump();
       expect(xray.testedScopes, [
@@ -313,13 +321,13 @@ void main() {
       expect(subA.bestPingMs, -1);
 
       // Balancer opts Beta in only.
-      await tester.tap(find.byType(EmberToggle));
+      await tester.tap(find.byType(EmberToggle).at(1));
       await tester.pump();
       expect(xray.settings.balancerGroupIds, contains('sub-b'));
       expect(xray.settings.balancerGroupIds, isNot(contains('sub-a')));
 
       // Prune opens the fastest-prune sheet scoped to Beta.
-      await tester.tap(find.text('Prune'));
+      await tester.tap(find.text('Prune').at(1));
       await tester.pumpAndSettle();
       expect(find.textContaining('Beta Sub · 1 configs'), findsOneWidget);
       await tester.tapAt(const Offset(20, 20));

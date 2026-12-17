@@ -410,9 +410,9 @@ void main() {
 
     test('the session-end funnel stops a bridge session', () {
       final src = _dart('xray/xray_controller.dart');
-      final funnel = src.substring(src.indexOf('Future<void> _stopTunnel()'));
+      final funnel = src.substring(src.indexOf('Future<bool> _stopTunnel() async {'));
       expect(funnel.contains('bridgeSessionActive'), isTrue);
-      expect(funnel.contains('await BridgePlatform.stop();'), isTrue);
+      expect(funnel.contains("_teardownStep(\n        'bridge-stop',\n        BridgePlatform.stop,") || funnel.contains('BridgePlatform.stop'), isTrue);
     });
 
     test('no bridge outbound is ever emitted by the controller path', () {

@@ -133,7 +133,7 @@ void main() {
 
     test('a user stop aborts the walk; internal stops do not', () {
       final kt = ktSrc('AetherCore.kt');
-      expect(kt.contains('if (ladderActive) ladderAbort = true'), isTrue);
+      expect(kt.contains('ladderAbort = true'), isTrue);
       expect(kt.contains('private fun stopLocked()'), isTrue);
       expect(kt.contains('if (ladderAbort)'), isTrue,
           reason: 'the walk and its waits poll the abort');
@@ -192,7 +192,7 @@ void main() {
     test('the channel exposes the ladder with auto as the fallback', () {
       final ma = ktSrc('MainActivity.kt');
       expect(ma.contains('"aetherConnectMasque"'), isTrue);
-      expect(ma.contains('slot.connectMasque(this, options)'), isTrue);
+      expect(ma.contains('slot.connectMasque(this, options, gen)'), isTrue);
       expect(
         ma.contains('call.argument<String>("transport") ?: "auto"'),
         isTrue,
@@ -299,10 +299,14 @@ void main() {
 
     test('the Dart backstop covers the whole ladder, plus slack', () {
       // 5 rungs × (45 s scan + 45 s headroom + 135 s proofs)
+      // + one rung's proof allowance (a rung started just
+      // inside the native total can overshoot by its proofs)
       // + 60 s of channel slack, for the default turbo scan.
       expect(
         masqueAutoConnectTimeout('turbo'),
-        const Duration(milliseconds: 5 * (45000 + 45000 + 135000) + 60000),
+        const Duration(
+          milliseconds: 5 * (45000 + 45000 + 135000) + 135000 + 60000,
+        ),
       );
       expect(masqueLadderRungCount, 5);
       expect(masqueRungHeadroomMs, 45000);

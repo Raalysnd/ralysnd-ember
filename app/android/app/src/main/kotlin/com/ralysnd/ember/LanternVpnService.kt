@@ -11,6 +11,7 @@ import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.Log
 import dalvik.system.DexClassLoader
 import java.io.File
@@ -776,8 +777,9 @@ class LanternVpnService : VpnService() {
                                         bridge.smartRouting()
                                 }
                                 if (tag != sessionTag) {
-                                    sessionTag = tag
+                                    // Scan 11: tag after success.
                                     bridge.connect(tag)
+                                    sessionTag = tag
                                     applySelectedServer()
                                 }
                             } catch (e: Throwable) {
@@ -881,10 +883,17 @@ class LanternVpnService : VpnService() {
                         return@execute
                     }
                     try {
+                        // Build 2205 (scan 11): the tag/pin
+                        // move only AFTER the core accepts
+                        // the switch — assigning first made
+                        // a failed switch display (and
+                        // synthesize the exit for) a server
+                        // the session never moved to.
+                        bridge.connect(newTag)
                         sessionTag = newTag
                         sessionPinCountry = newPinCountry
                         sessionPinCode = newPinCode
-                        bridge.connect(newTag)
+                        LanternStateStore.serviceError = null
                         applySelectedServer()
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.switch", e)
@@ -909,7 +918,7 @@ class LanternVpnService : VpnService() {
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.addPrivate", e)
                         LanternStateStore.privateResult =
-                            "error|Adding your private server failed: " +
+                            "error|$tag|Adding your private server failed: " +
                             (e.message ?: e.toString())
                     } finally {
                         LanternStateStore.republish()
@@ -981,8 +990,11 @@ class LanternVpnService : VpnService() {
                     sawEvent = true
                     break
                 }
+                // Build 2205 (scan 10): the verdict names
+                // its tag, so Dart can refuse a stale
+                // verdict for a different server.
                 LanternStateStore.privateResult =
-                    "error|Your server could not be added: " +
+                    "error|$tag|Your server could not be added: " +
                     event.removePrefix("error|")
                 return
             }
@@ -1172,7 +1184,18 @@ class LanternVpnService : VpnService() {
                 // publish), and the store's 30 s loop keeps
                 // traffic counters + publishedAtMs fresh.
                 try {
-                    Thread.sleep(STATUS_POLL_MS)
+                    // Build 2205 (scan 60): screen off, the
+                    // status poll stretches 3.5 s -> 30 s
+                    // (the UR shape). Death detection (2
+                    // missed polls) then takes up to a
+                    // minute screen-off.
+                    val screenOn =
+                        getSystemService(PowerManager::class.java)
+                            ?.isInteractive ?: true
+                    Thread.sleep(
+                        if (screenOn) STATUS_POLL_MS
+                        else STATUS_POLL_SCREEN_OFF_MS
+                    )
                 } catch (e: InterruptedException) {
                     return@execute
                 }
@@ -1438,6 +1461,7 @@ class LanternVpnService : VpnService() {
         private const val TAG = "LanternVpnService"
         private const val MTU = 1500
         private const val STATUS_POLL_MS = 3_500L
+        private const val STATUS_POLL_SCREEN_OFF_MS = 30_000L
         private const val PRIVATE_EVENT_WAIT_MS = 20_000L
         private const val PROOF_WINDOW_MS = 20_000L
 

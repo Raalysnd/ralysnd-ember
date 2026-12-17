@@ -82,11 +82,11 @@ void main() {
       expect(branch, contains('break'));
       expect(
         branch,
-        contains('"error|Your server could not be added: "'),
+        contains('"error|\$tag|Your server could not be added: "'),
       );
       expect(
         branch.indexOf('isAlreadyRegistered(event.removePrefix'),
-        lessThan(branch.indexOf('"error|Your server could not be added: "')),
+        lessThan(branch.indexOf('"error|\$tag|Your server could not be added: "')),
       );
     });
   });
@@ -95,12 +95,12 @@ void main() {
     test('the ACTION_ADD_PRIVATE catch still surfaces real throws', () {
       expect(
         kt,
-        contains('"error|Adding your private server failed: "'),
+        contains('"error|\$tag|Adding your private server failed: "'),
       );
     });
 
     test('registerPrivate still publishes ok|<tag> on success', () {
-      expect(regBody, contains('LanternStateStore.privateResult = "ok|\$tag"'));
+      expect(regBody, contains('"ok|\$tag|\${System.currentTimeMillis()}"'));
     });
 
     test('the idempotency rationale is recorded in a comment', () {
@@ -143,11 +143,9 @@ void main() {
     });
 
     test('the picker count presents the merged count on synthesis', () {
-      expect(
-        pages,
-        contains('servers.length > state.serverList.length '
-            '? servers.length : state.servers'),
-      );
+      expect(pages, contains('servers.length > state.serverList.length'));
+      expect(pages, contains('? servers.length'));
+      expect(pages, contains(': state.servers,'));
     });
   });
 
@@ -158,6 +156,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2196'));
+    expect(pubspec, contains('version: 2.2.0+2205'));
   });
 }

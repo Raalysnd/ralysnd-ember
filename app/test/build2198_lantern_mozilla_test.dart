@@ -26,6 +26,7 @@ void main() {
   );
   final controller = read('lib/lantern/lantern_controller.dart');
   final settings = read('lib/ui/ember/ember_settings.dart');
+  final bootstrap = read('lib/ui/ember/mozilla_bootstrap.dart');
   final ci = read('../.github/workflows/android.yml');
 
   group('H1 — Lantern actions run while connected', () {
@@ -80,7 +81,7 @@ void main() {
     test('Lantern state carries proven + unproven stage', () {
       const s = LanternState(running: true, connected: true, stage: 'unproven');
       expect(s.proven, isFalse);
-      expect(s.stageLabel, 'Connected (unproven)');
+      expect(s.stageLabel, 'Tunnel up — traffic not proven');
       final parsed = LanternState.fromMap(const {
         'connected': true,
         'proven': true,
@@ -119,9 +120,13 @@ void main() {
     });
     test('Mozilla settings edits create missing sections', () {
       expect(settings, contains('static Map<String, Object?> _section('));
+      // Shared-relay write lives in the bootstrap handoff;
+      // it creates the network section when absent.
+      expect(bootstrap, contains("config['network'] = network;"));
       expect(
-        settings,
-        contains("_section(config, 'network')['shared_relay_enabled']"),
+        bootstrap,
+        contains("network['shared_relay_enabled'] = "
+            'sharedRelayEnabledForDonor(donor);'),
       );
     });
     test('Mozilla TUN IPv6 shape + geo seed never overwrites', () {

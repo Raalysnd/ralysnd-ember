@@ -84,7 +84,7 @@ class _MozillaAccounts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: core,
       builder: (context, _) {
         // Build 2074 (audit item 17): keep the unfiltered list
@@ -952,7 +952,7 @@ class _V2raySubsState extends State<_V2raySubs> {
   /// (build 2165), plus the checked Auto-update item the
   /// card's footer toggle becomes (build2165-progress.md).
   void _subMenu(Subscription sub, String v) {
-    final count = xray.profilesOf(sub).length;
+    final count = xray.profileCountOf(sub);
     if (v == 'fastest') {
       unawaited(_keepFastestFlow(sub));
     }
@@ -1017,7 +1017,7 @@ class _V2raySubsState extends State<_V2raySubs> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: xray,
       builder: (context, _) {
         final subs = xray.subscriptions;
@@ -1191,7 +1191,7 @@ class _V2raySubsState extends State<_V2raySubs> {
                             for (final sub in subs) ...[
                               EmberChip(
                                 label:
-                                    '${sub.name} · ${latDigits(xray.profilesOf(sub).length)}',
+                                    '${sub.name} · ${latDigits(xray.profileCountOf(sub))}',
                                 selected: sel != null && sub.id == sel.id,
                                 onTap: () =>
                                     setState(() => _selectedSubId = sub.id),
@@ -1506,7 +1506,7 @@ class _SubBandState extends State<_SubBand> {
     final l = AppLocalizations.of(context);
     final xray = widget.xray;
     final sub = widget.sub;
-    final count = xray.profilesOf(sub).length;
+    final count = xray.profileCountOf(sub);
     final ago = _subUpdatedAgo(sub.lastUpdatedMs, AppLocalizations.of(context));
     final profiles = xray.profilesOf(sub);
     final health = sub.healthOf(profiles);

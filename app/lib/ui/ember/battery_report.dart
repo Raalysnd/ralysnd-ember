@@ -26,7 +26,9 @@
 /// such rather than as zero.
 
 import 'dart:convert';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -39,9 +41,17 @@ import 'ember_theme.dart';
 /// One battery reading: [level] is the charge percent
 /// (0–100), or null when the device does not expose it.
 class BatteryReading {
-  const BatteryReading({this.level});
+  const BatteryReading({this.level, this.charging});
 
   final int? level;
+
+  /// Build 2205 (scan 28): whether the device was charging
+  /// at this edge, when the platform reports it (null =
+  /// unknown, e.g. an older MainActivity). A charging edge
+  /// taints the session for drain purposes: charge gained
+  /// and drain spent cancel inside the window, so the
+  /// level delta is not a drain measurement.
+  final bool? charging;
 }
 
 const _channel = MethodChannel('app/android');
@@ -57,10 +67,11 @@ Future<BatteryReading> readBatteryStatus() async {
         .invokeMapMethod<String, Object?>('batteryStatus')
         .timeout(const Duration(seconds: 4));
     final level = r?['level'];
-    if (level is int && level >= 0 && level <= 100) {
-      return BatteryReading(level: level);
-    }
-    return const BatteryReading();
+    final charging = r?['charging'];
+    return BatteryReading(
+      level: level is int && level >= 0 && level <= 100 ? level : null,
+      charging: charging is bool ? charging : null,
+    );
   } catch (_) {
     // Build 2106 (journey audit F-08): catch ALL, not only
     // Exception — a channel Error (codec/type failure)
@@ -79,13 +90,43 @@ class BatterySessionRecord {
     required this.endMs,
     this.startLevel,
     this.endLevel,
+    this.startCharging,
+    this.endCharging,
+    this.incomplete = false,
   });
 
+  /// Canonical, locale-independent engine label (build
+  /// 2205, scan 94): stored labels are never localized, so
+  /// a language switch cannot split one engine's history
+  /// into two rows. 'Concord' is its own label (scan 27).
   final String engine;
   final int startMs;
   final int endMs;
   final int? startLevel;
   final int? endLevel;
+  final bool? startCharging;
+  final bool? endCharging;
+
+  /// Build 2205 (scan 65): the app/process stopped before
+  /// the session's end was observed; [endMs] is the last
+  /// checkpoint, the end level unknown. Counted, never
+  /// measured.
+  final bool incomplete;
+
+  /// True when charging contaminated the window: a
+  /// charging edge, or a level GAIN (charge outran drain
+  /// even if neither edge caught the plug). Such sessions
+  /// are excluded from drain/rate (scan 28) — a +88%
+  /// 'drain' was the device charging, not an engine
+  /// generating power.
+  bool get chargingTainted =>
+      startCharging == true ||
+      endCharging == true ||
+      (drained != null && drained! < 0);
+
+  /// A clean drain measurement: both edges known, not
+  /// charging-tainted, complete.
+  bool get measured => drained != null && !chargingTainted && !incomplete;
 
   int get durationMs => endMs - startMs;
 
@@ -105,6 +146,9 @@ class BatterySessionRecord {
     'endMs': endMs,
     'startLevel': ?startLevel,
     'endLevel': ?endLevel,
+    'startCharging': ?startCharging,
+    'endCharging': ?endCharging,
+    'incomplete': ?(incomplete ? true : null),
   };
 
   static BatterySessionRecord? fromJson(Object? raw) {
@@ -121,13 +165,39 @@ class BatterySessionRecord {
       endMs: end,
       startLevel: s is int && s >= 0 && s <= 100 ? s : null,
       endLevel: e is int && e >= 0 && e <= 100 ? e : null,
+      startCharging: raw['startCharging'] is bool
+          ? raw['startCharging'] as bool
+          : null,
+      endCharging: raw['endCharging'] is bool
+          ? raw['endCharging'] as bool
+          : null,
+      incomplete: raw['incomplete'] == true,
     );
   }
 }
 
-/// The stored records (battery-log.json in the data dir),
-/// capped so the file stays small: the newest 500 sessions.
+/// The stored records (battery-log.json in the data dir).
+/// Build 2205 (scan 66): history expires — sessions older
+/// than 90 days are pruned on load/add and the cap is 200,
+/// so the page never averages last season's engine into
+/// today's, and every row shows its last session's date.
 class BatteryLog {
+  static const int maxRecords = 200;
+  static const int retentionMs = 90 * 24 * 3600 * 1000;
+
+  /// The open (still running) session checkpoint, persisted
+  /// beside the records so a process death mid-session is
+  /// recovered as an incomplete record instead of vanishing
+  /// (scan 65). Null when no session is open.
+  BatterySessionRecord? openSession;
+
+  void _prune(int nowMs) {
+    records.removeWhere((r) => nowMs - r.endMs > retentionMs);
+    if (records.length > maxRecords) {
+      records.removeRange(0, records.length - maxRecords);
+    }
+  }
+
   BatteryLog({this.file});
 
   final File? file;
@@ -140,7 +210,12 @@ class BatteryLog {
     );
     log._store = AtomicJsonStore(log.file!);
     final j = await log._store!.read();
-    if (j != null) log.decode(j.cast<String, Object?>());
+    if (j != null) {
+      log.decode(j.cast<String, Object?>());
+      // A checkpoint left by a dead process is recovered
+      // (and the recovery persisted) on first load.
+      if (log.recoverOpenSession()) await log._persist();
+    }
     return log;
   }
 
@@ -175,29 +250,73 @@ class BatteryLog {
 
   void decode(Map<String, Object?> j) {
     final raw = j['sessions'];
-    if (raw is! List) return;
-    records
-      ..clear()
-      ..addAll([
+    records.clear();
+    if (raw is List) {
+      records.addAll([
         for (final r in raw)
           if (BatterySessionRecord.fromJson(r) case final rec?) rec,
       ]);
+    }
+    openSession = BatterySessionRecord.fromJson(j['open']);
+    _prune(DateTime.now().millisecondsSinceEpoch);
+  }
+
+  /// Build 2205 (scan 65): a checkpointed open session from
+  /// a previous process becomes an incomplete record
+  /// (end = last checkpoint, end level unknown) exactly
+  /// once. Sessions under the 30 s noise floor are dropped,
+  /// matching the tracker. Returns true when recovered.
+  bool recoverOpenSession() {
+    final open = openSession;
+    if (open == null) return false;
+    openSession = null;
+    if (open.durationMs >= 30000) {
+      records.add(
+        BatterySessionRecord(
+          engine: open.engine,
+          startMs: open.startMs,
+          endMs: open.endMs,
+          startLevel: open.startLevel,
+          startCharging: open.startCharging,
+          incomplete: true,
+        ),
+      );
+      _prune(DateTime.now().millisecondsSinceEpoch);
+    }
+    return true;
   }
 
   Map<String, Object?> toJson() => {
-    'v': 1,
+    'v': 2,
     'sessions': [for (final r in records) r.toJson()],
+    'open': ?openSession?.toJson(),
   };
 
-  Future<void> add(BatterySessionRecord record) async {
-    records.add(record);
-    if (records.length > 500) {
-      records.removeRange(0, records.length - 500);
-    }
+  Future<void> _persist() async {
     final f = file;
     if (f == null) return;
     _store ??= AtomicJsonStore(f);
     await _store!.write(toJson());
+  }
+
+  /// Persists (or clears, with null) the open-session
+  /// checkpoint. Called on session start and at most every
+  /// 5 minutes while open — never on a 5 s sampler (scan
+  /// 67).
+  Future<void> checkpointOpen(BatterySessionRecord? open) async {
+    openSession = open;
+    await _persist();
+  }
+
+  Future<void> add(BatterySessionRecord record) async {
+    records.add(record);
+    // The finished session is no longer the open one.
+    if (openSession?.startMs == record.startMs &&
+        openSession?.engine == record.engine) {
+      openSession = null;
+    }
+    _prune(DateTime.now().millisecondsSinceEpoch);
+    await _persist();
   }
 
   /// Build 2116 (B13-3, 2105-R6): the teardown twin of
@@ -211,9 +330,11 @@ class BatteryLog {
   /// cancelled when it runs).
   void addSync(BatterySessionRecord record) {
     records.add(record);
-    if (records.length > 500) {
-      records.removeRange(0, records.length - 500);
+    if (openSession?.startMs == record.startMs &&
+        openSession?.engine == record.engine) {
+      openSession = null;
     }
+    _prune(DateTime.now().millisecondsSinceEpoch);
     final f = file;
     if (f == null) return;
     final tmp = File('${f.path}.tmp');
@@ -223,10 +344,8 @@ class BatteryLog {
 
   Future<void> clear() async {
     records.clear();
-    final f = file;
-    if (f == null) return;
-    _store ??= AtomicJsonStore(f);
-    await _store!.write(toJson());
+    openSession = null;
+    await _persist();
   }
 }
 
@@ -244,6 +363,21 @@ class BatterySessionTracker {
   String? _engine;
   int _startMs = 0;
   int? _startLevel;
+  bool? _startCharging;
+
+  /// The open session as a checkpoint record (end = now,
+  /// end level unknown), or null when nothing is open.
+  BatterySessionRecord? openSnapshot(int nowMs) {
+    final engine = _engine;
+    if (engine == null) return null;
+    return BatterySessionRecord(
+      engine: engine,
+      startMs: _startMs,
+      endMs: nowMs,
+      startLevel: _startLevel,
+      startCharging: _startCharging,
+    );
+  }
 
   bool get hasOpenSession => _engine != null;
 
@@ -260,11 +394,12 @@ class BatterySessionTracker {
       // by everything spent before that reading.
       return;
     }
-    _close(nowMs, reading.level);
+    _close(nowMs, reading.level, reading.charging);
     if (engine != null) {
       _engine = engine;
       _startMs = nowMs;
       _startLevel = reading.level;
+      _startCharging = reading.charging;
     }
   }
 
@@ -293,7 +428,7 @@ class BatterySessionTracker {
   /// capture). Null in all normal operation.
   void Function(BatterySessionRecord)? _captureOverride;
 
-  void _close(int nowMs, int? endLevel) {
+  void _close(int nowMs, int? endLevel, [bool? endCharging]) {
     final engine = _engine;
     if (engine == null) return;
     _engine = null;
@@ -306,7 +441,10 @@ class BatterySessionTracker {
       endMs: nowMs,
       startLevel: _startLevel,
       endLevel: endLevel,
+      startCharging: _startCharging,
+      endCharging: endCharging,
     );
+    _startCharging = null;
     (_captureOverride ?? onSession)(record);
   }
 }
@@ -320,6 +458,9 @@ class BatteryEngineSummary {
     required this.drainedPct,
     required this.measuredSessions,
     required this.measuredMs,
+    this.chargingSessions = 0,
+    this.incompleteSessions = 0,
+    this.lastEndMs = 0,
   });
 
   final String engine;
@@ -337,12 +478,31 @@ class BatteryEngineSummary {
   /// denominator for a drain rate.
   final int measuredMs;
 
+  /// Sessions excluded from drain because charging
+  /// contaminated the window (scan 28).
+  final int chargingSessions;
+
+  /// Sessions recovered after the app stopped (scan 65).
+  final int incompleteSessions;
+
+  /// Newest session end — the row's date (scan 66).
+  final int lastEndMs;
+
   /// Percent per connected hour over MEASURED time, or null
   /// when nothing was measured. (Dividing measured drain by
   /// time that includes unmeasured sessions understates the
   /// rate by exactly the unmeasured share.)
+  /// Build 2205 (scan 29): no rate from a short window —
+  /// extrapolating an 11% drop in 12 minutes of video to
+  /// 53.9%/h was noise dressed as a measurement (level
+  /// granularity alone is ±1% per edge). The rate appears
+  /// only over at least 30 minutes of measured sessions.
+  static const int minRateMeasuredMs = 30 * 60 * 1000;
+
   double? get pctPerHour {
-    if (measuredSessions == 0 || measuredMs <= 0) return null;
+    if (measuredSessions == 0 || measuredMs < minRateMeasuredMs) {
+      return null;
+    }
     return drainedPct / (measuredMs / 3600000);
   }
 }
@@ -360,12 +520,20 @@ List<BatteryEngineSummary> batteryEngineSummaries(
         engine: e.key,
         sessions: e.value.length,
         totalMs: e.value.fold(0, (sum, r) => sum + r.durationMs),
-        drainedPct: e.value.fold(0, (sum, r) => sum + (r.drained ?? 0)),
-        measuredSessions: e.value.where((r) => r.drained != null).length,
+        // Only clean measurements sum (scan 28): charging
+        // windows neither add nor cancel drain.
+        drainedPct: e.value.fold(
+          0,
+          (sum, r) => sum + (r.measured ? r.drained! : 0),
+        ),
+        measuredSessions: e.value.where((r) => r.measured).length,
         measuredMs: e.value.fold(
           0,
-          (sum, r) => sum + (r.drained != null ? r.durationMs : 0),
+          (sum, r) => sum + (r.measured ? r.durationMs : 0),
         ),
+        chargingSessions: e.value.where((r) => r.chargingTainted).length,
+        incompleteSessions: e.value.where((r) => r.incomplete).length,
+        lastEndMs: e.value.fold(0, (m, r) => r.endMs > m ? r.endMs : m),
       ),
   ];
   out.sort((a, b) => b.totalMs.compareTo(a.totalMs));
@@ -377,7 +545,17 @@ String formatBatteryDuration(int ms, AppLocalizations l) {
   if (minutes < 60) return l.emberBatteryReportMin((minutes).toString());
   final hours = minutes ~/ 60;
   final rest = minutes % 60;
-  return rest == 0 ? l.emberBatteryReportH((hours).toString()) : l.emberBatteryReportHMin((hours).toString(), (rest).toString());
+  return rest == 0
+      ? l.emberBatteryReportH((hours).toString())
+      : l.emberBatteryReportHMin((hours).toString(), (rest).toString());
+}
+
+/// yyyy-mm-dd in Latin digits (the UI digit rule),
+/// local time.
+String _batteryDate(int ms) {
+  final d = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
 }
 
 /// The report page: per-engine session counts, connected time
@@ -424,64 +602,85 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberBatteryReportBatteryUsage, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberBatteryReportBatteryUsage,
+          style: Ember.heading,
+        ),
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-        children: [
-          Text(
-            AppLocalizations.of(context).emberBatteryReportAndroidDoesNotTell,
-            style: Ember.body,
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
           ),
-          const SizedBox(height: 14),
-          if (log == null)
-            // Build 2116 (AP-17): the shared loading
-            // treatment — orange spinner + caption. These
-            // were the only two pages with a bare text.
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: Center(
+          children: [
+            Text(
+              AppLocalizations.of(context).emberBatteryReportAndroidDoesNotTell,
+              style: Ember.body,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              AppLocalizations.of(context).emberBatteryReportHistoryWindow,
+              style: Ember.caption,
+            ),
+            const SizedBox(height: 14),
+            if (log == null)
+              // Build 2116 (AP-17): the shared loading
+              // treatment — orange spinner + caption. These
+              // were the only two pages with a bare text.
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: Center(
+                  child: Column(
+                    children: [
+                      const CircularProgressIndicator(color: Ember.orange),
+                      const SizedBox(height: 12),
+                      Text(
+                        AppLocalizations.of(context).emberBatteryReportLoading,
+                        style: Ember.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (summaries.isEmpty)
+              GlassCard(
+                child: Text(
+                  AppLocalizations.of(context)
+                      .emberBatteryReportNoSessionsRecordedYet,
+                  style: Ember.body,
+                ),
+              )
+            else ...[
+              GlassCard(
                 child: Column(
                   children: [
-                    const CircularProgressIndicator(color: Ember.orange),
-                    const SizedBox(height: 12),
-                    Text(AppLocalizations.of(context).emberBatteryReportLoading, style: Ember.caption),
+                    for (var i = 0; i < summaries.length; i++) ...[
+                      if (i > 0) const Divider(color: Ember.line, height: 18),
+                      _row(summaries[i]),
+                    ],
                   ],
                 ),
               ),
-            )
-          else if (summaries.isEmpty)
-            GlassCard(
-              child: Text(
-                AppLocalizations.of(context).emberBatteryReportNoSessionsRecordedYet,
-                style: Ember.body,
+              const SizedBox(height: 10),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () async {
+                    await log.clear();
+                    if (mounted) setState(() {});
+                  },
+                  child: Text(
+                    AppLocalizations.of(context).emberBatteryReportClearHistory,
+                  ),
+                ),
               ),
-            )
-          else ...[
-            GlassCard(
-              child: Column(
-                children: [
-                  for (var i = 0; i < summaries.length; i++) ...[
-                    if (i > 0) const Divider(color: Ember.line, height: 18),
-                    _row(summaries[i]),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () async {
-                  await log.clear();
-                  if (mounted) setState(() {});
-                },
-                child:  Text(AppLocalizations.of(context).emberBatteryReportClearHistory),
-              ),
-            ),
+            ],
           ],
-        ],
-      )),
+        ),
+      ),
     );
   }
 
@@ -496,20 +695,71 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(s.engine, style: Ember.heading.copyWith(fontSize: Ember.fontBody)),
+              Text(
+                s.engine,
+                style: Ember.heading.copyWith(fontSize: Ember.fontBody),
+              ),
               const SizedBox(height: 2),
               Text(
-                AppLocalizations.of(context).emberBatteryReportSessionConnected((s.sessions).toString(), (s.sessions == 1 ? '' : 's').toString(), (formatBatteryDuration(s.totalMs, AppLocalizations.of(context))).toString()),
+                AppLocalizations.of(context).emberBatteryReportSessionConnected(
+                  (s.sessions).toString(),
+                  (s.sessions == 1 ? '' : 's').toString(),
+                  (formatBatteryDuration(
+                    s.totalMs,
+                    AppLocalizations.of(context),
+                  )).toString(),
+                ),
                 style: Ember.body,
               ),
               const SizedBox(height: 2),
               Text(
                 s.measuredSessions == 0
-                    ? AppLocalizations.of(context).emberBatteryReportBatteryLevelWasNot
-                    : s.drainedPct < 0
-                    ? AppLocalizations.of(context).emberBatteryReportBatteryGainedInThese((-s.drainedPct).toString(), (perHour != null ? AppLocalizations.of(context).emberBatteryReportAboutPlusPerHour(((-perHour).toStringAsFixed(1)).toString()) : '').toString())
-                    : AppLocalizations.of(context).emberBatteryReportBatteryDrainedInThese((s.drainedPct).toString(), (perHour != null ? AppLocalizations.of(context).emberBatteryReportAboutPerHour((perHour.toStringAsFixed(1)).toString()) : '').toString()),
+                    ? AppLocalizations.of(context)
+                          .emberBatteryReportBatteryLevelWasNot
+                    : AppLocalizations.of(context)
+                          .emberBatteryReportBatteryDrainedInThese(
+                            (s.drainedPct).toString(),
+                            (perHour != null
+                                    ? AppLocalizations.of(context)
+                                          .emberBatteryReportAboutPerHour(
+                                            (perHour.toStringAsFixed(1))
+                                                .toString(),
+                                          )
+                                    : '')
+                                .toString(),
+                          ),
                 style: Ember.body,
+              ),
+              // Build 2205 (scans 28/29/64/66): what share
+              // was actually measured, what was excluded
+              // and why, and when — the row used to present
+              // whole-device drain as the engine's own with
+              // the measured share hidden.
+              Text(
+                [
+                  AppLocalizations.of(context).emberBatteryReportMeasuredOf(
+                    s.measuredSessions.toString(),
+                    s.sessions.toString(),
+                  ),
+                  if (s.chargingSessions > 0)
+                    AppLocalizations.of(context)
+                        .emberBatteryReportChargingExcluded(
+                          s.chargingSessions.toString(),
+                        ),
+                  if (s.incompleteSessions > 0)
+                    AppLocalizations.of(context)
+                        .emberBatteryReportIncompleteSessions(
+                          s.incompleteSessions.toString(),
+                        ),
+                  if (s.measuredSessions > 0 && perHour == null)
+                    AppLocalizations.of(context)
+                        .emberBatteryReportRateNeedsMore,
+                  if (s.lastEndMs > 0)
+                    AppLocalizations.of(
+                      context,
+                    ).emberBatteryReportLastSession(_batteryDate(s.lastEndMs)),
+                ].join(' · '),
+                style: Ember.caption,
               ),
             ],
           ),

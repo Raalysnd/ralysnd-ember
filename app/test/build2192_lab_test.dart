@@ -164,7 +164,7 @@ void main() {
 
   group('Build 2192 — source locks', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2196'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2205'));
     });
 
     test('Lab phase never opens or borrows the TUN', () {
@@ -399,9 +399,14 @@ void main() {
         controller,
         contains(
           '_sessionLanShare = settings.lanShareEnabled;\n'
-          '      _sessionLanStamped = true;\n'
-          '      await XrayPlatform.setOn(',
+          '      _sessionLanStamped = true;\n',
         ),
+      );
+      // Stamp precedes the setOn start (a native problem
+      // baseline read intervenes since build 2199).
+      expect(
+        controller.indexOf('_sessionLanStamped = true;'),
+        lessThan(controller.indexOf('await XrayPlatform.setOn(')),
       );
       // PIN UPDATED 2192 (adversarial r5): connect-funnel
       // zap reap else-branch — a session without a zap
@@ -580,7 +585,7 @@ void main() {
       expect(
         controller,
         contains(
-          'Future<void> _stopTunnel() async {\n'
+          'Future<bool> _stopTunnel() async {\n'
           '    _sessionLanStamped = false;',
         ),
       );

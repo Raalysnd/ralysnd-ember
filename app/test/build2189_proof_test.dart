@@ -916,13 +916,16 @@ void main() {
           'if (bridgeFetchProves(r)) return true; '
           'if (!_sessionLanStamped || _sessionLanShare || '
           'settings.lanShareEnabled) { return false; } '
+          'final fallbackMs = budgetMs - '
+          'attemptWatch.elapsedMilliseconds; '
+          'if (fallbackMs < 1000) return false; '
           'await _proofDownlinkDelta(); '
           'checkAlive(); '
           'final core = await XrayPlatform.liveSocksFetch( '
           'socksPort: settings.socksPort, '
           'url: dpiLabRealCheckUrl, '
           'minBytes: dpiLabRealCheckMinBytes, '
-          'timeoutMs: 8000, '
+          'timeoutMs: fallbackMs, '
           'socksUser: _socksUser, '
           'socksPass: _socksPass, ); '
           'checkAlive(); '
@@ -950,8 +953,12 @@ void main() {
         contains(
           '_sessionLanShare = settings.lanShareEnabled; '
           '_sessionLanStamped = true; '
-          'await XrayPlatform.setOn(',
         ),
+      );
+      // Stamp precedes setOn (baseline read intervenes).
+      expect(
+        controller.indexOf('_sessionLanStamped = true;'),
+        lessThan(controller.indexOf('await XrayPlatform.setOn(')),
       );
     });
 

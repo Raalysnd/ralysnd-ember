@@ -84,8 +84,10 @@ void main() {
       // key emberSettingsTheConnectionModeDid (en preserved:
       // 'The connection mode did not change: {value}').
       expect(section, contains('emberSettingsTheConnectionModeDid'));
-      // The transport choice writes proxy.transport.
-      expect(section, contains("proxy['transport'] = v"));
+      // The transport choice writes proxy.transport
+      // (through the section helper, which creates the
+      // section when the core document lacks it).
+      expect(section, contains("_section(config, 'proxy')['transport'] = v"));
     });
 
     test('location pick surfaces failures and offers Recommended', () {
@@ -116,6 +118,12 @@ void main() {
       expect(find.text('Scan profile'), findsOneWidget);
       expect(find.text('Address family'), findsOneWidget);
       expect(find.text('Clean-IP scanner'), findsOneWidget);
+      // The EmberWarp card sits below the fold; scroll it in.
+      await tester.scrollUntilVisible(
+        find.text('EmberWarp profile'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
       expect(find.text('EmberWarp profile'), findsOneWidget);
     });
 

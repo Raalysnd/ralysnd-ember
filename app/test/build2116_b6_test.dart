@@ -182,7 +182,7 @@ void main() {
     test('the first pending consume schedules the flush', () {
       final src = File('lib/xray/xray_controller.dart').readAsStringSync();
       expect(src, contains('_scheduleStatsFlush()'));
-      expect(src, contains('Timer(const Duration(seconds: 30)'));
+      expect(src, contains('Timer(const Duration(seconds: 60)'));
     });
   });
 

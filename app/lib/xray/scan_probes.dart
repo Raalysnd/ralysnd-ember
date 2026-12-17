@@ -100,11 +100,47 @@ Future<int> tcpProbe(
   }
 }
 
+/// Build 2205 (scan 52): the exposure a pre-connect probe
+/// cannot avoid, stated for the surfaces that start one.
+/// The probe runs outside any tunnel (that is its point —
+/// it measures the physical path), so the network sees a
+/// connection to the server and the SNI name. Surfaces
+/// must show this before a scan and prefer the real
+/// through-tunnel test when a session is already up.
+const probeExposureWarning =
+    'This scan connects directly, outside the tunnel: '
+    'your network can see the server addresses and names '
+    'being tested.';
+
+/// Build 2205 (scan 81): a bad certificate is accepted by
+/// a reachability probe ONLY when it is at least issued
+/// for the name being probed (CN match, wildcard aware) —
+/// the self-signed-for-this-server case. A certificate
+/// for some other name (an intercepting middlebox) fails
+/// the probe instead of being trusted blindly. No
+/// credential or user data is ever sent on a probe.
+bool probeCertMatchesName(X509Certificate cert, String serverName) {
+  final subject = cert.subject;
+  final cn = RegExp(r'CN=([^,/]+)').firstMatch(subject)?.group(1)?.trim();
+  if (cn == null || cn.isEmpty) return false;
+  final name = serverName.toLowerCase();
+  final pattern = cn.toLowerCase();
+  if (pattern.startsWith('*.')) {
+    final suffix = pattern.substring(1); // '.example.com'
+    return name.endsWith(suffix) &&
+        name.length > suffix.length &&
+        !name.substring(0, name.length - suffix.length).contains('.');
+  }
+  return name == pattern;
+}
+
 /// Stage 2: a TLS handshake to [host]:[port] presenting
 /// [serverName] as the SNI. True when the handshake completes
-/// (any certificate is accepted — this measures reachability of
-/// the handshake, not trust; the core does its own verification
-/// with the profile's settings). False on reset/timeout/error.
+/// (a certificate the platform rejects is accepted only
+/// when issued for [serverName] — see
+/// [probeCertMatchesName]; the core does its own
+/// verification with the profile's settings). False on
+/// reset/timeout/error.
 Future<bool> tlsSniAnswers(
   String host,
   int port,
@@ -117,7 +153,7 @@ Future<bool> tlsSniAnswers(
     final secure = await SecureSocket.secure(
       raw,
       host: serverName,
-      onBadCertificate: (_) => true,
+      onBadCertificate: (cert) => probeCertMatchesName(cert, serverName),
     ).timeout(timeout);
     secure.destroy();
     return true;

@@ -850,7 +850,13 @@ class AetherController extends ChangeNotifier {
     if (_anyLive && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),
-        (_) => unawaited(refresh()),
+        // Build 2205 (scan 40): a poll tick never becomes
+        // an unhandled async error.
+        (_) => unawaited(
+          refresh().catchError((Object e) {
+            _lastError = 'State refresh failed: $e';
+          }),
+        ),
       );
     } else if (!_anyLive && _poller != null) {
       _poller!.cancel();
@@ -1576,10 +1582,32 @@ class AetherController extends ChangeNotifier {
   /// own teardown only for the attempt that still owns the
   /// session.
   Future<void> _teardownIfOwned(Object busyToken) async {
-    if (identical(_busyToken, busyToken)) await _teardown();
+    if (identical(_busyToken, busyToken)) {
+      await _teardown();
+      return;
+    }
+    // Build 2205 (scan 39): ownership lost to a
+    // disconnect that already FINISHED (claim released)
+    // left a proven engine orphaned with no TUN — the
+    // ladder returned after the disconnect's teardown
+    // had run. When nobody owns the claim, claim it
+    // synchronously (no await between check and claim,
+    // so a fresh connect cannot slip in) and tear down.
+    // A claim held by a NEWER attempt still refuses.
+    if (_busyToken == null) {
+      _busyToken = busyToken;
+      try {
+        await _teardown();
+      } finally {
+        if (identical(_busyToken, busyToken)) _busyToken = null;
+      }
+    }
   }
 
   Future<void> _teardown() async {
+    // Build 2205 (scan 80): teardown failures surface
+    // instead of vanishing into empty catches — each
+    // step still runs whatever the other did.
     try {
       await AetherPlatform.setTun(
         on: false,
@@ -1588,10 +1616,14 @@ class AetherController extends ChangeNotifier {
         engine: slot,
         mtu: tunnelMtu(),
       );
-    } catch (_) {}
+    } catch (e) {
+      _lastError = 'The VPN tunnel did not stop: $e';
+    }
     try {
       await AetherPlatform.stop(slot);
-    } catch (_) {}
+    } catch (e) {
+      _lastError = 'The engine did not stop: $e';
+    }
   }
 
   Future<void> disconnect() async {
@@ -1642,6 +1674,14 @@ class AetherController extends ChangeNotifier {
         } else {
           await _teardown();
         }
+      }
+      // Build 2205 (scan 5): expiry is not success.
+      if (identical(_busyToken, busyToken) &&
+          (_engine.running || (tunRunning && tunName == displayName))) {
+        _lastError =
+            'Disconnect did not finish — the session may '
+            'still be running. Try Disconnect again.';
+        notifyListeners();
       }
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;

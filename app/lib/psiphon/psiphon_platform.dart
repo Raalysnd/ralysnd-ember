@@ -156,10 +156,20 @@ class PsiphonPlatform {
       });
   }
 
-  static Future<void> stop() => _channel.invokeMethod('psiphonStop');
+  static Future<void> stop() => _channel.invokeMethod('psiphonStop').timeout(const Duration(seconds: 15));
 
   static Future<PsiphonState> state() async {
-    final m = await _channel.invokeMapMethod<String, dynamic>('psiphonState');
+    // Build 2205 (scan 79): a hung channel must not hang the
+    // poller — timeout/error reads as stopped, the same
+    // default a null reply already gave.
+    final Map<String, dynamic>? m;
+    try {
+      m = await _channel
+          .invokeMapMethod<String, dynamic>('psiphonState')
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      return PsiphonState.stopped;
+    }
     if (m == null) return PsiphonState.stopped;
     return PsiphonState(
       running: m['running'] as bool? ?? false,

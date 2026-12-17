@@ -12,6 +12,24 @@ package hev.htproxy;
  * the two must coexist — registration here is by class in
  * JNI_OnLoad, so the file name is free to differ.
  *
+ * Build 2205 (scan finding 30): the file name differing was
+ * NOT enough. The vendored libhevbridge.so still carries
+ * upstream's DT_SONAME "libhev-socks5-tunnel.so" — the same
+ * SONAME as wgtunnel's build. Android's linker identifies a
+ * loaded library by SONAME, so whichever hev loaded second
+ * in a process got the FIRST one's handle back: its
+ * JNI_OnLoad never ran, its natives never registered, and
+ * the first native call threw UnsatisfiedLinkError (the
+ * V2Ray hev bridge dead after any WireGuard session in the
+ * same process, and vice versa). CI therefore rewrites the
+ * vendored copy's SONAME to "libhevbridge.so" in place
+ * before packaging (.github/workflows/android.yml, "Patch
+ * libhevbridge SONAME") and scripts/check-concord-dex.py
+ * gates the packaged APK on no two libraries sharing a
+ * SONAME. Do not "fix" the vendored bytes by hand — the
+ * rewrite is a CI step so the vendored artifact stays
+ * byte-identical to its recorded provenance.
+ *
  * The native side (src/hev-jni.c) registers its natives on
  * exactly this class in JNI_OnLoad — PKGNAME/CLSNAME default to
  * hev/htproxy/TProxyService — so the package, the class name,

@@ -7,7 +7,9 @@
 /// map_widgets.dart, re-proportioned for portrait.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -506,9 +508,7 @@ class MapListFrost extends StatelessWidget {
           ),
         ),
         if (settle)
-          const Positioned.fill(
-            child: ColoredBox(color: Color(0xC2050607)),
-          ),
+          const Positioned.fill(child: ColoredBox(color: Color(0xC2050607))),
         child,
       ],
     );
@@ -605,7 +605,7 @@ class MapBrandPanel extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-               Text(
+              Text(
                 AppLocalizations.of(context).appTitle,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -622,14 +622,14 @@ class MapBrandPanel extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                // Build 2058 (audit §5 micro-type): 8.5 px in
-                // low-contrast slate carried real info — floored
-                // at 9.5 px, colour lifted.
-                // Build 2074 (audit item 23): floored at 11 px;
-                // the colour already sits a step above dim.
-                fontSize: Ember.fontMicro,
-                fontWeight: FontWeight.w700,
-                letterSpacing: 0.9,
+                  // Build 2058 (audit §5 micro-type): 8.5 px in
+                  // low-contrast slate carried real info — floored
+                  // at 9.5 px, colour lifted.
+                  // Build 2074 (audit item 23): floored at 11 px;
+                  // the colour already sits a step above dim.
+                  fontSize: Ember.fontMicro,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.9,
                   color: Color(0xFFA8A8AE),
                 ),
               ),
@@ -798,7 +798,7 @@ class MapEngineChip extends StatelessWidget {
                             gradient: Ember.gradient,
                             borderRadius: BorderRadius.circular(5),
                           ),
-                          child:  Text(
+                          child: Text(
                             AppLocalizations.of(context).emberProfileRowActive,
                             style: TextStyle(
                               // Build 2058 (audit §5 micro-type):
@@ -998,7 +998,7 @@ class MapActionPill extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 12),
           child: Container(
-            height: 24,
+            constraints: const BoxConstraints(minHeight: 24),
             padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
               border: Border.all(
@@ -1011,46 +1011,36 @@ class MapActionPill extends StatelessWidget {
                   ? Ember.orange.withValues(alpha: 0.10)
                   : Colors.white.withValues(alpha: 0.04),
             ),
-            // Build 2150 (engine appearance audit E49-18):
-            // the new scale-matrix cell for the daily report
-            // caught this row overflowing by 1.4 px at
-            // 360 dp × 2.0 text scale ('Share report' in a
-            // half-width pill) — a pre-existing tightness
-            // the 2149 page shipped unmeasured. The row now
-            // carries a scale-down fit: wherever the content
-            // fits (every audited surface at ordinary
-            // scales) it renders at scale 1.0 exactly as
-            // before; at extreme widths/scales it shrinks
-            // as one piece instead of overflowing.
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (busy)
-                    const SizedBox(
-                      width: 12,
-                      height: 12,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Ember.orange,
-                      ),
-                    )
-                  else
-                    Icon(icon, size: 12, color: color),
-                  const SizedBox(width: 4),
-                  Text(
+            // Build 2205 (scan 62): no shrink-to-fit — at
+            // large text scales the label wraps and the
+            // pill grows instead of rendering unreadably
+            // small. At ordinary scales it is unchanged.
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (busy)
+                  const SizedBox(
+                    width: 12,
+                    height: 12,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Ember.orange,
+                    ),
+                  )
+                else
+                  Icon(icon, size: 12, color: color),
+                const SizedBox(width: 4),
+                Flexible(
+                  child: Text(
                     label,
                     style: TextStyle(
-                      // Build 2092 (UI audit item 52): pill labels
-                      // at the 11 sp informational floor.
                       fontSize: Ember.fontMicro,
                       fontWeight: FontWeight.w700,
                       color: color,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -1270,13 +1260,10 @@ class MapSettingRow extends StatelessWidget {
                         color: MapUi.dim,
                         height: 1.3,
                       ),
-                      // Build 2056 (audit Batch 9): the _XraySection
-                      // passes long explanations (MTU, Fallback,
-                      // Auto-reconnect, DNS group) — one line showed
-                      // half-sentences. Three lines keep the row
-                      // compact while letting the explanation read.
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
+                      // Build 2205 (scan 62): descriptions
+                      // wrap in full — the 3-line ellipsis
+                      // clipped explanations at large text
+                      // scales, exactly where they matter.
                     ),
                   ],
                 ],
@@ -1318,31 +1305,16 @@ class MapBarCell extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      // Build 2118 (appearance fix round): the label and the
-      // value scale down to fit instead of wrapping/ellipsizing
-      // — "ACTIVE CONFIG" wrapped onto two lines in its ~85 dp
-      // cell and knocked the telemetry grid out of alignment,
-      // and values like "Amsterdam • Netherlands" ellipsized
-      // where the samples read whole. FittedBox only shrinks
-      // when the cell is too narrow; at natural width nothing
-      // changes.
-      FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: Alignment.centerLeft,
+      // Build 2205 (scan 62): no shrink-to-fit — label and
+      // value ellipsize at large scales (full value on
+      // long-press) instead of shrinking below readability.
+      Tooltip(
+        message: label,
         child: Text(
           label.toUpperCase(),
           maxLines: 1,
-          softWrap: false,
+          overflow: TextOverflow.ellipsis,
           style: const TextStyle(
-            // Build 2058 (audit §5 micro-type): 8 px in
-            // low-contrast slate carried real info — floored at
-            // 9.5 px, colour lifted.
-            // Build 2074 (audit item 23): floored at 11 px,
-            // colour lifted one step to dim.
-            // Build 2083 (owner order, 2026-11-15): 11 -> 10.
-            // Build 2195 (analysis L2, owner order): back to
-            // a readable 11 — the FittedBox scale-down above
-            // keeps narrow cells whole.
             fontSize: 11,
             fontWeight: FontWeight.w700,
             letterSpacing: 0.9,
@@ -1351,27 +1323,18 @@ class MapBarCell extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 2),
-      // Build 2092 (UI audit item 37): a truncated exit IP or
-      // "City • Country" is recoverable — long-press shows the
-      // full value.
       Tooltip(
         message: value,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Text(
-            value,
-            style: const TextStyle(
-              // Build 2083: 11.5 -> 10.5. Build 2195 (L2):
-              // back to 11.5, FittedBox-guarded as above.
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: MapUi.text,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-            maxLines: 1,
-            softWrap: false,
+        child: Text(
+          value,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: MapUi.text,
+            fontFeatures: [FontFeature.tabularFigures()],
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ),
     ],

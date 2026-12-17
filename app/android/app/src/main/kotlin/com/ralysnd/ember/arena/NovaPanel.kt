@@ -1,5 +1,6 @@
 package com.ralysnd.ember.arena
 import android.content.Context
+import com.ralysnd.ember.OpenVpnVault
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,14 +62,26 @@ object NovaPanel {
         if (reg.scriptExists(account, mine.script)) publish(account, mine)
     }
 
+    // Build 2205 (scan 20): vault storage + legacy
+    // migration, as GozargahPanel. Save throws on vault
+    // failure — never a plaintext fallback.
+    private fun vaultKey(accountId: String) = "arena_nova_$accountId"
+
     fun install(context: Context, accountId: String): Install? = runCatching {
-        val o = JSONObject(prefs(context).getString("i_$accountId", null) ?: return null)
+        val raw = OpenVpnVault.loadSecret(context, vaultKey(accountId))
+            ?: prefs(context).getString("i_$accountId", null)?.also { legacy ->
+                OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), legacy)
+                prefs(context).edit().remove("i_$accountId").apply()
+            }
+            ?: return null
+        val o = JSONObject(raw)
         Install(o.getString("script"), o.getString("url"), o.getString("pw"), o.optString("d1"), o.optString("kv"))
     }.getOrNull()
 
     private fun save(context: Context, accountId: String, i: Install) {
-        prefs(context).edit().putString("i_$accountId", JSONObject().put("script", i.script).put("url", i.url)
-            .put("pw", i.password).put("d1", i.d1Id).put("kv", i.kvId).toString()).apply()
+        OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), JSONObject().put("script", i.script).put("url", i.url)
+            .put("pw", i.password).put("d1", i.d1Id).put("kv", i.kvId).toString())
+        prefs(context).edit().remove("i_$accountId").apply()
     }
 
     private fun sha256(s: String): String =

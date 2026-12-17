@@ -110,8 +110,10 @@ void main() {
       final header = x.sessionHeaderText();
       expect(header, contains('App $appVersion (build $appBuildNumber)'));
       expect(header, contains(xrayCoreVersion));
-      expect(header, contains('Diag Test (p1)'));
-      expect(header, contains('sub-diag'));
+      // Build 2205 (scan 21): no profile name/id or sub id.
+      expect(header, contains('Session: V2Ray profile · subscription —'));
+      expect(header, isNot(contains('Diag Test')));
+      expect(header, isNot(contains('sub-diag')));
       expect(header, contains('2026-12-11 04:17:00'));
       expect(header, contains('Log level: ${x.settings.logLevel}'));
       expect(

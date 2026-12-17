@@ -133,6 +133,7 @@ void main() {
     SubscriptionFetcher failing(String msg) =>
         (
           String url, {
+          bool allowCleartext = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -146,6 +147,7 @@ void main() {
     SubscriptionFetcher ok() =>
         (
           String url, {
+          bool allowCleartext = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -158,7 +160,8 @@ void main() {
       final bFetcher =
           (
             String url, {
-            String certPin = '',
+            bool allowCleartext = false,
+          String certPin = '',
             String hwid = '',
             Map<String, String> headers = const {},
             String fallbackUrl = '',
@@ -187,7 +190,8 @@ void main() {
       final bFetcher =
           (
             String url, {
-            String certPin = '',
+            bool allowCleartext = false,
+          String certPin = '',
             String hwid = '',
             Map<String, String> headers = const {},
             String fallbackUrl = '',
@@ -242,7 +246,8 @@ void main() {
         fetcher:
             (
               String url, {
-              String certPin = '',
+              bool allowCleartext = false,
+          String certPin = '',
               String hwid = '',
               Map<String, String> headers = const {},
               String fallbackUrl = '',

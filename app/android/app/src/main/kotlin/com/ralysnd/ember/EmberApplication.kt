@@ -139,6 +139,15 @@ class EmberApplication : Application() {
             // live main-process pick. Guarded like the
             // sweeps above — never break a birth.
             runCatching { sweepStaleQrPicks(this) }
+            // Build 2205 (scan 35): sweep plaintext sidecar
+            // configs a killed process left behind. At
+            // main-process birth no session of this process
+            // exists and the orphan helpers were just
+            // reaped above, so every generated config is
+            // stale credential material (Concord/sing-box/
+            // Sudoku/TrustTunnel/Mieru/OLCRTC). A fresh
+            // connect rewrites the one it needs.
+            runCatching { sweepStaleSidecarConfigs(this) }
         }
     }
 
@@ -175,6 +184,43 @@ class EmberApplication : Application() {
          * cacheDir is untouched. Called guarded from
          * onCreate, main process only.
          */
+        /** Build 2205 (scan 35): see the onCreate call. */
+        internal fun sweepStaleSidecarConfigs(context: Context) {
+            // Build 2205 (scan 45): both the legacy filesDir
+            // homes and the noBackupFilesDir session homes,
+            // the Xray session config included.
+            for (base in listOf(context.filesDir, context.noBackupFilesDir)) {
+                for (rel in listOf(
+                    "concord/ember.yaml",
+                    // Build 2205 (Concord audit): the merged
+                    // profile Concord saves on apply carries
+                    // the session's credentials; the state
+                    // caches are session residue too.
+                    "concord/config.yaml",
+                    "concord/selected.bin",
+                    "concord/fake-ip.cache",
+                    "concord/fake-ip6.cache",
+                    "singbox/config.json",
+                    "sudokubox/config.json",
+                    "trusttunnel/config.json",
+                    "mieru/client-config.json",
+                    "olcrtc/config.yaml",
+                    "xray/config.json",
+                )) {
+                    try {
+                        java.io.File(base, rel).delete()
+                    } catch (e: Throwable) {
+                        // One undeletable file never stops the sweep.
+                    }
+                }
+                try {
+                    java.io.File(base, "mieru/.config/mieru")
+                        .deleteRecursively()
+                } catch (e: Throwable) {
+                }
+            }
+        }
+
         internal fun sweepStaleQrPicks(context: Context) {
             val files = context.cacheDir.listFiles() ?: return
             for (file in files) {

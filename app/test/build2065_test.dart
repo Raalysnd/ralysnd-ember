@@ -443,7 +443,7 @@ void main() {
         'awgH3',
         'awgH4',
       ]) {
-        expect(editor.contains("_text('$key'"), isTrue, reason: key);
+        expect(editor.contains("_field('$key'"), isTrue, reason: key);
         expect(editor.contains("..$key = _v('$key')"), isTrue, reason: key);
       }
     });

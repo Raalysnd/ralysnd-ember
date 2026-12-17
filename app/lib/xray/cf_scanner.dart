@@ -27,6 +27,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'scan_probes.dart' show probeCertMatchesName, probeExposureWarning;
+
+/// Build 2205 (scan 52): re-exported for the scanner page
+/// — a clean-IP scan also connects directly and shows
+/// the host name as SNI to the network.
+const cfScanExposureWarning = probeExposureWarning;
+
 /// Wide Cloudflare ranges (CfEdge's WIDE set).
 const cfWideRanges = <String>[
   '104.16.0.0/14',
@@ -168,7 +175,10 @@ Future<int> probeCfEdge(
     secure = await SecureSocket.secure(
       raw,
       host: host,
-      onBadCertificate: (_) => true,
+      // Build 2205 (scan 81): never trust-everything —
+      // a rejected certificate counts only when issued
+      // for the host being probed.
+      onBadCertificate: (cert) => probeCertMatchesName(cert, host),
     ).timeout(timeout);
     raw = null; // Owned by the secure socket now.
     secure.write('HEAD / HTTP/1.1\r\nHost: $host\r\n'

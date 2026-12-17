@@ -1833,6 +1833,13 @@ class Subscription {
   /// aside (or the toggle was off at that refresh).
   String lastImportWarning = '';
 
+  /// Build 2205 (scan 85): the user explicitly confirmed
+  /// this subscription's plain-http URL. Persisted per
+  /// subscription so a refresh never silently cleartexts;
+  /// a pre-2205 http sub loads false and its refresh fails
+  /// with the named message until confirmed/https.
+  bool allowCleartextConfirmed = false;
+
   Subscription({
     required this.id,
     this.name = '',
@@ -1933,6 +1940,7 @@ class Subscription {
     'bestPingMs': bestPingMs,
     'lastPipelineReport': lastPipelineReport,
     'lastImportWarning': lastImportWarning,
+    'allowCleartextConfirmed': allowCleartextConfirmed,
     'profileCount': profileCount,
     'autoUpdate': autoUpdate,
     'certPin': certPin,
@@ -2003,7 +2011,9 @@ class Subscription {
         // Build 2183 (feature #7): the pipeline's last report;
         // a pre-2183 record has no key and loads as never ran.
         ..lastPipelineReport = _storedStr(j, 'lastPipelineReport', '')
-        ..lastImportWarning = _storedStr(j, 'lastImportWarning', '');
+        ..lastImportWarning = _storedStr(j, 'lastImportWarning', '')
+        ..allowCleartextConfirmed =
+            _storedBool(j, 'allowCleartextConfirmed', false);
 }
 
 /// Reads a stored string map tolerantly (build 2051): only
@@ -2273,11 +2283,17 @@ int healAddressDerivedNames(List<Profile> profiles) {
 /// every adoption is the fact, stated accurately.
 String? ipv6UncoveredSessionNote(XraySettings settings) {
   if (settings.ipv6Route) return null;
+  // Build 2205 (scan 17): the pre-2205 wording claimed
+  // Android blocks an uncaptured family; it does not — an
+  // IPv6 family the TUN does not capture can leave on the
+  // physical link. The TUN now always captures ::/0: with
+  // this setting off it is blackholed (fd00…/128, the
+  // Mozilla/Psiphon shape), with it on it is carried.
   return 'This tunnel carries no IPv6 — the "IPv6 route" '
-      'setting is off (the v2rayNG default), so Android '
-      'blocks IPv6 for the apps in the tunnel and they '
-      'fall back to IPv4 through it. Turn the setting on '
-      'to capture IPv6.';
+      'setting is off (the v2rayNG default), so IPv6 is '
+      'captured and dropped inside the tunnel (never sent '
+      'direct) and apps fall back to IPv4 through it. '
+      'Turn the setting on to carry IPv6.';
 }
 
 class XraySettings {
@@ -2520,7 +2536,13 @@ class XraySettings {
   /// SOCKS5 username/password auth and HTTP Basic auth.
   /// Until both are entered, [lanShareAuthReady] is false and
   /// the shared proxy has no login (see the Settings caption).
-  bool lanShareAuth = false;
+  // Build 2205 (scan 47): default ON for fresh installs —
+  // LAN sharing must never be an open proxy. The builder
+  // additionally refuses the 0.0.0.0 listen until
+  // credentials are entered (lanShareAuthReady), so a
+  // stored sharing-on/auth-off state fails closed to
+  // loopback instead of exposing the tunnel to the LAN.
+  bool lanShareAuth = true;
   String lanShareUser = '';
   String lanSharePass = '';
 
@@ -2715,6 +2737,22 @@ class XraySettings {
   /// 'debug'); it hardcoded 'warning', so the logs page
   /// could never show more than warnings.
   String logLevel = 'warning';
+
+  /// Build 2205 (scan 21): the log level a generated
+  /// config may actually use at [nowMs]. info/debug name
+  /// destinations in the core log, so they are honoured
+  /// only inside an armed detailed-logging window
+  /// ([detailedLogUntilMs] in the future); a persisted
+  /// info/debug choice outside a window degrades to
+  /// 'warning' instead of logging destinations forever.
+  /// error/none/warning pass through.
+  String effectiveLogLevelAt(int nowMs) {
+    if ((logLevel == 'info' || logLevel == 'debug') &&
+        detailedLogUntilMs <= nowMs) {
+      return 'warning';
+    }
+    return logLevel;
+  }
   bool fakeDns = false;
   bool muxEnabled = false;
   int muxConcurrency = 8;
@@ -2997,6 +3035,8 @@ class XraySettings {
   /// switch can block; only Android's Always-on VPN can.
   /// Default OFF: a user who never touches it gets exactly
   /// the behaviour of every earlier build.
+  // Owner decision held (scan 46, build 2205): the kill
+  // switch default stays OFF — recorded, not changed.
   bool killSwitch = false;
 
   /// Build 2095 (feature 2): the stall watchdog's master
@@ -4361,8 +4401,12 @@ class XraySettings {
       'smartResolverPoolEnabled',
       s.smartResolverPoolEnabled,
     );
+    // Build 2205 repair (F-M16): a wrong-typed stored value
+    // reads as the empty fallback, never throws.
     s.dnsttResolverPool = [
-      for (final e in (j['dnsttResolverPool'] as List? ?? const []))
+      for (final e in (j['dnsttResolverPool'] is List
+          ? j['dnsttResolverPool'] as List
+          : const []))
         if (e is String && e.trim().isNotEmpty) e.trim(),
     ];
     s.dnsttResolverScores = _storedIntMap(j, 'dnsttResolverScores');

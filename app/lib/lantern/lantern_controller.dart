@@ -45,6 +45,24 @@ String lanternKeyFromDoc(Map<String, dynamic> doc) =>
 Map<String, dynamic> lanternDocWithoutKey(Map<String, dynamic> doc) =>
     Map<String, dynamic>.of(doc)..remove('privateKey');
 
+/// Build 2205 (scan 10): a private-registration verdict
+/// belongs to ONE tag (`ok|<tag>|<stamp>` /
+/// `error|<tag>|<words>`). A verdict for another tag —
+/// an earlier registration landing late over a live
+/// session — is not this attempt's verdict.
+bool lanternVerdictOkFor(String result, String tag) {
+  final parts = result.split('|');
+  return parts.length >= 2 && parts[0] == 'ok' && parts[1] == tag;
+}
+
+String? lanternVerdictErrorFor(String result, String tag) {
+  final parts = result.split('|');
+  if (parts.length >= 3 && parts[0] == 'error' && parts[1] == tag) {
+    return parts.sublist(2).join('|');
+  }
+  return null;
+}
+
 /// The give-up words for a connect that never landed.
 String lanternGiveUpMessage() {
   return 'Lantern did not connect in four minutes. Try again a '
@@ -498,7 +516,12 @@ class LanternController extends ChangeNotifier {
   /// [lastError] instead of swallowed (audit A43-28) —
   /// the refresh still runs, so the display settles on
   /// the session's real exit either way.
-  Future<void> liveSwitch(String tag) async {
+  /// Build 2205 (scan 11): confirmed, not fire-and-
+  /// forget — polls until the published selectedTag is
+  /// the requested tag (automatic: a connected session
+  /// with a core-picked tag), or surfaces the failure.
+  /// True only when confirmed.
+  Future<bool> liveSwitch(String tag) async {
     try {
       await LanternPlatform.switchServer(
         tag,
@@ -507,8 +530,29 @@ class LanternController extends ChangeNotifier {
       );
     } catch (e) {
       _lastError = 'Switching the Lantern server failed: $e';
+      await refresh();
+      return false;
     }
-    await refresh();
+    final deadline = DateTime.now().add(const Duration(seconds: 20));
+    while (DateTime.now().isBefore(deadline)) {
+      await refresh();
+      if (!_state.running) break;
+      if (_state.error != null) break;
+      final confirmed = tag.isEmpty
+          ? _state.connected && _state.selectedTag.isNotEmpty
+          : _state.selectedTag == tag;
+      if (confirmed) {
+        _lastError = null;
+        return true;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    _lastError =
+        'Switching the Lantern server was not confirmed — '
+        'the session is still on '
+        '${_state.selectedTag.isEmpty ? 'its previous server' : _state.selectedTag}.';
+    notifyListeners();
+    return false;
   }
 
   /// Stores a newly pasted key. A different key is a
@@ -576,19 +620,21 @@ class LanternController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       await refresh();
       final result = _state.privateResult;
-      if (result.startsWith('error|')) {
-        _lastError = result.substring('error|'.length);
+      final verdictError = lanternVerdictErrorFor(result, tag);
+      if (verdictError != null) {
+        _lastError = verdictError;
         return false;
       }
-      if (result.startsWith('ok|') && result != before) {
+      if (lanternVerdictOkFor(result, tag) && result != before) {
         break;
       }
     }
-    if (_state.privateResult.startsWith('error|')) {
-      _lastError = _state.privateResult.substring('error|'.length);
+    final verdictError = lanternVerdictErrorFor(_state.privateResult, tag);
+    if (verdictError != null) {
+      _lastError = verdictError;
       return false;
     }
-    if (!_state.privateResult.startsWith('ok|') ||
+    if (!lanternVerdictOkFor(_state.privateResult, tag) ||
         _state.privateResult == before) {
       _lastError =
           'Your private server was not confirmed by the Lantern '
@@ -708,7 +754,32 @@ class LanternController extends ChangeNotifier {
       await refresh();
       // Honesty rule: "connected" is the core's own verdict
       // in the published state, nothing local.
-      if (_state.connected) return;
+      // Build 2205 (scan 16): connected is the core's
+      // flag; PROVEN (traffic moved, native counters) is
+      // the proof. Wait a bounded window for it; a
+      // session that stays unproven is left up (Lantern
+      // works on the owner's phone — no teardown on a
+      // counter that may simply be idle) but surfaces as
+      // unproven, never as a plain success.
+      if (_state.connected) {
+        final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
+        while (!_state.proven &&
+            _state.connected &&
+            DateTime.now().isBefore(proofDeadline)) {
+          if (gen != _startGen) {
+            await LanternPlatform.stop();
+            return;
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 600));
+          await refresh();
+        }
+        if (_state.connected && !_state.proven) {
+          _lastError =
+              'Lantern connected, but no traffic has moved '
+              'yet — the session is unproven.';
+        }
+        return;
+      }
       if (_state.error != null && !_state.running) {
         // Build 2198 (audit H6): tear down before throwing
         // — a throw that left the engine running made the
@@ -741,6 +812,13 @@ class LanternController extends ChangeNotifier {
         await refresh();
         if (!_state.running && !_state.coreRunning) return;
       }
+      // Build 2205 (scan 5): expiry is not success — the
+      // session may still be live; say so, keep the
+      // state contradicting any "disconnected" reading.
+      _lastError =
+          'Lantern did not stop — the session may still be '
+          'running. Try Disconnect again.';
+      notifyListeners();
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       await refresh();

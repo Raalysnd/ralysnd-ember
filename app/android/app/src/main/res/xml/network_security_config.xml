@@ -6,7 +6,12 @@
      the java.net stack, so that check died in-process on every
      carrier-ladder rung in build 2083 even though the core's
      tunnel had validated. Cleartext stays denied app-wide;
-     only the probe's two hosts are permitted. -->
+     only the probe's two hosts are permitted.
+     Build 2205 (scan 83, recorded): this stays the whole
+     cleartext surface — two generate_204 probe hosts, no
+     user data, no credentials, nothing else. Every other
+     cleartext request in the app is denied by the base
+     config below. -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">

@@ -34,7 +34,7 @@ import 'urnetwork_engine_pages.dart';
 import 'warp_settings_page.dart';
 import 'wireguard_pages.dart';
 
-class EmberHome extends StatelessWidget {
+class EmberHome extends StatefulWidget {
   const EmberHome({
     super.key,
     required this.core,
@@ -86,7 +86,31 @@ class EmberHome extends StatelessWidget {
   final Future<void> Function() stopOtherEngine;
 
   @override
+  State<EmberHome> createState() => _EmberHomeState();
+}
+
+class _EmberHomeState extends State<EmberHome> {
+  /// Build 2205 (scan 26): last built page, returned
+  /// verbatim while the Home tab is hidden (shell
+  /// TickerMode) so poll ticks don't rebuild it.
+  Widget? _hiddenCache;
+  int? _hiddenMode;
+
+  @override
   Widget build(BuildContext context) {
+    final mode = widget.mode;
+    final core = widget.core;
+    final xray = widget.xray;
+    final psiphon = widget.psiphon;
+    final lantern = widget.lantern;
+    final openvpn = widget.openvpn;
+    final warp = widget.warp;
+    final masque = widget.masque;
+    final ur = widget.ur;
+    final onOpenServers = widget.onOpenServers;
+    final onOpenAccounts = widget.onOpenAccounts;
+    final stopOtherEngine = widget.stopOtherEngine;
+    final onPowerTap = widget.onPowerTap;
     return ListenableBuilder(
       // Build 2136 (visual review V-21): the home page used
       // to merge all seven engine controllers, so EVERY
@@ -108,28 +132,38 @@ class EmberHome extends StatelessWidget {
         8 => ur ?? core,
         _ => core,
       },
-      builder: (context, _) => switch (mode) {
-        0 => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
-        1 => _V2rayHome(
-          xray: xray,
-          cfwarp: warp,
-          masque: masque,
-          onOpenServers: onOpenServers,
-          onOpenAccounts: onOpenAccounts,
-          stopOtherEngine: stopOtherEngine,
-          onPowerTap: onPowerTap,
-        ),
-        2 => _PsiphonHome(psiphon: psiphon, onPowerTap: onPowerTap),
-        3 => LanternHomePage(lantern: lantern),
-        4 => OpenVpnHomePage(openvpn: openvpn, onOpenServers: onOpenServers),
-        5 => WireGuardHomePage(xray: xray, onOpenServers: onOpenServers),
-        6 => WarpHomePage(warp: warp, masque: masque, xray: xray),
-        7 => MasqueHomePage(masque: masque),
-        8 =>
-          ur == null
-              ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
-              : UrHomePage(ur: ur!),
-        _ => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
+      builder: (context, _) {
+        if (!TickerMode.valuesOf(context).enabled &&
+            _hiddenCache != null &&
+            _hiddenMode == mode) {
+          return _hiddenCache!;
+        }
+        final page = switch (mode) {
+          0 => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
+          1 => _V2rayHome(
+            xray: xray,
+            cfwarp: warp,
+            masque: masque,
+            onOpenServers: onOpenServers,
+            onOpenAccounts: onOpenAccounts,
+            stopOtherEngine: stopOtherEngine,
+            onPowerTap: onPowerTap,
+          ),
+          2 => _PsiphonHome(psiphon: psiphon, onPowerTap: onPowerTap),
+          3 => LanternHomePage(lantern: lantern),
+          4 => OpenVpnHomePage(openvpn: openvpn, onOpenServers: onOpenServers),
+          5 => WireGuardHomePage(xray: xray, onOpenServers: onOpenServers),
+          6 => WarpHomePage(warp: warp, masque: masque, xray: xray),
+          7 => MasqueHomePage(masque: masque),
+          8 =>
+            ur == null
+                ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
+                : UrHomePage(ur: ur),
+          _ => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
+        };
+        _hiddenCache = page;
+        _hiddenMode = mode;
+        return page;
       },
     );
   }
@@ -482,17 +516,12 @@ class _V2rayHome extends StatelessWidget {
             // rendered — the not-answering headline wraps
             // to two lines and the drop must pay for both.
             final heroWord =
-                (xray.state.verified ||
-                    p.protocol == Protocol.wireguard)
+                (xray.state.verified || p.protocol == Protocol.wireguard)
                 ? l.emberHomeConnected
                 : xray.connecting
-                ? 'Connecting…'
+                ? l.emberShellConnecting
                 : l.emberShellConnectedNotAnswering;
-            final wordH = measure(
-              heroWord,
-              Ember.hero,
-              maxW: contentW,
-            ).height;
+            final wordH = measure(heroWord, Ember.hero, maxW: contentW).height;
             final room = h - 12 - topGap - wordH - 4;
             connectDrop = room < 170 ? (room < 0 ? 0.0 : room) : 170.0;
           }
@@ -563,398 +592,405 @@ class _V2rayHome extends StatelessWidget {
             // the glass card ride under the composition,
             // unchanged. The DOWN/UP/SESSION tiles LEAVE this
             // block for the detail section's throughput panel.
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onOpenServers,
-              child: p == null
-                  ? Row(
-                      children: [
-                        // Build 2027 (v7 audit arbitration): with
-                        // the core RUNNING but no selected profile —
-                        // reachable when a subscription refresh
-                        // regenerates profile ids, or the running
-                        // profile is deleted while the foreground
-                        // service outlives the UI — "Choose a config
-                        // first" contradicts the connected engine.
-                        // Say what is actually true instead.
-                        Icon(
-                          on ? Icons.public_rounded : Icons.dns_outlined,
-                          color: MapUi.dim,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            on
-                                ? AppLocalizations.of(context)
-                                      .emberHomeConnectedTheRunningConfig
-                                : l.noProfileSelected,
-                            style: Ember.body,
+            Semantics(
+              button: true,
+              label: p == null
+                  ? l.noProfileSelected
+                  : '${l.emberHomeV2raySelectedConfig}: ${p.displayName}',
+              hint: l.navServers,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onOpenServers,
+                child: p == null
+                    ? Row(
+                        children: [
+                          // Build 2027 (v7 audit arbitration): with
+                          // the core RUNNING but no selected profile —
+                          // reachable when a subscription refresh
+                          // regenerates profile ids, or the running
+                          // profile is deleted while the foreground
+                          // service outlives the UI — "Choose a config
+                          // first" contradicts the connected engine.
+                          // Say what is actually true instead.
+                          Icon(
+                            on ? Icons.public_rounded : Icons.dns_outlined,
+                            color: MapUi.dim,
                           ),
-                        ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: MapUi.faint,
-                        ),
-                      ],
-                    )
-                  : Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          AppLocalizations.of(context)
-                              .emberHomeV2raySelectedConfig,
-                          style: Ember.microLabelOrange,
-                        ),
-                        const SizedBox(height: 10),
-                        // R1 (pro3 home): the block goes quiet —
-                        // the delay numeral lives ONLY in the hero
-                        // above it now (the block used to repeat it
-                        // at hero scale, a second competing hero),
-                        // and the name drops to the display tier so
-                        // the hero word and numeral own the page.
-                        // The failed-delay wording stays under the
-                        // meta line, as before.
-                        Text(
-                          p.displayName,
-                          style: const TextStyle(
-                            fontSize: Ember.fontDisplay,
-                            fontWeight: FontWeight.w300,
-                            color: Ember.text,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              on
+                                  ? AppLocalizations.of(context)
+                                        .emberHomeConnectedTheRunningConfig
+                                  : l.noProfileSelected,
+                              style: Ember.body,
+                            ),
                           ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _configMetaLine(p),
-                          style: Ember.caption.copyWith(
-                            fontFamily: 'monospace',
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: MapUi.faint,
                           ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (p.delayFailed) ...[
-                          const SizedBox(height: 4),
+                        ],
+                      )
+                    : Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
                             AppLocalizations.of(context)
-                                .emberHomeFailed((l.pingLabel).toString()),
-                            style: Ember.caption,
+                                .emberHomeV2raySelectedConfig,
+                            style: Ember.microLabelOrange,
                           ),
-                        ],
-                        const SizedBox(height: 12),
-                        // Build 2145: the protocol / security /
-                        // ping chips are gone — the meta line and
-                        // the big numeral above carry that data
-                        // now. The engine and plugin badges stay:
-                        // they are live state, not decoration.
-                        if (_hasEngineChips(xray, p)) ...[
-                          Wrap(
-                            spacing: 7,
-                            runSpacing: 7,
-                            children: [
-                              // Build 2075: protocols the Xray core
-                              // cannot serve but a sidecar engine can
-                              // (TUIC, Snell, Naive, Tailscale,
-                              // OpenConnect, Mieru) carry their engine
-                              // badge; the red unsupported chip is only
-                              // for protocols nothing serves.
-                              if (xray.servedViaSidecar(p) &&
-                                  !p.protocol.servedByMieru)
-                                EmberChip(
-                                  label: AppLocalizations.of(context)
-                                      .emberHomeViaSingBox,
-                                )
-                              else if (p.protocol.servedByMieru)
-                                EmberChip(
-                                  label: AppLocalizations.of(context)
-                                      .emberHomeViaMieru,
-                                )
-                              else if (!p.protocol.supportedByCore)
-                                EmberChip(
-                                  label: l.unsupportedProtocol,
-                                  dot: Ember.red,
-                                ),
-                              // The Shadowsocks plugin is stored but
-                              // never applied (build 2057, audit F-M11):
-                              // the core has no plugin support, so the
-                              // badge says so where the profile is
-                              // shown — a plugin profile that connects
-                              // runs without its plugin. Build 2126:
-                              // a shadow-tls plugin with fronting on
-                              // IS applied (by the sing-box engine —
-                              // the chip above says so), so the badge
-                              // must not run for a diverted profile.
-                              if (p.hasUnsupportedPlugin &&
-                                  !xray.shadowTlsServed(p))
-                                EmberChip(
-                                  label: AppLocalizations.of(context)
-                                      .emberHomePluginNotApplied,
-                                  dot: Ember.warn,
-                                ),
-                            ],
-                          ),
-                        ],
-                        if (on && xray.exitInfo != null) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.public_rounded,
-                                size: 15,
-                                color: MapUi.dim,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.exitInfo!.line,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        // AmneziaWG (build 2040): there is no exit
-                        // lookup for a device with no SOCKS port, so
-                        // the card shows the handshake instead — the
-                        // proof the obfuscated tunnel is alive. A
-                        // stale age on a quiet tunnel is normal for
-                        // WireGuard, not a failure.
-                        if (on && xray.awgSession) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.shield_rounded,
-                                size: 15,
-                                color: MapUi.dim,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.state.awgHandshakeAgeSec >= 0
-                                      ? AppLocalizations.of(context)
-                                            .emberHomeAmneziawgHandshakeSAgo(
-                                              (latDigits(
-                                                xray.state.awgHandshakeAgeSec,
-                                              )).toString(),
-                                            )
-                                      : AppLocalizations.of(
-                                          context,
-                                        ).emberHomeAmneziawgWaitingForHandshake,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (on &&
-                            (xray.state.coreProblem.isNotEmpty ||
-                                xray.state.coreRestarts > 0)) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.warning_amber_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.state.coreProblem.isNotEmpty
-                                      ? xray.state.coreProblem
-                                      : AppLocalizations.of(
-                                          context,
-                                        ).emberHomeCoreRestartedThisSession(
-                                          (latDigits(xray.state.coreRestarts))
-                                              .toString(),
-                                        ),
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (xray.adaptiveNotice.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.swap_horiz_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.adaptiveNotice,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (xray.switchNotice.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.swap_horiz_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.switchNotice,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                          // Build 2181 FIX (review M2): the switch
-                          // keeps the tunnel up but live flows do
-                          // not survive it — a user switching
-                          // mid-download / mid-call loses the live
-                          // flows. That was documented only in logs
-                          // and comments; the note rides the switch
-                          // row itself, on the Home card where the
-                          // switch is observed — never buried in
-                          // Settings.
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.info_outline_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  l.emberXraySwitchKeepsTunnelRestartsConnections,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        // Build 2181 (F10): the last in-place
-                        // switch's failure, in plain words — the
-                        // fallback to a full reconnect is never
-                        // silent. Survives the fallback connect
-                        // (it is not cleared in _stopTunnel) and
-                        // clears on the next switch attempt, a
-                        // successful switch, or a manual
-                        // disconnect.
-                        if (xray.switchFailureReason.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.warning_amber_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.switchFailureReason,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        // Build 2106 (journey audit F-04): Provider
-                        // DNS was on but no pin landed — the card
-                        // says so instead of letting the session
-                        // present itself as protected.
-                        if (xray.providerDnsNotice.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.dns_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.providerDnsNotice,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        // Build 2107: a connect just failed with the
-                        // DPI Strategy Lab on — the Lab is offered
-                        // here, never auto-run. Tapping opens the
-                        // wizard with the failed config preselected.
-                        if (xray.settings.dpiLabEnabled &&
-                            xray.dpiLabOfferProfileId.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          _labOfferRow(context, xray),
-                        ],
-                        if (xray.reconnectNotice.isNotEmpty) ...[
-                          const SizedBox(height: 11),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.autorenew_rounded,
-                                size: 15,
-                                color: Ember.orange,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  xray.reconnectNotice,
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                  maxLines: 2,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                        if (profileHasTotals(p)) ...[
                           const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.data_usage_rounded,
-                                size: 14,
-                                color: MapUi.faint,
-                              ),
-                              const SizedBox(width: 6),
-                              Directionality(
-                                textDirection: TextDirection.ltr,
-                                child: Text(
-                                  fmtProfileTotals(p),
-                                  style: Ember.caption,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
+                          // R1 (pro3 home): the block goes quiet —
+                          // the delay numeral lives ONLY in the hero
+                          // above it now (the block used to repeat it
+                          // at hero scale, a second competing hero),
+                          // and the name drops to the display tier so
+                          // the hero word and numeral own the page.
+                          // The failed-delay wording stays under the
+                          // meta line, as before.
+                          Text(
+                            p.displayName,
+                            style: const TextStyle(
+                              fontSize: Ember.fontDisplay,
+                              fontWeight: FontWeight.w300,
+                              color: Ember.text,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _configMetaLine(p),
+                            style: Ember.caption.copyWith(
+                              fontFamily: 'monospace',
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          if (p.delayFailed) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              AppLocalizations.of(context)
+                                  .emberHomeFailed((l.pingLabel).toString()),
+                              style: Ember.caption,
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          // Build 2145: the protocol / security /
+                          // ping chips are gone — the meta line and
+                          // the big numeral above carry that data
+                          // now. The engine and plugin badges stay:
+                          // they are live state, not decoration.
+                          if (_hasEngineChips(xray, p)) ...[
+                            Wrap(
+                              spacing: 7,
+                              runSpacing: 7,
+                              children: [
+                                // Build 2075: protocols the Xray core
+                                // cannot serve but a sidecar engine can
+                                // (TUIC, Snell, Naive, Tailscale,
+                                // OpenConnect, Mieru) carry their engine
+                                // badge; the red unsupported chip is only
+                                // for protocols nothing serves.
+                                if (xray.servedViaSidecar(p) &&
+                                    !p.protocol.servedByMieru)
+                                  EmberChip(
+                                    label: AppLocalizations.of(context)
+                                        .emberHomeViaSingBox,
+                                  )
+                                else if (p.protocol.servedByMieru)
+                                  EmberChip(
+                                    label: AppLocalizations.of(context)
+                                        .emberHomeViaMieru,
+                                  )
+                                else if (!p.protocol.supportedByCore)
+                                  EmberChip(
+                                    label: l.unsupportedProtocol,
+                                    dot: Ember.red,
+                                  ),
+                                // The Shadowsocks plugin is stored but
+                                // never applied (build 2057, audit F-M11):
+                                // the core has no plugin support, so the
+                                // badge says so where the profile is
+                                // shown — a plugin profile that connects
+                                // runs without its plugin. Build 2126:
+                                // a shadow-tls plugin with fronting on
+                                // IS applied (by the sing-box engine —
+                                // the chip above says so), so the badge
+                                // must not run for a diverted profile.
+                                if (p.hasUnsupportedPlugin &&
+                                    !xray.shadowTlsServed(p))
+                                  EmberChip(
+                                    label: AppLocalizations.of(context)
+                                        .emberHomePluginNotApplied,
+                                    dot: Ember.warn,
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if (on && xray.exitInfo != null) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.public_rounded,
+                                  size: 15,
+                                  color: MapUi.dim,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.exitInfo!.line,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          // AmneziaWG (build 2040): there is no exit
+                          // lookup for a device with no SOCKS port, so
+                          // the card shows the handshake instead — the
+                          // proof the obfuscated tunnel is alive. A
+                          // stale age on a quiet tunnel is normal for
+                          // WireGuard, not a failure.
+                          if (on && xray.awgSession) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.shield_rounded,
+                                  size: 15,
+                                  color: MapUi.dim,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.state.awgHandshakeAgeSec >= 0
+                                        ? AppLocalizations.of(context)
+                                              .emberHomeAmneziawgHandshakeSAgo(
+                                                (latDigits(
+                                                  xray.state.awgHandshakeAgeSec,
+                                                )).toString(),
+                                              )
+                                        : AppLocalizations.of(
+                                            context,
+                                          ).emberHomeAmneziawgWaitingForHandshake,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (on &&
+                              (xray.state.coreProblem.isNotEmpty ||
+                                  xray.state.coreRestarts > 0)) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.state.coreProblem.isNotEmpty
+                                        ? xray.state.coreProblem
+                                        : AppLocalizations.of(
+                                            context,
+                                          ).emberHomeCoreRestartedThisSession(
+                                            (latDigits(xray.state.coreRestarts))
+                                                .toString(),
+                                          ),
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (xray.adaptiveNotice.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.swap_horiz_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.adaptiveNotice,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (xray.switchNotice.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.swap_horiz_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.switchNotice,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            // Build 2181 FIX (review M2): the switch
+                            // keeps the tunnel up but live flows do
+                            // not survive it — a user switching
+                            // mid-download / mid-call loses the live
+                            // flows. That was documented only in logs
+                            // and comments; the note rides the switch
+                            // row itself, on the Home card where the
+                            // switch is observed — never buried in
+                            // Settings.
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.info_outline_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    l.emberXraySwitchKeepsTunnelRestartsConnections,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          // Build 2181 (F10): the last in-place
+                          // switch's failure, in plain words — the
+                          // fallback to a full reconnect is never
+                          // silent. Survives the fallback connect
+                          // (it is not cleared in _stopTunnel) and
+                          // clears on the next switch attempt, a
+                          // successful switch, or a manual
+                          // disconnect.
+                          if (xray.switchFailureReason.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.switchFailureReason,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          // Build 2106 (journey audit F-04): Provider
+                          // DNS was on but no pin landed — the card
+                          // says so instead of letting the session
+                          // present itself as protected.
+                          if (xray.providerDnsNotice.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.dns_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.providerDnsNotice,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          // Build 2107: a connect just failed with the
+                          // DPI Strategy Lab on — the Lab is offered
+                          // here, never auto-run. Tapping opens the
+                          // wizard with the failed config preselected.
+                          if (xray.settings.dpiLabEnabled &&
+                              xray.dpiLabOfferProfileId.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            _labOfferRow(context, xray),
+                          ],
+                          if (xray.reconnectNotice.isNotEmpty) ...[
+                            const SizedBox(height: 11),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.autorenew_rounded,
+                                  size: 15,
+                                  color: Ember.orange,
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    xray.reconnectNotice,
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                    maxLines: 2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                          if (profileHasTotals(p)) ...[
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.data_usage_rounded,
+                                  size: 14,
+                                  color: MapUi.faint,
+                                ),
+                                const SizedBox(width: 6),
+                                Directionality(
+                                  textDirection: TextDirection.ltr,
+                                  child: Text(
+                                    fmtProfileTotals(p),
+                                    style: Ember.caption,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
-                      ],
-                    ),
+                      ),
+              ),
             ),
             // Build 2116 (B13-9, 2107-L6): with no selected
             // profile the in-card offer row above is unreachable
@@ -1072,7 +1108,7 @@ class _V2rayHome extends StatelessWidget {
                     ],
                     const SizedBox(height: 5),
                     Text(
-                      l.profilesCount(latDigits(xray.profilesOf(sub).length)),
+                      l.profilesCount(latDigits(xray.profileCountOf(sub))),
                       style: Ember.microLabel,
                     ),
                   ],
@@ -1709,10 +1745,14 @@ class _PsiphonHome extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
+                    // Build 2205 (scan 25): Psiphon exposes
+                    // no traffic proof — never bare
+                    // 'Connected' on the engine's word.
                     on
-                        ? AppLocalizations.of(context).emberHomeConnected
+                        ? AppLocalizations.of(context)
+                              .emberShellTunnelUpNotProven
                         : state.running
-                        ? 'Connecting\u2026'
+                        ? AppLocalizations.of(context).emberShellConnecting
                         : AppLocalizations.of(context).emberHomeDisconnected,
                     style: Ember.hero,
                   ),
@@ -1814,9 +1854,8 @@ class _ConnectedHero extends StatelessWidget {
           (xray.state.verified || profile.protocol == Protocol.wireguard)
               ? AppLocalizations.of(context).emberHomeConnected
               : xray.connecting
-              ? 'Connecting…'
-              : AppLocalizations.of(context)
-                    .emberShellConnectedNotAnswering,
+              ? AppLocalizations.of(context).emberShellConnecting
+              : AppLocalizations.of(context).emberShellConnectedNotAnswering,
           style: Ember.hero,
         ),
         if (exit != null) ...[

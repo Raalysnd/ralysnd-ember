@@ -8,6 +8,7 @@ import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.concurrent.thread
 
 /**
@@ -80,6 +81,18 @@ abstract class SubprocessCore(
     private var process: Process? = null
     private var readyThread: Thread? = null
 
+    // Build 2205 (scan 1): start generation, claimed at
+    // MethodChannel receipt; a stop on the control lane
+    // advances it, so a start queued behind a long engine
+    // walk refuses itself instead of orphaning a helper
+    // the user already disconnected.
+    private val startGen = AtomicLong(0)
+
+    fun claimStart(): Long = startGen.incrementAndGet()
+
+    fun startClaimCurrent(gen: Long): Boolean =
+        gen == 0L || gen == startGen.get()
+
     @Volatile
     private var appContext: Context? = null
 
@@ -90,6 +103,11 @@ abstract class SubprocessCore(
 
     fun workDir(context: Context): File =
         File(context.filesDir, dirName).apply { mkdirs() }
+
+    /** Build 2205 (scan 45): the child's HOME. Mieru's
+     *  protobuf store (credentials) overrides this to
+     *  noBackupFilesDir; logs/pid stay in [workDir]. */
+    open fun homeDir(context: Context): File = workDir(context)
 
     private fun stdoutLog(context: Context): File =
         File(workDir(context), "$dirName-stdout.log")
@@ -155,9 +173,18 @@ abstract class SubprocessCore(
      * completes asynchronously — poll [state].
      */
     @Synchronized
-    fun start(context: Context, args: List<String>): Boolean {
+    fun start(
+        context: Context,
+        args: List<String>,
+        gen: Long = 0,
+    ): Boolean {
         appContext = context.applicationContext
-        if (!stop()) {
+        if (!startClaimCurrent(gen)) {
+            stage = "idle"
+            lastError = "the $label start was stopped before it ran"
+            return false
+        }
+        if (!stopInternal()) {
             // Build 2198 (audit High 25): the previous
             // process is still alive — spawning a second
             // one onto its port would let readiness bless
@@ -195,7 +222,7 @@ abstract class SubprocessCore(
             pb.redirectErrorStream(false)
             pb.redirectInput(File("/dev/null"))
             val env = pb.environment()
-            env["HOME"] = dir.absolutePath
+            env["HOME"] = homeDir(context).absolutePath
             env["TMPDIR"] = context.cacheDir.absolutePath
             val p = pb.start()
             process = p
@@ -304,16 +331,20 @@ abstract class SubprocessCore(
                 while (System.currentTimeMillis() < deadline) {
                     if (!p.isAlive) return@thread // watchExit owns the error.
                     try {
-                        Socket().use { s ->
-                            s.connect(InetSocketAddress("127.0.0.1", port), 400)
+                        // Build 2205 (scan 36): identity, not
+                        // just an answering port — the
+                        // listener must speak this helper's
+                        // protocol (SOCKS5 greeting / DNS
+                        // answer) and the spawned process
+                        // must still be the recorded binary.
+                        if (!probeIdentity()) {
+                            throw java.io.IOException(
+                                "listener identity check failed",
+                            )
                         }
-                        // Build 2095 (audit 3-5): the port
-                        // answering is not enough — the
-                        // spawned process must still be alive
-                        // (a stale listener satisfies the
-                        // probe too); watchExit owns the
-                        // error when it died.
-                        if (!p.isAlive) return@thread
+                        if (!p.isAlive || !processIsOurs(p)) {
+                            return@thread
+                        }
                         markReady(p)
                         return@thread
                     } catch (_: Exception) {
@@ -346,6 +377,74 @@ abstract class SubprocessCore(
         }
     }
 
+    /** The spawned process is still our binary (scan 36). */
+    private fun processIsOurs(p: Process): Boolean {
+        val pid = runCatching {
+            p.javaClass.getMethod("pid").invoke(p) as? Long
+        }.getOrNull() ?: return true
+        val cmdline = runCatching {
+            File("/proc/$pid/cmdline").readText()
+        }.getOrNull() ?: return true
+        return cmdline.contains(libName)
+    }
+
+    /**
+     * Protocol identity for the TCP listener (build 2205,
+     * scan 36). SOCKS/mixed helpers must answer a SOCKS5
+     * greeting (05 <method>); DNSCrypt must answer a DNS
+     * query over TCP with the matching id + QR bit; DNSTT
+     * forwards to a remote SOCKS, so its greeting proves
+     * the tunnel end too. Unknown helpers keep the plain
+     * connect (plus the cmdline check at the call site).
+     */
+    private fun probeIdentity(): Boolean {
+        Socket().use { s ->
+            s.connect(InetSocketAddress("127.0.0.1", port), 400)
+            // DNSTT's greeting traverses the DNS tunnel.
+            s.soTimeout = if (dirName == "dnstt") 5_000 else 1_500
+            val out = s.getOutputStream()
+            val input = s.getInputStream()
+            return when (dirName) {
+                "singbox", "sudokubox", "trusttunnel", "mieru",
+                "olcrtc", "zapret", "dnstt" -> {
+                    out.write(byteArrayOf(5, 1, 0))
+                    out.flush()
+                    val a = input.read()
+                    val b = input.read()
+                    a == 5 && b in 0..255 // FF = speaks SOCKS, wants auth
+                }
+                "dnscrypt" -> {
+                    // DNS query: id 0x454d, RD, one question
+                    // "." NS. TCP framing: 2-byte length.
+                    val q = byteArrayOf(
+                        0x45, 0x4d, 0x01, 0x00, 0x00, 0x01,
+                        0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                        0x00, 0x00, 0x02, 0x00, 0x01,
+                    )
+                    out.write(byteArrayOf(0, q.size.toByte()))
+                    out.write(q)
+                    out.flush()
+                    val hi = input.read()
+                    val lo = input.read()
+                    if (hi < 0 || lo < 0) return false
+                    val len = (hi shl 8) or lo
+                    if (len < 12 || len > 4096) return false
+                    val buf = ByteArray(len)
+                    var off = 0
+                    while (off < len) {
+                        val n = input.read(buf, off, len - off)
+                        if (n < 0) return false
+                        off += n
+                    }
+                    (buf[0].toInt() and 0xFF) == 0x45 &&
+                        (buf[1].toInt() and 0xFF) == 0x4d &&
+                        (buf[2].toInt() and 0x80) != 0
+                }
+                else -> true
+            }
+        }
+    }
+
     private fun markReady(p: Process) {
         synchronized(this@SubprocessCore) {
             if (process === p && running) {
@@ -366,6 +465,14 @@ abstract class SubprocessCore(
      */
     @Synchronized
     fun stop(): Boolean {
+        // Build 2205 (scan 1): an external stop supersedes
+        // any queued start (see startGen).
+        startGen.incrementAndGet()
+        return stopInternal()
+    }
+
+    @Synchronized
+    private fun stopInternal(): Boolean {
         val p = process
         readyThread?.interrupt()
         if (p != null && p.isAlive) {
@@ -395,7 +502,7 @@ abstract class SubprocessCore(
      *  revival path). */
     @Synchronized
     fun restart(context: Context, args: List<String>): Boolean {
-        if (!stop()) return false
+        if (!stopInternal()) return false
         return start(context, args)
     }
 

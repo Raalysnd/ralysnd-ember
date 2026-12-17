@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,8 +29,32 @@ func SetOutput(w io.Writer) {
 	logMu.Unlock()
 }
 
+// Build 2205 (scan 86): non-verbose log lines never carry
+// a relay/proxy address, a destination, a URL, or a raw
+// error's host/IP — the country/code fields stay. Verbose
+// (the user's explicit detailed-logs window) is untouched.
+var (
+	logKeyValueRe = regexp.MustCompile(`\b(proxy|remote|relay|target|client|addr|address|listen|url|host)=[^\s]+`)
+	logURLRe      = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^\s"']+`)
+	logIPv4Re     = regexp.MustCompile(`\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b`)
+	logIPv6Re     = regexp.MustCompile(`\[[0-9a-fA-F:]{2,}\](?::\d+)?|\b(?:[0-9a-fA-F]{1,4}:){2,}[0-9a-fA-F]{0,4}\b`)
+	logHostRe     = regexp.MustCompile(`\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(?::\d+)?\b`)
+)
+
+func scrubLogText(s string) string {
+	if Verbose.Load() {
+		return s
+	}
+	s = logKeyValueRe.ReplaceAllString(s, "$1=<redacted>")
+	s = logURLRe.ReplaceAllString(s, "<redacted-url>")
+	s = logIPv6Re.ReplaceAllString(s, "<redacted-ip>")
+	s = logIPv4Re.ReplaceAllString(s, "<redacted-ip>")
+	s = logHostRe.ReplaceAllString(s, "<redacted-host>")
+	return s
+}
+
 func logEvent(level, format string, args ...any) {
-	message := fmt.Sprintf(format, args...)
+	message := scrubLogText(fmt.Sprintf(format, args...))
 	now := time.Now()
 	logMu.Lock()
 	fmt.Fprintf(logOutput, "%s %-5s %s\n", now.Format(time.RFC3339), level, message)
@@ -92,9 +117,9 @@ func Err(err error) string {
 	}
 	var r redacter
 	if errors.As(err, &r) {
-		return r.Redacted()
+		return scrubLogText(r.Redacted())
 	}
-	return err.Error()
+	return scrubLogText(err.Error())
 }
 
 // redacter is an error that can describe itself without sensitive details,
@@ -107,6 +132,9 @@ type redacter interface {
 func Addr(addr net.Addr) string {
 	if addr == nil {
 		return "<unknown>"
+	}
+	if !Verbose.Load() {
+		return "<redacted>"
 	}
 	return addr.String()
 }

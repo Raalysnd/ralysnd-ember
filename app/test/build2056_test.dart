@@ -192,12 +192,14 @@ void main() {
       );
     });
 
-    test('MapSettingRow subtitles allow three lines', () {
-      expect(
-        _dart('ui/ember/map_widgets.dart'),
-        contains('Build 2056 (audit Batch 9): the _XraySection'),
-      );
-      expect(_dart('ui/ember/map_widgets.dart'), contains('maxLines: 3,'));
+    test('MapSettingRow subtitles wrap in full (2205 scan 62)', () {
+      final src = _dart('ui/ember/map_widgets.dart');
+      expect(src, contains('descriptions'));
+      expect(src, contains('wrap in full'));
+      // No 3-line ellipsis clipping explanations.
+      final at = src.indexOf('class MapSettingRow');
+      final segment = src.substring(at, at + 4000);
+      expect(segment, isNot(contains('maxLines: 3,')));
     });
 
     test('Resolution order no longer names a built-in fallback (2101)', () {

@@ -606,11 +606,8 @@ void main() {
       // emberProfileRowUnknown (en 'Unknown') in
       // profile_row.dart; the "'Unknown'" pin above still
       // matches the key name itself.
-      expect(
-        servers.contains(
-            '_DensePill(text: AppLocalizations.of(context).emberProfileRowUnknown, color: MapUi.dim)'),
-        isTrue,
-      );
+      expect(servers.contains('emberProfileRowUnknown,'), isTrue);
+      expect(servers.contains('color: MapUi.dim,'), isTrue);
       final models = _read('lib/xray/xray_models.dart');
       expect(models.contains("'no-network' = the"), isTrue);
     });

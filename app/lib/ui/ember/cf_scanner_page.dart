@@ -411,6 +411,10 @@ class _CfScannerPageState extends State<CfScannerPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Build 2205 (scan 52): probe exposure,
+                  // stated before the scan starts.
+                  Text(cfScanExposureWarning, style: Ember.caption),
+                  const SizedBox(height: 6),
                   Text(
                     AppLocalizations.of(context).emberCfScannerPageFindsCloudflareEdgeIps,
                     style: Ember.caption,

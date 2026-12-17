@@ -50,12 +50,9 @@ import org.json.JSONObject
  *    sha256 426c0fda…) is the core again, and MLM's 493-entry
  *    server_entries.txt is the bootstrap floor handed to it as
  *    a string at every start. The 2089/2090 sing-box sidecar is
- *    retired from the start path (PsiphonBoxCore has had no
- *    callers since 2091 and stays on disk only as the
- *    documented fallback record; libpsiphonbox.so left the
- *    APK then — build 2198 audit Low, deletion deferred: the
- *    historical test pins read the file, and removing a
- *    never-loaded object buys nothing on device);
+ *    retired from the start path (PsiphonBoxCore had no
+ *    callers since 2091 and was deleted in build 2205;
+ *    libpsiphonbox.so left the APK in 2091);
  *  - the host is MLM's, ported: its config builder WITH MLM's
  *    identity set and the anti-hijack DNS trio, the full
  *    escalation ladder (rungs A/E/D/C/P/X with MLM's budgets,
@@ -3466,9 +3463,8 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
 
         /** The Psiphon mode's files: logs and the published
          *  state. (The sidecar's psiphonbox dir is not read
-         *  by this service any more; PsiphonBoxCore stays on
-         *  disk as the documented fallback record — deletion
-         *  deferred in build 2198, see the header.) */
+         *  by this service any more; PsiphonBoxCore was
+         *  deleted in build 2205, see the header.) */
         fun workDir(context: Context): File = File(context.filesDir, "psiphon")
 
         fun start(

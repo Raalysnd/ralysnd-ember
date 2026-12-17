@@ -36,6 +36,16 @@ object AtomicFile {
             "${file.name}.${android.os.Process.myPid()}." +
                 "${Thread.currentThread().id}.tmp",
         )
+        tmp.createNewFile()
+        // Build 2205 (scan 45): session configs carry
+        // credentials — owner-only from birth (0600),
+        // before any bytes land.
+        try {
+            android.system.Os.chmod(tmp.absolutePath, 0b110000000)
+        } catch (_: Throwable) {
+            tmp.setReadable(false, false); tmp.setWritable(false, false)
+            tmp.setReadable(true, true); tmp.setWritable(true, true)
+        }
         FileOutputStream(tmp).use { out ->
             out.write(bytes)
             out.flush()

@@ -280,6 +280,7 @@ void main() {
       });
       final c = PsiphonController();
       c.nowForWatchdog = () => fakeNow;
+      c.proofCheck = () async => 42;
       c.settings.edgesTestedAtMs =
           DateTime.now().millisecondsSinceEpoch;
       await c.connect().timeout(const Duration(seconds: 10));

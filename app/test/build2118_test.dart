@@ -46,7 +46,7 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2196'));
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2205'));
   });
 
   test('backdrop asset is a 3200px WebP over 600 KB', () {
@@ -98,11 +98,15 @@ void main() {
     expect(panel, contains('fontSize: Ember.fontBody'));
   });
 
-  test('bottom-bar cells scale down instead of wrapping', () {
+  test('bottom-bar cells ellipsize instead of wrapping (2205 scan 62)', () {
     final widgets = _read('lib/ui/ember/map_widgets.dart');
     final cell = _between(widgets, 'class MapBarCell', 'class MobileMapBar');
-    expect(cell, contains('BoxFit.scaleDown'));
-    expect(cell, contains('softWrap: false'));
+    // No shrink-to-fit below readability: label/value
+    // ellipsize at 11/11.5px, full text on long-press.
+    expect(cell, isNot(contains('BoxFit.scaleDown')));
+    expect(cell, contains('overflow: TextOverflow.ellipsis'));
+    expect(cell, contains('Tooltip('));
+    expect(cell, contains('maxLines: 1'));
   });
 
   test('shell header: 2118 no-Spacer split superseded by 2121', () {

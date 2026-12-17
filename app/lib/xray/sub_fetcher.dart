@@ -355,6 +355,9 @@ String subFetchErrorText(Object e, {required String fallback}) =>
 /// F-M20 — the fetcher previously had no seam and no tests).
 typedef SubscriptionFetcher = Future<SubResult> Function(
   String url, {
+  // Build 2205 (scan 85): the per-subscription cleartext
+  // confirm, threaded to fetchSubscription.
+  bool allowCleartext,
   String certPin,
   String hwid,
   Map<String, String> headers,
@@ -446,6 +449,13 @@ String subFetchProxyDirective = '';
 
 Future<SubResult> fetchSubscription(
   String url, {
+  // Build 2205 (scan 85): a plain-http subscription URL
+  // sends its bearer token and receives every credential
+  // in clear text. Refused by default (loopback excepted
+  // — a local panel never crosses the network); a caller
+  // may pass true only after the user explicitly confirms
+  // the cleartext risk for that subscription.
+  bool allowCleartext = false,
   String certPin = '',
   String hwid = '',
   Map<String, String> headers = const {},
@@ -453,7 +463,7 @@ Future<SubResult> fetchSubscription(
   Map<String, String> hosts = const {},
   Duration responseTimeout = const Duration(seconds: 30),
 }) async {
-  final uri = _validateSubUrl(url);
+  final uri = _validateSubUrl(url, allowCleartext: allowCleartext);
   try {
     return await _fetchOnce(
       uri,
@@ -474,7 +484,7 @@ Future<SubResult> fetchSubscription(
     // One attempt on the fallback; ITS error is the fresher
     // truth when it also fails, so it is what propagates.
     final result = await _fetchOnce(
-      _validateSubUrl(fb),
+      _validateSubUrl(fb, allowCleartext: allowCleartext),
       certPin: certPin,
       hwid: hwid,
       headers: headers,
@@ -499,7 +509,7 @@ Future<SubResult> fetchSubscription(
 /// C-3: the add path previously passed the raw string straight
 /// to `Uri.parse`, so a malformed panel URL failed deep inside
 /// the client with an unreadable error).
-Uri _validateSubUrl(String url) {
+Uri _validateSubUrl(String url, {bool allowCleartext = false}) {
   final uri = Uri.tryParse(url.trim());
   if (uri == null ||
       (uri.scheme != 'http' && uri.scheme != 'https') ||
@@ -509,6 +519,21 @@ Uri _validateSubUrl(String url) {
       message:
           'That is not a subscription URL — it must start '
           'with http:// or https:// and name a server.',
+    );
+  }
+  // Build 2205 (scan 85): cleartext refusal, fail-closed.
+  final host = uri.host.toLowerCase();
+  final loopback =
+      host == 'localhost' || host == '127.0.0.1' || host == '::1';
+  if (uri.scheme == 'http' && !loopback && !allowCleartext) {
+    throw SubFetchException(
+      kind: SubFetchErrorKind.invalidUrl,
+      message:
+          'That subscription URL is plain http — its token '
+          'and every config it returns would cross the '
+          'network unencrypted, readable and replaceable '
+          'by anyone on the path. Use the https:// form, '
+          'or confirm the cleartext risk explicitly.',
     );
   }
   return uri;

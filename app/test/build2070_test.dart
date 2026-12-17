@@ -484,7 +484,7 @@ void main() {
       // the raw Clipboard.setData call this pin used to
       // require was the finding. The intent stands: the
       // viewer copies its whole text on one tap.
-      expect(page.contains('copySensitive(text)'), isTrue);
+      expect(page.contains('copySensitive(scrubDiagnosticText(text))'), isTrue);
       expect(page.contains('l.copyAll'), isTrue);
       expect(page.contains('l.logsCopied'), isTrue);
     });

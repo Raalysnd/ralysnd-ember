@@ -190,16 +190,55 @@ object OpenVpnVault {
      * deleting only the file would leave the same broken
      * key in place for the rewrite.
      */
+    /**
+     * Build 2205 (scan 22): heal must never destroy the
+     * master key while other entries still depend on it —
+     * the pre-2205 heal deleted the Keystore key
+     * unconditionally, so one unreadable entry killed
+     * EVERY secret in the vault (all profile credentials,
+     * the sync token, every profile/subscription blob).
+     * Now: the broken entry alone is dropped first; the
+     * key is deleted only when no other vault/secret file
+     * remains that it could still decrypt.
+     */
     private fun heal(context: Context, key: String) {
         try {
             file(context, key).delete()
         } catch (_: Exception) {
         }
+        if (otherEntriesRemain(context, key)) return
         try {
             val ks = KeyStore.getInstance("AndroidKeyStore")
             ks.load(null)
             if (ks.containsAlias(KEY_ALIAS)) ks.deleteEntry(KEY_ALIAS)
         } catch (_: Exception) {
+        }
+    }
+
+    /** Any vault/secret file other than [exceptKey]'s own. */
+    private fun otherEntriesRemain(context: Context, exceptKey: String): Boolean {
+        val own = file(context, exceptKey).name
+        val dirs = listOf(
+            File(context.filesDir, "openvpn/vault"),
+            File(context.filesDir, "secrets"),
+        )
+        return dirs.any { dir ->
+            dir.listFiles()?.any { it.isFile && it.name.endsWith(".json") && it.name != own } == true
+        }
+    }
+
+    /**
+     * Build 2205 (scan 20): saveSecret with read-back proof,
+     * the saveVerified discipline for single-value secrets
+     * (the arena panel records). Throws when the value
+     * cannot be stored and read back — never a plaintext
+     * fallback. The master key is never wiped here (see
+     * [heal]); a failed write leaves prior state untouched.
+     */
+    fun saveSecretVerified(context: Context, key: String, value: String) {
+        saveSecret(context, key, value)
+        check(loadSecret(context, key) == value) {
+            "vault write could not be verified"
         }
     }
 

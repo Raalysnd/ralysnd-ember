@@ -1,5 +1,6 @@
 package com.ralysnd.ember.arena
 import android.content.Context
+import com.ralysnd.ember.OpenVpnVault
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -47,13 +48,33 @@ object EdgeGateway {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // Build 2205 (scan 20): the gateway record (uuid +
+    // tunnel path are bearer credentials) lives in the
+    // Keystore vault, not SharedPreferences; a pre-2205
+    // plaintext record migrates on first read. Put throws
+    // on vault failure — never a plaintext fallback.
     private class PrefsStore(private val context: Context, private val accountId: String) : GatewayStore {
+        private val vaultKey = "arena_edge_gateway_$accountId"
+
         override fun get(): GatewayRecord? = runCatching {
-            GatewayRecord.fromJson(JSONObject(prefs(context).getString("r_$accountId", null) ?: return null))
+            val raw = OpenVpnVault.loadSecret(context, vaultKey)
+                ?: prefs(context).getString("r_$accountId", null)?.also { legacy ->
+                    OpenVpnVault.saveSecretVerified(context, vaultKey, legacy)
+                    prefs(context).edit().remove("r_$accountId").apply()
+                }
+                ?: return null
+            GatewayRecord.fromJson(JSONObject(raw))
         }.getOrNull()
 
-        override fun put(rec: GatewayRecord) { prefs(context).edit().putString("r_$accountId", rec.toJson().toString()).apply() }
-        override fun del() { prefs(context).edit().remove("r_$accountId").apply() }
+        override fun put(rec: GatewayRecord) {
+            OpenVpnVault.saveSecretVerified(context, vaultKey, rec.toJson().toString())
+            prefs(context).edit().remove("r_$accountId").apply()
+        }
+
+        override fun del() {
+            OpenVpnVault.deleteSecret(context, vaultKey)
+            prefs(context).edit().remove("r_$accountId").apply()
+        }
     }
 
     // ── the Worker's code ────────────────────────────────────────────────────────────────

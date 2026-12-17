@@ -16,6 +16,7 @@ import '../core/poll_policy.dart';
 import '../net/geo_country.dart';
 import '../net/probe.dart';
 import '../xray/exit_info.dart';
+import '../xray/xray_platform.dart';
 import 'edge_scan.dart';
 import 'psiphon_platform.dart';
 import 'psiphon_strategy.dart';
@@ -54,9 +55,32 @@ const psiphonTransports = <PsiphonTransport>[
 /// (AvailableEgressRegions notice, tunnel-core v2.0.42); the live list
 /// from the running core replaces it whenever the engine has run.
 const psiphonFallbackRegions = <String>[
-  'AT', 'AU', 'BE', 'BR', 'CA', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FI',
-  'FR', 'GB', 'IE', 'IN', 'IT', 'JP', 'LT', 'NL', 'NO', 'PL', 'RO',
-  'RS', 'SE', 'SG', 'US',
+  'AT',
+  'AU',
+  'BE',
+  'BR',
+  'CA',
+  'CH',
+  'CZ',
+  'DE',
+  'DK',
+  'ES',
+  'FI',
+  'FR',
+  'GB',
+  'IE',
+  'IN',
+  'IT',
+  'JP',
+  'LT',
+  'NL',
+  'NO',
+  'PL',
+  'RO',
+  'RS',
+  'SE',
+  'SG',
+  'US',
 ];
 
 class PsiphonSettings {
@@ -173,32 +197,31 @@ class PsiphonSettings {
   /// updates it; the winner memory is keyed by it).
   String networkKey = '';
 
-  String winnerFor(String key) =>
-      lastMethodByNetwork[key] ?? lastMethod;
+  String winnerFor(String key) => lastMethodByNetwork[key] ?? lastMethod;
 
   Map<String, dynamic> toJson() => {
-        'vpnMode': vpnMode,
-        'region': region,
-        'upstream': upstream,
-        'protocols': protocols.toList(),
-        'method': method,
-        'bridgeMode': bridgeMode,
-        'lastMethodByNetwork': lastMethodByNetwork,
-        'lastMethod': lastMethod,
-        'compartmentId': compartmentId,
-        'compartmentName': compartmentName,
-        'cdnFronting': cdnFronting,
-        'disableTimeouts': disableTimeouts,
-        'shiroBootstrap': shiroBootstrap,
-        'strongMode': strongMode,
-        'cdnEdges': cdnEdges.map((e) => e.toJson()).toList(),
-        'edgeAutoUse': edgeAutoUse,
-        // Build 2159 (B1): the pre-connect edge scan gate.
-        'psiphonEdgeScanEnabled': psiphonEdgeScanEnabled,
-        'defaultsReset2125': defaultsReset2125,
-        'pinnedEdgeId': pinnedEdgeId,
-        'edgesTestedAtMs': edgesTestedAtMs,
-      };
+    'vpnMode': vpnMode,
+    'region': region,
+    'upstream': upstream,
+    'protocols': protocols.toList(),
+    'method': method,
+    'bridgeMode': bridgeMode,
+    'lastMethodByNetwork': lastMethodByNetwork,
+    'lastMethod': lastMethod,
+    'compartmentId': compartmentId,
+    'compartmentName': compartmentName,
+    'cdnFronting': cdnFronting,
+    'disableTimeouts': disableTimeouts,
+    'shiroBootstrap': shiroBootstrap,
+    'strongMode': strongMode,
+    'cdnEdges': cdnEdges.map((e) => e.toJson()).toList(),
+    'edgeAutoUse': edgeAutoUse,
+    // Build 2159 (B1): the pre-connect edge scan gate.
+    'psiphonEdgeScanEnabled': psiphonEdgeScanEnabled,
+    'defaultsReset2125': defaultsReset2125,
+    'pinnedEdgeId': pinnedEdgeId,
+    'edgesTestedAtMs': edgesTestedAtMs,
+  };
 
   static PsiphonSettings fromJson(Map<String, dynamic> j) {
     // Build 2066 (device-state gate): every field coerces
@@ -212,8 +235,7 @@ class PsiphonSettings {
     // make every connect fail with nothing visibly wrong.
     String str(Object? v) => v is String ? v : '';
     bool flag(Object? v, bool d) => v is bool ? v : d;
-    List<Object?> listOf(Object? v) =>
-        v is List ? v.cast<Object?>() : const [];
+    List<Object?> listOf(Object? v) => v is List ? v.cast<Object?>() : const [];
     final s = PsiphonSettings();
     s.vpnMode = flag(j['vpnMode'], true);
     s.region = str(j['region']);
@@ -307,9 +329,23 @@ class PsiphonController extends ChangeNotifier {
   ExitInfo? exitInfo;
   bool _exitFetching = false;
 
+  /// Build 2205 (scans 24/25): real through-tunnel proof
+  /// for THIS session — set by the connect proofCheck or
+  /// a successful exit lookup through the SOCKS, cleared
+  /// when the session ends. The shell's Connected word
+  /// and PROTECTED header read this, not `connected`.
+  bool trafficProven = false;
+
   /// Set by the shell: stops the other engines so only one tunnel is
   /// ever up. Returns when they are off.
   Future<void> Function()? stopOtherEngine;
+
+  /// Build 2205 (scan 16): the data-plane proof seam —
+  /// one real request through the core's SOCKS port.
+  /// Production is XrayPlatform.tunnelCheck; tests fake it.
+  @visibleForTesting
+  Future<int> Function() proofCheck = () =>
+      XrayPlatform.tunnelCheck(PsiphonPlatform.socksPort);
 
   /// Set by the shell: the global tunnel MTU (build 2038, queue 2f) —
   /// the Xray settings value, read at connect time so a change in
@@ -494,10 +530,7 @@ class PsiphonController extends ChangeNotifier {
         if (await store.file.exists()) return;
         _storeProtected = false;
       }
-      await store.write({
-        'schemaVersion': 1,
-        'settings': settings.toJson(),
-      });
+      await store.write({'schemaVersion': 1, 'settings': settings.toJson()});
       // Build 2071 (review §5.4): the store's write never
       // throws, so read its outcome — a failure surfaces on
       // the error surface and stays until a save succeeds.
@@ -598,9 +631,9 @@ class PsiphonController extends ChangeNotifier {
   }
 
   void _startPolling() {
-    _poll ??= Timer.periodic(
-      enginePollPeriod(foreground: _foreground),
-      (_) async {
+    _poll ??= Timer.periodic(enginePollPeriod(foreground: _foreground), (
+      _,
+    ) async {
       final sample = await PsiphonPlatform.state();
       final now = DateTime.now();
       final last = _lastSample;
@@ -608,11 +641,14 @@ class PsiphonController extends ChangeNotifier {
       if (last != null && lastAt != null && sample.running) {
         final dt = now.difference(lastAt).inMilliseconds / 1000.0;
         if (dt > 0) {
-          upRate =
-              ((sample.upBytes - last.upBytes) / dt).round().clamp(0, 1 << 62);
-          downRate = ((sample.downBytes - last.downBytes) / dt)
-              .round()
-              .clamp(0, 1 << 62);
+          upRate = ((sample.upBytes - last.upBytes) / dt).round().clamp(
+            0,
+            1 << 62,
+          );
+          downRate = ((sample.downBytes - last.downBytes) / dt).round().clamp(
+            0,
+            1 << 62,
+          );
         }
       }
       _lastSample = sample;
@@ -644,10 +680,10 @@ class PsiphonController extends ChangeNotifier {
         _lastSample = null;
         _lastSampleAt = null;
         exitInfo = null;
+        trafficProven = false;
       }
-        notifyListeners();
-      },
-    );
+      notifyListeners();
+    });
   }
 
   void _fetchExitInfo() {
@@ -667,6 +703,7 @@ class PsiphonController extends ChangeNotifier {
         final info = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
         _exitFetching = false;
         exitInfo = info;
+        trafficProven = true;
         _exitFailures = 0;
         _exitNextTryAt = null;
         notifyListeners();
@@ -783,12 +820,14 @@ class PsiphonController extends ChangeNotifier {
                 .timeout(const Duration(seconds: 4));
             for (final a in found) {
               if (a.type != InternetAddressType.IPv4) continue;
-              discovered.add(CdnEdge(
-                address: a.address,
-                sni: host,
-                provider: provider,
-                builtin: true,
-              ));
+              discovered.add(
+                CdnEdge(
+                  address: a.address,
+                  sni: host,
+                  provider: provider,
+                  builtin: true,
+                ),
+              );
             }
           } catch (_) {
             // No answer for this front; the stored list stands.
@@ -806,7 +845,8 @@ class PsiphonController extends ChangeNotifier {
   /// waits for the whole list either.
   Future<void> _refreshEdgesIfStale() async {
     final now = DateTime.now().millisecondsSinceEpoch;
-    final stale = settings.edgesTestedAtMs == 0 ||
+    final stale =
+        settings.edgesTestedAtMs == 0 ||
         now - settings.edgesTestedAtMs > psiphonEdgeMaxAgeMs;
     if (!stale) return;
     await _discoverEdges();
@@ -825,8 +865,9 @@ class PsiphonController extends ChangeNotifier {
     }
     await Future.wait([
       for (final e in candidates)
-        tlsProbe(e.address, e.sni, timeout: const Duration(seconds: 3))
-            .then((r) {
+        tlsProbe(e.address, e.sni, timeout: const Duration(seconds: 3)).then((
+          r,
+        ) {
           e.lastOk = r.ok;
           e.lastMs = r.ms;
           e.lastTestAtMs = DateTime.now().millisecondsSinceEpoch;
@@ -891,13 +932,13 @@ class PsiphonController extends ChangeNotifier {
   /// fresh reachable edges are fed (see cdnEdgesForCore).
   ({List<String> akamai, List<String> fastly}) _edgesForCore() =>
       settings.cdnFronting
-          ? cdnEdgesForCore(
-              settings.cdnEdges,
-              autoUse: settings.edgeAutoUse,
-              pinnedId: settings.pinnedEdgeId,
-              nowMs: DateTime.now().millisecondsSinceEpoch,
-            )
-          : (akamai: const <String>[], fastly: const <String>[]);
+      ? cdnEdgesForCore(
+          settings.cdnEdges,
+          autoUse: settings.edgeAutoUse,
+          pinnedId: settings.pinnedEdgeId,
+          nowMs: DateTime.now().millisecondsSinceEpoch,
+        )
+      : (akamai: const <String>[], fastly: const <String>[]);
 
   bool get _hasEdges {
     final e = _edgesForCore();
@@ -927,6 +968,11 @@ class PsiphonController extends ChangeNotifier {
     // settled on the success path; the finally below disarms
     // it on every other exit.
     var attemptSettled = false;
+    // Build 2205 (scan 6/7): once the start intent is
+    // issued, every failure/cancel path stops the engine
+    // — a late start (VPN-consent window included) must
+    // never orphan behind a disconnect or a failure.
+    var startIssued = false;
     try {
       // One tunnel at a time: the other engines go off first.
       await stopOtherEngine?.call();
@@ -1003,6 +1049,7 @@ class PsiphonController extends ChangeNotifier {
         bridgeMode: settings.bridgeMode,
       );
       checkAlive();
+      startIssued = true;
       await PsiphonPlatform.setOn(
         vpnMode: settings.vpnMode,
         region: settings.region,
@@ -1099,8 +1146,10 @@ class PsiphonController extends ChangeNotifier {
         // of 2089, whose pasted logs were two content-free
         // lines.
         final dir = await workDir();
-        final sessionTail =
-            await _tailLines(File('${dir.path}/psiphon.log'), 15);
+        final sessionTail = await _tailLines(
+          File('${dir.path}/psiphon.log'),
+          15,
+        );
         await disconnect();
         throw StateError(
           sessionTail.isEmpty
@@ -1108,6 +1157,28 @@ class PsiphonController extends ChangeNotifier {
               : 'connect-timeout — the Psiphon log tail:\n$sessionTail',
         );
       }
+      // Build 2205 (scan 16): connected is the core's
+      // flag; a real request through its SOCKS is the
+      // proof. Bounded retries (a fresh tunnel settles);
+      // no pass = connected-but-dead, stopped by the
+      // catch below, winner never recorded.
+      var proven = false;
+      for (var attempt = 0; attempt < 3 && !proven; attempt++) {
+        checkAlive();
+        proven = await proofCheck() >= 0;
+        if (!proven && attempt < 2) {
+          await Future<void>.delayed(const Duration(seconds: 3));
+          state = await PsiphonPlatform.state();
+          if (!state.connected) break;
+        }
+      }
+      if (!proven) {
+        throw StateError(
+          'Psiphon reported connected, but no traffic '
+          'passed through it — the connection was not started.',
+        );
+      }
+      trafficProven = true;
       // Build 2088: the attempt resolved — settle its
       // watchdog (disarm, or hand the deadline to the tail
       // timer when a proxy-only start call is still inside
@@ -1121,20 +1192,33 @@ class PsiphonController extends ChangeNotifier {
       _lastSampleAt = DateTime.now();
       _startPolling();
     } catch (e) {
+      // Build 2205 (scan 6/7): stop the engine this
+      // attempt started, whatever ended the attempt.
+      // Idempotent; a newer attempt cannot exist yet
+      // (connecting clears in the finally below).
+      if (startIssued) {
+        try {
+          await PsiphonPlatform.stop();
+        } catch (stopError) {
+          lastError = 'Psiphon did not stop: $stopError';
+        }
+      }
       // Build 2095 (audit 2.1): a user-cancelled attempt
       // unwinds quietly.
       if (e is _PsiphonConnectCancelled) {
-        lastError = null;
+        if (lastError == null ||
+            !lastError!.startsWith('Psiphon did not stop')) {
+          lastError = null;
+        }
         return;
       }
       // Build 2087: the wedge's code becomes a plain sentence
       // on the error surface — the raw "Bad state" form of it
       // would tell the owner nothing.
-      lastError =
-          e is StateError && e.message == 'start-wedged'
-              ? 'Psiphon got stuck while starting and its process '
-                  'was restarted. Tap Connect to try again.'
-              : e.toString();
+      lastError = e is StateError && e.message == 'start-wedged'
+          ? 'Psiphon got stuck while starting and its process '
+                'was restarted. Tap Connect to try again.'
+          : e.toString();
       rethrow;
     } finally {
       // Build 2088: a failed attempt leaves no deadline
@@ -1193,8 +1277,7 @@ class PsiphonController extends ChangeNotifier {
     }
     try {
       final dir = await workDir();
-      final sessionTail =
-          await _tailLines(File('${dir.path}/psiphon.log'), 20);
+      final sessionTail = await _tailLines(File('${dir.path}/psiphon.log'), 20);
       final buf = StringBuffer()
         ..writeln(
           '==== psiphon establishment evidence '
@@ -1210,11 +1293,8 @@ class PsiphonController extends ChangeNotifier {
       } else {
         buf.writeln('(the session log wrote nothing)');
       }
-      await File('${dir.parent.path}/crash.log').writeAsString(
-        buf.toString(),
-        mode: FileMode.append,
-        flush: true,
-      );
+      await File('${dir.parent.path}/crash.log')
+          .writeAsString(buf.toString(), mode: FileMode.append, flush: true);
     } catch (_) {
       // Evidence only; a failed dump changes nothing.
     }
@@ -1290,7 +1370,14 @@ class PsiphonController extends ChangeNotifier {
       await Future<void>.delayed(const Duration(milliseconds: 200));
     }
     state = await PsiphonPlatform.state();
+    // Build 2205 (scan 5): expiry is not success.
+    if (state.running) {
+      lastError =
+          'Psiphon did not stop — the session may still be '
+          'running. Try Disconnect again.';
+    }
     exitInfo = null;
+    if (!state.running) trafficProven = false;
     notifyListeners();
   }
 

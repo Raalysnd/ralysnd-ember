@@ -665,7 +665,8 @@ PersistentKeepalive = 25
       final c = XrayController();
       c.subscriptionFetcher = (
         url, {
-        certPin = '',
+        allowCleartext = false,
+    certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',

@@ -1195,7 +1195,7 @@ class WireGuardServersView extends StatelessWidget {
   Widget build(BuildContext context) {
     return MapListFrost(
       settle: true,
-      child: ListenableBuilder(
+      child: EmberPollBuilder(
         listenable: xray,
         builder: (context, _) {
           final profiles = wgProfilesOf(xray);
@@ -1588,7 +1588,7 @@ class WireGuardAboutView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: xray,
       builder: (context, _) {
         final count = wgProfilesOf(xray).length;

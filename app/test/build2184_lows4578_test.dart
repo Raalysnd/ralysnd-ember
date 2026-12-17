@@ -129,6 +129,12 @@ void main() {
         if (call.method == 'xrayStop' && stopCalls++ == 0) {
           throw PlatformException(code: 'stop-failed');
         }
+        if (call.method == 'xrayState') return {'running': false};
+        // Build 2205: teardown isolates the stop throw;
+        // the reconnect is what fails here.
+        if (call.method == 'xraySetOn') {
+          throw PlatformException(code: 'no-core');
+        }
         return null;
       });
       final controller = XrayController();
@@ -164,7 +170,7 @@ void main() {
     test('wiring: arm/disarm is try/finally around disconnect', () {
       final src = _src('lib/xray/xray_controller.dart');
       final at = src.indexOf('Future<void> retryWithLoweredMtu()');
-      final body = src.substring(at, at + 1600);
+      final body = src.substring(at, at + 3200);
       expect(body.contains('try {'), isTrue);
       expect(body.contains('await disconnect();'), isTrue);
       expect(body.contains('} finally {'), isTrue);

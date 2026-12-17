@@ -252,16 +252,14 @@ void main() {
       expect(svc, contains('Psiphon server entries are missing'));
     });
 
-    test('PsiphonBoxCore deletion is deferred explicitly', () {
+    test('PsiphonBoxCore is deleted (build 2205)', () {
       final svc = kt('PsiphonVpnService.kt');
-      expect(svc, contains('deletion deferred'));
       expect(
         File(
           'android/app/src/main/kotlin/com/ralysnd/ember/PsiphonBoxCore.kt',
         ).existsSync(),
-        isTrue,
+        isFalse,
       );
-      // Still no callers on the start path.
       expect(svc, isNot(contains('PsiphonBoxCore.start(')));
     });
   });

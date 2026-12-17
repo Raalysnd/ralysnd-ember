@@ -55,8 +55,8 @@ const storeUnreadableMessage =
 /// (and a journal line) until a save vaults cleanly again.
 const vaultWriteFailedMessage =
     'The device vault could not store your credentials, so '
-    'they are saved unencrypted on this device for now. '
-    'Saving again will retry the vault.';
+    'changes are not being saved to disk (no unencrypted '
+    'fallback). Saving again will retry the vault.';
 
 class AtomicJsonStore {
   AtomicJsonStore(this.file);
@@ -172,6 +172,12 @@ class AtomicJsonStore {
     await file.parent.create(recursive: true);
     final tmp = File('${file.path}.tmp');
     await tmp.writeAsBytes(bytes, flush: true);
+    // Build 2205 (scan 45): owner-only (0600) — session
+    // configs and stores carry credentials. Best-effort:
+    // a platform without chmod keeps the app-private dir.
+    try {
+      await Process.run('chmod', ['600', tmp.path]);
+    } catch (_) {}
     await tmp.rename(file.path);
   }
 }

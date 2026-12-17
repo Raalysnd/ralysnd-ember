@@ -172,6 +172,19 @@ class OvpnProfile {
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'config': config};
 
+  /// Build 2205 (scan 19): the backup/export shape — the
+  /// config with every inline secret block scrubbed (see
+  /// [scrubOvpnConfig]). A backup never carries a private
+  /// key or tls-crypt static key, exactly as it never
+  /// carries the username/password vault pair; a restored
+  /// profile needs its .ovpn re-imported to reconnect,
+  /// the established credentials trade.
+  Map<String, dynamic> toBackupJson() => {
+    'id': id,
+    'name': name,
+    'config': scrubOvpnConfig(config),
+  };
+
   /// A stored user profile (its parse is recomputed from text).
   factory OvpnProfile.fromJson(Map<dynamic, dynamic> j) => OvpnProfile.parse(
     id: (j['id'] as String?) ?? '',
@@ -362,4 +375,119 @@ String ovpnContentId(String normalizedConfig) {
     }
   }
   return 'user-${hash.toRadixString(16).padLeft(16, '0')}';
+}
+
+/// Build 2205 (scan 19): inline blocks whose BODY is secret
+/// key material. <ca>/<cert> are public and stay.
+const ovpnSecretBlockTags = <String>{
+  'key',
+  'tls-auth',
+  'tls-crypt',
+  'tls-crypt-v2',
+  'pkcs12',
+  'secret',
+  'auth-user-pass',
+};
+
+/// The placeholder body [scrubOvpnConfig] leaves inside a
+/// secret block; [restoreOvpnConfig] recognises it.
+const ovpnVaultPlaceholder = '# ember-vault: stored in the device vault';
+
+/// The vault key a profile's inline secret blocks ride
+/// under (build 2205, scan 19) — one JSON map of
+/// tag → body, beside the credential pair's own key.
+String ovpnSecretsVaultKey(String profileId) =>
+    'openvpn_profile_secrets_$profileId';
+
+/// The inline secret blocks of [config], tag → body
+/// (first occurrence wins; a profile carries each once).
+Map<String, String> ovpnSecretBlocksOf(String config) {
+  final out = <String, String>{};
+  String? tag;
+  final body = StringBuffer();
+  for (final raw in config.split('\n')) {
+    final line = raw.trim().toLowerCase();
+    if (tag == null) {
+      if (line.startsWith('<') &&
+          line.endsWith('>') &&
+          ovpnSecretBlockTags.contains(line.substring(1, line.length - 1))) {
+        tag = line.substring(1, line.length - 1);
+        body.clear();
+      }
+      continue;
+    }
+    if (line == '</$tag>') {
+      out.putIfAbsent(tag, () => body.toString().trim());
+      tag = null;
+      continue;
+    }
+    body.writeln(raw);
+  }
+  return out;
+}
+
+/// [config] with every inline secret block's body replaced
+/// by [ovpnVaultPlaceholder] (build 2205, scan 19). The
+/// block tags stay, so the profile's shape (needsAuth,
+/// authenticatedControl) still parses truthfully; the key
+/// material itself lives only in the vault.
+String scrubOvpnConfig(String config) {
+  // Join-based (not writeln-per-split-line): a config that
+  // already ends in a newline must not gain another one on
+  // every save — scrubbing is idempotent.
+  final out = <String>[];
+  String? tag;
+  for (final raw in config.split('\n')) {
+    final line = raw.trim().toLowerCase();
+    if (tag == null) {
+      out.add(raw);
+      if (line.startsWith('<') &&
+          line.endsWith('>') &&
+          ovpnSecretBlockTags.contains(line.substring(1, line.length - 1))) {
+        tag = line.substring(1, line.length - 1);
+        out.add(ovpnVaultPlaceholder);
+      }
+      continue;
+    }
+    if (line == '</$tag>') {
+      out.add(raw);
+      tag = null;
+    }
+    // Secret body lines are dropped.
+  }
+  return out.join('\n');
+}
+
+/// The inverse of [scrubOvpnConfig]: placeholder bodies are
+/// refilled from [secrets] (tag → body) for the connect
+/// path. A placeholder with no vault entry stays a
+/// placeholder — the core then fails honestly instead of
+/// the app inventing key material.
+String restoreOvpnConfig(String config, Map<String, String> secrets) {
+  final out = <String>[];
+  String? tag;
+  for (final raw in config.split('\n')) {
+    final line = raw.trim().toLowerCase();
+    if (tag == null) {
+      out.add(raw);
+      if (line.startsWith('<') &&
+          line.endsWith('>') &&
+          ovpnSecretBlockTags.contains(line.substring(1, line.length - 1))) {
+        tag = line.substring(1, line.length - 1);
+      }
+      continue;
+    }
+    if (line == '</$tag>') {
+      out.add(raw);
+      tag = null;
+      continue;
+    }
+    if (raw.trim() == ovpnVaultPlaceholder) {
+      final body = secrets[tag];
+      if (body != null && body.isNotEmpty) out.add(body);
+      continue;
+    }
+    out.add(raw);
+  }
+  return out.join('\n');
 }

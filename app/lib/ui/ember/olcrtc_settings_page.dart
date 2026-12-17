@@ -177,7 +177,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       ..olcrtcVideoQrRecovery = _v('videoQrRecovery')
       ..olcrtcVideoTileModule = _v('videoTileModule')
       ..olcrtcVideoTileRs = _v('videoTileRs');
-    await Clipboard.setData(ClipboardData(text: buildOlcrtcLink(probe)));
+    await copySensitive(buildOlcrtcLink(probe));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
          SnackBar(content: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageOlcrtcLinkCopied)),
@@ -318,7 +318,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
         : _state.stage == 'error'
         ? AppLocalizations.of(context).emberDnsttSettingsPageClientStoppedUnexpectedly
         : AppLocalizations.of(context).emberOlcrtcSettingsPageClientIsNotRunning;
-    return Scaffold(
+    return OverlayGuard(child: Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,
       appBar: AppBar(
@@ -511,9 +511,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                           minimumSize: const Size(0, 48),
                         ),
                         onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: _state.logTail),
-                          );
+                          await copySensitive(_state.logTail);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                                SnackBar(
@@ -562,6 +560,6 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
           ),
         ),
       ),
-    );
+    ));
   }
 }

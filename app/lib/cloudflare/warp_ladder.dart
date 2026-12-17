@@ -105,14 +105,21 @@ class FileWarpLadderStore implements WarpLadderStore {
 
   final Future<File>? _file;
 
-  static Future<File> _defaultFile() async {
-    final filesDir = File(await AndroidCore.dataDir()).parent.path;
+  /// Build 2205 repair: null when the platform has no data
+  /// dir (tests, desktop) — the store must never fall back
+  /// to a CWD-relative `warp/ladder.json`, which polluted
+  /// the repo and leaked block marks across test runs.
+  static Future<File?> _defaultFile() async {
+    final dataDir = await AndroidCore.dataDir();
+    if (dataDir.isEmpty || !dataDir.startsWith('/')) return null;
+    final filesDir = File(dataDir).parent.path;
     return File('$filesDir/warp/ladder.json');
   }
 
   @override
   Future<Map<String, int>> read() async {
     final f = _file != null ? await _file : await _defaultFile();
+    if (f == null) return {};
     final store = AtomicJsonStore(f);
     final doc = await store.read();
     if (doc == null) return {};
@@ -126,6 +133,7 @@ class FileWarpLadderStore implements WarpLadderStore {
   @override
   Future<void> write(Map<String, int> marks) async {
     final f = _file != null ? await _file : await _defaultFile();
+    if (f == null) return;
     await AtomicJsonStore(f).write(marks);
   }
 }

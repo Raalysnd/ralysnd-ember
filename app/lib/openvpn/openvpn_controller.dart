@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -116,6 +117,17 @@ class OpenVpnController extends ChangeNotifier {
   Future<void> load() async {
     await _loadStore();
     await _migrateInlineCredentials();
+    // Build 2205 (scan 19): pre-2205 stores carry inline
+    // secret blocks in plaintext — vault + re-save scrubbed
+    // (the _saveStore vault-first path does both; a vault
+    // failure refuses the write and surfaces storeError).
+    if (userProfiles.any(
+      (p) => ovpnSecretBlocksOf(p.config).values.any(
+        (b) => b.isNotEmpty && b != ovpnVaultPlaceholder,
+      ),
+    )) {
+      await _saveStore();
+    }
     _state = await OpenVpnPlatform.state();
     _syncPoller();
     notifyListeners();
@@ -338,11 +350,48 @@ class OpenVpnController extends ChangeNotifier {
       _storeProtected = false;
     }
     try {
+      // Build 2205 (scan 19): vault every profile's inline
+      // secret blocks FIRST; persist only the scrubbed
+      // shape, and only when every vault write landed.
+      // Vault failure refuses the save (previous document
+      // stays) and surfaces — never plaintext (scan 44).
+      for (final p in userProfiles) {
+        final secrets = <String, String>{
+          for (final e in ovpnSecretBlocksOf(p.config).entries)
+            if (e.value.isNotEmpty && e.value != ovpnVaultPlaceholder)
+              e.key: e.value,
+        };
+        if (secrets.isEmpty) continue;
+        final ok = await SecretStore.store(
+          ovpnSecretsVaultKey(p.id),
+          jsonEncode(secrets),
+        );
+        if (!ok) {
+          storeError =
+              'Could not save the OpenVPN profile securely '
+              '(device vault unavailable) — nothing was '
+              'written unencrypted.';
+          notifyListeners();
+          return;
+        }
+      }
+      // In-memory profiles become the scrubbed shape too;
+      // the live config is rebuilt from the vault at
+      // connect time, in memory only.
+      userProfiles = [
+        for (final p in userProfiles)
+          OvpnProfile.parse(
+            id: p.id,
+            name: p.name,
+            text: scrubOvpnConfig(p.config),
+            credKey: p.credKey,
+          ),
+      ];
       final store = await _atomicStore();
       await store.write({
         'schemaVersion': 1,
         'selectedId': selectedId,
-        'profiles': [for (final p in userProfiles) p.toJson()],
+        'profiles': [for (final p in userProfiles) p.toBackupJson()],
       });
       // Build 2071 (review §5.4): the store's write never
       // throws, so read its outcome — a failure surfaces on
@@ -396,7 +445,8 @@ class OpenVpnController extends ChangeNotifier {
     final body = pair == null ? clean : stripInlineCredentials(clean);
     final normalized = normalizeConfig(body);
     for (final existing in userProfiles) {
-      if (existing.config == normalized) {
+      if (existing.config == normalized ||
+          existing.config == scrubOvpnConfig(normalized)) {
         // Build 2098 (post-2097 audit L7): an import landing
         // DURING a connect attempt must not re-point the
         // selection under it — the profile still imports
@@ -469,6 +519,8 @@ class OpenVpnController extends ChangeNotifier {
       selectedId = userProfiles.firstOrNull?.id ?? '';
     }
     await OpenVpnPlatform.deleteCredentials(id);
+    // Build 2205 (scan 19): the inline-secrets vault entry goes too.
+    await SecretStore.delete(ovpnSecretsVaultKey(id));
     await _saveStore();
     notifyListeners();
   }
@@ -579,6 +631,27 @@ class OpenVpnController extends ChangeNotifier {
     _lastTick = now;
   }
 
+  /// Build 2205 (scan 19): [p]'s config with its vaulted
+  /// secret blocks restored, in memory only.
+  Future<String> _liveConfigOf(OvpnProfile p) async {
+    final raw = await SecretStore.load(ovpnSecretsVaultKey(p.id));
+    if (raw == null || raw.isEmpty) return p.config;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return restoreOvpnConfig(p.config, {
+          for (final e in decoded.entries)
+            if (e.key is String && e.value is String)
+              e.key as String: e.value as String,
+        });
+      }
+    } catch (_) {
+      // A damaged vault blob reads as no blob; the core
+      // then fails honestly on the placeholder.
+    }
+    return p.config;
+  }
+
   /// Connects the selected profile. When it needs credentials
   /// and none are usable, throws StateError('credentials-required')
   /// and the UI asks (with an optional save) and calls again
@@ -660,7 +733,10 @@ class OpenVpnController extends ChangeNotifier {
         'that file.',
       );
     }
-    final verdict = await OpenVpnPlatform.validate(p.config);
+    // Build 2205 (scan 19): rebuild the live config from
+    // the vault, in memory only — never written to disk.
+    final liveConfig = await _liveConfigOf(p);
+    final verdict = await OpenVpnPlatform.validate(liveConfig);
     if (verdict.isNotEmpty) throw StateError('core-rejected:$verdict');
     // Build 2095 (audit 2.1): a disconnect during the
     // credential/validation window cancels the connect.
@@ -675,7 +751,7 @@ class OpenVpnController extends ChangeNotifier {
       await OpenVpnPlatform.setOn(
         profileId: p.id,
         name: p.name,
-        config: p.config,
+        config: liveConfig,
         credKey: p.credKey,
         user: user,
         pass: pass,

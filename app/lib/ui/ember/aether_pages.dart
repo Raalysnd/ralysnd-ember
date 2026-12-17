@@ -197,8 +197,12 @@ class _AetherStatusCard extends StatelessWidget {
             ).emberAetherPagesCloudflareMasqueInMasque,
             _ => 'CLOUDFLARE · ${title.toUpperCase()}',
           };
-    final stateWord = on
+    final stateWord = on &&
+            !controller.exitUnverified &&
+            controller.exitTrace != null
         ? AppLocalizations.of(context).emberHomeConnected
+        : on
+        ? AppLocalizations.of(context).emberShellTunnelUpNotProven
         : state.running || controller.connecting
         ? (state.stageLabel.isNotEmpty
               ? state.stageLabel
@@ -572,7 +576,7 @@ class _AetherLogCardState extends State<_AetherLogCard> {
               MapActionPill(
                 icon: Icons.copy_rounded,
                 label: AppLocalizations.of(context).emberDnsttSettingsPageCopy,
-                onTap: () => Clipboard.setData(ClipboardData(text: log)),
+                onTap: () => copySensitive(log),
               ),
             ],
           ),
@@ -870,7 +874,7 @@ class WarpHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: warp,
       builder: (context, _) {
         final o = warp.options;
@@ -1207,7 +1211,7 @@ class MasqueHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: masque,
       builder: (context, _) {
         final o = masque.options;
@@ -1725,7 +1729,7 @@ class AetherOptionsPage extends StatelessWidget {
       ),
       body: EmberBackground(
         banded: true,
-        child: ListenableBuilder(
+        child: EmberPollBuilder(
           listenable: controller,
           builder: (context, _) {
             final o = controller.options;
@@ -2132,7 +2136,7 @@ class AetherServersView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: controller,
       builder: (context, _) {
         final state = controller.state;
@@ -2351,7 +2355,7 @@ class AetherAboutView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: controller,
       builder: (context, _) {
         final state = controller.state;

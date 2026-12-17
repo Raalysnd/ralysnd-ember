@@ -16,6 +16,7 @@ import java.net.SocketTimeoutException
 import java.net.URL
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlin.concurrent.thread
@@ -528,16 +529,17 @@ object MasqueSni {
     const val DEFAULT = "chatgpt.com"
     private const val PREFS = "masque_sni"
 
-    /** Candidates in preference order; the filtered
-     *  cloudflare name stays last for networks where it
-     *  still works. */
+    /** Candidates in preference order. Build 2205 (scan
+     *  32): www.cloudflare.com is NOT a candidate — it is
+     *  the filtered legacy default, and keeping it last
+     *  meant a fully-filtered walk ended by dialing the
+     *  one name known dead. */
     val CANDIDATES = listOf(
         "chatgpt.com",
         "www.microsoft.com",
         "www.apple.com",
         "www.wikipedia.org",
         "www.google.com",
-        "www.cloudflare.com",
     )
 
     data class Probe(val sni: String, val pingMs: Long) {
@@ -584,9 +586,18 @@ object MasqueSni {
             ).matches(sni.lowercase())
 
     fun order(context: Context, extra: String): List<Probe> {
+        // Build 2205 (scan 32): a manual SNI is the user's
+        // explicit choice — it is the ONLY name walked
+        // (probe result reported, never silently replaced
+        // by rotation to a name they did not pick). An
+        // invalid manual name never reaches here as a
+        // silent default either: connectMasque refuses it
+        // by name before probing.
+        if (validSni(extra)) {
+            return listOf(probe(extra.lowercase()))
+        }
         val remembered = remembered(context)
         val names = LinkedHashSet<String>()
-        if (validSni(extra)) names.add(extra.lowercase())
         remembered?.let { if (validSni(it)) names.add(it) }
         names.addAll(CANDIDATES)
         // Build 2198 (audit Medium): probe in PARALLEL. The
@@ -613,10 +624,20 @@ object MasqueSni {
             pool.shutdownNow()
         }
         val working = probes.filter { it.ok }.sortedBy { it.pingMs }
+        // Build 2205 (scan 33): probe-failed names do NOT
+        // each walk the whole carrier ladder — that
+        // multiplied a dead network's connect by the list
+        // length. Only names that answered are walked;
+        // when none answered, ONE fallback (remembered,
+        // else preference-first) still walks, because a
+        // probe failure is evidence, not proof.
         return if (working.isNotEmpty()) {
-            working + probes.filter { !it.ok }
+            working
         } else {
-            probes
+            listOfNotNull(
+                probes.firstOrNull { it.sni == remembered }
+                    ?: probes.firstOrNull(),
+            )
         }
     }
 
@@ -1191,6 +1212,20 @@ class AetherSlot(
     @Volatile private var ladderActive: Boolean = false
     @Volatile private var ladderAbort: Boolean = false
 
+    // Build 2205 (scan 1): the connect generation. A start
+    // claims it at MethodChannel receipt (MainActivity,
+    // main thread); stop() advances it from the control
+    // lane, so a start still QUEUED behind a ladder walk
+    // refuses itself at dequeue instead of resurrecting a
+    // session the user already disconnected, and a walk
+    // in flight reads the advance as its abort.
+    private val connectGen = AtomicLong(0)
+
+    fun claimConnect(): Long = connectGen.incrementAndGet()
+
+    private fun superseded(gen: Long): Boolean =
+        gen != 0L && gen != connectGen.get()
+
     // Build 2083: the tlshello exit port this run dials out
     // through (AetherXrayExit), 0 when the run has none. The
     // exit is started in start() and stopped with the run.
@@ -1349,7 +1384,12 @@ class AetherSlot(
      * alongside, so a winner stored by builds 2032–2073 still
      * resolves and a downgrade still finds the new one.
      */
-    fun ensureIdentity(context: Context, protocol: String): String {
+    fun ensureIdentity(
+        context: Context,
+        protocol: String,
+        gen: Long = 0,
+    ): String {
+        if (superseded(gen)) return "the connect was stopped"
         // Build 2129: mim joins the MASQUE family here — both
         // of its hops are MASQUE and, unlike gool (whose inner
         // WireGuard identity is its own <masque config>-gool
@@ -1411,8 +1451,9 @@ class AetherSlot(
         val ordered = (listOfNotNull(rungs.firstOrNull { it.key == remembered }) + rungs).distinct()
         val started = SystemClock.elapsedRealtime()
         for (rung in ordered) {
+            if (superseded(gen)) break
             if (SystemClock.elapsedRealtime() - started > 180_000) break
-            if (runRegister(context, which, rung)) {
+            if (runRegister(context, which, rung, gen)) {
                 if (identityValid(context, protocol)) {
                     AetherRegisterMemory.remember(context, network, id, rung.key)
                     prefs.edit().putString("rung-$id", rung.key).apply()
@@ -1449,11 +1490,11 @@ class AetherSlot(
      * 35 s clock, as in ralysnd — the clock covers the register
      * run itself.
      */
-    private fun runRegister(context: Context, which: String, rung: Rung): Boolean {
-        if (!rung.tlsHello) return runRegisterAttempt(context, which, rung, null)
+    private fun runRegister(context: Context, which: String, rung: Rung, gen: Long = 0): Boolean {
+        if (!rung.tlsHello) return runRegisterAttempt(context, which, rung, null, gen)
         val port = AetherXrayExit.start(context) ?: return false
         try {
-            return runRegisterAttempt(context, which, rung, AetherXrayExit.upstream(port))
+            return runRegisterAttempt(context, which, rung, AetherXrayExit.upstream(port), gen)
         } finally {
             AetherXrayExit.stop(context, port)
         }
@@ -1464,6 +1505,7 @@ class AetherSlot(
         which: String,
         rung: Rung,
         upstream: String?,
+        gen: Long = 0,
     ): Boolean {
         val dir = dataDir(context)
         val bin = binary(context)
@@ -1508,6 +1550,11 @@ class AetherSlot(
         val deadline = SystemClock.elapsedRealtime() + 35_000
         while (true) {
             if (proc.waitUpTo(250)) break
+            if (superseded(gen)) {
+                proc.killHard()
+                log("register $which (${rung.key}): stopped")
+                return false
+            }
             if (SystemClock.elapsedRealtime() > deadline) {
                 proc.killHard()
                 log("register $which (${rung.key}): gave up")
@@ -1523,8 +1570,28 @@ class AetherSlot(
     // ── the tunnel process ────────────────────────────────────────
 
     @Synchronized
-    fun start(context: Context, options: AetherRunOptions): Boolean {
+    fun start(
+        context: Context,
+        options: AetherRunOptions,
+        gen: Long = 0,
+    ): Boolean {
         lastContext = context.applicationContext
+        // Build 2205 (scan 1/32): a queued start a stop
+        // overtook refuses itself; an invalid manual SNI
+        // fails by name instead of silently dialing the
+        // default name.
+        if (superseded(gen)) {
+            stage = AetherStage.STOPPED
+            lastError = "the connect was stopped"
+            return false
+        }
+        if (options.sni.isNotEmpty() && !MasqueSni.validSni(options.sni)) {
+            stage = AetherStage.FAILED
+            lastError =
+                "the MASQUE SNI \"${options.sni}\" is not a usable " +
+                    "hostname — fix it in settings or clear it"
+            return false
+        }
         stopLocked()
         reapOrphan(context)
         val bin = binary(context)
@@ -1647,8 +1714,25 @@ class AetherSlot(
      * caller raises the TUN), {ok: false, error} on total
      * failure (the engine is stopped).
      */
-    fun connectMasque(context: Context, options: AetherRunOptions): Map<String, Any> {
+    fun connectMasque(
+        context: Context,
+        options: AetherRunOptions,
+        gen: Long = 0,
+    ): Map<String, Any> {
         lastContext = context.applicationContext
+        // Build 2205 (scan 1/32): a queued ladder a stop
+        // overtook never starts; an invalid manual SNI is
+        // refused by name, never silently replaced.
+        if (superseded(gen)) {
+            return mapOf("ok" to false, "error" to "the connect was stopped")
+        }
+        if (options.sni.isNotEmpty() && !MasqueSni.validSni(options.sni)) {
+            return mapOf(
+                "ok" to false,
+                "error" to "the MASQUE SNI \"${options.sni}\" is not a " +
+                    "usable hostname — fix it in settings or clear it",
+            )
+        }
         val remembered = MasqueCarrier.rememberedRung(context)
         ladderActive = true
         ladderAbort = false
@@ -1683,7 +1767,8 @@ class AetherSlot(
           for (sniProbe in sniOrder) {
             val sni = sniProbe.sni
             for (rung in rungs) {
-                if (ladderAbort) {
+                if (ladderAbort || superseded(gen)) {
+                    stopLocked()
                     return mapOf("ok" to false, "error" to "the connect was stopped")
                 }
                 if (SystemClock.elapsedRealtime() - startedAll >
@@ -1705,6 +1790,13 @@ class AetherSlot(
                     rung.applyTo(options).copy(sni = sni),
                 )
                 if (outcome.error == null) {
+                    if (ladderAbort || superseded(gen)) {
+                        stopLocked()
+                        return mapOf(
+                            "ok" to false,
+                            "error" to "the connect was stopped",
+                        )
+                    }
                     if (options.transport == "auto") {
                         MasqueCarrier.remember(context, rung)
                     }
@@ -2208,7 +2300,13 @@ class AetherSlot(
      */
     @Synchronized
     fun stop() {
-        if (ladderActive) ladderAbort = true
+        // Build 2205 (scan 1): always advance the
+        // generation and set the abort — a stop must kill
+        // a QUEUED start/ladder too, not only a walk
+        // already active. The next claimed connect resets
+        // the abort at its entry.
+        connectGen.incrementAndGet()
+        ladderAbort = true
         stopLocked()
     }
 

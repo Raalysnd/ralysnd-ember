@@ -882,7 +882,7 @@ void main() {
       expect(controller, contains('_storedLabDialCandidate'));
       final stop = _segment(
         controller,
-        'Future<void> _stopTunnel()',
+        'Future<bool> _stopTunnel() async {',
         'Future<(String, bool)> _testConfigFor',
       );
       expect(stop, contains('_clearLabDialState();'));

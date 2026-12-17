@@ -73,10 +73,23 @@ const profileSecretFields = <String>{
   'wgPostUp',
   'wgPreDown',
   'wgPostDown',
+  // Build 2205 (scan 43): the remaining sensitive profile
+  // fields. sshUser is half the SSH credential; xhttpExtra
+  // and finalMask are verbatim JSON blobs that can embed
+  // headers/keys; spiderX is a REALITY path secret;
+  // exitIp/exitCountryCode are observed-exit identifiers
+  // that must not ride state.json or a backup.
+  'sshUser',
+  'xhttpExtra',
+  'finalMask',
+  'spiderX',
+  'exitIp',
+  'exitCountryCode',
 };
 
 /// The WarpProfile JSON fields whose values are SECRETS
-/// (build 2159, S-1): NONE today. WarpProfile.toJson
+/// (build 2159, S-1): finalMask since build 2205 (scan
+/// 43); otherwise none. WarpProfile.toJson
 /// (xray_models.dart) carries only shaping choices —
 /// protocol, transport, scan, SNI, DNS, exit location, a
 /// pinned gateway, obfuscation, ECH, finalmask, dial mode
@@ -88,7 +101,11 @@ const profileSecretFields = <String>{
 /// a future secret field is covered by adding its name
 /// here — and so the empty truth is pinned by a test
 /// instead of assumed.
-const warpProfileSecretFields = <String>{};
+const warpProfileSecretFields = <String>{
+  // Build 2205 (scan 43): WarpProfile.finalMask is the same
+  // verbatim-blob class as Profile.finalMask.
+  'finalMask',
+};
 
 /// The Subscription JSON fields whose values are SECRETS
 /// (build 2159, S-1): both fetch URLs (a subscription URL
@@ -180,8 +197,7 @@ Map<String, Object?> extractWarpProfileSecrets(Map<String, dynamic> warpJson) {
 }
 
 /// A copy of a warp profile JSON map with every secret
-/// field blanked (build 2159, S-1) — an identity copy
-/// while [warpProfileSecretFields] is empty.
+/// field blanked (build 2159, S-1).
 Map<String, dynamic> scrubWarpProfileJson(Map<String, dynamic> warpJson) {
   final out = Map<String, dynamic>.of(warpJson);
   for (final field in warpProfileSecretFields) {
@@ -322,5 +338,123 @@ Map<String, dynamic> applySubscriptionSecrets(
     });
     out['deletedProfileData'] = restored;
   }
+  return out;
+}
+
+/// Build 2205 (scan 43/44): the XraySettings secret keys,
+/// the single list the controller's vault/scrub/overlay
+/// must iterate (it previously kept its own copy in
+/// xray_controller.dart, which is how configMixins — a
+/// verbatim JSON merge that can embed credentials — and
+/// olcrtcRoom — the room both peers join, half the
+/// olcrtc credential beside olcrtcKey — stayed plaintext).
+const settingsSecretFields = <String>{
+  'regionHopPanelPassword',
+  'regionHopRelays',
+  'regionHopPanelUrl',
+  'lanSharePass',
+  'localProxyPass',
+  'deviceHwid',
+  'olcrtcKey',
+  'olcrtcToken',
+  'olcrtcRoom',
+  'configMixins',
+};
+
+/// Build 2205 (scan 44): vault-write policy, fail-closed.
+/// When any vault write fails the store document must NOT
+/// be written with plaintext secrets as a fallback (the
+/// pre-2205 behaviour): the previous on-disk document
+/// stays, the in-memory state stays authoritative for the
+/// session, the failure is surfaced, and the next save
+/// retries. Returns true only when the scrubbed document
+/// may be persisted.
+bool storeDocumentMayPersist({required bool vaultWriteOk}) => vaultWriteOk;
+
+/// Build 2205 (scan 21): scrub a diagnostic/log text for
+/// sharing, fail-closed. The raw Xray log names every
+/// destination and server the user reached; a share bundle
+/// must never carry them. This redacts, in order: known
+/// secret values verbatim, private-key blocks, share
+/// links and URLs, UUIDs, emails, IPv4/IPv6 literals,
+/// hostnames, long hex/base64 tokens, and key=value
+/// secret assignments. Anything the patterns cannot
+/// classify but that looks like a credential (a long
+/// opaque token) is redacted too — over-redaction is the
+/// safe direction for a user-shared bundle. Pure.
+String scrubDiagnosticText(
+  String text, {
+  Iterable<String> knownSecrets = const [],
+}) {
+  var out = text;
+  for (final secret in knownSecrets) {
+    if (secret.length >= 4) out = out.replaceAll(secret, '<redacted>');
+  }
+  out = out.replaceAll(
+    RegExp(
+      r'-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----',
+    ),
+    '<redacted-key>',
+  );
+  // Share links / URLs whole (they carry credentials in
+  // userinfo, path and query).
+  out = out.replaceAll(
+    RegExp(r'[a-zA-Z][a-zA-Z0-9+.-]*://[^\s\]"\)]+'),
+    '<redacted-url>',
+  );
+  out = out.replaceAll(
+    RegExp(
+      r'\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b',
+    ),
+    '<redacted-uuid>',
+  );
+  out = out.replaceAll(
+    RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}'),
+    '<redacted-email>',
+  );
+  // IPv6 literals (bracketed or bare, at least two colons).
+  out = out.replaceAll(
+    RegExp(r'\[[0-9a-fA-F:]{2,}\](?::\d+)?'),
+    '<redacted-ip>',
+  );
+  // Build 2205 repair: a bare all-numeric colon triple is
+  // a clock time (03:54:02), not an IPv6 literal — require
+  // a hex letter, a '::' run, or 5+ groups before redacting.
+  out = out.replaceAllMapped(
+    RegExp(r'\b(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}\b'),
+    (m) {
+      final v = m[0]!;
+      final groups = v.split(':').where((g) => g.isNotEmpty).length;
+      final isIp = v.contains('::') ||
+          RegExp(r'[a-fA-F]').hasMatch(v) ||
+          groups >= 5;
+      return isIp ? '<redacted-ip>' : v;
+    },
+  );
+  out = out.replaceAll(
+    RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
+    '<redacted-ip>',
+  );
+  // key=value / key: value secret assignments.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\b(\s*[:=]\s*)\S+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  // Hostnames (any dotted name with a letter TLD). Build
+  // 2205 repair: our own bundle section names (xray.log)
+  // and other plain file names are not hosts — a file
+  // extension is never a TLD here.
+  out = out.replaceAllMapped(
+    RegExp(r'\b(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})(?::\d+)?\b'),
+    (m) => const {'log', 'txt', 'json', 'md', 'yaml', 'yml', 'dat', 'db'}
+            .contains(m[1]!.toLowerCase())
+        ? m[0]!
+        : '<redacted-host>',
+  );
+  // Long opaque tokens (hex/base64/base64url, 24+ chars).
+  out = out.replaceAll(RegExp(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');
   return out;
 }

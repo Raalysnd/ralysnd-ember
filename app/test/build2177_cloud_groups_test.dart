@@ -392,6 +392,8 @@ void main() {
       await tester.pump();
       expect(copied, '$_uri1\n$_uri2');
       expect(find.text('Copied'), findsOneWidget);
+      // Drain copySensitive's 60 s self-clear timer.
+      await tester.pump(const Duration(seconds: 61));
     });
 
     testWidgets('delete needs two taps; second tap removes group only', (

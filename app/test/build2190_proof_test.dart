@@ -229,9 +229,10 @@ void main() {
         contains(
           'val ipv6Route = '
           'call.argument<Boolean>("ipv6Route") ?: false '
-          'inBackground(result) { '
-          'XrayTester.realPathFetch( this, url, minBytes, '
-          'timeoutMs, socksPort, socksUser, socksPass, '
+          'inControl(result) { '
+          'XrayTester.realPathFetch( '
+          'this, url, minBytes, timeoutMs, '
+          'socksPort, socksUser, socksPass, '
           'ipv6Route, ) }',
         ),
       );
@@ -703,7 +704,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2196'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2205'));
     });
   });
 

@@ -34,6 +34,12 @@ Duration enginePollPeriod({required bool foreground}) =>
 /// heartbeat is never user-visible.
 Duration corePollPeriod({required bool foreground, required bool active}) {
   if (foreground && active) return const Duration(seconds: 2);
+  // Build 2205 (scan 59): foreground-but-inactive means
+  // another engine is on stage and Mozilla has no session
+  // (a live session makes it active) — 30 s forever was
+  // pure wakeups. 60 s keeps the state near-true for a
+  // switch to Mozilla; backgrounded-inactive stays 120 s.
+  if (foreground && !active) return const Duration(seconds: 60);
   if (!foreground && !active) return const Duration(seconds: 120);
   return const Duration(seconds: 30);
 }
@@ -51,7 +57,7 @@ Duration corePollPeriod({required bool foreground, required bool active}) {
 /// next read, and session-end / backgrounding flushes still
 /// persist whatever is pending.
 Duration xrayStatsQueryPeriod({required bool foreground}) =>
-    foreground ? const Duration(seconds: 12) : const Duration(seconds: 120);
+    foreground ? const Duration(seconds: 30) : const Duration(seconds: 120);
 
 /// The minimum interval between Aether data-plane trace
 /// probes (build 2196, battery). Foreground keeps the

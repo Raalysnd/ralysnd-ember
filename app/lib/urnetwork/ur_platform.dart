@@ -142,13 +142,13 @@ class UrPlatform {
     'killSwitch': killSwitch,
   });
 
-  static Future<void> stop() => _channel.invokeMethod<void>('urStop');
+  static Future<void> stop() => _channel.invokeMethod<void>('urStop').timeout(const Duration(seconds: 15));
 
   static Future<UrState> state() async {
     // Build 2116 (AB-11) pattern: catch→stopped — a thrown
     // state read must never freeze the card on its last state.
     try {
-      final m = await _channel.invokeMapMethod<dynamic, dynamic>('urState');
+      final m = await _channel.invokeMapMethod<dynamic, dynamic>('urState').timeout(const Duration(seconds: 10));
       return m == null ? const UrState() : UrState.fromMap(m);
     } catch (_) {
       return const UrState();

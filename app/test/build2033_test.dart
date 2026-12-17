@@ -34,10 +34,10 @@ void main() {
       expect(p.port, 8443);
       expect(p.uuidOrPassword, 'secretpw');
       expect(p.sni, 'at.example.com');
-      // Build 2048: insecure=1 is ignored — the core removed the
-      // feature — so the profile imports without it, and the
-      // share link carries no insecure parameter either.
-      expect(profileToLink(p), isNot(contains('insecure')));
+      // Build 2205 pin update (2149 D3): the link's own
+      // insecure flag is honoured and round-trips.
+      expect(p.allowInsecure, isTrue);
+      expect(profileToLink(p), contains('insecure=1'));
       // Build 2089 pin update: the bundled Xray core still
       // has no AnyTLS outbound (buildOutbound stays null),
       // but the sing-box sidecar serves it now, so the
@@ -47,6 +47,7 @@ void main() {
       expect(buildOutbound(p, XraySettings()), isNull);
       final back = parseLink(profileToLink(p));
       expect(back!.protocol, Protocol.anytls);
+      expect(back.allowInsecure, isTrue);
       expect(back.uuidOrPassword, 'secretpw');
       expect(back.sni, 'at.example.com');
     });

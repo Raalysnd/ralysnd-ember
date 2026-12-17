@@ -193,7 +193,7 @@ class LanternState {
   String get stageLabel => switch (stage) {
     'starting' => 'Starting the core…',
     'up' => 'Connected',
-    'unproven' => 'Connected (unproven)',
+    'unproven' => 'Tunnel up — traffic not proven',
     'error' => 'Failed',
     _ => running ? 'Connecting…' : 'Not connected',
   };
@@ -245,7 +245,7 @@ class LanternPlatform {
     'smartOn': smartOn,
   });
 
-  static Future<void> stop() => _channel.invokeMethod<void>('lanternStop');
+  static Future<void> stop() => _channel.invokeMethod<void>('lanternStop').timeout(const Duration(seconds: 15));
 
   static Future<LanternState> state() async {
     // Build 2116 (AB-11): catch→stopped, like the rest of
@@ -254,7 +254,7 @@ class LanternPlatform {
     try {
       final m = await _channel.invokeMapMethod<dynamic, dynamic>(
         'lanternState',
-      );
+      ).timeout(const Duration(seconds: 10));
       return m == null ? const LanternState() : LanternState.fromMap(m);
     } catch (_) {
       return const LanternState();

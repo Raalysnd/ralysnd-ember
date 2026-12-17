@@ -112,10 +112,26 @@ void main() {
     });
 
     test('builder: the log level lands in the main config', () {
-      final cfg = decode(
+      // Build 2205 (scan 21): a persisted debug choice
+      // outside a detailed-logging window degrades to
+      // warning, and access logging is always off.
+      final outside = decode(
         buildTunnelConfig(vless(), XraySettings()..logLevel = 'debug'),
       );
-      expect((cfg['log'] as Map)['loglevel'], 'debug');
+      expect((outside['log'] as Map)['loglevel'], 'warning');
+      expect((outside['log'] as Map)['access'], 'none');
+      // Inside an armed window the chosen level lands.
+      final inside = decode(
+        buildTunnelConfig(
+          vless(),
+          XraySettings()
+            ..logLevel = 'debug'
+            ..detailedLogUntilMs =
+                DateTime.now().millisecondsSinceEpoch + 600000,
+        ),
+      );
+      expect((inside['log'] as Map)['loglevel'], 'debug');
+      expect((inside['log'] as Map)['access'], 'none');
     });
   });
 

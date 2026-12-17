@@ -9,6 +9,12 @@ import org.json.JSONObject
  * the score and the categories can tell "slow" from "not measured".
  */
 
+// Build 2205 (scan finding 97): ArenaMode/ArenaFail/Category
+// persist by constant name (.name/valueOf in the session
+// JSON below), so proguard-rules.pro keeps all three enums
+// whole and scripts/check-concord-dex.py gates the packaged
+// dex on every constant. Do not rename constants — stored
+// sessions would lose their mode/fail reason.
 enum class ArenaMode { QUICK, FULL }
 
 /** Why a competitor left the race, in the words the result screen shows. */

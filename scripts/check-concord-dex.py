@@ -31,7 +31,10 @@ on -- the connect-tap crash with Concord ON. If a future
 change makes the callbacks instance methods again, this
 gate fails so the shim is updated in the same build.
 """
+import hashlib
 import os
+import pathlib
+import re
 import struct
 import sys
 import zipfile
@@ -52,8 +55,17 @@ REQUIRED_STRINGS = [
 ]
 
 
+_DEX_STRINGS_CACHE = {}
+
+
 def read_dex_strings(data):
-    """Return the string table of one dex blob."""
+    """Return the string table of one dex blob (cached by
+    identity: the 2205 gate looks up ~80 classes in the same
+    dex, and reparsing the string table each time dominated
+    the runtime)."""
+    cached = _DEX_STRINGS_CACHE.get(id(data))
+    if cached is not None and cached[0] is data:
+        return cached[1]
     if len(data) < 112 or data[:4] != b"dex\n":
         raise ValueError("not a dex file")
     string_ids_size, string_ids_off = struct.unpack_from("<2I", data, 56)
@@ -74,6 +86,7 @@ def read_dex_strings(data):
         _n, p = uleb(off)
         end = data.index(b"\x00", p)
         strings.append(data[p:end].decode("utf-8", "replace"))
+    _DEX_STRINGS_CACHE[id(data)] = (data, strings)
     return strings
 
 
@@ -236,11 +249,405 @@ def class_method_flags(data, descriptor):
     return None
 
 
+# ---------------------------------------------------------------------------
+# Build 2205 (scan findings 30, 71, 73, 76, 77, 78, 95-97 +
+# libc++_shared deferral): the gate grows from the Concord
+# contract to the whole packaged native/dex contract. The
+# 2204 scan found this gate covered only 4 of 67 Gson DTOs
+# and none of: OpenVPN by-name callbacks, Concord RPC
+# protocol strings, Arena enum persistence, SONAME
+# collisions, 16 KB alignment, byte-exact provenance of
+# vendored .so files, or DT_NEEDED satisfaction.
+# ---------------------------------------------------------------------------
+
+# OpenVPN: native code resolves Session callbacks by name and
+# the external entry points bind by class+method name
+# (proguard-rules.pro, build 2028). Gate every one DEFINED.
+REQUIRED_DEFINED.update({
+    "Lcom/ralysnd/ember/OpenVpnNative;": [
+        "apiVersion", "evaluate", "create", "run", "stop",
+        "release", "setBreadcrumbFile"],
+    "Lcom/ralysnd/ember/OpenVpnService$Session;": [
+        "configureTun", "addAddress", "addRoute", "addDns",
+        "addSearchDomain", "establishTun", "onCoreEvent",
+        "onCoreTraffic", "onCoreLog"],
+})
+
+# Concord RPC protocol strings (ConcordCore.kt): the JSON-RPC
+# method names and option keys the Rust core dispatches on.
+# R8 must not strip the code paths carrying them.
+REQUIRED_STRINGS += [
+    "core.hello", "core.init", "config.apply",
+    "protocol", "overlay", "skipCertVerify",
+    # libam-go is loaded by this name from wgtunnel's Java
+    # (scan finding 96: its exports looked orphaned because
+    # nothing DT_NEEDEDs it — the load is by name).
+    "am-go",
+]
+
+# Arena enums persist by constant NAME (ArenaModels.kt
+# toJson/from via .name/valueOf). 2204's dex had NO class_def
+# for any of the three (R8 renamed/inlined them; finding 97).
+# proguard-rules.pro now keeps them; gate descriptor+constants.
+REQUIRED_ENUM_FIELDS = {
+    "Lcom/ralysnd/ember/arena/ArenaMode;": ["QUICK", "FULL"],
+    "Lcom/ralysnd/ember/arena/ArenaFail;": [
+        "NOT_INSTALLED", "NO_CONFIG", "INVALID", "UNREACHABLE",
+        "TLS_REFUSED", "NO_RESPONSE"],
+    "Lcom/ralysnd/ember/arena/Category;": [
+        "OVERALL", "LATENCY", "SPEED", "STABLE", "REACH"],
+}
+
+# Deleted in 2205 (finding 77): must stay out of the dex.
+FORBIDDEN_STRINGS = [
+    "Lcom/ralysnd/ember/PsiphonBoxCore;",
+    "libpsiphonbox.so",
+]
+
+
+def source_gson_contract(root):
+    """Derive the full Gson DTO contract from Kotlin source.
+
+    Returns {descriptor: (fields, serialized_names)} for every
+    data class in the three Gson model files (67 DTOs at
+    2205: StudioDtos 54 + MlmApiModels 9 + StudioHttpApi
+    nested Pool*Dto 4), or None when the source tree is not
+    beside the script (packaged-APK-only invocation)."""
+    base = (root / "app/android/app/src/main/kotlin/com/"
+            "ralysnd/ember/arena")
+    if not base.is_dir():
+        return None
+    contract = {}
+    for fname, nested in (("StudioDtos.kt", False),
+                          ("MlmApiModels.kt", False),
+                          ("StudioHttpApi.kt", True)):
+        text = (base / fname).read_text(encoding="utf-8")
+        for m in re.finditer(r"data class (\w+)\s*\(", text):
+            i, depth, j = m.end() - 1, 0, m.end() - 1
+            while j < len(text):
+                if text[j] == "(":
+                    depth += 1
+                elif text[j] == ")":
+                    depth -= 1
+                    if depth == 0:
+                        break
+                j += 1
+            body = text[i:j + 1]
+            if nested and "SerializedName" not in body:
+                continue
+            desc = ("Lcom/ralysnd/ember/arena/"
+                    + ("StudioHttpApi$" if nested else "")
+                    + m.group(1) + ";")
+            contract[desc] = (
+                re.findall(r"\b(?:val|var)\s+(\w+)\s*:", body),
+                re.findall(r'SerializedName\("([^"]+)"\)', body),
+            )
+    return contract
+
+
+# --- packaged native (.so) contract ---------------------------------------
+
+# Finding 71: 16 KB page alignment. Every packaged library
+# must be >=16 KB aligned EXCEPT these two recorded
+# exceptions: libsingbox/libwstunnel are vendored subprocess
+# executables built with 4 KB max-page-size; relinking them
+# needs their upstream builds (not in this tree), so they
+# are allowlisted LOUDLY (warning every build) and any NEW
+# 4 KB library fails. If an exception becomes aligned, the
+# gate fails on the stale allowlist entry.
+ALIGN_16K_EXCEPTIONS = {"libsingbox.so", "libwstunnel.so"}
+
+# Finding 95: libraries with no DT_SONAME. Identity is then
+# the load path, so loading the same file by two paths can
+# create two runtimes. The recorded set is classified:
+# subprocess executables (exec'd, never dlopened — SONAME is
+# meaningless) and gomobile/JNI libraries loaded exactly
+# once by loadLibrary name in their process. A NEW
+# SONAME-less library fails until classified here; a listed
+# library gaining a SONAME fails as a stale entry.
+NO_SONAME_RECORDED = {
+    # exec'd subprocess cores (SubprocessCore / ProcessBuilder)
+    "libaether.so", "libdnscrypt.so", "libdnstt.so",
+    "libemberwarp.so", "libmieru.so", "libolcrtc.so",
+    "libsenpai_lml.so", "libsingbox.so", "libsudokubox.so",
+    "libtunlink.so", "libwstunnel.so", "libxray.so",
+    "libzapret.so",
+    # JNI/gomobile, single loadLibrary-by-name per process
+    "libbox.so", "libgojni.so", "liblantern_gojni.so",
+    "libpgjni.so", "liburcore.so",
+    # Flutter engine + app + wgtunnel JNI helpers
+    "libapp.so", "libam.so", "libam-quick.so",
+}
+
+SYSTEM_LIBS = {
+    "libc.so", "libm.so", "libdl.so", "liblog.so",
+    "libandroid.so", "libEGL.so", "libGLESv2.so",
+    "libjnigraphics.so", "libz.so", "libstdc++.so",
+    "libaaudio.so", "libmediandk.so", "libOpenSLES.so",
+    "libvulkan.so", "libcamera2ndk.so", "libnativewindow.so",
+}
+
+# Finding 76: packaged bytes must equal vendored bytes.
+# Sources: jniLibs/arm64-v8a/<lib> when present (in CI this
+# includes the freshly built Concord pair), else the AAR
+# entry for the gomobile libraries. libhevbridge.so is the
+# one documented exception: CI rewrites its SONAME in place
+# (finding 30), so it is compared after normalising that
+# one string back.
+AAR_LIB_SOURCES = {
+    "libgojni.so": ("app/android/app/libs/core.aar",
+                    "jni/arm64-v8a/libgojni.so"),
+    "libpgjni.so": ("app/android/app/libs/psiphon.aar",
+                    "jni/arm64-v8a/libpgjni.so"),
+    "liburcore.so": ("app/android/app/libs/urnetwork.aar",
+                     "jni/arm64-v8a/liburcore.so"),
+    "libbox.so": ("app/android/app/libs/libbox.aar",
+                  "jni/arm64-v8a/libbox.so"),
+}
+HEVB_PACKAGED_SONAME = b"libhevbridge.so\x00nnel.so\x00"
+HEVB_VENDORED_SONAME = b"libhev-socks5-tunnel.so\x00"
+
+
+def elf_info(data):
+    """(max PT_LOAD align, SONAME, DT_NEEDED, defined, undef)
+    for a 64-bit little-endian ELF, else None."""
+    if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2:
+        return None
+    e_phoff, = struct.unpack_from("<Q", data, 32)
+    e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+    segs, dyn = [], None
+    for i in range(e_phnum):
+        off = e_phoff + i * e_phentsize
+        p_type, = struct.unpack_from("<I", data, off)
+        p_offset, p_vaddr, _p, p_filesz, _m, p_align = \
+            struct.unpack_from("<QQQQQQ", data, off + 8)
+        segs.append((p_type, p_offset, p_vaddr, p_filesz, p_align))
+        if p_type == 2:
+            dyn = (p_offset, p_filesz)
+    align = max((a for t, _o, _v, _f, a in segs if t == 1),
+                default=0)
+    soname, needed = None, []
+    if dyn:
+        entries = [struct.unpack_from("<qQ", data, dyn[0] + 16 * j)
+                   for j in range(dyn[1] // 16)]
+        strtab = next((v for t, v in entries if t == 5), None)
+        if strtab is not None:
+            so = strtab
+            for t, o, va, fs, _a in segs:
+                if t == 1 and va <= strtab < va + fs:
+                    so = o + (strtab - va)
+                    break
+
+            def dynstr(idx):
+                end = data.index(b"\x00", so + idx)
+                return data[so + idx:end].decode("utf-8", "replace")
+
+            for tag, val in entries:
+                if tag == 14:
+                    soname = dynstr(val)
+                elif tag == 1:
+                    needed.append(dynstr(val))
+    defined, undef = set(), set()
+    e_shoff, = struct.unpack_from("<Q", data, 40)
+    e_shentsize, e_shnum, _x = struct.unpack_from("<HHH", data, 58)
+    secs = []
+    for i in range(e_shnum):
+        off = e_shoff + i * e_shentsize
+        _name, typ = struct.unpack_from("<II", data, off)
+        _addr, offset, size = struct.unpack_from("<QQQ", data, off + 16)
+        link, _info = struct.unpack_from("<II", data, off + 40)
+        entsize, = struct.unpack_from("<Q", data, off + 56)
+        secs.append((typ, offset, size, link, entsize))
+    for typ, offset, size, link, entsize in secs:
+        if typ != 11 or not entsize:  # SHT_DYNSYM
+            continue
+        so = secs[link][1]
+        for j in range(size // entsize):
+            o = offset + j * entsize
+            st_name, = struct.unpack_from("<I", data, o)
+            st_shndx, = struct.unpack_from("<H", data, o + 6)
+            if st_name:
+                end = data.index(b"\x00", so + st_name)
+                sym = data[so + st_name:end].decode("utf-8", "replace")
+                (defined if st_shndx else undef).add(sym)
+    return align, soname, needed, defined, undef
+
+
+def native_gate(target, root):
+    """Packaged .so contract. Returns list of failures."""
+    if os.path.isdir(target):
+        print("native gate: SKIP (directory target, no APK libs)")
+        return []
+    failures = []
+    with zipfile.ZipFile(target) as z:
+        lib_names = [n for n in z.namelist()
+                     if n.startswith("lib/") and n.endswith(".so")]
+        libs = {os.path.basename(n): z.read(n) for n in lib_names}
+        abis = sorted({n.split("/")[1] for n in lib_names})
+    # Finding 78/99: arm64-only is the recorded decision;
+    # anything else packaged is a regression, and a second
+    # ABI would ship engines that are silently unavailable.
+    if abis != ["arm64-v8a"]:
+        failures.append(f"packaged ABIs {abis} != ['arm64-v8a'] "
+                        "(arm64-only decision, findings 78/99)")
+    else:
+        print(f"PASS: packaged libs are arm64-v8a only "
+              f"({len(libs)} libraries)")
+    infos = {}
+    for name in sorted(libs):
+        info = elf_info(libs[name])
+        if info is None:
+            failures.append(f"{name}: not a 64-bit ELF")
+            continue
+        infos[name] = info
+    # Alignment (71).
+    for name, (align, _s, _n, _d, _u) in sorted(infos.items()):
+        if align >= 16384:
+            if name in ALIGN_16K_EXCEPTIONS:
+                failures.append(
+                    f"{name}: now {align}-aligned; remove it from "
+                    "ALIGN_16K_EXCEPTIONS (stale allowlist)")
+        elif name in ALIGN_16K_EXCEPTIONS:
+            print(f"WARNING: {name} is {align}-aligned (recorded "
+                  "16 KB exception, finding 71 — needs an "
+                  "upstream relink with max-page-size=16384)")
+        else:
+            failures.append(
+                f"{name}: PT_LOAD align {align} < 16384 "
+                "(breaks on 16 KB-page devices, finding 71)")
+    print("PASS: 16 KB alignment (except recorded "
+          f"{sorted(ALIGN_16K_EXCEPTIONS)})")
+    # SONAME uniqueness + hevbridge (30) + recorded set (95).
+    by_soname = {}
+    for name, (_a, soname, _n, _d, _u) in infos.items():
+        if soname:
+            by_soname.setdefault(soname, []).append(name)
+    for soname, names in sorted(by_soname.items()):
+        if len(names) > 1:
+            failures.append(
+                f"SONAME {soname!r} shared by {sorted(names)} — "
+                "the second to load gets the first's handle and "
+                "its JNI_OnLoad never runs (finding 30)")
+    hev = infos.get("libhevbridge.so")
+    if hev is None:
+        failures.append("libhevbridge.so missing from APK")
+    elif hev[1] != "libhevbridge.so":
+        failures.append(
+            f"libhevbridge.so SONAME is {hev[1]!r}, expected "
+            "'libhevbridge.so' (CI SONAME rewrite missing, "
+            "finding 30)")
+    else:
+        print("PASS: libhevbridge.so SONAME rewritten, no "
+              "SONAME collisions")
+    no_soname = {n for n, i in infos.items() if not i[1]}
+    for name in sorted(no_soname - NO_SONAME_RECORDED):
+        failures.append(
+            f"{name}: no DT_SONAME and not in the recorded "
+            "classification (finding 95 — classify its load "
+            "path or give it a SONAME)")
+    for name in sorted(NO_SONAME_RECORDED - no_soname):
+        if name in infos:
+            failures.append(
+                f"{name}: gained a SONAME; remove it from "
+                "NO_SONAME_RECORDED (stale classification)")
+    print(f"PASS: SONAME-less set matches the recorded "
+          f"classification ({len(no_soname)} libraries)")
+    # DT_NEEDED satisfaction + libc++_shared symbol subset.
+    packaged_sonames = {i[1] for i in infos.values() if i[1]}
+    packaged_files = set(libs)
+    for name, (_a, _s, needed, _d, _u) in sorted(infos.items()):
+        for need in needed:
+            if (need not in SYSTEM_LIBS
+                    and need not in packaged_sonames
+                    and need not in packaged_files):
+                failures.append(
+                    f"{name}: DT_NEEDED {need} is neither a "
+                    "system library nor packaged")
+    cpp = infos.get("libc++_shared.so")
+    if cpp is None:
+        failures.append("libc++_shared.so missing (Concord and "
+                        "Lantern both DT_NEEDED it)")
+    else:
+        for name in ("libconcord.so", "liblantern_gojni.so"):
+            info = infos.get(name)
+            if info is None:
+                failures.append(f"{name} missing from APK")
+                continue
+            cxx_undef = {s for s in info[4] if s.startswith("_Z")}
+            missing = sorted(cxx_undef - cpp[3])
+            if missing:
+                failures.append(
+                    f"{name}: {len(missing)} C++ symbols not in "
+                    f"the shipped libc++_shared.so: {missing[:5]}")
+            else:
+                print(f"PASS: {name} C++ symbols "
+                      f"({len(cxx_undef)}) all in shipped "
+                      "libc++_shared.so")
+    # libam-go (96): loaded by name, exports must exist.
+    am = infos.get("libam-go.so")
+    if am is None:
+        failures.append("libam-go.so missing from APK")
+    elif not any(s.startswith("Java_com_wgtunnel_")
+                 for s in am[3]):
+        failures.append("libam-go.so exports no "
+                        "Java_com_wgtunnel_* JNI symbols")
+    else:
+        print("PASS: libam-go.so present with wgtunnel JNI "
+              "exports (loaded by name 'am-go')")
+    # Byte-exact provenance (76).
+    checked = 0
+    for name in sorted(libs):
+        src = (root / "app/android/app/src/main/jniLibs/"
+               "arm64-v8a" / name)
+        expected = None
+        if src.is_file():
+            expected = src.read_bytes()
+        elif name in AAR_LIB_SOURCES:
+            aar_rel, entry = AAR_LIB_SOURCES[name]
+            aar = root / aar_rel
+            if aar.is_file():
+                with zipfile.ZipFile(aar) as z:
+                    if entry in z.namelist():
+                        expected = z.read(entry)
+        if expected is None:
+            continue
+        actual = libs[name]
+        if name == "libhevbridge.so":
+            actual = actual.replace(HEVB_PACKAGED_SONAME,
+                                    HEVB_VENDORED_SONAME, 1)
+        checked += 1
+        if hashlib.sha256(actual).digest() != \
+                hashlib.sha256(expected).digest():
+            failures.append(
+                f"{name}: packaged bytes != vendored bytes "
+                f"({len(libs[name])} vs {len(expected)} B) — "
+                "AGP strip or a stale binary (finding 76; "
+                "keepDebugSymbols in build.gradle.kts)")
+    print(f"PASS: byte-exact provenance checked for {checked} "
+          "vendored libraries")
+    return failures
+
+
 def main():
     if len(sys.argv) != 2:
         print("usage: check-concord-dex.py <apk>", file=sys.stderr)
         return 2
     target = sys.argv[1]
+    root = pathlib.Path(__file__).resolve().parent.parent
+    # Finding 73: derive the FULL Gson DTO contract (67 DTOs)
+    # from source; the hand list above is only the fallback
+    # when the source tree is absent.
+    contract = source_gson_contract(root)
+    if contract is not None:
+        if len(contract) < 60:
+            print(f"FAIL: source Gson contract parsed only "
+                  f"{len(contract)} DTOs (expected >=60); the "
+                  "parser or the model files changed shape")
+            return 1
+        for desc, (fields, _ser) in contract.items():
+            REQUIRED_GSON_FIELDS[desc] = fields
+        print(f"gson contract: {len(contract)} DTOs derived "
+              "from source")
     strings = set()
     dex_count = 0
     callback_flags = None
@@ -257,7 +664,8 @@ def main():
                 flags = class_method_flags(blob, desc)
                 if flags is not None:
                     defined[desc] = flags
-            for desc in REQUIRED_GSON_FIELDS:
+            for desc in list(REQUIRED_GSON_FIELDS) + \
+                    list(REQUIRED_ENUM_FIELDS):
                 names = class_field_names(blob, desc)
                 if names is not None:
                     gson_fields[desc] = names
@@ -315,21 +723,71 @@ def main():
     for x in REQUIRED_GSON_STRINGS:
         print(f"{'FAIL' if x in gson_missing else 'PASS'}: "
               f"gson contract string {x!r}")
+    dto_ok = 0
     for desc, names in REQUIRED_GSON_FIELDS.items():
         have = gson_fields.get(desc)
-        for name in names:
-            if have is None or name not in have:
-                gson_missing.append(f"{desc} field {name}")
-                print(f"FAIL: {desc} field {name} not defined "
-                      f"(have={sorted(have) if have else have}; "
-                      "R8 renamed/stripped; see proguard-rules.pro)")
-            else:
-                print(f"PASS: {desc} defines field {name}")
+        bad_fields = [n for n in names
+                      if have is None or n not in have]
+        if bad_fields:
+            gson_missing += [f"{desc} field {n}"
+                             for n in bad_fields]
+            print(f"FAIL: {desc} fields not defined: "
+                  f"{bad_fields} (have="
+                  f"{sorted(have) if have else have}; R8 "
+                  "renamed/stripped; see proguard-rules.pro)")
+        else:
+            dto_ok += 1
+    print(f"PASS: {dto_ok}/{len(REQUIRED_GSON_FIELDS)} Gson "
+          "DTOs defined with every field")
+    if contract is not None:
+        ser_missing = sorted({
+            s for _f, sers in contract.values() for s in sers
+            if s not in strings})
+        if ser_missing:
+            gson_missing += [f"SerializedName {s}"
+                             for s in ser_missing]
+            print(f"FAIL: @SerializedName values missing from "
+                  f"dex: {ser_missing}")
+        else:
+            print("PASS: every @SerializedName value present "
+                  "in dex")
     if gson_missing:
         print(f"gson dex gate: {len(gson_missing)} item(s) missing")
         return 1
+    # Arena enums (97) + deleted PsiphonBoxCore (77).
+    enum_missing = []
+    for desc, names in REQUIRED_ENUM_FIELDS.items():
+        have = gson_fields.get(desc)
+        for name in names:
+            if have is None or name not in have:
+                enum_missing.append(f"{desc} constant {name}")
+    tail_failures = []
+    if enum_missing:
+        for m in enum_missing:
+            print(f"FAIL: {m} not defined (R8 renamed/inlined "
+                  "the enum; see proguard-rules.pro finding 97)")
+        tail_failures += enum_missing
+    else:
+        print("PASS: Arena enums defined with every constant")
+    forbidden = [s for s in FORBIDDEN_STRINGS if s in strings]
+    if forbidden:
+        print(f"FAIL: deleted contract still in dex: "
+              f"{forbidden} (finding 77)")
+        tail_failures += forbidden
+    else:
+        print("PASS: PsiphonBoxCore absent from dex")
+    # Packaged native contract (30/71/76/78/95/96/libc++).
+    native_failures = native_gate(target, root)
+    if native_failures:
+        for f in native_failures:
+            print(f"FAIL: {f}")
+        tail_failures += native_failures
+    if tail_failures:
+        print(f"packaged gate: {len(tail_failures)} failure(s)")
+        return 1
     print("concord dex gate: contract strings present, callbacks static, "
-          "by-name contracts defined, gson DTOs intact")
+          "by-name contracts defined, gson DTOs intact, "
+          "native packaged contract intact")
     return 0
 
 

@@ -149,7 +149,7 @@ class BridgePlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('bridgeStop');
+      await _channel.invokeMethod('bridgeStop').timeout(const Duration(seconds: 15));
     } catch (_) {
       // Already gone.
     }
@@ -159,7 +159,7 @@ class BridgePlatform {
     try {
       return _withStartError(
         _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('bridgeState'),
+          await _channel.invokeMapMethod<String, dynamic>('bridgeState').timeout(const Duration(seconds: 10)),
         ),
         lastStartError,
       );

@@ -57,7 +57,7 @@ class DnsttPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('dnsttStop');
+      await _channel.invokeMethod('dnsttStop').timeout(const Duration(seconds: 15));
     } catch (_) {
       // Already gone.
     }
@@ -65,7 +65,7 @@ class DnsttPlatform {
 
   static Future<DnsttState> state() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('dnsttState');
+      final m = await _channel.invokeMapMethod<String, dynamic>('dnsttState').timeout(const Duration(seconds: 10));
       if (m == null) return const DnsttState();
       final s = DnsttState(
         available: m['available'] as bool? ?? false,

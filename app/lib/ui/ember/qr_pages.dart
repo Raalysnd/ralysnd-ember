@@ -802,7 +802,7 @@ Future<void> _showQrDialog(
         actions: [
           TextButton(
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: link));
+              await copySensitive(link);
               if (dialogContext.mounted) Navigator.of(dialogContext).pop();
               if (context.mounted) {
                 ScaffoldMessenger.of(context)

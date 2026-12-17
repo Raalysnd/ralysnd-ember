@@ -59,7 +59,7 @@ class OlcrtcPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('olcrtcStop');
+      await _channel.invokeMethod('olcrtcStop').timeout(const Duration(seconds: 15));
     } catch (_) {
       // Already gone.
     }
@@ -67,7 +67,7 @@ class OlcrtcPlatform {
 
   static Future<OlcrtcState> state() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('olcrtcState');
+      final m = await _channel.invokeMapMethod<String, dynamic>('olcrtcState').timeout(const Duration(seconds: 10));
       if (m == null) return const OlcrtcState();
       final s = OlcrtcState(
         available: m['available'] as bool? ?? false,

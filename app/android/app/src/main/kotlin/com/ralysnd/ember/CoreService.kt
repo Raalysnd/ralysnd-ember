@@ -18,6 +18,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.Log
 import java.io.File
 import java.util.Locale
@@ -114,7 +115,22 @@ class CoreService : VpnService() {
                 checkSuggested()
             }
             // The speed changes all the time: shown, it is read more often.
-            main.postDelayed(this, if (showSpeed(this@CoreService)) SPEED_POLL_MS else COUNTRY_POLL_MS)
+            // Build 2205 (scan 60): screen off, nobody reads
+            // the notification — stretch to 60 s. The
+            // core-stopped / given-up checks still run on
+            // this tick, so a dead core is noticed within a
+            // minute instead of 5-10 s; the network callback
+            // (event-driven) is unaffected.
+            val screenOn = getSystemService(PowerManager::class.java)
+                ?.isInteractive ?: true
+            main.postDelayed(
+                this,
+                when {
+                    !screenOn -> SCREEN_OFF_POLL_MS
+                    showSpeed(this@CoreService) -> SPEED_POLL_MS
+                    else -> COUNTRY_POLL_MS
+                },
+            )
         }
     }
 
@@ -1169,6 +1185,7 @@ class CoreService : VpnService() {
         // tick, so a dead core is noticed within 10 s.
         private const val COUNTRY_POLL_MS = 10000L
         private const val SPEED_POLL_MS = 5000L
+        private const val SCREEN_OFF_POLL_MS = 60000L
 
         /** A country's flag emoji: its code in regional indicator letters. */
         fun flag(code: String): String =

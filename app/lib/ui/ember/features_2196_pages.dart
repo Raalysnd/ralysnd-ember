@@ -18,7 +18,15 @@ import '../format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 
-Widget _shell({required String title, required List<Widget> children}) {
+/// Build 2205 (scan 61): ranking/quality pages build rows
+/// lazily — they used to construct a widget per profile
+/// (thousands with big subscriptions) in one ListView
+/// children list on every controller tick.
+Widget _lazyShell({
+  required String title,
+  required int itemCount,
+  required Widget Function(BuildContext, int) itemBuilder,
+}) {
   return Scaffold(
     extendBodyBehindAppBar: true,
     backgroundColor: Ember.bg,
@@ -33,9 +41,10 @@ Widget _shell({required String title, required List<Widget> children}) {
       ),
     ),
     body: EmberBackground(
-      child: ListView(
+      child: ListView.builder(
         padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
-        children: children,
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
       ),
     ),
   );
@@ -84,50 +93,55 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
           nowMs: DateTime.now().millisecondsSinceEpoch,
           bucketsOf: store?.bucketsFor,
         );
-        return _shell(
+        return _lazyShell(
           title: l.ember2196UsageRanking,
-          children: [
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final w in UsageWindow.values)
-                  ChoiceChip(
-                    label: Text(switch (w) {
-                      UsageWindow.day => l.ember2196WindowDay,
-                      UsageWindow.week => l.ember2196WindowWeek,
-                      UsageWindow.month => l.ember2196WindowMonth,
-                      UsageWindow.allTime => l.ember2196WindowAllTime,
-                    }),
-                    selected: _window == w,
-                    onSelected: (_) => setState(() => _window = w),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (ranks.isEmpty)
-              _empty(
-                _window == UsageWindow.allTime
-                    ? l.ember2196NoUsageYet
-                    : l.ember2196NoUsageInWindow,
-              )
-            else
-              MapSettingsPanel(
-                title: l.ember2196UsageRanking,
+          itemCount: ranks.isEmpty ? 2 : ranks.length + 2,
+          itemBuilder: (context, i) {
+            if (i == 0) {
+              return Wrap(
+                spacing: 8,
                 children: [
-                  for (final r in ranks)
-                    MapSettingRow(
-                      label: r.profile.displayName,
-                      subtitle:
-                          '${formatBytes(r.totalBytes)} · '
-                          'up ${formatBytes(r.upBytes)} · '
-                          'down ${formatBytes(r.downBytes)}',
-                      trailing: MapValueChip(
-                        text: '${(r.share * 100).toStringAsFixed(1)}%',
-                      ),
+                  for (final w in UsageWindow.values)
+                    ChoiceChip(
+                      label: Text(switch (w) {
+                        UsageWindow.day => l.ember2196WindowDay,
+                        UsageWindow.week => l.ember2196WindowWeek,
+                        UsageWindow.month => l.ember2196WindowMonth,
+                        UsageWindow.allTime => l.ember2196WindowAllTime,
+                      }),
+                      selected: _window == w,
+                      onSelected: (_) => setState(() => _window = w),
                     ),
                 ],
+              );
+            }
+            if (i == 1) {
+              return ranks.isEmpty
+                  ? _empty(
+                      _window == UsageWindow.allTime
+                          ? l.ember2196NoUsageYet
+                          : l.ember2196NoUsageInWindow,
+                    )
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 12, bottom: 6),
+                      child: Text(
+                        l.ember2196UsageRanking.toUpperCase(),
+                        style: Ember.microLabelOrange,
+                      ),
+                    );
+            }
+            final r = ranks[i - 2];
+            return MapSettingRow(
+              label: r.profile.displayName,
+              subtitle:
+                  '${formatBytes(r.totalBytes)} · '
+                  'up ${formatBytes(r.upBytes)} · '
+                  'down ${formatBytes(r.downBytes)}',
+              trailing: MapValueChip(
+                text: '${(r.share * 100).toStringAsFixed(1)}%',
               ),
-          ],
+            );
+          },
         );
       },
     );
@@ -152,34 +166,37 @@ class OutboundQualityPage2196 extends StatelessWidget {
           xray.profiles,
           xray.delayOutcomesByProfile2196(),
         );
-        return _shell(
+        return _lazyShell(
           title: l.ember2196OutboundQuality,
-          children: [
-            if (rows.isEmpty)
-              _empty(l.ember2196NoQualityYet)
-            else
-              MapSettingsPanel(
-                title: l.ember2196OutboundQuality,
-                children: [
-                  for (final q in rows)
-                    MapSettingRow(
-                      label: q.profile.displayName,
-                      subtitle: l.ember2196QualityLine(
-                        q.tests.toString(),
-                        q.meanMs?.toString() ?? '—',
-                        q.bestMs?.toString() ?? '—',
-                        q.worstMs?.toString() ?? '—',
-                        q.jitterMs?.toString() ?? '—',
-                      ),
-                      trailing: MapValueChip(
-                        text: q.successRate == null
-                            ? '—'
-                            : '${(q.successRate! * 100).round()}%',
-                      ),
-                    ),
-                ],
+          itemCount: rows.isEmpty ? 1 : rows.length + 1,
+          itemBuilder: (context, i) {
+            if (rows.isEmpty) return _empty(l.ember2196NoQualityYet);
+            if (i == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  l.ember2196OutboundQuality.toUpperCase(),
+                  style: Ember.microLabelOrange,
+                ),
+              );
+            }
+            final q = rows[i - 1];
+            return MapSettingRow(
+              label: q.profile.displayName,
+              subtitle: l.ember2196QualityLine(
+                q.tests.toString(),
+                q.meanMs?.toString() ?? '—',
+                q.bestMs?.toString() ?? '—',
+                q.worstMs?.toString() ?? '—',
+                q.jitterMs?.toString() ?? '—',
               ),
-          ],
+              trailing: MapValueChip(
+                text: q.successRate == null
+                    ? '—'
+                    : '${(q.successRate! * 100).round()}%',
+              ),
+            );
+          },
         );
       },
     );
@@ -205,42 +222,44 @@ class ImportQuarantinePage2196 extends StatelessWidget {
             if (sub.lastImportWarning.isNotEmpty) sub,
         ];
         final cut = xray.quarantinedProfiles;
-        return _shell(
-          title: l.ember2196ImportQuarantine,
-          children: [
-            if (warned.isEmpty && cut.isEmpty)
-              _empty(l.ember2196NothingSetAside)
-            else ...[
-              if (warned.isNotEmpty)
-                MapSettingsPanel(
-                  title: l.ember2196ImportQuarantine,
-                  children: [
-                    for (final sub in warned)
-                      MapSettingRow(
-                        label: sub.name.isEmpty
-                            ? l.ember2196Subscription
-                            : sub.name,
-                        subtitle: sub.lastImportWarning,
-                        trailing: const SizedBox.shrink(),
-                      ),
-                  ],
-                ),
-              if (cut.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                MapSettingsPanel(
-                  title: l.emberLabelQuarantine,
-                  children: [
-                    for (final p in cut)
-                      MapSettingRow(
-                        label: p.displayName,
-                        subtitle: p.quarantineReason,
-                        trailing: const SizedBox.shrink(),
-                      ),
-                  ],
-                ),
-              ],
-            ],
+        final items = <Widget Function()>[
+          if (warned.isEmpty && cut.isEmpty)
+            () => _empty(l.ember2196NothingSetAside),
+          if (warned.isNotEmpty) ...[
+            () => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text(
+                l.ember2196ImportQuarantine.toUpperCase(),
+                style: Ember.microLabelOrange,
+              ),
+            ),
+            for (final sub in warned)
+              () => MapSettingRow(
+                label: sub.name.isEmpty ? l.ember2196Subscription : sub.name,
+                subtitle: sub.lastImportWarning,
+                trailing: const SizedBox.shrink(),
+              ),
           ],
+          if (cut.isNotEmpty) ...[
+            () => Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: Text(
+                l.emberLabelQuarantine.toUpperCase(),
+                style: Ember.microLabelOrange,
+              ),
+            ),
+            for (final p in cut)
+              () => MapSettingRow(
+                label: p.displayName,
+                subtitle: p.quarantineReason,
+                trailing: const SizedBox.shrink(),
+              ),
+          ],
+        ];
+        return _lazyShell(
+          title: l.ember2196ImportQuarantine,
+          itemCount: items.length,
+          itemBuilder: (context, i) => items[i](),
         );
       },
     );

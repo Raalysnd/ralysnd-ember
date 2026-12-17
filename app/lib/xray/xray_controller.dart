@@ -3,6 +3,7 @@
 /// Ember UI binds to.
 
 import 'dart:async';
+import 'dart:collection' show ListBase;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -356,7 +357,12 @@ class BackupRestoreResult {
 /// and the lock PIN hash would transplant the app lock to
 /// another device. Stripped on export AND on import (a
 /// backup written by anything else gets the same rule).
-const backupSecretSettingsKeys = {'sync_github_token', 'app_lock_pin_hash'};
+const backupSecretSettingsKeys = {
+  'sync_github_token',
+  'app_lock_pin_hash',
+  // Build 2205 (scan 43): location history.
+  'trusted_ssids',
+};
 
 Map<String, Object?> stripBackupSecrets(Map<String, Object?> doc) =>
     Map<String, Object?>.of(doc)
@@ -372,20 +378,11 @@ Map<String, Object?> stripBackupSecrets(Map<String, Object?> doc) =>
 /// a stable device identifier. The in-memory settings
 /// fields stay the runtime truth — only the PERSISTED
 /// shape changes (see _writeStore / _overlayVaultSecrets).
-const vaultSettingsSecretKeys = <String>{
-  'regionHopPanelPassword',
-  'regionHopRelays',
-  'lanSharePass',
-  'deviceHwid',
-  // Build 2194 (analysis H3): same-class variants that
-  // never joined the list — the olcrtc shared key/token,
-  // the local-proxy password, and the RegionHop panel URL
-  // (its secret path prefix is part of the secret).
-  'olcrtcKey',
-  'olcrtcToken',
-  'localProxyPass',
-  'regionHopPanelUrl',
-};
+/// Build 2205 (scan 43): the ONE list lives in
+/// store_secrets.dart (settingsSecretFields, incl.
+/// configMixins + olcrtcRoom); this alias keeps older
+/// call sites/tests reading the same set.
+const vaultSettingsSecretKeys = settingsSecretFields;
 
 /// The vault key a settings secret rides under.
 String vaultKeyForSettingsSecret(String settingsKey) =>
@@ -397,7 +394,7 @@ String vaultKeyForSettingsSecret(String settingsKey) =>
 /// without a platform channel.
 Map<String, Object?> scrubSettingsSecrets(Map<String, Object?> settingsJson) {
   final out = Map<String, Object?>.of(settingsJson);
-  for (final key in vaultSettingsSecretKeys) {
+  for (final key in settingsSecretFields) {
     if (out.containsKey(key)) out[key] = '';
   }
   return out;
@@ -604,8 +601,211 @@ class ExitInfoBudget {
   bool verdictDue(int failures) => failures == maxAttempts;
 }
 
+/// Build 2205 (scan 26): the profile store's list, wrapped
+/// so EVERY mutation — add, removeWhere, sort, index
+/// assignment, length change, wholesale replacement via
+/// the controller's setter — marks the controller's
+/// grouped profile index dirty. [profiles] is a public
+/// field mutated in place from dozens of sites (imports,
+/// subscription refresh, prune, sort, tests), so an index
+/// invalidated only at named call sites would go stale;
+/// routing the mutations themselves through the dirty
+/// flag cannot be forgotten. The compound mutators
+/// delegate to the inner list (ListBase's own versions
+/// grow through [length], which cannot fill a
+/// non-nullable Profile list) and dirty the index.
+class _TrackedProfileList extends ListBase<Profile> {
+  _TrackedProfileList(this._inner, this._onMutate);
+
+  final List<Profile> _inner;
+  final void Function() _onMutate;
+
+  @override
+  int get length => _inner.length;
+
+  @override
+  set length(int newLength) {
+    if (newLength > _inner.length) {
+      // A plain List<Profile> cannot grow this way either
+      // (the fill value would be null).
+      throw UnsupportedError('cannot grow a Profile list by length');
+    }
+    _inner.length = newLength;
+    _onMutate();
+  }
+
+  @override
+  Profile operator [](int index) => _inner[index];
+
+  @override
+  void operator []=(int index, Profile value) {
+    _inner[index] = value;
+    _onMutate();
+  }
+
+  @override
+  void add(Profile value) {
+    _inner.add(value);
+    _onMutate();
+  }
+
+  @override
+  void addAll(Iterable<Profile> iterable) {
+    _inner.addAll(iterable);
+    _onMutate();
+  }
+
+  @override
+  void insert(int index, Profile element) {
+    _inner.insert(index, element);
+    _onMutate();
+  }
+
+  @override
+  void insertAll(int index, Iterable<Profile> iterable) {
+    _inner.insertAll(index, iterable);
+    _onMutate();
+  }
+
+  @override
+  bool remove(Object? value) {
+    final removed = _inner.remove(value);
+    if (removed) _onMutate();
+    return removed;
+  }
+
+  @override
+  Profile removeAt(int index) {
+    final removed = _inner.removeAt(index);
+    _onMutate();
+    return removed;
+  }
+
+  @override
+  Profile removeLast() {
+    final removed = _inner.removeLast();
+    _onMutate();
+    return removed;
+  }
+
+  @override
+  void removeRange(int start, int end) {
+    _inner.removeRange(start, end);
+    _onMutate();
+  }
+
+  @override
+  void removeWhere(bool Function(Profile element) test) {
+    _inner.removeWhere(test);
+    _onMutate();
+  }
+
+  @override
+  void retainWhere(bool Function(Profile element) test) {
+    _inner.retainWhere(test);
+    _onMutate();
+  }
+
+  @override
+  void clear() {
+    _inner.clear();
+    _onMutate();
+  }
+
+  @override
+  void sort([int Function(Profile a, Profile b)? compare]) {
+    _inner.sort(compare);
+    _onMutate();
+  }
+
+  @override
+  void replaceRange(int start, int end, Iterable<Profile> replacements) {
+    _inner.replaceRange(start, end, replacements);
+    _onMutate();
+  }
+
+  @override
+  void setRange(
+    int start,
+    int end,
+    Iterable<Profile> iterable, [
+    int skipCount = 0,
+  ]) {
+    _inner.setRange(start, end, iterable, skipCount);
+    _onMutate();
+  }
+}
+
 class XrayController extends ChangeNotifier {
-  List<Profile> profiles = [];
+  /// Build 2205 (scan 26): grouped profile index — by
+  /// subscription, the loose (manual) group, and by id —
+  /// built in ONE pass over the store and reused until a
+  /// mutation marks it dirty (see [_TrackedProfileList]).
+  /// Before it, profilesOf/looseProfiles/selected/
+  /// _profileById each rescanned the whole store, and the
+  /// Accounts/Servers builds called them per subscription
+  /// per 2 s poll tick: O(subs x profiles) of pure
+  /// re-derivation for data that had not changed.
+  Map<String, List<Profile>> _profilesBySub = const {};
+  List<Profile> _looseProfiles = const [];
+  Map<String, Profile> _profilesById = const {};
+  bool _profileIndexDirty = true;
+
+  late final _TrackedProfileList _profiles = _TrackedProfileList(
+    [],
+    () => _profileIndexDirty = true,
+  );
+
+  /// The profile store. Assignment replaces the contents
+  /// (and dirties the index); the returned list is the
+  /// live store, exactly as the old public field was —
+  /// in-place mutations are tracked by the wrapper.
+  List<Profile> get profiles => _profiles;
+
+  set profiles(List<Profile> next) {
+    if (identical(next, _profiles)) return;
+    _profiles
+      ..clear()
+      ..addAll(next);
+  }
+
+  void _ensureProfileIndex() {
+    if (!_profileIndexDirty) return;
+    final bySub = <String, List<Profile>>{};
+    final loose = <Profile>[];
+    final byId = <String, Profile>{};
+    for (final profile in _profiles) {
+      byId.putIfAbsent(profile.id, () => profile);
+      if (profile.subscriptionId.isEmpty) {
+        loose.add(profile);
+      } else {
+        bySub.putIfAbsent(profile.subscriptionId, () => []).add(profile);
+      }
+    }
+    _profilesBySub = {
+      for (final e in bySub.entries) e.key: List.unmodifiable(e.value),
+    };
+    _looseProfiles = List.unmodifiable(loose);
+    _profilesById = byId;
+    _profileIndexDirty = false;
+  }
+
+  /// Build 2205 (scan 26): every subscription's profiles
+  /// in one indexed map (unmodifiable lists, store
+  /// order) — the Servers page's per-build grouping pass
+  /// reads this instead of rescanning the store.
+  Map<String, List<Profile>> get groupedProfiles {
+    _ensureProfileIndex();
+    return _profilesBySub;
+  }
+
+  /// Build 2205 (scan 26): the loose group from the same
+  /// index, unmodifiable (see [groupedProfiles]).
+  List<Profile> get groupedLooseProfiles {
+    _ensureProfileIndex();
+    return _looseProfiles;
+  }
+
   List<Subscription> subscriptions = [];
   XraySettings settings = XraySettings();
 
@@ -987,6 +1187,37 @@ class XrayController extends ChangeNotifier {
   /// start has a real sinceMs).
   int _proofVerifiedSinceMs = 0;
 
+  /// Build 2205 (scan 12): race/sniff SUCCESS learning is
+  /// deferred until this session's data proof passes — a
+  /// connected-but-blocked winner must not be learned as
+  /// a win. Keyed by profile; flushed by the proof sites,
+  /// dropped on stop/proof failure.
+  Profile? _pendingLearnProfile;
+  MethodRaceCandidate? _pendingRaceWin;
+  SniffGuardDecision? _pendingSniffDecision;
+
+  void _flushPendingLearning(String profileId) {
+    final profile = _pendingLearnProfile;
+    if (profile == null || profile.id != profileId) return;
+    final race = _pendingRaceWin;
+    final sniff = _pendingSniffDecision;
+    _pendingLearnProfile = null;
+    _pendingRaceWin = null;
+    _pendingSniffDecision = null;
+    if (race != null) {
+      _recordMethodRaceWin2162(profile, race);
+    }
+    if (sniff != null) {
+      _recordSniffGuardOutcome2181(sniff, success: true);
+    }
+  }
+
+  void _dropPendingLearning() {
+    _pendingLearnProfile = null;
+    _pendingRaceWin = null;
+    _pendingSniffDecision = null;
+  }
+
   /// Build 2125 (audit A25-11 / P-12): when the latch was
   /// last (re-)proven, and the re-proof machinery around
   /// it. Up to 2124 the latch was for the session's whole
@@ -1112,7 +1343,17 @@ class XrayController extends ChangeNotifier {
     if (warpSession || awgSession) return;
     if (_connectedProfileId.isEmpty) return;
     final profile = _profileById(_connectedProfileId);
-    if (profile == null || profile.protocol == Protocol.wireguard) return;
+    // Build 2205 (Concord audit): plain WireGuard's
+    // handshake is its proof; WireGuard dialed BY
+    // Concord proves nothing by the tunnel being up —
+    // a dead Concord WG session inherited the verified
+    // wording and never re-proved. Concord WG re-proves
+    // like every other dial.
+    if (profile == null ||
+        (profile.protocol == Protocol.wireguard &&
+            _sessionSidecarKind != 'concord')) {
+      return;
+    }
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final latched =
         _proofVerifiedSinceMs != 0 && _proofVerifiedSinceMs == sample.sinceMs;
@@ -1146,6 +1387,7 @@ class XrayController extends ChangeNotifier {
               // line is as fresh as the proof just run.
               exitInfo = null;
               _fetchExitInfo();
+              _flushPendingLearning(_connectedProfileId);
               notifyListeners();
             } else if (_proofVerifiedSinceMs == sinceMs) {
               // The proof that stamped this session no
@@ -1174,6 +1416,25 @@ class XrayController extends ChangeNotifier {
               // once per session — the re-proof cadence
               // must not re-fire it on every failed re-check.
               unawaited(runLiveDomainProbe(oncePerSession: true));
+              // Build 2205 (scan 42): retry soon, not on
+              // the 10-minute cadence.
+              _reproofNextAtMs = DateTime.now().millisecondsSinceEpoch + 60000;
+              notifyListeners();
+            } else {
+              // Build 2205 (scan 42): a session that NEVER
+              // latched used to fail silently forever.
+              // Journal it, alert once per session, and
+              // retry on a short cadence — the session
+              // itself stays up (2149 model).
+              diagnostics.add(
+                'connect',
+                'This session has not passed a data-plane '
+                    'proof yet — it stays connected but '
+                    'unverified; retrying shortly.',
+                ok: false,
+              );
+              journalBlockedAlert(sinceMs);
+              _reproofNextAtMs = DateTime.now().millisecondsSinceEpoch + 60000;
               notifyListeners();
             }
           })
@@ -1190,6 +1451,8 @@ class XrayController extends ChangeNotifier {
   /// the write is the stats SIDECAR, not the whole store —
   /// see _saveStatsSidecar.
   int _lastStatsSaveMs = 0;
+  // Build 2205 (scan 69): last stats-sidecar fsync.
+  int _lastStatsSidecarMs = 0;
   bool _statsSavePending = false;
 
   /// Build 2125 (audit A25-44): stats deltas consumed
@@ -1243,7 +1506,7 @@ class XrayController extends ChangeNotifier {
   Timer? _detailedLogTimer;
 
   void _scheduleStatsFlush() {
-    _statsFlushTimer ??= Timer(const Duration(seconds: 30), () {
+    _statsFlushTimer ??= Timer(const Duration(seconds: 60), () {
       _statsFlushTimer = null;
       unawaited(_flushStatsSave());
     });
@@ -3126,6 +3389,12 @@ class XrayController extends ChangeNotifier {
   /// 'mieru' (build 2075). Set beside [_sessionSidecarPort].
   String _sessionSidecarKind = '';
 
+  /// Build 2205 (scan 27): the live session's sidecar
+  /// kind, exact — labels read this, not the current
+  /// settings (toggling Concord mid-session must not
+  /// flip the label or split the battery session).
+  String get sessionSidecarKind => _sessionSidecarKind;
+
   /// True while the live session started the DNSCrypt proxy
   /// (build 2075): _stopTunnel reaps it with the session.
   bool _sessionDnsCrypt = false;
@@ -3178,10 +3447,9 @@ class XrayController extends ChangeNotifier {
   bool isTesting(String id) => _testing.contains(id);
 
   Profile? get selected {
-    for (final p in profiles) {
-      if (p.id == selectedProfileId) return p;
-    }
-    return profiles.isEmpty ? null : profiles.first;
+    _ensureProfileIndex();
+    return _profilesById[selectedProfileId] ??
+        (profiles.isEmpty ? null : profiles.first);
   }
 
   /// The profile the live session belongs to (build 2083): the
@@ -3205,8 +3473,22 @@ class XrayController extends ChangeNotifier {
     return null;
   }
 
-  List<Profile> profilesOf(Subscription s) =>
-      profiles.where((p) => p.subscriptionId == s.id).toList();
+  /// The subscription's profiles from the grouped index
+  /// (build 2205, scan 26) — a fresh mutable copy, as the
+  /// old rescan returned, so callers may sort or prune
+  /// the result without touching the index.
+  List<Profile> profilesOf(Subscription s) {
+    _ensureProfileIndex();
+    return List.of(_profilesBySub[s.id] ?? const <Profile>[]);
+  }
+
+  /// Build 2205 (scan 26): O(1) group size for the
+  /// count-only call sites (chips, cards) that used to
+  /// materialise the whole group to read its length.
+  int profileCountOf(Subscription s) {
+    _ensureProfileIndex();
+    return _profilesBySub[s.id]?.length ?? 0;
+  }
 
   /// Build 2105 (provider DNS): the hosts pins for [p]'s server
   /// hostname, resolved through its subscription's own DNS.
@@ -3459,8 +3741,10 @@ class XrayController extends ChangeNotifier {
     }
   }
 
-  List<Profile> get looseProfiles =>
-      profiles.where((p) => p.subscriptionId.isEmpty).toList();
+  List<Profile> get looseProfiles {
+    _ensureProfileIndex();
+    return List.of(_looseProfiles);
+  }
 
   // ---- persistence ----------------------------------------------------
 
@@ -3638,6 +3922,33 @@ class XrayController extends ChangeNotifier {
   /// The pre-window log level is restored when the
   /// window ends, by timer, by the page's Stop, or by
   /// load()'s reconciliation after a process death.
+  /// Build 2205 (scan 21): the logs page's level chips.
+  /// Picking info/debug arms a 30-minute detailed window
+  /// (prev level remembered, restored at expiry);
+  /// picking warning disarms. A persisted info/debug
+  /// outside a window already degrades to warning in
+  /// generated configs (effectiveLogLevelAt).
+  Future<void> setLogLevelFromUi(String value) async {
+    if (value == 'info' || value == 'debug') {
+      if (!detailedLogActive) {
+        settings.detailedLogPrevLogLevel = settings.logLevel;
+      }
+      settings.logLevel = value;
+      settings.detailedLogUntilMs =
+          DateTime.now().millisecondsSinceEpoch +
+          const Duration(minutes: 30).inMilliseconds;
+      _armDetailedLogTimer();
+    } else {
+      settings.logLevel = value;
+      settings.detailedLogUntilMs = 0;
+      settings.detailedLogPrevLogLevel = '';
+      _detailedLogTimer?.cancel();
+      _detailedLogTimer = null;
+    }
+    await _save();
+    notifyListeners();
+  }
+
   Future<void> startDetailedLogging() async {
     if (detailedLogActive) return;
     await _loadProblemJournal();
@@ -4060,13 +4371,7 @@ class XrayController extends ChangeNotifier {
     // timer — scheduled profile tests and the scheduled
     // ping sweep ride it. Both gates DEFAULT OFF; with both
     // off the tick is a no-op and the timer costs nothing.
-    _housekeepingTimer2147 ??= Timer.periodic(
-      const Duration(minutes: 5),
-      (_) => unawaited(_housekeepingTick2147()),
-    );
-    _subAutoTimer ??= Timer.periodic(const Duration(minutes: 30), (_) {
-      unawaited(_autoUpdateStale());
-    });
+    _syncHousekeepingTimers();
   }
 
   /// Mirrors the diagnostics journal to diagnostics.log in the
@@ -4405,9 +4710,9 @@ class XrayController extends ChangeNotifier {
         vaultWriteFailed = true;
         diagnostics.add(
           'store',
-          'Vault write failed: credentials are saved '
-              'unencrypted on this device until a save '
-              'reaches the vault again.',
+          'Vault write failed: changes are not being saved '
+              'to disk until a save reaches the vault again '
+              '(no unencrypted fallback).',
           ok: false,
         );
         if (storeError == null) storeError = vaultWriteFailedMessage;
@@ -4421,6 +4726,13 @@ class XrayController extends ChangeNotifier {
         );
         if (storeError == vaultWriteFailedMessage) storeError = null;
         if (!_disposed) notifyListeners();
+      }
+      // Build 2205 (scan 44): fail-closed — on any vault
+      // failure the document is NOT written (no plaintext
+      // fallback); the previous document stays on disk,
+      // the failure above is surfaced, next save retries.
+      if (!storeDocumentMayPersist(vaultWriteOk: scrubbed)) {
+        return;
       }
       await file.parent.create(recursive: true);
       final tmp = File('${file.path}.tmp');
@@ -4483,7 +4795,7 @@ class XrayController extends ChangeNotifier {
     // been lost on reload. Values read off the settings
     // JSON, the same shape the scrub blanks.
     final json = settings.toJson();
-    for (final key in vaultSettingsSecretKeys) {
+    for (final key in settingsSecretFields) {
       await put(key, (json[key] as String?) ?? '');
     }
     return ok;
@@ -4533,6 +4845,9 @@ class XrayController extends ChangeNotifier {
       settings.regionHopPanelUrl,
       'regionHopPanelUrl',
     );
+    // Build 2205 (scan 43): configMixins + olcrtcRoom join.
+    settings.olcrtcRoom = await pick(settings.olcrtcRoom, 'olcrtcRoom');
+    settings.configMixins = await pick(settings.configMixins, 'configMixins');
     return foundPlaintext;
   }
 
@@ -5002,7 +5317,47 @@ class XrayController extends ChangeNotifier {
   /// needs the rebuild at once. Deliberately separate from
   /// save() — the 2 s stats poll also saves, and notifying on
   /// every one of those would rebuild listeners constantly.
-  void notifySettingsChanged() => notifyListeners();
+  void notifySettingsChanged() {
+    _syncHousekeepingTimers();
+    notifyListeners();
+  }
+
+  /// Build 2205 (scan 59): housekeeping + subscription
+  /// auto-refresh timers arm only while foregrounded AND
+  /// their feature is enabled — a disabled feature arms
+  /// no timer, and backgrounding disarms both (the work
+  /// is cadence-based; foreground return re-arms and the
+  /// staleness checks catch up). autoRefreshOptIn keeps
+  /// its owner-held default; this only stops the timer
+  /// waking to no-op.
+  void _syncHousekeepingTimers() {
+    final wantHousekeeping =
+        _foreground &&
+        (settings.scheduledTests ||
+            settings.pingSweepEnabled ||
+            problemReportOn);
+    if (wantHousekeeping && _housekeepingTimer2147 == null) {
+      _housekeepingTimer2147 = Timer.periodic(
+        const Duration(minutes: 5),
+        (_) => unawaited(_housekeepingTick2147()),
+      );
+    } else if (!wantHousekeeping && _housekeepingTimer2147 != null) {
+      _housekeepingTimer2147!.cancel();
+      _housekeepingTimer2147 = null;
+    }
+    final wantSubAuto =
+        _foreground &&
+        settings.autoRefreshOptIn &&
+        subscriptions.any((s) => s.autoUpdate);
+    if (wantSubAuto && _subAutoTimer == null) {
+      _subAutoTimer = Timer.periodic(const Duration(minutes: 30), (_) {
+        unawaited(_autoUpdateStale());
+      });
+    } else if (!wantSubAuto && _subAutoTimer != null) {
+      _subAutoTimer!.cancel();
+      _subAutoTimer = null;
+    }
+  }
 
   /// Persists the CF scanner's answering edges: the newest scan
   /// leads, older finds follow, capped so the list stays a
@@ -5250,6 +5605,8 @@ class XrayController extends ChangeNotifier {
       return (
         added: addedClash,
         errors: [
+          if (allowInsecureImportWarning(clash.insecureCount) != null)
+            allowInsecureImportWarning(clash.insecureCount)!,
           if (clash.skipped > 0)
             '${clash.skipped} Clash ${clash.skipped == 1 ? 'entry was' : 'entries were'} '
                 'skipped (a type Ember does not serve)',
@@ -5314,7 +5671,7 @@ class XrayController extends ChangeNotifier {
     for (final url in subUrls) {
       try {
         final sub = await addSubscription(url);
-        final count = profilesOf(sub).length;
+        final count = profileCountOf(sub);
         addedSubs.add((name: sub.name, configs: count));
         added += count;
       } catch (e) {
@@ -5349,6 +5706,10 @@ class XrayController extends ChangeNotifier {
     }
 
     final detailed = parseLinksDetailed(rest.join('\n'));
+    // Build 2205 (scan 82): surface allowInsecure on every
+    // import route (paste/QR/deep link share this path).
+    final insecureWarning = allowInsecureImportWarning(detailed.insecureCount);
+    if (insecureWarning != null) errors.add(insecureWarning);
     final parsed = detailed.profiles;
     // Build 2032 (the v2go fold-in): store-wide identity dedupe
     // on manual import — the same server arriving again, under
@@ -5644,7 +6005,7 @@ class XrayController extends ChangeNotifier {
     final affectedSubs = removedList.map((p) => p.subscriptionId).toSet();
     for (final sub in subscriptions) {
       if (affectedSubs.contains(sub.id)) {
-        sub.profileCount = profilesOf(sub).length;
+        sub.profileCount = profileCountOf(sub);
       }
     }
     if (removedList.any((p) => p.id == selectedProfileId)) {
@@ -5741,7 +6102,7 @@ class XrayController extends ChangeNotifier {
       fallbackUrl: fallbackUrl,
       dns: dns,
       customHeaders: customHeaders,
-    );
+    )..allowCleartextConfirmed = allowCleartext;
     subscriptions.add(sub);
     try {
       await updateSubscription(sub);
@@ -6015,6 +6376,7 @@ class XrayController extends ChangeNotifier {
           headers: _fetchHeaders(sub),
           fallbackUrl: sub.fallbackUrl,
           hosts: settings.customDnsHosts,
+          allowCleartext: sub.allowCleartextConfirmed,
           onAttempt: (attempt) => diagnostics.add(
             'subscription',
             attempt.succeeded
@@ -6029,6 +6391,7 @@ class XrayController extends ChangeNotifier {
       } else {
         result = await subscriptionFetcher(
           sub.url,
+          allowCleartext: sub.allowCleartextConfirmed,
           certPin: sub.certPin,
           hwid: sub.hwid,
           headers: _fetchHeaders(sub),
@@ -6071,6 +6434,14 @@ class XrayController extends ChangeNotifier {
             'failed; the fallback URL served it.',
         ok: true,
       );
+    }
+    // Build 2205 (scan 82): journal the allowInsecure
+    // count per refresh; never block the refresh.
+    final insecureWarning = allowInsecureImportWarning(
+      allowInsecureCountOf(result.profiles),
+    );
+    if (insecureWarning != null) {
+      diagnostics.add('subscription', insecureWarning, ok: false);
     }
     // Build 2095 (audit 2.5): the subscription may have
     // been deleted while the fetch was in flight — writing
@@ -6396,7 +6767,7 @@ class XrayController extends ChangeNotifier {
       ..failedAttempts = 0
       // Build 2095 (audit 8-5a): the count is what the
       // subscription actually owns after the merge.
-      ..profileCount = profilesOf(sub).length;
+      ..profileCount = profileCountOf(sub);
     // Build 2147 (features #18/#21b): the refresh-side
     // accounting — unsupported schemes named in the journal,
     // and (gate on) the fetched profiles' safety warnings.
@@ -6686,7 +7057,7 @@ class XrayController extends ChangeNotifier {
       profiles
         ..clear()
         ..addAll(applied);
-      sub.profileCount = profilesOf(sub).length;
+      sub.profileCount = profileCountOf(sub);
       sub.lastPipelineReport = plan.report.line;
       diagnostics.add(
         'subscription',
@@ -7235,6 +7606,7 @@ class XrayController extends ChangeNotifier {
     // A rolled-back edit must restore the stamps too, or
     // the restored subscription reports a failure its own
     // url never made.
+    final oldCleartext = sub.allowCleartextConfirmed;
     final oldFailedAttempts = sub.failedAttempts;
     final oldLastAttemptMs = sub.lastAttemptMs;
     sub
@@ -7244,8 +7616,10 @@ class XrayController extends ChangeNotifier {
       ..fallbackUrl = fallbackUrl
       ..dns = dns
       ..certPin = certPin
-      ..customHeaders = customHeaders;
+      ..customHeaders = customHeaders
+      ..allowCleartextConfirmed = allowCleartext;
     await _save();
+    _syncHousekeepingTimers();
     notifyListeners();
     try {
       await updateSubscription(sub);
@@ -7258,6 +7632,7 @@ class XrayController extends ChangeNotifier {
         ..dns = oldDns
         ..certPin = oldCertPin
         ..customHeaders = oldHeaders
+        ..allowCleartextConfirmed = oldCleartext
         ..failedAttempts = oldFailedAttempts
         ..lastAttemptMs = oldLastAttemptMs;
       await _save();
@@ -7299,6 +7674,7 @@ class XrayController extends ChangeNotifier {
       selectedProfileId = profiles.isEmpty ? '' : profiles.first.id;
     }
     await _save();
+    _syncHousekeepingTimers();
     notifyListeners();
   }
 
@@ -7549,7 +7925,7 @@ class XrayController extends ChangeNotifier {
     if (p.subscriptionId.isNotEmpty) {
       for (final sub in subscriptions) {
         if (sub.id == p.subscriptionId) {
-          sub.profileCount = profilesOf(sub).length;
+          sub.profileCount = profileCountOf(sub);
         }
       }
     }
@@ -8104,6 +8480,9 @@ class XrayController extends ChangeNotifier {
               // cadence starts from this proof.
               _proofVerifiedAtMs = DateTime.now().millisecondsSinceEpoch;
               state = state.withVerified(true);
+              // Build 2205 (scan 12): proof landed — the
+              // deferred race/sniff success may learn now.
+              _flushPendingLearning(profile.id);
               notifyListeners();
             } else if (state.running &&
                 state.sinceMs == sinceMs &&
@@ -8343,6 +8722,18 @@ class XrayController extends ChangeNotifier {
       // which the connect paths also call, so a connect-
       // adopted session no longer waits for an app-return
       // refresh to have its first proof scheduled.
+      // Build 2183 (diag bundle): session-start journal
+      // line, once per session. Build 2205 (scan 21): no
+      // profile name/id in the journal.
+      if (state.sinceMs != 0 &&
+          _sessionStartJournaledFor != state.sinceMs) {
+        _sessionStartJournaledFor = state.sinceMs;
+        diagnostics.add(
+          'connect',
+          'Session start — ${warpSession ? 'EmberWarp' : 'V2Ray profile'}'
+              ' · started ${fullDateTime(state.sinceMs)}',
+        );
+      }
       _scheduleAdoptionProof();
       _startPolling();
       _fetchExitInfo();
@@ -8555,10 +8946,20 @@ class XrayController extends ChangeNotifier {
         // 30 s to one poll interval. The history flush
         // keeps its 30 s debounce (its file is the store's
         // hourly buckets, rewritten whole).
-        _statsSavePending = false;
-        _statsFlushTimer?.cancel();
-        _statsFlushTimer = null;
-        await _saveStatsSidecar();
+        // Build 2205 (scan 69): debounce the sidecar
+        // fsync to ~60 s; the pending tail flushes via
+        // _scheduleStatsFlush and at session end /
+        // backgrounding (_flushStatsSave).
+        if (nowMs - _lastStatsSidecarMs >= 60000) {
+          _lastStatsSidecarMs = nowMs;
+          _statsSavePending = false;
+          _statsFlushTimer?.cancel();
+          _statsFlushTimer = null;
+          await _saveStatsSidecar();
+        } else {
+          _statsSavePending = true;
+          _scheduleStatsFlush();
+        }
         if (nowMs - _lastStatsSaveMs >= 30000) {
           _lastStatsSaveMs = nowMs;
           final history = _trafficHistory;
@@ -8722,6 +9123,7 @@ class XrayController extends ChangeNotifier {
   void setForeground(bool fg) {
     if (fg == _foreground) return;
     _foreground = fg;
+    _syncHousekeepingTimers();
     // Build 2057 (audit B-M5): the reconnect countdown text is
     // kept current in memory but only rebuilt while foregrounded
     // — coming back to the foreground re-renders it at once so
@@ -8852,15 +9254,32 @@ class XrayController extends ChangeNotifier {
       if (_sessionSidecarPort != 0 &&
           !_sidecarRestartInFlight &&
           ++_sidecarTick % 5 == 0) {
-        final st = _sessionSidecarKind == 'mieru'
-            ? await MieruPlatform.state()
-            : _sessionSidecarKind == 'sudokubox'
-            ? await SudokuBoxPlatform.state()
-            : _sessionSidecarKind == 'trusttunnelbox'
-            ? await TrustTunnelBoxPlatform.state()
-            : _sessionSidecarKind == 'concord'
-            ? await ConcordPlatform.state()
-            : await SingBoxPlatform.state();
+        // Build 2205 (scan 37): bounded read — a hung
+        // state call must not stall supervision (or the
+        // poll). A timeout reads as unready, so the
+        // two-tick debounce decides, not one slow read.
+        final st = await (() async {
+          try {
+            return await (_sessionSidecarKind == 'mieru'
+                    ? MieruPlatform.state()
+                    : _sessionSidecarKind == 'sudokubox'
+                    ? SudokuBoxPlatform.state()
+                    : _sessionSidecarKind == 'trusttunnelbox'
+                    ? TrustTunnelBoxPlatform.state()
+                    : _sessionSidecarKind == 'concord'
+                    ? ConcordPlatform.state()
+                    : SingBoxPlatform.state())
+                .timeout(const Duration(seconds: 5));
+          } catch (_) {
+            return const SidecarState(
+              available: true,
+              running: true,
+              ready: false,
+              stage: 'starting',
+              error: 'state read timed out',
+            );
+          }
+        })();
         if (!st.running) {
           _sidecarUnreadyTicks = 0;
           // Build 2161 (fault isolation): one in-place
@@ -9742,10 +10161,22 @@ class XrayController extends ChangeNotifier {
     var stopped = false;
     try {
       await disconnect();
-      stopped = true;
+      // Build 2205 repair (scan 4/14): disconnect() no
+      // longer throws on a teardown failure — it returns
+      // with the session kept when the stop is unconfirmed.
+      // Reconnecting over a still-live tunnel would spend
+      // the override on the wrong session; only a confirmed
+      // stop may proceed.
+      stopped = !state.running && !state.killSwitchHeld;
     } finally {
       _mtuRetryArmed = false;
       if (!stopped) _mtuRetryOverride = 0;
+    }
+    if (!stopped) {
+      throw StateError(
+        'The tunnel did not stop, so the lowered-MTU '
+        'retry was not started.',
+      );
     }
     // Build 2186 (L-1): connect() can exit without ever
     // reaching _connectSelected, the override's consumer —
@@ -10597,10 +11028,8 @@ class XrayController extends ChangeNotifier {
   }
 
   Profile? _profileById(String id) {
-    for (final p in profiles) {
-      if (p.id == id) return p;
-    }
-    return null;
+    _ensureProfileIndex();
+    return _profilesById[id];
   }
 
   // ---- Guided diagnostics (build 2029A) -----------------------
@@ -11528,17 +11957,14 @@ class XrayController extends ChangeNotifier {
       );
       throw StateError('olcrtc-not-configured');
     }
-    final coreDir = await AndroidCore.dataDir();
-    final dir = Directory('${File(coreDir).parent.path}/olcrtc');
-    await dir.create(recursive: true);
+    final dir = await _sessionConfigDir('olcrtc');
     final configFile = File('${dir.path}/config.yaml');
     await AtomicJsonStore.writeText(configFile, buildOlcrtcYaml(settings));
     final args = [configFile.path];
     diagnostics.add(
       'chain',
       'Starting the OLCRTC underlay (${settings.olcrtcProvider} '
-          'room ${settings.olcrtcRoom} over '
-          '${settings.olcrtcTransport})…',
+          'over ${settings.olcrtcTransport})…',
     );
     if (!await OlcrtcPlatform.start(args)) {
       final st = await OlcrtcPlatform.state();
@@ -15744,12 +16170,8 @@ class XrayController extends ChangeNotifier {
         // Build 2203: name the exact start step/code
         // (fixed vocabulary, sanitized) — the generic
         // reason hid the Concord overlay failure.
-        final step = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.step)
-            ? st.step
-            : '';
-        final code = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.code)
-            ? st.code
-            : '';
+        final step = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.step) ? st.step : '';
+        final code = RegExp(r'^[a-z0-9_-]+$').hasMatch(st.code) ? st.code : '';
         // Build 2204: carry the core's own error,
         // sanitized — step/code alone hid the actual
         // config-apply failure twice.
@@ -15846,12 +16268,47 @@ class XrayController extends ChangeNotifier {
     if (p.protocol == Protocol.ssh && !settings.sidecarSshEnabled) {
       return false;
     }
-    if (settings.geckoPacketSizes && p.obfs == 'gecko') return false;
-    final singBoxWouldServe =
-        p.servedBySidecar || shadowTlsServed(p) || sshServed(p);
-    if (singBoxWouldServe &&
-        (settings.sidecarTlsFragment ||
-            (settings.sniSpoofEnabled && settings.sniSpoofRules.isNotEmpty))) {
+    // Build 2205 (Concord complete audit): the converter
+    // now emits gecko packet sizes itself, so the size
+    // toggle gates the other way — sizes stored on the
+    // profile with the toggle OFF stay unapplied on the
+    // normal engine, and Concord applying them anyway
+    // would change the dial the owner configured.
+    if (!settings.geckoPacketSizes &&
+        (p.geckoMinPacketSize > 0 || p.geckoMaxPacketSize > 0)) {
+      return false;
+    }
+    // Global dial shaping Concord cannot apply (2205):
+    // mux.cool, TLS fragment, sidecar fragment / SNI
+    // spoofing, fingerprint rotation and the Hysteria2
+    // noise decoy are all dead on the Concord dial, so
+    // while one is armed for this profile the engine
+    // that applies it keeps the dial. (Underlay/chain
+    // need no guard: the connect path already journals
+    // the sidecar degradation for every sidecar kind.)
+    if (settings.muxEnabled &&
+        p.muxOverride != 'off' &&
+        (p.protocol == Protocol.vless ||
+            p.protocol == Protocol.vmess ||
+            p.protocol == Protocol.trojan ||
+            p.protocol == Protocol.shadowsocks)) {
+      return false;
+    }
+    if (settings.fragmentEnabled &&
+        (p.protocol == Protocol.vless ||
+            p.protocol == Protocol.vmess ||
+            p.protocol == Protocol.trojan ||
+            p.protocol == Protocol.shadowsocks)) {
+      return false;
+    }
+    if (settings.sidecarTlsFragment ||
+        (settings.sniSpoofEnabled && settings.sniSpoofRules.isNotEmpty)) {
+      return false;
+    }
+    if (settings.rotateTlsFingerprint && p.fingerprint.isEmpty) {
+      return false;
+    }
+    if (settings.hy2NoiseDecoy && p.protocol == Protocol.hysteria2) {
       return false;
     }
     if (p.protocol == Protocol.wireguard &&
@@ -15921,7 +16378,7 @@ class XrayController extends ChangeNotifier {
     // Concord setting is on it is the carrier for every
     // profile the converter can express, ahead of the
     // Xray core and the sing-box sidecar. Its config
-    // directory is the core's home (filesDir/concord);
+    // directory is the core's home (noBackupFilesDir/concord);
     // the generated Clash YAML carries no TUN and no
     // MITM section, ever.
     if (concordServed(p)) {
@@ -15942,9 +16399,7 @@ class XrayController extends ChangeNotifier {
               'remote DNS.',
         );
       }
-      final coreDir = await AndroidCore.dataDir();
-      final dir = Directory('${File(coreDir).parent.path}/concord');
-      await dir.create(recursive: true);
+      final dir = await _sessionConfigDir('concord');
       final configFile = File('${dir.path}/ember.yaml');
       await AtomicJsonStore.writeText(
         configFile,
@@ -15972,6 +16427,7 @@ class XrayController extends ChangeNotifier {
           dnsServers: primaryResolvers(settings),
           localDns: settings.localDns,
           ipv6: settings.ipv6Route,
+          endpointAddress: p.address,
         ),
       );
       if (!started) {
@@ -16004,9 +16460,7 @@ class XrayController extends ChangeNotifier {
             'engine (Hiddify sing-box fork).',
         ok: true,
       );
-      final coreDir = await AndroidCore.dataDir();
-      final dir = Directory('${File(coreDir).parent.path}/sudokubox');
-      await dir.create(recursive: true);
+      final dir = await _sessionConfigDir('sudokubox');
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
         configFile,
@@ -16067,9 +16521,7 @@ class XrayController extends ChangeNotifier {
               'resolver in plaintext, outside the tunnel.',
         );
       }
-      final coreDir = await AndroidCore.dataDir();
-      final dir = Directory('${File(coreDir).parent.path}/trusttunnel');
-      await dir.create(recursive: true);
+      final dir = await _sessionConfigDir('trusttunnel');
       final configFile = File('${dir.path}/config.json');
       await AtomicJsonStore.writeText(
         configFile,
@@ -16165,9 +16617,7 @@ class XrayController extends ChangeNotifier {
         ok: true,
       );
     }
-    final coreDir = await AndroidCore.dataDir();
-    final dir = Directory('${File(coreDir).parent.path}/singbox');
-    await dir.create(recursive: true);
+    final dir = await _sessionConfigDir('singbox');
     final configFile = File('${dir.path}/config.json');
     // Build 2116 (AB-13): atomic — a kill mid-write tore
     // this session config and the next start inherited it.
@@ -16285,12 +16735,31 @@ class XrayController extends ChangeNotifier {
     // so a stale count cannot pair with the next
     // session's warm-up flicker into a spurious recovery.
     _sidecarUnreadyTicks = 0;
-    await SingBoxPlatform.stop();
-    await MieruPlatform.stop();
-    await SudokuBoxPlatform.stop();
-    await TrustTunnelBoxPlatform.stop();
-    await ConcordPlatform.stop();
-    await ZapretPlatform.stop();
+    // Build 2205 (scan 34/79): parallel, each bounded —
+    // six serial unbounded stops used to stretch every
+    // disconnect and hang it behind any one of them.
+    final stops = <String, Future<void> Function()>{
+      'singbox': SingBoxPlatform.stop,
+      'mieru': MieruPlatform.stop,
+      'sudoku': SudokuBoxPlatform.stop,
+      'trusttunnel': TrustTunnelBoxPlatform.stop,
+      'concord': ConcordPlatform.stop,
+      'zapret': ZapretPlatform.stop,
+    };
+    await Future.wait([
+      for (final entry in stops.entries)
+        () async {
+          try {
+            await entry.value().timeout(const Duration(seconds: 10));
+          } catch (e) {
+            diagnostics.add(
+              'connect',
+              'Sidecar stop ${entry.key} failed: $e',
+              ok: false,
+            );
+          }
+        }(),
+    ]);
     // Build 2198 (audit High 28): the generated sidecar
     // configs carry credentials in plaintext; they end
     // with the session, whoever ended it.
@@ -16302,31 +16771,67 @@ class XrayController extends ChangeNotifier {
   /// best-effort, idempotent. The Mieru config is
   /// written by its native core (MieruCore.kt), outside
   /// this funnel.
+  /// Build 2205 (scan 45): a sidecar's session-config
+  /// directory — under noBackupFilesDir when the platform
+  /// offers it (Android), else the legacy filesDir home
+  /// (tests/desktop). Configs are 0600 via
+  /// AtomicJsonStore.writeText.
+  Future<Directory> _sessionConfigDir(String name) async {
+    final noBackup = await AndroidCore.noBackupDir();
+    if (noBackup.isNotEmpty) {
+      final dir = Directory('$noBackup/$name');
+      await dir.create(recursive: true);
+      return dir;
+    }
+    final coreDir = await AndroidCore.dataDir();
+    final dir = Directory('${File(coreDir).parent.path}/$name');
+    await dir.create(recursive: true);
+    return dir;
+  }
+
   Future<void> _deleteSidecarConfigs() async {
     try {
       final coreDir = await AndroidCore.dataDir();
-      final base = File(coreDir).parent.path;
-      for (final rel in const [
-        'concord/ember.yaml',
-        'singbox/config.json',
-        'sudokubox/config.json',
-        'trusttunnel/config.json',
-        'mieru/client-config.json',
-      ]) {
-        try {
-          final f = File('$base/$rel');
-          if (await f.exists()) await f.delete();
-        } catch (_) {
-          // Best-effort: a stuck file is reaped at the
-          // next start/stop, never a teardown failure.
+      final bases = <String>[
+        File(coreDir).parent.path,
+        await AndroidCore.noBackupDir(),
+      ].where((b) => b.isNotEmpty);
+      for (final base in bases) {
+        for (final rel in const [
+          'concord/ember.yaml',
+          // Build 2205 (Concord audit): config.apply SAVES
+          // the merged profile (credentials included) as
+          // concord/config.yaml in the core home — it
+          // outlived every session. The selection/fake-IP
+          // state files go with it (the overlay now keeps
+          // them off; older builds may have left them).
+          'concord/config.yaml',
+          'concord/selected.bin',
+          'concord/fake-ip.cache',
+          'concord/fake-ip6.cache',
+          'singbox/config.json',
+          'sudokubox/config.json',
+          'trusttunnel/config.json',
+          'mieru/client-config.json',
+          // Build 2205 (scan 35): olcrtc's config carries
+          // its key too.
+          'olcrtc/config.yaml',
+        ]) {
+          try {
+            final f = File('$base/$rel');
+            if (await f.exists()) await f.delete();
+          } catch (_) {
+            // Best-effort: a stuck file is reaped at the
+            // next start/stop, never a teardown failure.
+          }
         }
+        // The Mieru protobuf store (credentials) under its
+        // HOME; `replace config` recreates it at start.
+        try {
+          final store = Directory('$base/mieru/.config/mieru');
+          if (await store.exists()) await store.delete(recursive: true);
+        } catch (_) {}
       }
-      // The Mieru protobuf store (credentials) under its
-      // HOME; `replace config` recreates it at start.
-      try {
-        final store = Directory('$base/mieru/.config/mieru');
-        if (await store.exists()) await store.delete(recursive: true);
-      } catch (_) {}
     } catch (_) {
       // No data dir (tests) — nothing to delete.
     }
@@ -16986,10 +17491,14 @@ class XrayController extends ChangeNotifier {
     // its normal engine, journaled, never silently
     // half-converted.
     if (settings.concordEnabled && !concordServed(p)) {
+      // Build 2205: name the real gate — a convertible
+      // profile held back by a setting (mux/fragment/
+      // another engine's switch) is not "not
+      // convertible".
       diagnostics.add(
         'sidecar',
         'Concord: "${p.name}" stays on its normal engine '
-            '(${concordConfigError(p) ?? 'not convertible'}).',
+            '(${concordConfigError(p) ?? 'a setting keeps it there'}).',
         ok: false,
       );
     }
@@ -17005,7 +17514,7 @@ class XrayController extends ChangeNotifier {
     // with fronting on is the exception — the sidecar applies
     // it (see _startSidecarInner's fronting note), so the
     // not-applied line must not run for a diverted profile.
-    if (p.hasUnsupportedPlugin && !shadowTlsServed(p)) {
+    if (p.hasUnsupportedPlugin && !shadowTlsServed(p) && !concordServed(p)) {
       diagnostics.add(
         'ss',
         'Plugin "${p.plugin}" is not applied — the core has no '
@@ -17018,7 +17527,7 @@ class XrayController extends ChangeNotifier {
     // never applied, and source port hopping is carried
     // but not applied; both are journaled at connect so a
     // failed handshake is never unexplained.
-    if (p.hasUnappliedObfs) {
+    if (p.hasUnappliedObfs && !concordServed(p)) {
       diagnostics.add(
         'hy2',
         'Obfs "${p.obfs}" is not applied — this build applies '
@@ -17032,13 +17541,16 @@ class XrayController extends ChangeNotifier {
     // sing-box sidecar, which is also where the session is
     // served from, so the journal says that instead.
     if (p.hy2SidecarServed) {
+      // Build 2205: Concord applies both shapes itself;
+      // naming sing-box while Concord dials is a lie.
+      final engine = concordServed(p) ? 'Concord' : 'sing-box';
       diagnostics.add(
         'hy2',
         p.hyMport.isNotEmpty
             ? 'Port hopping (${p.hyMport}) is applied by the '
-                  'sing-box engine — the Xray core has no '
+                  '$engine engine — the Xray core has no '
                   'port-hopping field.'
-            : 'Gecko obfs is applied by the sing-box engine — '
+            : 'Gecko obfs is applied by the $engine engine — '
                   'the Xray core has no gecko support.',
         ok: true,
       );
@@ -17134,10 +17646,18 @@ class XrayController extends ChangeNotifier {
     // record a failed attempt into the learning store.
     var guardDecision2181 = SniffGuardDecision.none;
     notifyListeners();
+    // Build 2205 (scan 13): this attempt's chain shape,
+    // captured for the catch's underlay cleanup.
+    var chained = false;
+    var warpChained = false;
+    var dnsttChained = false;
+    var olcrtcChained = false;
     try {
       // One tunnel at a time: the Mozilla engine goes off first.
       await stopOtherEngine?.call();
-      if (state.running) await _stopTunnel();
+      if (state.running && !await _stopTunnel()) {
+        throw StateError('stop-unconfirmed');
+      }
       checkAlive();
       // Build 2110 (wg-start diagnosis, defect 2): the
       // engine-switch funnel — _stopTunnel's wait observes
@@ -17290,10 +17810,10 @@ class XrayController extends ChangeNotifier {
             'this session does not chain through the '
             '${settings.underlay} underlay.';
       }
-      final chained = settings.underlay == 'psiphon' && !sidecarServed;
-      final warpChained = settings.underlay == 'warp' && !sidecarServed;
-      final dnsttChained = settings.underlay == 'dnstt' && !sidecarServed;
-      final olcrtcChained = settings.underlay == 'olcrtc' && !sidecarServed;
+      chained = settings.underlay == 'psiphon' && !sidecarServed;
+      warpChained = settings.underlay == 'warp' && !sidecarServed;
+      dnsttChained = settings.underlay == 'dnstt' && !sidecarServed;
+      olcrtcChained = settings.underlay == 'olcrtc' && !sidecarServed;
       // Build 2161: the WARP chain overlay (exit leg) — the
       // mirror flag. The setters + the store read guarantee
       // it is never 'warp' together with the warp underlay.
@@ -17999,7 +18519,8 @@ class XrayController extends ChangeNotifier {
       // unverified wording model are untouched. The
       // WireGuard protocol leg keeps its own walk, as
       // before.
-      if (p.protocol != Protocol.wireguard) {
+      if (p.protocol != Protocol.wireguard ||
+          _sessionSidecarKind == 'concord') {
         checkAlive();
         _proofVerifiedSinceMs = 0;
         _proofVerifiedAtMs = 0;
@@ -18028,14 +18549,21 @@ class XrayController extends ChangeNotifier {
       // recorded NOW — at adoption, with the session up —
       // never before the connect (a failed attempt reaches
       // the catch below and records nothing).
-      if (racedWin2162 != null) {
-        _recordMethodRaceWin2162(p, racedWin2162);
+      // Build 2205 (scan 12): success learning waits for
+      // the data proof (flushed in _scheduleAdoptionProof
+      // / _maybeReproof). WireGuard's handshake IS its
+      // proof, so it still records at adoption.
+      if (p.protocol == Protocol.wireguard &&
+          _sessionSidecarKind != 'concord') {
+        if (racedWin2162 != null) {
+          _recordMethodRaceWin2162(p, racedWin2162);
+        }
+        _recordSniffGuardOutcome2181(guardDecision2181, success: true);
+      } else {
+        _pendingLearnProfile = p;
+        _pendingRaceWin = racedWin2162;
+        _pendingSniffDecision = guardDecision2181;
       }
-      // Build 2181 (F4): the guard learns from this
-      // adoption — a session that came up proves the path
-      // as dialed, guarded or not. The session keeps the
-      // decision so rotations rebuild with the same hiding.
-      _recordSniffGuardOutcome2181(guardDecision2181, success: true);
       _sessionSniffGuard2181 = guardDecision2181.guarded
           ? guardDecision2181
           : null;
@@ -18092,17 +18620,31 @@ class XrayController extends ChangeNotifier {
       // A chained start that failed must not leave the
       // underlay running with nothing above it (build 2029A):
       // reap it here; a live Xray session reaps it natively.
-      if (settings.underlay == 'psiphon' && !state.running) {
-        unawaited(PsiphonPlatform.stop());
-      }
-      if (settings.underlay == 'warp' && !state.running) {
-        unawaited(WarpPlatform.stop());
-      }
-      if (settings.underlay == 'dnstt' && !state.running) {
-        unawaited(DnsttPlatform.stop());
-      }
-      if (settings.underlay == 'olcrtc' && !state.running) {
-        unawaited(OlcrtcPlatform.stop());
+      // Build 2205 (scan 13): cleanup follows THIS
+      // attempt's captured chain shape (and any adopted
+      // session's captured underlay), never the current
+      // setting — a mid-connect setting change used to
+      // orphan the underlay that actually ran.
+      final underlayToReap = <String>{
+        if (chained) 'psiphon',
+        if (warpChained) 'warp',
+        if (dnsttChained) 'dnstt',
+        if (olcrtcChained) 'olcrtc',
+        if (_sessionUnderlay.isNotEmpty) _sessionUnderlay,
+      };
+      if (!state.running) {
+        if (underlayToReap.contains('psiphon')) {
+          unawaited(PsiphonPlatform.stop());
+        }
+        if (underlayToReap.contains('warp')) {
+          unawaited(WarpPlatform.stop());
+        }
+        if (underlayToReap.contains('dnstt')) {
+          unawaited(DnsttPlatform.stop());
+        }
+        if (underlayToReap.contains('olcrtc')) {
+          unawaited(OlcrtcPlatform.stop());
+        }
       }
       if (!state.running) {
         unawaited(WstunnelPlatform.stop());
@@ -18273,7 +18815,8 @@ class XrayController extends ChangeNotifier {
     _tunnelGen++;
     switchNotice = '';
     switchingProfileId = null;
-    await _stopTunnel();
+    final stopped = await _stopTunnel();
+    if (!stopped) return;
     // Build 2097 (post-2096 audit N3): the session has
     // ended — a chain applied during it now takes its
     // deferred exit selection, so the next connect runs
@@ -18332,7 +18875,24 @@ class XrayController extends ChangeNotifier {
     if (target != null) select(target);
   }
 
-  Future<void> _stopTunnel() async {
+  /// Build 2205 (scan 14/80): one teardown step, isolated
+  /// — a throw is journaled, never skips the steps after
+  /// it (sidecars/DNSCrypt used to leak behind any throw).
+  Future<bool> _teardownStep(String name, Future<void> Function() step) async {
+    try {
+      await step().timeout(const Duration(seconds: 20));
+      return true;
+    } catch (e) {
+      diagnostics.add('connect', 'Teardown step $name failed: $e', ok: false);
+      return false;
+    }
+  }
+
+  /// Build 2205 (scan 4): true only when the tunnel is
+  /// CONFIRMED down. Expiry keeps the session markers
+  /// (the UI must not read disconnected over a live
+  /// tunnel) and surfaces the failure.
+  Future<bool> _stopTunnel() async {
     _sessionLanStamped = false;
     // Build 2183 (W-CLOCKLEAK): the session is ending, so
     // any adoption-proof wait in flight ends with it — the
@@ -18367,16 +18927,43 @@ class XrayController extends ChangeNotifier {
     // one.
     _proofVerifiedSinceMs = 0;
     _proofVerifiedAtMs = 0;
+    _dropPendingLearning();
     // Build 2116: the WG exit stamp describes a live
     // session; any stop ends its claim.
     wgExitUnverified = false;
     // Count the tail of the session while the core is still up.
-    if (state.running) await _pollStats();
-    await XrayPlatform.stop();
-    for (var i = 0; i < 20; i++) {
+    if (state.running) {
+      await _teardownStep('stats', _pollStats);
+    }
+    await _teardownStep('xray-stop', XrayPlatform.stop);
+    // Build 2205 (scan 4): the native stop can block
+    // behind a core restart (~20 s) — wait for the real
+    // end, re-issuing the stop intent, instead of the
+    // old 4 s give-up that declared success over a live
+    // tunnel.
+    final stopDeadline = DateTime.now().add(const Duration(seconds: 25));
+    var lastStopIssue = DateTime.now();
+    while (true) {
       state = await XrayPlatform.state();
-      if (!state.running) break;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (!state.running && !state.killSwitchHeld) break;
+      if (DateTime.now().isAfter(stopDeadline)) {
+        lastError =
+            'The tunnel did not stop — it may still be '
+            'running. Try Disconnect again.';
+        diagnostics.add(
+          'connect',
+          'Stop unconfirmed after 25 s; session kept.',
+          ok: false,
+        );
+        notifyListeners();
+        return false;
+      }
+      if (DateTime.now().difference(lastStopIssue) >
+          const Duration(seconds: 5)) {
+        lastStopIssue = DateTime.now();
+        await _teardownStep('xray-stop-retry', XrayPlatform.stop);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 250));
     }
     state = await XrayPlatform.state();
     // Build 2183 (diag bundle, per-session markers): the
@@ -18384,9 +18971,8 @@ class XrayController extends ChangeNotifier {
     // head). The start/end latches end with the session,
     // so the next session journals and records its own.
     if (hadSession && endingSinceMs != 0) {
-      final who = endingProfile == null
-          ? 'session'
-          : '${endingProfile.name} (${endingProfile.id})';
+      // Build 2205 (scan 21): no profile name/id.
+      final who = endingProfile == null ? 'session' : 'V2Ray profile';
       diagnostics.add(
         'connect',
         'Session end — $who · started ${fullDateTime(endingSinceMs)}',
@@ -18401,9 +18987,14 @@ class XrayController extends ChangeNotifier {
     // a no-op when no Xray session runs, and the bridge stop
     // is a no-op when no bridge session runs.
     if (bridgeSessionActive) {
-      bridgeSessionActive = false;
-      bridgeSessionKind = '';
-      await BridgePlatform.stop();
+      final bridgeStopped = await _teardownStep(
+        'bridge-stop',
+        BridgePlatform.stop,
+      );
+      if (bridgeStopped) {
+        bridgeSessionActive = false;
+        bridgeSessionKind = '';
+      }
     }
     _connectedProfileId = '';
     // Build 2098 (post-2097 audit M16): the session's
@@ -18436,17 +19027,18 @@ class XrayController extends ChangeNotifier {
     if (_sessionSidecarPort != 0 ||
         _sessionSidecarKind.isNotEmpty ||
         _sessionZapretStrategy.isNotEmpty) {
-      await _stopSidecars();
+      await _teardownStep('sidecars-stop', _stopSidecars);
     }
     if (_sessionDnsCrypt) {
       _sessionDnsCrypt = false;
-      await DnsCryptPlatform.stop();
+      await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
     }
     exitInfo = null;
     // Build 2050: the session's final totals reach disk even
     // when the last debounced write is still pending.
-    await _flushStatsSave();
+    await _teardownStep('stats-flush', _flushStatsSave);
     notifyListeners();
+    return true;
   }
 
   // ---- tests --------------------------------------------------------------
@@ -19240,10 +19832,12 @@ class XrayController extends ChangeNotifier {
   @visibleForTesting
   String sessionHeaderText() {
     final p = sessionProfile;
-    final sub = p == null || p.subscriptionId.isEmpty ? '—' : p.subscriptionId;
+    // Build 2205 (scan 21): the shared header carries no
+    // profile name/id or subscription id.
+    const sub = '—';
     final who = p == null
         ? (warpSession ? 'EmberWarp (no V2Ray profile)' : 'none')
-        : '${p.name} (${p.id})';
+        : 'V2Ray profile';
     final since = state.sinceMs == 0
         ? 'not connected'
         : '${fullDateTime(state.sinceMs)} (sinceMs ${state.sinceMs})';
@@ -19291,15 +19885,38 @@ class XrayController extends ChangeNotifier {
   /// the logs page's Share action is the only caller, and
   /// nothing here touches the network.
   Future<String> diagnosticsBundle() async {
-    final logs = await readLogs();
-    final b = StringBuffer()
-      ..writeln(sessionHeaderText())
-      ..writeln()
-      ..writeln(logs.trimRight())
-      ..writeln()
-      ..writeln('—— effective config (redacted) ——')
-      ..writeln(redactedEffectiveConfig());
-    return b.toString().trimRight();
+    // Build 2205 (scan 21): scrubbed, fail-closed.
+    try {
+      final logs = await readLogs();
+      final b = StringBuffer()
+        ..writeln(sessionHeaderText())
+        ..writeln()
+        ..writeln(logs.trimRight())
+        ..writeln()
+        ..writeln('—— effective config (redacted) ——')
+        ..writeln(redactedEffectiveConfig());
+      return scrubDiagnosticText(
+        b.toString().trimRight(),
+        knownSecrets: [
+          for (final p in profiles) ...[
+            p.uuidOrPassword,
+            p.name,
+            p.id,
+            p.address,
+          ],
+          for (final s in subscriptions) ...[s.url, s.fallbackUrl, s.id],
+          settings.lanSharePass,
+          settings.localProxyPass,
+          settings.olcrtcKey,
+          settings.olcrtcRoom,
+          settings.regionHopPanelPassword,
+          settings.regionHopPanelUrl,
+          settings.deviceHwid,
+        ],
+      );
+    } catch (_) {
+      return '(diagnostics unavailable)';
+    }
   }
 
   /// The live-tunnel per-domain probe (F2): a HEAD of '/'

@@ -244,6 +244,10 @@ void main() {
         if (call.method == 'xrayStop' && stopCalls++ == 0) {
           throw PlatformException(code: 'stop-failed');
         }
+        if (call.method == 'xrayState') return {'running': false};
+        if (call.method == 'xraySetOn') {
+          throw PlatformException(code: 'no-core');
+        }
         return null;
       });
       final controller = XrayController();
@@ -272,7 +276,7 @@ void main() {
       final at = src.indexOf('Future<void> retryWithLoweredMtu()');
       final body = src.substring(at, at + 2600);
       expect(body.contains('var stopped = false;'), isTrue);
-      expect(body.contains('stopped = true;'), isTrue);
+      expect(body.contains('stopped = !state.running'), isTrue);
       expect(body.contains('if (!stopped) _mtuRetryOverride = 0;'), isTrue);
     });
   });

@@ -96,7 +96,7 @@ void main() {
       expect(script.contains('EXPECTED_AARS'), isTrue);
       expect(
         script.contains(
-          'c85408d9e53fa8e6a9b41329aeb611cc2271a10697a06bc03bcf1d1dd441935e',
+          '4e5140b7035b49b82853dc64c1e3d82f83b05fee0054538cde3cd2c43d25bdd3',
         ),
         isTrue,
       );

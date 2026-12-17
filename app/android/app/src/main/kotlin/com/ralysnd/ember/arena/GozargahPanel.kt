@@ -1,5 +1,6 @@
 package com.ralysnd.ember.arena
 import android.content.Context
+import com.ralysnd.ember.OpenVpnVault
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -61,14 +62,29 @@ object GozargahPanel {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // Build 2205 (scan 20): the install record (panel
+    // password included) lives in the Keystore vault, not
+    // SharedPreferences. A pre-2205 plaintext record is
+    // migrated on first read: vaulted, verified, then the
+    // preference is removed. Save throws on vault failure
+    // — never a plaintext fallback.
+    private fun vaultKey(accountId: String) = "arena_gozargah_$accountId"
+
     fun install(context: Context, accountId: String): Install? = runCatching {
-        val o = JSONObject(prefs(context).getString("i_$accountId", null) ?: return null)
+        val raw = OpenVpnVault.loadSecret(context, vaultKey(accountId))
+            ?: prefs(context).getString("i_$accountId", null)?.also { legacy ->
+                OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), legacy)
+                prefs(context).edit().remove("i_$accountId").apply()
+            }
+            ?: return null
+        val o = JSONObject(raw)
         Install(o.getString("script"), o.getString("url"), o.getString("panel"), o.getString("sub"), o.getString("pw"), o.optString("d1"))
     }.getOrNull()
 
     private fun save(context: Context, accountId: String, i: Install) {
-        prefs(context).edit().putString("i_$accountId", JSONObject().put("script", i.script).put("url", i.url).put("panel", i.panelPath)
-            .put("sub", i.subPath).put("pw", i.password).put("d1", i.d1Id).toString()).apply()
+        OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), JSONObject().put("script", i.script).put("url", i.url).put("panel", i.panelPath)
+            .put("sub", i.subPath).put("pw", i.password).put("d1", i.d1Id).toString())
+        prefs(context).edit().remove("i_$accountId").apply()
     }
 
     fun code(context: Context): String =

@@ -173,7 +173,7 @@ void main() {
       // And the Kotlin side hands the port as a string of the
       // parsed int.
       expect(kt.contains('port.toString()'), isTrue);
-      expect(kt.contains('"error|Your server could not be added: "'), isTrue);
+      expect(kt.contains('"error|\$tag|Your server could not be added: "'), isTrue);
     });
 
     test('the kill-switch TUN duplicate survives in the bridge', () {
@@ -261,7 +261,10 @@ void main() {
       // LanternState.connected is a published field; the
       // controller's wait returns on it, and the platform
       // never derives it from running/stage.
-      expect(controller.contains('if (_state.connected) return;'), isTrue);
+      // Build 2205 (scan 16): connected waits for proof.
+      expect(controller.contains('if (_state.connected) {'), isTrue);
+      expect(controller.contains('while (!_state.proven &&'), isTrue);
+      expect(controller.contains('session is unproven'), isTrue);
       expect(platform.contains("connected: m['connected'] == true"), isTrue);
     });
 

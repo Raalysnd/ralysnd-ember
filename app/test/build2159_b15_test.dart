@@ -65,7 +65,7 @@ void main() {
       final sig = region(
         service,
         'private fun startTunnel(',
-        ') {\n        // Build 2068 breadcrumb',
+        'gen: Long = -1,',
       );
       expect(sig, contains('reuseTun: Boolean = false'));
     });

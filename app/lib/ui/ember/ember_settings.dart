@@ -845,7 +845,7 @@ class _WireGuardSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: xray,
       builder: (context, _) {
         final selected = xray.selected;
@@ -1126,7 +1126,7 @@ class _PsiphonSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: psiphon,
       builder: (context, _) => MapSettingsPanel(
         title: l.connectionSection,
@@ -1180,7 +1180,7 @@ class _LanternSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: lantern,
       builder: (context, _) => MapSettingsPanel(
         title: l.connectionSection,
@@ -1241,7 +1241,7 @@ class _UrSection extends StatelessWidget {
         ],
       );
     }
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: controller,
       builder: (context, _) => MapSettingsPanel(
         title: l.connectionSection,
@@ -1282,7 +1282,7 @@ class _OpenVpnSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: openvpn,
       builder: (context, _) => MapSettingsPanel(
         title: l.connectionSection,
@@ -1419,7 +1419,6 @@ class _MozillaSectionState extends State<_MozillaSection> {
   /// always-on relay flag (network.shared_relay_enabled /
   /// network.api_relay_enabled). Same unknown-on-failure
   /// doctrine as the fields above.
-  bool? _sharedRelay;
   bool? _apiRelayEnabled;
 
   /// Build 2105 (Mozilla features 2–4): the IP-version policy
@@ -1495,8 +1494,6 @@ class _MozillaSectionState extends State<_MozillaSection> {
           _fastFailover = proxy is Map && proxy['fast_failover'] == true;
           // Build 2181 (F1): absent is off (the core's zero
           // value), never a guess.
-          _sharedRelay =
-              network is Map && network['shared_relay_enabled'] == true;
           _apiRelayEnabled =
               network is Map && network['api_relay_enabled'] == true;
         });
@@ -1512,7 +1509,6 @@ class _MozillaSectionState extends State<_MozillaSection> {
           _transport = null;
           _ipVersion = null;
           _fastFailover = null;
-          _sharedRelay = null;
           _apiRelayEnabled = null;
         });
       }
@@ -1600,7 +1596,7 @@ class _MozillaSectionState extends State<_MozillaSection> {
         // Guardian-pass (bootstrap) row under the Mozilla
         // section — it used to live only on the Account tab.
         if (widget.bootstrap != null)
-          ListenableBuilder(
+          EmberPollBuilder(
             listenable: widget.bootstrap!,
             builder: (context, _) {
               final b = widget.bootstrap!;
@@ -1720,29 +1716,13 @@ class _MozillaSectionState extends State<_MozillaSection> {
             trailing: _navChevron,
             onTap: () => unawaited(_load()),
           ),
-        // Build 2181 (F1): the shared Guardian relay pool —
-        // the core's fallback when Mozilla is blocked. Default
-        // off; no relay list is configured yet, so the pool is
-        // inert until the owner picks one (the note says so).
-        MapSettingRow(
-          label: l.emberMozillaBootstrapSharedRelayToggle,
-          subtitle: l.emberMozillaBootstrapSharedRelaySub,
-          trailing: Opacity(
-            opacity: _sharedRelay == null ? 0.5 : 1,
-            child: MapToggle(
-              value: _sharedRelay ?? false,
-              onChanged: _busy || _sharedRelay == null
-                  ? null
-                  : (v) => _edit((config) {
-                      _section(config, 'network')['shared_relay_enabled'] = v;
-                    }),
-            ),
-          ),
-        ),
         // Build 2181 (F1): the always-on relay for
         // control-plane requests — the saved relay carries
         // Mozilla sign-in when the direct path is blocked.
         // The relay card writes the same pair on save.
+        // Build 2205 (scan 58): the shared-relay row is
+        // hidden — no relay list is configured, so the
+        // toggle was inert. Restore it with a pool.
         MapSettingRow(
           label: l.emberMozillaBootstrapApiRelayToggle,
           subtitle: l.emberMozillaBootstrapApiRelaySub,
@@ -2178,7 +2158,7 @@ class _XraySection extends StatelessWidget {
     final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
+      builder: (dialogContext) => OverlayGuard(child: AlertDialog(
         scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
         title: Text(
@@ -2207,7 +2187,7 @@ class _XraySection extends StatelessWidget {
                 Navigator.of(dialogContext).pop(controller.text.trim()),
           ),
         ],
-      ),
+      )),
     );
     controller.dispose();
     if (url == null || url.isEmpty || !context.mounted) return;
@@ -2291,7 +2271,7 @@ class _XraySection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: xray,
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -4061,7 +4041,11 @@ class _XraySection extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      AppLocalizations.of(context).emberSettingsAnyoneOnYourWi,
+                      // Build 2205 (scan 47): auth off fails
+                      // closed to loopback — never claim the
+                      // LAN can use an open proxy.
+                      AppLocalizations.of(context)
+                          .emberSettingsEnterAUsernameAnd2,
                       style: Ember.caption,
                     ),
                   ),
@@ -4392,9 +4376,7 @@ class _XraySection extends StatelessWidget {
                   onTap: s.deviceHwid.isEmpty
                       ? null
                       : () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: s.deviceHwid),
-                          );
+                          await copySensitive(s.deviceHwid);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
@@ -5174,7 +5156,7 @@ class _LanAddressRow extends StatelessWidget {
           icon: const Icon(Icons.copy_rounded, color: MapUi.faint, size: 18),
           tooltip: AppLocalizations.of(context).copyAll,
           onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: url));
+            await copySensitive(url);
             if (context.mounted) {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -5789,7 +5771,7 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
     final updater = EmberUpdater.instance;
     if (updater == null) return const SizedBox.shrink();
     updater.l10n = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: updater,
       builder: (context, _) {
         final u = updater;
@@ -5920,20 +5902,10 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                 ],
               ),
             ),
-            MapSettingRow(
-              label: 'Delta updates',
-              subtitle: 'Download only the changed part of a new build when the release ships a delta package; otherwise download the whole APK.',
-              trailing: MapToggle(
-                value: u.settings.deltaUpdatesEnabled,
-                onChanged: (v) {
-                  // Build 2183 (feature #1): DEFAULT OFF —
-                  // bound straight to the AppSettings field;
-                  // a bare update() carries the notify + save.
-                  u.settings.deltaUpdatesEnabled = v;
-                  unawaited(u.settings.update());
-                },
-              ),
-            ),
+            // Build 2205 (scan 57): the Delta-updates row is
+            // hidden until CI publishes a .delta asset — a
+            // toggle with no effect is a fake control. The
+            // field/storage stay (app_settings.dart).
             MapSettingRow(
               label: AppLocalizations.of(context).emberInfoCheckUpdates,
               subtitle: stateLine,
@@ -6552,13 +6524,6 @@ class _Features2196PanelState extends State<_Features2196Panel> {
               ),
             ),
           ),
-        _toggle(
-          l.ember2196UsageRanking,
-          l.ember2196UsageRankingSub,
-          s.usageRankingEnabled,
-          (v) => s.usageRankingEnabled = v,
-        ),
-        if (s.usageRankingEnabled)
           MapSettingRow(
             label: l.ember2196UsageRankingPage,
             subtitle: l.ember2196UsageRankingPageSub,
@@ -6581,13 +6546,6 @@ class _Features2196PanelState extends State<_Features2196Panel> {
           s.protectLocalEditsEnabled,
           (v) => s.protectLocalEditsEnabled = v,
         ),
-        _toggle(
-          l.ember2196OutboundQuality,
-          l.ember2196OutboundQualitySub,
-          s.outboundQualityEnabled,
-          (v) => s.outboundQualityEnabled = v,
-        ),
-        if (s.outboundQualityEnabled)
           MapSettingRow(
             label: l.ember2196OutboundQualityPage,
             subtitle: l.ember2196OutboundQualityPageSub,

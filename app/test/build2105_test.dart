@@ -223,7 +223,7 @@ void main() {
     test('the transport choice is three-way and writes proxy.transport', () {
       final src = dartSrc('ui/ember/ember_settings.dart');
       expect(src, contains("('h1', 'HTTP/1.1', null)"));
-      expect(src, contains("proxy['transport'] = v"));
+      expect(src, contains("_section(config, 'proxy')['transport'] = v"));
       // The h1 caveat is in the product, not just the log.
       // PIN UPDATED by build 2167 (WS4): the h1 caveat is
       // localized now — ARB key
@@ -248,13 +248,13 @@ void main() {
             '                        AppLocalizations.of(context).emberSettingsV6First,\n'
             '                        null,'),
       );
-      expect(src, contains("dns['ip_version'] = v"));
+      expect(src, contains("_section(config, 'dns')['ip_version'] = v"));
       expect(src, contains("dns['ip_version']"));
     });
 
     test('the fast-failover switch writes proxy.fast_failover', () {
       final src = dartSrc('ui/ember/ember_settings.dart');
-      expect(src, contains("proxy['fast_failover'] = v"));
+      expect(src, contains("_section(config, 'proxy')['fast_failover'] = v"));
       expect(src, contains("proxy['fast_failover'] == true"));
     });
   });
@@ -777,18 +777,22 @@ void main() {
     });
 
     test('the log document round-trips and drops corrupt records', () {
+      // Build 2205: fixture timestamps are relative to now —
+      // the 90-day retention prune on decode would drop a
+      // fixed ancient date.
+      final now = DateTime.now().millisecondsSinceEpoch;
       final log = BatteryLog();
       log.decode({
         'sessions': [
           {
             'engine': 'Mozilla',
-            'startMs': 0,
-            'endMs': 60000,
+            'startMs': now - 120000,
+            'endMs': now - 60000,
             'startLevel': 50,
             'endLevel': 49,
           },
           {'engine': '', 'startMs': 0, 'endMs': 1},
-          {'engine': 'X', 'startMs': 10, 'endMs': 5},
+          {'engine': 'X', 'startMs': now, 'endMs': now - 5},
           'junk',
         ],
       });
@@ -808,7 +812,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2196'),
+        contains('version: 2.2.0+2205'),
       );
     });
   });

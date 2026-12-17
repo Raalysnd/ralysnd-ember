@@ -294,7 +294,7 @@ void main() {
       // path) is unchanged and is what is pinned here.
       final connect = region(
         dart,
-        'Future<void> _connectSelected() async {',
+        'Future<void> _connectSelected({Profile? profileOverride}) async {',
         'Future<void> disconnect({',
       );
       final provisionAt = connect.indexOf('_provisionWarpIdentityForChain();');

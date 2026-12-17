@@ -54,7 +54,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'map_widgets.dart' show copySensitive;
 
 import '../../arena/arena_clean_ip.dart';
 import '../../arena/arena_engine.dart';
@@ -818,7 +818,7 @@ class _ArenaPageState extends State<ArenaPage> {
         throw StateError('The winner config did not parse.');
       }
       if (xray == null) {
-        await Clipboard.setData(ClipboardData(text: winner.uri!));
+        await copySensitive(winner.uri!);
         if (mounted) {
           setState(() {
             _connecting = false;

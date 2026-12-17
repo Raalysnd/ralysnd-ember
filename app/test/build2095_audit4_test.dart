@@ -123,13 +123,14 @@ void main() {
       expect(big.reserved, '');
     });
 
-    test('hostile links are repaired at the parse boundary', () {
+    test('hostile links are repaired or rejected at the parse boundary', () {
+      // Build 2205: an out-of-range port is hostile input,
+      // not a typo to repair to 443 — the link is rejected.
       final bad = parseLink(
         'vless://11111111-1111-1111-1111-111111111111@h.example.com:99999'
         '?type=banana&security=tls#N',
-      )!;
-      expect(bad.port, 443);
-      expect(bad.network, 'tcp');
+      );
+      expect(bad, isNull);
       final flow = parseLink(
         'vless://11111111-1111-1111-1111-111111111111@h.example.com:443'
         '?type=ws&security=tls&flow=xtls-rprx-vision#N',

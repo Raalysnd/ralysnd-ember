@@ -1289,7 +1289,16 @@ const defaultRemoteDns = 'https://cloudflare-dns.com/dns-query';
 /// AliDNS): in its generated configs it rides as rule-scoped
 /// server entries for the direct-routed domains, answered
 /// directly instead of through the tunnel (see _dnsSection).
-const defaultDirectDns = '223.5.5.5';
+// Build 2205 (scan 51): the domestic resolver is reached
+// over DoH, not plaintext UDP/TCP 53 — direct-routed
+// domain names must not cross the physical link in clear
+// text for the ISP to read. The egress is still direct
+// (the domestic-dns routing rule), the endpoint is the
+// same AliDNS service, and dns.alidns.com is already in
+// the hosts pins above, so no bootstrap lookup is needed.
+// This is a deliberate, named deviation from v2rayNG's
+// plaintext DNS_DIRECT under the privacy law.
+const defaultDirectDns = 'https://dns.alidns.com/dns-query';
 
 /// The domains Ember's routing sends DIRECT — the scope of
 /// the domestic DNS entries, mirroring how v2rayNG scopes its
@@ -1393,7 +1402,7 @@ String doqFormOf(String dohUrl) {
   // pure DoQ instead of silently emitting a plain-UDP entry.
   final literal = dohUrl.trim();
   if (InternetAddress.tryParse(literal) != null) {
-    return 'quic+local://$literal';
+    return 'quic+local://${literal.contains(':') ? '[$literal]' : literal}';
   }
   final uri = Uri.tryParse(dohUrl);
   if (uri != null && uri.host.isNotEmpty) return 'quic+local://${uri.host}';
@@ -1508,7 +1517,9 @@ String resolverUnderTransport(String url, String proto) {
     // doctrine is that TCP mode stays pure TCP, so the
     // literal takes the tcp:// form directly.
     final literal = url.trim();
-    if (InternetAddress.tryParse(literal) != null) return 'tcp://$literal';
+    if (InternetAddress.tryParse(literal) != null) {
+      return 'tcp://${literal.contains(':') ? '[$literal]' : literal}';
+    }
     return tcpFormOf(url);
   }
   return url;
@@ -1841,6 +1852,20 @@ List<Map<String, dynamic>> _routingRules(
   bool emberExitAvailable = false,
 }) {
   final rules = <Map<String, dynamic>>[
+    // Build 2205 (scan 17): with IPv6 routing off, IPv6
+    // destinations arriving on the proxy inbounds are
+    // blackholed in the core as well as captured-and-
+    // dropped by the TUN — a SOCKS/LAN client can never
+    // egress IPv6 around the tunnel. The dns-module and
+    // domestic-dns inbounds are deliberately not matched:
+    // the core's own resolver upstreams keep their shape.
+    if (!s.ipv6Route)
+      {
+        'type': 'field',
+        'inboundTag': ['socks', 'http', 'browser'],
+        'ip': ['::/0'],
+        'outboundTag': 'block',
+      },
     // Build 2113 (owner order 2026-11-19 — the generated DNS
     // posture is v2rayNG's own; v2rayng-config-diff-2112.md):
     // the port-53 redirect into the core DNS module is NO
@@ -2053,7 +2078,12 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
   // login keeps precedence whenever sharing is on, exactly
   // as before; with both off the inbounds are byte-identical
   // to every earlier build.
-  final listen = s.lanShareEnabled ? '0.0.0.0' : '127.0.0.1';
+  // Build 2205 (scan 47): fail closed — the LAN listen
+  // exists only when sharing is on AND password auth is
+  // ready. Sharing on without credentials stays loopback
+  // instead of becoming an open proxy for the whole LAN.
+  final listen =
+      (s.lanShareEnabled && s.lanShareAuthReady) ? '0.0.0.0' : '127.0.0.1';
   final authReady =
       s.lanShareAuthReady || (!s.lanShareEnabled && s.localProxyAuthReady);
   final authUser = s.lanShareAuthReady ? s.lanShareUser : s.localProxyUser;
@@ -2510,7 +2540,16 @@ String buildTunnelConfig(
   final config = <String, dynamic>{
     // Build 2095 (audit #28): the stored level, chosen on
     // the logs page; 'warning' remains the default.
-    'log': {'loglevel': s.logLevel},
+    // Build 2205 (scan 21): access logging is OFF in
+    // the generated config (destinations are never
+    // recorded), and info/debug survive only inside
+    // the detailed-logging window.
+    'log': {
+      'access': 'none',
+      'loglevel': s.effectiveLogLevelAt(
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+    },
     // The core's own statistics: the per-config traffic totals are
     // read from the "proxy" outbound counters through this local API.
     'stats': <String, dynamic>{},
@@ -2691,7 +2730,7 @@ String buildTestConfig(
     _chainThroughUnderlay(outbound, zapretTestOutbounds, zapretUnderlayTag);
   }
   return compactJson({
-    'log': {'loglevel': 'none'},
+    'log': {'access': 'none', 'loglevel': 'none'},
     // The same DNS section as the tunnel config (2024): the
     // delay/speed tests must resolve the server's domain through
     // the same path the tunnel uses — v2rayNG's test configs go
@@ -2784,7 +2823,16 @@ String buildBalancerTunnelConfig(
     {'type': 'field', 'network': 'tcp,udp', 'balancerTag': 'proxy-balancer'},
   ];
   final config = <String, dynamic>{
-    'log': {'loglevel': s.logLevel},
+    // Build 2205 (scan 21): access logging is OFF in
+    // the generated config (destinations are never
+    // recorded), and info/debug survive only inside
+    // the detailed-logging window.
+    'log': {
+      'access': 'none',
+      'loglevel': s.effectiveLogLevelAt(
+        DateTime.now().millisecondsSinceEpoch,
+      ),
+    },
     'stats': <String, dynamic>{},
     'api': {
       'tag': 'api',

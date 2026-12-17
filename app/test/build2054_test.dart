@@ -225,7 +225,7 @@ void main() {
       expect(kt, isNot(contains('++tick % 5')));
       expect(kt, isNot(contains('tick % 6 == 0')));
       expect(kt, isNot(contains('tick % 5 == 0')));
-      expect(kt, contains('Thread.sleep(5000)'));
+      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 60_000)'));
     });
 
     test('Q-1: a port-free timeout FAILS instead of respawning anyway', () {
@@ -299,7 +299,7 @@ void main() {
 
     test('F-M6: Kotlin config writes are atomic + validated on restart', () {
       final kt = _kt('XrayVpnService.kt');
-      expect(kt, contains('AtomicFile.writeText(File(dir, "config.json")'));
+      expect(kt, contains('AtomicFile.writeText(configFile, configJson)'));
       expect(kt, contains('isValidConfigJson(configFile)'));
       expect(kt, contains('session config.json is torn; rewriting from memory'));
       expect(_kt('AtomicFile.kt'), contains('fun writeText('));
@@ -589,7 +589,7 @@ void main() {
       final c = AetherController('masque');
       addTearDown(c.dispose);
       await c.load();
-      final next = c.options.copyWith(scan: 'performance');
+      final next = c.options.copyWith(scan: 'balanced');
       await c.setOptions(next);
       final saved =
           jsonDecode(
@@ -598,11 +598,11 @@ void main() {
                 ).readAsString(),
               )
               as Map<String, dynamic>;
-      expect(saved['scan'], 'performance');
+      expect(saved['scan'], 'balanced');
       final c2 = AetherController('masque');
       addTearDown(c2.dispose);
       await c2.load();
-      expect(c2.options.scan, 'performance');
+      expect(c2.options.scan, 'balanced');
     });
 
     test('AppSettings: update persists atomically and reads back', () async {

@@ -42,8 +42,10 @@ void main() {
         concordConfigError(_p(Protocol.vless)..transportHeaders = '{"X":"y"}'),
         contains('transport headers'),
       );
+      // Build 2205 Concord-complete: valid ECH rides;
+      // an invalid list still refuses by name.
       expect(
-        concordConfigError(_p(Protocol.vless)..echConfigList = 'abc'),
+        concordConfigError(_p(Protocol.vless)..echConfigList = '!!!'),
         contains('ECH'),
       );
       expect(
@@ -53,15 +55,20 @@ void main() {
       expect(
         concordConfigError(
           _p(Protocol.wireguard)
-            ..secretKey = 'k'
-            ..peerPublicKey = 'k'
+            ..secretKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+            ..peerPublicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
             ..wgFallbackEndpoints = '198.51.100.2:51820',
         ),
         contains('fallback endpoints'),
       );
+      // Gecko rides in 2205; an unknown obfs refuses.
       expect(
-        concordConfigError(_p(Protocol.hysteria2)..obfs = 'gecko'),
-        contains('gecko'),
+        concordConfigError(
+          _p(Protocol.hysteria2)
+            ..obfs = 'unknown-obfs'
+            ..obfsPassword = 'x',
+        ),
+        contains('unknown-obfs'),
       );
       expect(
         concordConfigError(
@@ -81,17 +88,21 @@ void main() {
       expect(_proxy(buildConcordConfig(p))['plugin'], 'obfs');
     });
 
-    test('WG allowed-ips/dns/keepalive emitted', () {
+    test('WG peer allowed-ips/keepalive emitted; dns not', () {
       final p = _p(Protocol.wireguard)
-        ..secretKey = 'k'
-        ..peerPublicKey = 'k'
+        ..secretKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        ..peerPublicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
         ..localAddress = '10.0.0.2/32'
         ..wgAllowedIPs = '10.0.0.0/8, 192.168.0.0/16'
         ..wgDns = '10.0.0.1'
         ..keepAlive = 25;
       final proxy = _proxy(buildConcordConfig(p));
-      expect(proxy['allowed-ips'], ['10.0.0.0/8', '192.168.0.0/16']);
-      expect(proxy['dns'], ['10.0.0.1']);
+      // Build 2205: allowed-ips rides the peer (top-level
+      // is ignored by Concord); .conf DNS is not emitted
+      // (Settings DNS governs every engine).
+      final peer = (proxy['peers'] as YamlList).single as YamlMap;
+      expect(peer['allowed-ips'], ['10.0.0.0/8', '192.168.0.0/16']);
+      expect(proxy.containsKey('dns'), isFalse);
       expect(proxy['persistent-keepalive'], 25);
     });
 

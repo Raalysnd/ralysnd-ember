@@ -32,7 +32,7 @@ void main() {
       );
       expect(
         corePollPeriod(foreground: true, active: false),
-        const Duration(seconds: 30),
+        const Duration(seconds: 60),
       );
       expect(
         corePollPeriod(foreground: false, active: true),
@@ -49,10 +49,10 @@ void main() {
       expect(enginePollPeriod(foreground: false), const Duration(seconds: 30));
     });
 
-    test('xray stats query: 12 s foreground, 120 s background', () {
+    test('xray stats query: 30 s foreground, 120 s background', () {
       expect(
         xrayStatsQueryPeriod(foreground: true),
-        const Duration(seconds: 12),
+        const Duration(seconds: 30),
       );
       expect(
         xrayStatsQueryPeriod(foreground: false),

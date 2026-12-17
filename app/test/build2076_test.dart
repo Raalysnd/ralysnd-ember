@@ -502,7 +502,7 @@ void main() {
       final accounts = src('ui/ember/ember_accounts.dart');
       expect(
         accounts,
-        contains('onPrune: () => unawaited(_keepFastestFlow(sel))'),
+        contains('onPrune: () => unawaited(_keepFastestFlow(sub))'),
       );
       expect(accounts, contains('showFastestPruneSheet('));
       expect(accounts, contains('profilesOf(sub)'));

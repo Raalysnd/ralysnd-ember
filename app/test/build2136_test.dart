@@ -347,7 +347,7 @@ void main() {
       expect(accounts, contains("value: 'fastest'"));
       expect(
         accounts,
-        contains('onPrune: () => unawaited(_keepFastestFlow(sel))'),
+        contains('onPrune: () => unawaited(_keepFastestFlow(sub))'),
       );
       // V-15: the per-subscription summary lines ride the
       // micro caption token (the 2138 re-point's rule).

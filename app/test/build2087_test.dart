@@ -722,8 +722,15 @@ void main() {
       // state, so there is nothing to wipe.
       expect(svc.contains('wipeDataRootOnce'), isFalse);
       expect(svc.contains('data_root_wipe_2087.marker'), isFalse);
-      final box = _kt('PsiphonBoxCore.kt');
-      expect(box, contains('dirName = "psiphonbox"'));
+      // Build 2205: PsiphonBoxCore.kt is deleted (dead
+      // sidecar, no callers since 2091).
+      expect(
+        File(
+          'android/app/src/main/kotlin/com/ralysnd/ember/'
+          'PsiphonBoxCore.kt',
+        ).existsSync(),
+        isFalse,
+      );
     });
 
     test('the wedge is published and the parse tolerates a torn file', () {

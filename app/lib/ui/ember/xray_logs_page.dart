@@ -16,6 +16,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../xray/log_rule.dart';
+import '../../xray/store_secrets.dart' show scrubDiagnosticText;
 import '../../xray/rule_builder_model.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_platform.dart';
@@ -253,7 +254,7 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
     // still-loading read are NOT an empty log.
     final waiting = _loading && text.isEmpty;
     final empty = !_loading && !_failed && text.trim().isEmpty;
-    return Scaffold(
+    return OverlayGuard(child: Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,
       appBar: AppBar(
@@ -315,8 +316,9 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
                       label: label,
                       selected: widget.xray.settings.logLevel == value,
                       onTap: () async {
-                        widget.xray.settings.logLevel = value;
-                        await widget.xray.save();
+                        // Build 2205 (scan 21): info/debug
+                        // arm the detailed window.
+                        await widget.xray.setLogLevelFromUi(value);
                         if (mounted) setState(() {});
                       },
                     ),
@@ -391,7 +393,10 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
                           // to 2118 this one Copy All left the
                           // whole export sitting on the
                           // world-readable clipboard forever.
-                          await copySensitive(text);
+                          // Build 2205 (scan 21): shared/copied
+                          // logs are scrubbed; the on-screen
+                          // viewer stays raw.
+                          await copySensitive(scrubDiagnosticText(text));
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(content: Text(l.logsCopied)),
@@ -473,7 +478,7 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
               ),
             ],
           ),
-        ),
+        )),
       ),
     );
   }

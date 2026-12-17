@@ -113,7 +113,7 @@ void main() {
 
     test('the Dart platform + controller expose the switch', () {
       expect(platform, contains("invokeMethod<void>('lanternSwitch'"));
-      expect(controller, contains('Future<void> liveSwitch(String tag)'));
+      expect(controller, contains('Future<bool> liveSwitch(String tag)'));
       // PIN UPDATED by build 2149 (audit A43-09): the
       // switch call passes the private server's identity
       // when the target is the private tag.
@@ -194,6 +194,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2196'));
+    expect(pubspec, contains('version: 2.2.0+2205'));
   });
 }

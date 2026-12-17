@@ -386,7 +386,7 @@ void main() {
       );
       final stop = _segment(
         controller,
-        'Future<void> _stopTunnel()',
+        'Future<bool> _stopTunnel() async {',
         'void stopTestAll()',
       );
       expect(stop, contains("_providerPinsAdoptedFor = '';"));

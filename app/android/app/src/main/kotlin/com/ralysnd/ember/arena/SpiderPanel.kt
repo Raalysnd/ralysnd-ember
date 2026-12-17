@@ -1,5 +1,6 @@
 package com.ralysnd.ember.arena
 import android.content.Context
+import com.ralysnd.ember.OpenVpnVault
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,15 +61,31 @@ object SpiderPanel {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // Build 2205 (scan 20): vault storage + legacy
+    // migration, as GozargahPanel. The exits list rides
+    // the vault too — exit proxy URLs can embed
+    // credentials. Save throws on vault failure.
+    private fun vaultKey(accountId: String) = "arena_spider_$accountId"
+    private fun exitsVaultKey(accountId: String) = "arena_spider_exits_$accountId"
+
+    private fun readVaultOrLegacy(context: Context, vaultKey: String, prefKey: String): String? =
+        OpenVpnVault.loadSecret(context, vaultKey)
+            ?: prefs(context).getString(prefKey, null)?.also { legacy ->
+                OpenVpnVault.saveSecretVerified(context, vaultKey, legacy)
+                prefs(context).edit().remove(prefKey).apply()
+            }
+
     fun install(context: Context, accountId: String): Install? {
-        val o = runCatching { JSONObject(prefs(context).getString("i_$accountId", null) ?: return null) }.getOrNull() ?: return null
+        val raw = runCatching { readVaultOrLegacy(context, vaultKey(accountId), "i_$accountId") }.getOrNull() ?: return null
+        val o = runCatching { JSONObject(raw) }.getOrNull() ?: return null
         return Install(o.optString("script"), o.optString("url"), o.optString("token"), o.optString("kv"))
             .takeIf { it.url.startsWith("https://") && it.token.isNotBlank() }
     }
 
     private fun saveInstall(context: Context, accountId: String, i: Install) {
-        prefs(context).edit().putString("i_$accountId", JSONObject()
-            .put("script", i.script).put("url", i.url).put("token", i.token).put("kv", i.kvId).toString()).apply()
+        OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), JSONObject()
+            .put("script", i.script).put("url", i.url).put("token", i.token).put("kv", i.kvId).toString())
+        prefs(context).edit().remove("i_$accountId").apply()
     }
 
     /** This panel's key in the account's shared registry (engines/cloud/PanelRegistry). */
@@ -89,16 +106,19 @@ object SpiderPanel {
     }
 
     fun forget(context: Context, accountId: String) {
+        OpenVpnVault.deleteSecret(context, vaultKey(accountId))
+        OpenVpnVault.deleteSecret(context, exitsVaultKey(accountId))
         prefs(context).edit().remove("i_$accountId").remove("x_$accountId").apply()
     }
 
     fun exits(context: Context, accountId: String): List<Exit> = runCatching {
-        val arr = JSONArray(prefs(context).getString("x_$accountId", "[]"))
+        val arr = JSONArray(readVaultOrLegacy(context, exitsVaultKey(accountId), "x_$accountId") ?: "[]")
         (0 until arr.length()).map { arr.getJSONObject(it) }.map { Exit(it.optString("proxy"), it.optString("country")) }
     }.getOrDefault(emptyList())
 
     fun saveExits(context: Context, accountId: String, list: List<Exit>) {
-        prefs(context).edit().putString("x_$accountId", JSONArray(list.map { it.toJson() }).toString()).apply()
+        OpenVpnVault.saveSecretVerified(context, exitsVaultKey(accountId), JSONArray(list.map { it.toJson() }).toString())
+        prefs(context).edit().remove("x_$accountId").apply()
     }
 
     // ── the code ───────────────────────────────────────────────────────────────────────────────

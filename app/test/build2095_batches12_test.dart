@@ -124,7 +124,7 @@ void main() {
           // PIN UPDATED by build 2190: formatter split the
           // call; still fed latDigits(p.delayMs).
           'emberShellLastTestMs(\n'
-          '                  (latDigits(p.delayMs)).toString(),',
+          '                      (latDigits(p.delayMs)).toString(),',
         ),
       );
       expect(shell, isNot(contains('LATENCY')));

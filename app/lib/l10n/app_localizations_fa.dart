@@ -2825,7 +2825,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsEnterAUsernameAnd2 =>
-      'یک نام کاربری و گذرواژه وارد کنید — تا آن زمان پروکسی اشتراکی ورود ندارد.';
+      'یک نام کاربری و گذرواژه وارد کنید — تا آن زمان اشتراک‌گذاری فقط روی همین دستگاه می‌ماند.';
 
   @override
   String emberSettingsEveryMinutes(String scheduledTestIntervalMin) {
@@ -10641,4 +10641,64 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get ember2196Subscription => 'اشتراک';
+
+  @override
+  String get emberShellConnecting => 'در حال اتصال…';
+
+  @override
+  String get emberShellProtected => 'محافظت‌شده';
+
+  @override
+  String get emberShellNotProven => 'اثبات‌نشده';
+
+  @override
+  String get emberShellTunnelUpNotProven => 'تونل بالا است — ترافیک اثبات نشده';
+
+  @override
+  String get emberShellLocation => 'موقعیت';
+
+  @override
+  String get emberShellUp => 'ارسال';
+
+  @override
+  String get emberShellDown => 'دریافت';
+
+  @override
+  String get emberShellServers => 'سرورها';
+
+  @override
+  String get emberShellProfile => 'پروفایل';
+
+  @override
+  String emberBatteryReportMeasuredOf(String measured, String sessions) {
+    return 'در $measured از $sessions نشست اندازه‌گیری شد';
+  }
+
+  @override
+  String emberBatteryReportChargingExcluded(String count) {
+    return '$count نشستِ هنگام شارژ از تخلیه حذف شد';
+  }
+
+  @override
+  String emberBatteryReportIncompleteSessions(String count) {
+    return '$count نشست ناقص (برنامه متوقف شد)';
+  }
+
+  @override
+  String emberBatteryReportLastSession(String date) {
+    return 'آخرین نشست $date';
+  }
+
+  @override
+  String get emberBatteryReportRateNeedsMore =>
+      'نرخ ساعتی پس از 30 دقیقه نشست اندازه‌گیری‌شده نمایش داده می‌شود';
+
+  @override
+  String get emberBatteryReportHistoryWindow =>
+      'تاریخچه 90 روز اخیر را نگه می‌دارد (تا 200 نشست).';
+
+  @override
+  String emberProfileRowMoreActions(String name) {
+    return 'اقدام‌های بیشتر برای $name';
+  }
 }

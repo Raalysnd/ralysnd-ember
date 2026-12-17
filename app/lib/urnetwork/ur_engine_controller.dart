@@ -40,6 +40,13 @@ class UrEngineController extends ChangeNotifier {
 
   UrState get state => _state;
 
+  /// Build 2205 (scans 24/25): real traffic proof for
+  /// THIS session — the counters moved past their
+  /// connected baseline. Cleared when the session ends.
+  bool trafficProven = false;
+  int? _proofBaseUp;
+  int? _proofBaseDown;
+
   String? _lastError;
   String? get lastError => _state.error ?? _lastError ?? storeError;
 
@@ -68,8 +75,8 @@ class UrEngineController extends ChangeNotifier {
 
   /// The client seam (tests): builds the API client for
   /// one account key. Production is the real client.
-  UrNetworkClient Function(String apiKey) clientFactory =
-      (key) => UrNetworkClient(apiKey: key);
+  UrNetworkClient Function(String apiKey) clientFactory = (key) =>
+      UrNetworkClient(apiKey: key);
 
   /// The vault seams (tests): the SecretStore statics in
   /// production.
@@ -275,9 +282,7 @@ class UrEngineController extends ChangeNotifier {
       encodeUrClientJwtCache(session),
     );
     if (!stored) {
-      throw StateError(
-        'The device session could not be saved to the vault.',
-      );
+      throw StateError('The device session could not be saved to the vault.');
     }
     final superseded = cached?.clientId ?? '';
     if (superseded.isNotEmpty && superseded != session.clientId) {
@@ -306,6 +311,20 @@ class UrEngineController extends ChangeNotifier {
   Future<void> refresh() async {
     final before = _state;
     _state = await UrPlatform.state();
+    // Build 2205 (scans 24/25): proof bookkeeping.
+    if (!_state.connected) {
+      trafficProven = false;
+      _proofBaseUp = null;
+      _proofBaseDown = null;
+    } else if (_state.countersReported) {
+      if (_proofBaseUp == null) {
+        _proofBaseUp = _state.upBytes;
+        _proofBaseDown = _state.downBytes;
+      } else if (_state.upBytes > _proofBaseUp! ||
+          _state.downBytes > _proofBaseDown!) {
+        trafficProven = true;
+      }
+    }
     // Build 2198: a session that is no longer running is
     // no longer ours to attribute to an account.
     if (!_state.running && !_startRequested) _sessionAccountId = null;
@@ -489,6 +508,33 @@ class UrEngineController extends ChangeNotifier {
       if (_state.connected &&
           _state.reqName == locationName &&
           _state.reqCode == locationCode) {
+        // Build 2205 (scan 16): connected is the SDK's
+        // flag; traffic counters moving is the proof.
+        // Bounded wait; unproven stays up but surfaces,
+        // never a plain success. (No SOCKS face exists
+        // for a request-level proof in this shape.)
+        if (_state.countersReported) {
+          final baseUp = _state.upBytes;
+          final baseDown = _state.downBytes;
+          final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
+          var proven = _state.upBytes > baseUp || _state.downBytes > baseDown;
+          while (!proven &&
+              _state.connected &&
+              DateTime.now().isBefore(proofDeadline)) {
+            if (gen != _startGen) {
+              await UrPlatform.stop();
+              return;
+            }
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            await refresh();
+            proven = _state.upBytes > baseUp || _state.downBytes > baseDown;
+          }
+          if (_state.connected && !proven) {
+            _lastError =
+                'URnetwork connected, but no traffic has '
+                'moved yet — the session is unproven.';
+          }
+        }
         return;
       }
       if (_state.error != null && !_state.running) {
@@ -562,7 +608,8 @@ class UrEngineController extends ChangeNotifier {
   ///  - a pick pointing at the removed account clears.
   Future<void> forgetAccount(String accountId) async {
     await refresh();
-    final runningOnIt = _state.running &&
+    final runningOnIt =
+        _state.running &&
         (_sessionAccountId == accountId ||
             (_sessionAccountId == null && this.accountId == accountId));
     if (runningOnIt) await disconnect();

@@ -173,7 +173,7 @@ void main() {
 
     test('no tear-down proof: nothing kills a session over a parse', () {
       expect(engine, isNot(contains('12_000')));
-      expect(engine, isNot(contains('never answered')));
+      expect(engine, isNot(contains('never answered the handshake')));
     });
   });
 
@@ -350,7 +350,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2196'),
+        contains('version: 2.2.0+2205'),
       );
     });
   });

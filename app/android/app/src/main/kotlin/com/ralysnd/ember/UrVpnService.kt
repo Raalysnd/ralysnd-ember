@@ -12,6 +12,7 @@ import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.Log
 import com.bringyour.sdk.ConnectLocation
 import com.bringyour.sdk.ConnectLocationId
@@ -1210,7 +1211,19 @@ class UrVpnService : VpnService() {
                 // publish), and the store's 30 s loop keeps
                 // traffic counters + publishedAtMs fresh.
                 try {
-                    Thread.sleep(STATUS_POLL_MS)
+                    // Build 2205 (scan 60): screen off, the
+                    // provider poll stretches 3.5 s -> 30 s.
+                    // Death detection (2 missed polls) then
+                    // takes up to a minute screen-off; the
+                    // packet flow's own death callback is
+                    // event-driven and unaffected.
+                    val screenOn =
+                        getSystemService(PowerManager::class.java)
+                            ?.isInteractive ?: true
+                    Thread.sleep(
+                        if (screenOn) STATUS_POLL_MS
+                        else STATUS_POLL_SCREEN_OFF_MS
+                    )
                 } catch (e: InterruptedException) {
                     return@Thread
                 }
@@ -1602,6 +1615,7 @@ class UrVpnService : VpnService() {
         private const val NOTIFICATION_ID = 6
         private const val TAG = "UrVpnService"
         private const val STATUS_POLL_MS = 3_500L
+        private const val STATUS_POLL_SCREEN_OFF_MS = 30_000L
 
         /** The official client's per-device memory target
          *  (build 2158, glue-delta item 2): 64 MiB. */

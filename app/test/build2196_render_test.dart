@@ -117,6 +117,24 @@ Future<void> _loadRealFonts() async {
   ]);
 }
 
+
+/// Build 2205 repair: precache wait (2185 F-1 shape) so
+/// captures never bake a backdrop-less frame. These pages
+/// may carry no Image; an empty set is a no-op here.
+Future<void> _waitForImagesDecoded(WidgetTester tester) async {
+  final providers = <ImageProvider<Object>, BuildContext>{};
+  for (final element in find.byType(Image).evaluate()) {
+    final image = element.widget as Image;
+    providers.putIfAbsent(image.image, () => element);
+  }
+  await tester.runAsync(
+    () => Future.wait([
+      for (final entry in providers.entries)
+        precacheImage(entry.key, entry.value),
+    ]),
+  );
+}
+
 void main() {
   setUpAll(_loadRealFonts);
   testWidgets('render: usage ranking 2196', (tester) async {
@@ -126,6 +144,7 @@ void main() {
       _ground(UsageRankingPage2196(xray: _sample())),
     );
     await tester.pump(const Duration(milliseconds: 300));
+    await _waitForImagesDecoded(tester);
     expect(find.text('Frankfurt · VLESS'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),
@@ -143,6 +162,7 @@ void main() {
       _ground(OutboundQualityPage2196(xray: _sample())),
     );
     await tester.pump(const Duration(milliseconds: 300));
+    await _waitForImagesDecoded(tester);
     await expectLater(
       find.byType(MaterialApp),
       matchesGoldenFile('screenshots/build2196-outbound-quality.png'),
@@ -157,6 +177,7 @@ void main() {
       _ground(ImportQuarantinePage2196(xray: _sample())),
     );
     await tester.pump(const Duration(milliseconds: 300));
+    await _waitForImagesDecoded(tester);
     expect(find.textContaining('Import warning'), findsOneWidget);
     await expectLater(
       find.byType(MaterialApp),

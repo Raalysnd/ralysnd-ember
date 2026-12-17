@@ -178,25 +178,17 @@ class VpnApp extends StatelessWidget {
                 ThemeMode.dark => true,
                 ThemeMode.light => false,
                 ThemeMode.system =>
-                  MediaQuery.platformBrightnessOf(context) ==
-                      Brightness.dark,
+                  MediaQuery.platformBrightnessOf(context) == Brightness.dark,
               };
-        // Build 2092 (UI audit 2026-11-16 item 20): clamp the
-        // text scale app-wide — surfaces hard-code row and
-        // bar heights, and an unbounded system font scale
-        // clipped them with no recourse.
-        // Build 2195 (analysis L1): the clamp rises 1.3 ->
-        // 2.0 (the WCAG resize-text bound). The scale
-        // matrices already exercise 2.0 cells across the
-        // engine pages (build2150: 411x915/1.3 and
-        // 360x800/2.0, all passing in 2195), so low-vision
-        // users' system scale is honoured to 200% instead
-        // of being silently capped at 130%.
+        // Build 2205 (scan 62): the system text scale is
+        // honoured WITHOUT a cap. The 2.0 clamp silently
+        // shrank low-vision users' chosen scale, and the
+        // shrink-to-fit widgets that compensated clipped
+        // descriptions instead. Surfaces scroll or wrap;
+        // text the user asked for is the size they get.
         final media = MediaQuery.of(context);
         return MediaQuery(
-          data: media.copyWith(
-            textScaler: media.textScaler.clamp(maxScaleFactor: 2.0),
-          ),
+          data: media,
           child: Theme(
             data: _theme(dark ? Brightness.dark : Brightness.light, locale),
             child: child!,
@@ -251,7 +243,10 @@ class _ShellState extends State<Shell> {
       final page = pages.contains(_page) ? _page : _Page.overview;
       Widget accountsIcon(IconData icon) => Badge(
         isLabelVisible: needsAttention > 0,
-        label: Text(AppLocalizations.of(context).emberAppText((needsAttention).toString())),
+        label: Text(
+          AppLocalizations.of(context)
+              .emberAppText((needsAttention).toString()),
+        ),
         child: Icon(icon),
       );
       // Each page's icons and name, for the side menu and the bottom bar.
@@ -526,11 +521,7 @@ class _LostBanner extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Row(
             children: [
-              const Icon(
-                Icons.link_off_rounded,
-                size: 18,
-                color: Ember.red,
-              ),
+              const Icon(Icons.link_off_rounded, size: 18, color: Ember.red),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -596,9 +587,7 @@ class _NoCore extends StatelessWidget {
               const SizedBox(height: 16),
               Text(
                 l.cantReachCore,
-                style: emberHosted
-                    ? Ember.heading
-                    : theme.textTheme.titleLarge,
+                style: emberHosted ? Ember.heading : theme.textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(

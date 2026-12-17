@@ -201,7 +201,8 @@ void main() {
       // duplicate a subscription really serves.
       c.subscriptionFetcher = (
         url, {
-        certPin = '',
+        allowCleartext = false,
+    certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',

@@ -187,6 +187,17 @@ class AndroidCore {
   static Future<String> dataDir() async =>
       await _channel.invokeMethod<String>('dataDir') ?? '';
 
+  /// Build 2205 (scan 45): the no-backup files dir —
+  /// session configs (credentials) live here, never in
+  /// the backed-up filesDir. '' when unavailable (tests).
+  static Future<String> noBackupDir() async {
+    try {
+      return await _channel.invokeMethod<String>('noBackupDir') ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
   AndroidCore(this._dataDir);
 
   final String _dataDir;

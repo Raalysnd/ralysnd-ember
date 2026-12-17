@@ -371,7 +371,13 @@ class GlassCard extends StatelessWidget {
   Widget build(BuildContext context) =>
       // Build 2149 (audit A43-31): explicit blur — the
       // MapGlass default is now blur:false.
-      MapGlass(blur: true, padding: padding, glow: glow, onTap: onTap, child: child);
+      MapGlass(
+        blur: true,
+        padding: padding,
+        glow: glow,
+        onTap: onTap,
+        child: child,
+      );
 }
 
 /// The dashed outline button of the mockups («افزودن حساب» / اشتراک).
@@ -722,69 +728,69 @@ class EmberToggle extends StatelessWidget {
     child: ExcludeSemantics(
       child: GestureDetector(
         onTap: onChanged == null ? null : () => onChanged!(!value),
-    // Build 2058 (audit §5 shared widgets): the visible knob
-    // stays 50×26, but the tap target carries transparent
-    // padding above/below the track as part of the
-    // GestureDetector. Build 2092 (UI audit 2026-11-16 item 22):
-    // padding 9→11 dp so the shared target meets the app's
-    // 48 dp floor (26 + 11×2); visuals unchanged.
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 11),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        width: 50,
-        height: 26,
-        alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(999),
-          // Build 2119 (audit F-18): the ON gradient is the
-          // design system's one token — this switch used to
-          // hard-code a second stop pair (FF9E42→E65116)
-          // that drifted from Ember.gradient.
-          gradient: value ? Ember.gradient : null,
-          // Build 2144: the OFF track is the reskin samples'
-          // dark charcoal with a hairline rim (was the 2023
-          // mid-slate).
-          color: value ? null : const Color(0xFF2A2B2F),
-          border: value ? null : Border.all(color: const Color(0x33FFFFFF)),
-          boxShadow: value
-              ? [
+        // Build 2058 (audit §5 shared widgets): the visible knob
+        // stays 50×26, but the tap target carries transparent
+        // padding above/below the track as part of the
+        // GestureDetector. Build 2092 (UI audit 2026-11-16 item 22):
+        // padding 9→11 dp so the shared target meets the app's
+        // 48 dp floor (26 + 11×2); visuals unchanged.
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            width: 50,
+            height: 26,
+            alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+            padding: const EdgeInsets.symmetric(horizontal: 3),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(999),
+              // Build 2119 (audit F-18): the ON gradient is the
+              // design system's one token — this switch used to
+              // hard-code a second stop pair (FF9E42→E65116)
+              // that drifted from Ember.gradient.
+              gradient: value ? Ember.gradient : null,
+              // Build 2144: the OFF track is the reskin samples'
+              // dark charcoal with a hairline rim (was the 2023
+              // mid-slate).
+              color: value ? null : const Color(0xFF2A2B2F),
+              border: value ? null : Border.all(color: const Color(0x33FFFFFF)),
+              boxShadow: value
+                  ? [
+                      BoxShadow(
+                        color: Ember.orange.withValues(alpha: 0.35),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            // Build 2149 (owner expansion 2026-11-25, un-holding
+            // the toggle-form decision): the approved samples
+            // (pro6-settings, pro7-dns) draw a SLIDING SWITCH —
+            // a knob, no state word — so the knob replaces the
+            // ON/OFF text the 2137 V-05 fix put inside the pill.
+            // ON: white knob on the orange track; OFF: grey knob
+            // on the dark track. The switch semantics above
+            // (toggled state for TalkBack) are unchanged, so the
+            // state stays announced without the word.
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              width: 20,
+              height: 20,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: value ? Colors.white : const Color(0xFF9A9AA0),
+                boxShadow: const [
                   BoxShadow(
-                    color: Ember.orange.withValues(alpha: 0.35),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    color: Color(0x55000000),
+                    blurRadius: 3,
+                    offset: Offset(0, 1),
                   ),
-                ]
-              : null,
-        ),
-        // Build 2149 (owner expansion 2026-11-25, un-holding
-        // the toggle-form decision): the approved samples
-        // (pro6-settings, pro7-dns) draw a SLIDING SWITCH —
-        // a knob, no state word — so the knob replaces the
-        // ON/OFF text the 2137 V-05 fix put inside the pill.
-        // ON: white knob on the orange track; OFF: grey knob
-        // on the dark track. The switch semantics above
-        // (toggled state for TalkBack) are unchanged, so the
-        // state stays announced without the word.
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          width: 20,
-          height: 20,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: value ? Colors.white : const Color(0xFF9A9AA0),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x55000000),
-                blurRadius: 3,
-                offset: Offset(0, 1),
+                ],
               ),
-            ],
+            ),
           ),
         ),
-      ),
-    ),
       ),
     ),
   );
@@ -826,14 +832,10 @@ class EmberChip extends StatelessWidget {
         // same as EmberSegmented's selected segment and the
         // filter chips. The old translucent wash + glow was a
         // third rendering of "selected" next to those two.
-        color: selected
-            ? Ember.orange
-            : Colors.white.withValues(alpha: 0.09),
+        color: selected ? Ember.orange : Colors.white.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: selected
-              ? Ember.orange
-              : Colors.white.withValues(alpha: 0.16),
+          color: selected ? Ember.orange : Colors.white.withValues(alpha: 0.16),
         ),
       ),
       child: Row(
@@ -981,9 +983,7 @@ class EmberSegmented<T> extends StatelessWidget {
                             Icon(
                               icon,
                               size: 16,
-                              color: value == v
-                                  ? Ember.orange
-                                  : MapUi.faint,
+                              color: value == v ? Ember.orange : MapUi.faint,
                             ),
                             const SizedBox(width: 6),
                           ],
@@ -994,9 +994,7 @@ class EmberSegmented<T> extends StatelessWidget {
                                 fontSize: Ember.fontSmall,
                                 fontWeight: FontWeight.w700,
                                 letterSpacing: 1.6,
-                                color: value == v
-                                    ? Ember.orange
-                                    : MapUi.faint,
+                                color: value == v ? Ember.orange : MapUi.faint,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1009,9 +1007,7 @@ class EmberSegmented<T> extends StatelessWidget {
                         height: 2,
                         width: 44,
                         decoration: BoxDecoration(
-                          color: value == v
-                              ? Ember.orange
-                              : Colors.transparent,
+                          color: value == v ? Ember.orange : Colors.transparent,
                           borderRadius: BorderRadius.circular(1),
                         ),
                       ),
@@ -1024,70 +1020,69 @@ class EmberSegmented<T> extends StatelessWidget {
       );
     }
     return Container(
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: MapUi.insetFill,
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: MapUi.line),
-    ),
-    child: Row(
-      children: [
-        for (final (v, label, icon) in options)
-          Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(v),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-                decoration: BoxDecoration(
-                  // Build 2118 (appearance fix round): the
-                  // selected cell was translucent orange (0.18)
-                  // over the near-black inset — it read as a
-                  // dull brown fill with an orange outline.
-                  // The samples' chosen value (dns.google,
-                  // English) is a SOLID gradient capsule with
-                  // dark text — the exact treatment MapValueChip
-                  // already uses; the segmented now matches it.
-                  // Batch 5 (fidelity rollout): flat orange,
-                  // no gradient, no glow — the A7 unification,
-                  // as on EmberChip and MapValueChip.
-                  color: value == v ? Ember.orange : Colors.transparent,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (icon != null) ...[
-                      Icon(
-                        icon,
-                        size: 17,
-                        color: value == v
-                            ? const Color(0xFF1A1206)
-                            : MapUi.dim,
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: MapUi.insetFill,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: MapUi.line),
+      ),
+      child: Row(
+        children: [
+          for (final (v, label, icon) in options)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onChanged(v),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 11),
+                  decoration: BoxDecoration(
+                    // Build 2118 (appearance fix round): the
+                    // selected cell was translucent orange (0.18)
+                    // over the near-black inset — it read as a
+                    // dull brown fill with an orange outline.
+                    // The samples' chosen value (dns.google,
+                    // English) is a SOLID gradient capsule with
+                    // dark text — the exact treatment MapValueChip
+                    // already uses; the segmented now matches it.
+                    // Batch 5 (fidelity rollout): flat orange,
+                    // no gradient, no glow — the A7 unification,
+                    // as on EmberChip and MapValueChip.
+                    color: value == v ? Ember.orange : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      if (icon != null) ...[
+                        Icon(
+                          icon,
+                          size: 17,
+                          color: value == v
+                              ? const Color(0xFF1A1206)
+                              : MapUi.dim,
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: Ember.fontBody,
+                          fontWeight: FontWeight.w700,
+                          color: value == v
+                              ? const Color(0xFF1A1206)
+                              : MapUi.dim,
+                        ),
                       ),
-                      const SizedBox(width: 6),
                     ],
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: Ember.fontBody,
-                        fontWeight: FontWeight.w700,
-                        color: value == v
-                            ? const Color(0xFF1A1206)
-                            : MapUi.dim,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
-          ),
-      ],
-    ),
+        ],
+      ),
     );
   }
 }
-
 
 /// A circular country flag from the bundled assets, initials behind it.
 class FlagCircle extends StatelessWidget {
@@ -1292,4 +1287,57 @@ class EmberEmpty extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Build 2205 (scan 26): a [ListenableBuilder] that does
+/// not rebuild its subtree while its shell tab is hidden.
+/// The shell signals the selected tab through [TickerMode]
+/// (build 2050) and keeps every tab mounted in an
+/// IndexedStack, so a plain ListenableBuilder in a hidden
+/// tab rebuilt the whole page on every 2 s engine poll —
+/// Settings sections, Accounts and the engine server/about
+/// views included (lane C cached EmberHome and the V2Ray
+/// servers page in place; this is the same cache as a
+/// drop-in for the rest). While hidden the last built
+/// widget is returned verbatim — the identical instance,
+/// so the element subtree is not rebuilt at all. Becoming
+/// visible flips TickerMode, which this builder depends
+/// on, so the page rebuilds fresh with the latest state
+/// before it is seen. Outside the shell (pushed pages,
+/// dialogs, tests) there is no disabling TickerMode
+/// ancestor and behaviour is exactly ListenableBuilder's.
+class EmberPollBuilder extends StatefulWidget {
+  const EmberPollBuilder({
+    super.key,
+    required this.listenable,
+    required this.builder,
+    this.child,
+  });
+
+  final Listenable listenable;
+  final TransitionBuilder builder;
+  final Widget? child;
+
+  @override
+  State<EmberPollBuilder> createState() => _EmberPollBuilderState();
+}
+
+class _EmberPollBuilderState extends State<EmberPollBuilder> {
+  Widget? _hiddenCache;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: widget.listenable,
+      child: widget.child,
+      builder: (context, child) {
+        if (!TickerMode.valuesOf(context).enabled && _hiddenCache != null) {
+          return _hiddenCache!;
+        }
+        final page = widget.builder(context, child);
+        _hiddenCache = page;
+        return page;
+      },
+    );
+  }
 }

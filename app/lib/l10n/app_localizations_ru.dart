@@ -2839,7 +2839,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emberSettingsEnterAUsernameAnd2 =>
-      'Enter a username and password — until then the shared proxy has no login.';
+      'Enter a username and password — until then sharing stays on this device only.';
 
   @override
   String emberSettingsEveryMinutes(String scheduledTestIntervalMin) {
@@ -10660,4 +10660,64 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get ember2196Subscription => 'Subscription';
+
+  @override
+  String get emberShellConnecting => 'Connecting…';
+
+  @override
+  String get emberShellProtected => 'PROTECTED';
+
+  @override
+  String get emberShellNotProven => 'NOT PROVEN';
+
+  @override
+  String get emberShellTunnelUpNotProven => 'Tunnel up — traffic not proven';
+
+  @override
+  String get emberShellLocation => 'LOCATION';
+
+  @override
+  String get emberShellUp => 'UP';
+
+  @override
+  String get emberShellDown => 'DOWN';
+
+  @override
+  String get emberShellServers => 'SERVERS';
+
+  @override
+  String get emberShellProfile => 'PROFILE';
+
+  @override
+  String emberBatteryReportMeasuredOf(String measured, String sessions) {
+    return 'Measured in $measured of $sessions sessions';
+  }
+
+  @override
+  String emberBatteryReportChargingExcluded(String count) {
+    return '$count charging session(s) excluded from drain';
+  }
+
+  @override
+  String emberBatteryReportIncompleteSessions(String count) {
+    return '$count incomplete session(s) (app stopped)';
+  }
+
+  @override
+  String emberBatteryReportLastSession(String date) {
+    return 'Last session $date';
+  }
+
+  @override
+  String get emberBatteryReportRateNeedsMore =>
+      'Per-hour rate appears after 30 min of measured sessions';
+
+  @override
+  String get emberBatteryReportHistoryWindow =>
+      'History keeps the last 90 days (up to 200 sessions).';
+
+  @override
+  String emberProfileRowMoreActions(String name) {
+    return 'More actions for $name';
+  }
 }

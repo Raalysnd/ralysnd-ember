@@ -28,6 +28,7 @@ import '../../psiphon/psiphon_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../warp_country/warp_country.dart';
 import '../../xray/bridge_platform.dart';
+import '../../xray/link_parser.dart';
 import '../../xray/fallback_groups.dart';
 import '../../xray/wg_conf.dart';
 import '../../xray/xray_controller.dart';
@@ -36,6 +37,7 @@ import 'aether_pages.dart';
 import 'app_lock.dart';
 import 'battery_report.dart';
 import 'ember_accounts.dart';
+import 'ember_dialogs.dart';
 import 'mozilla_bootstrap.dart';
 import 'qr_pages.dart';
 import 'session_budget.dart';
@@ -203,6 +205,35 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   bool _defaultsApplied = false;
   bool _mozBusy = false;
 
+  /// Build 2205 (scan 56): the one-time Mozilla defaults
+  /// retry while any of them is still unapplied — a launch
+  /// that found a session already running (or the core not
+  /// answering) used to skip them for the whole process,
+  /// and _applyEmber2Defaults even set its done-flag
+  /// without applying anything, skipping them forever.
+  /// The timer exists only until all three flags land.
+  Timer? _defaultsRetryTimer;
+
+  void _scheduleDefaultsRetry() {
+    if (_defaultsRetryTimer != null || !mounted) return;
+    final s = widget.settings;
+    if (s.ember2DefaultsApplied &&
+        s.transportPinned &&
+        s.upstreamConnectionsPinned) {
+      return;
+    }
+    _defaultsRetryTimer = Timer(const Duration(minutes: 2), () {
+      _defaultsRetryTimer = null;
+      if (!mounted) return;
+      unawaited(_applyEmber2Defaults());
+      unawaited(
+        _applyTransportDefault().then(
+          (_) => _applyUpstreamConnectionsDefault(),
+        ),
+      );
+    });
+  }
+
   // Build 2147 (fix item #23): the build 2075 compact-rail
   // mechanism is gone — the non-Home header no longer stacks
   // the chips in a column at all (see _header), so there is
@@ -320,7 +351,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // any debounced stats totals — a backgrounded app may be
     // killed before the next 30 s write, and the disconnect
     // flush never runs for a killed process.
-    if (!_foreground) unawaited(_xray.flushStatsOnBackground());
+    if (!_foreground) {
+      unawaited(_xray.flushStatsOnBackground());
+      // Build 2205 (scan 65): checkpoint the open battery
+      // session before a possible background kill.
+      final log = _batteryLog;
+      final snap = _batteryTracker?.openSnapshot(
+        DateTime.now().millisecondsSinceEpoch,
+      );
+      if (log != null && snap != null) unawaited(log.checkpointOpen(snap));
+    }
   }
 
   /// The engine the panel shows: 0 = Mozilla, 1 = V2Ray,
@@ -443,8 +483,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _engineActive(4) ||
         _engineActive(6) ||
         _engineActive(7) ||
-        _engineActive(8) ||
-        _engineActive(9);
+        _engineActive(8);
     // Build 2191 (R2191-1 round 9): per-engine
     // identity for the non-snapshot engines — the
     // OR above masks a Mozilla waiting->running
@@ -772,8 +811,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _shortcutSub?.cancel();
     _deepLinkSub?.cancel();
     _healthTimer?.cancel();
+    _defaultsRetryTimer?.cancel();
     widget.settings.removeListener(_syncBudgetTimer);
+    for (final l in _batteryListenables) {
+      l.removeListener(_onEngineNotifyBattery);
+    }
     _budgetTimer?.cancel();
+    _batteryCheckpointTimer?.cancel();
     // Build 2105: land the open battery session, if any —
     // its end level stays unknown rather than guessed.
     // Build 2116 (B13-3, 2105-R6): dispose cannot await
@@ -813,8 +857,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     for (var i = 0; i < 30 && core.status == null; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 300));
     }
+    if (core.status == null || core.status?.state.phase == Phase.running) {
+      // Build 2205 (scan 56): nothing applied — the done
+      // flag must NOT be set (it was, skipping the defaults
+      // forever); retry in this process and next launch.
+      _defaultsApplied = false;
+      _scheduleDefaultsRetry();
+      return;
+    }
     try {
-      if (core.status?.state.phase != Phase.running) {
+      {
         // 1. The connection mode: VPN.
         // Build 2191 (R2191-3): automatic — stands
         // down (throws) while a Lab run is active;
@@ -853,6 +905,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // A core that is not answering keeps its settings; the flag stays
       // unset so the next launch tries again.
       _defaultsApplied = false;
+      _scheduleDefaultsRetry();
       return;
     }
     // Build 2057 (audit F-H10): this runs from an async continuation
@@ -893,6 +946,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // Nothing answered, or a tunnel is already up: keep the flag
       // unset so a later launch tries again.
       _transportApplied = false;
+      _scheduleDefaultsRetry();
       return;
     }
     try {
@@ -904,6 +958,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       });
     } catch (_) {
       _transportApplied = false;
+      _scheduleDefaultsRetry();
       return;
     }
     // Build 2057 (audit F-H10): same mid-build notify hazard as
@@ -947,6 +1002,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // Nothing answered, or a tunnel is already up: keep the flag
       // unset so a later launch tries again.
       _upstreamConnectionsApplied = false;
+      _scheduleDefaultsRetry();
       return;
     }
     try {
@@ -958,6 +1014,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       });
     } catch (_) {
       _upstreamConnectionsApplied = false;
+      _scheduleDefaultsRetry();
       return;
     }
     // Build 2057 (audit F-H10): same mid-build notify hazard as
@@ -1003,16 +1060,26 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // toggle then completed behind the stopper's back. The
     // setOn below supersedes it via the core's generation
     // guard, so the in-flight call bails at its next poll.
-    if (core.status?.state.phase == Phase.running ||
-        core.status?.state.phase == Phase.starting ||
+    // Build 2205 (scan 9): waiting/error phases stop too,
+    // and only Phase.off counts as off.
+    final phase = core.status?.state.phase;
+    if (phase == Phase.running ||
+        phase == Phase.starting ||
+        phase == Phase.waiting ||
+        phase == Phase.error ||
         core.switchingProxy) {
       await core.setOn(false);
-      for (var i = 0; i < 30; i++) {
-        if (core.status?.state.phase == Phase.off ||
-            core.status?.state.phase == Phase.waiting) {
-          break;
-        }
+      for (var i = 0; i < 150; i++) {
+        if (core.status?.state.phase == Phase.off) break;
         await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+      if (core.status?.state.phase != Phase.off) {
+        _xray.diagnostics.add(
+          'connect',
+          'Mozilla did not turn off (phase: '
+              '${core.status?.state.phase.name}).',
+          ok: false,
+        );
       }
     }
   }
@@ -1955,6 +2022,78 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   BatterySessionTracker? _batteryTracker;
   bool _batteryLogLoading = false;
 
+  /// Build 2205 (scans 65/67): the sampler is event-driven
+  /// now — engine controllers already notify on their
+  /// polls, so a label CHANGE (checked cheaply, no channel
+  /// read) triggers the edge tick, and a 5-minute timer
+  /// only checkpoints the open session to disk. The old
+  /// 5 s timer woke 720x/hour to re-note the same engine.
+  String? _batteryLastLabel;
+  Timer? _batteryCheckpointTimer;
+  int _batteryLastCheckpointMs = 0;
+
+  /// The battery label for the live Xray session: Concord
+  /// and every sidecar get their OWN label (scan 27) —
+  /// folding them into 'V2Ray' made Concord-vs-Xray drain
+  /// comparison impossible, which is the report's point.
+  String _xrayBatteryLabel(int m) {
+    final p = _xray.sessionProfile;
+    // Build 2205 (scan 27): exact session sidecar kind,
+    // not current-settings served checks.
+    switch (_xray.sessionSidecarKind) {
+      case 'concord':
+        return 'Concord';
+      case 'trusttunnelbox':
+        return 'TrustTunnel';
+      case 'sudokubox':
+        return 'Sudoku';
+      case 'mieru':
+        return 'Mieru';
+      case 'singbox':
+        return 'V2Ray + sing-box';
+    }
+    if (p != null) {
+      if (_xray.shadowTlsServed(p) || p.servedBySidecar) {
+        return 'V2Ray + sing-box';
+      }
+      if (_xray.sshServed(p)) return 'V2Ray + SSH';
+    }
+    return _engineLabel(m);
+  }
+
+  String? _batteryLabel() {
+    for (var m = 0; m <= 8; m++) {
+      if (_engineActive(m)) {
+        return (m == 1 || m == 5) ? _xrayBatteryLabel(m) : _engineLabel(m);
+      }
+    }
+    // A standalone EmberWarp session lights neither Xray
+    // section but is a running engine. Canonical label
+    // (scan 94): never localized, so a language switch
+    // cannot split its history into two rows.
+    if (_xray.state.running && _xray.warpSession) return 'EmberWarp';
+    return null;
+  }
+
+  void _onEngineNotifyBattery() {
+    if (!mounted || !widget.settings.batteryReportEnabled) return;
+    if (_batteryTracker != null && _batteryLabel() == _batteryLastLabel) {
+      return;
+    }
+    unawaited(_batteryTick());
+  }
+
+  List<Listenable> get _batteryListenables => [
+    core,
+    _xray,
+    _psiphon,
+    _lantern,
+    _openvpn,
+    _warp,
+    _masque,
+    _ur,
+  ];
+
   bool _batteryTickBusy = false;
 
   Future<void> _batteryTick() async {
@@ -1976,6 +2115,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (!widget.settings.batteryReportEnabled) {
       _batteryTracker?.closeOpen(DateTime.now().millisecondsSinceEpoch);
       _batteryTracker = null;
+      _batteryLastLabel = null;
+      final log = _batteryLog;
+      if (log != null) unawaited(log.checkpointOpen(null));
       return;
     }
     if (_batteryTracker == null) {
@@ -1998,27 +2140,24 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         },
       );
     }
-    String? label;
-    for (var m = 0; m <= 9; m++) {
-      if (_engineActive(m)) {
-        label = _engineLabel(m);
-        break;
-      }
-    }
-    // A standalone EmberWarp session lights neither Xray
-    // section (see _engineActive) but is a running engine. It
-    // keeps its own name (build 2071's doctrine): folding it
-    // into the Aether WARP row would misattribute its drain.
-    if (label == null && _xray.state.running && _xray.warpSession) {
-      label = AppLocalizations.of(context).emberHomeEmberwarp;
-    }
+    final label = _batteryLabel();
+    final changed = label != _batteryLastLabel;
     final reading = await readBatteryStatus();
     if (!mounted) return;
-    _batteryTracker?.note(
-      engine: label,
-      nowMs: DateTime.now().millisecondsSinceEpoch,
-      reading: reading,
-    );
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    _batteryTracker?.note(engine: label, nowMs: nowMs, reading: reading);
+    _batteryLastLabel = label;
+    // Checkpoint the open session on every edge and at
+    // most every 5 minutes (the checkpoint timer calls
+    // _batteryTick too): a process death then recovers an
+    // incomplete record instead of losing the session.
+    if (changed || nowMs - _batteryLastCheckpointMs >= 300000) {
+      _batteryLastCheckpointMs = nowMs;
+      final log = _batteryLog;
+      if (log != null) {
+        unawaited(log.checkpointOpen(_batteryTracker?.openSnapshot(nowMs)));
+      }
+    }
   }
 
   /// Build 2095 (feature 7): the data-budget tick — warns
@@ -2426,18 +2565,30 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         final p = _xray.sessionProfile ?? _xray.selected;
         return _xray.state.running &&
             (_xray.state.verified || p?.protocol == Protocol.wireguard);
+      // Build 2205 (scans 24/25): the engine's own
+      // connected word is NOT proof. Lantern carries a
+      // real proven flag; OpenVPN reports connected only
+      // after its through-tunnel proof; WARP/MASQUE need
+      // a verified exit trace. Psiphon and URnetwork
+      // carry controller trafficProven flags (connect
+      // proofCheck / counters moved) — until one passes,
+      // the bar reads 'Tunnel up — traffic not proven'.
       case 2:
-        return _psiphon.state.connected;
+        return _psiphon.state.connected && _psiphon.trafficProven;
       case 3:
-        return _lantern.state.connected;
+        return _lantern.state.connected && _lantern.state.proven;
       case 4:
-        return _openvpn.state.connected;
+        return _openvpn.state.connected && _openvpn.state.phase == 'connected';
       case 6:
-        return _warp.connected;
+        return _warp.connected &&
+            !_warp.exitUnverified &&
+            _warp.exitTrace != null;
       case 7:
-        return _masque.connected;
+        return _masque.connected &&
+            !_masque.exitUnverified &&
+            _masque.exitTrace != null;
       case 8:
-        return _ur.state.connected;
+        return _ur.state.connected && _ur.trafficProven;
       default:
         return false;
     }
@@ -3106,20 +3257,30 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// disarms it when both are off. Called at start and on
   /// every settings change.
   void _syncBudgetTimer() {
-    final needed =
-        widget.settings.sessionBudgetMb > 0 ||
-        widget.settings.batteryReportEnabled;
-    if (needed && _budgetTimer == null) {
+    // Build 2205 (scan 67): the 5 s timer is the BUDGET's
+    // alone now. The battery sampler is event-driven
+    // (_onEngineNotifyBattery) with a 5-minute checkpoint
+    // timer — it no longer wakes 720x/hour.
+    final budgetNeeded = widget.settings.sessionBudgetMb > 0;
+    if (budgetNeeded && _budgetTimer == null) {
       _budgetTimer = Timer.periodic(const Duration(seconds: 5), (_) {
         _budgetTick();
-        // Build 2105: the battery sampler rides the same
-        // 5 s tick (its own toggle gates it; off costs one
-        // read).
-        unawaited(_batteryTick());
       });
-    } else if (!needed && _budgetTimer != null) {
+    } else if (!budgetNeeded && _budgetTimer != null) {
       _budgetTimer?.cancel();
       _budgetTimer = null;
+    }
+    final batteryNeeded = widget.settings.batteryReportEnabled;
+    if (batteryNeeded && _batteryCheckpointTimer == null) {
+      _batteryCheckpointTimer = Timer.periodic(
+        const Duration(minutes: 5),
+        (_) => unawaited(_batteryTick()),
+      );
+      unawaited(_batteryTick());
+    } else if (!batteryNeeded && _batteryCheckpointTimer != null) {
+      _batteryCheckpointTimer?.cancel();
+      _batteryCheckpointTimer = null;
+      unawaited(_batteryTick()); // closes any open session
     }
   }
 
@@ -3379,6 +3540,28 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _pendingDeepLinks.add(link);
       return;
     }
+    // Build 2205 (scan 49): a VIEW/SEND link never imports
+    // silently — confirm first, naming scheme + host +
+    // profile count (parsed without persisting), with the
+    // allowInsecure count riding the same dialog. Never
+    // auto-connects (the import paths only add).
+    if (!mounted) return;
+    final uri = Uri.tryParse(link.trim());
+    final detailed = parseLinksDetailed(link);
+    final insecure = allowInsecureImportWarning(detailed.insecureCount);
+    final confirmed = await showEmberConfirm(
+      context,
+      title: 'Import from link?',
+      message:
+          'Another app sent Ember a '
+          '${uri?.scheme.isNotEmpty == true ? uri!.scheme : 'config'} '
+          'link${uri != null && uri.host.isNotEmpty ? ' for ${uri.host}' : ''}'
+          '${detailed.profiles.isNotEmpty ? ' (${detailed.profiles.length} profile(s))' : ''}. '
+          'Import it? Nothing connects automatically.'
+          '${insecure == null ? '' : '\n\n$insecure'}',
+      confirmLabel: AppLocalizations.of(context).importAction,
+    );
+    if (!confirmed || !mounted) return;
     // Build 2157 (feature pick 1): an ovpn:// link routes
     // to the OpenVPN importer — the generic link parser
     // below cannot read it and would only fail.
@@ -3459,6 +3642,18 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       );
       return;
     }
+    // Build 2205 (scan 49): a shared/opened file confirms
+    // before import, like a deep link.
+    if (!mounted) return;
+    final fileConfirmed = await showEmberConfirm(
+      context,
+      title: 'Import this file?',
+      message:
+          'Another app sent Ember "${file.name}". Import it? '
+          'Nothing connects automatically.',
+      confirmLabel: AppLocalizations.of(context).importAction,
+    );
+    if (!fileConfirmed || !mounted) return;
     // Build 2102 (wg-ipv6-import-diagnosis.md, I1): the
     // intake is content-routed — a shared/opened WireGuard
     // .conf goes to the WireGuard importer, not the OpenVPN
@@ -3603,6 +3798,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // re-evaluate it.
     _syncBudgetTimer();
     widget.settings.addListener(_syncBudgetTimer);
+    for (final l in _batteryListenables) {
+      l.addListener(_onEngineNotifyBattery);
+    }
     // Build 2095 (feature 5): sync the widget's lock
     // marker with the stored setting at every start.
     unawaited(AndroidCore.setWidgetLock(widget.settings.appLockEnabled));
@@ -4260,11 +4458,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               : on && !confirmed && core.runningUnconfirmed
               ? AppLocalizations.of(context).emberShellConnectedNotAnswering
               : on && !confirmed
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : on
               ? AppLocalizations.of(context).emberHomeConnected
               : busy
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             // Build 2095 (whole-app journey audit #10):
@@ -4273,7 +4471,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             // presenting the chosen location and the last
             // test's exit IP as current facts.
             (
-              label: 'LOCATION',
+              label: AppLocalizations.of(context).emberShellLocation,
               value: on && cityCountry.isNotEmpty ? cityCountry : '—',
             ),
             (
@@ -4281,11 +4479,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               value: on && showIp && exitIp.isNotEmpty ? exitIp : '—',
             ),
             (
-              label: 'UP',
+              label: AppLocalizations.of(context).emberShellUp,
               value: on && traffic != null ? fmtRate(traffic.upRate) : '—',
             ),
             (
-              label: 'DOWN',
+              label: AppLocalizations.of(context).emberShellDown,
               value: on && traffic != null ? fmtRate(traffic.downRate) : '—',
             ),
           ],
@@ -4313,8 +4511,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // proof passes (the 2116 Mozilla word). The
         // WireGuard protocol leg keeps "Connected": its
         // proof is the handshake, not this flag.
+        // Build 2205 (Concord audit): WireGuard dialed by
+        // Concord is not handshake-proven by the tunnel
+        // being up — it reads Connected only on the data
+        // proof, like every other Concord dial.
         final proven =
-            _xray.state.verified || p?.protocol == Protocol.wireguard;
+            _xray.state.verified ||
+            (p?.protocol == Protocol.wireguard &&
+                _xray.sessionSidecarKind != 'concord');
         return (
           on: on,
           busy: _xray.connecting,
@@ -4322,11 +4526,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               ? (proven
                     ? AppLocalizations.of(context).emberHomeConnected
                     : _xray.connecting
-                    ? 'Connecting…'
+                    ? AppLocalizations.of(context).emberShellConnecting
                     : AppLocalizations.of(context)
                           .emberShellConnectedNotAnswering)
               : _xray.connecting
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             // Build 2027: a running core whose config is no
@@ -4345,19 +4549,30 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                   ? exit.ip
                   : '—',
             ),
-            (label: 'UP', value: on ? fmtRate(_xray.upRate) : '—'),
-            (label: 'DOWN', value: on ? fmtRate(_xray.downRate) : '—'),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: on ? fmtRate(_xray.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: on ? fmtRate(_xray.downRate) : '—',
+            ),
           ],
           // Build 2095 (whole-app journey audit #11): the
           // number is the profile's last delay-TEST result,
           // possibly hours old — it is labelled as what it
           // is, not as the live session's latency.
-          microLine: on && p != null && p.delayMs >= 0
-              ? AppLocalizations.of(context).emberShellLastTestMs(
-                  (latDigits(p.delayMs)).toString(),
-                  (proto!.toUpperCase()).toString(),
-                )
-              : (proto?.toUpperCase() ?? 'V2RAY'),
+          // Build 2205 (Concord audit): the bar names the
+          // dialer — a Concord-dialed session read as a
+          // plain V2Ray session.
+          microLine:
+              (on && p != null && p.delayMs >= 0
+                  ? AppLocalizations.of(context).emberShellLastTestMs(
+                      (latDigits(p.delayMs)).toString(),
+                      (proto!.toUpperCase()).toString(),
+                    )
+                  : (proto?.toUpperCase() ?? 'V2RAY')) +
+              (_xray.sessionSidecarKind == 'concord' ? ' • CONCORD' : ''),
           onToggle: () => unawaited(_powerToggle(context, mode)),
         );
       case 2:
@@ -4368,9 +4583,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           on: on,
           busy: busy,
           stateWord: on
-              ? AppLocalizations.of(context).emberShellConnectedViaPsiphon
+              ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             // Build 2095 (whole-app journey audit #12): EXIT
@@ -4395,8 +4610,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                     )
                   : '—',
             ),
-            (label: 'UP', value: on ? fmtRate(_psiphon.upRate) : '—'),
-            (label: 'DOWN', value: on ? fmtRate(_psiphon.downRate) : '—'),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: on ? fmtRate(_psiphon.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: on ? fmtRate(_psiphon.downRate) : '—',
+            ),
           ],
           microLine: 'PSIPHON',
           onToggle: () => unawaited(_powerToggle(context, mode)),
@@ -4411,26 +4632,28 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return (
           on: on,
           busy: busy,
-          stateWord: on
+          stateWord: on && state.proven
               ? AppLocalizations.of(context).emberShellConnectedViaLantern
+              : on
+              ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             (
-              label: 'EXIT',
+              label: AppLocalizations.of(context).emberLabelExit,
               value: state.exitLine.isEmpty ? '—' : state.exitLine,
             ),
             (
-              label: 'SERVERS',
+              label: AppLocalizations.of(context).emberShellServers,
               value: state.servers >= 0 ? latDigits(state.servers) : '—',
             ),
             (
-              label: 'UP',
+              label: AppLocalizations.of(context).emberShellUp,
               value: state.running ? fmtRate(_lantern.upRate) : '—',
             ),
             (
-              label: 'DOWN',
+              label: AppLocalizations.of(context).emberShellDown,
               value: state.running ? fmtRate(_lantern.downRate) : '—',
             ),
           ],
@@ -4445,13 +4668,18 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return (
           on: on,
           busy: busy,
-          stateWord: on
+          stateWord: on && state.phase == 'connected'
               ? AppLocalizations.of(context).emberShellConnectedViaOpenvpn
+              : on
+              ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
-            (label: 'PROFILE', value: p?.name ?? '—'),
+            (
+              label: AppLocalizations.of(context).emberShellProfile,
+              value: p?.name ?? '—',
+            ),
             (
               label: AppLocalizations.of(context).emberShellExitIp,
               value: on && showIp && state.exitIp.isNotEmpty
@@ -4459,11 +4687,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                   : '—',
             ),
             (
-              label: 'UP',
+              label: AppLocalizations.of(context).emberShellUp,
               value: state.running ? fmtRate(_openvpn.upRate) : '—',
             ),
             (
-              label: 'DOWN',
+              label: AppLocalizations.of(context).emberShellDown,
               value: state.running ? fmtRate(_openvpn.downRate) : '—',
             ),
           ],
@@ -4482,8 +4710,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // consumption as the V2Ray bar — a non-WireGuard
         // session adopted unproven in this process does
         // not read bare "Connected" here either.
+        // Build 2205 (Concord audit): WireGuard dialed by
+        // Concord is not handshake-proven by the tunnel
+        // being up — it reads Connected only on the data
+        // proof, like every other Concord dial.
         final proven =
-            _xray.state.verified || p?.protocol == Protocol.wireguard;
+            _xray.state.verified ||
+            (p?.protocol == Protocol.wireguard &&
+                _xray.sessionSidecarKind != 'concord');
         return (
           on: on,
           busy: _xray.connecting,
@@ -4491,11 +4725,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               ? (proven
                     ? AppLocalizations.of(context).emberHomeConnected
                     : _xray.connecting
-                    ? 'Connecting…'
+                    ? AppLocalizations.of(context).emberShellConnecting
                     : AppLocalizations.of(context)
                           .emberShellConnectedNotAnswering)
               : _xray.connecting
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             (
@@ -4510,8 +4744,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                   ? exit.ip
                   : '—',
             ),
-            (label: 'UP', value: on ? fmtRate(_xray.upRate) : '—'),
-            (label: 'DOWN', value: on ? fmtRate(_xray.downRate) : '—'),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: on ? fmtRate(_xray.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: on ? fmtRate(_xray.downRate) : '—',
+            ),
           ],
           microLine: 'WIREGUARD',
           onToggle: () => unawaited(_powerToggle(context, mode)),
@@ -4526,16 +4766,20 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return (
           on: on,
           busy: busy,
-          stateWord: on
+          stateWord: on && _trafficProven(mode)
               ? AppLocalizations.of(context).emberShellConnectedVia(
                   (mode == 6 ? 'WARP' : 'MASQUE').toString(),
                 )
+              : on
+              ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
-              ? (state.stageLabel.isNotEmpty ? state.stageLabel : 'Connecting…')
+              ? (state.stageLabel.isNotEmpty
+                    ? state.stageLabel
+                    : AppLocalizations.of(context).emberShellConnecting)
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             (
-              label: 'ENDPOINT',
+              label: AppLocalizations.of(context).emberLabelEndpoint,
               value: state.server.isEmpty ? '—' : state.server,
             ),
             (
@@ -4550,8 +4794,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                   ? AppLocalizations.of(context).emberLabelUnverified
                   : '—',
             ),
-            (label: 'UP', value: c.tunRunning ? fmtRate(c.upRate) : '—'),
-            (label: 'DOWN', value: c.tunRunning ? fmtRate(c.downRate) : '—'),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: c.tunRunning ? fmtRate(c.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: c.tunRunning ? fmtRate(c.downRate) : '—',
+            ),
           ],
           microLine: mode == 6
               ? 'WARP'
@@ -4571,23 +4821,29 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           on: on,
           busy: busy,
           stateWord: on
-              ? AppLocalizations.of(context).emberShellConnectedViaUrnetwork
+              ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
             (
-              label: 'EXIT',
+              label: AppLocalizations.of(context).emberLabelExit,
               value: state.exitLine.isEmpty ? '—' : state.exitLine,
             ),
             (
-              label: 'LOCATION',
+              label: AppLocalizations.of(context).emberShellLocation,
               value: state.reqName.isNotEmpty
                   ? state.reqName
                   : AppLocalizations.of(context).emberShellBestAvailable,
             ),
-            (label: 'UP', value: state.running ? fmtRate(_ur.upRate) : '—'),
-            (label: 'DOWN', value: state.running ? fmtRate(_ur.downRate) : '—'),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: state.running ? fmtRate(_ur.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: state.running ? fmtRate(_ur.downRate) : '—',
+            ),
           ],
           microLine: 'URNETWORK',
           onToggle: () => unawaited(_powerToggle(context, mode)),
@@ -4637,11 +4893,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final running = _runningMode;
     final protectedNow = running != null && _trafficProven(running);
     final headerWord = protectedNow
-        ? 'PROTECTED'
+        ? AppLocalizations.of(context).emberShellProtected
         : running != null
         ? (_engineConnecting(running) && !_engineActive(running)
-              ? 'CONNECTING'
-              : 'NOT ANSWERING')
+              ? AppLocalizations.of(context).emberShellConnecting
+              : AppLocalizations.of(context).emberShellNotProven)
         : AppLocalizations.of(context).emberShellNotProtected;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),

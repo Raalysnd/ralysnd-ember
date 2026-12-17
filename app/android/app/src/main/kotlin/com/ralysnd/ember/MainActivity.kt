@@ -751,6 +751,9 @@ class MainActivity : FlutterActivity() {
         channel.setMethodCallHandler { call, result ->
             when (call.method) {
                 "dataDir" -> result.success(CoreService.dataDir(this).absolutePath)
+                // Build 2205 (scan 45): session configs live
+                // under noBackupFilesDir.
+                "noBackupDir" -> result.success(noBackupFilesDir.absolutePath)
                 // Battery usage report (build 2105): the
                 // device battery level at a session's edges.
                 // BatteryManager's capacity property is the
@@ -764,7 +767,18 @@ class MainActivity : FlutterActivity() {
                     val level = bm.getIntProperty(
                         android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY,
                     )
-                    result.success(mapOf("level" to level))
+                    // Build 2205 (scan 28): charging edge for
+                    // the battery report's tainted windows.
+                    val charging = if (
+                        android.os.Build.VERSION.SDK_INT >= 23
+                    ) {
+                        bm.isCharging
+                    } else {
+                        false
+                    }
+                    result.success(
+                        mapOf("level" to level, "charging" to charging),
+                    )
                 }
                 // Overlay-attack protection (build 2075,
                 // feature item 30): while a sensitive screen
@@ -1619,7 +1633,7 @@ class MainActivity : FlutterActivity() {
                     // path's registration run passes the chain
                     // grace; absent means the run's own budget.
                     val greetingWaitMs = call.argument<Int>("greetingWaitMs")
-                    inBackground(result) {
+                    inLong(result) {
                         EmberWarpCore.start(
                             this, args, port,
                             greetingWaitMs?.toLong(),
@@ -1627,13 +1641,13 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "warpStop" -> {
-                    inBackground(result) {
+                    inLong(result) {
                         EmberWarpCore.stop()
                         null
                     }
                 }
                 "warpState" -> {
-                    inBackground(result) { EmberWarpCore.state(this) }
+                    inLong(result) { EmberWarpCore.state(this) }
                 }
                 // The DNSTT underlay client (DnsttCore.kt,
                 // build 2072): a subprocess port-forward through
@@ -1642,16 +1656,17 @@ class MainActivity : FlutterActivity() {
                 // the VPN service's chain supervision.
                 "dnsttStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { DnsttCore.start(this, args) }
+                    val gen = DnsttCore.claimStart()
+                    inLong(result) { DnsttCore.start(this, args, gen) }
                 }
                 "dnsttStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         DnsttCore.stop()
                         null
                     }
                 }
                 "dnsttState" -> {
-                    inBackground(result) { DnsttCore.state(this) }
+                    inControl(result) { DnsttCore.state(this) }
                 }
                 // The OLCRTC underlay client (OlcrtcCore.kt,
                 // build 2134): a subprocess carrying TCP over
@@ -1661,16 +1676,17 @@ class MainActivity : FlutterActivity() {
                 // supervision.
                 "olcrtcStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { OlcrtcCore.start(this, args) }
+                    val gen = OlcrtcCore.claimStart()
+                    inLong(result) { OlcrtcCore.start(this, args, gen) }
                 }
                 "olcrtcStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         OlcrtcCore.stop()
                         null
                     }
                 }
                 "olcrtcState" -> {
-                    inBackground(result) { OlcrtcCore.state(this) }
+                    inControl(result) { OlcrtcCore.state(this) }
                 }
                 // The wstunnel client (WstunnelCore.kt, build
                 // 2072): WireGuard over WebSocket — a UDP
@@ -1678,16 +1694,17 @@ class MainActivity : FlutterActivity() {
                 // WireGuard-over-WebSocket option is on.
                 "wstunnelStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { WstunnelCore.start(this, args) }
+                    val gen = WstunnelCore.claimStart()
+                    inLong(result) { WstunnelCore.start(this, args, gen) }
                 }
                 "wstunnelStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         WstunnelCore.stop()
                         null
                     }
                 }
                 "wstunnelState" -> {
-                    inBackground(result) { WstunnelCore.state(this) }
+                    inControl(result) { WstunnelCore.state(this) }
                 }
                 // The sing-box sidecar engine (SingBoxCore.kt,
                 // build 2075): TUIC / Snell / NaiveProxy
@@ -1699,16 +1716,17 @@ class MainActivity : FlutterActivity() {
                 // proxy outbound.
                 "singboxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { SingBoxCore.start(this, args) }
+                    val gen = SingBoxCore.claimStart()
+                    inLong(result) { SingBoxCore.start(this, args, gen) }
                 }
                 "singboxStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         SingBoxCore.stop()
                         null
                     }
                 }
                 "singboxState" -> {
-                    inBackground(result) { SingBoxCore.state(this) }
+                    inControl(result) { SingBoxCore.state(this) }
                 }
                 // The L3 bridge (BridgeVpnService.kt, build 2181
                 // F9): sing-box libbox in the :bridge process.
@@ -1764,16 +1782,17 @@ class MainActivity : FlutterActivity() {
                 // its own binary — see that file.
                 "sudokuBoxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { SudokuBoxCore.start(this, args) }
+                    val gen = SudokuBoxCore.claimStart()
+                    inLong(result) { SudokuBoxCore.start(this, args, gen) }
                 }
                 "sudokuBoxStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         SudokuBoxCore.stop()
                         null
                     }
                 }
                 "sudokuBoxState" -> {
-                    inBackground(result) { SudokuBoxCore.state(this) }
+                    inControl(result) { SudokuBoxCore.state(this) }
                 }
                 // The TrustTunnel engine
                 // (TrustTunnelBoxCore.kt, 2026-12-13): the
@@ -1781,44 +1800,47 @@ class MainActivity : FlutterActivity() {
                 // own process face — see that file.
                 "trustTunnelBoxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { TrustTunnelBoxCore.start(this, args) }
+                    val gen = TrustTunnelBoxCore.claimStart()
+                    inLong(result) { TrustTunnelBoxCore.start(this, args, gen) }
                 }
                 "trustTunnelBoxStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         TrustTunnelBoxCore.stop()
                         null
                     }
                 }
                 "trustTunnelBoxState" -> {
-                    inBackground(result) { TrustTunnelBoxCore.state(this) }
+                    inControl(result) { TrustTunnelBoxCore.state(this) }
                 }
                 // The Concord engine (ConcordCore.kt,
                 // build 2197): concord-net's Rust core as
                 // an optional sidecar dialer — see that
                 // file. Start carries the generated
-                // Clash YAML path inside filesDir/concord.
+                // Clash YAML path inside noBackupFilesDir/concord.
                 "concordStart" -> {
                     val path = call.argument<String>("configPath") ?: ""
                     // Build 2203: the config.apply overlay
                     // (listeners/DNS/MITM/TUN) — without it
                     // Concord drops mixed-port silently.
                     val overlay = call.argument<Map<*, *>>("overlay")
-                    inBackground(result) {
+                    val gen = ConcordCore.claimStart()
+                    inLong(result) {
                         ConcordCore.start(
                             this,
                             path,
                             overlay?.let { ConcordCore.overlayJson(it) },
+                            gen,
                         )
                     }
                 }
                 "concordStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         ConcordCore.stop()
                         null
                     }
                 }
                 "concordState" -> {
-                    inBackground(result) { ConcordCore.state(this) }
+                    inControl(result) { ConcordCore.state(this) }
                 }
                 // The Zapret desync proxy (ZapretCore.kt,
                 // build 2127, H1): ciadpi — a userspace
@@ -1830,16 +1852,17 @@ class MainActivity : FlutterActivity() {
                 // file is involved.
                 "zapretStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { ZapretCore.start(this, args) }
+                    val gen = ZapretCore.claimStart()
+                    inLong(result) { ZapretCore.start(this, args, gen) }
                 }
                 "zapretStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         ZapretCore.stop()
                         null
                     }
                 }
                 "zapretState" -> {
-                    inBackground(result) { ZapretCore.state(this) }
+                    inControl(result) { ZapretCore.state(this) }
                 }
                 // The Senpai scanner (SenpaiCore.kt, build
                 // 2129, Leg 3): a JSON-lines bridge — start
@@ -1848,16 +1871,16 @@ class MainActivity : FlutterActivity() {
                 // its resumable state; state is polled.
                 "senpaiStart" -> {
                     val request = call.argument<String>("request") ?: ""
-                    inBackground(result) { SenpaiCore.start(this, request) }
+                    inLong(result) { SenpaiCore.start(this, request) }
                 }
                 "senpaiStop" -> {
-                    inBackground(result) {
+                    inLong(result) {
                         SenpaiCore.stop()
                         null
                     }
                 }
                 "senpaiState" -> {
-                    inBackground(result) { SenpaiCore.state(this) }
+                    inLong(result) { SenpaiCore.state(this) }
                 }
                 // The Mieru client (MieruCore.kt, build
                 // 2075): its own upstream client — sing-box
@@ -1867,18 +1890,26 @@ class MainActivity : FlutterActivity() {
                 // foreground daemon.
                 "mieruStart" -> {
                     val config = call.argument<String>("config") ?: ""
-                    inBackground(result) {
-                        MieruCore.startWithConfig(this, config)
+                    val gen = MieruCore.claimStart()
+                    inLong(result) {
+                        // Build 2205 (scan 1): a stop that
+                        // overtook this queued start refuses
+                        // it instead of orphaning the daemon.
+                        if (MieruCore.startClaimCurrent(gen)) {
+                            MieruCore.startWithConfig(this, config)
+                        } else {
+                            false
+                        }
                     }
                 }
                 "mieruStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         MieruCore.stop()
                         null
                     }
                 }
                 "mieruState" -> {
-                    inBackground(result) { MieruCore.state(this) }
+                    inControl(result) { MieruCore.state(this) }
                 }
                 // The DNSCrypt proxy (DnsCryptCore.kt, build
                 // 2075): a local encrypted-DNS resolver the
@@ -1887,32 +1918,33 @@ class MainActivity : FlutterActivity() {
                 // passes `-config <path>`.
                 "dnscryptStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
-                    inBackground(result) { DnsCryptCore.start(this, args) }
+                    val gen = DnsCryptCore.claimStart()
+                    inLong(result) { DnsCryptCore.start(this, args, gen) }
                 }
                 "dnscryptStop" -> {
-                    inBackground(result) {
+                    inControl(result) {
                         DnsCryptCore.stop()
                         null
                     }
                 }
                 "dnscryptState" -> {
-                    inBackground(result) { DnsCryptCore.state(this) }
+                    inControl(result) { DnsCryptCore.state(this) }
                 }
                 "warpRenew" -> {
                     // The ONLY identity renewal path (build
                     // 2030, dossier Q1): explicit, user-tapped,
                     // staged + settled. Blocking — background.
                     val kind = call.argument<String>("kind") ?: "masque"
-                    inBackground(result) { EmberWarpCore.renew(this, kind) }
+                    inLong(result) { EmberWarpCore.renew(this, kind) }
                 }
                 "warpResetIdentity" -> {
-                    inBackground(result) {
+                    inLong(result) {
                         EmberWarpCore.resetIdentity(this)
                         null
                     }
                 }
                 "warpSettle" -> {
-                    inBackground(result) {
+                    inLong(result) {
                         EmberWarpCore.settle(this)
                         null
                     }
@@ -1939,7 +1971,8 @@ class MainActivity : FlutterActivity() {
                         keepalive = call.argument<Int>("keepalive") ?: 25,
                         peer = call.argument<String>("peer"),
                     )
-                    inBackground(result) { slot.start(this, options) }
+                    val gen = slot.claimConnect()
+                    inLong(result) { slot.start(this, options, gen) }
                 }
                 "aetherConnectMasque" -> {
                     // Build 2083: the MASQUE carrier ladder —
@@ -1964,13 +1997,14 @@ class MainActivity : FlutterActivity() {
                         keepalive = call.argument<Int>("keepalive") ?: 25,
                         peer = call.argument<String>("peer"),
                     )
-                    inBackground(result) { slot.connectMasque(this, options) }
+                    val gen = slot.claimConnect()
+                    inLong(result) { slot.connectMasque(this, options, gen) }
                 }
                 "aetherStop" -> {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inBackground(result) {
+                    inControl(result) {
                         slot.stop()
                         null
                     }
@@ -1979,7 +2013,7 @@ class MainActivity : FlutterActivity() {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inBackground(result) { slot.state(this) }
+                    inControl(result) { slot.state(this) }
                 }
                 "aetherEnsureIdentity" -> {
                     // Blocking (the registration ladder): background.
@@ -1987,13 +2021,14 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("engine") ?: "masque",
                     )
                     val protocol = call.argument<String>("protocol") ?: "masque"
-                    inBackground(result) { slot.ensureIdentity(this, protocol) }
+                    val gen = slot.claimConnect()
+                    inLong(result) { slot.ensureIdentity(this, protocol, gen) }
                 }
                 "aetherResetIdentity" -> {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inBackground(result) {
+                    inLong(result) {
                         slot.resetIdentity(this)
                         null
                     }
@@ -2004,7 +2039,7 @@ class MainActivity : FlutterActivity() {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "cfwarp",
                     )
-                    inBackground(result) { slot.trace() }
+                    inControl(result) { slot.trace() }
                 }
                 "aetherDataProbe" -> {
                     // Build 2080: real transfers through the
@@ -2014,7 +2049,7 @@ class MainActivity : FlutterActivity() {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inBackground(result) { slot.dataProbe() }
+                    inControl(result) { slot.dataProbe() }
                 }
                 "socksTunSetOn" -> {
                     // TUN for an Aether slot, VPN consent like
@@ -2092,7 +2127,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "xrayValidateConfig" -> {
                     val config = call.argument<String>("config") ?: ""
-                    inBackground(result) { XrayTester.validateConfig(this, config) }
+                    inControl(result) { XrayTester.validateConfig(this, config) }
                 }
                 "xrayTunnelCheck" -> {
                     // The adaptive failover's health probe: one real
@@ -2102,7 +2137,7 @@ class MainActivity : FlutterActivity() {
                     val port = call.argument<Int>("socksPort") ?: 10808
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inBackground(result) { XrayTester.tunnelCheck(port, user, pass) }
+                    inControl(result) { XrayTester.tunnelCheck(port, user, pass) }
                 }
                 "xrayRealPathFetch" -> {
                     // Build 2166: this fetch rides the VPN network
@@ -2123,7 +2158,7 @@ class MainActivity : FlutterActivity() {
                     // absent keeps the 2189 A-only behaviour.
                     val ipv6Route =
                         call.argument<Boolean>("ipv6Route") ?: false
-                    inBackground(result) {
+                    inControl(result) {
                         XrayTester.realPathFetch(
                             this, url, minBytes, timeoutMs,
                             socksPort, socksUser, socksPass,
@@ -2154,7 +2189,7 @@ class MainActivity : FlutterActivity() {
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 12000
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inBackground(result) {
+                    inControl(result) {
                         XrayTester.liveSocksFetch(
                             port, url, minBytes, timeoutMs, user, pass,
                         )
@@ -2179,14 +2214,14 @@ class MainActivity : FlutterActivity() {
                 }
                 "xraySpeedTest" -> {
                     val config = call.argument<String>("config") ?: ""
-                    inBackground(result) { XrayTester.speedTest(this, config) }
+                    inControl(result) { XrayTester.speedTest(this, config) }
                 }
                 "xraySpeedTestUp" -> {
                     // Build 2149: the upload mirror of the
                     // download speed test (per-config node
                     // diagnostics).
                     val config = call.argument<String>("config") ?: ""
-                    inBackground(result) { XrayTester.speedTestUp(this, config) }
+                    inControl(result) { XrayTester.speedTestUp(this, config) }
                 }
                 "xraySandboxTest" -> {
                     // The sandbox config test (build 2061,
@@ -2198,7 +2233,7 @@ class MainActivity : FlutterActivity() {
                     // the fixed 8000 ms of every build ≤2108.
                     val config = call.argument<String>("config") ?: ""
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 8000
-                    inBackground(result) {
+                    inControl(result) {
                         XrayTester.sandboxTest(this, config, timeoutMs)
                     }
                 }
@@ -2213,7 +2248,7 @@ class MainActivity : FlutterActivity() {
                     val hosts =
                         (call.argument<List<Any>>("hosts") ?: emptyList())
                             .mapNotNull { it as? String }
-                    inBackground(result) {
+                    inControl(result) {
                         XrayTester.serviceCheck(this, config, hosts)
                     }
                 }
@@ -2239,18 +2274,18 @@ class MainActivity : FlutterActivity() {
                             val port = call.argument<Int>("socksPort") ?: 10808
                             val user = call.argument<String>("socksUser") ?: ""
                             val pass = call.argument<String>("socksPass") ?: ""
-                            inBackground(result) {
+                            inControl(result) {
                                 XrayTester.dnsPingViaPort(
                                     port, user, pass, servers, timeoutMs,
                                 )
                             }
                         }
-                        "direct" -> inBackground(result) {
+                        "direct" -> inControl(result) {
                             XrayTester.dnsPingDirect(servers, timeoutMs)
                         }
                         else -> {
                             val config = call.argument<String>("config") ?: ""
-                            inBackground(result) {
+                            inControl(result) {
                                 XrayTester.dnsPingViaConfig(
                                     this, config, servers, timeoutMs,
                                 )
@@ -2269,7 +2304,7 @@ class MainActivity : FlutterActivity() {
                         (call.argument<List<Any>>("servers") ?: emptyList())
                             .mapNotNull { it as? String }
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 5000
-                    inBackground(result) {
+                    inControl(result) {
                         XrayTester.stunTestViaConfig(
                             this, config, servers, timeoutMs,
                         )
@@ -2283,13 +2318,13 @@ class MainActivity : FlutterActivity() {
                     val port = call.argument<Int>("socksPort") ?: 10808
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inBackground(result) { XrayTester.exitInfo(port, user, pass) }
+                    inControl(result) { XrayTester.exitInfo(port, user, pass) }
                 }
                 "xrayStats" -> {
                     // The running core's per-outbound traffic deltas
                     // (its own stats API), for per-config accounting.
                     val port = call.argument<Int>("apiPort") ?: 0
-                    inBackground(result) { XrayTester.trafficStats(this, port) }
+                    inControl(result) { XrayTester.trafficStats(this, port) }
                 }
                 // The Psiphon engine (PsiphonVpnService.kt): its VPN
                 // mode asks for the VPN permission like the others;
@@ -2385,7 +2420,7 @@ class MainActivity : FlutterActivity() {
                     // dump its threads from /proc into
                     // crash.log, kill it, publish the failure.
                     // See PsiphonExternalWatchdog.
-                    inBackground(result) { PsiphonExternalWatchdog.fire(this) }
+                    inControl(result) { PsiphonExternalWatchdog.fire(this) }
                 }
                 // Build 2065: network identity for the per-network
                 // winner memory + auto-connect triggers.
@@ -2432,7 +2467,7 @@ class MainActivity : FlutterActivity() {
                 "psiphonExitInfo" -> {
                     // Best-effort: the exit IP/country of the running
                     // Psiphon tunnel, asked through its SOCKS proxy.
-                    inBackground(result) { XrayTester.exitInfo(PsiphonConstants.SOCKS_PORT) }
+                    inControl(result) { XrayTester.exitInfo(PsiphonConstants.SOCKS_PORT) }
                 }
                 // The Lantern engine (LanternVpnService.kt):
                 // build 2129 — the official client's gomobile
@@ -3270,6 +3305,19 @@ class MainActivity : FlutterActivity() {
 
     private val worker = Executors.newSingleThreadExecutor()
 
+    // Build 2205 (scan 1/38): engine lanes. Long blocking
+    // engine work (MASQUE ladder, identity registration,
+    // sidecar starts, WARP/Senpai starts) rides [longWorker];
+    // stop/state/proof ride [controlPool], so a disconnect or
+    // a proof never queues behind a minutes-long ladder walk.
+    // A stop overtaking a QUEUED start is prevented by the
+    // generation each start claims at call receipt
+    // (AetherSlot.claimConnect / SubprocessCore.claimStart /
+    // ConcordCore.claimStart): stop advances the generation,
+    // and the queued start refuses itself when it dequeues.
+    private val longWorker = Executors.newSingleThreadExecutor()
+    private val controlPool = Executors.newFixedThreadPool(4)
+
     /**
      * Build 2187 (owner order: mobile ping 16-at-a-time like
      * PattNG): the delay-test branches run on their OWN
@@ -3296,8 +3344,23 @@ class MainActivity : FlutterActivity() {
      *  crash.log and the call answers null, exactly as an
      *  Exception always did; Dart's state poll then names the
      *  failure instead of the app dying. */
-    private fun inBackground(result: Result, work: () -> Any?) {
-        worker.execute {
+    private fun inBackground(result: Result, work: () -> Any?) =
+        inOn(worker, result, work)
+
+    /** Long blocking engine work (build 2205, scan 1). */
+    private fun inLong(result: Result, work: () -> Any?) =
+        inOn(longWorker, result, work)
+
+    /** Stop/state/proof: never behind the ladder (2205). */
+    private fun inControl(result: Result, work: () -> Any?) =
+        inOn(controlPool, result, work)
+
+    private fun inOn(
+        executor: java.util.concurrent.ExecutorService,
+        result: Result,
+        work: () -> Any?,
+    ) {
+        executor.execute {
             val value = try {
                 work()
             } catch (e: Throwable) {
@@ -3679,6 +3742,8 @@ class MainActivity : FlutterActivity() {
         // today, then the threads die.
         pingPool.shutdown()
         worker.shutdown()
+        longWorker.shutdown()
+        controlPool.shutdown()
         super.onDestroy()
     }
 

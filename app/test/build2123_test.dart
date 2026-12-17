@@ -105,7 +105,7 @@ void main() {
       // "keeps your current IP address" (a leak that
       // cannot happen with this Builder shape).
       expect(note, contains('This tunnel carries no IPv6'));
-      expect(note, contains('blocks IPv6'));
+      expect(note, contains('captured and dropped inside the tunnel'));
       expect(note, isNot(contains('keeps your current')));
       expect(note, contains('"IPv6 route"'));
       final on = XraySettings()..ipv6Route = true;

@@ -95,7 +95,7 @@ void main() {
       expect(size.width, 50);
     });
 
-    testWidgets('MapBarCell label is 10 px, not 8 px micro-type',
+    testWidgets('MapBarCell label is 11 px, not 8 px micro-type',
         (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
@@ -110,7 +110,7 @@ void main() {
       // Build 2074 (UI audit item 23): bar labels raised 9.5 → 11.
       // Build 2083 (owner order, 2026-11-15): 11 → 10, the
       // bottom bar's type read too large on his phone.
-      expect(text.style?.fontSize, 10);
+      expect(text.style?.fontSize, 11);
     });
 
     // Build 2092 (UI audit item 57): the member row's floor

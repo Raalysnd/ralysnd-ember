@@ -19,6 +19,7 @@
 library;
 
 import 'dart:async';
+import 'map_widgets.dart' show OverlayGuard;
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -399,7 +400,7 @@ class _RegionHopPageState extends State<RegionHopPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return OverlayGuard(child: Scaffold(
       extendBodyBehindAppBar: true,
       backgroundColor: Ember.bg,
       appBar: AppBar(
@@ -526,7 +527,7 @@ class _RegionHopPageState extends State<RegionHopPage> {
           ),
         ),
       ),
-    );
+    ));
   }
 }
 

@@ -97,19 +97,41 @@ void main() {
     test('every supported protocol converts and parses', () {
       for (final proto in Protocol.values) {
         if (!concordProtocolSupported(proto)) continue;
+        // Build 2205 (Concord complete audit): realistic
+        // per-protocol shape — a TLS layer on ss/wg/
+        // snell/ssh/mieru is meaningless metadata Concord
+        // would drop, so the converter refuses it; the
+        // fixture no longer stamps it on everything.
         final p = _p(proto)
           ..method = proto == Protocol.tuic ? 'pw' : 'aes-256-gcm'
           ..secretKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
           ..peerPublicKey = 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
           ..localAddress = '10.0.0.2/32'
           ..sshPassword = 'pw'
-          ..security = 'tls'
+          ..username = 'user'
+          ..security = switch (proto) {
+            Protocol.shadowsocks ||
+            Protocol.wireguard ||
+            Protocol.snell ||
+            Protocol.ssh ||
+            Protocol.mieru => '',
+            _ => 'tls',
+          }
           ..sni = 'example.test';
         expect(concordConfigError(p), isNull, reason: '$proto');
         final doc = loadYaml(buildConcordConfig(p)) as YamlMap;
         final proxy = (doc['proxies'] as YamlList).single as YamlMap;
-        expect(proxy['server'], '203.0.113.7', reason: '$proto');
-        expect(proxy['port'], 443, reason: '$proto');
+        if (proto == Protocol.wireguard) {
+          // Build 2205: the endpoint rides peers: (a
+          // top-level allowed-ips/server pair is ignored
+          // by Concord's wireguard parser).
+          final peer = (proxy['peers'] as YamlList).single as YamlMap;
+          expect(peer['server'], '203.0.113.7', reason: '$proto');
+          expect(peer['port'], 443, reason: '$proto');
+        } else {
+          expect(proxy['server'], '203.0.113.7', reason: '$proto');
+          expect(proxy['port'], 443, reason: '$proto');
+        }
       }
     });
 

@@ -43,17 +43,26 @@ import 'map_widgets.dart';
 /// exhaustive search of the ≤10⁶ PIN space by 10⁴ over
 /// the old single hash, on top of the per-PIN salt and
 /// the escalating cooldown ([lockCooldownSeconds]).
-const int pinHashIterations = 10000;
+// Build 2205 (scan 53): 10k → 210k rounds. The v3 stored
+// form records the PIN length, so the keypad derives
+// ONCE at the full length instead of at every length
+// 4/5/6 — that is what makes the higher count affordable
+// (≈1.3 s once, at the measured pointycastle rate,
+// instead of three derivations per entry). The length
+// itself (4–6) is the only thing the record reveals.
+const int pinHashIterations = 210000;
 
-/// The stored-hash form of a PIN (build 2149):
-/// `v2:<iterations>:<salt hex>:<PBKDF2-HMAC-SHA256 hex>`.
+/// The stored-hash form of a PIN (build 2205, scan 53):
+/// `v3:<iterations>:<salt hex>:<PBKDF2-HMAC-SHA256 hex>:<length>`.
 /// A fresh random salt per call, so two stores of the
 /// same PIN never look alike. [salt] is a test seam.
+/// v2 (build 2149, no length) and the legacy form still
+/// verify and upgrade on success.
 String pinHashOf(String pin, {Uint8List? salt}) {
   final saltBytes =
       salt ?? Uint8List.fromList(List<int>.generate(16, (_) => Random.secure().nextInt(256)));
   final derived = _derivePinHash(pin, saltBytes, pinHashIterations);
-  return 'v2:$pinHashIterations:${_hexOf(saltBytes)}:${_hexOf(derived)}';
+  return 'v3:$pinHashIterations:${_hexOf(saltBytes)}:${_hexOf(derived)}:${pin.length}';
 }
 
 Uint8List _derivePinHash(String pin, Uint8List salt, int iterations) {
@@ -96,7 +105,7 @@ String legacyPinHashOf(String pin) =>
 /// legacy hash awaiting migration.
 bool storedPinHashIsLegacy(AppSettings settings) =>
     settings.appLockPinHash.isNotEmpty &&
-    !settings.appLockPinHash.startsWith('v2:');
+    !settings.appLockPinHash.startsWith('v3:');
 
 /// True when [pin] matches the settings' stored hash —
 /// either stored form. A malformed v2 record never
@@ -104,9 +113,18 @@ bool storedPinHashIsLegacy(AppSettings settings) =>
 bool pinMatches(AppSettings settings, String pin) {
   final stored = settings.appLockPinHash;
   if (stored.isEmpty) return false;
-  if (!stored.startsWith('v2:')) return stored == legacyPinHashOf(pin);
+  if (!stored.startsWith('v2:') && !stored.startsWith('v3:')) {
+    return stored == legacyPinHashOf(pin);
+  }
   final parts = stored.split(':');
-  if (parts.length != 4) return false;
+  if (parts.length != 4 && parts.length != 5) return false;
+  // Build 2205 (scan 53): a v3 record derives only at its
+  // recorded length — intermediate keypad lengths return
+  // false without the expensive derivation.
+  if (parts.length == 5) {
+    final len = int.tryParse(parts[4]);
+    if (len == null || pin.length != len) return false;
+  }
   final iterations = int.tryParse(parts[1]);
   final salt = _unhex(parts[2]);
   final expected = _unhex(parts[3]);

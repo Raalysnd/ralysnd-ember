@@ -17,6 +17,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'cf_scanner_page.dart';
 import 'ember_accounts.dart';
+import '../../xray/scan_probes.dart' show probeExposureWarning;
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
@@ -226,7 +227,7 @@ class _MozillaServersState extends State<_MozillaServers> {
           ).toLowerCase().contains(q);
     }).toList();
 
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: widget.core,
       // Build 2055 (audit A-H4): slivers — the header block
       // (title, search, smart pick) on its own, the location
@@ -619,6 +620,22 @@ class _V2rayServersState extends State<_V2rayServers> {
   String _query = '';
   Protocol? _filter;
 
+  /// Build 2205 (scan 26): the controller's grouped
+  /// profile index, read once per build — profilesOf(sub)/
+  /// looseProfiles each rescanned the whole store, and
+  /// the build called them ~5x per subscription (chips +
+  /// ping cards), O(subs x profiles) on every 2 s poll
+  /// tick. The index rebuilds only on a store mutation.
+  Map<String, List<Profile>> _bySubCache = const {};
+  List<Profile> _looseCache = const [];
+
+  /// Build 2205 (scan 26): the last built page, returned
+  /// verbatim while this tab is hidden (the shell signals
+  /// the selected tab through TickerMode) — a hidden tab
+  /// no longer rebuilds on every poll tick. Becoming
+  /// visible rebuilds fresh (TickerMode dependency).
+  Widget? _hiddenCache;
+
   /// Build 2095 (V2Ray journey audit #13): long-press
   /// multi-select — the batch bar acts on this set.
   final Set<String> _multiSel = {};
@@ -733,10 +750,8 @@ class _V2rayServersState extends State<_V2rayServers> {
   List<Profile> _scopeProfiles() {
     final sel = _groupSel;
     if (sel == null) return xray.profiles;
-    if (sel == _manualGroupKey) return xray.looseProfiles;
-    final id = sel.substring(4);
-    final sub = xray.subscriptions.where((s) => s.id == id).firstOrNull;
-    return sub == null ? const [] : xray.profilesOf(sub);
+    if (sel == _manualGroupKey) return _looseCache;
+    return _bySubCache[sel.substring(4)] ?? const [];
   }
 
   /// Build 2165: the flat sliver item list — dense rows of
@@ -956,6 +971,7 @@ class _V2rayServersState extends State<_V2rayServers> {
   /// one group pings at a time; that group's Ping menu item
   /// reads Stop while it runs.
   String? _pingGroupKey;
+  static bool _probeWarningShown = false;
 
   static const String _manualGroupKey = 'manual';
 
@@ -1008,6 +1024,19 @@ class _V2rayServersState extends State<_V2rayServers> {
       return;
     }
     if (members.isEmpty) return;
+    // Build 2205 (scan 52): probe exposure warning,
+    // once per app session, before the scan starts.
+    // (M-2 held: the Test-all surfaces themselves stay.)
+    if (!_probeWarningShown && !xray.state.running) {
+      _probeWarningShown = true;
+      final ok = await showEmberConfirm(
+        context,
+        title: 'Direct scan',
+        message: probeExposureWarning,
+        confirmLabel: AppLocalizations.of(context).continueLabel,
+      );
+      if (!ok || !mounted) return;
+    }
     setState(() => _pingGroupKey = key);
     try {
       final cancelled = await xray.testAllDelays(only: members);
@@ -1082,9 +1111,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                 minimumSize: const Size(0, 40),
               ),
               child: Text(
-                _pingGroupKey == keyName
-                    ? l.emberServersStopPing
-                    : l.pingLabel,
+                _pingGroupKey == keyName ? l.emberServersStopPing : l.pingLabel,
                 style: _headerActionStyle,
               ),
             ),
@@ -1131,6 +1158,15 @@ class _V2rayServersState extends State<_V2rayServers> {
     return ListenableBuilder(
       listenable: xray,
       builder: (context, _) {
+        if (!TickerMode.valuesOf(context).enabled && _hiddenCache != null) {
+          return _hiddenCache!;
+        }
+        // The controller's grouped index (scan 26): one
+        // pass over the store per mutation, shared by
+        // every build and page — this build no longer
+        // regroups the whole store on every poll tick.
+        _bySubCache = xray.groupedProfiles;
+        _looseCache = xray.groupedLooseProfiles;
         // Build 2165: the group selection self-heals — a
         // selected subscription that disappeared (deleted on
         // the Subscriptions page) falls back to All.
@@ -1165,18 +1201,18 @@ class _V2rayServersState extends State<_V2rayServers> {
             ? (stripProven
                   ? AppLocalizations.of(context).emberHomeConnected
                   : xray.connecting
-                  ? 'Connecting…'
+                  ? AppLocalizations.of(context).emberShellConnecting
                   : AppLocalizations.of(context)
                         .emberShellConnectedNotAnswering)
             : xray.connecting
-            ? 'Connecting…'
+            ? AppLocalizations.of(context).emberShellConnecting
             : AppLocalizations.of(context).emberShellNotConnected;
-        final stripDot = stripOn
+        final stripDot = stripOn && stripProven
             ? Ember.green
-            : xray.connecting
-            ? Ember.orange
+            : stripOn || xray.connecting
+            ? Ember.amber
             : MapUi.faint;
-        return CustomScrollView(
+        final page = CustomScrollView(
           slivers: [
             SliverToBoxAdapter(
               child: Padding(
@@ -1526,7 +1562,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 // updated / update failed) in
                                 // place of the bare 0.
                                 label:
-                                    '${sub.name} · ${subEmptyStateText2170(l, sub, xray.profilesOf(sub).length) ?? latDigits(xray.profilesOf(sub).length)}',
+                                    '${sub.name} · ${subEmptyStateText2170(l, sub, (_bySubCache[sub.id] ?? const []).length) ?? latDigits((_bySubCache[sub.id] ?? const []).length)}',
                                 selected: _groupSel == _subGroupKey(sub),
                                 onTap: () => setState(() {
                                   _groupSel = _subGroupKey(sub);
@@ -1535,10 +1571,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                               ),
                               const SizedBox(width: 6),
                             ],
-                            if (xray.looseProfiles.isNotEmpty)
+                            if (_looseCache.isNotEmpty)
                               EmberChip(
                                 label:
-                                    '${l.manualConfigsGroup} · ${latDigits(xray.looseProfiles.length)}',
+                                    '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
                                 selected: _groupSel == _manualGroupKey,
                                 onTap: () => setState(() {
                                   _groupSel = _manualGroupKey;
@@ -1561,14 +1597,17 @@ class _V2rayServersState extends State<_V2rayServers> {
                           _groupPingCard(
                             keyName: _subGroupKey(sub),
                             title:
-                                '${sub.name} · ${latDigits(xray.profilesOf(sub).length)}',
-                            members: xray.profilesOf(sub),
+                                '${sub.name} · ${latDigits((_bySubCache[sub.id] ?? const []).length)}',
+                            // Build 2205 (scan 90): Ping
+                            // tests the FILTERED members the
+                            // user sees, not the whole group.
+                            members: _shown(_bySubCache[sub.id] ?? const []),
                             summary: pingSummaryText(
                               l,
                               sub.bestPingName,
                               sub.bestPingMs,
                               sub.lastPingMs,
-                              profiles: xray.profilesOf(sub),
+                              profiles: _shown(_bySubCache[sub.id] ?? const []),
                             ),
                             record: (name, ms) {
                               sub.lastPingMs =
@@ -1577,19 +1616,18 @@ class _V2rayServersState extends State<_V2rayServers> {
                               sub.bestPingMs = ms;
                             },
                           ),
-                      if (!_groupByCountry &&
-                          xray.looseProfiles.isNotEmpty)
+                      if (!_groupByCountry && _looseCache.isNotEmpty)
                         _groupPingCard(
                           keyName: _manualGroupKey,
                           title:
-                              '${l.manualConfigsGroup} · ${latDigits(xray.looseProfiles.length)}',
-                          members: xray.looseProfiles,
+                              '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
+                          members: _shown(_looseCache),
                           summary: pingSummaryText(
                             l,
                             xray.settings.looseBestPingName,
                             xray.settings.looseBestPingMs,
                             xray.settings.looseLastPingMs,
-                            profiles: xray.looseProfiles,
+                            profiles: _shown(_looseCache),
                           ),
                           record: (name, ms) {
                             xray.settings.looseLastPingMs =
@@ -1867,6 +1905,8 @@ class _V2rayServersState extends State<_V2rayServers> {
             const SliverToBoxAdapter(child: SizedBox(height: 24)),
           ],
         );
+        _hiddenCache = page;
+        return page;
       },
     );
   }
@@ -2078,17 +2118,16 @@ class _StatusStrip extends StatelessWidget {
         ? (proven
               ? AppLocalizations.of(context).emberHomeConnected
               : xray.connecting
-              ? 'Connecting…'
+              ? AppLocalizations.of(context).emberShellConnecting
               : AppLocalizations.of(context).emberShellConnectedNotAnswering)
         : xray.connecting
-        ? 'Connecting…'
+        ? AppLocalizations.of(context).emberShellConnecting
         : AppLocalizations.of(context).emberShellNotConnected;
-    final dot = on
-        // Build 2136 (visual review V-17): the strip dot uses
-        // the system's one green, not a one-off #4ADE80.
+    // Build 2205 (scan 24): green only on proof.
+    final dot = on && proven
         ? Ember.green
-        : xray.connecting
-        ? Ember.orange
+        : on || xray.connecting
+        ? Ember.amber
         : MapUi.faint;
     final detail = StringBuffer(word);
     if (on && p != null) {

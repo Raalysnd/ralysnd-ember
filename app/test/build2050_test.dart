@@ -342,6 +342,9 @@ void main() {
       final r = await fetchSubscription(
         'http://ember.test:${server.port}/sub',
         hosts: {'ember.test': '127.0.0.1'},
+        // Build 2205 (scan 85): non-loopback http needs
+        // the explicit cleartext confirm.
+        allowCleartext: true,
       );
       expect(r.profiles, hasLength(1));
     });
@@ -413,7 +416,7 @@ void main() {
         () async {
       final c = XrayController();
       c.subscriptionFetcher = (url,
-              {certPin = '',
+              {allowCleartext = false, certPin = '',
               hwid = '',
               headers = const {},
               fallbackUrl = '',
@@ -429,7 +432,7 @@ void main() {
         () async {
       final c = XrayController();
       c.subscriptionFetcher = (url,
-              {certPin = '',
+              {allowCleartext = false, certPin = '',
               hwid = '',
               headers = const {},
               fallbackUrl = '',
@@ -545,7 +548,7 @@ void main() {
       );
       expect(
         corePollPeriod(foreground: true, active: false),
-        const Duration(seconds: 30),
+        const Duration(seconds: 60),
       );
       expect(
         corePollPeriod(foreground: false, active: true),

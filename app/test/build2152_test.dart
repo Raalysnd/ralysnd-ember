@@ -152,8 +152,7 @@ void main() {
         // gained the optional localization handle its verdict
         // strings are rendered through — the pin follows the
         // exact new signature shape in mozilla_bootstrap.dart.
-        contains(
-            'Future<BootstrapVerdict> prepareIfNeeded({bool force = false, AppLocalizations? l})'),
+        contains('Future<BootstrapVerdict> prepareIfNeeded({'),
       );
       expect(
         bootstrap,

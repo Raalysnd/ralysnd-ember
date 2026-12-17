@@ -359,6 +359,22 @@ void stillMotion(WidgetTester tester) {
 }
 
 void main() {
+  setUp(() {
+    // Platform state reads carry a 10 s timeout (scan 79);
+    // answer app/android with null so no timeout timer is
+    // left pending at dispose. Tests that need specific
+    // answers install their own handler over this.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('app/android'),
+          (call) async => null,
+        );
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('app/android'), null);
+  });
+
   testWidgets('shows the state, turns the VPN off, lists accounts', (
     tester,
   ) async {

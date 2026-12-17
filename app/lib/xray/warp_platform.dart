@@ -78,7 +78,7 @@ class WarpPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('warpStop');
+      await _channel.invokeMethod('warpStop').timeout(const Duration(seconds: 15));
     } catch (_) {
       // Already gone.
     }
@@ -86,7 +86,7 @@ class WarpPlatform {
 
   static Future<WarpCoreState> state() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('warpState');
+      final m = await _channel.invokeMapMethod<String, dynamic>('warpState').timeout(const Duration(seconds: 10));
       if (m == null) return const WarpCoreState();
       final s = WarpCoreState(
         available: m['available'] as bool? ?? false,

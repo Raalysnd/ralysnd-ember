@@ -4,8 +4,6 @@ import android.content.Context
 import android.os.Build
 import java.io.File
 import java.io.FileOutputStream
-import java.io.PrintWriter
-import java.io.StringWriter
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -138,7 +136,34 @@ object CrashLog {
 
     /** One breadcrumb line, exactly as it lands in the file. Pure. */
     fun formatBreadcrumb(timestamp: String, tag: String): String =
-        "$timestamp [breadcrumb] $tag\n"
+        "$timestamp [breadcrumb] ${scrub(tag)}\n"
+
+    /**
+     * Build 2205 (scan 87): scrub a crash message/tag
+     * before it is stored. Exception messages routinely
+     * embed server hosts, URLs, IPs and tokens; the record
+     * keeps the throwable class and frames (what diagnosis
+     * needs) without retaining destinations or secrets.
+     * Fail-closed: anything URL/IP/host/token-shaped is
+     * redacted. Pure.
+     */
+    fun scrub(text: String): String {
+        var out = text
+        out = out.replace(Regex("[a-zA-Z][a-zA-Z0-9+.-]*://\\S+"), "<redacted-url>")
+        out = out.replace(
+            Regex("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"),
+            "<redacted-uuid>",
+        )
+        out = out.replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "<redacted-email>")
+        out = out.replace(Regex("\\[[0-9a-fA-F:]{2,}\\]"), "<redacted-ip>")
+        out = out.replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"), "<redacted-ip>")
+        out = out.replace(
+            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie)\\b(\\s*[:=]\\s*)\\S+", RegexOption.IGNORE_CASE),
+        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
+        out = out.replace(Regex("\\b(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?\\b"), "<redacted-host>")
+        out = out.replace(Regex("\\b[A-Za-z0-9_+/=-]{24,}\\b"), "<redacted>")
+        return out
+    }
 
     /**
      * Appends one record to an explicit file — the VPN services'
@@ -187,19 +212,40 @@ object CrashLog {
         threadName: String,
         throwable: Throwable,
     ): String {
-        val writer = StringWriter()
-        val printer = PrintWriter(writer)
-        throwable.printStackTrace(printer)
-        printer.flush()
-        val stack = writer.toString()
+        // Build 2205 (scan 87): frames only, scrubbed and
+        // capped — never the raw message/stack verbatim
+        // (messages embed hosts/URLs/tokens). Cause chain
+        // classes are kept; their messages are scrubbed.
+        val stack = buildString {
+            var current: Throwable? = throwable
+            var depth = 0
+            while (current != null && depth < 4) {
+                if (depth > 0) append("Caused by: ")
+                append(current.javaClass.name)
+                current.message?.let { append(": ").append(scrub(it)) }
+                append('\n')
+                for (frame in current.stackTrace.take(40)) {
+                    append("    at ").append(frame.className)
+                        .append('.').append(frame.methodName)
+                    if (frame.fileName != null) {
+                        append('(').append(frame.fileName)
+                        if (frame.lineNumber >= 0) append(':').append(frame.lineNumber)
+                        append(')')
+                    }
+                    append('\n')
+                }
+                current = current.cause
+                depth++
+            }
+        }
         return buildString {
             append("==== ember crash record ====\n")
             append("time: ").append(timestamp).append('\n')
             append("build: ").append(version).append('\n')
-            append("where: ").append(where).append('\n')
+            append("where: ").append(scrub(where)).append('\n')
             append("thread: ").append(threadName).append('\n')
             append("throwable: ").append(throwable.javaClass.name)
-            append(": ").append(throwable.message).append('\n')
+            append(": ").append(throwable.message?.let { scrub(it) }).append('\n')
             append(stack)
             if (!stack.endsWith("\n")) append('\n')
         }

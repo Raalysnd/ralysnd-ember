@@ -141,12 +141,8 @@ void main() {
       // carries an explicit blur: true — the MapGlass
       // default flipped to false, and GlassCard's panels
       // keep the blur they always rendered with.
-      expect(
-        build,
-        contains(
-          'MapGlass(blur: true, padding: padding, glow: glow, onTap: onTap, child: child)',
-        ),
-      );
+      expect(build, contains('MapGlass('));
+      expect(build, contains('blur: true,'));
       expect(build, contains('padding: padding,'));
       expect(build, contains('glow: glow,'));
       expect(build, contains('onTap: onTap,'));

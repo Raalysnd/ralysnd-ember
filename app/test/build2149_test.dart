@@ -196,7 +196,7 @@ void main() {
       expect(scrubbed['lanSharePass'], '');
       expect(scrubbed['deviceHwid'], '');
       expect(scrubbed['theme'], 'dark');
-      expect(vaultSettingsSecretKeys, hasLength(8)); // 2194 H3
+      expect(vaultSettingsSecretKeys, hasLength(10)); // 2205 scan 43
       expect(
         vaultKeyForSettingsSecret('deviceHwid'),
         'xray_settings_deviceHwid',
@@ -319,21 +319,34 @@ void main() {
         c2.dispose();
       });
 
-      test('a vault failure keeps the plaintext store (lossless)',
+      test('a vault failure fails closed: no plaintext write, '
+          'secret retained in memory, next save persists',
           () async {
         vaultOk = false;
         final c = XrayController();
         await c.load(); // an empty store; establishes the store path
         c.settings.regionHopPanelPassword = 'panel-pw';
         await c.save();
+        // Build 2205 (scan 44): the document is NOT written
+        // with the plaintext secret as a fallback.
+        final diskText = await stateFile().readAsString();
+        expect(diskText.contains('panel-pw'), isFalse);
+        expect(vault, isEmpty);
+        expect(c.vaultWriteFailed, isTrue);
+        expect(c.settings.regionHopPanelPassword, 'panel-pw');
+        // Vault recovers: the next save vaults + persists
+        // the scrubbed document.
+        vaultOk = true;
+        await c.save();
+        expect(c.vaultWriteFailed, isFalse);
+        expect(vault['xray_settings_regionHopPanelPassword'], 'panel-pw');
         final onDisk =
             jsonDecode(await stateFile().readAsString())
                 as Map<String, dynamic>;
         expect(
           (onDisk['settings'] as Map)['regionHopPanelPassword'],
-          'panel-pw',
+          '',
         );
-        expect(vault, isEmpty);
         await Future<void>.delayed(const Duration(milliseconds: 100));
         c.dispose();
       });
@@ -454,10 +467,10 @@ void main() {
     AppSettings settingsWith(String hash) =>
         AppSettings()..appLockPinHash = hash;
 
-    test('the v2 form is salted, stretched and verifies', () {
+    test('the v3 form is salted, stretched and verifies', () {
       final a = pinHashOf('1234');
       final b = pinHashOf('1234');
-      expect(a, startsWith('v2:$pinHashIterations:'));
+      expect(a, startsWith('v3:$pinHashIterations:'));
       expect(a, isNot(b)); // a fresh salt per store
       final s = settingsWith(a);
       expect(pinMatches(s, '1234'), isTrue);
@@ -471,7 +484,7 @@ void main() {
       expect(pinMatches(s, '9876'), isTrue);
       expect(pinMatches(s, '9877'), isFalse);
       upgradeLegacyPinHash(s, '9876');
-      expect(s.appLockPinHash, startsWith('v2:'));
+      expect(s.appLockPinHash, startsWith('v3:'));
       expect(pinMatches(s, '9876'), isTrue);
     });
 

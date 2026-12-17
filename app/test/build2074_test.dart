@@ -117,9 +117,9 @@ void main() {
       expect(at, greaterThan(0), reason: 'the rung list exists');
       final ladder = kt.substring(at, kt.indexOf(')', kt.indexOf('Rung("tlshello"', at)) + 1);
       final order = [
-        'Rung("ech-udp", "udp://1.1.1.1")',
         'Rung("ech-doh", "https://1.1.1.1/dns-query")',
         'Rung("ech-tcp", "tcp://8.8.8.8")',
+        'Rung("ech-udp", "udp://1.1.1.1")',
         'Rung("plain", null)',
         'Rung("semipy", null, tls = AetherTls.SEMI_PYTHON, fragment = true)',
         'Rung("tlshello", null, tls = AetherTls.SEMI_PYTHON, tlsHello = true)',

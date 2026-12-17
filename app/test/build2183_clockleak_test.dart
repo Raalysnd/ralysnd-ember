@@ -154,7 +154,7 @@ void main() {
         src.substring(disposeAt, disposeAt + 800),
         contains('_cancelProofWait();'),
       );
-      final stopAt = src.indexOf('Future<void> _stopTunnel() async {');
+      final stopAt = src.indexOf('Future<bool> _stopTunnel() async {');
       expect(stopAt, greaterThanOrEqualTo(0));
       expect(
         src.substring(stopAt, stopAt + 1200),

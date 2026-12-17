@@ -185,12 +185,13 @@ const _prefDispositions = <String, String>{
   'psiphon_strategy': 'exclude',
   'ember_autoconnect': 'exclude',
   'ember_intents': 'exclude',
+  'masque_sni': 'exclude', // 2205: learned SNI winners
+  'ember_widget': 'exclude', // 2205 scan 23: backup off
   // User settings with no credentials: language choice,
   // and the Mozilla VPN settings (kill switch, per-app
   // lists) a restored phone should keep.
   'app_locale_prefs': 'allow',
   'vpn': 'allow',
-  'ember_widget': 'allow',
 };
 
 Set<String> _discoverFilesDirEntries() {
@@ -463,12 +464,15 @@ void main() {
             reason: '${entry.key} must exclude $path',
           );
         }
-        // The prefs file is NOT excluded: lock_enabled
-        // rides with it deliberately.
+        // Build 2205 (scan 23): backup is off wholesale;
+        // ember_widget is excluded like every other
+        // operational prefs file.
         expect(
-          entry.value.contains('ember_widget'),
-          isFalse,
-          reason: '${entry.key} must not exclude ember_widget',
+          entry.value.contains(
+            '<exclude domain="sharedpref" path="ember_widget.xml" />',
+          ),
+          isTrue,
+          reason: '${entry.key} must exclude ember_widget',
         );
       }
       // The excludes match the AtomicFile temp naming,
@@ -674,11 +678,11 @@ void main() {
       );
     });
 
-    test('S-M3: the PIN verifier is the salted PBKDF2 v2 form (2149)', () {
+    test('S-M3: the PIN verifier is the salted PBKDF2 v3 form', () {
       final lock = _read('lib/ui/ember/app_lock.dart');
       expect(lock.contains('PBKDF2KeyDerivator'), isTrue);
-      expect(lock.contains('pinHashIterations = 10000'), isTrue);
-      expect(lock.contains("'v2:\$pinHashIterations:"), isTrue);
+      expect(lock.contains('pinHashIterations = 210000'), isTrue);
+      expect(lock.contains("'v3:\$pinHashIterations:"), isTrue);
       // The settings doc no longer describes the pre-2149 form.
       final settings = _read('lib/app_settings.dart');
       expect(settings.contains('only as its SHA-256 hex'), isFalse);
@@ -1037,7 +1041,7 @@ void _checkpoint4Tests() {
       // session there (fail() already ran); gate off → the
       // pre-2161 clean teardown, unchanged.
       expect(svc, contains('recovered2161 = restartCore()'));
-      expect(svc, contains('if (!recovered2161) return@execute'));
+      expect(svc, contains('if (!recovered2161) return'));
       expect(svc, contains('onSessionDied("the V2Ray core exited'));
     });
 

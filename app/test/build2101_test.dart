@@ -102,7 +102,7 @@ void main() {
       expect(servers.length, 2);
       final domestic = servers.first as Map<String, dynamic>;
       expect(domestic, {
-        'address': '223.5.5.5',
+        'address': 'https://dns.alidns.com/dns-query',
         'domains': ['example.ir'],
         'skipFallback': true,
         'finalQuery': true,
@@ -121,7 +121,11 @@ void main() {
         (r) => (r['inboundTag'] as List?)?.contains('domestic-dns') ?? false,
       );
       final dnsRedirectAt = rules.indexWhere((r) => r['port'] == '53');
+      // Build 2205 (scan 17): the IPv6 blackhole rule
+      // follows the domestic rule (different inbounds).
       expect(domesticAt, 1);
+      expect(rules[2]['ip'], ['::/0']);
+      expect(rules[2]['outboundTag'], 'block');
       expect(rules[domesticAt]['outboundTag'], 'direct');
       expect(dnsRedirectAt, -1);
       expect(
@@ -165,7 +169,7 @@ void main() {
       // Build 2187: ping-16 default (owner order).
       expect(s.testAllConcurrency, 16);
       expect(defaultRemoteDns, 'https://cloudflare-dns.com/dns-query');
-      expect(defaultDirectDns, '223.5.5.5');
+      expect(defaultDirectDns, 'https://dns.alidns.com/dns-query');
     });
 
     test('a stored old default migrates; a custom remote is kept', () {
@@ -372,7 +376,7 @@ void main() {
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      expect(pubspec, contains('version: 2.2.0+2196'));
+      expect(pubspec, contains('version: 2.2.0+2205'));
     });
   });
 }

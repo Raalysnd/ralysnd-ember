@@ -67,7 +67,13 @@ class UrHomePage extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      on ? AppLocalizations.of(context).emberHomeConnected : state.stageLabel,
+                      on && ur.trafficProven
+                          ? AppLocalizations.of(context).emberHomeConnected
+                          : on
+                          ? AppLocalizations.of(
+                              context,
+                            ).emberShellTunnelUpNotProven
+                          : state.stageLabel,
                       style: Ember.heading,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -167,7 +173,7 @@ class _UrServersViewState extends State<UrServersView> {
   @override
   Widget build(BuildContext context) {
     final ur = widget.ur;
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: ur,
       builder: (context, _) {
         final accounts = ur.accountsProvider();
@@ -362,7 +368,7 @@ class UrAboutView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: ur,
       builder: (context, _) {
         final state = ur.state;
@@ -500,7 +506,7 @@ class UrEngineSettingsPage extends StatelessWidget {
       ),
       body: EmberBackground(
         banded: true,
-        child: ListenableBuilder(
+        child: EmberPollBuilder(
           listenable: ur,
           builder: (context, _) {
             final state = ur.state;

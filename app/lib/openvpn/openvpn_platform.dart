@@ -188,7 +188,7 @@ class OpenVpnPlatform {
     'killSwitch': killSwitch,
   });
 
-  static Future<void> stop() => _channel.invokeMethod<void>('openVpnStop');
+  static Future<void> stop() => _channel.invokeMethod<void>('openVpnStop').timeout(const Duration(seconds: 15));
 
   static Future<OpenVpnState> state() async {
     // Build 2116 (AB-11): catch→stopped, like the rest of
@@ -197,7 +197,7 @@ class OpenVpnPlatform {
     try {
       final m = await _channel.invokeMapMethod<dynamic, dynamic>(
         'openVpnState',
-      );
+      ).timeout(const Duration(seconds: 10));
       return m == null ? const OpenVpnState() : OpenVpnState.fromMap(m);
     } catch (_) {
       return const OpenVpnState();

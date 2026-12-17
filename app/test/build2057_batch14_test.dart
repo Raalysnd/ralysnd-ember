@@ -200,9 +200,11 @@ void main() {
       final src = _kt('PsiphonVpnService.kt');
       expect(src.contains('EXTRA_IPV6 = "ipv6"'), isTrue);
       expect(src.contains('putExtra(EXTRA_IPV6, ipv6)'), isTrue);
-      // The flag stays threaded but inert: capture is
-      // unconditional, so the host still never reads it.
-      expect(src.contains('getBooleanExtra(EXTRA_IPV6'), isFalse);
+      // Build 2205 pin update: the flag is read back only
+      // for the session log line; capture stays
+      // unconditional regardless of its value.
+      expect(src.contains('getBooleanExtra(EXTRA_IPV6'), isTrue);
+      expect(src.contains('containment holds regardless'), isTrue);
       // Xray's ULA is not Psiphon's; Psiphon uses MLM's.
       expect(src.contains('fdfe:dcba:9876::1'), isFalse);
       expect(src.contains('addRoute("::", 0)'), isTrue);
@@ -332,7 +334,11 @@ void main() {
         psiphonState(running: true, connected: false),
         psiphonState(running: true, connected: true),
       ], () => stopCalls++);
-      final c = PsiphonController()..tunnelIpv6 = () => false;
+      final c = PsiphonController()
+        ..tunnelIpv6 = (() => false)
+        // Build 2205 (scan 16): connected is not proof —
+        // fake the through-tunnel data check.
+        ..proofCheck = (() async => 42);
       try {
         // The old code returned after the first sample (running);
         // this returns only once the core reports connected.
@@ -419,9 +425,12 @@ void main() {
         psiphonState(running: true, connected: false, vpnMode: false),
         psiphonState(running: true, connected: true, vpnMode: false),
       ], () {});
-      final c = PsiphonController()..settings.vpnMode = false;
+      final c = PsiphonController()
+        ..settings.vpnMode = false
+        ..proofCheck = (() async => 42);
       try {
         await c.connect();
+        expect(c.trafficProven, isTrue);
       } finally {
         c.dispose();
       }

@@ -1,5 +1,6 @@
 package com.ralysnd.ember.arena
 import android.content.Context
+import com.ralysnd.ember.OpenVpnVault
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -38,14 +39,26 @@ object NetraPanel {
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    // Build 2205 (scan 20): vault storage + legacy
+    // migration, as GozargahPanel. Save throws on vault
+    // failure — never a plaintext fallback.
+    private fun vaultKey(accountId: String) = "arena_netra_$accountId"
+
     fun install(context: Context, accountId: String): Install? = runCatching {
-        val o = JSONObject(prefs(context).getString("i_$accountId", null) ?: return null)
+        val raw = OpenVpnVault.loadSecret(context, vaultKey(accountId))
+            ?: prefs(context).getString("i_$accountId", null)?.also { legacy ->
+                OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), legacy)
+                prefs(context).edit().remove("i_$accountId").apply()
+            }
+            ?: return null
+        val o = JSONObject(raw)
         Install(o.getString("script"), o.getString("url"), o.getString("uuid"), o.getString("tr"), o.getString("sub"), o.optString("kv"))
     }.getOrNull()
 
     private fun save(context: Context, accountId: String, i: Install) {
-        prefs(context).edit().putString("i_$accountId", JSONObject().put("script", i.script).put("url", i.url).put("uuid", i.uuid)
-            .put("tr", i.trPass).put("sub", i.subPath).put("kv", i.kvId).toString()).apply()
+        OpenVpnVault.saveSecretVerified(context, vaultKey(accountId), JSONObject().put("script", i.script).put("url", i.url).put("uuid", i.uuid)
+            .put("tr", i.trPass).put("sub", i.subPath).put("kv", i.kvId).toString())
+        prefs(context).edit().remove("i_$accountId").apply()
     }
 
     private fun fromRecord(g: PanelRegistry.Record) = Install(g.script, g.url, g.s.optString("uuid"), g.s.optString("trPass"), g.s.optString("subPath"), g.kv.orEmpty())

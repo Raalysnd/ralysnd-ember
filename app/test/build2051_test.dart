@@ -134,7 +134,7 @@ void main() {
       final seen = <Map<String, String>>[];
       final c = XrayController();
       c.subscriptionFetcher = (url,
-              {certPin = '',
+              {allowCleartext = false, certPin = '',
               hwid = '',
               headers = const {},
               fallbackUrl = '',
@@ -161,7 +161,7 @@ void main() {
       final seen = <Map<String, String>>[];
       final c = XrayController();
       c.subscriptionFetcher = (url,
-              {certPin = '',
+              {allowCleartext = false, certPin = '',
               hwid = '',
               headers = const {},
               fallbackUrl = '',

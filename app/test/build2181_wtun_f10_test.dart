@@ -171,7 +171,7 @@ void main() {
       // is still on the home card after the reconnect.
       final stop = region(
         ctrl,
-        'Future<void> _stopTunnel() async {',
+        'Future<bool> _stopTunnel() async {',
         '\n  }\n',
       );
       expect(stop, isNot(contains('switchFailureReason')));

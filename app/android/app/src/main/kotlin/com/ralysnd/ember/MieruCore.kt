@@ -44,6 +44,11 @@ object MieruCore : SubprocessCore(
      *  mieruListenPort in mieru_config.dart). */
     const val PORT = 20863
 
+    // Build 2205 (scan 45): config + protobuf store under
+    // noBackupFilesDir (0600 via AtomicFile).
+    override fun homeDir(context: android.content.Context): java.io.File =
+        java.io.File(context.noBackupFilesDir, "mieru").apply { mkdirs() }
+
     /**
      * Writes [configJson] as the client configuration via
      * `replace config`, then starts the daemon. Returns
@@ -68,7 +73,7 @@ object MieruCore : SubprocessCore(
         // session either way; stopping first makes the
         // replace happen against a quiescent store.
         stop()
-        val dir = workDir(context)
+        val dir = homeDir(context)
         val configFile = File(dir, "client-config.json")
         try {
             // Build 2116 (AB-13): atomic — a kill mid-write

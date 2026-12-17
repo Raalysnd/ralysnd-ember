@@ -125,7 +125,7 @@ class SingBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'singboxStop');
+      await _channel.invokeMethod('singboxStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -137,7 +137,7 @@ class SingBoxPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('singboxState'),
+            await _channel.invokeMapMethod<String, dynamic>('singboxState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -178,7 +178,7 @@ class SudokuBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'sudokuBoxStop');
+      await _channel.invokeMethod('sudokuBoxStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -190,7 +190,7 @@ class SudokuBoxPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('sudokuBoxState'),
+            await _channel.invokeMapMethod<String, dynamic>('sudokuBoxState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -232,7 +232,7 @@ class TrustTunnelBoxPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'trustTunnelBoxStop');
+      await _channel.invokeMethod('trustTunnelBoxStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -246,7 +246,7 @@ class TrustTunnelBoxPlatform {
           _stateFrom(
             await _channel.invokeMapMethod<String, dynamic>(
               'trustTunnelBoxState',
-            ),
+            ).timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -261,9 +261,9 @@ class TrustTunnelBoxPlatform {
 /// The Concord engine (build 2197): concord-net's Rust
 /// core (libconcord.so, built from source in CI) as an
 /// optional sidecar dialer — own config directory
-/// (filesDir/concord, the core's home), own port
+/// (noBackupFilesDir/concord, the core's home), own port
 /// (20868). The caller writes the generated Clash YAML
-/// (concord_config.dart) into filesDir/concord first,
+/// (concord_config.dart) into noBackupFilesDir/concord first,
 /// then starts the engine with its path; the native
 /// side applies it over JSON-RPC and opens the
 /// mixed-port listener.
@@ -297,7 +297,7 @@ class ConcordPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'concordStop');
+      await _channel.invokeMethod('concordStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -309,7 +309,7 @@ class ConcordPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('concordState'),
+            await _channel.invokeMapMethod<String, dynamic>('concordState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -350,7 +350,7 @@ class ZapretPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'zapretStop');
+      await _channel.invokeMethod('zapretStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -362,7 +362,7 @@ class ZapretPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('zapretState'),
+            await _channel.invokeMapMethod<String, dynamic>('zapretState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -400,7 +400,7 @@ class MieruPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'mieruStop');
+      await _channel.invokeMethod('mieruStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -412,7 +412,7 @@ class MieruPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('mieruState'),
+            await _channel.invokeMapMethod<String, dynamic>('mieruState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),
@@ -450,7 +450,7 @@ class DnsCryptPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod(r'dnscryptStop');
+      await _channel.invokeMethod('dnscryptStop').timeout(const Duration(seconds: 15));
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
@@ -462,7 +462,7 @@ class DnsCryptPlatform {
       return _withStopError(
         _withStartError(
           _stateFrom(
-            await _channel.invokeMapMethod<String, dynamic>('dnscryptState'),
+            await _channel.invokeMapMethod<String, dynamic>('dnscryptState').timeout(const Duration(seconds: 10)),
           ),
           lastStartError,
         ),

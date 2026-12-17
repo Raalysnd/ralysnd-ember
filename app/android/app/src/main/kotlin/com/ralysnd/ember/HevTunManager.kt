@@ -34,6 +34,15 @@ import java.io.IOException
  * died — diagnosis-round2-2163 §A); hev remains the
  * selectable option in Settings (XraySettings.v2rayBridge),
  * and this manager's logic is unchanged by the flip.
+ *
+ * Build 2205 (scan finding 30): libhevbridge.so's DT_SONAME
+ * collided with wgtunnel's libhev-socks5-tunnel.so, so the
+ * second hev to load in a process silently got the first
+ * one's handle and its natives never registered. CI rewrites
+ * the SONAME to libhevbridge.so before packaging and the
+ * packaged gate asserts SONAME uniqueness — see
+ * TProxyService.java. A load failure here still surfaces as
+ * a recorded start refusal below, never a silent "running".
  */
 object HevTunManager {
 

@@ -156,7 +156,7 @@ void main() {
       expect(shell, isNot(contains('Wrap(spacing: 6, runSpacing: 0')));
     });
 
-    testWidgets('the bottom bar state word is 10 px', (tester) async {
+    testWidgets('the bottom bar state word is 11 px', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -177,9 +177,9 @@ void main() {
         ),
       );
       final word = tester.widget<Text>(find.text('Connected'));
-      expect(word.style?.fontSize, 10);
+      expect(word.style?.fontSize, 11);
       final value = tester.widget<Text>(find.text('1.1 MB/s'));
-      expect(value.style?.fontSize, 10.5);
+      expect(value.style?.fontSize, 11.5);
     });
   });
 }

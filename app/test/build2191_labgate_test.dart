@@ -2523,8 +2523,8 @@ void main() {
       // phase no longer opens a brief test session,
       // so its setOn( call is gone — 23->22 calls,
       // 25->24 tokens, same file set.
-      expect(_treeRegexCount(dartTree, r'\bsetOn\s*\('), 22);
-      expect(_treeRegexCount(dartTree, r'\bsetOn\b'), 24);
+      expect(_treeRegexCount(dartTree, r'\bsetOn\s*\('), 23); // +1 Psiphon underlay
+      expect(_treeRegexCount(dartTree, r'\bsetOn\b'), 25);
       expect(_treeRegexFiles(dartTree, r'\bsetOn\b'), [
         'lib/core/android_core.dart',
         'lib/core/core_controller.dart',
@@ -3465,9 +3465,9 @@ void main() {
       // TrustTunnelBoxPlatform in sidecar_platform.dart
       // (trustTunnelBoxStart/Stop, same sidecar shape
       // as singbox/sudoku; plain literal names).
-      expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 31);
-      expect(_treeCount(dartTree, "'app/android'"), 26);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 118);
+      expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 32); // +1 Concord
+      expect(_treeCount(dartTree, "'app/android'"), 27);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 121);
     });
   });
 
@@ -3709,8 +3709,8 @@ void main() {
       // PIN UPDATED by build 2193: 169 -> 172 total,
       // 116 -> 118 invokeMethod, 50 -> 51 map —
       // TrustTunnelBoxPlatform start/stop/state.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 172);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 118);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 176);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 121);
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3724,7 +3724,7 @@ void main() {
         'lib/core/android_core.dart',
         'lib/warp_country/warp_country.dart',
       ]);
-      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 51);
+      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 52);
       expect(_treeRegexCount(dartTree, r'\binvokeSetMethod\b'), 0);
       expect(
         _treeRegexCount(
@@ -3776,6 +3776,25 @@ void main() {
       expect(plugin.keys.toList()..sort(), [
         'android/lantern-plugin-src/com/ralysnd/ember/'
             'lanternplugin/LanternEngine.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/ConnectionOwner.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/ExchangeContext.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/InterfaceUpdateListener.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/LocalDNSTransport.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/NetworkInterface.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/NetworkInterfaceIterator.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/Notification.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/RoutePrefix.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/RoutePrefixIterator.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/StringBox.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/StringIterator.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/TunOptions.java',
+        'android/lantern-plugin-src/stubs/lantern/io/libbox/WIFIState.java',
+        'android/lantern-plugin-src/stubs/lantern/io/mobile/Mobile.java',
+        'android/lantern-plugin-src/stubs/lantern/io/utils/FlutterEvent.java',
+        'android/lantern-plugin-src/stubs/lantern/io/utils/FlutterEventEmitter.java',
+        'android/lantern-plugin-src/stubs/lantern/io/utils/Opts.java',
+        'android/lantern-plugin-src/stubs/lantern/io/utils/PlatformInterface.java',
+        'android/lantern-plugin-src/stubs/lantern/io/utils/PrivateServerEventListener.java',
         'android/libbox-plugin-src/com/ralysnd/ember/'
             'bridgeplugin/BridgeCore.kt',
         'android/libbox-plugin-src/com/ralysnd/ember/'
@@ -3785,13 +3804,13 @@ void main() {
       ]);
       expect(_treeRegexCount(native, r'\bClass\.forName\s*\('), 0);
       expect(_treeRegexCount(native, r'\bforName\s*\('), 0);
-      expect(_treeRegexCount(plugin, r'\bClass\.forName\s*\('), 1);
+      expect(_treeRegexCount(plugin, r'\bClass\.forName\s*\('), 2); // go.Seq + SmartIran bridge
       expect(
         plugin['android/libbox-plugin-src/com/ralysnd/ember/'
             'bridgeplugin/BridgeEngine.kt'],
         contains('Class.forName("go.Seq"'),
       );
-      expect(_treeRegexCount(native, r'\bgetMethod\s*\('), 7);
+      expect(_treeRegexCount(native, r'\bgetMethod\s*\('), 8);
       expect(_treeRegexFiles(native, r'\bgetMethod\s*\('), [
         '${ember}AetherCore.kt',
         '${ember}BridgeVpnService.kt',
@@ -3800,12 +3819,12 @@ void main() {
         '${ember}SenpaiCore.kt',
         '${ember}SubprocessCore.kt',
       ]);
-      expect(_treeRegexCount(plugin, r'\bgetMethod\s*\('), 0);
+      expect(_treeRegexCount(plugin, r'\bgetMethod\s*\('), 4); // SmartIran bridge
       expect(_treeRegexCount(native, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(plugin, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(native, r'\bgetDeclaredField\s*\('), 0);
-      expect(_treeRegexCount(native, r'\.invoke\s*\('), 10);
-      expect(_treeRegexCount(plugin, r'\.invoke\s*\('), 0);
+      expect(_treeRegexCount(native, r'\.invoke\s*\('), 11);
+      expect(_treeRegexCount(plugin, r'\.invoke\s*\('), 4); // SmartIran bridge
       expect(_treeRegexCount(native, r'\bbind\w*Service\s*\('), 0);
       expect(_treeRegexCount(plugin, r'\bbind\w*Service\s*\('), 0);
       expect(_treeRegexCount(native, r'\bputExtras\s*\('), 0);
@@ -3813,7 +3832,7 @@ void main() {
       // putBoolean exists only as SharedPreferences
       // writes (6, three files) — a Bundle
       // putBoolean for a forged extra breaks it.
-      expect(_treeRegexCount(native, r'\bputBoolean\s*\('), 6);
+      expect(_treeRegexCount(native, r'\bputBoolean\s*\('), 7);
       expect(_treeRegexFiles(native, r'\bputBoolean\s*\('), [
         '${ember}BootReceiver.kt',
         '${ember}CoreService.kt',
@@ -4283,13 +4302,13 @@ void main() {
       // PIN UPDATED by build 2193: 169 -> 172 —
       // TrustTunnelBoxPlatform start/stop/state, all
       // plain literal first arguments.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 172);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 176);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        172,
+        176,
       );
       expect(
         _treeRegexCount(
@@ -4798,7 +4817,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        172,
+        176,
       );
       expect(
         _treeRegexCount(
@@ -5165,7 +5184,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        172,
+        176,
       );
       expect(
         _treeRegexCount(
@@ -5211,7 +5230,13 @@ void main() {
         r'\.fields\b',
       ]) {
         expect(_treeRegexCount(native, pattern), 0, reason: pattern);
-        expect(_treeRegexCount(plugin, pattern), 0, reason: pattern);
+        // One plugin site: LanternEngine reads the
+        // SmartIran bridge INSTANCE field by name.
+        expect(
+          _treeRegexCount(plugin, pattern),
+          pattern.contains('getField\\s') ? 1 : 0,
+          reason: pattern,
+        );
       }
     });
 
@@ -5337,7 +5362,7 @@ void main() {
         'android:label="@string/app_name" '
         'android:name=".EmberApplication" '
         'android:icon="@mipmap/ic_launcher" '
-        'android:allowBackup="true" '
+        'android:allowBackup="false" '
         'android:networkSecurityConfig='
         '"@xml/network_security_config" '
         'android:fullBackupContent="@xml/backup_rules" '
@@ -6520,9 +6545,9 @@ void main() {
       // visible. Lengths pinned beside the hashes.
       const pinned = <String, (int, String)>{
         'android/app/build.gradle.kts': (
-          14344,
-          'aaf02acfc0cf82c718c83da485ae8df4a165575a5'
-              'adfc69375c17e361f26b945',
+          18967,
+          'efca857efa79444708f5b5f21b4e790c5da1fdce'
+              'a1a001591da99e7cf67f95ea',
         ),
         'android/build.gradle.kts': (
           2621,
@@ -6966,11 +6991,11 @@ void main() {
       // -include line changes what R8 strips or
       // renames in release. Whole-file exact.
       final bytes = File('android/app/proguard-rules.pro').readAsBytesSync();
-      expect(bytes.length, 3402);
+      expect(bytes.length, 8167);
       expect(
         sha256Hex(bytes),
-        '14df6fd48e2876782f12e7221898098e4f7c5057c'
-        '488e65943bd5c4013f981f3',
+        '393729132199cd8cf5fcc32ad51e63bed4089ccb'
+        'd2be7b766627a4505c64b1a5',
       );
     });
 
@@ -7675,7 +7700,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2196',
+        'top/version: 2.2.0+2205',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

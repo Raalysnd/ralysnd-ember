@@ -69,7 +69,24 @@ List<Profile> parseLinks(String text) => parseLinksDetailed(text).profiles;
 /// before that parse ever sees it — the trimmed join reads
 /// as stray keys, not as a document. [skipped] stays
 /// trimmed: it is the accounting/reporting form.
-({List<Profile> profiles, List<String> skipped, List<String> skippedRaw})
+/// Build 2205 (scan 82): how many of [profiles] arrived
+/// with TLS verification disabled by the link/document
+/// itself (allowInsecure / skip-cert-verify). Import
+/// surfaces must warn with this count instead of enabling
+/// it silently; the flag itself is still honoured (a
+/// self-signed origin cannot connect otherwise).
+int allowInsecureCountOf(List<Profile> profiles) =>
+    profiles.where((p) => p.allowInsecure || p.tuicAllowInsecure).length;
+
+/// The one-line import warning for [count] insecure
+/// profiles, or null when there are none (scan 82).
+String? allowInsecureImportWarning(int count) => count <= 0
+    ? null
+    : '$count imported config(s) disable TLS certificate '
+          'verification (allowInsecure) — anyone on the '
+          'path could impersonate those servers.';
+
+({List<Profile> profiles, List<String> skipped, List<String> skippedRaw, int insecureCount})
 parseLinksDetailed(String text) {
   final out = <Profile>[];
   final skipped = <String>[];
@@ -139,7 +156,12 @@ parseLinksDetailed(String text) {
     skippedRaw.addAll(excess);
     out.removeRange(kMaxImportedProfiles, out.length);
   }
-  return (profiles: out, skipped: skipped, skippedRaw: skippedRaw);
+  return (
+    profiles: out,
+    skipped: skipped,
+    skippedRaw: skippedRaw,
+    insecureCount: allowInsecureCountOf(out),
+  );
 }
 
 Profile? parseLink(String rawLink) {

@@ -8,6 +8,7 @@
 // sample the contract asks for: home, settings, servers, one
 // engine page (WARP settings).
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:firefox_vpn/core/core_api.dart';
@@ -203,6 +204,17 @@ void main() {
   });
 
   testWidgets('fa render: engine page (WARP settings)', (tester) async {
+    // The page reads WarpPlatform.state() (10 s timeout);
+    // answer the channel so no timer is left pending.
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          const MethodChannel('app/android'),
+          (call) async => null,
+        );
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null),
+    );
     final xray = XrayController();
     addTearDown(xray.dispose);
     await _pumpFa(tester, WarpSettingsPage(xray: xray));

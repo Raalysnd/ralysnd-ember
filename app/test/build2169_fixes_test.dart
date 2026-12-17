@@ -192,7 +192,8 @@ void main() {
           fetcher:
               (
                 String url, {
-                String certPin = '',
+                bool allowCleartext = false,
+          String certPin = '',
                 String hwid = '',
                 Map<String, String> headers = const {},
                 String fallbackUrl = '',
@@ -271,6 +272,7 @@ void main() {
     SubscriptionFetcher fakeFetcher(void Function() during) =>
         (
           String url, {
+          bool allowCleartext = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},

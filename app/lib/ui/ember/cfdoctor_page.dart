@@ -30,7 +30,7 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'map_widgets.dart' show copySensitive;
 
 import '../../cfdoctor/doctor_engine.dart';
 import '../../cfdoctor/evidence.dart';
@@ -158,7 +158,7 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
   Future<void> _copyReport() async {
     final report = _report;
     if (report == null) return;
-    await Clipboard.setData(ClipboardData(text: report.text));
+    await copySensitive(report.text);
     if (mounted) setState(() => _copied = true);
   }
 

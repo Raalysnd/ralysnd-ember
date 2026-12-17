@@ -118,7 +118,7 @@ void main() {
       // remote entry.
       expect(servers.length, 2);
       expect(servers.first, {
-        'address': '223.5.5.5',
+        'address': 'https://dns.alidns.com/dns-query',
         'domains': ['example.ir'],
         'skipFallback': true,
         'finalQuery': true,
@@ -132,7 +132,7 @@ void main() {
       final config = decode(buildTunnelConfig(dummyVless(), s));
       expect(serversOf(config), [
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:cn'],
           'expectIPs': ['geoip:cn'],
           'skipFallback': true,
@@ -145,7 +145,7 @@ void main() {
           'skipFallback': true,
         },
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:cn'],
           'skipFallback': true,
           'finalQuery': true,
@@ -160,7 +160,7 @@ void main() {
       final config = decode(buildTunnelConfig(dummyVless(), s));
       expect(serversOf(config), [
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:ir'],
           'skipFallback': true,
           'finalQuery': true,
@@ -320,7 +320,7 @@ void main() {
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      expect(pubspec, contains('version: 2.2.0+2196'));
+      expect(pubspec, contains('version: 2.2.0+2205'));
     });
   });
 }

@@ -38,6 +38,13 @@ class ClashImportResult {
   final List<Profile> profiles;
   final int skipped;
   const ClashImportResult(this.profiles, this.skipped);
+
+  /// Build 2205 (scan 82): entries that arrived with
+  /// skip-cert-verify — the import surface warns with
+  /// this count (allowInsecureImportWarning in
+  /// link_parser.dart) instead of enabling it silently.
+  int get insecureCount =>
+      profiles.where((p) => p.allowInsecure || p.tuicAllowInsecure).length;
 }
 
 /// Build 2095 (fourth-pass audit 1.2): the conversion

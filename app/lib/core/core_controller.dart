@@ -282,6 +282,9 @@ class CoreController extends ChangeNotifier {
     if (focus == _engineFocus) return;
     _engineFocus = focus;
     _restartTimer();
+    // Build 2205 (scan 59): refresh at once on focus so
+    // the longer idle cadence is never user-visible.
+    if (focus) unawaited(refresh());
   }
 
   /// Reads the status, and the accounts every third tick (the core reads
@@ -576,7 +579,15 @@ class CoreController extends ChangeNotifier {
     try {
       await (turnOn ?? _require().setPower)(on);
       final api = _require();
-      for (var i = 0; i < 20; i++) {
+      // Build 2205 (scan 8): success is the TARGET phase
+      // only — running for on, off for off. The old
+      // "(phase == off) != on" break counted error /
+      // starting / waiting as a successful connect. The
+      // wait is longer for on (a cold start passes
+      // through starting/waiting) and an error phase
+      // ends it at once with the core's message.
+      final deadline = DateTime.now().add(Duration(seconds: on ? 90 : 30));
+      while (true) {
         final next = await api.status();
         // Build 2097 (post-2096 audit C-L2): a superseded
         // setOn stops writing status — its poll used to keep
@@ -585,8 +596,50 @@ class CoreController extends ChangeNotifier {
         // already reversed the toggle.
         if (gen != _setOnGen) return;
         status = next;
-        if ((next.state.phase == Phase.off) != on) break;
-        await Future<void>.delayed(const Duration(milliseconds: 150));
+        final phase = next.state.phase;
+        if (on && phase == Phase.running) break;
+        if (!on && phase == Phase.off) break;
+        if (on && phase == Phase.error) {
+          throw StateError(
+            next.state.message.isNotEmpty
+                ? next.state.message
+                : 'Mozilla could not connect.',
+          );
+        }
+        if (DateTime.now().isAfter(deadline)) {
+          if (on) {
+            throw StateError(
+              'Mozilla did not reach a running state '
+              '(phase: ${phase.name}).',
+            );
+          }
+          // Off that never lands: journal it and leave
+          // the true phase standing — throwing here
+          // would break every engine-arbitration cascade
+          // that stops Mozilla as a step, while the
+          // status itself never claims "off".
+          journalLine?.call(
+            'mozilla setOn(false) timed out in phase '
+            '${phase.name}',
+          );
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+      }
+      // Build 2205 (scan 8): proof rides the connect —
+      // one connection test now, not only the poll's
+      // later retest. A failed/silent test does not tear
+      // the session down; runningUnconfirmed carries the
+      // honest wording and the retest cadence retries.
+      if (on && gen == _setOnGen) {
+        try {
+          _test = await api.test().timeout(const Duration(seconds: 30));
+        } catch (_) {
+          // Unproven, not failed: see above.
+        }
+        if (gen == _setOnGen) {
+          _retestAt = DateTime.now().add(_retestFirst);
+        }
       }
     } finally {
       if (gen == _setOnGen) switchingProxy = false;

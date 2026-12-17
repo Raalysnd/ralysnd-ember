@@ -8,6 +8,11 @@
 # GitHub release: it uploads the packaged APK as a workflow
 # artifact; publishing stays with the local release ritual.
 #
+# Recorded decisions (scan 98/99, restated 2205 — not
+# oversights): the APK is signed with the toolchain debug
+# keystore (alias androiddebugkey) and ships arm64-v8a only.
+# Changing either is an owner decision, not a CI fix.
+#
 # Build 2184 (M-1, adversarial M-b): the artifact also
 # carries the delta package
 # RalysndEmber2-v<prev>-to-v<this>.delta built against the
@@ -235,9 +240,80 @@ jobs:
       - name: Gate (core.aar matches core Go sources)
         run: python3 scripts/check-native-freshness.py
 
+      # Build 2205 (scan finding 30): libhevbridge.so's
+      # DT_SONAME is upstream's "libhev-socks5-tunnel.so" —
+      # the SAME SONAME as wgtunnel's build shipped beside
+      # it. Android's linker identifies loaded libraries by
+      # SONAME, so the second hev to load in a process got
+      # the first one's handle, its JNI_OnLoad never ran,
+      # and its natives threw UnsatisfiedLinkError. Rewrite
+      # the SONAME string in place to "libhevbridge.so"
+      # (shorter, so the dynstr entry is overwritten with
+      # the new name + NUL and the tail bytes become orphan
+      # dynstr padding; exactly one occurrence exists and
+      # the step asserts that). The vendored file in git
+      # stays byte-identical to its provenance; only the CI
+      # working copy is patched, and the packaged gate
+      # (scripts/check-concord-dex.py) asserts SONAME
+      # uniqueness + byte-exactness modulo this one string.
+      - name: Patch libhevbridge SONAME (finding 30)
+        run: |
+          python3 - <<'PYEOF'
+          import pathlib, sys
+          p = pathlib.Path(
+              "app/android/app/src/main/jniLibs/arm64-v8a/"
+              "libhevbridge.so")
+          data = p.read_bytes()
+          old = b"libhev-socks5-tunnel.so\x00"
+          new = b"libhevbridge.so\x00nnel.so\x00"
+          assert len(old) == len(new), (len(old), len(new))
+          n = data.count(old)
+          if n != 1:
+              print(f"FAIL: expected exactly 1 SONAME occurrence, "
+                    f"found {n}", file=sys.stderr)
+              sys.exit(1)
+          p.write_bytes(data.replace(old, new, 1))
+          print("libhevbridge.so SONAME rewritten to "
+                "libhevbridge.so")
+          PYEOF
+
       - name: Pub get
         working-directory: app
         run: flutter pub get
+
+      # Build 2205 (scan finding 72): the libbox plugin +
+      # bridge dexes are rebuilt from source on every CI
+      # build, like the Lantern bridge (2198). Before this
+      # they were manual rebuilds — edits to
+      # app/android/libbox-plugin-src/**.kt silently never
+      # shipped. The rebuild script asserts the package
+      # split (plugin: go.*+libbox.*, bridge: bridgeplugin
+      # only) and fails the build on any mismatch. It
+      # locates the Kotlin compiler under the local
+      # toolchain path; on the runner we stage that path as
+      # a symlink to the Gradle distribution the wrapper
+      # downloads (gradle-9.3.1 ships kotlin-compiler-
+      # embeddable 2.2.21 + kotlin-stdlib-2.2.21.jar in its
+      # lib/, exactly what the script expects).
+      - name: Rebuild libbox plugin dexes (verified)
+        run: |
+          set -eu
+          if [ ! -f app/android/local.properties ]; then
+            FLUTTER_BIN=$(readlink -f "$(command -v flutter)")
+            {
+              echo "sdk.dir=$ANDROID_HOME"
+              echo "flutter.sdk=$(dirname "$(dirname "$FLUTTER_BIN")")"
+            } > app/android/local.properties
+          fi
+          (cd app/android && ./gradlew --version >/dev/null)
+          test -d "$HOME/.gradle/wrapper/dists"
+          find "$HOME/.gradle/wrapper/dists" \
+            -name 'kotlin-compiler-embeddable-*.jar' | grep -q .
+          sudo mkdir -p \
+            /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper
+          sudo ln -sfn "$HOME/.gradle/wrapper/dists" \
+            /home/hatch/workspace/ember-app/toolchain/gradle-home/wrapper/dists
+          app/android/libbox-plugin-src/build-libbox-plugin.sh
 
       - name: Build release APK
         working-directory: app
@@ -286,7 +362,15 @@ jobs:
       # contract strings in the packaged APK's main dexes
       # BEFORE publish, so a rename/strip fails CI instead
       # of shipping.
-      - name: Gate (Concord JNI dex contract)
+      # Build 2205: the same gate now also asserts the full
+      # packaged contract (scan findings 30/71/73/76/77/78/
+      # 95-97): all 67 Gson DTOs derived from source, OpenVPN
+      # by-name callbacks, Concord RPC strings, Arena enum
+      # constants, arm64-only, 16 KB alignment (singbox/
+      # wstunnel recorded exceptions), SONAME uniqueness,
+      # DT_NEEDED + libc++_shared symbol satisfaction, and
+      # byte-exact provenance of every vendored .so.
+      - name: Gate (packaged dex + native contract)
         run: python3 scripts/check-concord-dex.py pkg/RalysndEmber2.apk
 
       # Build 2186 (H-1): the packaged APK must DISPLAY the

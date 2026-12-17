@@ -1072,9 +1072,7 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     label: AppLocalizations.of(context)
                         .emberMozillaBootstrapCopyReport,
                     onTap: () async {
-                      await Clipboard.setData(
-                        ClipboardData(text: _testResult!.copyText()),
-                      );
+                      await copySensitive(_testResult!.copyText());
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(

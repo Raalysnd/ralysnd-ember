@@ -2741,6 +2741,12 @@ object XrayTester {
      * statsquery fails, so nothing is lost if it ever does.
      */
     fun trafficStats(context: Context, apiPort: Int): Map<String, Long>? {
+        // Build 2205 (scan 69): spawn cadence is governed
+        // Dart-side (poll_policy xrayStatsQueryPeriod:
+        // 30 s foreground / 120 s background). No coalescing
+        // guard here: the proof path reads this same API
+        // for downlink evidence, and a synthetic zero delta
+        // could fail a live session's proof.
         // Build 2095 (third-pass audit 6-1): the legacy
         // two-process fallback runs only when the combined
         // call itself failed to RUN — it used to run on

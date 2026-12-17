@@ -10,6 +10,7 @@
 /// is dismissed. Raw logs are never served.
 
 import 'dart:async';
+import 'map_widgets.dart' show OverlayGuard;
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -91,7 +92,7 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
   @override
   Widget build(BuildContext context) {
     final server = _server;
-    return AlertDialog(
+    return OverlayGuard(child: AlertDialog(
       title: Text(AppLocalizations.of(context).emberDiagnosticsQrDialogPullDiagnostics, style: Ember.heading),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -139,6 +140,6 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
           child:  Text(AppLocalizations.of(context).emberDiagnosticsQrDialogClose),
         ),
       ],
-    );
+    ));
   }
 }

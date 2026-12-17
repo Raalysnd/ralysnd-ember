@@ -17,12 +17,14 @@ import android.net.TrafficStats
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import android.os.PowerManager
 import android.util.Log
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The V2Ray (Xray) engine's VPN service. Unlike the Mozilla engine (a
@@ -53,6 +55,17 @@ class XrayVpnService : VpnService() {
     // after the cleanup and spawn orphan processes.
     private val worker = StartQueue()
     private val stopping = AtomicBoolean(false)
+
+    // Build 2205 (scan 2): start generation. Starts queue
+    // on [worker] (behind the watch loop) while Stop/Pause
+    // run on [actionWorker]; a queued start used to
+    // resurrect after Stop by resetting stopping=false.
+    // Each start intent captures the generation at
+    // receipt; Stop/Pause/revoke advance it synchronously
+    // on the main thread, and a stale start refuses
+    // itself at dequeue. A start issued after the stop
+    // captures the new generation and runs normally.
+    private val startGen = AtomicLong(0)
 
     /**
      * Build 2125 (audit A25-02 / P-08): the serial executor
@@ -494,6 +507,7 @@ class XrayVpnService : VpnService() {
         }
         when (intent?.action) {
             ACTION_STOP -> {
+                startGen.incrementAndGet() // scan 2, see startGen
                 // Build 2190 (LC2-2): only the notification's
                 // Disconnect (no origin extra) advances the
                 // user-stop sequence.
@@ -520,6 +534,7 @@ class XrayVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_PAUSE -> {
+                startGen.incrementAndGet() // scan 2, see startGen
                 // Build 2081 (verification V-8): off the main
                 // thread, like ACTION_STOP — pauseTunnel takes
                 // coreLock via stopProcesses. Build 2125
@@ -654,6 +669,7 @@ class XrayVpnService : VpnService() {
                     }
                     return START_NOT_STICKY
                 }
+                val gen = startGen.get()
                 worker.execute {
                     // Build 2070 (review §5.1): the async start
                     // net — see startFailed.
@@ -665,7 +681,7 @@ class XrayVpnService : VpnService() {
                             socksUser, socksPass,
                             dnsttArgs, wgWstunnel, wstunnelArgs,
                             olcrtcArgs, bridge, reuseTun,
-                            coreAutoRestart,
+                            coreAutoRestart, gen,
                         )
                     } catch (e: Throwable) {
                         startFailed("XrayVpnService.startTunnel", e)
@@ -688,11 +704,12 @@ class XrayVpnService : VpnService() {
                 // Kill switch (build 2063, feature queue #3).
                 killSwitch = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
                 startInForeground(name)
+                val gen = startGen.get()
                 worker.execute {
                     // Build 2070 (review §5.1): the async start
                     // net — see startFailed.
                     try {
-                        startWarpTunnel(name, dns, ipv6, mtu, warpArgs)
+                        startWarpTunnel(name, dns, ipv6, mtu, warpArgs, gen)
                     } catch (e: Throwable) {
                         startFailed("XrayVpnService.startWarpTunnel", e)
                     }
@@ -733,11 +750,12 @@ class XrayVpnService : VpnService() {
                     }
                     return START_NOT_STICKY
                 }
+                val gen = startGen.get()
                 worker.execute {
                     // Build 2070 (review §5.1): the async start
                     // net — see startFailed.
                     try {
-                        startSocksTunnel(name, dns, ipv6, mtu, socksPort, engine)
+                        startSocksTunnel(name, dns, ipv6, mtu, socksPort, engine, gen)
                     } catch (e: Throwable) {
                         startFailed("XrayVpnService.startSocksTunnel", e)
                     }
@@ -754,6 +772,7 @@ class XrayVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        startGen.incrementAndGet() // scan 2, see startGen
         // Build 2126 (audit A26-10): a revoke is a stop,
         // not a drop — mark it like ACTION_STOP does, so
         // the pause machinery cannot resurrect a phantom
@@ -790,6 +809,7 @@ class XrayVpnService : VpnService() {
             .unregisterOnSharedPreferenceChangeListener(lockMarkerListener)
         stopUnderlay()
         stopProcesses()
+        deleteSessionConfig()
         // Kill switch (build 2063): the service itself is dying
         // (Android killed it) — the TUN dies with it, so no
         // hold survives this; the flag clears with the service.
@@ -867,7 +887,14 @@ class XrayVpnService : VpnService() {
         // owner's gate for this session (see
         // sessionCoreAutoRestart). Default false.
         coreAutoRestart: Boolean = false,
+        gen: Long = -1,
     ) {
+        // Build 2205 (scan 2): stale queued start refusal.
+        if (gen != -1L && gen != startGen.get()) {
+            CrashLog.breadcrumb(this, "xray:start-stale-after-stop")
+            Log.w(TAG, "startTunnel superseded by a stop; refusing")
+            return
+        }
         // Build 2068 breadcrumb (control trail): the worker
         // reached the tunnel builder.
         CrashLog.breadcrumb(this, "xray:startTunnel-entered")
@@ -949,7 +976,7 @@ class XrayVpnService : VpnService() {
             // Build 2054 (audit F-M6): tmp + fsync + rename,
             // so a kill mid-write never leaves a torn config
             // for the core to choke on.
-            val configFile = File(dir, "config.json")
+            val configFile = sessionConfigFile(this)
             AtomicFile.writeText(configFile, configJson)
 
             // Build 2110 (wg-start diagnosis, defect 4):
@@ -1346,8 +1373,12 @@ class XrayVpnService : VpnService() {
             .addDnsServer(dns)
         if (ipv6) {
             builder.addAddress("fdfe:dcba:9876::1", 126)
-            builder.addRoute("::", 0)
+        } else {
+            // Build 2205 (scan 17): capture-and-drop, the
+            // Mozilla/Psiphon shape — never leave ::/0 uncaptured.
+            builder.addAddress("fd00:6e64:6f63::1", 128)
         }
+        builder.addRoute("::", 0)
         applyApps(builder)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             builder.setMetered(false)
@@ -1493,7 +1524,12 @@ class XrayVpnService : VpnService() {
         ipv6: Boolean,
         mtu: Int,
         warpArgs: List<String>,
+        gen: Long = -1,
     ) {
+        if (gen != -1L && gen != startGen.get()) {
+            CrashLog.breadcrumb(this, "xray:start-stale-after-stop")
+            return
+        }
         // Build 2169 (mobile analysis M-1): destroyed-service
         // guard, as in startTunnel.
         if (worker.isDestroyed) {
@@ -1565,8 +1601,12 @@ class XrayVpnService : VpnService() {
                 .addDnsServer(dns)
             if (ipv6) {
                 builder.addAddress("fdfe:dcba:9876::1", 126)
-                builder.addRoute("::", 0)
+            } else {
+                // Build 2205 (scan 17): capture-and-drop, the
+                // Mozilla/Psiphon shape — never leave ::/0 uncaptured.
+                builder.addAddress("fd00:6e64:6f63::1", 128)
             }
+            builder.addRoute("::", 0)
             applyApps(builder)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -1692,7 +1732,12 @@ class XrayVpnService : VpnService() {
         mtu: Int,
         socksPort: Int,
         engine: String,
+        gen: Long = -1,
     ) {
+        if (gen != -1L && gen != startGen.get()) {
+            CrashLog.breadcrumb(this, "xray:start-stale-after-stop")
+            return
+        }
         // Build 2169 (mobile analysis M-1): destroyed-service
         // guard, as in startTunnel.
         if (worker.isDestroyed) {
@@ -1768,8 +1813,12 @@ class XrayVpnService : VpnService() {
                 .addDnsServer(dns)
             if (ipv6) {
                 builder.addAddress("fdfe:dcba:9876::1", 126)
-                builder.addRoute("::", 0)
+            } else {
+                // Build 2205 (scan 17): capture-and-drop, the
+                // Mozilla/Psiphon shape — never leave ::/0 uncaptured.
+                builder.addAddress("fd00:6e64:6f63::1", 128)
             }
+            builder.addRoute("::", 0)
             applyApps(builder)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 builder.setMetered(false)
@@ -2329,7 +2378,13 @@ class XrayVpnService : VpnService() {
                 }
             }
             try {
-                Thread.sleep(5000)
+                // Build 2205 (scan 68): screen off, the
+                // supervision loop (SOCKS probes included)
+                // stretches 5 s -> 60 s.
+                val screenOn =
+                    getSystemService(PowerManager::class.java)
+                        ?.isInteractive ?: true
+                Thread.sleep(if (screenOn) 5000 else 60_000)
             } catch (e: InterruptedException) {
                 return
             }
@@ -2583,7 +2638,7 @@ class XrayVpnService : VpnService() {
                 sessionConfig = newConfig
                 val dir = workDir(this)
                 // Build 2054 (audit F-M6): atomic write.
-                AtomicFile.writeText(File(dir, "config.json"), newConfig)
+                AtomicFile.writeText(sessionConfigFile(this), newConfig)
                 // An intentional rotation (server switch, shape change)
                 // is not a crash: it must not consume the watchdog's
                 // restart budget or flash the "core stopped answering"
@@ -2705,7 +2760,7 @@ class XrayVpnService : VpnService() {
             return false
         }
         val dir = workDir(this)
-        val configFile = File(dir, "config.json")
+        val configFile = sessionConfigFile(this)
         if (!configFile.exists()) {
             AtomicFile.writeText(configFile, sessionConfig)
         } else if (!isValidConfigJson(configFile)) {
@@ -3089,6 +3144,14 @@ class XrayVpnService : VpnService() {
     // start-failure reason and publishes it as coreProblem —
     // the four start sites below used to fail silently, so
     // the Dart side could only ever say "start-failed".
+    /** Build 2205 (scan 45): the session config ends with
+     *  the session (pause keeps it for Resume; the birth
+     *  sweep reaps a kill's leftover). */
+    private fun deleteSessionConfig() {
+        try { sessionConfigFile(this).delete() } catch (_: Throwable) {}
+        try { File(workDir(this), "config.json").delete() } catch (_: Throwable) {}
+    }
+
     private fun fail(reason: String = "") {
         if (reason.isNotEmpty()) coreProblem = reason
         // Kill switch (build 2063): a failed start, or a dead
@@ -3102,6 +3165,7 @@ class XrayVpnService : VpnService() {
         }
         stopUnderlay()
         stopProcesses()
+        deleteSessionConfig()
         running = false
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -3111,6 +3175,7 @@ class XrayVpnService : VpnService() {
         stopping.set(true)
         stopUnderlay()
         stopProcesses()
+        deleteSessionConfig()
         running = false
         // Build 2081 (verification V-8): a full stop clears
         // any held pause and the speed line with it.
@@ -3265,6 +3330,7 @@ class XrayVpnService : VpnService() {
                 sessionWarpArgs, sessionSocksUser, sessionSocksPass,
                 sessionDnsttArgs, sessionWgWstunnel, sessionWstunnelArgs,
                 sessionOlcrtcArgs, sessionBridge, sessionReuseTun,
+                sessionCoreAutoRestart, startGen.get(),
             )
         } catch (e: Throwable) {
             startFailed("XrayVpnService.resumeTunnel", e)
@@ -3889,6 +3955,15 @@ class XrayVpnService : VpnService() {
 
         /** The Xray mode's files: config, logs, the fd socket. */
         fun workDir(context: Context): File = File(context.filesDir, "xray")
+
+        /** Build 2205 (scan 45): the session config (full
+         *  credentials) lives under noBackupFilesDir, 0600
+         *  via AtomicFile; logs stay in [workDir]. */
+        fun sessionConfigFile(context: Context): File =
+            File(
+                File(context.noBackupFilesDir, "xray").apply { mkdirs() },
+                "config.json",
+            )
 
         /** Session traffic of this app's UID since the tunnel started (approximate). */
         fun sessionTraffic(): Pair<Long, Long> {

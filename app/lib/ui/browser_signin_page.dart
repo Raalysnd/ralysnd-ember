@@ -121,7 +121,34 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
           },
         ),
       )
-      ..loadRequest(Uri.parse(widget.authUrl));
+      ;
+    // Build 2205 (scan 54): start from a clean WebView —
+    // no cookies, cache or local storage from any earlier
+    // sign-in may ride into this one.
+    unawaited(_loadClean());
+  }
+
+  Future<void> _clearWebViewData() async {
+    try {
+      await WebViewCookieManager().clearCookies();
+    } catch (_) {}
+    try {
+      await _controller.clearCache();
+      await _controller.clearLocalStorage();
+    } catch (_) {}
+  }
+
+  Future<void> _loadClean() async {
+    await _clearWebViewData();
+    if (mounted) await _controller.loadRequest(Uri.parse(widget.authUrl));
+  }
+
+  @override
+  void dispose() {
+    // Build 2205 (scan 54): the session cookies the
+    // sign-in set do not outlive the page.
+    unawaited(_clearWebViewData());
+    super.dispose();
   }
 
   void _intercept(String url) {
@@ -133,7 +160,14 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
       state: q['state'] ?? '',
       error: q['error'] ?? '',
     );
-    Navigator.of(context).pop(result);
+    // Build 2205 (scan 54): wipe the WebView session
+    // before handing the code back — the cookies that
+    // authenticated this sign-in are not kept.
+    unawaited(
+      _clearWebViewData().then((_) {
+        if (mounted) Navigator.of(context).pop(result);
+      }),
+    );
   }
 
   @override

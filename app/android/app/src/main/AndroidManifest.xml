@@ -34,12 +34,23 @@
         android:name="android.permission.QUERY_ALL_PACKAGES"
         xmlns:tools="http://schemas.android.com/tools"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Build 2205 (scan 23): cloud backup is OFF.
+             The app's stores carry credentials, server
+             addresses and network history; the exclude
+             lists below are defence in depth for
+             device-to-device transfer, but no copy of
+             app data rides Google's backup. Moving
+             phones uses the app's own backup export,
+             which the user controls. Scan 84 (recorded,
+             needed): QUERY_ALL_PACKAGES lists routable
+             apps; REQUEST_INSTALL_PACKAGES is the
+             in-app updater — both stay. -->
     <application
         android:banner="@drawable/tv_banner"
         android:label="@string/app_name"
         android:name=".EmberApplication"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:networkSecurityConfig="@xml/network_security_config"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules">

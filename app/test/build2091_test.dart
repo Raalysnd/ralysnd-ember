@@ -438,7 +438,7 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): the menu label is
       // localized — ARB key emberProfileRowCheckServices
       // (en text preserved in app_en.arb: 'Check services').
-      expect(servers, contains('child: Text(AppLocalizations.of(context).emberProfileRowCheckServices)'));
+      expect(servers, contains('AppLocalizations.of(context).emberProfileRowCheckServices'));
       final act = _region(
         servers,
         "case 'services':",

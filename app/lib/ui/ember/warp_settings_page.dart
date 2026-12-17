@@ -787,9 +787,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                 MapActionPill(
                                   icon: Icons.copy_rounded,
                                   label: AppLocalizations.of(context).copyAll,
-                                  onTap: () => Clipboard.setData(
-                                    ClipboardData(text: ws.logTail),
-                                  ),
+                                  onTap: () => copySensitive(ws.logTail),
                                 ),
                               ],
                             ),

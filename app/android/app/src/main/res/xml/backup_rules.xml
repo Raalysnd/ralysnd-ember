@@ -126,4 +126,14 @@
     <exclude domain="sharedpref" path="psiphon_strategy.xml" />
     <exclude domain="sharedpref" path="ember_autoconnect.xml" />
     <exclude domain="sharedpref" path="ember_intents.xml" />
+    <!-- Build 2205 (scan 23): the stores the earlier
+         census missed — Mozilla session prefs, MASQUE
+         SNI memory, widget state, WG endpoint memory,
+         locale prefs, and the whole openvpn dir. -->
+    <exclude domain="sharedpref" path="vpn.xml" />
+    <exclude domain="sharedpref" path="masque_sni.xml" />
+    <exclude domain="sharedpref" path="ember_widget.xml" />
+    <exclude domain="sharedpref" path="app_locale_prefs.xml" />
+    <exclude domain="file" path="wg_endpoint_memory.json" />
+    <exclude domain="file" path="openvpn/" />
 </full-backup-content>

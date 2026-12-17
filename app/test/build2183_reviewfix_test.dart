@@ -86,6 +86,10 @@ XrayController _controllerWithMocks({
               );
             }
             return {'ms': measureMs, 'ip': '', 'countryCode': ''};
+          case 'xrayState':
+            return {'running': false};
+          case 'xraySetOn':
+            throw PlatformException(code: 'no-core');
           default:
             return null;
         }

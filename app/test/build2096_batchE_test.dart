@@ -36,7 +36,8 @@ XrayController _controllerWith(Future<SubResult> Function(String) fetch) {
   c.subscriptionFetcher =
       (
         url, {
-        certPin = '',
+        allowCleartext = false,
+    certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',
@@ -49,14 +50,33 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory tempDir;
+  // Build 2205 (scan 44): store persistence fails closed
+  // when the vault write fails, so the harness carries a
+  // working in-memory vault.
+  final vault = <String, String>{};
   setUp(() async {
+    vault.clear();
     tempDir = await Directory.systemTemp.createTemp('ember2096e-');
     await Directory('${tempDir.path}/xray').create(recursive: true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
       const MethodChannel('app/android'),
       (call) async {
-        if (call.method == 'dataDir') return '${tempDir.path}/core';
+        switch (call.method) {
+          case 'dataDir':
+            return '${tempDir.path}/core';
+          case 'secretStore':
+            final args = (call.arguments as Map).cast<String, Object?>();
+            vault[args['key'] as String] = args['value'] as String;
+            return true;
+          case 'secretLoad':
+            final args = (call.arguments as Map).cast<String, Object?>();
+            return vault[args['key'] as String];
+          case 'secretDelete':
+            final args = (call.arguments as Map).cast<String, Object?>();
+            vault.remove(args['key'] as String);
+            return null;
+        }
         return null;
       },
     );

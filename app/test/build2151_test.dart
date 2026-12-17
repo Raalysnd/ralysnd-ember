@@ -47,7 +47,7 @@ void main() {
     test('the note states the platform block, not a leak', () {
       final note = ipv6UncoveredSessionNote(XraySettings())!;
       expect(note, contains('This tunnel carries no IPv6'));
-      expect(note, contains('blocks IPv6'));
+      expect(note, contains('captured and dropped inside the tunnel'));
       expect(note, contains('fall back to IPv4'));
       // The pre-2151 false claims are gone.
       expect(note, isNot(contains('keeps your current')));
@@ -235,7 +235,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2196'),
+        contains('version: 2.2.0+2205'),
       );
     });
   });

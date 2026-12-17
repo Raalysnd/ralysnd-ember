@@ -122,6 +122,15 @@ void main() {
           'inboundTag': ['api'],
           'outboundTag': 'api',
         },
+        // Build 2205 (scan 17): IPv6 destinations on the
+        // proxy inbounds are blackholed while ipv6Route
+        // is off.
+        {
+          'type': 'field',
+          'inboundTag': ['socks', 'http', 'browser'],
+          'ip': ['::/0'],
+          'outboundTag': 'block',
+        },
         {
           'type': 'field',
           'inboundTag': ['dns-module'],
@@ -249,7 +258,7 @@ void main() {
       final config = decode(buildTunnelConfig(fuguiShape(), s));
       expect(serversOf(config), [
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:cn'],
           'expectIPs': ['geoip:cn'],
           'skipFallback': true,
@@ -262,7 +271,7 @@ void main() {
           'skipFallback': true,
         },
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:cn'],
           'skipFallback': true,
           'finalQuery': true,
@@ -278,6 +287,8 @@ void main() {
         'inboundTag': ['domestic-dns'],
         'outboundTag': 'direct',
       });
+      expect(rules[2]['ip'], ['::/0']);
+      expect(rules[2]['outboundTag'], 'block');
       expect(rules.last, {
         'type': 'field',
         'inboundTag': ['dns-module'],
@@ -291,7 +302,7 @@ void main() {
       final config = decode(buildTunnelConfig(fuguiShape(), s));
       expect(serversOf(config), [
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['geosite:ir'],
           'skipFallback': true,
           'finalQuery': true,
@@ -306,7 +317,7 @@ void main() {
       final config = decode(buildTunnelConfig(fuguiShape(), s));
       expect(serversOf(config), [
         {
-          'address': '223.5.5.5',
+          'address': 'https://dns.alidns.com/dns-query',
           'domains': ['example.com'],
           'skipFallback': true,
           'finalQuery': true,
@@ -436,7 +447,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2196'),
+        contains('version: 2.2.0+2205'),
       );
     });
   });

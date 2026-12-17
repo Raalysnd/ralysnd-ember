@@ -38,7 +38,8 @@ XrayController _controllerWith(Future<SubResult> Function(String) fetch) {
   c.subscriptionFetcher =
       (
         url, {
-        certPin = '',
+        allowCleartext = false,
+    certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',
@@ -55,14 +56,30 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory tempDir;
+  final vault = <String, String>{};
   setUp(() async {
+    vault.clear();
     tempDir = await Directory.systemTemp.createTemp('ember2129bin-');
     await Directory('${tempDir.path}/xray').create(recursive: true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('app/android'), (
           call,
         ) async {
-          if (call.method == 'dataDir') return '${tempDir.path}/core';
+          final args = call.arguments is Map
+              ? (call.arguments as Map).cast<String, Object?>()
+              : const <String, Object?>{};
+          switch (call.method) {
+            case 'dataDir':
+              return '${tempDir.path}/core';
+            case 'secretStore':
+              vault[args['key'] as String] = args['value'] as String;
+              return true;
+            case 'secretLoad':
+              return vault[args['key'] as String];
+            case 'secretDelete':
+              vault.remove(args['key'] as String);
+              return null;
+          }
           return null;
         });
   });

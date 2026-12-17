@@ -5002,7 +5002,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsEnterAUsernameAnd2.
   ///
   /// In en, this message translates to:
-  /// **'Enter a username and password — until then the shared proxy has no login.'**
+  /// **'Enter a username and password — until then sharing stays on this device only.'**
   String get emberSettingsEnterAUsernameAnd2;
 
   /// No description provided for @emberSettingsEveryMinutes.
@@ -17606,6 +17606,102 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Subscription'**
   String get ember2196Subscription;
+
+  /// No description provided for @emberShellConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get emberShellConnecting;
+
+  /// No description provided for @emberShellProtected.
+  ///
+  /// In en, this message translates to:
+  /// **'PROTECTED'**
+  String get emberShellProtected;
+
+  /// No description provided for @emberShellNotProven.
+  ///
+  /// In en, this message translates to:
+  /// **'NOT PROVEN'**
+  String get emberShellNotProven;
+
+  /// No description provided for @emberShellTunnelUpNotProven.
+  ///
+  /// In en, this message translates to:
+  /// **'Tunnel up — traffic not proven'**
+  String get emberShellTunnelUpNotProven;
+
+  /// No description provided for @emberShellLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'LOCATION'**
+  String get emberShellLocation;
+
+  /// No description provided for @emberShellUp.
+  ///
+  /// In en, this message translates to:
+  /// **'UP'**
+  String get emberShellUp;
+
+  /// No description provided for @emberShellDown.
+  ///
+  /// In en, this message translates to:
+  /// **'DOWN'**
+  String get emberShellDown;
+
+  /// No description provided for @emberShellServers.
+  ///
+  /// In en, this message translates to:
+  /// **'SERVERS'**
+  String get emberShellServers;
+
+  /// No description provided for @emberShellProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'PROFILE'**
+  String get emberShellProfile;
+
+  /// No description provided for @emberBatteryReportMeasuredOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Measured in {measured} of {sessions} sessions'**
+  String emberBatteryReportMeasuredOf(String measured, String sessions);
+
+  /// No description provided for @emberBatteryReportChargingExcluded.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} charging session(s) excluded from drain'**
+  String emberBatteryReportChargingExcluded(String count);
+
+  /// No description provided for @emberBatteryReportIncompleteSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} incomplete session(s) (app stopped)'**
+  String emberBatteryReportIncompleteSessions(String count);
+
+  /// No description provided for @emberBatteryReportLastSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Last session {date}'**
+  String emberBatteryReportLastSession(String date);
+
+  /// No description provided for @emberBatteryReportRateNeedsMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Per-hour rate appears after 30 min of measured sessions'**
+  String get emberBatteryReportRateNeedsMore;
+
+  /// No description provided for @emberBatteryReportHistoryWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'History keeps the last 90 days (up to 200 sessions).'**
+  String get emberBatteryReportHistoryWindow;
+
+  /// No description provided for @emberProfileRowMoreActions.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions for {name}'**
+  String emberProfileRowMoreActions(String name);
 }
 
 class _AppLocalizationsDelegate

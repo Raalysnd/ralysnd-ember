@@ -97,8 +97,12 @@ Future<OvpnCredentialAnswer?> promptOpenVpnCredentials(
   bool forSaveOnly = false,
 }) => showDialog<OvpnCredentialAnswer>(
   context: context,
-  builder: (context) =>
-      _CredentialsDialog(profileName: profileName, forSaveOnly: forSaveOnly),
+  builder: (context) => OverlayGuard(
+    child: _CredentialsDialog(
+      profileName: profileName,
+      forSaveOnly: forSaveOnly,
+    ),
+  ),
 );
 
 class _CredentialsDialog extends StatefulWidget {
@@ -1090,7 +1094,7 @@ class _OpenVpnServersViewState extends State<OpenVpnServersView> {
     // these profile rows (MapGlass blur: false) rendered on
     // the bare dotted map.
     return MapListFrost(
-      child: ListenableBuilder(
+      child: EmberPollBuilder(
         listenable: openvpn,
         builder: (context, _) {
           final shown = openvpn.userProfiles.where((p) {
@@ -1514,7 +1518,7 @@ class OpenVpnStatusView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: openvpn,
       builder: (context, _) {
         final state = openvpn.state;
@@ -1641,7 +1645,7 @@ class OpenVpnSettingsPage extends StatelessWidget {
         title: Text(AppLocalizations.of(context).emberOpenvpnPagesOpenvpn, style: Ember.heading),
       ),
       body: EmberBackground(banded: true, 
-        child: ListenableBuilder(
+        child: EmberPollBuilder(
           listenable: openvpn,
           builder: (context, _) {
             return ListView(
@@ -1828,7 +1832,7 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: all));
+                        await copySensitive(all);
                         if (context.mounted) {
                           ScaffoldMessenger.of(
                             context,

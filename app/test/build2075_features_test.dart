@@ -465,7 +465,7 @@ void main() {
       // stored form is no longer a bare 64-char SHA-256 —
       // it is the salted, stretched v2 record (see
       // build2149_test.dart for the full gate).
-      expect(pinHashOf('1234'), startsWith('v2:'));
+      expect(pinHashOf('1234'), startsWith('v3:210000:'));
     });
   });
 

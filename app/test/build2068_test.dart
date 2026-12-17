@@ -87,7 +87,7 @@ void main() {
       expect(crashLog.contains('fun formatRecord('), isTrue);
       expect(crashLog.contains('fun appendBounded('), isTrue);
       expect(crashLog.contains('==== ember crash record ===='), isTrue);
-      expect(crashLog.contains('throwable.printStackTrace(printer)'), isTrue);
+      expect(crashLog.contains('scrub(it)'), isTrue);
       // Install is idempotent, so no component can double-wrap
       // the chain.
       expect(crashLog.contains('if (installed) return'), isTrue);

@@ -272,19 +272,19 @@ void main() {
       expect(
         src,
         contains(
-          "check('aid', AppLocalizations.of(context).emberProfileEditorAlterId, min: 0, max: 65535)",
+          "check(\n          'aid',\n          AppLocalizations.of(context).emberProfileEditorAlterId,\n          min: 0,\n          max: 65535,\n        )",
         ),
       );
       expect(
         src,
         contains(
-          "check('upMbps', AppLocalizations.of(context).emberProfileEditorUploadSpeed, min: 0, max: 100000)",
+          "check(\n          'upMbps',\n          AppLocalizations.of(context).emberProfileEditorUploadSpeed,\n          min: 0,\n          max: 100000,\n        )",
         ),
       );
       expect(
         src,
         contains(
-          "check('downMbps', AppLocalizations.of(context).emberProfileEditorDownloadSpeed, min: 0, max: 100000)",
+          "check(\n          'downMbps',\n          AppLocalizations.of(context).emberProfileEditorDownloadSpeed,\n          min: 0,\n          max: 100000,\n        )",
         ),
       );
     });

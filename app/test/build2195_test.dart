@@ -22,8 +22,8 @@ String _read(String rel) => File(rel).readAsStringSync();
 String _dart(String rel) => _read('lib/$rel');
 
 void main() {
-  test('pubspec is 2.2.0+2196', () {
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2196'));
+  test('pubspec is 2.2.0+2205', () {
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2205'));
   });
 
   group('M1 backup census', () {
@@ -145,14 +145,14 @@ void main() {
       final src = _dart('xray/xray_controller.dart');
       expect(src, contains('bool vaultWriteFailed = false;'));
       expect(src, contains('vaultWriteFailedMessage'));
-      expect(src, contains('Vault write failed: credentials are saved'));
+      expect(src, contains('Vault write failed: changes are not being saved'));
       expect(vaultWriteFailedMessage, contains('unencrypted'));
     });
 
     test('all vault settings keys are vaulted and overlaid', () {
       final src = _dart('xray/xray_controller.dart');
       // Vault side iterates the one list.
-      expect(src, contains('for (final key in vaultSettingsSecretKeys)'));
+      expect(src, contains('for (final key in settingsSecretFields)'));
       // Overlay side names every key (2194 H3 keys included).
       for (final key in vaultSettingsSecretKeys) {
         expect(
@@ -161,7 +161,7 @@ void main() {
           reason: '$key must appear in vault/overlay wiring',
         );
       }
-      expect(vaultSettingsSecretKeys, hasLength(8));
+      expect(vaultSettingsSecretKeys, hasLength(10));
     });
 
     test('Lantern and Mozilla relay twins surface too', () {
@@ -180,7 +180,7 @@ void main() {
     test('arm64 filter declared; no stripping/minify/geo dedupe', () {
       final gradle = _read('android/app/build.gradle.kts');
       expect(gradle, contains('abiFilters += "arm64-v8a"'));
-      expect(gradle.contains('isMinifyEnabled = true'), isFalse);
+      expect(gradle, contains('isMinifyEnabled = true')); // 2205
       expect(gradle.contains('shrinkResources'), isFalse);
       // Both geo sets stay (genuinely different data).
       expect(File('assets/geo/geoip.dat').existsSync(), isTrue);
@@ -235,8 +235,8 @@ void main() {
   });
 
   group('L1/L2 appearance', () {
-    test('text scale clamp is 2.0', () {
-      expect(_dart('ui/app.dart'), contains('maxScaleFactor: 2.0'));
+    test('text scale is honoured without a clamp (2205)', () {
+      expect(_dart('ui/app.dart'), isNot(contains('maxScaleFactor')));
     });
 
     test('bottom-bar type is readable (11 / 11.5)', () {
@@ -283,7 +283,7 @@ void main() {
     test('header and headline key on proof', () {
       final shell = _dart('ui/ember/ember_shell.dart');
       expect(shell, contains('_trafficProven(running)'));
-      expect(shell, contains("'NOT ANSWERING'"));
+      expect(shell, contains('emberShellNotProven'));
       final home = _dart('ui/ember/ember_home.dart');
       expect(home, contains('xray.state.verified'));
       expect(home, contains('emberShellConnectedNotAnswering'));

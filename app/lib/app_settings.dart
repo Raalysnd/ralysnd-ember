@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -97,8 +98,13 @@ class AppSettings extends ChangeNotifier {
   /// behaviour); on, it tries the release's `.delta` asset
   /// first and falls back to the whole APK when there is
   /// none or the patched file fails verification. No
-  /// release ships a delta asset yet, so the toggle is
-  /// inert until CI publishes one.
+  /// release ships a delta asset yet.
+  /// Build 2205 (scan 57): a toggle with no effect is a
+  /// fake control — the Settings row must stay hidden
+  /// until CI actually publishes a `.delta` asset (patch
+  /// note in build2205-laneC-notes.md; the row lives in
+  /// ember_settings.dart). The field/storage stay so a
+  /// stored choice survives until then.
   bool deltaUpdatesEnabled = false;
 
   /// Build 2095 (feature 13 — update channels): 'stable'
@@ -493,6 +499,25 @@ class AppSettings extends ChangeNotifier {
         // is sealed (or already there) is the document
         // rewritten without the key — the plaintext is
         // never deleted before its replacement exists.
+        // Build 2205 (scan 43): trusted SSIDs overlay from
+        // the vault; a legacy plaintext list migrates in
+        // and the document is rewritten without it.
+        final sealedSsids = await SecretStore.load('trusted_ssids');
+        if (sealedSsids != null && sealedSsids.isNotEmpty) {
+          try {
+            final decoded = jsonDecode(sealedSsids);
+            if (decoded is List) {
+              s.trustedSsids = decoded.whereType<String>().toList();
+            }
+          } catch (_) {}
+        } else if (s.trustedSsids.isNotEmpty) {
+          if (await SecretStore.store(
+            'trusted_ssids',
+            jsonEncode(s.trustedSsids),
+          )) {
+            await s._save();
+          }
+        }
         final sealedToken = await SecretStore.load('sync_github_token');
         if (sealedToken != null) s.syncGithubToken = sealedToken;
         if (s._legacySyncTokenPresent) {
@@ -896,6 +921,18 @@ class AppSettings extends ChangeNotifier {
     // the notify and _save() above still run synchronously
     // before the first await, so existing callers observe
     // no timing change.
+    // Build 2205 (scan 43): trusted SSIDs persist only in
+    // the vault (see toJson).
+    if (trustedSsids != null) {
+      if (this.trustedSsids.isEmpty) {
+        await SecretStore.delete('trusted_ssids');
+      } else {
+        await SecretStore.store(
+          'trusted_ssids',
+          jsonEncode(this.trustedSsids),
+        );
+      }
+    }
     if (syncGithubToken != null) {
       if (this.syncGithubToken.isEmpty) {
         await SecretStore.delete('sync_github_token');
@@ -980,7 +1017,8 @@ class AppSettings extends ChangeNotifier {
     // Build 2159 (B11): the assistant opt-ins.
     'assistantReadsAllowed': assistantReadsAllowed,
     'assistantChangesAllowed': assistantChangesAllowed,
-    'trusted_ssids': trustedSsids,
+    // Build 2205 (scan 43): trusted_ssids are location
+    // history — vault-only, never in this document/backup.
   };
 
   /// The shared atomic store for this file (build 2054, audit

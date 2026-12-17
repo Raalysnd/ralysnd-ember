@@ -403,9 +403,7 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           minimumSize: const Size(0, 48),
                         ),
                         onPressed: () async {
-                          await Clipboard.setData(
-                            ClipboardData(text: _state.logTail),
-                          );
+                          await copySensitive(_state.logTail);
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(

@@ -161,6 +161,13 @@ void main() {
         // scripts join their up twins in the vault.
         'wgPreDown',
         'wgPostDown',
+        // PIN UPDATED 2205 (scan 43).
+        'sshUser',
+        'xhttpExtra',
+        'finalMask',
+        'spiderX',
+        'exitIp',
+        'exitCountryCode',
       });
       expect(subscriptionSecretFields, {
         'url',
@@ -172,7 +179,7 @@ void main() {
       expect(warpProfileSecretsVaultKey, 'warp_profile_secrets');
     });
 
-    test('WarpProfile.toJson carries no secret field today', () {
+    test('WarpProfile.toJson secret field is finalMask only (2205)', () {
       // The S-1 premise for the warp section: inspect the
       // real toJson — every key is a shaping choice, none
       // is a credential, and none overlaps the profile
@@ -180,9 +187,13 @@ void main() {
       // this pin fails and warpProfileSecretFields must
       // name it.
       final keys = WarpProfile().toJson().keys.toSet();
-      expect(keys.intersection(profileSecretFields), isEmpty);
-      expect(warpProfileSecretFields, isEmpty);
+      expect(keys.intersection(profileSecretFields), {'finalMask'});
+      expect(warpProfileSecretFields, {'finalMask'});
       expect(extractWarpProfileSecrets(WarpProfile().toJson()), isEmpty);
+      expect(
+        extractWarpProfileSecrets({'finalMask': 'blob'}),
+        {'finalMask': 'blob'},
+      );
     });
 
     test('scrub blanks exactly the secret fields; extract/apply '
@@ -426,17 +437,33 @@ void main() {
       await settleDispose(c);
     });
 
-    test('(d) a vault failure keeps the plaintext document '
-        '(no secret loss)', () async {
+    test('(d) a vault failure fails closed: no plaintext '
+        'document, secrets retained, next save persists',
+        () async {
       vaultOk = false;
       final c = await loadedController();
       seedSentinels(c);
       await c.save();
+      // Build 2205 (scan 44): previous document stays; no
+      // sentinel is written plaintext as a fallback.
       final disk = await stateFile().readAsString();
       for (final s in _allSentinels) {
-        expect(disk.contains(s), isTrue, reason: 'vault failure lost $s');
+        expect(disk.contains(s), isFalse, reason: 'vault failure leaked $s');
       }
       expect(vault, isEmpty);
+      expect(c.vaultWriteFailed, isTrue);
+      expect(
+        c.profiles.firstWhere((p) => p.id == 'p-vless').uuidOrPassword,
+        _uuidSentinel,
+      );
+      vaultOk = true;
+      await c.save();
+      expect(c.vaultWriteFailed, isFalse);
+      expect(vault['profile_secrets_p-vless'], contains(_uuidSentinel));
+      final disk2 = await stateFile().readAsString();
+      for (final s in _allSentinels) {
+        expect(disk2.contains(s), isFalse, reason: 'recovered save leaks $s');
+      }
       await settleDispose(c);
     });
 

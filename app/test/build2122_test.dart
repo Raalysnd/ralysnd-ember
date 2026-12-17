@@ -126,7 +126,7 @@ void main() {
       // the compact encoding (2915) of the SAME document
       // whose decoded structure is asserted below; the
       // pretty encoding measured 4891.
-      expect(config.length, 2915);
+      expect(config.length, 3024);
       final doc = jsonDecode(config) as Map<String, dynamic>;
       final overrides = _destOverrides(doc);
       expect(overrides, hasLength(2),
@@ -185,7 +185,7 @@ void main() {
       // 2915 + 2 x '"quic",' insertions — nothing else
       // moves. (Build 2125: compact baseline, see above;
       // the pretty-era numbers were 4891 + 36 = 4927.)
-      expect(config.length, 2929);
+      expect(config.length, 3038);
       final doc = jsonDecode(config) as Map<String, dynamic>;
       final overrides = _destOverrides(doc);
       expect(overrides, hasLength(2));

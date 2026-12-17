@@ -55,9 +55,10 @@
 -keep class org.telegram.ui.Cells.r3 { *; }
 # Nothing else is warned off: with ug.b shimmed (PROVENANCE.md), the
 # jar's classes reference no type outside wf.jar + the framework.
-# The sidecar (build 2089) is retired from the start path;
-# its fork and PsiphonBoxCore stay on disk as the documented
-# fallback, so no dontwarn of theirs is needed here.
+# The sidecar (build 2089) is retired from the start path and
+# PsiphonBoxCore.kt was DELETED in 2205 (scan finding 77: dead
+# code, zero callers, libpsiphonbox.so long gone from jniLibs;
+# R8 already stripped the class from the packaged dex).
 
 # Build 2156 (URnetwork engine): the vendor SDK's gomobile
 # classes are proxied and called BY NAME from native code
@@ -140,4 +141,30 @@
 }
 -keepclassmembers class com.ralysnd.ember.arena.Mlm* {
     <fields>;
+}
+
+# Build 2205 (scan finding 97): the Arena enums persist by
+# NAME — ArenaModels.kt writes ArenaMode.name / ArenaFail.name
+# into the stored session JSON and reads them back with
+# valueOf(). They worked in 2204 only because R8 happened to
+# keep the constants; there was no explicit keep, so a future
+# R8 could rename/strip a constant and every stored session
+# would silently lose its mode/fail reason. Keep the three
+# ArenaModels enums (ArenaMode, ArenaFail, Category) whole;
+# scripts/check-concord-dex.py gates the packaged dex on the
+# class descriptors and every constant name.
+-keep class com.ralysnd.ember.arena.ArenaMode { *; }
+-keep class com.ralysnd.ember.arena.ArenaFail { *; }
+-keep class com.ralysnd.ember.arena.Category { *; }
+-keepclassmembers enum com.ralysnd.ember.arena.ArenaMode {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers enum com.ralysnd.ember.arena.ArenaFail {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
+}
+-keepclassmembers enum com.ralysnd.ember.arena.Category {
+    public static **[] values();
+    public static ** valueOf(java.lang.String);
 }

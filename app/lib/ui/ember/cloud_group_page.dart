@@ -29,6 +29,7 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'map_widgets.dart' show copySensitive;
 
 import '../../cloudflare/cloud_groups.dart';
 import '../../l10n/app_localizations.dart';
@@ -169,7 +170,7 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
   }
 
   Future<void> _copyText(String text) async {
-    await Clipboard.setData(ClipboardData(text: text));
+    await copySensitive(text);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(AppLocalizations.of(context).cloudGroupCopied)),

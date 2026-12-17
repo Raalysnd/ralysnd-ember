@@ -387,8 +387,13 @@ void main() {
       final servers = File('lib/ui/ember/ember_servers.dart')
           .readAsStringSync();
       expect(accounts, contains('profiles: profiles,'));
-      expect(servers, contains('profiles: xray.profilesOf(selSubF),'));
-      expect(servers, contains('profiles: xray.looseProfiles,'));
+      // Build 2205 (scan 90): summary derives from the
+      // shown (filtered) rows.
+      expect(
+        servers,
+        contains('profiles: _shown(_bySubCache[sub.id] ?? const []),'),
+      );
+      expect(servers, contains('profiles: _shown(_looseCache),'));
     });
 
     testWidgets('Accounts band: summary matches tested rows '

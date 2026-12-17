@@ -91,10 +91,10 @@ Future<XrayController> pumpSettings(WidgetTester tester) async {
 
 void main() {
   group('LAN sharing model (build 2062)', () {
-    test('defaults are off, and auth is not ready with empty creds', () {
+    test('sharing defaults off, auth defaults ON (2205 scan 47)', () {
       final s = XraySettings();
       expect(s.lanShareEnabled, isFalse);
-      expect(s.lanShareAuth, isFalse);
+      expect(s.lanShareAuth, isTrue);
       expect(s.lanShareUser, '');
       expect(s.lanSharePass, '');
       expect(s.lanShareAuthReady, isFalse);
@@ -135,7 +135,8 @@ void main() {
         'lanSharePass': true,
       });
       expect(s.lanShareEnabled, isFalse);
-      expect(s.lanShareAuth, isFalse);
+      // Wrong-typed falls back to the shipped default: auth ON.
+      expect(s.lanShareAuth, isTrue);
       expect(s.lanShareUser, '');
       expect(s.lanSharePass, '');
       expect(s.lanShareAuthReady, isFalse);
@@ -153,15 +154,23 @@ void main() {
       }
     });
 
-    test('sharing on: 0.0.0.0, still noauth without auth', () {
+    test('sharing on without ready auth: fail-closed loopback (2205)', () {
+      // Auth defaults ON with empty creds: never an open
+      // LAN proxy — the inbounds stay on loopback.
       final s = XraySettings()..lanShareEnabled = true;
       final inbounds = inboundsOf(s);
       for (final tag in const ['socks', 'http']) {
         final ib = inbound(inbounds, tag);
-        expect(ib['listen'], '0.0.0.0');
-        expect(ib['settings']['auth'], 'noauth');
+        expect(ib['listen'], '127.0.0.1');
         expect(ib['settings'], isNot(contains('accounts')));
       }
+      // Auth explicitly OFF also fails closed: LAN sharing
+      // is never an open proxy (scan 47).
+      final open = XraySettings()
+        ..lanShareEnabled = true
+        ..lanShareAuth = false;
+      expect(inbound(inboundsOf(open), 'socks')['listen'], '127.0.0.1');
+      expect(inbound(inboundsOf(open), 'http')['listen'], '127.0.0.1');
     });
 
     test('auth-ready: password + accounts on BOTH inbounds', () {
@@ -419,8 +428,14 @@ void main() {
       });
       await tester.pump();
       expect(find.text('Require username and password'), findsOneWidget);
+      // Build 2205: auth defaults ON, so the caption is the
+      // incomplete-creds one, never the open-proxy one.
       expect(
         find.text('Anyone on your Wi-Fi can use the tunnel.'),
+        findsNothing,
+      );
+      expect(
+        find.textContaining('Enter a username and password'),
         findsOneWidget,
       );
       // Either a real LAN address row or the no-Wi-Fi message.
@@ -445,7 +460,7 @@ void main() {
       expect(find.text('Password'), findsOneWidget);
       expect(
         find.text(
-          'Enter a username and password — until then the shared proxy has no login.',
+          'Enter a username and password — until then sharing stays on this device only.',
         ),
         findsOneWidget,
       );
@@ -468,7 +483,7 @@ void main() {
       await tester.pump();
       expect(
         find.text(
-          'Enter a username and password — until then the shared proxy has no login.',
+          'Enter a username and password — until then sharing stays on this device only.',
         ),
         findsNothing,
       );

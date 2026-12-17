@@ -60,7 +60,7 @@ class WstunnelPlatform {
 
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('wstunnelStop');
+      await _channel.invokeMethod('wstunnelStop').timeout(const Duration(seconds: 15));
     } catch (_) {
       // Already gone.
     }
@@ -69,7 +69,7 @@ class WstunnelPlatform {
   static Future<WstunnelState> state() async {
     try {
       final m = await _channel
-          .invokeMapMethod<String, dynamic>('wstunnelState');
+          .invokeMapMethod<String, dynamic>('wstunnelState').timeout(const Duration(seconds: 10));
       if (m == null) return const WstunnelState();
       final s = WstunnelState(
         available: m['available'] as bool? ?? false,

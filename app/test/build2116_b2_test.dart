@@ -314,6 +314,12 @@ void main() {
       var fetchOk = false;
 
       setUp(() {
+        // Reset every fake: a previous test's fetchOk must
+        // not leak into the nothing-carrying verdict.
+        exitLands = false;
+        checkMs = -1;
+        stateRunning = true;
+        fetchOk = false;
         controller = XrayController();
         controller.state = const XrayState(
           running: true,
@@ -403,6 +409,7 @@ void main() {
         () async {
           exitLands = false;
           checkMs = -1;
+          fetchOk = false;
           stateRunning = true;
           expect(await controller.awaitXrayCarries(() {}), isFalse);
         },
@@ -429,7 +436,7 @@ void main() {
       // above stand); what this pin now guards is the
       // gate's ABSENCE and the unverified adoption.
       final src = File('lib/xray/xray_controller.dart').readAsStringSync();
-      final start = src.indexOf('Future<void> _connectSelected() async {');
+      final start = src.indexOf('Future<void> _connectSelected({Profile? profileOverride}) async {');
       final end = src.indexOf(
         'Future<void> disconnect({\n    bool consumeChainExit = true,\n    Object? labInternalStopToken,\n    bool labAutomatic = false,\n  }) async {',
       );

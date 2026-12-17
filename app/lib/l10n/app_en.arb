@@ -1646,7 +1646,7 @@
   "emberSettingsEnterAPortNumber": "Enter a port number.",
   "emberSettingsEnterAUsername": "Enter a username.",
   "emberSettingsEnterAUsernameAnd": "Enter a username and password — until then the local proxies have no login.",
-  "emberSettingsEnterAUsernameAnd2": "Enter a username and password — until then the shared proxy has no login.",
+  "emberSettingsEnterAUsernameAnd2": "Enter a username and password — until then sharing stays on this device only.",
   "emberSettingsEveryMinutes": "Every {scheduledTestIntervalMin} minutes",
   "@emberSettingsEveryMinutes": {
     "placeholders": {
@@ -6607,5 +6607,26 @@
         "type": "String"
       }
     }
-  }
+  },
+  "emberShellConnecting": "Connecting…",
+  "emberShellProtected": "PROTECTED",
+  "emberShellNotProven": "NOT PROVEN",
+  "emberShellTunnelUpNotProven": "Tunnel up — traffic not proven",
+  "emberShellLocation": "LOCATION",
+  "emberShellUp": "UP",
+  "emberShellDown": "DOWN",
+  "emberShellServers": "SERVERS",
+  "emberShellProfile": "PROFILE",
+  "emberBatteryReportMeasuredOf": "Measured in {measured} of {sessions} sessions",
+  "@emberBatteryReportMeasuredOf": {"placeholders": {"measured": {"type": "String"}, "sessions": {"type": "String"}}},
+  "emberBatteryReportChargingExcluded": "{count} charging session(s) excluded from drain",
+  "@emberBatteryReportChargingExcluded": {"placeholders": {"count": {"type": "String"}}},
+  "emberBatteryReportIncompleteSessions": "{count} incomplete session(s) (app stopped)",
+  "@emberBatteryReportIncompleteSessions": {"placeholders": {"count": {"type": "String"}}},
+  "emberBatteryReportLastSession": "Last session {date}",
+  "@emberBatteryReportLastSession": {"placeholders": {"date": {"type": "String"}}},
+  "emberBatteryReportRateNeedsMore": "Per-hour rate appears after 30 min of measured sessions",
+  "emberBatteryReportHistoryWindow": "History keeps the last 90 days (up to 200 sessions).",
+  "emberProfileRowMoreActions": "More actions for {name}",
+  "@emberProfileRowMoreActions": {"placeholders": {"name": {"type": "String"}}}
 }

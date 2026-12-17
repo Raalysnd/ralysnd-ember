@@ -14,7 +14,7 @@ import java.security.cert.X509Certificate
 
 /**
  * B2180 extraction from donor quick/QuickScanner.kt (B-4): ONLY tcpOpen +
- * tlsAnswers (+ private TrustEverything), verbatim. measure / measureRaw /
+ * tlsAnswers, verbatim (2205: name-checking trust). measure / measureRaw /
  * measureAll NOT copied (need FreeConfigEngine + MlmPoolClient + XrayJsonGenerator).
  */
 object QuickScanner {
@@ -63,7 +63,10 @@ object QuickScanner {
                 raw.connect(java.net.InetSocketAddress(config.address, config.port), TLS_TIMEOUT_MS)
                 raw.soTimeout = TLS_TIMEOUT_MS
                 val ctx = javax.net.ssl.SSLContext.getInstance("TLS")
-                ctx.init(null, arrayOf<javax.net.ssl.TrustManager>(TrustEverything), java.security.SecureRandom())
+                // Build 2205 (scan 81): not trust-everything
+                // — a certificate counts only when issued
+                // for the probed name (see NameCheckingTrust).
+                ctx.init(null, arrayOf<javax.net.ssl.TrustManager>(NameCheckingTrust(serverName)), java.security.SecureRandom())
                 val ssl = ctx.socketFactory.createSocket(raw, serverName, config.port, false)
                         as javax.net.ssl.SSLSocket
                 // The name has to travel as SNI, which is the whole point of this check.
@@ -80,10 +83,50 @@ object QuickScanner {
         }
     }
 
-/** Certificates are irrelevant here -- see [tlsAnswers]. */
-    private object TrustEverything : javax.net.ssl.X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
-        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
+/**
+     * Build 2205 (scan 81): reachability-probe trust. A
+     * self-signed certificate FOR the probed name is
+     * normal for these servers and passes; a certificate
+     * for any other name (an intercepting middlebox)
+     * fails the handshake. No credential or user data is
+     * ever sent on this probe — the SNI name is the whole
+     * payload — and the real connect verifies with the
+     * profile's own settings.
+     */
+    private class NameCheckingTrust(private val serverName: String) : javax.net.ssl.X509TrustManager {
+        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
+            throw java.security.cert.CertificateException("client certificates are not accepted")
+        }
+
+        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {
+            val cert = chain?.firstOrNull()
+                ?: throw java.security.cert.CertificateException("no certificate")
+            val names = mutableListOf<String>()
+            runCatching {
+                cert.subjectAlternativeNames?.forEach { entry ->
+                    if (entry.size >= 2 && entry[0] == 7 || entry.size >= 2 && entry[0] == 2) {
+                        (entry[1] as? String)?.let { names += it }
+                    }
+                }
+            }
+            if (names.isEmpty()) {
+                Regex("CN=([^,]+)").find(cert.subjectX500Principal.name)
+                    ?.groupValues?.get(1)?.trim()?.let { names += it }
+            }
+            val host = serverName.lowercase()
+            val ok = names.any { raw ->
+                val pattern = raw.lowercase()
+                if (pattern.startsWith("*.")) {
+                    val suffix = pattern.substring(1)
+                    host.endsWith(suffix) && host.length > suffix.length &&
+                        !host.substring(0, host.length - suffix.length).contains('.')
+                } else {
+                    host == pattern
+                }
+            }
+            if (!ok) throw java.security.cert.CertificateException("certificate is not for $serverName")
+        }
+
         override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
     }
 }

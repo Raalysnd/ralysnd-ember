@@ -46,6 +46,12 @@ android {
             )
         }
         jniLibs {
+            // Recorded decision (scan 98, 2205): legacy
+            // packaging stays — the sidecar engines are
+            // exec'd from nativeLibraryDir, which requires
+            // the .so files extracted on install. Changing
+            // this breaks every subprocess core; it is not
+            // an oversight.
             useLegacyPackaging = true
             // Build 2069 (Psiphon transplant): libpgjni.so
             // ships BYTE-EXACT as ralysnd ships it — ralysnd's
@@ -104,6 +110,35 @@ android {
             // patched: AGP's strip would trim bytes the
             // recorded sha256 (057bf715…) is verified against.
             keepDebugSymbols += "**/liburcore.so"
+            // Build 2205 (scan finding 76): AGP's strip task
+            // silently trimmed SEVEN more vendored libraries
+            // (proven on the packaged 2204 APK: libemberwarp,
+            // libgojni, libolcrtc, libsudokubox, libtunlink,
+            // libxray, libzapret all shipped smaller than
+            // their vendored bytes), so byte-for-byte
+            // provenance against the recorded artifacts was
+            // impossible for them. Every vendored .so now
+            // keeps its symbols: the packaged bytes equal
+            // the vendored bytes, and
+            // scripts/check-concord-dex.py gates the packaged
+            // APK on exactly that (the one exception is
+            // libhevbridge.so, whose SONAME CI rewrites —
+            // scan finding 30 — verified there by
+            // normalising that one string). The remaining
+            // jniLibs (libaether/libemberopenvpn/
+            // libhevbridge/libtun2socks) are listed too so a
+            // future AGP cannot start trimming them silently.
+            keepDebugSymbols += "**/libemberwarp.so"
+            keepDebugSymbols += "**/libgojni.so"
+            keepDebugSymbols += "**/libolcrtc.so"
+            keepDebugSymbols += "**/libsudokubox.so"
+            keepDebugSymbols += "**/libtunlink.so"
+            keepDebugSymbols += "**/libxray.so"
+            keepDebugSymbols += "**/libzapret.so"
+            keepDebugSymbols += "**/libaether.so"
+            keepDebugSymbols += "**/libemberopenvpn.so"
+            keepDebugSymbols += "**/libhevbridge.so"
+            keepDebugSymbols += "**/libtun2socks.so"
         }
     }
 
@@ -139,11 +174,13 @@ android {
         // arm64-only — same shipped bytes, no fat
         // intermediate, and a future ABI cannot sneak in.
         // NOT done, deliberately: no core.aar go.*
-        // stripping (2181 launch crash), no R8 minify
-        // enablement (2028 JNI-by-name lesson), no geo
-        // dedupe (assets/geo and assets/mozilla-geo are
-        // genuinely different data — different hashes and
-        // tag sets; see pubspec.yaml).
+        // stripping (2181 launch crash), no geo dedupe
+        // (assets/geo and assets/mozilla-geo are genuinely
+        // different data — different hashes and tag sets;
+        // see pubspec.yaml). R8 minify IS on (declared
+        // explicitly in buildTypes.release below — scan
+        // finding 74: it was on via the Flutter plugin
+        // while this comment claimed the opposite).
         ndk {
             abiFilters += "arm64-v8a"
         }
@@ -205,6 +242,24 @@ android {
             // a machine without the key) with the debug key, which cannot
             // update an installed release.
             signingConfig = signingConfigs.getByName(if (releaseKey.isEmpty) "debug" else "release")
+            // Build 2205 (scan finding 74): R8 minify +
+            // resource shrinking are declared HERE, not
+            // left implicit. They were already ON — the
+            // Flutter Gradle plugin sets both on the release
+            // build type (FlutterPlugin.kt:218-219 in the
+            // pinned Flutter 3.47.7) — while a comment in
+            // defaultConfig claimed "no R8 minify
+            // enablement", the opposite of the packaged
+            // truth (2198's renamed Concord callbacks proved
+            // R8 runs). Same values the plugin sets, so the
+            // packaged shape does not change; the declaration
+            // makes the contract visible and a plugin-default
+            // change cannot silently flip it. The keep rules
+            // in proguard-rules.pro + the packaged-dex gate
+            // (scripts/check-concord-dex.py) are what make
+            // R8 safe for the JNI-by-name contracts.
+            isMinifyEnabled = true
+            isShrinkResources = true
             // Build 2028: the OpenVPN bridge resolves its Session
             // callbacks by name from native code; R8 must not strip
             // or rename them (it did in builds 2025-2027, removing

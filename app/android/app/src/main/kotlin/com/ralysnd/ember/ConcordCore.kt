@@ -73,6 +73,24 @@ object ConcordCore {
     // stop supersede an in-flight start.
     private val generation = AtomicLong(0)
     @Volatile private var startThread: Thread? = null
+    private val claimLock = Any()
+
+    /**
+     * Build 2205 (scan 1/3): claim a start generation at
+     * MethodChannel receipt. A second start while one is
+     * in flight claims NOTHING (-1) and — critically —
+     * does not advance the generation, which used to kill
+     * the first start it was merely duplicating.
+     */
+    @Volatile private var claimedPending: Long = 0
+
+    fun claimStart(): Long = synchronized(claimLock) {
+        if (startThread?.isAlive == true || claimedPending != 0L) {
+            -1
+        } else {
+            generation.incrementAndGet().also { claimedPending = it }
+        }
+    }
     @Volatile private var protectFailed = false
 
     private val nextId = AtomicLong(1)
@@ -307,7 +325,13 @@ object ConcordCore {
                         ),
                     5_000,
                 )
-                val home = File(context.filesDir, "concord")
+                // Build 2205 (scan 45): the core home is under
+                // noBackupFilesDir — Dart writes the session
+                // YAML there (credentials, 0600), and
+                // config.apply confines the profile path to
+                // the home, so home and config must move
+                // together or every Concord start rejects.
+                val home = File(context.noBackupFilesDir, "concord")
                 home.mkdirs()
                 homeDir = home
                 step = "init"
@@ -336,7 +360,7 @@ object ConcordCore {
 
     /**
      * Start serving the profile YAML at [configPath]
-     * (written by Dart into filesDir/concord/). The file
+     * (written by Dart into noBackupFilesDir/concord/). The file
      * must live inside the core home; Dart writes it
      * there. Returns true when the start was accepted;
      * readiness (listener accepts) completes
@@ -352,11 +376,29 @@ object ConcordCore {
         context: Context,
         configPath: String,
         overlay: JSONObject? = null,
+        claimedGen: Long = 0,
     ): Boolean {
-        val gen = generation.incrementAndGet()
-        if (startThread?.isAlive == true) {
+        // Build 2205 (scan 3): the already-starting check
+        // comes FIRST and mutates nothing of the in-flight
+        // start (no generation bump, no stage stamp).
+        val gen = synchronized(claimLock) {
+            when {
+                startThread?.isAlive == true -> -1L
+                claimedGen == -1L -> -1L
+                claimedGen != 0L && claimedGen != generation.get() -> -2L
+                claimedGen != 0L -> claimedGen
+                else -> generation.incrementAndGet()
+            }
+        }
+        if (gen == -1L) {
             lastError = "$LABEL is already starting"
-            stage = "error"
+            return false
+        }
+        if (gen == -2L) {
+            synchronized(claimLock) {
+                if (claimedPending == claimedGen) claimedPending = 0
+            }
+            lastError = "$LABEL start was stopped before it ran"
             return false
         }
         stage = "starting"
@@ -371,7 +413,31 @@ object ConcordCore {
                     if (code.isEmpty()) code = step
                     return@Thread
                 }
-                val home = homeDir ?: File(appCtx.filesDir, "concord")
+                // Build 2205 (scan 15): a start over a LIVE
+                // session stops the old engine and waits
+                // its listener down BEFORE config.apply —
+                // otherwise the old listener answered the
+                // readiness check and the new profile was
+                // declared ready on the old session.
+                if (running || listenerUp()) {
+                    step = "stop-previous"
+                    runCatching { rpc("engine.stop", JSONObject(), 5_000) }
+                    val downDeadline = System.currentTimeMillis() + 3_000
+                    while (listenerUp() &&
+                        System.currentTimeMillis() < downDeadline
+                    ) {
+                        Thread.sleep(100)
+                    }
+                    if (listenerUp()) {
+                        code = "listener-still-open"
+                        throw IllegalStateException(
+                            "$LABEL previous listener did not close",
+                        )
+                    }
+                    running = false
+                }
+                if (gen != generation.get()) return@Thread
+                val home = homeDir ?: File(appCtx.noBackupFilesDir, "concord")
                 // Build 2204 (owner report 2203, config-apply
                 // failure): the profile path must be ABSOLUTE.
                 // Concord's read_caller (platform home/mod.rs)
@@ -445,11 +511,13 @@ object ConcordCore {
                 // — verify the port actually answers, and
                 // name the step instead of an empty error.
                 step = "listener"
-                var up = listenerUp()
+                // Identity-checked (scan 36): a foreign
+                // listener on the port is not readiness.
+                var up = listenerIdentityUp()
                 val deadline = System.currentTimeMillis() + 3_000
                 while (!up && System.currentTimeMillis() < deadline) {
                     Thread.sleep(100)
-                    up = listenerUp()
+                    up = listenerIdentityUp()
                 }
                 if (!up) {
                     code = "listener-not-open"
@@ -491,7 +559,10 @@ object ConcordCore {
             }
         }, "concord-start")
         t.isDaemon = true
-        startThread = t
+        synchronized(claimLock) {
+            startThread = t
+            if (claimedPending == gen) claimedPending = 0
+        }
         t.start()
         return true
     }
@@ -505,7 +576,26 @@ object ConcordCore {
      */
     fun stop() {
         generation.incrementAndGet()
-        startThread?.interrupt()
+        synchronized(claimLock) { claimedPending = 0 }
+        val starting = startThread
+        starting?.interrupt()
+        if (starting?.isAlive == true) {
+            // Build 2205 (Concord audit): a stop racing an
+            // in-flight start used to RPC engine.stop
+            // concurrently with config.apply/engine.start;
+            // the RPC errored (nothing started yet) and
+            // stop stamped running=true/stage=error over a
+            // session the start thread then aborted by
+            // generation. Wait (bounded — the start RPCs
+            // are timeout-bounded and the interrupt cuts
+            // its sleeps) for the start to observe the
+            // generation bump and unwind, then judge the
+            // settled state below.
+            try {
+                starting.join(10_000)
+            } catch (_: InterruptedException) {
+            }
+        }
         if (session == 0L ||
             (!running && startThread?.isAlive != true && !listenerUp())
         ) {
@@ -555,11 +645,38 @@ object ConcordCore {
             true
         }.getOrDefault(false)
 
+    private fun listenerIdentityUp(): Boolean =
+        runCatching {
+            Socket().use { s ->
+                s.connect(InetSocketAddress("127.0.0.1", PORT), 300)
+                s.soTimeout = 1_000
+                s.getOutputStream().apply {
+                    write(byteArrayOf(5, 1, 0))
+                    flush()
+                }
+                val a = s.getInputStream().read()
+                val b = s.getInputStream().read()
+                a == 5 && b in 0..255
+            }
+        }.getOrDefault(false)
+
     private fun listenerReady(): Boolean {
         if (!running) return false
+        // Build 2205 (scan 36): identity, not just an open
+        // port — the mixed inbound must answer a SOCKS5
+        // greeting (05 <method>).
         return runCatching {
-            Socket().use { it.connect(InetSocketAddress("127.0.0.1", PORT), 300) }
-            true
+            Socket().use { s ->
+                s.connect(InetSocketAddress("127.0.0.1", PORT), 300)
+                s.soTimeout = 1_000
+                s.getOutputStream().apply {
+                    write(byteArrayOf(5, 1, 0))
+                    flush()
+                }
+                val a = s.getInputStream().read()
+                val b = s.getInputStream().read()
+                a == 5 && b in 0..255
+            }
         }.getOrDefault(false)
     }
 

@@ -135,9 +135,6 @@ void main() {
     final svc = src(
       'android/app/src/main/kotlin/com/ralysnd/ember/PsiphonVpnService.kt',
     );
-    final box = src(
-      'android/app/src/main/kotlin/com/ralysnd/ember/PsiphonBoxCore.kt',
-    );
 
     test('the service loads the entries before the library '
         'call (build 2091: the AAR is the provider again)', () {
@@ -160,16 +157,15 @@ void main() {
       );
     });
 
-    test('the box core owns the asset path and the log tail', () {
+    test('the dead box core is deleted (build 2205)', () {
       expect(
-        box.contains(
-          'flutter_assets/assets/psiphon/embedded_servers.txt',
-        ),
-        isTrue,
+        File(
+          'android/app/src/main/kotlin/com/ralysnd/ember/'
+          'PsiphonBoxCore.kt',
+        ).existsSync(),
+        isFalse,
       );
-      expect(box.contains('fun extractEmbeddedEntries'), isTrue);
-      expect(box.contains('fun logTail'), isTrue);
-      expect(box.contains('psiphonbox-stdout.log'), isTrue);
+      expect(svc.contains('PsiphonBoxCore.start('), isFalse);
     });
 
     test('establishment failures carry the ladder evidence '

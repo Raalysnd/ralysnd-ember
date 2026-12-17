@@ -448,14 +448,23 @@ const int masqueProofAllowanceMs = 135000;
 /// The rungs the ladder walks (MasqueRung, native side).
 const int masqueLadderRungCount = 5;
 
-/// The Dart backstop for one masque-auto connect: every
-/// rung's wait + proofs, plus a minute of channel slack.
+/// The Dart backstop for one masque-auto connect.
+/// Build 2205 (scan 31): the native walk's budget check
+/// runs BETWEEN rungs, so a rung started just inside the
+/// total can overshoot by its own wait + proofs, and the
+/// SNI probe rides before the walk — the old "+60 s
+/// slack" timed out first and tore down a ladder that
+/// was still inside its native bound (teardown then
+/// queued behind it). The backstop now covers the
+/// native total + one rung's proof allowance + probe/
+/// channel slack, so native always answers first.
 Duration masqueAutoConnectTimeout(String scan) => Duration(
   milliseconds:
       masqueLadderRungCount *
           (masqueScanDeadlineMs(scan) +
               masqueRungHeadroomMs +
               masqueProofAllowanceMs) +
+      masqueProofAllowanceMs +
       60000,
 );
 
@@ -507,8 +516,12 @@ class AetherPlatform {
     return m.map((k, v) => MapEntry(k.toString(), v));
   }
 
-  static Future<void> stop(String engine) =>
-      _channel.invokeMethod<void>('aetherStop', {'engine': engine});
+  /// Build 2205 (scan 79): bounded — a hung platform stop
+  /// must not hang the disconnect future forever. The
+  /// throw is the caller's signal the stop is unproven.
+  static Future<void> stop(String engine) => _channel
+      .invokeMethod<void>('aetherStop', {'engine': engine})
+      .timeout(const Duration(seconds: 15));
 
   static Future<AetherState> state(String engine) async {
     // Build 2116 (AB-11): a channel throw here used to
@@ -517,10 +530,9 @@ class AetherPlatform {
     // state. A state read that cannot be answered reads
     // as stopped, the Warp/Sidecar treatment.
     try {
-      final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-        'aetherState',
-        {'engine': engine},
-      );
+      final m = await _channel
+          .invokeMapMethod<dynamic, dynamic>('aetherState', {'engine': engine})
+          .timeout(const Duration(seconds: 10));
       return m == null ? const AetherState() : AetherState.fromMap(m);
     } catch (_) {
       return const AetherState();
@@ -543,11 +555,18 @@ class AetherPlatform {
   /// One Cloudflare trace through the slot's SOCKS (the cfwarp
   /// connect proof and both pages' exit card). Null on failure.
   static Future<Map<String, String>?> trace(String engine) async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>('aetherTrace', {
-      'engine': engine,
-    });
-    if (m == null) return null;
-    return m.map((k, v) => MapEntry(k.toString(), v.toString()));
+    // Build 2205 (scan 41): a trace CHANNEL error is a
+    // silent trace (null), never a connect-killing throw
+    // — the data proof is the gate, the trace advisory.
+    try {
+      final m = await _channel
+          .invokeMapMethod<dynamic, dynamic>('aetherTrace', {'engine': engine})
+          .timeout(const Duration(seconds: 30));
+      if (m == null) return null;
+      return m.map((k, v) => MapEntry(k.toString(), v.toString()));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Real transfers through the slot's SOCKS (build 2080, the
@@ -557,12 +576,17 @@ class AetherPlatform {
   /// ms}); null when the platform call itself failed. Blocking
   /// on the platform side (up to ~45 s).
   static Future<Map<String, dynamic>?> dataProbe(String engine) async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-      'aetherDataProbe',
-      {'engine': engine},
-    );
-    if (m == null) return null;
-    return m.map((k, v) => MapEntry(k.toString(), v));
+    try {
+      final m = await _channel
+          .invokeMapMethod<dynamic, dynamic>('aetherDataProbe', {
+            'engine': engine,
+          })
+          .timeout(const Duration(seconds: 60));
+      if (m == null) return null;
+      return m.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Raises (or drops) the device TUN against a slot's SOCKS —
@@ -576,27 +600,36 @@ class AetherPlatform {
     String dns = '1.1.1.1',
     bool ipv6 = true,
     bool killSwitch = false,
-  }) => _channel.invokeMethod<void>('socksTunSetOn', {
-    'on': on,
-    'name': name,
-    'dns': dns,
-    'ipv6': ipv6,
-    'mtu': mtu,
-    'socksPort': socksPort,
-    'engine': engine,
-    // Build 2097 (post-2096 audit C7): the native handler
-    // has read this argument since build 2063 — the Dart
-    // side simply never sent it, so the Settings kill
-    // switch silently did nothing for the WARP/MASQUE
-    // (Aether) tunnels while its copy promised coverage.
-    'killSwitch': killSwitch,
-  });
+  }) => _channel
+      .invokeMethod<void>('socksTunSetOn', {
+        'on': on,
+        'name': name,
+        'dns': dns,
+        'ipv6': ipv6,
+        'mtu': mtu,
+        'socksPort': socksPort,
+        'engine': engine,
+        // Build 2097 (post-2096 audit C7): the native handler
+        // has read this argument since build 2063 — the Dart
+        // side simply never sent it, so the Settings kill
+        // switch silently did nothing for the WARP/MASQUE
+        // (Aether) tunnels while its copy promised coverage.
+        'killSwitch': killSwitch,
+      })
+      .timeout(const Duration(minutes: 3)); // consent wait included
 
   /// The TUN service's session state (shared with the V2Ray
   /// engine's bridge reads: running, name, sinceMs, up, down).
   static Future<Map<String, dynamic>> tunState() async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>('xrayState');
-    if (m == null) return const {};
-    return m.map((k, v) => MapEntry(k.toString(), v));
+    // Build 2205 (scan 40): never throws into the poller.
+    try {
+      final m = await _channel
+          .invokeMapMethod<dynamic, dynamic>('xrayState')
+          .timeout(const Duration(seconds: 10));
+      if (m == null) return const {};
+      return m.map((k, v) => MapEntry(k.toString(), v));
+    } catch (_) {
+      return const {};
+    }
   }
 }

@@ -1050,17 +1050,35 @@ class OpenVpnService : VpnService() {
             // (openvpn-nodata-diagnosis.md cause 2). The route
             // is added only when an IPv6 address was applied.
             val ipv6Applied = appliedAddresses.any { it.contains(':') }
-            // Build 2125 (audit A25-25 / P-04 remainder):
-            // publish the family verdict for the state map
-            // (see the companion's ipv6Captured).
-            OpenVpnService.ipv6Captured = ipv6Applied
+            // Build 2205 (scan 18): IPv6 is ALWAYS captured.
+            // A session that carries it routes ::/0 into the
+            // tunnel; an IPv4-only session captures ::/0
+            // onto the unique-local blackhole address (the
+            // Mozilla/Psiphon shape, fd00…/128) so IPv6
+            // enters the TUN and dies there instead of
+            // leaking on the physical link — the pre-2205
+            // shape left the family uncaptured. Apps fall
+            // back to IPv4, which the tunnel carries.
+            OpenVpnService.ipv6Captured = true
             if (ipv6Applied) {
                 runCatching { b.addRoute("::", 0) }
                 appliedRoutes += "::/0 (capture)"
             } else {
+                // IPv6 needs a 1280 minimum link MTU or the
+                // kernel refuses the address (Psiphon's
+                // clampMtu lesson); raise a smaller applied
+                // MTU before establish.
+                if (appliedMtu in 1 until 1280) {
+                    appliedMtu = 1280
+                    runCatching { b.setMtu(appliedMtu) }
+                }
+                runCatching { b.addAddress(IPV6_BLACKHOLE, 128) }
+                runCatching { b.addRoute("::", 0) }
+                appliedAddresses += "$IPV6_BLACKHOLE/128 (blackhole)"
+                appliedRoutes += "::/0 (blackhole)"
                 OpenVpnCore.log(
                     this@OpenVpnService,
-                    "tun: no IPv6 address applied; not capturing ::/0",
+                    "tun: no IPv6 in session; ::/0 captured to blackhole",
                 )
             }
             if (!dnsAdded) {
@@ -1695,6 +1713,11 @@ class OpenVpnService : VpnService() {
          */
         @Volatile
         var ipv6Captured = false
+
+        /** Build 2205 (scan 18): the capture-and-drop IPv6
+         *  address for IPv4-only sessions (MLM's
+         *  IPV6_BLACKHOLE, as Psiphon/Mozilla use). */
+        private const val IPV6_BLACKHOLE = "fd00:6e64:6f63::1"
 
         /** Build 2125 (audit A25-04): the kill-switch hold
          *  is in place — a connected session ended

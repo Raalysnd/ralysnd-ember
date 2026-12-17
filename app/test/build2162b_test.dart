@@ -525,11 +525,13 @@ void main() {
       // text preserved in app_en.arb, incl. "the current
       // network's gateway is used…").
       expect(editor, contains('emberProfileEditorAddressMode'));
-      expect(editor, contains("('fixed', AppLocalizations.of(context).emberProfileEditorFixedAddress)"));
-      expect(editor, contains("('gateway', AppLocalizations.of(context).emberProfileEditorNetworkGateway)"));
+      expect(editor, contains("'fixed',"));
+      expect(editor, contains('.emberProfileEditorFixedAddress,'));
+      expect(editor, contains("'gateway',"));
+      expect(editor, contains('.emberProfileEditorNetworkGateway,'));
       expect(
         editor,
-        contains("proto == Protocol.socks && _addressMode == 'gateway'"),
+        contains("_p.protocol == Protocol.socks && _p.addressMode == 'gateway'"),
       );
       expect(editor, contains('emberProfileEditorAddressTheCurrentNetwork'));
       expect(editor, contains('..addressMode = _addressMode'));

@@ -3,14 +3,66 @@
 ///   flutter test --update-goldens test/build2197_render_test.dart
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/ui/ember/ember_theme.dart';
 import 'package:firefox_vpn/ui/ember/map_widgets.dart';
 
+
+
+Future<void> _loadRealFonts() async {
+  Future<void> load(String family, List<String> files) async {
+    if (!files.every((f) => File(f).existsSync())) return;
+    final loader = FontLoader(family);
+    for (final f in files) {
+      final bytes = await File(f).readAsBytes();
+      loader.addFont(
+        Future.value(ByteData.view(Uint8List.fromList(bytes).buffer)),
+      );
+    }
+    await loader.load();
+  }
+
+  const dir =
+      '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts';
+  await load('Roboto', [
+    '$dir/Roboto-Regular.ttf',
+    '$dir/Roboto-Medium.ttf',
+    '$dir/Roboto-Bold.ttf',
+  ]);
+  await load('MaterialIcons', ['$dir/MaterialIcons-Regular.otf']);
+  await load('Vazirmatn', const [
+    'assets/fonts/Vazirmatn-Regular.ttf',
+    'assets/fonts/Vazirmatn-Medium.ttf',
+    'assets/fonts/Vazirmatn-SemiBold.ttf',
+    'assets/fonts/Vazirmatn-Bold.ttf',
+  ]);
+}
+
+/// Build 2205 repair: precache wait (2185 F-1 shape) so
+/// captures never bake a backdrop-less frame. These pages
+/// may carry no Image; an empty set is a no-op here.
+Future<void> _waitForImagesDecoded(WidgetTester tester) async {
+  final providers = <ImageProvider<Object>, BuildContext>{};
+  for (final element in find.byType(Image).evaluate()) {
+    final image = element.widget as Image;
+    providers.putIfAbsent(image.image, () => element);
+  }
+  await tester.runAsync(
+    () => Future.wait([
+      for (final entry in providers.entries)
+        precacheImage(entry.key, entry.value),
+    ]),
+  );
+}
+
 void main() {
+  setUpAll(_loadRealFonts);
   testWidgets('concord settings row', (tester) async {
     tester.view.physicalSize = const Size(822, 1830);
     tester.view.devicePixelRatio = 2;
@@ -48,6 +100,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await _waitForImagesDecoded(tester);
     expect(find.text('Concord engine'), findsOneWidget);
     await expectLater(
       find.byType(Scaffold),

@@ -223,8 +223,13 @@ void main() {
       // no chip selection needed first.
       expect(find.text('Ping'), findsNWidgets(2));
       expect(find.text('Not tested yet'), findsNWidgets(2));
-      // Beta's card is the second Ping.
+      // Beta's card is the second Ping. Build 2205
+      // (scan 52): the direct-scan exposure warning
+      // confirms first.
       await tester.tap(find.text('Ping').at(1));
+      await tester.pump();
+      expect(find.text('Direct scan'), findsOneWidget);
+      await tester.tap(find.text('Continue'));
       await tester.pump();
       await tester.pump();
       // Third pump: same microtask-hop shape as the band's

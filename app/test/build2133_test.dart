@@ -150,7 +150,7 @@ void main() {
 
   group('per-subscription ping', () {
     final pingAt = servers.indexOf('Future<void> _pingGroup({');
-    final pingBody = servers.substring(pingAt, pingAt + 1500);
+    final pingBody = servers.substring(pingAt, pingAt + 2800);
 
     test('the scoped ping runs the funnel over only the group members', () {
       expect(pingAt, greaterThanOrEqualTo(0));
@@ -211,7 +211,7 @@ void main() {
         // profiles and records on settings, through the
         // same build()-computed record closure.
         // PIN UPDATED by build 2195 (M4): the Manual card.
-        final at = servers.indexOf('members: xray.looseProfiles,');
+        final at = servers.indexOf('members: _shown(_looseCache),');
         expect(at, greaterThanOrEqualTo(0));
         final body = servers.substring(at, at + 900);
         expect(body, contains('xray.settings.looseLastPingMs ='));
@@ -304,7 +304,7 @@ void main() {
         // `daysLeft = sub.remainingDaysAt(xray.nowForUi())`
         // above, rendered when `daysLeft > 0`. Same three
         // conditions, same band.
-        final body = accounts.substring(at, at + 8000);
+        final body = accounts.substring(at, at + 14000);
         expect(body, contains('if (sub.totalBytes > 0)'));
         expect(body, contains('if (sub.expireEpochSec > 0)'));
         expect(body, contains('daysLeft > 0'));
@@ -338,6 +338,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2196'));
+    expect(pubspec, contains('version: 2.2.0+2205'));
   });
 }

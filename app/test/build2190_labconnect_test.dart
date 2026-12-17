@@ -515,7 +515,7 @@ void main() {
         select,
         contains(
           '_cancelDpiLabRunForConnect(); '
-          'unawaited(_switchOrConnect(p));',
+          '_guardSwitchOrConnect(p);',
         ),
       );
     });
@@ -875,7 +875,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2196'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2205'));
     });
   });
 
@@ -1232,7 +1232,7 @@ void main() {
           'p.id != _connectedProfileId) { '
           '_cancelDpiLabRunForConnect(); '
           '_releaseLabPhaseConnecting(); '
-          'unawaited(_switchOrConnect(p)); return; }',
+          '_guardSwitchOrConnect(p); return; }',
         ),
       );
       final switchOrConnect = _region(
@@ -1818,6 +1818,7 @@ void main() {
         contains(
           'if (!_labRealPhaseOpen || '
           '_dpiLabCancelRequested) return null; '
+          'if (servedViaSidecar(shaped)) return null; '
           'await _checkLabNativeStopSeq(); '
           'if (_dpiLabCancelRequested) return null; '
           'await refreshNetworkFingerprint(); '
@@ -3236,7 +3237,7 @@ void main() {
           '_engineActive(0) || _engineActive(2) || '
           '_engineActive(3) || _engineActive(4) || '
           '_engineActive(6) || _engineActive(7) || '
-          '_engineActive(8) || _engineActive(9);',
+          '_engineActive(8);',
         ),
       );
     });
@@ -3743,7 +3744,7 @@ void main() {
       // wait loop is deleted with the TUN borrow, so
       // the check region drops to zero raw reads and
       // the controller total drops by one.
-      expect(_count(flat, 'XrayPlatform.state()'), 16);
+      expect(_count(flat, 'XrayPlatform.state()'), 17); // +1 coreProblemSeq baseline
       final regions = <String, (String, String, int)>{
         'per-probe': (
           'Future<void> _checkLabNativeStopSeq()',
@@ -4110,7 +4111,7 @@ void main() {
           'static Future<BridgeState> state() async { '
           'try { return _withStartError( _stateFrom( '
           'await _channel.invokeMapMethod<String, dynamic>'
-          "('bridgeState'), ), lastStartError, ); "
+          "('bridgeState').timeout(const Duration(seconds: 10)), ), lastStartError, ); "
           '} catch (e) { '
           "return BridgeState(stage: 'error', error: '\$e'); "
           '} }',

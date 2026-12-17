@@ -233,7 +233,7 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): the menu label is
       // localized — ARB key emberProfileRowSandboxTest (en
       // text preserved in app_en.arb: 'Sandbox test').
-      expect(src, contains('child: Text(AppLocalizations.of(context).emberProfileRowSandboxTest)'));
+      expect(src, contains('AppLocalizations.of(context).emberProfileRowSandboxTest'));
       expect(src, contains('case \'sandbox\':'));
       expect(src, contains('xray.sandboxTest(profile)'));
       expect(src, contains('showSandboxTestSheet('));

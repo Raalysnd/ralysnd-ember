@@ -265,7 +265,7 @@ class PsiphonRegionsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: psiphon,
       builder: (context, _) {
         return ListView(
@@ -287,7 +287,7 @@ class PsiphonAboutView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: psiphon,
       builder: (context, _) {
         final state = psiphon.state;
@@ -335,8 +335,12 @@ class PsiphonAboutView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        state.connected
+                        state.connected && psiphon.trafficProven
                             ? l.statusConnected
+                            : state.connected
+                            ? AppLocalizations.of(
+                                context,
+                              ).emberShellTunnelUpNotProven
                             : state.running
                             ? l.stateConnecting
                             : l.statusDisconnected,
@@ -1038,7 +1042,7 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: text));
+                        await copySensitive(text);
                         if (context.mounted) {
                           ScaffoldMessenger.of(
                             context,
@@ -1339,7 +1343,7 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
 
   @override
   Widget build(BuildContext context) {
-    return ListenableBuilder(
+    return EmberPollBuilder(
       listenable: psiphon,
       builder: (context, _) {
         final settings = psiphon.settings;

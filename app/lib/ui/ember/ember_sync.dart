@@ -53,8 +53,11 @@ Map<String, Object?> buildEngineSections({
   AetherController? masque,
 }) => {
   if (openvpn != null)
+    // Build 2205 (scan 19): the scrubbed shape — inline
+    // private/tls-crypt keys never ride a backup, sealed
+    // or not (see OvpnProfile.toBackupJson).
     'openVpnProfiles': [
-      for (final p in openvpn.userProfiles) p.toJson(),
+      for (final p in openvpn.userProfiles) p.toBackupJson(),
     ],
   if (psiphon != null) 'psiphonSettings': psiphon.settings.toJson(),
   if (warp != null || masque != null)

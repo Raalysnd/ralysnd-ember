@@ -188,76 +188,19 @@ class DenseProfileRow extends StatelessWidget {
       if (profile.network.isNotEmpty) profile.network.toUpperCase(),
     ].join(' · ');
 
-    final mainLine = Row(
-      children: [
-        FlagCircle(code: profileDisplayCountryCode(profile) ?? '', size: 24),
-        const SizedBox(width: 8),
-        Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  // Build 2045: the name the user sees.
-                  profile.displayName,
-                  style: const TextStyle(
-                    fontSize: Ember.fontRowName,
-                    color: MapUi.text,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (activeHere) ...[
-                const SizedBox(width: 8),
-                Text(
-                  AppLocalizations.of(context).emberProfileRowActive,
-                  style: TextStyle(
-                    fontSize: Ember.fontMicro,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: Ember.orange,
-                  ),
-                ),
-              ],
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  segment,
-                  style: const TextStyle(
-                    fontSize: Ember.fontRowMeta,
-                    color: MapUi.faint,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (multiSelect)
-          Icon(
-            checked
-                ? Icons.check_circle_rounded
-                : Icons.radio_button_unchecked_rounded,
-            size: 22,
-            color: checked ? Ember.orange : MapUi.faint,
-          )
-        else ...[
-          ?status,
-          PopupMenuButton<String>(
+    // Build 2205 (scan 91): the menu rides the row's Stack
+    // as a full-height 48dp-wide overlay — hit area
+    // 48 x row-height, visual density (F-19) unchanged.
+    // In the main line it only reserves space.
+    final Widget? menu = multiSelect
+        ? null
+        : PopupMenuButton<String>(
             padding: EdgeInsets.zero,
-            // Build 2165 (fidelity gate): a custom child,
-            // not the icon form, and no 48dp button box —
-            // the icon form's internal IconButton and the
-            // old row's SizedBox(48) both floored the
-            // button at 48dp, which inflated the dense row
-            // to 64dp against the approved render's 40dp
-            // row. The child box is the row's own height
-            // budget (24dp).
+            tooltip: AppLocalizations.of(context)
+                .emberProfileRowMoreActions(profile.displayName),
             child: const SizedBox(
-              width: 36,
-              height: 24,
+              width: 48,
+              height: 48,
               child: Icon(
                 Icons.more_vert_rounded,
                 color: Ember.faint,
@@ -334,7 +277,66 @@ class DenseProfileRow extends StatelessWidget {
                 ),
               ),
             ],
+          );
+
+    final mainLine = Row(
+      children: [
+        FlagCircle(code: profileDisplayCountryCode(profile) ?? '', size: 24),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  // Build 2045: the name the user sees.
+                  profile.displayName,
+                  style: const TextStyle(
+                    fontSize: Ember.fontRowName,
+                    color: MapUi.text,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (activeHere) ...[
+                const SizedBox(width: 8),
+                Text(
+                  AppLocalizations.of(context).emberProfileRowActive,
+                  style: TextStyle(
+                    fontSize: Ember.fontMicro,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                    color: Ember.orange,
+                  ),
+                ),
+              ],
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  segment,
+                  style: const TextStyle(
+                    fontSize: Ember.fontRowMeta,
+                    color: MapUi.faint,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
+        ),
+        const SizedBox(width: 8),
+        if (multiSelect)
+          Icon(
+            checked
+                ? Icons.check_circle_rounded
+                : Icons.radio_button_unchecked_rounded,
+            size: 22,
+            color: checked ? Ember.orange : MapUi.faint,
+          )
+        else ...[
+          ?status,
+          const SizedBox(width: 48),
         ],
       ],
     );
@@ -404,35 +406,50 @@ class DenseProfileRow extends StatelessWidget {
     // Render row_c: the selected row wears the orange
     // gradient wash + a 2dp orange left bar; every row is
     // closed by its hairline.
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: multiSelect ? onToggleMulti : () => xray.select(profile),
-        onLongPress: multiSelect ? null : onEnterMulti,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: (selected || (multiSelect && checked))
-                ? MapUi.selectedGradient
-                : null,
-            border: const Border(bottom: BorderSide(color: MapUi.line)),
-          ),
-          child: Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
+    // Build 2205 (scan 92): the row announces itself as a
+    // selectable button with its state, instead of a pile
+    // of disconnected texts.
+    return Semantics(
+      button: true,
+      selected: selected || (multiSelect && checked),
+      label: [
+        profile.displayName,
+        segment,
+        if (activeHere) AppLocalizations.of(context).emberProfileRowActive,
+        if (profile.delayMs >= 0) '${latDigits(profile.delayMs)} ms',
+      ].join(', '),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: multiSelect ? onToggleMulti : () => xray.select(profile),
+          onLongPress: multiSelect ? null : onEnterMulti,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: (selected || (multiSelect && checked))
+                  ? MapUi.selectedGradient
+                  : null,
+              border: const Border(bottom: BorderSide(color: MapUi.line)),
+            ),
+            child: Stack(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: child,
                 ),
-                child: child,
-              ),
-              if (selected || (multiSelect && checked))
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: Container(width: 2, color: Ember.orange),
-                ),
-            ],
+                if (selected || (multiSelect && checked))
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    child: Container(width: 2, color: Ember.orange),
+                  ),
+                if (menu != null)
+                  Positioned(right: 0, top: 0, bottom: 0, child: menu),
+              ],
+            ),
           ),
         ),
       ),

@@ -67,9 +67,7 @@ class LogsPage extends StatefulWidget {
   /// Best-effort and silent: a failed read/write leaves
   /// the flag as it is, never a lie, never a crash.
   /// Returns true when a sticky ON was switched OFF.
-  static Future<bool> resetVerboseLogsAtStartup(
-    CoreController core,
-  ) async {
+  static Future<bool> resetVerboseLogsAtStartup(CoreController core) async {
     if (_LogsPageState._verboseAutoResetDone2183) return false;
     try {
       final config = await core.settings();
@@ -112,7 +110,7 @@ class LogsPage extends StatefulWidget {
   State<LogsPage> createState() => _LogsPageState();
 }
 
-class _LogsPageState extends State<LogsPage> {
+class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
   /// Levels from least to most severe; the filter shows a level and above.
   static const _levels = ['DEBUG', 'INFO', 'WARN', 'ERROR'];
   static const _max = 2000;
@@ -153,17 +151,52 @@ class _LogsPageState extends State<LogsPage> {
   /// under the hand that just switched it on.
   static bool _verboseAutoResetDone2183 = false;
 
+  /// Build 2205 (scan 93): the 1 s log poll runs only
+  /// while the page is foregrounded AND visible — it used
+  /// to keep reading in the background / on a hidden tab
+  /// for the page's whole mounted life.
+  bool _foreground = true;
+
+  void _syncTimer() {
+    final visible =
+        _foreground && (!mounted || TickerMode.valuesOf(context).enabled);
+    if (visible && _timer == null) {
+      _timer = Timer.periodic(const Duration(seconds: 1), (_) => _read());
+    } else if (!visible && _timer != null) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncTimer();
+    if (_foreground) _read();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _syncTimer();
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _after = widget.core.logsClearedAfter;
     _readVerbose();
     _read();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _read());
+    // Build 2205 repair: _syncTimer reads TickerMode, an
+    // inherited widget — illegal in initState. It runs from
+    // didChangeDependencies (called right after initState)
+    // and on lifecycle changes.
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _scroll.dispose();
     super.dispose();
@@ -466,9 +499,7 @@ class _LogsPageState extends State<LogsPage> {
     onPressed: visible.isEmpty
         ? null
         : () {
-            Clipboard.setData(
-              ClipboardData(text: visible.map(_line).join('\n')),
-            );
+            copySensitive(visible.map(_line).join('\n'));
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.logsCopied)));
           },
@@ -578,9 +609,11 @@ class _LogsPageState extends State<LogsPage> {
                                 )
                               : Text(
                                   _readFailed && _entries.isEmpty
-                                      ? AppLocalizations.of(context).emberOpenvpnPagesTheLogsCouldNot
+                                      ? AppLocalizations.of(context)
+                                            .emberOpenvpnPagesTheLogsCouldNot
                                       : _entries.isNotEmpty
-                                      ? AppLocalizations.of(context).emberLogsPageNoLinesMatchThe
+                                      ? AppLocalizations.of(context)
+                                            .emberLogsPageNoLinesMatchThe
                                       : l.noLogs,
                                   style: Ember.dimStyle,
                                 ),
@@ -654,12 +687,15 @@ class _LogLine extends StatelessWidget {
           children: [
             if (t != null)
               TextSpan(
-                text:
-                    AppLocalizations.of(context).emberLogsPageText((formatTime(t)).toString(), (t.second.toString().padLeft(2, '0')).toString()),
+                text: AppLocalizations.of(context).emberLogsPageText(
+                  (formatTime(t)).toString(),
+                  (t.second.toString().padLeft(2, '0')).toString(),
+                ),
                 style: const TextStyle(color: Ember.faint),
               ),
             TextSpan(
-              text: AppLocalizations.of(context).emberLogsPageText3((e.level.padRight(5)).toString()),
+              text: AppLocalizations.of(context)
+                  .emberLogsPageText3((e.level.padRight(5)).toString()),
               style: TextStyle(color: color, fontWeight: FontWeight.w700),
             ),
             TextSpan(text: e.message),

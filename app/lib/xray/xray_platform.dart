@@ -676,7 +676,11 @@ class XrayPlatform {
     return false;
   }
 
-  static Future<void> stop() => _channel.invokeMethod('xrayStop');
+  /// Build 2205 (scan 79): bounded — a hung platform stop
+  /// throws instead of hanging the disconnect forever;
+  /// callers that must not throw already catch.
+  static Future<void> stop() =>
+      _channel.invokeMethod('xrayStop').timeout(const Duration(seconds: 15));
 
   static Future<XrayState> state() async {
     // Build 2116 (AB-11): catch→stopped — a thrown state
@@ -689,7 +693,9 @@ class XrayPlatform {
   }
 
   static Future<XrayState> _state() async {
-    final m = await _channel.invokeMapMethod<String, dynamic>('xrayState');
+    final m = await _channel
+        .invokeMapMethod<String, dynamic>('xrayState')
+        .timeout(const Duration(seconds: 10));
     if (m == null) return XrayState.stopped;
     final awg = m['awg'] as bool? ?? false;
     // The handshake/transfer figures are computed by the
@@ -807,11 +813,17 @@ class XrayPlatform {
     String socksPass = '',
   }) async {
     try {
-      final v = await _channel.invokeMethod<int>('xrayTunnelCheck', {
-        'socksPort': socksPort,
-        'socksUser': socksUser,
-        'socksPass': socksPass,
-      });
+      // Build 2205 (scan 38): bounded at the native
+      // worst case (two 8 s targets) + slack, so one
+      // queued/slow check cannot burn a caller's whole
+      // proof deadline in a single await.
+      final v = await _channel
+          .invokeMethod<int>('xrayTunnelCheck', {
+            'socksPort': socksPort,
+            'socksUser': socksUser,
+            'socksPass': socksPass,
+          })
+          .timeout(const Duration(seconds: 20));
       return v ?? -1;
     } catch (_) {
       return -1;
