@@ -27,19 +27,47 @@ function Get-EmberFilterIds {
         if (-not (Test-Path filters.xml)) {
             throw 'netsh wfp show filters produced no filters.xml'
         }
-        $xml = Get-Content filters.xml -Raw
+        $filterPath = (Resolve-Path filters.xml).Path
     } finally {
         Pop-Location
     }
+    # Parse filters.xml as XML, never by splitting the text
+    # on '<item>' (CI 50082748045): a filter item nests its
+    # condition <item>s between providerKey and filterId,
+    # and provider/sublayer definition items carry the Ember
+    # provider GUID with no filterId at all, so a text chunk
+    # matching the GUID need not be a filter, nor contain
+    # its filterId. A real filter entry is an <item> whose
+    # direct children include providerKey plus filterKey
+    # (or layerKey/action); definition items and condition
+    # items have none of those filter children and are
+    # ignored. DTDs are prohibited: this script runs
+    # elevated and netsh never emits one.
+    $settings = New-Object System.Xml.XmlReaderSettings
+    $settings.DtdProcessing = [System.Xml.DtdProcessing]::Prohibit
+    $settings.XmlResolver = $null
+    $reader = [System.Xml.XmlReader]::Create($filterPath, $settings)
+    try {
+        $doc = New-Object System.Xml.XmlDocument
+        $doc.XmlResolver = $null
+        $doc.Load($reader)
+    } finally {
+        $reader.Dispose()
+    }
     $ids = @()
-    foreach ($item in ($xml -split '<item>')) {
-        if ($item -match [regex]::Escape($provider)) {
-            if ($item -match '<filterId>(\d+)</filterId>') {
-                $ids += [uint64]$Matches[1]
-            } else {
-                throw 'an Ember kill-switch filter has no filterId in the netsh output'
-            }
+    foreach ($item in $doc.SelectNodes('//item[providerKey and (filterKey or layerKey or action)]')) {
+        if ($item.SelectSingleNode('providerKey').InnerText.Trim() -ine $provider) {
+            continue
         }
+        $idNode = $item.SelectSingleNode('filterId')
+        if (-not $idNode -or $idNode.InnerText.Trim() -notmatch '^\d+$') {
+            throw 'an Ember kill-switch filter has no filterId in the netsh output'
+        }
+        $id = [uint64]$idNode.InnerText.Trim()
+        if ($id -eq 0) {
+            throw 'an Ember kill-switch filter has no filterId in the netsh output'
+        }
+        $ids += $id
     }
     return $ids
 }
