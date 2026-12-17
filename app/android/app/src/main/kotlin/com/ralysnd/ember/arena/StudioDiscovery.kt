@@ -180,7 +180,7 @@ class StudioDiscovery(private val context: Context) {
                     .build()
                 client.newCall(req).execute().use { res ->
                     if (!res.isSuccessful) {
-                        Log.w("StudioDiscovery", "delete $scriptName failed ${res.code}: ${res.body!!.string().take(200)}")
+                        Log.w("StudioDiscovery", "delete failed: HTTP ${res.code}")
                     }
                     res.isSuccessful
                 }

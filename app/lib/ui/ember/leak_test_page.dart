@@ -4,6 +4,8 @@
 /// cannot measure on-device. The verdict rows are built by
 /// the pure [leakRows] so the wording is unit-tested.
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -64,13 +66,19 @@ List<LeakRow> leakRows(LeakFacts f, [AppLocalizations? l]) {
     return [
       (
         label: l?.sectionConnection ?? 'Connection',
-        value: l?.emberLeakTestPageNothingIsConnectedConnect ?? 'Nothing is connected — connect first, then run the test.',
+        value:
+            l?.emberLeakTestPageNothingIsConnectedConnect ??
+            'Nothing is connected — connect first, then run the test.',
         ok: false,
       ),
     ];
   }
   return [
-    (label: l?.emberUrnetworkEnginePagesEngine ?? 'Engine', value: f.engineLabel, ok: true),
+    (
+      label: l?.emberUrnetworkEnginePagesEngine ?? 'Engine',
+      value: f.engineLabel,
+      ok: true,
+    ),
     (
       label: l?.emberLeakTestPageExitIp ?? 'Exit IP',
       value: f.exitIp.isEmpty
@@ -80,7 +88,8 @@ List<LeakRow> leakRows(LeakFacts f, [AppLocalizations? l]) {
           // baseline of the real address, so a bypassing
           // tunnel (exit IP = the real ISP address) would
           // read exactly like this row.
-          : l?.emberLeakTestPageTheAddressTheInternet((f.exitIp).toString()) ?? '${f.exitIp} — the address the internet sees. Ember has no pre-VPN reading of your real address to compare it with, so this row cannot prove the tunnel is carrying you.',
+          : l?.emberLeakTestPageTheAddressTheInternet((f.exitIp).toString()) ??
+                '${f.exitIp} — the address the internet sees. Ember has no pre-VPN reading of your real address to compare it with, so this row cannot prove the tunnel is carrying you.',
       ok: null,
     ),
     (
@@ -95,14 +104,20 @@ List<LeakRow> leakRows(LeakFacts f, [AppLocalizations? l]) {
       value: f.dnsEndpoint.isEmpty
           ? l?.emberLeakTestPageThisEngineManagesIts ?? 'This engine manages its own DNS; the app cannot see which resolver answers.'
           : f.dnsTunneled
-              // Build 2097 (post-2096 audit L-m): the row
-              // states the CONFIGURATION, not a measured
-              // fact — build 2096 demoted the green check
-              // (L7) but the text still asserted "your
-              // provider sees none of them" from the
-              // remote-DNS protocol setting alone.
-              ? l?.emberLeakTestPageThisSessionIsConfigured((f.dnsEndpoint).toString()) ?? '${f.dnsEndpoint} — this session is configured to reach its resolver through the tunnel, encrypted. That is the configuration; the app cannot watch the queries themselves.'
-              : l?.emberLeakTestPageCheckWhetherThisResolver((f.dnsEndpoint).toString()) ?? '${f.dnsEndpoint} — check whether this resolver is reached through the tunnel.',
+          // Build 2097 (post-2096 audit L-m): the row
+          // states the CONFIGURATION, not a measured
+          // fact — build 2096 demoted the green check
+          // (L7) but the text still asserted "your
+          // provider sees none of them" from the
+          // remote-DNS protocol setting alone.
+          ? l?.emberLeakTestPageThisSessionIsConfigured(
+                  (f.dnsEndpoint).toString(),
+                ) ??
+                '${f.dnsEndpoint} — this session is configured to reach its resolver through the tunnel, encrypted. That is the configuration; the app cannot watch the queries themselves.'
+          : l?.emberLeakTestPageCheckWhetherThisResolver(
+                  (f.dnsEndpoint).toString(),
+                ) ??
+                '${f.dnsEndpoint} — check whether this resolver is reached through the tunnel.',
       // Build 2096 (post-2095 audit L7): the DNS row is a
       // configuration inference (which resolver the
       // session is set to use), not a measurement — it
@@ -110,15 +125,14 @@ List<LeakRow> leakRows(LeakFacts f, [AppLocalizations? l]) {
       ok: null,
     ),
     (
-      label: l?.emberLeakTestPageDnsCountryVsExit ?? 'DNS country vs exit country',
-      value:
-          l?.emberLeakTestPageCannotBeMeasuredFrom ?? 'Cannot be measured from the app: only the resolver knows where it answers from. What the app controls is WHICH resolver is used (above).',
+      label:
+          l?.emberLeakTestPageDnsCountryVsExit ?? 'DNS country vs exit country',
+      value: l?.emberLeakTestPageCannotBeMeasuredFrom ?? 'Cannot be measured from the app: only the resolver knows where it answers from. What the app controls is WHICH resolver is used (above).',
       ok: null,
     ),
     (
       label: 'WebRTC',
-      value:
-          l?.emberLeakTestPageWebrtcLivesInBrowsers ?? 'WebRTC lives in browsers and calling apps, not in the tunnel — the app cannot measure it. While connected, a browser leak-test page shows what WebRTC reveals; with the VPN up it should show the exit IP, not your real one.',
+      value: l?.emberLeakTestPageWebrtcLivesInBrowsers ?? 'WebRTC lives in browsers and calling apps, not in the tunnel — the app cannot measure it. While connected, a browser leak-test page shows what WebRTC reveals; with the VPN up it should show the exit IP, not your real one.',
       ok: null,
     ),
   ];
@@ -232,7 +246,10 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
     if (ips.isEmpty) {
       return AppLocalizations.of(context).emberLeakTestPageTheInAppWebrtc;
     }
-    return AppLocalizations.of(context).emberLeakTestPageTheInAppWebrtc2((ips.length).toString(), (ips.join(', ')).toString());
+    return AppLocalizations.of(context).emberLeakTestPageTheInAppWebrtc2(
+      (ips.length).toString(),
+      (ips.join(', ')).toString(),
+    );
   }
 
   /// Build 2147 (feature #19): the encrypted diagnostics
@@ -247,9 +264,10 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
     await copySensitive(envelope);
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
+        SnackBar(
           content: Text(
-            AppLocalizations.of(context).emberLeakTestPageEncryptedDiagnosticsCopiedThe,
+            AppLocalizations.of(context)
+                .emberLeakTestPageEncryptedDiagnosticsCopiedThe,
           ),
         ),
       );
@@ -264,7 +282,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          title:  Text(AppLocalizations.of(context).emberLeakTestPageEncryptDiagnostics),
+          title: Text(
+            AppLocalizations.of(context).emberLeakTestPageEncryptDiagnostics,
+          ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -279,8 +299,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
               TextField(
                 controller: second,
                 obscureText: true,
-                decoration:  InputDecoration(
-                  labelText: AppLocalizations.of(context).emberLeakTestPageRepeatThePassword,
+                decoration: InputDecoration(
+                  labelText: AppLocalizations.of(context)
+                      .emberLeakTestPageRepeatThePassword,
                 ),
               ),
               if (error.isNotEmpty)
@@ -296,25 +317,31 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child:  Text(AppLocalizations.of(context).emberSettingsCancel),
+              child: Text(AppLocalizations.of(context).emberSettingsCancel),
             ),
             TextButton(
               onPressed: () {
                 if (first.text.length < 8) {
                   setDialogState(
-                    () => error = AppLocalizations.of(context).emberLeakTestPageUseAtLeast8,
+                    () =>
+                        error = AppLocalizations.of(context)
+                            .emberLeakTestPageUseAtLeast8,
                   );
                   return;
                 }
                 if (first.text != second.text) {
                   setDialogState(
-                    () => error = AppLocalizations.of(context).emberLeakTestPageThePasswordsDoNot,
+                    () =>
+                        error = AppLocalizations.of(context)
+                            .emberLeakTestPageThePasswordsDoNot,
                   );
                   return;
                 }
                 Navigator.of(context).pop(first.text);
               },
-              child:  Text(AppLocalizations.of(context).emberLeakTestPageEncryptCopy),
+              child: Text(
+                AppLocalizations.of(context).emberLeakTestPageEncryptCopy,
+              ),
             ),
           ],
         ),
@@ -374,13 +401,19 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
       );
     }
     if (widget.lantern.state.running) {
-      return  LeakFacts(engineLabel: AppLocalizations.of(context).emberLanternPagesLantern);
+      return LeakFacts(
+        engineLabel: AppLocalizations.of(context).emberLanternPagesLantern,
+      );
     }
     if (widget.openvpn.state.running) {
-      return  LeakFacts(engineLabel: AppLocalizations.of(context).emberOpenvpnPagesOpenvpn);
+      return LeakFacts(
+        engineLabel: AppLocalizations.of(context).emberOpenvpnPagesOpenvpn,
+      );
     }
     if (widget.psiphon.state.running) {
-      return  LeakFacts(engineLabel: AppLocalizations.of(context).emberPsiphonPagesPsiphon);
+      return LeakFacts(
+        engineLabel: AppLocalizations.of(context).emberPsiphonPagesPsiphon,
+      );
     }
     return const LeakFacts(engineLabel: '');
   }
@@ -433,15 +466,19 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
           ),
         ],
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          MediaQuery.of(context).padding.top + kToolbarHeight + 8,
-          16,
-          24,
-        ),
-        children: [
-          Text(AppLocalizations.of(context).emberSettingsLeakTest, style: Ember.hero),
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
+          ),
+          children: [
+            Text(
+              AppLocalizations.of(context).emberSettingsLeakTest,
+              style: Ember.hero,
+            ),
             const SizedBox(height: 8),
             Text(
               AppLocalizations.of(context).emberLeakTestPageWhatTheOutsideWorld,
@@ -474,7 +511,10 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
               const SizedBox(height: 26),
               const Divider(color: Ember.line, height: 1, thickness: 1),
               const SizedBox(height: 16),
-              Text(AppLocalizations.of(context).emberLeakTestPageLiveJournal, style: Ember.microLabel),
+              Text(
+                AppLocalizations.of(context).emberLeakTestPageLiveJournal,
+                style: Ember.microLabel,
+              ),
               const SizedBox(height: 12),
               for (final e in journalTail)
                 Padding(
@@ -496,9 +536,7 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                             : Ember.red,
                       ),
                       const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(e.text, style: Ember.body),
-                      ),
+                      Expanded(child: Text(e.text, style: Ember.body)),
                     ],
                   ),
                 ),
@@ -564,7 +602,8 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppLocalizations.of(context).emberLeakTestPageWebrtcInAppProbe,
+                            AppLocalizations.of(context)
+                                .emberLeakTestPageWebrtcInAppProbe,
                             style: Ember.heading.copyWith(
                               fontSize: Ember.fontBody,
                             ),
@@ -587,13 +626,11 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
               child: InkWell(
                 onTap: () async {
                   final text = await widget.xray.readLogs();
-                  await copySensitive(text);
+                  await copySensitive(scrubDiagnosticText(text));
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
-                        content: Text(
-                          AppLocalizations.of(context).logsCopied,
-                        ),
+                        content: Text(AppLocalizations.of(context).logsCopied),
                       ),
                     );
                   }
@@ -607,7 +644,7 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: MapUi.lineStrong),
                   ),
-                  child:  Text(
+                  child: Text(
                     AppLocalizations.of(context).emberLeakTestPageExportLog,
                     style: TextStyle(
                       fontSize: Ember.fontBody,
@@ -635,8 +672,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                     borderRadius: BorderRadius.circular(999),
                     border: Border.all(color: MapUi.lineStrong),
                   ),
-                  child:  Text(
-                    AppLocalizations.of(context).emberLeakTestPageExportEncrypted,
+                  child: Text(
+                    AppLocalizations.of(context)
+                        .emberLeakTestPageExportEncrypted,
                     style: TextStyle(
                       fontSize: Ember.fontBody,
                       fontWeight: FontWeight.w700,
@@ -664,7 +702,10 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                     border: Border.all(color: MapUi.lineStrong),
                   ),
                   child: Text(
-                    _runningAll ? 'RUNNING…' : AppLocalizations.of(context).emberLeakTestPageRunAllChecks,
+                    _runningAll
+                        ? 'RUNNING…'
+                        : AppLocalizations.of(context)
+                              .emberLeakTestPageRunAllChecks,
                     style: const TextStyle(
                       fontSize: Ember.fontBody,
                       fontWeight: FontWeight.w700,
@@ -681,8 +722,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                 height: 1,
                 child: WebViewWidget(controller: _iceWebView!),
               ),
-        ],
-      )),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -749,10 +791,7 @@ String encryptDiagExport2147(String plaintext, String password) {
     ..init(Pbkdf2Parameters(salt, kDiagKdfIterations, 32));
   final key = derivator.process(Uint8List.fromList(utf8.encode(password)));
   final cipher = GCMBlockCipher(AESEngine())
-    ..init(
-      true,
-      AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)),
-    );
+    ..init(true, AEADParameters(KeyParameter(key), 128, nonce, Uint8List(0)));
   final sealed = cipher.process(Uint8List.fromList(utf8.encode(plaintext)));
   return diagExportEnvelope(
     saltB64: base64.encode(salt),

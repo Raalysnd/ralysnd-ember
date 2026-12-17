@@ -68,8 +68,7 @@ class ExitQuality {
 
   /// Plain-language flags, worst first.
   List<String> get flags => [
-    if (!flagsKnown)
-      'Proxy and hosting flags are not reported by this source',
+    if (!flagsKnown) 'Proxy and hosting flags are not reported by this source',
     if (proxy) 'Flagged as a proxy',
     if (hosting) 'Datacenter / hosting address',
     if (mobile) 'Mobile carrier address',
@@ -133,10 +132,21 @@ Future<ExitQuality?> fetchExitQuality({
   required int httpProxyPort,
   String? ip,
   Duration timeout = const Duration(seconds: 12),
+  // Build 2205 round 2 (scan 47): the tunnel inbound's
+  // login (loopback auth default-on).
+  ({String user, String pass})? proxyCredentials,
 }) async {
   final client = HttpClient()
     ..connectionTimeout = timeout
     ..findProxy = (_) => 'PROXY 127.0.0.1:$httpProxyPort';
+  if (proxyCredentials != null) {
+    client.addProxyCredentials(
+      '127.0.0.1',
+      httpProxyPort,
+      '',
+      HttpClientBasicCredentials(proxyCredentials.user, proxyCredentials.pass),
+    );
+  }
   ExitQuality? online;
   try {
     final uri = Uri.parse('https://ipwho.is/${ip ?? ''}');

@@ -36,7 +36,7 @@ import '../../xray/hwid.dart';
 import '../../xray/rule_builder_model.dart';
 import '../../xray/ruleset_import.dart';
 import '../../xray/service_exceptions.dart';
-import '../../xray/sub_fetcher.dart' show subFetchProxyDirective;
+import '../../xray/sub_fetcher.dart' show applySubFetchProxy;
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import '../../xray/xray_platform.dart';
@@ -58,6 +58,7 @@ import 'pairing.dart';
 import 'leak_test_page.dart';
 import 'ember_theme.dart';
 import 'lantern_pages.dart';
+import 'ember_dialogs.dart';
 import 'map_widgets.dart';
 import 'openvpn_pages.dart';
 import 'psiphon_pages.dart';
@@ -117,6 +118,14 @@ class EmberSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Build 2205 round 2 (scan 88): the Settings body shows
+    // panel passwords / tokens / proxy logins —
+    // FLAG_SECURE while the tab is visible (OverlayGuard
+    // is TickerMode-aware, so a hidden tab holds nothing).
+    return OverlayGuard(child: _buildGuarded(context));
+  }
+
+  Widget _buildGuarded(BuildContext context) {
     final l = AppLocalizations.of(context);
     final v2ray = settings.emberMode == 1;
     final psiphonMode = settings.emberMode == 2;
@@ -2129,9 +2138,7 @@ class _XraySection extends StatelessWidget {
     final client = HttpClient();
     client.connectionTimeout = const Duration(seconds: 20);
     client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
-    if (subFetchProxyDirective.isNotEmpty) {
-      client.findProxy = (_) => subFetchProxyDirective;
-    }
+    applySubFetchProxy(client);
     try {
       final request = await client.getUrl(uri);
       request.headers.set('accept', 'application/json');
@@ -2143,7 +2150,8 @@ class _XraySection extends StatelessWidget {
           l.emberSettingsTheRuleSetServer((response.statusCode).toString()),
         );
       }
-      return await response.transform(utf8.decoder).join();
+      // Scan N1: capped while streaming, never joined whole.
+      return await decodeRulesetBodyCapped(response);
     } finally {
       client.close(force: true);
     }
@@ -2158,44 +2166,64 @@ class _XraySection extends StatelessWidget {
     final controller = TextEditingController();
     final url = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => OverlayGuard(child: AlertDialog(
-        scrollable: true,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(
-          AppLocalizations.of(context).emberSettingsImportRuleSetFrom,
-          style: Ember.heading,
-        ),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          textDirection: TextDirection.ltr,
-          keyboardType: TextInputType.url,
-          style: Ember.body,
-          decoration: emberField(dialogContext, 'https://…/rules.json'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(
-              AppLocalizations.of(dialogContext).closeAction,
-              style: const TextStyle(color: Ember.dim),
+      builder: (dialogContext) => OverlayGuard(
+        child: AlertDialog(
+          scrollable: true,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(24),
+          ),
+          title: Text(
+            AppLocalizations.of(context).emberSettingsImportRuleSetFrom,
+            style: Ember.heading,
+          ),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            textDirection: TextDirection.ltr,
+            keyboardType: TextInputType.url,
+            style: Ember.body,
+            decoration: emberField(dialogContext, 'https://…/rules.json'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: Text(
+                AppLocalizations.of(dialogContext).closeAction,
+                style: const TextStyle(color: Ember.dim),
+              ),
             ),
-          ),
-          EmberButton(
-            label: AppLocalizations.of(context).importAction,
-            onTap: () =>
-                Navigator.of(dialogContext).pop(controller.text.trim()),
-          ),
-        ],
-      )),
+            EmberButton(
+              label: AppLocalizations.of(context).importAction,
+              onTap: () =>
+                  Navigator.of(dialogContext).pop(controller.text.trim()),
+            ),
+          ],
+        ),
+      ),
     );
     controller.dispose();
     if (url == null || url.isEmpty || !context.mounted) return;
+    // Build 2205 round 2 (scan N1): plain-http rule-set =
+    // explicit cleartext confirmation first, the
+    // subscription standard (scan 85).
+    var allowCleartext = false;
+    if (rulesetUrlIsCleartext(url)) {
+      final ok = await showEmberConfirm(
+        context,
+        title: AppLocalizations.of(context).emberSettingsUnencryptedRuleset,
+        message: AppLocalizations.of(context)
+            .emberSettingsThisRulesetAddressUses,
+        confirmLabel: AppLocalizations.of(context).emberAccountsAddAnyway,
+      );
+      if (ok != true || !context.mounted) return;
+      allowCleartext = true;
+    }
     final RulesetImportResult result;
     try {
       result = await importRemoteRuleset(
         url,
         fetcher: (u) => _fetchRulesetBody(u, AppLocalizations.of(context)),
+        allowCleartext: allowCleartext,
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -3723,7 +3751,11 @@ class _XraySection extends StatelessWidget {
                 label: l.localDns,
                 initial: s.localDns,
                 onSubmit: (v) async {
-                  if (v.isNotEmpty) s.localDns = v;
+                  // 2205r2 (N11): only an IP literal is a TUN
+                  // resolver; anything else keeps the old
+                  // value instead of breaking establish().
+                  final valid = validTunDns(v);
+                  if (valid != null) s.localDns = valid;
                   await _save(context);
                 },
               ),
@@ -4118,6 +4150,11 @@ class _XraySection extends StatelessWidget {
                   value: s.localProxyAuth,
                   onChanged: (v) async {
                     s.localProxyAuth = v;
+                    // Build 2205 round 2 (scan 47): turning
+                    // the login on with no pair generates
+                    // one at once — auth-on-but-empty was
+                    // silently noauth.
+                    if (v) ensureLocalProxyCredentials(s);
                     await _saveSection();
                   },
                 ),
@@ -4260,6 +4297,23 @@ class _XraySection extends StatelessWidget {
               if (s.serviceExceptionsEnabled)
                 for (final entry in serviceExceptionCatalogue)
                   _serviceExceptionRow(context, entry),
+              // Round-2 (NEW-2): the gate itself gets a
+              // setter — it defaulted OFF with no UI ever
+              // setting it, so the import row below was
+              // unreachable.
+              MapSettingRow(
+                label: AppLocalizations.of(context)
+                    .emberSettingsRulesetImportGate,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsRulesetImportGateSub,
+                trailing: MapToggle(
+                  value: s.rulesetImportEnabled,
+                  onChanged: (v) async {
+                    s.rulesetImportEnabled = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
               // Build 2159 (B4): the remote rule-set import,
               // visible only behind its own gate.
               if (s.rulesetImportEnabled)
@@ -4284,8 +4338,10 @@ class _XraySection extends StatelessWidget {
               // toggles and the launch switch below only
               // take effect while this is on.
               MapSettingRow(
-                label: 'Automatic refresh',
-                subtitle: 'Master switch: periodically refresh subscriptions (and URnetwork accounts) in the background. Off means nothing refreshes on its own.',
+                label: AppLocalizations.of(context)
+                    .emberSettingsAutomaticRefresh,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsAutomaticRefreshSub,
                 trailing: MapToggle(
                   value: s.autoRefreshOptIn,
                   onChanged: (v) async {
@@ -4332,8 +4388,9 @@ class _XraySection extends StatelessWidget {
               // by delay and dedupes the fetch (keeps one
               // copy, counts the rest). DEFAULT OFF.
               MapSettingRow(
-                label: 'Subscription update pipeline',
-                subtitle: 'After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.',
+                label: AppLocalizations.of(context).emberSettingsSubPipeline,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsSubPipelineSub,
                 trailing: MapToggle(
                   value: s.subPipelineEnabled,
                   onChanged: (v) async {
@@ -6524,6 +6581,13 @@ class _Features2196PanelState extends State<_Features2196Panel> {
               ),
             ),
           ),
+        _toggle(
+          l.ember2196UsageRanking,
+          l.ember2196UsageRankingSub,
+          s.usageRankingEnabled,
+          (v) => s.usageRankingEnabled = v,
+        ),
+        if (s.usageRankingEnabled)
           MapSettingRow(
             label: l.ember2196UsageRankingPage,
             subtitle: l.ember2196UsageRankingPageSub,
@@ -6546,6 +6610,13 @@ class _Features2196PanelState extends State<_Features2196Panel> {
           s.protectLocalEditsEnabled,
           (v) => s.protectLocalEditsEnabled = v,
         ),
+        _toggle(
+          l.ember2196OutboundQuality,
+          l.ember2196OutboundQualitySub,
+          s.outboundQualityEnabled,
+          (v) => s.outboundQualityEnabled = v,
+        ),
+        if (s.outboundQualityEnabled)
           MapSettingRow(
             label: l.ember2196OutboundQualityPage,
             subtitle: l.ember2196OutboundQualityPageSub,
@@ -6556,6 +6627,12 @@ class _Features2196PanelState extends State<_Features2196Panel> {
               ),
             ),
           ),
+        _toggle(
+          l.emberSettingsEffectiveJsonGate,
+          l.emberSettingsEffectiveJsonGateSub,
+          s.effectiveJsonEnabled,
+          (v) => s.effectiveJsonEnabled = v,
+        ),
         _toggle(
           l.ember2196ResolverPool,
           l.ember2196ResolverPoolSub,

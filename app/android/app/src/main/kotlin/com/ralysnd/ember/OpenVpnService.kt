@@ -352,6 +352,8 @@ object OpenVpnTun {
 class OpenVpnService : VpnService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val stopping = AtomicBoolean(false)
+    // 2205r2 (N1): start generation at intent receipt.
+    private val startGen = AtomicLong(0)
 
     /**
      * Build 2123 (audit P-06 / E-03): underlying-network
@@ -417,6 +419,7 @@ class OpenVpnService : VpnService() {
                 if (intent.getStringExtra(EXTRA_STOP_ORIGIN) == null) {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
+                startGen.incrementAndGet()
                 stopTunnel()
                 // Build 2116 (B7-1): the claim is released.
                 EngineClaim.release(this, EngineClaim.OPENVPN)
@@ -449,6 +452,7 @@ class OpenVpnService : VpnService() {
                 startInForeground()
                 if (running) return START_STICKY
                 stopping.set(false)
+                val gen = startGen.incrementAndGet()
                 // Build 2125 (A25-04): the kill switch.
                 inKillSwitch = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
                 if (killSwitchHeld) {
@@ -460,7 +464,7 @@ class OpenVpnService : VpnService() {
                 }
                 worker.execute {
                     try {
-                        startTunnel(profileId, name, config, credKey, user, pass, needsCreds)
+                        startTunnel(profileId, name, config, credKey, user, pass, needsCreds, gen)
                     } catch (e: Throwable) {
                         // Build 2070 (review §5.1): Throwable +
                         // crash.log (was Exception + logcat). The
@@ -499,7 +503,12 @@ class OpenVpnService : VpnService() {
         user: String,
         pass: String,
         needsCreds: Boolean,
+        gen: Long = 0,
     ) {
+        // 2205r2 (N1): queued start overtaken by a stop.
+        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
+            return
+        }
         OpenVpnCore.resetSession()
         OpenVpnCore.profileId = profileId
         OpenVpnCore.profileName = name
@@ -620,6 +629,7 @@ class OpenVpnService : VpnService() {
     }
 
     private fun stopTunnel() {
+        startGen.incrementAndGet()
         OpenVpnTrace.mark(this, "clean_stop")
         stopping.set(true)
         if (session == null && killSwitchHeld) {

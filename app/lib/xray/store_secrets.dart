@@ -13,10 +13,12 @@
 /// persisted and exported shapes are unit-testable exactly
 /// like [scrubSettingsSecrets] is: the controller vaults
 /// the extracted blobs through SecretStore FIRST, and the
-/// document is scrubbed only when every vault write landed
-/// — any vault failure keeps the plaintext document, so a
-/// save can never lose a secret (see XrayController's
-/// _vaultStoreSecrets / _overlayStoreSecrets).
+/// document is written scrubbed only when every vault
+/// write landed — since build 2205 (scan 44) any vault
+/// failure writes NOTHING (fail-closed: the previous
+/// document stays, the failure surfaces, the next save
+/// retries; see XrayController's _vaultStoreSecrets /
+/// _overlayStoreSecrets).
 ///
 /// The vault blob for one owner is a single JSON map of
 /// field → value holding only the NON-EMPTY secret fields,
@@ -425,9 +427,8 @@ String scrubDiagnosticText(
     (m) {
       final v = m[0]!;
       final groups = v.split(':').where((g) => g.isNotEmpty).length;
-      final isIp = v.contains('::') ||
-          RegExp(r'[a-fA-F]').hasMatch(v) ||
-          groups >= 5;
+      final isIp =
+          v.contains('::') || RegExp(r'[a-fA-F]').hasMatch(v) || groups >= 5;
       return isIp ? '<redacted-ip>' : v;
     },
   );
@@ -449,8 +450,17 @@ String scrubDiagnosticText(
   // extension is never a TLD here.
   out = out.replaceAllMapped(
     RegExp(r'\b(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})(?::\d+)?\b'),
-    (m) => const {'log', 'txt', 'json', 'md', 'yaml', 'yml', 'dat', 'db'}
-            .contains(m[1]!.toLowerCase())
+    (m) =>
+        const {
+          'log',
+          'txt',
+          'json',
+          'md',
+          'yaml',
+          'yml',
+          'dat',
+          'db',
+        }.contains(m[1]!.toLowerCase())
         ? m[0]!
         : '<redacted-host>',
   );

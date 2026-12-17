@@ -12,7 +12,9 @@
 /// Cloudflare-fronted config ride a different edge IP at all.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -41,7 +43,12 @@ Future<void> openCfScanner(
 );
 
 class CfScannerPage extends StatefulWidget {
-  const CfScannerPage({super.key, required this.xray, this.psiphon, this.aether});
+  const CfScannerPage({
+    super.key,
+    required this.xray,
+    this.psiphon,
+    this.aether,
+  });
   final XrayController xray;
 
   /// Build 2065 (item 3): when present, a found edge can also be
@@ -108,7 +115,10 @@ class _CfScannerPageState extends State<CfScannerPage> {
           setState(() {
             _note = resolved.isEmpty
                 ? AppLocalizations.of(context).emberCfScannerPageTheHostDidNot
-                : AppLocalizations.of(context).emberCfScannerPageProbingItsResolvedAddresses((latDigits(resolved.length)).toString());
+                : AppLocalizations.of(context)
+                      .emberCfScannerPageProbingItsResolvedAddresses(
+                        (latDigits(resolved.length)).toString(),
+                      );
           });
         }
       }
@@ -138,10 +148,11 @@ class _CfScannerPageState extends State<CfScannerPage> {
         _scanning = false;
         _found = found;
         if (scanFailed) {
-          _note =
-              AppLocalizations.of(context).emberCfScannerPageTheScanFailedCheck;
+          _note = AppLocalizations.of(context)
+              .emberCfScannerPageTheScanFailedCheck;
         } else if (found.isEmpty && !_stop) {
-          _note = AppLocalizations.of(context).emberCfScannerPageNoEdgeAnsweredFor((host).toString());
+          _note = AppLocalizations.of(context)
+              .emberCfScannerPageNoEdgeAnsweredFor((host).toString());
         }
       });
     }
@@ -180,7 +191,11 @@ class _CfScannerPageState extends State<CfScannerPage> {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(18, 16, 18, 6),
-                child: Text(AppLocalizations.of(context).emberCfScannerPageUse((result.ip).toString()), style: Ember.heading),
+                child: Text(
+                  AppLocalizations.of(context)
+                      .emberCfScannerPageUse((result.ip).toString()),
+                  style: Ember.heading,
+                ),
               ),
               // Build 2065 (item 3): the two extra apply targets.
               // Build 2074 (audit item 16): every apply-sheet
@@ -188,20 +203,21 @@ class _CfScannerPageState extends State<CfScannerPage> {
               // user config names and endpoints are unbounded.
               if (widget.aether != null)
                 ListTile(
-                  leading: const Icon(
-                    Icons.hub_outlined,
-                    color: Ember.orange,
-                  ),
+                  leading: const Icon(Icons.hub_outlined, color: Ember.orange),
                   title: Text(
                     widget.aether!.isWarp
-                        ? AppLocalizations.of(context).emberCfScannerPageAsTheWarpEndpoint
-                        : AppLocalizations.of(context).emberCfScannerPageAsTheMasqueEndpoint,
+                        ? AppLocalizations.of(context)
+                              .emberCfScannerPageAsTheWarpEndpoint
+                        : AppLocalizations.of(context)
+                              .emberCfScannerPageAsTheMasqueEndpoint,
                     style: Ember.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    AppLocalizations.of(context).emberCfScannerPagePinsThisEngineS((result.ip).toString()),
+                    AppLocalizations.of(
+                      context,
+                    ).emberCfScannerPagePinsThisEngineS((result.ip).toString()),
                     style: Ember.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -214,13 +230,17 @@ class _CfScannerPageState extends State<CfScannerPage> {
               ListTile(
                 leading: const Icon(Icons.hub_outlined, color: Ember.orange),
                 title: Text(
-                  AppLocalizations.of(context).emberCfScannerPageAsTheEmberwarpGateway,
+                  AppLocalizations.of(context)
+                      .emberCfScannerPageAsTheEmberwarpGateway,
                   style: Ember.body,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  AppLocalizations.of(context).emberCfScannerPagePinsTheEmberwarpGateway((result.ip).toString()),
+                  AppLocalizations.of(context)
+                      .emberCfScannerPagePinsTheEmberwarpGateway(
+                        (result.ip).toString(),
+                      ),
                   style: Ember.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -231,13 +251,15 @@ class _CfScannerPageState extends State<CfScannerPage> {
                 ListTile(
                   leading: const Icon(Icons.dns_outlined, color: Ember.orange),
                   title: Text(
-                    AppLocalizations.of(context).emberCfScannerPageAsAPsiphonCdn,
+                    AppLocalizations.of(context)
+                        .emberCfScannerPageAsAPsiphonCdn,
                     style: Ember.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
                   subtitle: Text(
-                    AppLocalizations.of(context).emberCfScannerPageSniOnThePsiphon((host).toString()),
+                    AppLocalizations.of(context)
+                        .emberCfScannerPageSniOnThePsiphon((host).toString()),
                     style: Ember.caption,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -255,13 +277,17 @@ class _CfScannerPageState extends State<CfScannerPage> {
                   color: Ember.orange,
                 ),
                 title: Text(
-                  AppLocalizations.of(context).emberCfScannerPageCreateANewConfig,
+                  AppLocalizations.of(context)
+                      .emberCfScannerPageCreateANewConfig,
                   style: Ember.body,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 subtitle: Text(
-                  AppLocalizations.of(context).emberCfScannerPageOpensTheEditorWith((result.ip).toString()),
+                  AppLocalizations.of(context)
+                      .emberCfScannerPageOpensTheEditorWith(
+                        (result.ip).toString(),
+                      ),
                   style: Ember.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -272,7 +298,8 @@ class _CfScannerPageState extends State<CfScannerPage> {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 10, 18, 2),
                   child: Text(
-                    AppLocalizations.of(context).emberCfScannerPageAsTheAddressOf,
+                    AppLocalizations.of(context)
+                        .emberCfScannerPageAsTheAddressOf,
                     style: Ember.caption,
                   ),
                 ),
@@ -309,7 +336,11 @@ class _CfScannerPageState extends State<CfScannerPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context).emberCfScannerPageEndpointPinnedTo2408((aether.isWarp ? 'WARP' : 'MASQUE').toString(), (result.ip).toString()),
+              AppLocalizations.of(context)
+                  .emberCfScannerPageEndpointPinnedTo2408(
+                    (aether.isWarp ? 'WARP' : 'MASQUE').toString(),
+                    (result.ip).toString(),
+                  ),
             ),
           ),
         );
@@ -323,7 +354,8 @@ class _CfScannerPageState extends State<CfScannerPage> {
         draft: Profile(
           id: newProfileId(),
           protocol: Protocol.vless,
-          name: AppLocalizations.of(context).emberCfScannerPageCf((result.ip).toString()),
+          name: AppLocalizations.of(context)
+              .emberCfScannerPageCf((result.ip).toString()),
           address: result.ip,
         ),
       );
@@ -336,7 +368,10 @@ class _CfScannerPageState extends State<CfScannerPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context).emberCfScannerPageEmberwarpGatewayPinnedTo((result.ip).toString()),
+              AppLocalizations.of(context)
+                  .emberCfScannerPageEmberwarpGatewayPinnedTo(
+                    (result.ip).toString(),
+                  ),
             ),
           ),
         );
@@ -362,7 +397,10 @@ class _CfScannerPageState extends State<CfScannerPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(AppLocalizations.of(context).emberCfScannerPageAddedToThePsiphon((result.ip).toString())),
+            content: Text(
+              AppLocalizations.of(context)
+                  .emberCfScannerPageAddedToThePsiphon((result.ip).toString()),
+            ),
           ),
         );
       }
@@ -375,7 +413,10 @@ class _CfScannerPageState extends State<CfScannerPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context).emberCfScannerPageNowUsesItsSni((profile.name).toString(), (result.ip).toString()),
+            AppLocalizations.of(context).emberCfScannerPageNowUsesItsSni(
+              (profile.name).toString(),
+              (result.ip).toString(),
+            ),
           ),
         ),
       );
@@ -402,10 +443,15 @@ class _CfScannerPageState extends State<CfScannerPage> {
       ),
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+            16,
+            24,
+          ),
           children: [
             MapGlass(
-        blur: false,
+              blur: false,
               luminous: true,
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Column(
@@ -413,10 +459,14 @@ class _CfScannerPageState extends State<CfScannerPage> {
                 children: [
                   // Build 2205 (scan 52): probe exposure,
                   // stated before the scan starts.
-                  Text(cfScanExposureWarning, style: Ember.caption),
+                  Text(
+                    AppLocalizations.of(context).emberProbeExposureWarning,
+                    style: Ember.caption,
+                  ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberCfScannerPageFindsCloudflareEdgeIps,
+                    AppLocalizations.of(context)
+                        .emberCfScannerPageFindsCloudflareEdgeIps,
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 12),
@@ -438,11 +488,16 @@ class _CfScannerPageState extends State<CfScannerPage> {
                     controller: _host,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,
-                    decoration: emberField(context, AppLocalizations.of(context).emberCfScannerPageHostSni),
+                    decoration: emberField(
+                      context,
+                      AppLocalizations.of(context).emberCfScannerPageHostSni,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   EmberButton(
-                    label: _scanning ? AppLocalizations.of(context).emberLabelStop : AppLocalizations.of(context).emberSenpaiPageScan,
+                    label: _scanning
+                        ? AppLocalizations.of(context).emberLabelStop
+                        : AppLocalizations.of(context).emberSenpaiPageScan,
                     icon: _scanning ? Icons.stop_rounded : Icons.radar_rounded,
                     onTap: () {
                       if (_scanning) {
@@ -462,7 +517,11 @@ class _CfScannerPageState extends State<CfScannerPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context).emberCfScannerPageProbedLine((latDigits(_done)).toString(), (latDigits(_total)).toString(), (latDigits(_found.length)).toString()),
+                      AppLocalizations.of(context).emberCfScannerPageProbedLine(
+                        (latDigits(_done)).toString(),
+                        (latDigits(_total)).toString(),
+                        (latDigits(_found.length)).toString(),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -479,7 +538,7 @@ class _CfScannerPageState extends State<CfScannerPage> {
             // two-thirds empty.
             const SizedBox(height: 12),
             MapGlass(
-        blur: false,
+              blur: false,
               padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -498,13 +557,16 @@ class _CfScannerPageState extends State<CfScannerPage> {
                   if (_found.isEmpty)
                     Text(
                       _total > 0 && !_scanning
-                          ? AppLocalizations.of(context).emberCfScannerPageNoAnsweringEdgesOn
-                          : AppLocalizations.of(context).emberCfScannerPageNoEdgeIpsTested,
+                          ? AppLocalizations.of(context)
+                                .emberCfScannerPageNoAnsweringEdgesOn
+                          : AppLocalizations.of(context)
+                                .emberCfScannerPageNoEdgeIpsTested,
                       style: Ember.caption,
                     )
                   else ...[
                     Text(
-                      AppLocalizations.of(context).emberCfScannerPageTapOneToUse,
+                      AppLocalizations.of(context)
+                          .emberCfScannerPageTapOneToUse,
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 8),

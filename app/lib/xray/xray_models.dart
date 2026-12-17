@@ -4,6 +4,7 @@
 /// Hysteria2, WireGuard and TUIC profiles.
 
 import 'dart:convert';
+import 'dart:math';
 
 import 'dns_hosts.dart';
 import 'profile_validation.dart';
@@ -2012,8 +2013,11 @@ class Subscription {
         // a pre-2183 record has no key and loads as never ran.
         ..lastPipelineReport = _storedStr(j, 'lastPipelineReport', '')
         ..lastImportWarning = _storedStr(j, 'lastImportWarning', '')
-        ..allowCleartextConfirmed =
-            _storedBool(j, 'allowCleartextConfirmed', false);
+        ..allowCleartextConfirmed = _storedBool(
+          j,
+          'allowCleartextConfirmed',
+          false,
+        );
 }
 
 /// Reads a stored string map tolerantly (build 2051): only
@@ -2294,6 +2298,65 @@ String? ipv6UncoveredSessionNote(XraySettings settings) {
       'captured and dropped inside the tunnel (never sent '
       'direct) and apps fall back to IPv4 through it. '
       'Turn the setting on to carry IPv6.';
+}
+
+/// 2205r2 (N11): the tunnel-interface DNS must be ONE IP
+/// literal. A comma list, a URL, a hostname or garbage in
+/// the free-text field reached Builder.addDnsServer raw —
+/// establish() died or the TUN came up resolver-less.
+/// Returns the first entry when it is a valid v4/v6
+/// literal, else null (callers keep/fall back honestly).
+String? validTunDns(String? raw) {
+  if (raw == null) return null;
+  final v = raw.split(',').first.trim();
+  if (v.isEmpty) return null;
+  final v4 =
+      RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(v) &&
+      v.split('.').every((o) => (int.tryParse(o) ?? 256) <= 255);
+  if (v4) return v;
+  // IPv6 literal: hex groups, colons, optional v4 tail.
+  if (v.contains(':') &&
+      RegExp(r'^[0-9a-fA-F:.]+$').hasMatch(v) &&
+      !v.startsWith('.') &&
+      !v.endsWith('.')) {
+    return v;
+  }
+  return null;
+}
+
+/// Build 2205 round 2 (scan 47): give the loopback proxy a
+/// credential pair when auth is on and either half is
+/// empty. An entered pair is kept verbatim; a half-entered
+/// pair keeps its entered half and only the missing half
+/// is generated, so a local-proxy user's own username (or
+/// password) never silently changes. Returns true when a
+/// value was generated (the caller persists). The password
+/// is 24 chars from a 62-char alphabet (~143 bits) via
+/// [Random.secure]; the username is `ember-` + 8 hex.
+/// The password rides the vault like every settings secret
+/// (settingsSecretFields carries localProxyPass).
+bool ensureLocalProxyCredentials(XraySettings s, {Random? random}) {
+  if (!s.localProxyAuth) return false;
+  if (s.localProxyUser.isNotEmpty && s.localProxyPass.isNotEmpty) {
+    return false;
+  }
+  final rnd = random ?? Random.secure();
+  if (s.localProxyUser.isEmpty) {
+    final hex = List.generate(
+      4,
+      (_) => rnd.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join();
+    s.localProxyUser = 'ember-$hex';
+  }
+  if (s.localProxyPass.isEmpty) {
+    const alphabet =
+        'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    s.localProxyPass = List.generate(
+      24,
+      (_) => alphabet[rnd.nextInt(alphabet.length)],
+    ).join();
+  }
+  return true;
 }
 
 class XraySettings {
@@ -2753,6 +2816,7 @@ class XraySettings {
     }
     return logLevel;
   }
+
   bool fakeDns = false;
   bool muxEnabled = false;
   int muxConcurrency = 8;
@@ -3076,15 +3140,55 @@ class XraySettings {
   /// wins on the shared inbounds while sharing is on. Auth
   /// on with empty credentials is noauth, never a
   /// half-configured login — the same rule as the LAN login.
-  bool localProxyAuth = false;
+  ///
+  /// Build 2205 round 2 (scan 47): default ON, with a
+  /// generated credential pair (see
+  /// [ensureLocalProxyCredentials]) — the loopback inbounds
+  /// were an open proxy for every other app on the device.
+  /// Existing stores migrate once ([localProxyAuthMigrated]):
+  /// auth turns on, an already-entered pair is kept verbatim
+  /// (local-proxy users keep working with the credentials
+  /// they can read in Settings), an empty pair is generated.
+  /// Turning the toggle off afterwards is a deliberate
+  /// choice and is kept. The app's own clients present the
+  /// pair through [inboundAuthUser]/[inboundAuthPass].
+  bool localProxyAuth = true;
   String localProxyUser = '';
   String localProxyPass = '';
+
+  /// Set once the build-2205 loopback-auth migration has
+  /// run. In-memory TRUE / stored-false-fallback, the
+  /// [defaultsMigrated2103] doctrine: a fresh install has
+  /// nothing to migrate (the default above is already ON),
+  /// a pre-2205 store migrates exactly once.
+  bool localProxyAuthMigrated = true;
+
+  /// Transient (never serialized): fromJson sets this when
+  /// the migration fired, so the controller persists the
+  /// generated credentials at once.
+  bool localProxyAuthJustMigrated = false;
 
   /// True only when local auth is on AND both credentials
   /// are entered — the only state in which the builder emits
   /// password auth on the loopback inbounds.
   bool get localProxyAuthReady =>
       localProxyAuth && localProxyUser.isNotEmpty && localProxyPass.isNotEmpty;
+
+  /// The ONE inbound-auth selection (build 2205 round 2,
+  /// scan 47): the LAN login when it is ready, else the
+  /// local-proxy login. The local login applies whenever
+  /// the LAN login is not ready — including LAN sharing
+  /// switched on without LAN credentials, where the listen
+  /// fails closed to loopback: that loopback must still
+  /// demand the local login, never fall back to noauth.
+  /// The config builder emits exactly this and every
+  /// in-app client (tun2socks bridge, probes, updater,
+  /// DPI feed) presents exactly this.
+  bool get inboundAuthReady => lanShareAuthReady || localProxyAuthReady;
+  String get inboundAuthUser =>
+      lanShareAuthReady ? lanShareUser : localProxyUser;
+  String get inboundAuthPass =>
+      lanShareAuthReady ? lanSharePass : localProxyPass;
 
   /// Country exclusion list (build 2075, feature item 16):
   /// ISO country codes (upper-case) that automatic selection
@@ -3865,6 +3969,7 @@ class XraySettings {
     'browserPortEnabled': browserPortEnabled,
     'browserPort': browserPort,
     'localProxyAuth': localProxyAuth,
+    'localProxyAuthMigrated': localProxyAuthMigrated,
     'localProxyUser': localProxyUser,
     'localProxyPass': localProxyPass,
     'excludedCountries': excludedCountries,
@@ -3898,7 +4003,8 @@ class XraySettings {
   factory XraySettings.fromJson(Map<String, dynamic> j) {
     final s = XraySettings();
     s.enableUdp = _storedBool(j, 'enableUdp', s.enableUdp);
-    s.localDns = _storedStr(j, 'localDns', s.localDns);
+    s.localDns =
+        validTunDns(_storedStr(j, 'localDns', s.localDns)) ?? '1.1.1.1';
     s.remoteDns = _storedStr(j, 'remoteDns', s.remoteDns);
     s.remoteDnsProto = _storedStr(j, 'remoteDnsProto', s.remoteDnsProto);
     s.tunnelMtu = clampTunnelMtu(_storedInt(j, 'tunnelMtu', s.tunnelMtu));
@@ -4404,9 +4510,10 @@ class XraySettings {
     // Build 2205 repair (F-M16): a wrong-typed stored value
     // reads as the empty fallback, never throws.
     s.dnsttResolverPool = [
-      for (final e in (j['dnsttResolverPool'] is List
-          ? j['dnsttResolverPool'] as List
-          : const []))
+      for (final e
+          in (j['dnsttResolverPool'] is List
+              ? j['dnsttResolverPool'] as List
+              : const []))
         if (e is String && e.trim().isNotEmpty) e.trim(),
     ];
     s.dnsttResolverScores = _storedIntMap(j, 'dnsttResolverScores');
@@ -4446,6 +4553,23 @@ class XraySettings {
     s.localProxyAuth = _storedBool(j, 'localProxyAuth', s.localProxyAuth);
     s.localProxyUser = _storedStr(j, 'localProxyUser', s.localProxyUser);
     s.localProxyPass = _storedStr(j, 'localProxyPass', s.localProxyPass);
+    // Build 2205 round 2 (scan 47): one-time loopback-auth
+    // migration. A pre-2205 store's stored false was the
+    // shipped default (indistinguishable from a deliberate
+    // off), so auth turns ON exactly once; the toggle in
+    // Settings turns it back off and that choice is kept.
+    // Credential generation deliberately does NOT happen
+    // here: localProxyPass may live only in the vault, and
+    // the controller's overlay fills it after fromJson —
+    // generating over that empty read would replace the
+    // user's real password. The controller calls
+    // ensureLocalProxyCredentials after the overlay.
+    s.localProxyAuthMigrated = _storedBool(j, 'localProxyAuthMigrated', false);
+    if (!s.localProxyAuthMigrated) {
+      s.localProxyAuth = true;
+      s.localProxyAuthMigrated = true;
+      s.localProxyAuthJustMigrated = true;
+    }
     s.smartDialRacing = _storedBool(j, 'smartDialRacing', s.smartDialRacing);
     s.wgUseAllPeers = _storedBool(j, 'wgUseAllPeers', s.wgUseAllPeers);
     s.routingByNetwork = _storedBool(j, 'routingByNetwork', s.routingByNetwork);
@@ -4837,9 +4961,8 @@ class WarpProfile {
     w.masqueSni =
         storedSni.isEmpty ||
             storedSni == 'www.cloudflare.com' ||
-            !RegExp(
-              r'^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$',
-            ).hasMatch(storedSni)
+            !RegExp(r'^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$')
+                .hasMatch(storedSni)
         ? 'chatgpt.com'
         : storedSni;
     w.fragment = _bool(j, 'fragment', w.fragment);
@@ -4856,9 +4979,8 @@ class WarpProfile {
     // without a real host:port (port 1-65535) is dropped
     // at load instead of reaching the core's argv.
     final storedPeer = _str(j, 'peer', w.peer).trim();
-    final peerMatch = RegExp(
-      r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$',
-    ).firstMatch(storedPeer);
+    final peerMatch = RegExp(r'^(\[[0-9a-fA-F:]+\]|[^:\s]+):(\d{1,5})$')
+        .firstMatch(storedPeer);
     final peerPort = peerMatch == null
         ? null
         : int.tryParse(peerMatch.group(2)!);

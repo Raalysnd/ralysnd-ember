@@ -195,13 +195,20 @@ class OpenVpnPlatform {
     // the platform family — a thrown state read froze the
     // OpenVPN card on its last state.
     try {
-      final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-        'openVpnState',
-      ).timeout(const Duration(seconds: 10));
-      return m == null ? const OpenVpnState() : OpenVpnState.fromMap(m);
+      return await stateStrict();
     } catch (_) {
       return const OpenVpnState();
     }
+  }
+
+  /// 2205r2 (N3): stop-confirmation read — throws on a
+  /// failed read instead of reading as stopped.
+  static Future<OpenVpnState> stateStrict() async {
+    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
+      'openVpnState',
+    ).timeout(const Duration(seconds: 10));
+    if (m == null) throw StateError('openvpn state unavailable');
+    return OpenVpnState.fromMap(m);
   }
 
   /// "" when the core accepts the profile, else an error code.

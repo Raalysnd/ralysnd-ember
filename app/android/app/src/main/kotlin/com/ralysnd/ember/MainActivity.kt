@@ -470,6 +470,39 @@ class MainActivity : FlutterActivity() {
      *  event is dropped there and nothing changes. */
     private var screenOffReceiver: android.content.BroadcastReceiver? = null
 
+    /** Round-2 (scan 28): power connected/disconnected
+     *  receiver for the battery report's mid-session
+     *  charging taint. Forwards only; Dart decides. */
+    private var powerReceiver: android.content.BroadcastReceiver? = null
+
+    private fun registerPowerReceiver() {
+        if (powerReceiver != null) return
+        val receiver = object : android.content.BroadcastReceiver() {
+            override fun onReceive(
+                context: android.content.Context?,
+                intent: Intent?,
+            ) {
+                when (intent?.action) {
+                    Intent.ACTION_POWER_CONNECTED ->
+                        appChannel?.invokeMethod("powerChanged", true)
+                    Intent.ACTION_POWER_DISCONNECTED ->
+                        appChannel?.invokeMethod("powerChanged", false)
+                }
+            }
+        }
+        try {
+            val filter = android.content.IntentFilter().apply {
+                addAction(Intent.ACTION_POWER_CONNECTED)
+                addAction(Intent.ACTION_POWER_DISCONNECTED)
+            }
+            registerReceiver(receiver, filter)
+            powerReceiver = receiver
+        } catch (e: Exception) {
+            // Refused registration leaves the minute-sample
+            // charging check as the only taint source.
+        }
+    }
+
     private fun registerScreenOffReceiver() {
         if (screenOffReceiver != null) return
         val receiver = object : android.content.BroadcastReceiver() {
@@ -723,6 +756,7 @@ class MainActivity : FlutterActivity() {
         appChannel = channel
         registerNetworkCallback()
         registerScreenOffReceiver()
+        registerPowerReceiver()
         // Build 2075: a notification Switch-server tap that
         // cold-started the app lands here once the channel
         // exists (see onNewIntent).
@@ -1633,21 +1667,23 @@ class MainActivity : FlutterActivity() {
                     // path's registration run passes the chain
                     // grace; absent means the run's own budget.
                     val greetingWaitMs = call.argument<Int>("greetingWaitMs")
-                    inLong(result) {
+                    val gen = EmberWarpCore.claimStart()
+                    inStart(result) {
                         EmberWarpCore.start(
                             this, args, port,
-                            greetingWaitMs?.toLong(),
+                            greetingWaitMs?.toLong(), gen,
                         )
                     }
                 }
                 "warpStop" -> {
-                    inLong(result) {
-                        EmberWarpCore.stop()
+                    val sg = EmberWarpCore.noteStopIntent()
+                    inControl(result) {
+                        EmberWarpCore.stop(sg)
                         null
                     }
                 }
                 "warpState" -> {
-                    inLong(result) { EmberWarpCore.state(this) }
+                    inControl(result) { EmberWarpCore.state(this) }
                 }
                 // The DNSTT underlay client (DnsttCore.kt,
                 // build 2072): a subprocess port-forward through
@@ -1657,11 +1693,12 @@ class MainActivity : FlutterActivity() {
                 "dnsttStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = DnsttCore.claimStart()
-                    inLong(result) { DnsttCore.start(this, args, gen) }
+                    inStart(result) { DnsttCore.start(this, args, gen) }
                 }
                 "dnsttStop" -> {
+                    val sg = DnsttCore.noteStopIntent()
                     inControl(result) {
-                        DnsttCore.stop()
+                        DnsttCore.stop(sg)
                         null
                     }
                 }
@@ -1677,11 +1714,12 @@ class MainActivity : FlutterActivity() {
                 "olcrtcStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = OlcrtcCore.claimStart()
-                    inLong(result) { OlcrtcCore.start(this, args, gen) }
+                    inStart(result) { OlcrtcCore.start(this, args, gen) }
                 }
                 "olcrtcStop" -> {
+                    val sg = OlcrtcCore.noteStopIntent()
                     inControl(result) {
-                        OlcrtcCore.stop()
+                        OlcrtcCore.stop(sg)
                         null
                     }
                 }
@@ -1695,11 +1733,12 @@ class MainActivity : FlutterActivity() {
                 "wstunnelStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = WstunnelCore.claimStart()
-                    inLong(result) { WstunnelCore.start(this, args, gen) }
+                    inStart(result) { WstunnelCore.start(this, args, gen) }
                 }
                 "wstunnelStop" -> {
+                    val sg = WstunnelCore.noteStopIntent()
                     inControl(result) {
-                        WstunnelCore.stop()
+                        WstunnelCore.stop(sg)
                         null
                     }
                 }
@@ -1717,11 +1756,12 @@ class MainActivity : FlutterActivity() {
                 "singboxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = SingBoxCore.claimStart()
-                    inLong(result) { SingBoxCore.start(this, args, gen) }
+                    inStart(result) { SingBoxCore.start(this, args, gen) }
                 }
                 "singboxStop" -> {
+                    val sg = SingBoxCore.noteStopIntent()
                     inControl(result) {
-                        SingBoxCore.stop()
+                        SingBoxCore.stop(sg)
                         null
                     }
                 }
@@ -1783,11 +1823,12 @@ class MainActivity : FlutterActivity() {
                 "sudokuBoxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = SudokuBoxCore.claimStart()
-                    inLong(result) { SudokuBoxCore.start(this, args, gen) }
+                    inStart(result) { SudokuBoxCore.start(this, args, gen) }
                 }
                 "sudokuBoxStop" -> {
+                    val sg = SudokuBoxCore.noteStopIntent()
                     inControl(result) {
-                        SudokuBoxCore.stop()
+                        SudokuBoxCore.stop(sg)
                         null
                     }
                 }
@@ -1801,11 +1842,12 @@ class MainActivity : FlutterActivity() {
                 "trustTunnelBoxStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = TrustTunnelBoxCore.claimStart()
-                    inLong(result) { TrustTunnelBoxCore.start(this, args, gen) }
+                    inStart(result) { TrustTunnelBoxCore.start(this, args, gen) }
                 }
                 "trustTunnelBoxStop" -> {
+                    val sg = TrustTunnelBoxCore.noteStopIntent()
                     inControl(result) {
-                        TrustTunnelBoxCore.stop()
+                        TrustTunnelBoxCore.stop(sg)
                         null
                     }
                 }
@@ -1824,7 +1866,7 @@ class MainActivity : FlutterActivity() {
                     // Concord drops mixed-port silently.
                     val overlay = call.argument<Map<*, *>>("overlay")
                     val gen = ConcordCore.claimStart()
-                    inLong(result) {
+                    inStart(result) {
                         ConcordCore.start(
                             this,
                             path,
@@ -1834,8 +1876,9 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "concordStop" -> {
+                    val sg = ConcordCore.noteStopIntent()
                     inControl(result) {
-                        ConcordCore.stop()
+                        ConcordCore.stop(sg)
                         null
                     }
                 }
@@ -1853,11 +1896,12 @@ class MainActivity : FlutterActivity() {
                 "zapretStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = ZapretCore.claimStart()
-                    inLong(result) { ZapretCore.start(this, args, gen) }
+                    inStart(result) { ZapretCore.start(this, args, gen) }
                 }
                 "zapretStop" -> {
+                    val sg = ZapretCore.noteStopIntent()
                     inControl(result) {
-                        ZapretCore.stop()
+                        ZapretCore.stop(sg)
                         null
                     }
                 }
@@ -1871,16 +1915,18 @@ class MainActivity : FlutterActivity() {
                 // its resumable state; state is polled.
                 "senpaiStart" -> {
                     val request = call.argument<String>("request") ?: ""
-                    inLong(result) { SenpaiCore.start(this, request) }
+                    val gen = SenpaiCore.claimStart()
+                    inStart(result) { SenpaiCore.start(this, request, gen) }
                 }
                 "senpaiStop" -> {
-                    inLong(result) {
-                        SenpaiCore.stop()
+                    val sg = SenpaiCore.noteStopIntent()
+                    inControl(result) {
+                        SenpaiCore.stop(sg)
                         null
                     }
                 }
                 "senpaiState" -> {
-                    inLong(result) { SenpaiCore.state(this) }
+                    inControl(result) { SenpaiCore.state(this) }
                 }
                 // The Mieru client (MieruCore.kt, build
                 // 2075): its own upstream client — sing-box
@@ -1891,20 +1937,14 @@ class MainActivity : FlutterActivity() {
                 "mieruStart" -> {
                     val config = call.argument<String>("config") ?: ""
                     val gen = MieruCore.claimStart()
-                    inLong(result) {
-                        // Build 2205 (scan 1): a stop that
-                        // overtook this queued start refuses
-                        // it instead of orphaning the daemon.
-                        if (MieruCore.startClaimCurrent(gen)) {
-                            MieruCore.startWithConfig(this, config)
-                        } else {
-                            false
-                        }
+                    inStart(result) {
+                        MieruCore.startWithConfig(this, config, gen)
                     }
                 }
                 "mieruStop" -> {
+                    val sg = MieruCore.noteStopIntent()
                     inControl(result) {
-                        MieruCore.stop()
+                        MieruCore.stop(sg)
                         null
                     }
                 }
@@ -1919,11 +1959,12 @@ class MainActivity : FlutterActivity() {
                 "dnscryptStart" -> {
                     val args = call.argument<List<String>>("args") ?: emptyList()
                     val gen = DnsCryptCore.claimStart()
-                    inLong(result) { DnsCryptCore.start(this, args, gen) }
+                    inStart(result) { DnsCryptCore.start(this, args, gen) }
                 }
                 "dnscryptStop" -> {
+                    val sg = DnsCryptCore.noteStopIntent()
                     inControl(result) {
-                        DnsCryptCore.stop()
+                        DnsCryptCore.stop(sg)
                         null
                     }
                 }
@@ -1935,16 +1976,16 @@ class MainActivity : FlutterActivity() {
                     // 2030, dossier Q1): explicit, user-tapped,
                     // staged + settled. Blocking — background.
                     val kind = call.argument<String>("kind") ?: "masque"
-                    inLong(result) { EmberWarpCore.renew(this, kind) }
+                    inStart(result) { EmberWarpCore.renew(this, kind) }
                 }
                 "warpResetIdentity" -> {
-                    inLong(result) {
+                    inStart(result) {
                         EmberWarpCore.resetIdentity(this)
                         null
                     }
                 }
                 "warpSettle" -> {
-                    inLong(result) {
+                    inStart(result) {
                         EmberWarpCore.settle(this)
                         null
                     }
@@ -1972,7 +2013,7 @@ class MainActivity : FlutterActivity() {
                         peer = call.argument<String>("peer"),
                     )
                     val gen = slot.claimConnect()
-                    inLong(result) { slot.start(this, options, gen) }
+                    inSlot(slot.id, result) { slot.start(this, options, gen) }
                 }
                 "aetherConnectMasque" -> {
                     // Build 2083: the MASQUE carrier ladder —
@@ -1998,14 +2039,15 @@ class MainActivity : FlutterActivity() {
                         peer = call.argument<String>("peer"),
                     )
                     val gen = slot.claimConnect()
-                    inLong(result) { slot.connectMasque(this, options, gen) }
+                    inSlot(slot.id, result) { slot.connectMasque(this, options, gen) }
                 }
                 "aetherStop" -> {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
+                    val sg = slot.noteStopIntent()
                     inControl(result) {
-                        slot.stop()
+                        slot.stop(sg)
                         null
                     }
                 }
@@ -2022,13 +2064,13 @@ class MainActivity : FlutterActivity() {
                     )
                     val protocol = call.argument<String>("protocol") ?: "masque"
                     val gen = slot.claimConnect()
-                    inLong(result) { slot.ensureIdentity(this, protocol, gen) }
+                    inSlot(slot.id, result) { slot.ensureIdentity(this, protocol, gen) }
                 }
                 "aetherResetIdentity" -> {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inLong(result) {
+                    inStart(result) {
                         slot.resetIdentity(this)
                         null
                     }
@@ -2039,7 +2081,7 @@ class MainActivity : FlutterActivity() {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "cfwarp",
                     )
-                    inControl(result) { slot.trace() }
+                    inProof(result) { slot.trace() }
                 }
                 "aetherDataProbe" -> {
                     // Build 2080: real transfers through the
@@ -2049,7 +2091,7 @@ class MainActivity : FlutterActivity() {
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
-                    inControl(result) { slot.dataProbe() }
+                    inProof(result) { slot.dataProbe() }
                 }
                 "socksTunSetOn" -> {
                     // TUN for an Aether slot, VPN consent like
@@ -2127,7 +2169,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "xrayValidateConfig" -> {
                     val config = call.argument<String>("config") ?: ""
-                    inControl(result) { XrayTester.validateConfig(this, config) }
+                    inProof(result) { XrayTester.validateConfig(this, config) }
                 }
                 "xrayTunnelCheck" -> {
                     // The adaptive failover's health probe: one real
@@ -2137,7 +2179,7 @@ class MainActivity : FlutterActivity() {
                     val port = call.argument<Int>("socksPort") ?: 10808
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inControl(result) { XrayTester.tunnelCheck(port, user, pass) }
+                    inProof(result) { XrayTester.tunnelCheck(port, user, pass) }
                 }
                 "xrayRealPathFetch" -> {
                     // Build 2166: this fetch rides the VPN network
@@ -2158,7 +2200,7 @@ class MainActivity : FlutterActivity() {
                     // absent keeps the 2189 A-only behaviour.
                     val ipv6Route =
                         call.argument<Boolean>("ipv6Route") ?: false
-                    inControl(result) {
+                    inProof(result) {
                         XrayTester.realPathFetch(
                             this, url, minBytes, timeoutMs,
                             socksPort, socksUser, socksPass,
@@ -2189,7 +2231,7 @@ class MainActivity : FlutterActivity() {
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 12000
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inControl(result) {
+                    inProof(result) {
                         XrayTester.liveSocksFetch(
                             port, url, minBytes, timeoutMs, user, pass,
                         )
@@ -2214,14 +2256,14 @@ class MainActivity : FlutterActivity() {
                 }
                 "xraySpeedTest" -> {
                     val config = call.argument<String>("config") ?: ""
-                    inControl(result) { XrayTester.speedTest(this, config) }
+                    inProof(result) { XrayTester.speedTest(this, config) }
                 }
                 "xraySpeedTestUp" -> {
                     // Build 2149: the upload mirror of the
                     // download speed test (per-config node
                     // diagnostics).
                     val config = call.argument<String>("config") ?: ""
-                    inControl(result) { XrayTester.speedTestUp(this, config) }
+                    inProof(result) { XrayTester.speedTestUp(this, config) }
                 }
                 "xraySandboxTest" -> {
                     // The sandbox config test (build 2061,
@@ -2233,7 +2275,7 @@ class MainActivity : FlutterActivity() {
                     // the fixed 8000 ms of every build ≤2108.
                     val config = call.argument<String>("config") ?: ""
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 8000
-                    inControl(result) {
+                    inProof(result) {
                         XrayTester.sandboxTest(this, config, timeoutMs)
                     }
                 }
@@ -2248,7 +2290,7 @@ class MainActivity : FlutterActivity() {
                     val hosts =
                         (call.argument<List<Any>>("hosts") ?: emptyList())
                             .mapNotNull { it as? String }
-                    inControl(result) {
+                    inProof(result) {
                         XrayTester.serviceCheck(this, config, hosts)
                     }
                 }
@@ -2274,18 +2316,18 @@ class MainActivity : FlutterActivity() {
                             val port = call.argument<Int>("socksPort") ?: 10808
                             val user = call.argument<String>("socksUser") ?: ""
                             val pass = call.argument<String>("socksPass") ?: ""
-                            inControl(result) {
+                            inProof(result) {
                                 XrayTester.dnsPingViaPort(
                                     port, user, pass, servers, timeoutMs,
                                 )
                             }
                         }
-                        "direct" -> inControl(result) {
+                        "direct" -> inProof(result) {
                             XrayTester.dnsPingDirect(servers, timeoutMs)
                         }
                         else -> {
                             val config = call.argument<String>("config") ?: ""
-                            inControl(result) {
+                            inProof(result) {
                                 XrayTester.dnsPingViaConfig(
                                     this, config, servers, timeoutMs,
                                 )
@@ -2304,7 +2346,7 @@ class MainActivity : FlutterActivity() {
                         (call.argument<List<Any>>("servers") ?: emptyList())
                             .mapNotNull { it as? String }
                     val timeoutMs = call.argument<Int>("timeoutMs") ?: 5000
-                    inControl(result) {
+                    inProof(result) {
                         XrayTester.stunTestViaConfig(
                             this, config, servers, timeoutMs,
                         )
@@ -2318,13 +2360,13 @@ class MainActivity : FlutterActivity() {
                     val port = call.argument<Int>("socksPort") ?: 10808
                     val user = call.argument<String>("socksUser") ?: ""
                     val pass = call.argument<String>("socksPass") ?: ""
-                    inControl(result) { XrayTester.exitInfo(port, user, pass) }
+                    inProof(result) { XrayTester.exitInfo(port, user, pass) }
                 }
                 "xrayStats" -> {
                     // The running core's per-outbound traffic deltas
                     // (its own stats API), for per-config accounting.
                     val port = call.argument<Int>("apiPort") ?: 0
-                    inControl(result) { XrayTester.trafficStats(this, port) }
+                    inProof(result) { XrayTester.trafficStats(this, port) }
                 }
                 // The Psiphon engine (PsiphonVpnService.kt): its VPN
                 // mode asks for the VPN permission like the others;
@@ -2420,7 +2462,7 @@ class MainActivity : FlutterActivity() {
                     // dump its threads from /proc into
                     // crash.log, kill it, publish the failure.
                     // See PsiphonExternalWatchdog.
-                    inControl(result) { PsiphonExternalWatchdog.fire(this) }
+                    inProof(result) { PsiphonExternalWatchdog.fire(this) }
                 }
                 // Build 2065: network identity for the per-network
                 // winner memory + auto-connect triggers.
@@ -2467,7 +2509,7 @@ class MainActivity : FlutterActivity() {
                 "psiphonExitInfo" -> {
                     // Best-effort: the exit IP/country of the running
                     // Psiphon tunnel, asked through its SOCKS proxy.
-                    inControl(result) { XrayTester.exitInfo(PsiphonConstants.SOCKS_PORT) }
+                    inProof(result) { XrayTester.exitInfo(PsiphonConstants.SOCKS_PORT) }
                 }
                 // The Lantern engine (LanternVpnService.kt):
                 // build 2129 — the official client's gomobile
@@ -3316,6 +3358,19 @@ class MainActivity : FlutterActivity() {
     // ConcordCore.claimStart): stop advances the generation,
     // and the queued start refuses itself when it dequeues.
     private val longWorker = Executors.newSingleThreadExecutor()
+    // 2205r2 (1c/1d/N4): four lanes. Ladder/identity walks
+    // keep a serial thread PER AETHER SLOT (cfwarp never
+    // queues behind the masque ladder); sidecar/WARP/Senpai
+    // starts ride a cached start pool (different helpers in
+    // parallel, same-helper order kept by generation
+    // claims); heavy proofs ride their own pool; control
+    // (stop/state) can no longer be saturated by proofs.
+    private val slotWorkers = mapOf(
+        "cfwarp" to Executors.newSingleThreadExecutor(),
+        "masque" to Executors.newSingleThreadExecutor(),
+    )
+    private val startPool = Executors.newCachedThreadPool()
+    private val proofPool = Executors.newFixedThreadPool(4)
     private val controlPool = Executors.newFixedThreadPool(4)
 
     /**
@@ -3351,9 +3406,21 @@ class MainActivity : FlutterActivity() {
     private fun inLong(result: Result, work: () -> Any?) =
         inOn(longWorker, result, work)
 
-    /** Stop/state/proof: never behind the ladder (2205). */
+    /** Stop/state only: never behind proofs (2205r2 N4). */
     private fun inControl(result: Result, work: () -> Any?) =
         inOn(controlPool, result, work)
+
+    /** Sidecar/engine starts in parallel (2205r2 1d). */
+    private fun inStart(result: Result, work: () -> Any?) =
+        inOn(startPool, result, work)
+
+    /** Heavy proofs/tests (2205r2 N4/38). */
+    private fun inProof(result: Result, work: () -> Any?) =
+        inOn(proofPool, result, work)
+
+    /** One serial lane per Aether slot (2205r2 1d). */
+    private fun inSlot(slotId: String, result: Result, work: () -> Any?) =
+        inOn(slotWorkers[slotId] ?: longWorker, result, work)
 
     private fun inOn(
         executor: java.util.concurrent.ExecutorService,
@@ -3731,6 +3798,13 @@ class MainActivity : FlutterActivity() {
             }
             screenOffReceiver = null
         }
+        powerReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (e: Exception) {
+            }
+            powerReceiver = null
+        }
         // Off, nothing needs the core once the UI is gone.
         if (isFinishing && !CoreService.on) CoreService.stopCore()
         // Build 2187 (review R-1): fixed-pool threads are
@@ -3743,6 +3817,9 @@ class MainActivity : FlutterActivity() {
         pingPool.shutdown()
         worker.shutdown()
         longWorker.shutdown()
+        slotWorkers.values.forEach { it.shutdown() }
+        startPool.shutdown()
+        proofPool.shutdown()
         controlPool.shutdown()
         super.onDestroy()
     }

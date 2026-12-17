@@ -263,7 +263,7 @@ class MlmDeployer(private val context: Context) {
                 val r = upload(metadataFor(true, migration))
                 if (r.first) { uploaded = true; break }
                 detail = r.second
-                android.util.Log.w("MlmDeployer", "deploy with SESSIONS ($migration) failed: ${detail.take(200)}")
+                android.util.Log.w("MlmDeployer", "deploy with SESSIONS ($migration) failed")
             }
             if (!uploaded) {
                 val r = upload(metadataFor(false, "none"))

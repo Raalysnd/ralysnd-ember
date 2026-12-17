@@ -138,7 +138,7 @@ class BridgePlatform {
         'mtu': mtu,
         'includePackages': includePackages,
         'excludePackages': excludePackages,
-      });
+      }).timeout(const Duration(seconds: 45));
       if (v == true) lastStartError = '';
       return v ?? false;
     } catch (e) {

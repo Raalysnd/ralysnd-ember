@@ -6,9 +6,8 @@
 /// lantern_options.json. Now the SecretStore vault holds it
 /// under 'lantern_private_key', the options document is
 /// written WITHOUT the key, a legacy plaintext document
-/// self-migrates at load, and a failed vault write falls
-/// back to the pre-2159 plaintext document so a save can
-/// never lose the token.
+/// self-migrates at load, and since 2205 round 2 (scan
+/// 44) a failed vault write writes NOTHING (fail-closed).
 ///
 /// The controller's store path and the vault both ride the
 /// 'app/android' MethodChannel, so the tests mock that one
@@ -185,13 +184,19 @@ void main() {
       expect((await optionsDoc())['privateKey'], _sentinel);
     });
 
-    test('(c) a vault failure falls back to the plaintext doc', () async {
+    test('(c) a vault failure writes NOTHING (fail-closed, scan 44)',
+        () async {
       vaultStoreFails = true;
       final controller = LanternController();
       await controller.setPrivateKey(_sentinel);
 
       expect(vault.containsKey(lanternPrivateKeyVaultKey), isFalse);
-      expect((await optionsDoc())['privateKey'], _sentinel);
+      // The key stays in memory, the failure surfaces, and
+      // no plaintext document is written.
+      expect(controller.privateKey, _sentinel);
+      expect(controller.vaultWriteFailed, isTrue);
+      expect(controller.storeError, isNotNull);
+      expect(await optionsFile().exists(), isFalse);
     });
 
     test('(d) clearing the private server deletes the vault key', () async {
@@ -214,16 +219,17 @@ void main() {
     test('persist and load route the key through the vault', () {
       expect(src.contains("const lanternPrivateKeyVaultKey = "
           "'lantern_private_key';"), isTrue);
-      expect(src.contains('SecretStore.store(\n        '
-          'lanternPrivateKeyVaultKey,'), isTrue);
+      expect(src.contains('SecretStore.store('), isTrue);
+      expect(src.contains('lanternPrivateKeyVaultKey,'), isTrue);
       expect(src.contains('SecretStore.load(lanternPrivateKeyVaultKey)'),
           isTrue);
       expect(src.contains('SecretStore.delete(lanternPrivateKeyVaultKey)'),
           isTrue);
-      // The only 'privateKey' the document write may carry is
-      // the failure fallback, gated on the vault result.
-      expect(src.contains("if (includeKeyInDoc) 'privateKey': privateKey,"),
-          isTrue);
+      // Build 2205 round 2 (scan 44): NO document write
+      // carries the key — a failed vault write writes
+      // nothing (fail-closed), gated by the pure policy.
+      expect(src.contains("'privateKey': privateKey"), isFalse);
+      expect(src.contains('lanternOptionsMayPersist'), isTrue);
       // load() no longer reads the key straight off the doc.
       expect(src.contains("privateKey = (doc['privateKey'] as String?)"),
           isFalse);

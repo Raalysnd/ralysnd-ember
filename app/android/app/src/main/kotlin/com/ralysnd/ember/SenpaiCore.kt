@@ -159,9 +159,19 @@ object SenpaiCore {
      * when the process spawned and the request was written;
      * progress and results then stream into [state].
      */
+    // 2205r2 (N5): start/stop generation at receipt.
+    private val startGen = java.util.concurrent.atomic.AtomicLong(0)
+    fun claimStart(): Long = startGen.incrementAndGet()
+    fun noteStopIntent(): Long = startGen.incrementAndGet()
+
     @Synchronized
-    fun start(context: Context, requestJson: String): Boolean {
+    fun start(context: Context, requestJson: String, gen: Long = 0): Boolean {
         appContext = context.applicationContext
+        if (gen != 0L && gen != startGen.get()) {
+            stage = "idle"
+            lastError = "the scan start was stopped before it ran"
+            return false
+        }
         stopLocked(killNow = true)
         reapOrphan(context)
         val bin = binary(context)
@@ -235,7 +245,12 @@ object SenpaiCore {
      *  watchdog escalates to a kill after 20 s (LML's
      *  stop discipline). */
     @Synchronized
-    fun stop() {
+    fun stop(stopGen: Long = -1) {
+        if (stopGen == -1L) {
+            startGen.incrementAndGet()
+        } else if (startGen.get() > stopGen) {
+            return
+        }
         val p = process ?: return
         try {
             commands?.let {

@@ -304,11 +304,12 @@ void main() {
   group('Controller + platform plumbing (build 2062)', () {
     test('controller derives LAN creds from settings, warp port gets none', () {
       final c = dartSrc('xray/xray_controller.dart');
-      // PIN UPDATED by build 2192: _socksUser/_socksPass
-      // mirror the config builder (LAN login, else
-      // local-proxy login when ready and sharing off).
-      expect(c, contains('settings.lanShareAuthReady'));
-      expect(c, contains('settings.localProxyAuthReady'));
+      // PIN UPDATED by build 2205 round 2 (scan 47):
+      // _socksUser/_socksPass read the ONE inbound-auth
+      // selection on XraySettings, shared with the builder.
+      expect(c, contains('settings.inboundAuthReady'));
+      expect(c, contains('settings.inboundAuthUser'));
+      expect(c, contains('settings.inboundAuthPass'));
       expect(c, contains("socksUser: warpSession ? '' : _socksUser"));
       expect(c, contains("socksPass: warpSession ? '' : _socksPass"));
       expect(c, contains('socksUser: _socksUser'));
@@ -406,8 +407,11 @@ void main() {
       expect(find.text('LAN SHARING'), findsOneWidget);
       expect(find.text('Share on local network'), findsOneWidget);
       expect(find.text('Require username and password'), findsNothing);
-      expect(find.text('Username'), findsNothing);
-      expect(find.text('Password'), findsNothing);
+      // Build 2205 round 2 (scan 47): the LOCAL proxy login
+      // is default-on, so its Username/Password rows show
+      // even with LAN sharing off — exactly one pair.
+      expect(find.text('Username'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
       expect(
         find.text('Anyone on your Wi-Fi can use the tunnel.'),
         findsNothing,
@@ -434,9 +438,12 @@ void main() {
         find.text('Anyone on your Wi-Fi can use the tunnel.'),
         findsNothing,
       );
+      // LAN incomplete-creds caption + the local login's
+      // own (scan 47 default-on, creds not generated in
+      // this harness).
       expect(
         find.textContaining('Enter a username and password'),
-        findsOneWidget,
+        findsWidgets,
       );
       // Either a real LAN address row or the no-Wi-Fi message.
       final hasAddress = find.textContaining('socks5://').evaluate().isNotEmpty;
@@ -456,8 +463,9 @@ void main() {
         ..lanShareAuth = true;
       xray.notifyListeners();
       await tester.pump();
-      expect(find.text('Username'), findsOneWidget);
-      expect(find.text('Password'), findsOneWidget);
+      // LAN pair + local-proxy pair (scan 47 default-on).
+      expect(find.text('Username'), findsNWidgets(2));
+      expect(find.text('Password'), findsNWidgets(2));
       expect(
         find.text(
           'Enter a username and password — until then sharing stays on this device only.',

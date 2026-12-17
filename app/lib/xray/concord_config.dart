@@ -1689,6 +1689,27 @@ String _concordNameserver(String resolver) {
   if (r.startsWith('quic+local://')) {
     r = 'quic://${r.substring('quic+local://'.length)}';
   }
+  // 2205r2 (N16): a resolver already carrying a fragment
+  // gets it REPLACED by the pin, never a second '#'.
+  final hash = r.indexOf('#');
+  if (hash >= 0) r = r.substring(0, hash);
+  // Bare IPv6 literal: bracket it so the pin (and any
+  // port parsing) cannot misread the colons.
+  final bare = InternetAddress.tryParse(r);
+  if (bare != null && bare.type == InternetAddressType.IPv6) {
+    r = '[$r]';
+  } else {
+    // Scheme form with an unbracketed IPv6 host
+    // (https://2606:.../dns-query) is not a valid URI;
+    // bracket the host run.
+    final m = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]*://)([0-9a-fA-F:]*:[0-9a-fA-F:]+)(.*)$')
+        .firstMatch(r);
+    if (m != null &&
+        InternetAddress.tryParse(m.group(2)!)?.type ==
+            InternetAddressType.IPv6) {
+      r = '${m.group(1)}[${m.group(2)}]${m.group(3)}';
+    }
+  }
   final host = Uri.tryParse(r)?.host ?? r.split(':').first;
   final isLoopback =
       host == 'localhost' || host == '::1' || host.startsWith('127.');
@@ -1752,9 +1773,14 @@ _ConcordGlobals _concordGlobals({
   // bootstrap, so it falls back to the v2rayNG local
   // default rather than emitting a config the core
   // rejects.
-  final bootstrap = InternetAddress.tryParse(localDns.trim()) != null
-      ? localDns.trim()
-      : '1.1.1.1';
+  final bootstrapAddr = InternetAddress.tryParse(localDns.trim());
+  // 2205r2 (N16): an IPv6 bootstrap is bracketed in both
+  // artefacts (YAML + overlay share this plan).
+  final bootstrap = bootstrapAddr == null
+      ? '1.1.1.1'
+      : bootstrapAddr.type == InternetAddressType.IPv6
+      ? '[${localDns.trim()}]'
+      : localDns.trim();
   // Build 2205 (owner report: IPv6 config does not
   // connect, IPv4 fine): ipv6Route governs ROUTED IPv6
   // destinations, not the proxy endpoint dial. With

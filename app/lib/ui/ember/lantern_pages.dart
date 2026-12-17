@@ -9,6 +9,8 @@
 /// the owner's private server (the VIP entry) now registers
 /// through the core's private-server API and pins for real.
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -23,6 +25,7 @@ import '../widgets.dart' show CountryFlag;
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'stage_labels.dart';
 import 'map_widgets.dart';
 
 /// Build 2145 (pro6 composition rebuild): the flat hairline
@@ -119,7 +122,10 @@ class LanternHomePage extends StatelessWidget {
                           : upUnproven
                           ? AppLocalizations.of(context)
                                 .emberShellTunnelUpNotProven
-                          : state.stageLabel,
+                          : lanternStageLabel(
+                              AppLocalizations.of(context),
+                              state,
+                            ),
                       style: Ember.heading,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1169,7 +1175,7 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () async {
-                        await copySensitive(text);
+                        await copySensitive(scrubDiagnosticText(text));
                         if (context.mounted) {
                           ScaffoldMessenger.of(
                             context,

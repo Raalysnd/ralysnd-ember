@@ -19,6 +19,7 @@ import java.io.FileOutputStream
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -76,6 +77,7 @@ object LanternStateStore {
     const val STALE_SNAPSHOT_MS = 120_000L
 
     private const val REPUBLISH_MS = 30_000L
+    private const val REPUBLISH_SCREEN_OFF_MS = 60_000L
 
     fun workDir(context: Context): File = File(context.filesDir, "lantern")
 
@@ -200,6 +202,17 @@ object LanternStateStore {
             publish()
         }
 
+    /** 2205r2 (N7): bumped after every accepted live
+     *  switch, so Dart confirms the switch that actually
+     *  ran — an Automatic switch used to "confirm" on the
+     *  pre-switch state before the native side moved. */
+    @Volatile
+    var switchSeq: Long = 0L
+        internal set(value) {
+            field = value
+            publish()
+        }
+
     @Volatile
     private var baseTx = -1L
 
@@ -250,7 +263,10 @@ object LanternStateStore {
                 return
             }
             publish()
-            republishHandler.postDelayed(this, REPUBLISH_MS)
+            // Round-2 (NEW-4): screen off, republish at
+            // 60 s — half the 120 s stale bound, half the
+            // fsync'd writes nobody is reading.
+            republishHandler.postDelayed(this, republishDelayMs())
         }
     }
 
@@ -261,7 +277,14 @@ object LanternStateStore {
     private fun armRepublish() {
         if (republishArmed) return
         republishArmed = true
-        republishHandler.postDelayed(republishRunnable, REPUBLISH_MS)
+        republishHandler.postDelayed(republishRunnable, republishDelayMs())
+    }
+
+    private fun republishDelayMs(): Long {
+        val screenOn = appContext
+            ?.getSystemService(android.os.PowerManager::class.java)
+            ?.isInteractive ?: true
+        return if (screenOn) REPUBLISH_MS else REPUBLISH_SCREEN_OFF_MS
     }
 
     // Build 2191 (R2191-1 round 8): reconnect
@@ -316,13 +339,14 @@ object LanternStateStore {
                         serviceError?.let { put("error", it) }
                     }
                     .put("privateResult", privateResult)
+                    .put("switchSeq", switchSeq)
                 // Build 2196 (battery): skip the fsync'd
                 // write when the state is unchanged and the
                 // last write is younger than REPUBLISH_MS.
                 val stateKey = json.toString()
                 val nowMs = System.currentTimeMillis()
                 if (stateKey != lastPublishedState ||
-                    nowMs - lastPublishedAtMs >= REPUBLISH_MS
+                    nowMs - lastPublishedAtMs >= republishDelayMs()
                 ) {
                     val traffic = sessionTraffic()
                     json.put("up", traffic.first)
@@ -643,6 +667,15 @@ class LanternVpnService : VpnService() {
     private val worker = Executors.newSingleThreadExecutor()
     private val statusWorker = Executors.newSingleThreadExecutor()
     private val stopping = AtomicBoolean(false)
+    // 2205r2 (N1): start generation claimed at intent
+    // receipt; a stop advances it, so a start queued on
+    // the worker behind a private registration refuses
+    // itself instead of resurrecting after disconnect.
+    private val startGen = AtomicLong(0)
+    // 2205r2 (N7/N8): proof epoch — a switch rebases the
+    // traffic proof; the new server never inherits the
+    // old server's proven.
+    @Volatile private var proofEpoch: Long = 0L
     private val bridge = LanternBridge(this)
 
     /** Build 2123 (P-06): the underlying-network watch, as
@@ -727,6 +760,7 @@ class LanternVpnService : VpnService() {
                 if (intent.getStringExtra(EXTRA_STOP_ORIGIN) == null) {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
+                startGen.incrementAndGet()
                 stopTunnel()
                 EngineClaim.release(this, EngineClaim.LANTERN)
                 return START_NOT_STICKY
@@ -737,7 +771,12 @@ class LanternVpnService : VpnService() {
                 val ipv6 = intent.getBooleanExtra(EXTRA_IPV6, true)
                 val mtu = clampMtu(intent.getIntExtra(EXTRA_MTU, MTU))
                 val dns = intent.getStringExtra(EXTRA_DNS)
-                    ?.takeIf { it.isNotBlank() } ?: "1.1.1.1"
+                    ?.split(",")?.firstOrNull()?.trim()
+                    ?.takeIf {
+                        it.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) ||
+                            (it.contains(":") &&
+                                it.matches(Regex("""[0-9a-fA-F:.]+""")))
+                    } ?: "1.1.1.1"
                 val tag = intent.getStringExtra(EXTRA_TAG) ?: ""
                 val pinCountry =
                     intent.getStringExtra(EXTRA_PIN_COUNTRY) ?: ""
@@ -767,8 +806,12 @@ class LanternVpnService : VpnService() {
                             "lantern:tun-shape-change-deferred",
                         )
                     }
+                    val reapplyGen = startGen.get()
                     run {
                         worker.execute {
+                            if (reapplyGen != startGen.get() ||
+                                stopping.get()
+                            ) return@execute
                             try {
                                 if (smartOn != sessionSmartOn) {
                                     bridge.setSmartRouting(smartOn)
@@ -780,6 +823,11 @@ class LanternVpnService : VpnService() {
                                     // Scan 11: tag after success.
                                     bridge.connect(tag)
                                     sessionTag = tag
+                                    // 2205r2 (N7): new server,
+                                    // fresh proof.
+                                    LanternStateStore.proven = false
+                                    proofEpoch++
+                                    LanternStateStore.switchSeq++
                                     applySelectedServer()
                                 }
                             } catch (e: Throwable) {
@@ -796,6 +844,7 @@ class LanternVpnService : VpnService() {
                     return START_STICKY
                 }
                 stopping.set(false)
+                val gen = startGen.incrementAndGet()
                 sessionPinCountry = pinCountry
                 sessionPinCode = pinCode
                 // A fresh start over a kill-switch hold:
@@ -807,7 +856,7 @@ class LanternVpnService : VpnService() {
                 }
                 worker.execute {
                     try {
-                        startTunnel(tag, ipv6, mtu, dns, smartOn)
+                        startTunnel(tag, ipv6, mtu, dns, smartOn, gen)
                     } catch (e: Throwable) {
                         CrashLog.append(
                             this,
@@ -876,10 +925,13 @@ class LanternVpnService : VpnService() {
                 val newPinCountry =
                     intent.getStringExtra(EXTRA_PIN_COUNTRY) ?: ""
                 val newPinCode = intent.getStringExtra(EXTRA_PIN_CODE) ?: ""
+                val switchGen = startGen.get()
                 worker.execute {
                     // Build 2198 (H1): a switch queued before a
                     // stop must not resurrect the session.
-                    if (stopping.get() || !LanternStateStore.running) {
+                    if (switchGen != startGen.get() ||
+                        stopping.get() || !LanternStateStore.running
+                    ) {
                         return@execute
                     }
                     try {
@@ -894,6 +946,15 @@ class LanternVpnService : VpnService() {
                         sessionPinCountry = newPinCountry
                         sessionPinCode = newPinCode
                         LanternStateStore.serviceError = null
+                        // 2205r2 (N7): the new server starts
+                        // unproven, and Dart confirms THIS
+                        // switch by its sequence.
+                        LanternStateStore.proven = false
+                        if (newTag.isEmpty()) {
+                            LanternStateStore.selectedTag = ""
+                        }
+                        proofEpoch++
+                        LanternStateStore.switchSeq++
                         applySelectedServer()
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.switch", e)
@@ -994,7 +1055,7 @@ class LanternVpnService : VpnService() {
                 // its tag, so Dart can refuse a stale
                 // verdict for a different server.
                 LanternStateStore.privateResult =
-                    "error|$tag|Your server could not be added: " +
+                    "error|${verdictTag(tag)}|Your server could not be added: " +
                     event.removePrefix("error|")
                 return
             }
@@ -1035,7 +1096,7 @@ class LanternVpnService : VpnService() {
         // The attempt stamp makes every verdict unique, so
         // Dart can tell a fresh ok from the previous one.
         LanternStateStore.privateResult =
-            "ok|$tag|${System.currentTimeMillis()}"
+            "ok|${verdictTag(tag)}|${System.currentTimeMillis()}"
     }
 
     /**
@@ -1060,6 +1121,11 @@ class LanternVpnService : VpnService() {
         return isAlreadyRegistered(chain.toString(), tag)
     }
 
+    /** 2205r2 (N18): a tag containing '|' broke the
+     *  verdict framing; the tag rides URL-encoded. */
+    private fun verdictTag(tag: String): String =
+        java.net.URLEncoder.encode(tag, "UTF-8")
+
     private fun refreshServers() {
         val json = bridge.servers()
         LanternStateStore.serversJson = json
@@ -1076,7 +1142,13 @@ class LanternVpnService : VpnService() {
         mtu: Int,
         dns: String,
         smartOn: Boolean = false,
+        gen: Long = 0,
     ) {
+        // 2205r2 (N1): a stop that overtook this queued
+        // start refuses it at dequeue.
+        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
+            return
+        }
         LanternStateStore.serviceError = null
         LanternStateStore.proven = false
         LanternStateStore.stage = "starting"
@@ -1099,7 +1171,21 @@ class LanternVpnService : VpnService() {
         // the time the session is up (best-effort — a list
         // failure never blocks the connect).
         runCatching { refreshServers() }
+        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
+            return
+        }
         bridge.connect(tag)
+        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
+            // Stopped mid-connect: do not publish a live
+            // session the user already disconnected.
+            runCatching { bridge.close() }
+            LanternStateStore.running = false
+            LanternStateStore.connected = false
+            LanternStateStore.proven = false
+            LanternStateStore.stage = "idle"
+            LanternStateStore.republish()
+            return
+        }
         LanternStateStore.running = true
         LanternStateStore.startedAtMs = System.currentTimeMillis()
         LanternStateStore.markTrafficBase()
@@ -1129,6 +1215,8 @@ class LanternVpnService : VpnService() {
             var proofBaseUp = -1L
             var proofBaseDown = -1L
             var connectedSinceMs = 0L
+            var seenProofEpoch = proofEpoch
+            var proofSettled = false
             while (!stopping.get() && LanternStateStore.running && gen == watchGen) {
                 val connected = runCatching { bridge.connected() }
                     .getOrDefault(false)
@@ -1142,6 +1230,8 @@ class LanternVpnService : VpnService() {
                         proofBaseUp = traffic.first
                         proofBaseDown = traffic.second
                         connectedSinceMs = System.currentTimeMillis()
+                        seenProofEpoch = proofEpoch
+                        proofSettled = false
                         LanternStateStore.stage = "starting"
                         // The kill-switch duplicate: taken
                         // once the bridge has a TUN to dup.
@@ -1154,9 +1244,39 @@ class LanternVpnService : VpnService() {
                     applySelectedServer()
                     if (!LanternStateStore.proven) {
                         val traffic = LanternStateStore.sessionTraffic()
-                        val moved = proofBaseUp >= 0 &&
-                            (traffic.first > proofBaseUp ||
-                                traffic.second > proofBaseDown)
+                        val nowMs = System.currentTimeMillis()
+                        if (seenProofEpoch != proofEpoch) {
+                            // 2205r2 (N7): switched server —
+                            // rebase; old proof never carries.
+                            seenProofEpoch = proofEpoch
+                            proofBaseUp = traffic.first
+                            proofBaseDown = traffic.second
+                            connectedSinceMs = nowMs
+                            proofSettled = false
+                        }
+                        // 2205r2 (N8): the UID counter counts
+                        // the core's own control traffic too.
+                        // The first seconds' burst (server
+                        // list / SDK control) is rebased away,
+                        // and proof then needs real volume —
+                        // not one byte. The session is never
+                        // torn down on proof failure (owner
+                        // guard); it stays honestly unproven.
+                        if (!proofSettled &&
+                            nowMs - connectedSinceMs >= 3_000
+                        ) {
+                            proofSettled = true
+                            proofBaseUp = traffic.first
+                            proofBaseDown = traffic.second
+                        }
+                        val movedBytes = if (proofBaseUp >= 0) {
+                            (traffic.first - proofBaseUp).coerceAtLeast(0) +
+                                (traffic.second - proofBaseDown)
+                                    .coerceAtLeast(0)
+                        } else {
+                            0L
+                        }
+                        val moved = proofSettled && movedBytes >= 16_384L
                         when {
                             moved -> {
                                 LanternStateStore.proven = true
@@ -1328,6 +1448,7 @@ class LanternVpnService : VpnService() {
     /** Build 2198: teardown without stopping the service —
      *  the start-while-running restart reuses it. */
     private fun stopTunnelInternal() {
+        startGen.incrementAndGet()
         stopping.set(true)
         // A manual stop releases a kill-switch hold.
         LanternStateStore.killSwitchHeld = false
@@ -1353,6 +1474,7 @@ class LanternVpnService : VpnService() {
     override fun onDestroy() {
         underlyingWatch.stop()
         EngineClaim.release(this, EngineClaim.LANTERN)
+        startGen.incrementAndGet()
         stopping.set(true)
         closeTunDup()
         runCatching { bridge.close() }

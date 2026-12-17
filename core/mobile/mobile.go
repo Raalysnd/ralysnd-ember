@@ -4,7 +4,8 @@
 // talks to it through the dashboard's HTTP API on loopback, as the desktop
 // tray does.
 //
-// Build: gomobile bind -target=android -androidapi 24 -o ../app/android/app/libs/core.aar ./mobile
+// Build: gomobile bind -trimpath -target=android/arm64 -androidapi 24 -o ../app/android/app/libs/core.aar ./mobile
+// (CI rebuilds it from the pinned sources; scan 75+86.)
 package mobile
 
 import (

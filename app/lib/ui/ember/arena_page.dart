@@ -31,9 +31,8 @@
 ///      `CloudflarePage`, and after the Doctor `_section`
 ///      (the `_row` with `onTap: () => openCfDoctorPage(context)`),
 ///      add:
-///        _section('Panel race', [
-///          _row(context, 'Panel race',
-///              'Every panel on one clean IP — the best one wins.',
+///        _section(l.arenaPanelRace, [
+///          _row(context, l.arenaPanelRace, l.arenaPanelRaceSub,
 ///              onTap: () => openArenaPage(context, xray: widget.xray)),
 ///        ]),
 ///      plus `import 'arena_page.dart';`.
@@ -54,7 +53,8 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'map_widgets.dart' show copySensitive;
+
+import 'map_widgets.dart' show OverlayGuard, copySensitive;
 
 import '../../arena/arena_clean_ip.dart';
 import '../../arena/arena_engine.dart';
@@ -71,12 +71,10 @@ import '../../warp/warp_learning_runtime.dart';
 import '../../xray/link_parser.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
+import '../../l10n/app_localizations.dart';
 import 'ember_theme.dart';
 
-Future<void> openArenaPage(
-  BuildContext context, {
-  XrayController? xray,
-}) =>
+Future<void> openArenaPage(BuildContext context, {XrayController? xray}) =>
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (context) => ArenaPage(
@@ -84,6 +82,7 @@ Future<void> openArenaPage(
           installer: _deployerInstaller(
             CloudAccounts(),
             DefaultAssetBundle.of(context).loadString,
+            AppLocalizations.of(context),
           ),
         ),
       ),
@@ -126,31 +125,31 @@ PanelDeployer? arenaPanelDeployerFor(String code) {
 ArenaPanelInstaller _deployerInstaller(
   CloudAccounts accounts,
   Future<String> Function(String path) loadAsset,
-) =>
-    (account, code, onStep) async {
-      final deployer = arenaPanelDeployerFor(code);
-      if (deployer == null) {
-        return (error: 'No installer for $code.', account: null);
-      }
-      CloudAccount? saved;
-      try {
-        await deployer.deploy(
-          DeployerContext(
-            account: account,
-            saveAccount: (a) async {
-              saved = a;
-              await accounts.update(a);
-            },
-            loadAsset: loadAsset,
-          ),
-        );
-        return (error: null, account: saved ?? account);
-      } on CloudflareApiException catch (e) {
-        return (error: e.message, account: null);
-      } catch (e) {
-        return (error: e.toString(), account: null);
-      }
-    };
+  AppLocalizations l,
+) => (account, code, onStep) async {
+  final deployer = arenaPanelDeployerFor(code);
+  if (deployer == null) {
+    return (error: l.arenaErrorNoInstaller(code), account: null);
+  }
+  CloudAccount? saved;
+  try {
+    await deployer.deploy(
+      DeployerContext(
+        account: account,
+        saveAccount: (a) async {
+          saved = a;
+          await accounts.update(a);
+        },
+        loadAsset: loadAsset,
+      ),
+    );
+    return (error: null, account: saved ?? account);
+  } on CloudflareApiException catch (e) {
+    return (error: e.message, account: null);
+  } catch (e) {
+    return (error: e.toString(), account: null);
+  }
+};
 
 class ArenaPage extends StatefulWidget {
   const ArenaPage({
@@ -185,7 +184,7 @@ class ArenaPage extends StatefulWidget {
   /// lane, never silently redeployed). Returns null on success,
   /// the error to show on failure.
   final Future<String?> Function(CloudAccount account, String code)?
-      redeployPanel;
+  redeployPanel;
 
   /// The network key for the run (defaults to the tree's own
   /// `WarpLearningRuntime.networkKey()`; 'unknown' when it throws).
@@ -302,7 +301,8 @@ class _ArenaPageState extends State<ArenaPage> {
     super.initState();
     _accounts = widget.accounts ?? CloudAccounts();
     _fetcher = widget.fetcher ?? PanelCandidatesFetcher();
-    _measurer = widget.measurer ??
+    _measurer =
+        widget.measurer ??
         XrayArenaMeasurer(widget.xray?.settings ?? XraySettings());
     _store = widget.store ?? ArenaStore();
     _raceClient = widget.raceClient ?? ArenaRaceClient();
@@ -356,9 +356,10 @@ class _ArenaPageState extends State<ArenaPage> {
       _redeployErrors.clear();
     });
     try {
-      final network = await (widget.networkKey?.call() ??
-              WarpLearningRuntime().networkKey())
-          .catchError((_) => 'unknown');
+      final network =
+          await (widget.networkKey?.call() ??
+                  WarpLearningRuntime().networkKey())
+              .catchError((_) => 'unknown');
       List<CloudAccount> accounts = [];
       try {
         accounts = await _accounts.load();
@@ -367,8 +368,7 @@ class _ArenaPageState extends State<ArenaPage> {
         if (mounted) {
           setState(() {
             _starting = false;
-            _error = 'No Cloudflare account — add one on the '
-                'Cloudflare page first.';
+            _error = AppLocalizations.of(context).arenaErrorNoAccount;
           });
         }
         return;
@@ -412,8 +412,7 @@ class _ArenaPageState extends State<ArenaPage> {
           _surveyDone = true;
         } catch (_) {}
       }
-      final behind = (_surveyDone &&
-              _surveyAccountId == account.accountId)
+      final behind = (_surveyDone && _surveyAccountId == account.accountId)
           ? _surveyBehind
           : const <String>{};
       final updates = arenaPanelLineup
@@ -433,9 +432,9 @@ class _ArenaPageState extends State<ArenaPage> {
           return;
         }
       }
-      final lastWinner = await _store.lastWinner(network).catchError(
-            (_) => null,
-          );
+      final lastWinner = await _store
+          .lastWinner(network)
+          .catchError((_) => null);
       // Build 2179: the clean-IP pool is BOTH families when this
       // line has an IPv6 route (donor `CfFamily` — IPv4 alone
       // cannot hold on a line where it carries no tunnel data),
@@ -446,9 +445,7 @@ class _ArenaPageState extends State<ArenaPage> {
           await (widget.hasIpv6Route?.call() ??
                   ArenaCleanIp.hasIpv6RouteCached())
               .catchError((_) => false);
-      final preferV6 = await _store.preferV6(network).catchError(
-            (_) => false,
-          );
+      final preferV6 = await _store.preferV6(network).catchError((_) => false);
       // Build 2180: deploy-all first — every missing panel is deployed
       // through the Kotlin full deployer before the race starts, so a
       // panel never enters the race on a stale or out-of-band worker.
@@ -461,6 +458,8 @@ class _ArenaPageState extends State<ArenaPage> {
           raceAccount,
           p.code,
           socksPort: socksPort,
+          socksUser: _liveSocksUser(),
+          socksPass: _liveSocksPass(),
         );
         if (deployed.account != null) {
           raceAccount = deployed.account!;
@@ -470,9 +469,9 @@ class _ArenaPageState extends State<ArenaPage> {
       _account = raceAccount;
       // The family verdict the last race measured, for the Kotlin
       // CfFamily seed (restores the donor's preferV6 inside choose).
-      final verdict = await _store.familyVerdict(network).catchError(
-            (_) => (v4: null, v6: null),
-          );
+      final verdict = await _store
+          .familyVerdict(network)
+          .catchError((_) => (v4: null, v6: null));
       // Candidate URIs + one full test config per URI, per panel —
       // the race measures through the configs Dart built, so the
       // Kotlin measurer never needs a JSON builder of its own. A
@@ -483,12 +482,14 @@ class _ArenaPageState extends State<ArenaPage> {
       String? sampleUri;
       String? sampleTestConfig;
       for (final p in arenaPanelLineup) {
-        final got = await _fetcher.fetch(raceAccount, p.code).catchError(
+        final got = await _fetcher
+            .fetch(raceAccount, p.code)
+            .catchError(
               (_) => PanelCandidates(
                 code: p.code,
                 name: p.name,
                 links: const [],
-                reason: 'Could not fetch configs.',
+                reason: AppLocalizations.of(context).arenaErrorFetchConfigs,
               ),
             );
         final uris = <String>[];
@@ -535,6 +536,8 @@ class _ArenaPageState extends State<ArenaPage> {
         // COPY's contract (`ArenaRaceClient.start`, required).
         archive: const [],
         socksPort: socksPort,
+        socksUser: _liveSocksUser(),
+        socksPass: _liveSocksPass(),
       );
       if (ack['accepted'] != true) {
         // Build 2183 (W-REVIEWFIX L-5): a cancel during the
@@ -548,7 +551,9 @@ class _ArenaPageState extends State<ArenaPage> {
           return;
         }
         if (mounted) {
-          setState(() => _error = 'The race did not start.');
+          setState(
+            () => _error = AppLocalizations.of(context).arenaErrorNotStarted,
+          );
         }
         return;
       }
@@ -563,17 +568,16 @@ class _ArenaPageState extends State<ArenaPage> {
         // on the screen now (a user Stop is the only quiet case).
         if (!_userCancelled) {
           setState(() {
-            _error = _state.error ??
-                'The race ended with no result — no panel produced '
-                    'a result.';
+            _error =
+                _state.error ?? AppLocalizations.of(context).arenaErrorNoResult;
           });
         }
         return;
       }
       await _store.add(session);
       final history = await _store.history().catchError(
-            (_) => <ArenaSession>[],
-          );
+        (_) => <ArenaSession>[],
+      );
       if (!mounted) return;
       setState(() {
         _session = session;
@@ -585,7 +589,7 @@ class _ArenaPageState extends State<ArenaPage> {
       if (mounted) {
         setState(() {
           _starting = false;
-          _error = 'The race failed: $e';
+          _error = AppLocalizations.of(context).arenaErrorFailed('$e');
         });
       }
     }
@@ -598,49 +602,48 @@ class _ArenaPageState extends State<ArenaPage> {
   Future<ArenaSession?> _pollRace(ArenaMode mode, String network) async {
     final done = Completer<ArenaSession?>();
     _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(
-      const Duration(milliseconds: 750),
-      (timer) async {
-        if (!mounted) {
-          timer.cancel();
-          if (!done.isCompleted) done.complete(null);
-          return;
+    _pollTimer = Timer.periodic(const Duration(milliseconds: 750), (
+      timer,
+    ) async {
+      if (!mounted) {
+        timer.cancel();
+        if (!done.isCompleted) done.complete(null);
+        return;
+      }
+      ArenaRaceClientState s;
+      try {
+        s = await _raceClient.state();
+      } catch (_) {
+        return; // transient channel error — keep polling
+      }
+      if (!mounted) {
+        timer.cancel();
+        if (!done.isCompleted) done.complete(null);
+        return;
+      }
+      setState(() => _state = s.toRaceState(mode));
+      if (!s.running) {
+        timer.cancel();
+        _pollTimer = null;
+        if (s.familyV4 != null || s.familyV6 != null) {
+          await _store
+              .recordFamily(network, v4: s.familyV4, v6: s.familyV6)
+              .catchError((_) {});
         }
-        ArenaRaceClientState s;
-        try {
-          s = await _raceClient.state();
-        } catch (_) {
-          return; // transient channel error — keep polling
+        final ip = s.cleanIp?.ip;
+        if (ip != null && ip.isNotEmpty) {
+          await _store.remember(network, ip).catchError((_) {});
         }
-        if (!mounted) {
-          timer.cancel();
-          if (!done.isCompleted) done.complete(null);
-          return;
+        final echo = s.account;
+        final current = _account;
+        if (echo != null && current != null) {
+          final merged = ArenaRaceClient.mergeAccount(current, echo);
+          _account = merged;
+          await _accounts.update(merged).catchError((_) => false);
         }
-        setState(() => _state = s.toRaceState(mode));
-        if (!s.running) {
-          timer.cancel();
-          _pollTimer = null;
-          if (s.familyV4 != null || s.familyV6 != null) {
-            await _store
-                .recordFamily(network, v4: s.familyV4, v6: s.familyV6)
-                .catchError((_) {});
-          }
-          final ip = s.cleanIp?.ip;
-          if (ip != null && ip.isNotEmpty) {
-            await _store.remember(network, ip).catchError((_) {});
-          }
-          final echo = s.account;
-          final current = _account;
-          if (echo != null && current != null) {
-            final merged = ArenaRaceClient.mergeAccount(current, echo);
-            _account = merged;
-            await _accounts.update(merged).catchError((_) => false);
-          }
-          if (!done.isCompleted) done.complete(s.session);
-        }
-      },
-    );
+        if (!done.isCompleted) done.complete(s.session);
+      }
+    });
     return done.future;
   }
 
@@ -655,6 +658,21 @@ class _ArenaPageState extends State<ArenaPage> {
     } catch (_) {
       return 0;
     }
+  }
+
+  /// Build 2205 round 2 (scan 47): the live tunnel's
+  /// inbound login for the Kotlin legs (loopback auth is
+  /// default-on with generated credentials).
+  String _liveSocksUser() {
+    final xray = widget.xray;
+    if (xray == null || !xray.state.running) return '';
+    return xray.settings.inboundAuthReady ? xray.settings.inboundAuthUser : '';
+  }
+
+  String _liveSocksPass() {
+    final xray = widget.xray;
+    if (xray == null || !xray.state.running) return '';
+    return xray.settings.inboundAuthReady ? xray.settings.inboundAuthPass : '';
   }
 
   @override
@@ -681,42 +699,49 @@ class _ArenaPageState extends State<ArenaPage> {
     return showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Preparation', style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).arenaPreparation,
+          style: Ember.heading,
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               missing.isNotEmpty
-                  ? 'For this race, the race will install:'
-                  : 'For this race, the race will update:',
+                  ? AppLocalizations.of(context).arenaWillInstall
+                  : AppLocalizations.of(context).arenaWillUpdate,
               style: Ember.body,
             ),
             const SizedBox(height: 8),
             for (final p in missing)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 2),
-                child: Text('${p.name} — Install', style: Ember.body),
+                child: Text(
+                  AppLocalizations.of(context).arenaInstallSuffix(p.name),
+                  style: Ember.body,
+                ),
               ),
             if (updates.isNotEmpty) ...[
               if (missing.isNotEmpty) const SizedBox(height: 8),
               if (missing.isNotEmpty)
                 Text(
-                  'And update:',
+                  AppLocalizations.of(context).arenaAndUpdate,
                   style: Ember.body,
                 ),
               if (missing.isNotEmpty) const SizedBox(height: 8),
               for (final p in updates)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Text('${p.name} — Update', style: Ember.body),
+                  child: Text(
+                    AppLocalizations.of(context).arenaUpdateSuffix(p.name),
+                    style: Ember.body,
+                  ),
                 ),
             ],
             const SizedBox(height: 8),
             Text(
-              'Everything goes on your own Cloudflare account. '
-              'A panel that fails to install sits out and the '
-              'others go on.',
+              AppLocalizations.of(context).arenaPrepNote,
               style: Ember.caption,
             ),
           ],
@@ -724,11 +749,11 @@ class _ArenaPageState extends State<ArenaPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(AppLocalizations.of(context).emberShellCancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Prepare and start'),
+            child: Text(AppLocalizations.of(context).arenaPrepareAndStart),
           ),
         ],
       ),
@@ -758,8 +783,9 @@ class _ArenaPageState extends State<ArenaPage> {
       _redeploying.add(code);
       _redeployErrors.remove(code);
     });
-    final error = await (widget.redeployPanel?.call(account, code) ??
-        _defaultRedeploy(account, code));
+    final error =
+        await (widget.redeployPanel?.call(account, code) ??
+            _defaultRedeploy(account, code));
     if (!mounted) return;
     setState(() {
       _redeploying.remove(code);
@@ -775,14 +801,13 @@ class _ArenaPageState extends State<ArenaPage> {
   /// (`arenaDeploy` — re-uploads the current bundle WITH the
   /// bindings). Same return contract (`String?` error, null on
   /// success); the updated account is merged and persisted.
-  Future<String?> _defaultRedeploy(
-    CloudAccount account,
-    String code,
-  ) async {
+  Future<String?> _defaultRedeploy(CloudAccount account, String code) async {
     final deployed = await _raceClient.deploy(
       account,
       code,
       socksPort: _liveSocksPort(),
+      socksUser: _liveSocksUser(),
+      socksPass: _liveSocksPass(),
     );
     if (deployed.error != null) return deployed.error;
     final updated = deployed.account;
@@ -853,11 +878,20 @@ class _ArenaPageState extends State<ArenaPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Build 2205 round 2 (scan 88): panel tokens / URIs on
+    // this surface — FLAG_SECURE while visible.
+    return OverlayGuard(child: _buildGuarded(context));
+  }
+
+  Widget _buildGuarded(BuildContext context) {
     final running = _state.running || _starting;
     final session = _session;
     return Scaffold(
       appBar: AppBar(
-        title: Text('Panel race', style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).arenaPanelRace,
+          style: Ember.heading,
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
@@ -871,16 +905,12 @@ class _ArenaPageState extends State<ArenaPage> {
             24,
           ),
           children: [
-            Text(
-              'Every installed panel, one clean IP, measured for real. '
-              'The race compares panels — not the addresses each one '
-              'hands out — and the best one wins.',
-              style: Ember.body,
-            ),
+            Text(AppLocalizations.of(context).arenaIntro, style: Ember.body),
             if (_lastWinner != null) ...[
               const SizedBox(height: 6),
               Text(
-                'Last winner: ${arenaPanelName(_lastWinner!)}',
+                AppLocalizations.of(context)
+                    .arenaLastWinner(arenaPanelName(_lastWinner!)),
                 style: Ember.caption,
               ),
             ],
@@ -890,8 +920,8 @@ class _ArenaPageState extends State<ArenaPage> {
                 Expanded(
                   child: Text(
                     _fullRace
-                        ? 'Full race: adds speed and stability rounds.'
-                        : 'Quick race: qualify, latency and reach.',
+                        ? AppLocalizations.of(context).arenaFullRace
+                        : AppLocalizations.of(context).arenaQuickRace,
                     style: Ember.body,
                   ),
                 ),
@@ -909,12 +939,12 @@ class _ArenaPageState extends State<ArenaPage> {
               children: [
                 FilledButton(
                   onPressed: running ? null : _run,
-                  child: const Text('Run the race'),
+                  child: Text(AppLocalizations.of(context).arenaRunRace),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton(
                   onPressed: _state.running ? _stop : null,
-                  child: const Text('Stop'),
+                  child: Text(AppLocalizations.of(context).emberLabelStop),
                 ),
               ],
             ),
@@ -927,7 +957,7 @@ class _ArenaPageState extends State<ArenaPage> {
               LinearProgressIndicator(value: _state.progress),
               const SizedBox(height: 6),
               Text(
-                '${_phaseName(_state.phase)} · '
+                '${_phaseName(AppLocalizations.of(context), _state.phase)} · '
                 '${(_state.progress * 100).round()}%',
                 style: Ember.caption,
               ),
@@ -938,7 +968,10 @@ class _ArenaPageState extends State<ArenaPage> {
             ],
             if (_state.lanes.isNotEmpty) ...[
               const SizedBox(height: 18),
-              Text('Lanes', style: Ember.heading),
+              Text(
+                AppLocalizations.of(context).arenaLanes,
+                style: Ember.heading,
+              ),
               const SizedBox(height: 8),
               for (final lane in _state.lanes) _laneCard(lane),
             ],
@@ -969,9 +1002,7 @@ class _ArenaPageState extends State<ArenaPage> {
       decoration: BoxDecoration(
         color: Ember.field,
         borderRadius: BorderRadius.circular(Ember.radiusControl),
-        border: Border.all(
-          color: isWinner ? Ember.orange : MapUi.line,
-        ),
+        border: Border.all(color: isWinner ? Ember.orange : MapUi.line),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -980,11 +1011,17 @@ class _ArenaPageState extends State<ArenaPage> {
             children: [
               Expanded(
                 child: Text(
-                  '${lane.name}${isWinner ? ' — Winner' : ''}',
+                  isWinner
+                      ? AppLocalizations.of(context)
+                            .arenaWinnerSuffix(lane.name)
+                      : lane.name,
                   style: Ember.body,
                 ),
               ),
-              Text(_laneName(lane.lane), style: Ember.caption),
+              Text(
+                _laneName(AppLocalizations.of(context), lane.lane),
+                style: Ember.caption,
+              ),
             ],
           ),
           if (lane.note != null) ...[
@@ -1003,25 +1040,25 @@ class _ArenaPageState extends State<ArenaPage> {
           // not a dead end — its deployed worker is broken (no D1
           // binding / stale deploy), and the fix is a redeploy
           // the user taps here. Never silent, never a delete.
-          if (e.workerBroken &&
-              _redeployablePanels.contains(lane.panelId)) ...[
+          if (e.workerBroken && _redeployablePanels.contains(lane.panelId)) ...[
             const SizedBox(height: 8),
             if (_redeployed.contains(lane.panelId))
               Text(
-                'Redeployed — run the race again.',
+                AppLocalizations.of(context).arenaRedeployed,
                 style: Ember.caption,
               )
             else
               OutlinedButton(
-                onPressed: (_state.running ||
+                onPressed:
+                    (_state.running ||
                         _starting ||
                         _redeploying.contains(lane.panelId))
                     ? null
                     : () => _redeploy(lane.panelId),
                 child: Text(
                   _redeploying.contains(lane.panelId)
-                      ? 'Redeploying…'
-                      : 'Redeploy ${lane.name}',
+                      ? AppLocalizations.of(context).arenaRedeploying
+                      : AppLocalizations.of(context).arenaRedeploy(lane.name),
                 ),
               ),
             if (_redeployErrors[lane.panelId] != null) ...[
@@ -1044,25 +1081,22 @@ class _ArenaPageState extends State<ArenaPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Results', style: Ember.heading),
+        Text(AppLocalizations.of(context).arenaResults, style: Ember.heading),
         const SizedBox(height: 8),
         if (session.cleanIp != null)
           Text(
-            'Raced on one clean IP: ${session.cleanIp}',
+            AppLocalizations.of(context).arenaRacedOnCleanIp(session.cleanIp!),
             style: Ember.caption,
           )
         else
           Text(
-            'No clean IP held steady; each panel raced on its own address.',
+            AppLocalizations.of(context).arenaNoCleanIp,
             style: Ember.caption,
           ),
         const SizedBox(height: 12),
         if (winner != null) ...[
           Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
             decoration: BoxDecoration(
               color: Ember.field,
               borderRadius: BorderRadius.circular(Ember.radiusControl),
@@ -1072,14 +1106,20 @@ class _ArenaPageState extends State<ArenaPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Best panel: ${winner.name}',
+                  AppLocalizations.of(context).arenaBestPanel(winner.name),
                   style: Ember.heading,
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Score ${(board.standings.first.total).round()} / 100'
-                  '${winner.latencyMedian != null ? ' · median ${winner.latencyMedian}ms' : ''}'
-                  '${winner.mbps != null ? ' · ${winner.mbps!.toStringAsFixed(1)} Mbit/s' : ''}',
+                  AppLocalizations.of(context).arenaScore(
+                        board.standings.first.total.round().toString(),
+                      ) +
+                      (winner.latencyMedian != null
+                          ? AppLocalizations.of(
+                              context,
+                            ).arenaMedianSuffix(winner.latencyMedian.toString())
+                          : '') +
+                      '${winner.mbps != null ? ' · ${winner.mbps!.toStringAsFixed(1)} Mbit/s' : ''}',
                   style: Ember.body,
                 ),
               ],
@@ -1092,19 +1132,25 @@ class _ArenaPageState extends State<ArenaPage> {
                 onPressed: _connecting ? null : _connectWinner,
                 child: Text(
                   widget.xray == null
-                      ? 'Copy winner config'
+                      ? AppLocalizations.of(context).arenaCopyWinnerConfig
                       : _connecting
-                          ? 'Connecting…'
-                          : 'Save winner & connect',
+                      ? AppLocalizations.of(context).stateConnecting
+                      : AppLocalizations.of(context).arenaSaveWinnerConnect,
                 ),
               ),
               if (_winnerSaved) ...[
                 const SizedBox(width: 8),
-                Text('Saved & connected', style: Ember.caption),
+                Text(
+                  AppLocalizations.of(context).arenaSavedConnected,
+                  style: Ember.caption,
+                ),
               ],
               if (_copied) ...[
                 const SizedBox(width: 8),
-                Text('Copied', style: Ember.caption),
+                Text(
+                  AppLocalizations.of(context).arenaCopied,
+                  style: Ember.caption,
+                ),
               ],
             ],
           ),
@@ -1114,10 +1160,7 @@ class _ArenaPageState extends State<ArenaPage> {
           ],
           const SizedBox(height: 12),
         ] else ...[
-          Text(
-            'No winner — no panel finished the race.',
-            style: Ember.body,
-          ),
+          Text(AppLocalizations.of(context).arenaNoWinner, style: Ember.body),
           const SizedBox(height: 12),
         ],
         for (final standing in board.standings)
@@ -1144,45 +1187,45 @@ class _ArenaPageState extends State<ArenaPage> {
     );
   }
 
-  String _phaseName(ArenaPhase phase) {
+  String _phaseName(AppLocalizations l, ArenaPhase phase) {
     switch (phase) {
       case ArenaPhase.idle:
-        return 'Idle';
+        return l.arenaPhaseIdle;
       case ArenaPhase.preparing:
-        return 'Preparing';
+        return l.arenaPhasePreparing;
       case ArenaPhase.configs:
-        return 'Getting configs';
+        return l.arenaPhaseGettingConfigs;
       case ArenaPhase.cleanIp:
-        return 'Clean IP';
+        return l.arenaPhaseCleanIp;
       case ArenaPhase.qualify:
-        return 'Qualifying';
+        return l.arenaPhaseQualifying;
       case ArenaPhase.latency:
-        return 'Latency';
+        return l.arenaPhaseLatency;
       case ArenaPhase.reach:
-        return 'Reach';
+        return l.arenaPhaseReach;
       case ArenaPhase.speed:
-        return 'Speed';
+        return l.arenaPhaseSpeed;
       case ArenaPhase.stability:
-        return 'Stability';
+        return l.arenaPhaseStability;
       case ArenaPhase.done:
-        return 'Done';
+        return l.arenaPhaseDone;
     }
   }
 
-  String _laneName(ArenaLane lane) {
+  String _laneName(AppLocalizations l, ArenaLane lane) {
     switch (lane) {
       case ArenaLane.waiting:
-        return 'Waiting';
+        return l.arenaLaneWaiting;
       case ArenaLane.pit:
-        return 'Installing';
+        return l.arenaLaneInstalling;
       case ArenaLane.ready:
-        return 'Ready';
+        return l.arenaLaneReady;
       case ArenaLane.racing:
-        return 'Racing';
+        return l.arenaLaneRacing;
       case ArenaLane.out:
-        return 'Out';
+        return l.arenaLaneOut;
       case ArenaLane.finished:
-        return 'Finished';
+        return l.arenaLaneFinished;
     }
   }
 }

@@ -5,6 +5,8 @@
 /// Reset). The engine core is patterniha/Aether's design
 /// (AGPL-3.0; license + source in Settings → Info).
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 
 import '../../l10n/app_localizations.dart';
@@ -787,7 +789,9 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                 MapActionPill(
                                   icon: Icons.copy_rounded,
                                   label: AppLocalizations.of(context).copyAll,
-                                  onTap: () => copySensitive(ws.logTail),
+                                  onTap: () => copySensitive(
+                                    scrubDiagnosticText(ws.logTail),
+                                  ),
                                 ),
                               ],
                             ),

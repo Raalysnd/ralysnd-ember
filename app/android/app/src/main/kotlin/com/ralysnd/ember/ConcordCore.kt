@@ -84,12 +84,28 @@ object ConcordCore {
      */
     @Volatile private var claimedPending: Long = 0
 
+    @Volatile private var startThreadGen: Long = 0
+
     fun claimStart(): Long = synchronized(claimLock) {
-        if (startThread?.isAlive == true || claimedPending != 0L) {
+        // 2205r2 (N6): a start thread a stop already
+        // superseded does not block a reconnect claim; the
+        // new start joins it (bounded) before spawning.
+        val busy = claimedPending != 0L ||
+            (startThread?.isAlive == true &&
+                startThreadGen == generation.get())
+        if (busy) {
             -1
         } else {
             generation.incrementAndGet().also { claimedPending = it }
         }
+    }
+
+    /** 2205r2 (1b): supersede at stop RECEIPT. */
+    fun noteStopIntent(): Long {
+        val g = generation.incrementAndGet()
+        synchronized(claimLock) { claimedPending = 0 }
+        startThread?.interrupt()
+        return g
     }
     @Volatile private var protectFailed = false
 
@@ -381,9 +397,16 @@ object ConcordCore {
         // Build 2205 (scan 3): the already-starting check
         // comes FIRST and mutates nothing of the in-flight
         // start (no generation bump, no stage stamp).
+        // 2205r2 (N6): join a superseded start thread
+        // (bounded) so its RPCs cannot race this start.
+        val prior = startThread
+        if (prior?.isAlive == true && startThreadGen != generation.get()) {
+            try { prior.join(12_000) } catch (_: InterruptedException) {}
+        }
         val gen = synchronized(claimLock) {
             when {
-                startThread?.isAlive == true -> -1L
+                startThread?.isAlive == true &&
+                    startThreadGen == generation.get() -> -1L
                 claimedGen == -1L -> -1L
                 claimedGen != 0L && claimedGen != generation.get() -> -2L
                 claimedGen != 0L -> claimedGen
@@ -561,6 +584,7 @@ object ConcordCore {
         t.isDaemon = true
         synchronized(claimLock) {
             startThread = t
+            startThreadGen = gen
             if (claimedPending == gen) claimedPending = 0
         }
         t.start()
@@ -574,9 +598,15 @@ object ConcordCore {
      * answers keeps running=true and stage=error, so
      * Dart never believes a live engine is stopped.
      */
-    fun stop() {
-        generation.incrementAndGet()
-        synchronized(claimLock) { claimedPending = 0 }
+    fun stop(stopGen: Long = -1) {
+        // 2205r2 (1b/N6): bump at receipt (noteStopIntent);
+        // a newer claim since is a reconnect — leave it.
+        if (stopGen == -1L) {
+            generation.incrementAndGet()
+            synchronized(claimLock) { claimedPending = 0 }
+        } else if (generation.get() > stopGen) {
+            return
+        }
         val starting = startThread
         starting?.interrupt()
         if (starting?.isAlive == true) {
@@ -592,7 +622,7 @@ object ConcordCore {
             // generation bump and unwind, then judge the
             // settled state below.
             try {
-                starting.join(10_000)
+                starting.join(6_000)
             } catch (_: InterruptedException) {
             }
         }
@@ -608,7 +638,7 @@ object ConcordCore {
             return
         }
         val rpcOk = runCatching {
-            rpc("engine.stop", JSONObject(), 5_000)
+            rpc("engine.stop", JSONObject(), 3_000)
             true
         }.getOrDefault(false)
         // Give the listener a bounded moment to close,

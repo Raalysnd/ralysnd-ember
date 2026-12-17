@@ -241,7 +241,7 @@ void main() {
 
   group('H5 — Lantern never starts after a disconnect in arbitration', () {
     test('setOn is not called when the stop lands first', () async {
-      final gate = Completer<void>();
+      final gate = Completer<bool>();
       var lanternRunning = false;
       installHandler((call) async {
         switch (call.method) {
@@ -270,7 +270,7 @@ void main() {
       final connectFuture = c.connect();
       await Future<void>.delayed(const Duration(milliseconds: 100));
       await c.disconnect();
-      gate.complete();
+      gate.complete(true);
       await connectFuture.timeout(const Duration(seconds: 10));
 
       expect(

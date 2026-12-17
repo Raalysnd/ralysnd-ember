@@ -77,7 +77,11 @@ void main() {
       log.openSession = rec(startMs: now - 3600000, minutes: 30);
       expect(log.recoverOpenSession(), isTrue);
       expect(log.records.single.incomplete, isTrue);
-      expect(log.records.single.endLevel, isNull);
+      // Round-2 (scan 65): the checkpoint's last sampled
+      // level is kept (rec() checkpoints at 80), still
+      // incomplete and never measured.
+      expect(log.records.single.endLevel, 80);
+      expect(log.records.single.measured, isFalse);
       expect(log.recoverOpenSession(), isFalse);
     });
 

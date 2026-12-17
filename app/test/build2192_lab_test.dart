@@ -201,7 +201,7 @@ void main() {
     test('SOCKS credential selection mirrors the config builder', () {
       final controller = _src('lib/xray/xray_controller.dart');
       expect(controller, isNot(contains('_lanUser')));
-      expect(controller, contains('settings.localProxyAuthReady'));
+      expect(controller, contains('settings.inboundAuthReady')); // 2205r2 scan 47
       expect(controller, contains('String get _socksUser'));
     });
 

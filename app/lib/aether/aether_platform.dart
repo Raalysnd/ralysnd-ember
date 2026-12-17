@@ -530,13 +530,20 @@ class AetherPlatform {
     // state. A state read that cannot be answered reads
     // as stopped, the Warp/Sidecar treatment.
     try {
-      final m = await _channel
-          .invokeMapMethod<dynamic, dynamic>('aetherState', {'engine': engine})
-          .timeout(const Duration(seconds: 10));
-      return m == null ? const AetherState() : AetherState.fromMap(m);
+      return await stateStrict(engine);
     } catch (_) {
       return const AetherState();
     }
+  }
+
+  /// 2205r2 (5): stop-confirmation read — throws on a
+  /// failed read instead of reading as stopped.
+  static Future<AetherState> stateStrict(String engine) async {
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('aetherState', {'engine': engine})
+        .timeout(const Duration(seconds: 10));
+    if (m == null) throw StateError('aether state unavailable');
+    return AetherState.fromMap(m);
   }
 
   /// Blocking on the platform side (the registration ladder):

@@ -1,3 +1,5 @@
+import '../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 import 'dart:io';
 
@@ -499,7 +501,7 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
     onPressed: visible.isEmpty
         ? null
         : () {
-            copySensitive(visible.map(_line).join('\n'));
+            copySensitive(scrubDiagnosticText(visible.map(_line).join('\n')));
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.logsCopied)));
           },

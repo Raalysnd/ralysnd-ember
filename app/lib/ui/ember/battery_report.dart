@@ -92,6 +92,7 @@ class BatterySessionRecord {
     this.endLevel,
     this.startCharging,
     this.endCharging,
+    this.chargingSeen = false,
     this.incomplete = false,
   });
 
@@ -106,6 +107,13 @@ class BatterySessionRecord {
   final int? endLevel;
   final bool? startCharging;
   final bool? endCharging;
+
+  /// Round-2 (scan 28): charging was observed DURING the
+  /// session (power-connected broadcast or a checkpoint
+  /// sample), even though neither edge was charging —
+  /// plug in mid-session, unplug before the end, and the
+  /// net drain still is not a clean measurement.
+  final bool chargingSeen;
 
   /// Build 2205 (scan 65): the app/process stopped before
   /// the session's end was observed; [endMs] is the last
@@ -122,6 +130,7 @@ class BatterySessionRecord {
   bool get chargingTainted =>
       startCharging == true ||
       endCharging == true ||
+      chargingSeen ||
       (drained != null && drained! < 0);
 
   /// A clean drain measurement: both edges known, not
@@ -148,6 +157,7 @@ class BatterySessionRecord {
     'endLevel': ?endLevel,
     'startCharging': ?startCharging,
     'endCharging': ?endCharging,
+    'chargingSeen': ?(chargingSeen ? true : null),
     'incomplete': ?(incomplete ? true : null),
   };
 
@@ -171,6 +181,7 @@ class BatterySessionRecord {
       endCharging: raw['endCharging'] is bool
           ? raw['endCharging'] as bool
           : null,
+      chargingSeen: raw['chargingSeen'] == true,
       incomplete: raw['incomplete'] == true,
     );
   }
@@ -212,9 +223,14 @@ class BatteryLog {
     final j = await log._store!.read();
     if (j != null) {
       log.decode(j.cast<String, Object?>());
-      // A checkpoint left by a dead process is recovered
-      // (and the recovery persisted) on first load.
-      if (log.recoverOpenSession()) await log._persist();
+      // Round-2 (scan 65): recovery is NOT done here.
+      // The engine session may still be alive in its
+      // service process after an app restart; recovering
+      // on load split one live session into an incomplete
+      // record plus a fresh session. The shell resolves
+      // the checkpoint on its first sampler tick: same
+      // engine still running -> the tracker adopts the
+      // checkpoint; otherwise recoverOpenSession().
     }
     return log;
   }
@@ -263,9 +279,12 @@ class BatteryLog {
 
   /// Build 2205 (scan 65): a checkpointed open session from
   /// a previous process becomes an incomplete record
-  /// (end = last checkpoint, end level unknown) exactly
-  /// once. Sessions under the 30 s noise floor are dropped,
+  /// (end = last checkpoint; the checkpoint carries the
+  /// level/charging seen at that moment) exactly once.
+  /// Sessions under the 30 s noise floor are dropped,
   /// matching the tracker. Returns true when recovered.
+  /// Round-2: called by the shell only after it has
+  /// established the session is NOT still running.
   bool recoverOpenSession() {
     final open = openSession;
     if (open == null) return false;
@@ -277,7 +296,12 @@ class BatteryLog {
           startMs: open.startMs,
           endMs: open.endMs,
           startLevel: open.startLevel,
+          // The checkpoint's last sampled level — known,
+          // not guessed; still incomplete, never measured.
+          endLevel: open.endLevel,
           startCharging: open.startCharging,
+          endCharging: open.endCharging,
+          chargingSeen: open.chargingSeen,
           incomplete: true,
         ),
       );
@@ -300,12 +324,29 @@ class BatteryLog {
   }
 
   /// Persists (or clears, with null) the open-session
-  /// checkpoint. Called on session start and at most every
-  /// 5 minutes while open — never on a 5 s sampler (scan
-  /// 67).
+  /// checkpoint. Called on session start, on
+  /// backgrounding/power events, and every minute while
+  /// open (round-2 scan 65: a foreground process death
+  /// used to lose up to 5 minutes of duration) — never
+  /// on a 5 s sampler (scan 67).
   Future<void> checkpointOpen(BatterySessionRecord? open) async {
     openSession = open;
     await _persist();
+  }
+
+  /// Round-2 (scan 65): synchronous checkpoint for the
+  /// shell's dispose — the session may outlive the shell
+  /// in its service process, so dispose checkpoints it
+  /// for adoption/recovery instead of closing it as a
+  /// finished record (which split one live session in
+  /// two). Same tmp + flush + rename shape as addSync.
+  void checkpointOpenSync(BatterySessionRecord? open) {
+    openSession = open;
+    final f = file;
+    if (f == null) return;
+    final tmp = File('${f.path}.tmp');
+    tmp.writeAsStringSync(jsonEncode(toJson()), flush: true);
+    tmp.renameSync(f.path);
   }
 
   Future<void> add(BatterySessionRecord record) async {
@@ -364,9 +405,13 @@ class BatterySessionTracker {
   int _startMs = 0;
   int? _startLevel;
   bool? _startCharging;
+  bool _chargingSeen = false;
+  int? _lastLevel;
+  bool? _lastCharging;
 
   /// The open session as a checkpoint record (end = now,
-  /// end level unknown), or null when nothing is open.
+  /// end level = last sampled level), or null when
+  /// nothing is open.
   BatterySessionRecord? openSnapshot(int nowMs) {
     final engine = _engine;
     if (engine == null) return null;
@@ -375,8 +420,26 @@ class BatterySessionTracker {
       startMs: _startMs,
       endMs: nowMs,
       startLevel: _startLevel,
+      endLevel: _lastLevel,
       startCharging: _startCharging,
+      endCharging: _lastCharging,
+      chargingSeen: _chargingSeen,
     );
+  }
+
+  /// Round-2 (scan 65): adopt a checkpointed session that
+  /// is still running after an app restart — same start,
+  /// same start level, same charging taint — instead of
+  /// closing it as incomplete and starting a second
+  /// session for one live run.
+  void seedFromCheckpoint(BatterySessionRecord open) {
+    _engine = open.engine;
+    _startMs = open.startMs;
+    _startLevel = open.startLevel;
+    _startCharging = open.startCharging;
+    _chargingSeen = open.chargingSeen;
+    _lastLevel = open.endLevel;
+    _lastCharging = open.endCharging;
   }
 
   bool get hasOpenSession => _engine != null;
@@ -392,6 +455,14 @@ class BatterySessionTracker {
       // from a later mid-session reading would store a guess
       // as a measured edge and understate the session's drain
       // by everything spent before that reading.
+      // Round-2 (scan 28): a mid-session reading is NOT
+      // ignored any more — charging seen here taints the
+      // window, and the level rides the checkpoint.
+      if (engine != null) {
+        if (reading.charging == true) _chargingSeen = true;
+        if (reading.level != null) _lastLevel = reading.level;
+        if (reading.charging != null) _lastCharging = reading.charging;
+      }
       return;
     }
     _close(nowMs, reading.level, reading.charging);
@@ -400,6 +471,9 @@ class BatterySessionTracker {
       _startMs = nowMs;
       _startLevel = reading.level;
       _startCharging = reading.charging;
+      _chargingSeen = reading.charging == true;
+      _lastLevel = reading.level;
+      _lastCharging = reading.charging;
     }
   }
 
@@ -443,8 +517,12 @@ class BatterySessionTracker {
       endLevel: endLevel,
       startCharging: _startCharging,
       endCharging: endCharging,
+      chargingSeen: _chargingSeen,
     );
     _startCharging = null;
+    _chargingSeen = false;
+    _lastLevel = null;
+    _lastCharging = null;
     (_captureOverride ?? onSession)(record);
   }
 }

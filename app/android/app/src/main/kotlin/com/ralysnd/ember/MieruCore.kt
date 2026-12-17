@@ -56,7 +56,12 @@ object MieruCore : SubprocessCore(
      * fails.
      */
     @Synchronized
-    fun startWithConfig(context: Context, configJson: String): Boolean {
+    fun startWithConfig(context: Context, configJson: String, gen: Long = 0): Boolean {
+        if (!startClaimCurrent(gen)) {
+            stage = "idle"
+            lastError = "the Mieru client start was stopped before it ran"
+            return false
+        }
         val bin = binary(context)
         if (!bin.exists()) {
             stage = "error"
@@ -72,7 +77,14 @@ object MieruCore : SubprocessCore(
         // start() finally stopped it. A start replaces the
         // session either way; stopping first makes the
         // replace happen against a quiescent store.
-        stop()
+        // 2205r2 (N6): internal stop — the public stop()
+        // bumped the generation and killed a newer queued
+        // claim; this start's own claim must survive.
+        if (!stopInternal()) {
+            stage = "error"
+            if (lastError.isEmpty()) lastError = "the Mieru client did not stop"
+            return false
+        }
         val dir = homeDir(context)
         val configFile = File(dir, "client-config.json")
         try {
@@ -138,6 +150,6 @@ object MieruCore : SubprocessCore(
             } catch (_: Exception) {
             }
         }
-        return start(context, listOf("run"))
+        return start(context, listOf("run"), gen)
     }
 }

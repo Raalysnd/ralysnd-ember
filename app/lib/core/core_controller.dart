@@ -197,6 +197,13 @@ class CoreController extends ChangeNotifier {
     if (s.noNetwork || s.confirmedBy(lastTest)) return false;
     final started = s.proxy?.startedAt;
     if (started == null) return false;
+    // 2205r2 (8): once a test for THIS session has run
+    // and not confirmed, unconfirmed is immediate — the
+    // first 20 s no longer read plain "Connected" on the
+    // phase alone. The grace only covers a session whose
+    // first test has not landed yet.
+    final testAt = lastTest?.at;
+    if (testAt != null && !testAt.isBefore(started)) return true;
     return DateTime.now().difference(started) > const Duration(seconds: 20);
   }
 

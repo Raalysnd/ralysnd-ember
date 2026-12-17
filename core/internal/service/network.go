@@ -311,7 +311,10 @@ func configureBootstrap(cfg config.Network) error {
 	}
 	if cfg.BootstrapSocks != "" {
 		controlplane.SetBootstrapSocks(cfg.BootstrapSocks)
-		logx.Info("bootstrap egress: donor SOCKS %s", cfg.BootstrapSocks)
+		// Scan 47: never log credentials, even from a
+		// hand-edited config that carries them.
+		logx.Info("bootstrap egress: donor SOCKS %s",
+			config.StripBootstrapSocksCredentials(cfg.BootstrapSocks))
 		return nil
 	}
 	controlplane.ClearBootstrap()

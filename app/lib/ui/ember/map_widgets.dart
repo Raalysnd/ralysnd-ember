@@ -1159,12 +1159,22 @@ class MapValueChip extends StatelessWidget {
       ),
     );
     if (onTap == null) return chip;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        child: chip,
+    // Round-2 (scan 92): selectable-button semantics.
+    // (No added hit padding: value chips sit in dense
+    // rows whose composition the owner approved.)
+    return Semantics(
+      button: true,
+      selected: selected ?? false,
+      label: text,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          child: chip,
+        ),
       ),
     );
   }
@@ -1305,19 +1315,22 @@ class MapBarCell extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      // Build 2205 (scan 62): no shrink-to-fit — label and
-      // value ellipsize at large scales (full value on
-      // long-press) instead of shrinking below readability.
+      // Round-2 (scan 62): label and value WRAP (up to
+      // two lines) instead of ellipsising at ordinary
+      // scales — 'ACTIVE CO…' / 'Germany · Fr…' at
+      // 390 dp hid the fact the cell exists to show.
+      // Past two lines the ellipsis returns, with the
+      // full text on long-press.
       Tooltip(
         message: label,
         child: Text(
           label.toUpperCase(),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
-            letterSpacing: 0.9,
+            letterSpacing: 0.5,
             color: Color(0xFF9A9A9E),
           ),
         ),
@@ -1333,7 +1346,7 @@ class MapBarCell extends StatelessWidget {
             color: MapUi.text,
             fontFeatures: [FontFeature.tabularFigures()],
           ),
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
       ),

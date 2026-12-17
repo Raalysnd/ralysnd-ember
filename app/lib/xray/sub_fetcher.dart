@@ -349,7 +349,6 @@ String subFetchErrorText(Object e, {required String fallback}) =>
   return (headers: headers, error: null);
 }
 
-
 /// The fetch [XrayController] runs for a subscription; a
 /// typedef so tests can inject a fake (build 2050, audit
 /// F-M20 — the fetcher previously had no seam and no tests).
@@ -420,7 +419,6 @@ const v2goPresets = <SubPreset>[
   ),
 ];
 
-
 /// Fetches [url] and parses the result.
 ///
 /// Build 2050 (audit C-2/C-3, F-H11/F-H12/F-H13): every failure
@@ -446,6 +444,33 @@ const v2goPresets = <SubPreset>[
 /// session is up and the fetchViaTunnel gate is on. '' =
 /// direct fetches, as in every earlier build.
 String subFetchProxyDirective = '';
+
+/// Build 2205 round 2 (scan 47): the session inbound's
+/// login beside [subFetchProxyDirective] — loopback auth
+/// is default-on, so every fetch riding the directive
+/// must present the pair or the proxy refuses it.
+/// Maintained by the same controller sync; '' = no auth.
+String subFetchProxyUser = '';
+String subFetchProxyPass = '';
+
+/// Apply the fetch-via-tunnel directive + credentials to
+/// [client] (scan 47): the ONE place the SOCKS directive
+/// and its login are wired, shared by the subscription
+/// fetcher and both rule-set fetchers.
+void applySubFetchProxy(HttpClient client) {
+  if (subFetchProxyDirective.isEmpty) return;
+  client.findProxy = (_) => subFetchProxyDirective;
+  final m = RegExp(r'^(?:SOCKS|PROXY) (.+):(\d+)$')
+      .firstMatch(subFetchProxyDirective.trim());
+  if (m != null && subFetchProxyUser.isNotEmpty) {
+    client.addProxyCredentials(
+      m.group(1)!,
+      int.parse(m.group(2)!),
+      '',
+      HttpClientBasicCredentials(subFetchProxyUser, subFetchProxyPass),
+    );
+  }
+}
 
 Future<SubResult> fetchSubscription(
   String url, {
@@ -523,8 +548,7 @@ Uri _validateSubUrl(String url, {bool allowCleartext = false}) {
   }
   // Build 2205 (scan 85): cleartext refusal, fail-closed.
   final host = uri.host.toLowerCase();
-  final loopback =
-      host == 'localhost' || host == '127.0.0.1' || host == '::1';
+  final loopback = host == 'localhost' || host == '127.0.0.1' || host == '::1';
   if (uri.scheme == 'http' && !loopback && !allowCleartext) {
     throw SubFetchException(
       kind: SubFetchErrorKind.invalidUrl,
@@ -585,9 +609,7 @@ Future<SubResult> _fetchOnce(
   // controller sets [subFetchProxyDirective] while a session
   // is up and the gate is on; '' keeps every fetch direct,
   // byte-identical to every earlier build.
-  if (subFetchProxyDirective.isNotEmpty) {
-    client.findProxy = (_) => subFetchProxyDirective;
-  }
+  applySubFetchProxy(client);
   client.connectionTimeout = const Duration(seconds: 20);
   client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
   client.badCertificateCallback = certDecision;
@@ -659,9 +681,7 @@ Future<SubResult> _fetchOnce(
     // pre-2095 join().timeout() semantics (verification
     // loop catch: the first rewrite checked the clock
     // only when a chunk arrived).
-    await for (final chunk in response.timeout(
-      const Duration(seconds: 30),
-    )) {
+    await for (final chunk in response.timeout(const Duration(seconds: 30))) {
       // The pre-2095 total bound survives the rewrite: a
       // slow-drip body gets the same 30 s overall, not a
       // fresh window per chunk.

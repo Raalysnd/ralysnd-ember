@@ -51,8 +51,7 @@ Map<String, dynamic>? _coerceChannelMap(Object? value) {
 /// strip underscores and compare case-insensitively, so
 /// `clean_ip`, `cleanIp` and `CLEAN_IP` all match `cleanIp`
 /// (B-2180-1), and likewise for lane names.
-String _normaliseEnumName(String raw) =>
-    raw.replaceAll('_', '').toLowerCase();
+String _normaliseEnumName(String raw) => raw.replaceAll('_', '').toLowerCase();
 
 class ArenaRaceClientState {
   const ArenaRaceClientState({
@@ -161,21 +160,20 @@ class ArenaRaceClientState {
   }
 
   ArenaRaceState toRaceState(ArenaMode mode) => ArenaRaceState(
-        phase: phase,
-        mode: mode,
-        lanes: lanes,
-        progress: progress,
-        session: session,
-        error: error,
-        cleanIp: cleanIp,
-        cleanNote: cleanNote,
-      );
+    phase: phase,
+    mode: mode,
+    lanes: lanes,
+    progress: progress,
+    session: session,
+    error: error,
+    cleanIp: cleanIp,
+    cleanNote: cleanNote,
+  );
 }
 
 class ArenaRaceClient {
   ArenaRaceClient([MethodChannel? channel])
-      : _channel = channel ??
-            const MethodChannel('com.ralysnd.ember/arena-race');
+    : _channel = channel ?? const MethodChannel('com.ralysnd.ember/arena-race');
 
   final MethodChannel _channel;
 
@@ -199,6 +197,11 @@ class ArenaRaceClient {
     String? sampleTestConfig,
     required List<String> archive,
     required int socksPort,
+    // Build 2205 round 2 (scan 47): the live tunnel's
+    // inbound login — loopback auth is default-on, so the
+    // Kotlin deploy/fetch legs must present it.
+    String socksUser = '',
+    String socksPass = '',
   }) async {
     final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
       'arenaStart',
@@ -216,6 +219,8 @@ class ArenaRaceClient {
         'sampleTestConfig': sampleTestConfig,
         'archive': archive,
         'socksPort': socksPort,
+        'socksUser': socksUser,
+        'socksPass': socksPass,
       },
     );
     return raw == null
@@ -245,10 +250,9 @@ class ArenaRaceClient {
     required CloudAccount account,
   }) async {
     final raw = await _channel
-        .invokeMethod<Map<dynamic, dynamic>>(
-          'arenaRefresh',
-          {'account': account.toJson()},
-        )
+        .invokeMethod<Map<dynamic, dynamic>>('arenaRefresh', {
+          'account': account.toJson(),
+        })
         .timeout(const Duration(seconds: 60));
     final map = _coerceChannelMap(raw) ?? const {};
     final rowsRaw = map['rows'];
@@ -279,9 +283,7 @@ class ArenaRaceClient {
     }
     // B-2180-0: coerce the whole channel map (nested maps arrive as
     // Map<Object?, Object?>) before fromMap consumes it.
-    return ArenaRaceClientState.fromMap(
-      _coerceChannelMap(raw) ?? const {},
-    );
+    return ArenaRaceClientState.fromMap(_coerceChannelMap(raw) ?? const {});
   }
 
   /// The FULL deployer for [panel] (Kotlin, build2180-copy-log.md
@@ -293,6 +295,8 @@ class ArenaRaceClient {
     CloudAccount account,
     String panel, {
     required int socksPort,
+    String socksUser = '',
+    String socksPass = '',
   }) async {
     final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
       'arenaDeploy',
@@ -300,6 +304,8 @@ class ArenaRaceClient {
         'panel': panel,
         'account': account.toJson(),
         'socksPort': socksPort,
+        'socksUser': socksUser,
+        'socksPass': socksPass,
       },
     );
     if (raw == null) {
@@ -310,7 +316,10 @@ class ArenaRaceClient {
     final m = _coerceChannelMap(raw) ?? const {};
     final ok = m['ok'] as bool? ?? false;
     if (!ok) {
-      return (error: m['message'] as String? ?? 'Deploy failed.', account: null);
+      return (
+        error: m['message'] as String? ?? 'Deploy failed.',
+        account: null,
+      );
     }
     final echo = _coerceChannelMap(m['account']);
     CloudAccount? merged;
@@ -329,11 +338,8 @@ class ArenaRaceClient {
     CloudAccount base,
     Map<String, dynamic> echo,
   ) {
-    String? s(String k) =>
-        echo.containsKey(k) ? echo[k] as String? : null;
-    int? n(String k) => echo.containsKey(k)
-        ? (echo[k] as num?)?.toInt()
-        : null;
+    String? s(String k) => echo.containsKey(k) ? echo[k] as String? : null;
+    int? n(String k) => echo.containsKey(k) ? (echo[k] as num?)?.toInt() : null;
     bool? b(String k) => echo.containsKey(k) ? echo[k] as bool? : null;
     return base.copyWith(
       status: s('status'),

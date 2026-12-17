@@ -35,7 +35,7 @@ class OpenVpnController extends ChangeNotifier {
 
   String? get lastError => _state.error ?? _lastError ?? storeError;
 
-  Future<void> Function()? stopOtherEngine;
+  Future<bool> Function()? stopOtherEngine;
 
   /// Set by the shell: the Settings kill switch (build
   /// 2125, audit A25-04) — read at connect time and passed
@@ -745,7 +745,12 @@ class OpenVpnController extends ChangeNotifier {
     _startRequested = true;
     notifyListeners();
     try {
-      await stopOtherEngine?.call();
+      if (await stopOtherEngine?.call() == false) {
+        throw StateError(
+          'Another engine did not stop, so OpenVPN was not '
+          'started. Disconnect it first, then connect again.',
+        );
+      }
       if (gen != _connectGen) return;
       startIssued = true;
       await OpenVpnPlatform.setOn(
@@ -838,7 +843,9 @@ class OpenVpnController extends ChangeNotifier {
     }
   }
 
-  Future<void> disconnect() async {
+  /// 2205r2 (N3/N2): true only on a confirmed stop;
+  /// expiry surfaces instead of silent success.
+  Future<bool> disconnect() async {
     // Build 2095 (audit 2.1): cancel any in-flight connect.
     _connectGen++;
     // Build 2097 (post-2096 audit C4): disconnect STEALS
@@ -857,20 +864,38 @@ class OpenVpnController extends ChangeNotifier {
     _startRequested = false;
     notifyListeners();
     try {
-      await OpenVpnPlatform.stop();
+      try {
+        await OpenVpnPlatform.stop();
+      } catch (e) {
+        _lastError = 'OpenVPN did not stop: $e';
+      }
       final deadline = DateTime.now().add(const Duration(seconds: 15));
       var polls = 0;
       while (DateTime.now().isBefore(deadline)) {
         await Future<void>.delayed(const Duration(milliseconds: 400));
-        await refresh();
-        if (!_state.running) return;
+        try {
+          _state = await OpenVpnPlatform.stateStrict();
+          notifyListeners();
+        } catch (_) {
+          continue;
+        }
+        if (!_state.running) return true;
         // Build 2097 (post-2096 audit C3): re-issue the
         // stop while the service still reports running — a
         // single stop landing before an in-flight setOn
         // executes used to leave the tunnel up after this
         // disconnect completed, with nobody left to stop it.
-        if (++polls % 5 == 0) await OpenVpnPlatform.stop();
+        if (++polls % 5 == 0) {
+          try {
+            await OpenVpnPlatform.stop();
+          } catch (_) {}
+        }
       }
+      _lastError =
+          'OpenVPN did not stop — the session may still be '
+          'running. Try Disconnect again.';
+      notifyListeners();
+      return false;
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       await refresh();

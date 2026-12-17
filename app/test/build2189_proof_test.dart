@@ -855,24 +855,20 @@ void main() {
       // fallback in _bridgeProofPass. Both proof calls
       // still pass the live SOCKS port + SOCKS auth.
       final controller = _flat(_src(_controllerPath));
+      // PIN UPDATED 2205 round 2 (scan 47): the selection
+      // is the ONE inboundAuth* on XraySettings.
       expect(
         controller,
         contains(
-          'String get _socksUser => settings.lanShareAuthReady '
-          '? settings.lanShareUser '
-          ': (!settings.lanShareEnabled && '
-          'settings.localProxyAuthReady) '
-          "? settings.localProxyUser : '';",
+          'String get _socksUser => '
+          "settings.inboundAuthReady ? settings.inboundAuthUser : '';", 
         ),
       );
       expect(
         controller,
         contains(
-          'String get _socksPass => settings.lanShareAuthReady '
-          '? settings.lanSharePass '
-          ': (!settings.lanShareEnabled && '
-          'settings.localProxyAuthReady) '
-          "? settings.localProxyPass : '';",
+          'String get _socksPass => '
+          "settings.inboundAuthReady ? settings.inboundAuthPass : '';", 
         ),
       );
       List<String> callsTo(String marker) {

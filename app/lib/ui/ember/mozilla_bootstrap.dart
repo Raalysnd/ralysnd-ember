@@ -105,9 +105,19 @@ class MozillaBootstrap extends ChangeNotifier {
 
   /// The loopback SOCKS address of the chosen donor engine, or
   /// null for the choices that have none (off / relay).
+  /// Build 2205 round 2 (scan 47): the V2Ray donor carries
+  /// its inbound login as percent-encoded userinfo — the
+  /// loopback proxy demands it by default now. The core
+  /// keeps the pair in memory only (config.json stores the
+  /// bare host:port).
   String? donorSocksAddress() => switch (donor) {
     'psiphon' => '127.0.0.1:${PsiphonPlatform.socksPort}',
-    'v2ray' => '127.0.0.1:${xray.settings.socksPort}',
+    'v2ray' =>
+      xray.settings.inboundAuthReady
+          ? '${Uri.encodeComponent(xray.settings.inboundAuthUser)}:'
+                '${Uri.encodeComponent(xray.settings.inboundAuthPass)}'
+                '@127.0.0.1:${xray.settings.socksPort}'
+          : '127.0.0.1:${xray.settings.socksPort}',
     'warp' => '127.0.0.1:${AetherPlatform.cfwarpSocksPort}',
     _ => null,
   };

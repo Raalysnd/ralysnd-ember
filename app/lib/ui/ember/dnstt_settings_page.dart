@@ -8,6 +8,8 @@
 /// key must run at the server end, forwarding to a SOCKS
 /// proxy there.
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 
 import '../../l10n/app_localizations.dart';
@@ -403,7 +405,9 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           minimumSize: const Size(0, 48),
                         ),
                         onPressed: () async {
-                          await copySensitive(_state.logTail);
+                          await copySensitive(
+                            scrubDiagnosticText(_state.logTail),
+                          );
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(

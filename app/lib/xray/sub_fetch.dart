@@ -266,6 +266,9 @@ const noTunnelPreconditionMessage =
 /// this wrapper.
 SubFetchTransport viaTunnelSubTransport({
   required int? Function() tunnelSocksPort,
+  // Build 2205 round 2 (scan 47): the session inbound's
+  // login (loopback auth default-on).
+  ({String user, String pass})? Function()? tunnelSocksCredentials,
   SubscriptionFetcher fetcher = fetchSubscription,
 }) {
   return SubFetchTransport(
@@ -289,7 +292,12 @@ SubFetchTransport viaTunnelSubTransport({
           }
           final mine = 'SOCKS 127.0.0.1:$port';
           final previous = subFetchProxyDirective;
+          final prevUser = subFetchProxyUser;
+          final prevPass = subFetchProxyPass;
           subFetchProxyDirective = mine;
+          final creds = tunnelSocksCredentials?.call();
+          subFetchProxyUser = creds?.user ?? '';
+          subFetchProxyPass = creds?.pass ?? '';
           try {
             return await fetcher(
               url,
@@ -314,6 +322,8 @@ SubFetchTransport viaTunnelSubTransport({
             // stayed until the next sync sample.
             if (subFetchProxyDirective == mine) {
               subFetchProxyDirective = previous;
+              subFetchProxyUser = prevUser;
+              subFetchProxyPass = prevPass;
             }
           }
         },
@@ -430,12 +440,14 @@ bool _isNoTunnelPrecondition(Object e) =>
 /// controller seam named in the wiring spec.
 List<SubFetchTransport> defaultResilientTransports({
   required int? Function() tunnelSocksPort,
+  ({String user, String pass})? Function()? tunnelSocksCredentials,
   SubscriptionFetcher directFetcher = fetchSubscription,
   SubscriptionFetcher tunnelFetcher = fetchSubscription,
 }) => [
   directSubTransport(fetcher: directFetcher),
   viaTunnelSubTransport(
     tunnelSocksPort: tunnelSocksPort,
+    tunnelSocksCredentials: tunnelSocksCredentials,
     fetcher: tunnelFetcher,
   ),
 ];

@@ -1,6 +1,7 @@
 package com.ralysnd.ember
 
 import android.content.Context
+import android.os.PowerManager
 import java.io.File
 import java.io.RandomAccessFile
 import java.net.InetSocketAddress
@@ -262,21 +263,29 @@ object EmberWarpCore {
     /** Kills a recorded orphan from a previous process life.
      *  Internal (build 2125, audit A25-18): EmberApplication
      *  also calls it at process birth. */
-    internal fun reapOrphan(context: Context) {
+    internal fun reapOrphan(context: Context): Boolean {
         val file = pidFile(context)
         try {
-            val pid = file.readText().trim().toIntOrNull() ?: return
+            val pid = file.readText().trim().toIntOrNull() ?: return true
             val cmdline = File("/proc/$pid/cmdline")
             if (cmdline.exists() &&
                 cmdline.readText().contains("libemberwarp.so")
             ) {
                 android.os.Process.killProcess(pid)
                 appendLog(context, "emberwarp: reaped orphan core pid $pid")
+                val deadline = System.currentTimeMillis() + 2_000
+                while (cmdline.exists() &&
+                    System.currentTimeMillis() < deadline
+                ) {
+                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+                }
+                if (cmdline.exists()) return false
             }
-        } catch (_: Exception) {
-            // No orphan, or it is already gone.
-        } finally {
             file.delete()
+            return true
+        } catch (_: Exception) {
+            try { file.delete() } catch (_: Exception) {}
+            return true
         }
     }
 
@@ -298,15 +307,27 @@ object EmberWarpCore {
      * precede its first scan; null keeps the run's own budget
      * (45 s direct / 150 s chained).
      */
+    // 2205r2 (N5): start/stop generation, claimed at
+    // receipt like every other engine.
+    private val startGen = java.util.concurrent.atomic.AtomicLong(0)
+    fun claimStart(): Long = startGen.incrementAndGet()
+    fun noteStopIntent(): Long = startGen.incrementAndGet()
+
     @Synchronized
     fun start(
         context: Context,
         args: List<String>,
         port: Int,
         greetingWaitMs: Long? = null,
+        gen: Long = 0,
     ): Boolean {
         appContext = context.applicationContext
-        stop()
+        if (gen != 0L && gen != startGen.get()) {
+            stage = "idle"
+            lastError = "the EmberWarp start was stopped before it ran"
+            return false
+        }
+        stopInternal()
         settle(context)
         reapOrphan(context)
         val bin = binary(context)
@@ -752,6 +773,13 @@ object EmberWarpCore {
      *  not 500 ms — the refusal only arms the explicit
      *  Renew action, so noticing it up to 5 s later changes
      *  nothing the user can act on sooner. */
+    private fun logWatchSleepMs(context: Context): Long {
+        val screenOn = context
+            .getSystemService(PowerManager::class.java)
+            ?.isInteractive ?: true
+        return if (screenOn) 5_000 else 30_000
+    }
+
     private fun watchLog(context: Context, p: Process) {
         logThread = thread(isDaemon = true, name = "emberwarp-log") {
             val file = logFile(context)
@@ -795,12 +823,15 @@ object EmberWarpCore {
                         logOffset = file.length()
                     }
                     // Build 2196 (battery): 5 s, was 500 ms.
-                    Thread.sleep(5_000)
+                    // Round-2 (NEW-4): screen off, 30 s —
+                    // the refusal only arms the Renew
+                    // action, which nobody taps in the dark.
+                    Thread.sleep(logWatchSleepMs(context))
                 } catch (_: InterruptedException) {
                     return@thread
                 } catch (_: Exception) {
                     try {
-                        Thread.sleep(5_000)
+                        Thread.sleep(logWatchSleepMs(context))
                     } catch (_: InterruptedException) {
                         return@thread
                     }
@@ -815,7 +846,17 @@ object EmberWarpCore {
      * nothing stale to chase.
      */
     @Synchronized
-    fun stop() {
+    fun stop(stopGen: Long = -1) {
+        if (stopGen == -1L) {
+            startGen.incrementAndGet()
+        } else if (startGen.get() > stopGen) {
+            return // a newer reconnect claim owns the core
+        }
+        stopInternal()
+    }
+
+    @Synchronized
+    private fun stopInternal() {
         val p = process
         process = null
         running = false
@@ -844,7 +885,7 @@ object EmberWarpCore {
      *  revival path). */
     @Synchronized
     fun restart(context: Context, args: List<String>, port: Int): Boolean {
-        stop()
+        stopInternal()
         return start(context, args, port)
     }
 
@@ -857,7 +898,7 @@ object EmberWarpCore {
      */
     @Synchronized
     fun renew(context: Context, registerKind: String): Boolean {
-        stop()
+        stopInternal()
         val bin = binary(context)
         if (!bin.exists()) return false
         val staging = stagingDir(context)
@@ -942,7 +983,7 @@ object EmberWarpCore {
      *  next connect registers fresh because nothing is saved. */
     @Synchronized
     fun resetIdentity(context: Context) {
-        stop()
+        stopInternal()
         identityDir(context).listFiles()?.forEach { it.delete() }
         stagingDir(context).listFiles()?.forEach { it.delete() }
         renewNeeded = false

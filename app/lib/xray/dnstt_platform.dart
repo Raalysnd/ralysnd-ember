@@ -46,7 +46,7 @@ class DnsttPlatform {
     try {
       final v = await _channel.invokeMethod<bool>('dnsttStart', {
         'args': args,
-      });
+      }).timeout(const Duration(seconds: 45));
       if (v == true) lastStartError = '';
       return v ?? false;
     } catch (e) {

@@ -1434,12 +1434,15 @@ class _SubBandState extends State<_SubBand> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Balancer reserves', style: Ember.heading),
+                    Text(
+                      AppLocalizations.of(sheetContext)
+                          .emberAccountsBalancerReserves,
+                      style: Ember.heading,
+                    ),
                     const SizedBox(height: 4),
                     Text(
-                      'Held back from the pool. A reserve takes over '
-                      'when a member is quarantined after repeated '
-                      'failures. At least 2 configs stay in the pool.',
+                      AppLocalizations.of(sheetContext)
+                          .emberAccountsBalancerReservesSub,
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 10),
@@ -1756,81 +1759,72 @@ class _SubBandState extends State<_SubBand> {
               Text(l.noUsageInfo, style: Ember.dimStyle),
             const SizedBox(height: 10),
             // Actions row: Update / Ping / Prune text
-            // actions at the left; the Balancer label +
-            // toggle pinned at the right edge. The button
-            // cluster rides in an Expanded FittedBox
-            // (scaleDown): a no-op at full width, and at
-            // 360dp with text scale 2.0 the cluster scales
-            // down instead of overflowing (the
-            // build2145/2150 scale matrices caught the
-            // plain Row overflowing by 77px there; a Wrap
-            // shrink-wrapped and pulled Balancer off the
-            // right edge — the fidelity captures caught
-            // that in turn).
+            // actions at the start; the Balancer label +
+            // toggle pinned at the end edge. Round-2
+            // (scans 62/92): the cluster is a Wrap inside
+            // Expanded — at 360dp / text scale 2.0 the
+            // actions wrap at full size (48 dp targets)
+            // instead of shrink-to-fit scaling, and the
+            // Expanded keeps Balancer pinned to the edge.
             Row(
               children: [
                 Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        TextButton(
-                          onPressed: _updateBusy
-                              ? null
-                              : () => unawaited(_runUpdate()),
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(0, 40),
-                          ),
-                          child: _updateBusy
-                              ? const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Ember.orange,
-                                  ),
-                                )
-                              : Text(
-                                  AppLocalizations.of(context)
-                                      .emberAccountsUpdate,
-                                  style: TextStyle(
-                                    fontSize: Ember.fontSmall,
-                                    fontWeight: FontWeight.w700,
-                                    color: Ember.orange,
-                                  ),
+                  child: Wrap(
+                    spacing: 12,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton(
+                        onPressed: _updateBusy
+                            ? null
+                            : () => unawaited(_runUpdate()),
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 48),
+                        ),
+                        child: _updateBusy
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Ember.orange,
                                 ),
+                              )
+                            : Text(
+                                AppLocalizations.of(context)
+                                    .emberAccountsUpdate,
+                                style: TextStyle(
+                                  fontSize: Ember.fontSmall,
+                                  fontWeight: FontWeight.w700,
+                                  color: Ember.orange,
+                                ),
+                              ),
+                      ),
+                      TextButton(
+                        onPressed: widget.onPing,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 48),
                         ),
-                        const SizedBox(width: 12),
-                        TextButton(
-                          onPressed: widget.onPing,
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(0, 40),
-                          ),
-                          child: Text(
-                            widget.pinging
-                                ? AppLocalizations.of(context).emberLabelStop
-                                : AppLocalizations.of(context).pingLabel,
-                            style: actionStyle,
-                          ),
+                        child: Text(
+                          widget.pinging
+                              ? AppLocalizations.of(context).emberLabelStop
+                              : AppLocalizations.of(context).pingLabel,
+                          style: actionStyle,
                         ),
-                        const SizedBox(width: 12),
-                        TextButton(
-                          onPressed: widget.onPrune,
-                          style: TextButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            minimumSize: const Size(0, 40),
-                          ),
-                          child: Text(
-                            AppLocalizations.of(context).emberAccountsPrune,
-                            style: actionStyle,
-                          ),
+                      ),
+                      TextButton(
+                        onPressed: widget.onPrune,
+                        style: TextButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          minimumSize: const Size(48, 48),
                         ),
-                      ],
-                    ),
+                        child: Text(
+                          AppLocalizations.of(context).emberAccountsPrune,
+                          style: actionStyle,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 Row(
@@ -1861,9 +1855,12 @@ class _SubBandState extends State<_SubBand> {
                   Expanded(
                     child: Text(
                       reserveCount == 0
-                          ? 'Reserves: none held back'
-                          : 'Reserves: ${latDigits(reserveCount)} '
-                                'held back',
+                          ? AppLocalizations.of(context)
+                                .emberAccountsReservesNone
+                          : AppLocalizations.of(context)
+                                .emberAccountsReservesHeldBack(
+                                  latDigits(reserveCount).toString(),
+                                ),
                       style: Ember.caption,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1872,10 +1869,10 @@ class _SubBandState extends State<_SubBand> {
                     onPressed: () => unawaited(_pickReserves()),
                     style: TextButton.styleFrom(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      minimumSize: const Size(0, 40),
+                      minimumSize: const Size(48, 48),
                     ),
-                    child: const Text(
-                      'Pick reserves',
+                    child: Text(
+                      AppLocalizations.of(context).emberAccountsPickReserves,
                       style: TextStyle(
                         fontSize: Ember.fontSmall,
                         fontWeight: FontWeight.w700,

@@ -16,7 +16,7 @@ package com.ralysnd.ember
  * stats and per-config accounting all stay Xray's — the
  * sidecar is a dialer, exactly like the DNSTT underlay's
  * role in the chain (build 2072). The Dart side writes the
- * generated config to filesDir/singbox/config.json and
+ * generated config to noBackupFilesDir/singbox/config.json and
  * passes `run -c <path>`; readiness is the mixed listener
  * accepting on [PORT].
  */

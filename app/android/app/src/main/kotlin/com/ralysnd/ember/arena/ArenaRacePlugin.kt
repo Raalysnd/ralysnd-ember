@@ -7,7 +7,9 @@ import com.ralysnd.ember.XrayTester
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.net.Authenticator
 import java.net.InetSocketAddress
+import java.net.PasswordAuthentication
 import java.net.Proxy
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +55,43 @@ class ArenaRacePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     companion object {
         const val CHANNEL = "com.ralysnd.ember/arena-race"
         private const val TAG = "ArenaRace"
+    }
+
+    /**
+     * Build 2205 round 2 (scan 47): bind the live tunnel's
+     * SOCKS as the deploy/fetch egress, presenting its
+     * inbound login (loopback auth is default-on with
+     * generated credentials). SOCKS5 user/pass rides the
+     * JDK Authenticator; it answers ONLY for a loopback
+     * requesting host, so the pair can never be offered to
+     * a remote server that asks. No credentials = clear
+     * any authenticator a previous bind installed.
+     */
+    private fun bindTunnelProxy(ctx: Context, args: Map<String, Any?>) {
+        val socksPort = (args["socksPort"] as? Number)?.toInt() ?: 0
+        val socksUser = args["socksUser"] as? String ?: ""
+        val socksPass = args["socksPass"] as? String ?: ""
+        if (socksPort > 0) {
+            if (socksUser.isNotEmpty() && socksPass.isNotEmpty()) {
+                Authenticator.setDefault(object : Authenticator() {
+                    override fun getPasswordAuthentication(): PasswordAuthentication? {
+                        val host = requestingHost ?: return null
+                        if (host != "127.0.0.1" && host != "localhost" && host != "::1") {
+                            return null
+                        }
+                        return PasswordAuthentication(socksUser, socksPass.toCharArray())
+                    }
+                })
+            } else {
+                Authenticator.setDefault(null)
+            }
+            CfTunnel.bindForTest {
+                Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
+            }
+        } else {
+            Authenticator.setDefault(null)
+            CfTunnel.bind(ctx)
+        }
     }
 
     private var channel: MethodChannel? = null
@@ -185,14 +224,7 @@ class ArenaRacePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         // Tunnel fallback for the deploy/fetch legs: the live Xray SOCKS port
         // when Dart says a tunnel is up, else direct-only (UpdateNet's
         // tunnelProxy is stubbed null in 2180 — see build2180-copy-log.md).
-        val socksPort = (args["socksPort"] as? Number)?.toInt() ?: 0
-        if (socksPort > 0) {
-            CfTunnel.bindForTest {
-                Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-            }
-        } else {
-            CfTunnel.bind(ctx)
-        }
+        bindTunnelProxy(ctx, args)
 
         CombineEngine.measurer = XrayTesterMeasurer(ctx, configsByUri)
         ArenaEngine.seededCandidates = urisByPanel
@@ -320,14 +352,7 @@ class ArenaRacePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val accountMap = args["account"] as? Map<String, Any?> ?: run {
             answerError(result, "bad_args", "arenaDeploy needs an account map."); return
         }
-        val socksPort = (args["socksPort"] as? Number)?.toInt() ?: 0
-        if (socksPort > 0) {
-            CfTunnel.bindForTest {
-                Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", socksPort))
-            }
-        } else {
-            CfTunnel.bind(ctx)
-        }
+        bindTunnelProxy(ctx, args)
         val account = accountFromMap(accountMap)
         currentAccount = account
         // B2180: deployPanel is suspend (CloudManager deployers) — run it on

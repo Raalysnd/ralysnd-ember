@@ -103,6 +103,7 @@ object UrStateStore {
     const val STALE_SNAPSHOT_MS = 120_000L
 
     private const val REPUBLISH_MS = 30_000L
+    private const val REPUBLISH_SCREEN_OFF_MS = 60_000L
 
     fun workDir(context: Context): File = File(context.filesDir, "urnetwork")
 
@@ -254,7 +255,10 @@ object UrStateStore {
                 return
             }
             publish()
-            republishHandler.postDelayed(this, REPUBLISH_MS)
+            // Round-2 (NEW-4): screen off, republish at
+            // 60 s — half the 120 s stale bound, half the
+            // fsync'd writes nobody is reading.
+            republishHandler.postDelayed(this, republishDelayMs())
         }
     }
 
@@ -265,7 +269,14 @@ object UrStateStore {
     private fun armRepublish() {
         if (republishArmed) return
         republishArmed = true
-        republishHandler.postDelayed(republishRunnable, REPUBLISH_MS)
+        republishHandler.postDelayed(republishRunnable, republishDelayMs())
+    }
+
+    private fun republishDelayMs(): Long {
+        val screenOn = appContext
+            ?.getSystemService(android.os.PowerManager::class.java)
+            ?.isInteractive ?: true
+        return if (screenOn) REPUBLISH_MS else REPUBLISH_SCREEN_OFF_MS
     }
 
     // Build 2191 (R2191-1 round 8): reconnect
@@ -324,7 +335,7 @@ object UrStateStore {
                 val stateKey = json.toString()
                 val nowMs = System.currentTimeMillis()
                 if (stateKey != lastPublishedState ||
-                    nowMs - lastPublishedAtMs >= REPUBLISH_MS
+                    nowMs - lastPublishedAtMs >= republishDelayMs()
                 ) {
                     val traffic = sessionTraffic()
                     json.put("up", traffic.first)

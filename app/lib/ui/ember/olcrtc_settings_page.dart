@@ -10,7 +10,10 @@
 // inside a video call on the chosen service (Jitsi,
 // Telemost or WBStream), and the tunnel rides the call.
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -25,9 +28,9 @@ import 'ember_theme.dart';
 import 'map_widgets.dart';
 
 Future<void> openOlcrtcSettings(BuildContext context, XrayController xray) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => OlcrtcSettingsPage(xray: xray)),
-    );
+    Navigator.of(
+      context,
+    ).push(MaterialPageRoute(builder: (_) => OlcrtcSettingsPage(xray: xray)));
 
 class OlcrtcSettingsPage extends StatefulWidget {
   const OlcrtcSettingsPage({super.key, required this.xray});
@@ -107,7 +110,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
     final link = parseOlcrtcLink(_v('link'));
     if (link == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
+        SnackBar(
           content: Text(
             AppLocalizations.of(context).emberOlcrtcSettingsPageThatIsNotA,
           ),
@@ -142,15 +145,22 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       _set('videoTileRs', probe.olcrtcVideoTileRs);
     });
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(content: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageLinkAppliedReviewAnd)),
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context)
+              .emberOlcrtcSettingsPageLinkAppliedReviewAnd,
+        ),
+      ),
     );
   }
 
   Future<void> _copyLink() async {
     if (!isOlcrtcKey(_v('key')) || _v('room').isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
-          content: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageFillInTheRoom),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).emberOlcrtcSettingsPageFillInTheRoom,
+          ),
         ),
       );
       return;
@@ -180,7 +190,12 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
     await copySensitive(buildOlcrtcLink(probe));
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(content: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageOlcrtcLinkCopied)),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)
+                .emberOlcrtcSettingsPageOlcrtcLinkCopied,
+          ),
+        ),
       );
     }
   }
@@ -189,7 +204,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
     final complete = _v('room').isNotEmpty && isOlcrtcKey(_v('key'));
     if (!complete) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
+        SnackBar(
           content: Text(
             AppLocalizations.of(context).emberOlcrtcSettingsPageFillInTheRoom2,
           ),
@@ -239,7 +254,10 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       onChanged: (_) => setState(() {}),
       decoration: emberField(context, hint ?? label).copyWith(
         labelText: label,
-        labelStyle: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
+        labelStyle: const TextStyle(
+          color: Ember.faint,
+          fontSize: Ember.fontBody,
+        ),
         floatingLabelStyle: const TextStyle(color: Ember.orange),
       ),
     ),
@@ -287,7 +305,7 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
   Widget _section(String title, List<Widget> children) => Padding(
     padding: const EdgeInsets.only(bottom: 14),
     child: MapGlass(
-        blur: false,
+      blur: false,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -305,261 +323,425 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
     final keyOk = isOlcrtcKey(_v('key'));
     final complete = _v('room').isNotEmpty && keyOk;
     final roomHint = switch (_provider) {
-      'jitsi' => AppLocalizations.of(context).emberOlcrtcSettingsPageFullRoomUrlE,
-      'telemost' => AppLocalizations.of(context).emberOlcrtcSettingsPageRoomIdOrLink,
-      _ => AppLocalizations.of(context).emberOlcrtcSettingsPageRoomIdFromWbstream,
+      'jitsi' => AppLocalizations.of(
+        context,
+      ).emberOlcrtcSettingsPageFullRoomUrlE,
+      'telemost' => AppLocalizations.of(
+        context,
+      ).emberOlcrtcSettingsPageRoomIdOrLink,
+      _ => AppLocalizations.of(
+        context,
+      ).emberOlcrtcSettingsPageRoomIdFromWbstream,
     };
     final stateLine = !_state.available
         ? AppLocalizations.of(context).emberOlcrtcSettingsPageTheOlcrtcClientIs
         : _state.ready
-        ? AppLocalizations.of(context).emberOlcrtcSettingsPageClientRunningTheCall((latDigits(olcrtcListenPort)).toString())
+        ? AppLocalizations.of(context)
+              .emberOlcrtcSettingsPageClientRunningTheCall(
+                (latDigits(olcrtcListenPort)).toString(),
+              )
         : _state.running
-        ? AppLocalizations.of(context).emberOlcrtcSettingsPageClientIsStartingJoining
+        ? AppLocalizations.of(context)
+              .emberOlcrtcSettingsPageClientIsStartingJoining
         : _state.stage == 'error'
-        ? AppLocalizations.of(context).emberDnsttSettingsPageClientStoppedUnexpectedly
-        : AppLocalizations.of(context).emberOlcrtcSettingsPageClientIsNotRunning;
-    return OverlayGuard(child: Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Ember.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberHomeOlcrtcSettings, style: Ember.heading),
-        actions: [
-          IconButton(
-            onPressed: _saving ? null : () => unawaited(_save()),
-            icon: _saving
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Ember.orange,
-                    ),
-                  )
-                : const Icon(Icons.check_rounded, color: Ember.orange),
-            tooltip: AppLocalizations.of(context).emberRuleBuilderPageSave,
+        ? AppLocalizations.of(context)
+              .emberDnsttSettingsPageClientStoppedUnexpectedly
+        : AppLocalizations.of(context)
+              .emberOlcrtcSettingsPageClientIsNotRunning;
+    return OverlayGuard(
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Ember.bg,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Ember.text,
+          title: Text(
+            AppLocalizations.of(context).emberHomeOlcrtcSettings,
+            style: Ember.heading,
           ),
-        ],
-      ),
-      body: EmberBackground(
-        child: ListenableBuilder(
-          listenable: widget.xray,
-          builder: (context, _) => ListView(
-            padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
-            children: [
-              _section(AppLocalizations.of(context).emberOlcrtcSettingsPageHowOlcrtcWorks, [
-                Text(
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageOlcrtcHidesTheTunnel((latDigits(olcrtcListenPort)).toString()),
-                  style: Ember.caption,
-                ),
-              ]),
-              _section(AppLocalizations.of(context).emberOlcrtcSettingsPageShareLink, [
-                _text(
-                  'link',
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageOlcrtcLink,
-                  hint: AppLocalizations.of(context).emberOlcrtcSettingsPagePasteALinkTo,
-                ),
-                Row(
-                  children: [
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 48),
+          actions: [
+            IconButton(
+              onPressed: _saving ? null : () => unawaited(_save()),
+              icon: _saving
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Ember.orange,
                       ),
-                      onPressed: _applyLink,
-                      icon: const Icon(
-                        Icons.download_rounded,
-                        size: 16,
-                        color: Ember.dim,
-                      ),
-                      label: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageApplyLink, style: Ember.caption),
-                    ),
-                    TextButton.icon(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size(0, 48),
-                      ),
-                      onPressed: () => unawaited(_copyLink()),
-                      icon: const Icon(
-                        Icons.copy_rounded,
-                        size: 16,
-                        color: Ember.dim,
-                      ),
-                      label: Text(AppLocalizations.of(context).emberOlcrtcSettingsPageCopyMyLink, style: Ember.caption),
+                    )
+                  : const Icon(Icons.check_rounded, color: Ember.orange),
+              tooltip: AppLocalizations.of(context).emberRuleBuilderPageSave,
+            ),
+          ],
+        ),
+        body: EmberBackground(
+          child: ListenableBuilder(
+            listenable: widget.xray,
+            builder: (context, _) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
+              children: [
+                _section(
+                  AppLocalizations.of(context)
+                      .emberOlcrtcSettingsPageHowOlcrtcWorks,
+                  [
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberOlcrtcSettingsPageOlcrtcHidesTheTunnel(
+                            (latDigits(olcrtcListenPort)).toString(),
+                          ),
+                      style: Ember.caption,
                     ),
                   ],
                 ),
-                Text(
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageCopyBuildsTheLink,
-                  style: Ember.caption,
-                ),
-              ]),
-              _section(AppLocalizations.of(context).emberLabelCall, [
-                _dropdown(AppLocalizations.of(context).emberLabelProvider, _provider,  [
-                  ('jitsi', 'Jitsi'),
-                  ('telemost', AppLocalizations.of(context).emberOlcrtcSettingsPageYandexTelemost),
-                  ('wbstream', 'WBStream'),
-                ], (v) => setState(() => _provider = v)),
-                _dropdown(AppLocalizations.of(context).emberAetherPagesTransport, _transport,  [
-                  ('datachannel', AppLocalizations.of(context).emberOlcrtcSettingsPageDataChannel),
-                  ('vp8channel', AppLocalizations.of(context).emberOlcrtcSettingsPageVp8VideoChannel),
-                  ('seichannel', AppLocalizations.of(context).emberOlcrtcSettingsPageSeiVideoChannel),
-                  ('videochannel', AppLocalizations.of(context).emberOlcrtcSettingsPageVideoChannelQrTile),
-                ], (v) => setState(() => _transport = v)),
-                _text('room', AppLocalizations.of(context).emberLabelRoom, hint: roomHint),
-                _text(
-                  'key',
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageSharedKey,
-                  hint: AppLocalizations.of(context).emberOlcrtcSettingsPage64HexDigitsSame,
-                ),
-                Text(
-                  _v('key').isEmpty
-                      ? AppLocalizations.of(context).emberOlcrtcSettingsPageTheSharedKeyIs
-                      : keyOk
-                      ? AppLocalizations.of(context).emberOlcrtcSettingsPageSharedKeyLooksValid
-                      : AppLocalizations.of(context).emberDnsttSettingsPageNotAValidKey,
-                  style: Ember.caption.copyWith(
-                    color: _v('key').isNotEmpty && !keyOk
-                        ? Ember.orange
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 11),
-                _text(
-                  'token',
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageProviderTokenOptional,
-                  hint: AppLocalizations.of(context).emberOlcrtcSettingsPageOnlyForAccountsThat,
-                ),
-                _text(
-                  'dns',
-                  AppLocalizations.of(context).emberOlcrtcSettingsPageResolverForTheCall,
-                  hint: AppLocalizations.of(context).emberOlcrtcSettingsPageDnsHint,
-                ),
-              ]),
-              if (_transport == 'vp8channel')
-                _section(AppLocalizations.of(context).emberOlcrtcSettingsPageVp8Channel, [
-                  _text('vp8Fps', AppLocalizations.of(context).emberOlcrtcSettingsPageFpsBlankDefault),
-                  _text('vp8Batch', AppLocalizations.of(context).emberOlcrtcSettingsPageFramesPerTickBlank),
-                ]),
-              if (_transport == 'seichannel')
-                _section(AppLocalizations.of(context).emberOlcrtcSettingsPageSeiChannel, [
-                  _text('seiFps', AppLocalizations.of(context).emberOlcrtcSettingsPageFpsBlankDefault),
-                  _text('seiBatch', AppLocalizations.of(context).emberOlcrtcSettingsPageFramesPerTickBlank),
-                  _text('seiFrag', AppLocalizations.of(context).emberOlcrtcSettingsPageFragmentSizeBytesBlank),
-                  _text('seiAckMs', AppLocalizations.of(context).emberOlcrtcSettingsPageAckTimeoutMsBlank),
-                ]),
-              if (_transport == 'videochannel')
-                _section(AppLocalizations.of(context).emberOlcrtcSettingsPageVideoChannel, [
-                  _text('videoWidth', AppLocalizations.of(context).emberOlcrtcSettingsPageWidthPxBlankDefault),
-                  _text('videoHeight', AppLocalizations.of(context).emberOlcrtcSettingsPageHeightPxBlankDefault),
-                  _text('videoFps', AppLocalizations.of(context).emberOlcrtcSettingsPageFpsBlankDefault),
-                  _text(
-                    'videoCodec',
-                    AppLocalizations.of(context).emberOlcrtcSettingsPageCodecQrcodeOrTile,
-                  ),
-                  _text('videoQrSize', AppLocalizations.of(context).emberOlcrtcSettingsPageQrFragmentSizeBlank),
-                  _text(
-                    'videoQrRecovery',
-                    AppLocalizations.of(context).emberOlcrtcSettingsPageQrRecoveryLowMedium,
-                  ),
-                  _text('videoTileModule', AppLocalizations.of(context).emberOlcrtcSettingsPageTileSizePxTile),
-                  _text('videoTileRs', AppLocalizations.of(context).emberOlcrtcSettingsPageTileParityTileOnly),
-                ]),
-              _section(AppLocalizations.of(context).emberLabelClient, [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(child: Text(stateLine, style: Ember.caption)),
-                    if (_refreshing)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Ember.orange,
+                _section(
+                  AppLocalizations.of(context).emberOlcrtcSettingsPageShareLink,
+                  [
+                    _text(
+                      'link',
+                      AppLocalizations.of(context)
+                          .emberOlcrtcSettingsPageOlcrtcLink,
+                      hint: AppLocalizations.of(context)
+                          .emberOlcrtcSettingsPagePasteALinkTo,
+                    ),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: _applyLink,
+                          icon: const Icon(
+                            Icons.download_rounded,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(
+                            AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageApplyLink,
+                            style: Ember.caption,
                           ),
                         ),
-                      )
-                    else
-                      IconButton(
-                        onPressed: () => unawaited(_refreshState()),
-                        icon: const Icon(
-                          Icons.refresh_rounded,
-                          size: 18,
-                          color: MapUi.dim,
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: () => unawaited(_copyLink()),
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(
+                            AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageCopyMyLink,
+                            style: Ember.caption,
+                          ),
                         ),
-                        tooltip: AppLocalizations.of(context).emberLabelRefresh,
-                      ),
+                      ],
+                    ),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberOlcrtcSettingsPageCopyBuildsTheLink,
+                      style: Ember.caption,
+                    ),
                   ],
                 ),
-                if (_state.logTail.isNotEmpty) ...[
-                  const SizedBox(height: 8),
-                  Text(
-                    _state.logTail,
-                    style: Ember.caption,
-                    maxLines: _logExpanded ? null : 6,
-                    overflow: _logExpanded
-                        ? TextOverflow.visible
-                        : TextOverflow.ellipsis,
-                  ),
-                  Row(
-                    children: [
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                        onPressed: () async {
-                          await copySensitive(_state.logTail);
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                               SnackBar(
-                                content: Text(AppLocalizations.of(context).emberDnsttSettingsPageClientLogCopied),
-                              ),
-                            );
-                          }
-                        },
-                        icon: const Icon(
-                          Icons.copy_rounded,
-                          size: 16,
-                          color: Ember.dim,
-                        ),
-                        label: Text(AppLocalizations.of(context).emberDnsttSettingsPageCopy, style: Ember.caption),
+                _section(AppLocalizations.of(context).emberLabelCall, [
+                  _dropdown(
+                    AppLocalizations.of(context).emberLabelProvider,
+                    _provider,
+                    [
+                      ('jitsi', 'Jitsi'),
+                      (
+                        'telemost',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageYandexTelemost,
                       ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                        ),
-                        onPressed: () =>
-                            setState(() => _logExpanded = !_logExpanded),
-                        icon: Icon(
-                          _logExpanded
-                              ? Icons.expand_less_rounded
-                              : Icons.expand_more_rounded,
-                          size: 16,
-                          color: Ember.dim,
-                        ),
-                        label: Text(
-                          _logExpanded ? AppLocalizations.of(context).emberSettingsShowLess : AppLocalizations.of(context).emberSettingsShowMore,
-                          style: Ember.caption,
-                        ),
+                      ('wbstream', 'WBStream'),
+                    ],
+                    (v) => setState(() => _provider = v),
+                  ),
+                  _dropdown(
+                    AppLocalizations.of(context).emberAetherPagesTransport,
+                    _transport,
+                    [
+                      (
+                        'datachannel',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageDataChannel,
+                      ),
+                      (
+                        'vp8channel',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageVp8VideoChannel,
+                      ),
+                      (
+                        'seichannel',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageSeiVideoChannel,
+                      ),
+                      (
+                        'videochannel',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageVideoChannelQrTile,
+                      ),
+                    ],
+                    (v) => setState(() => _transport = v),
+                  ),
+                  _text(
+                    'room',
+                    AppLocalizations.of(context).emberLabelRoom,
+                    hint: roomHint,
+                  ),
+                  _text(
+                    'key',
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageSharedKey,
+                    hint: AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPage64HexDigitsSame,
+                  ),
+                  Text(
+                    _v('key').isEmpty
+                        ? AppLocalizations.of(context)
+                              .emberOlcrtcSettingsPageTheSharedKeyIs
+                        : keyOk
+                        ? AppLocalizations.of(context)
+                              .emberOlcrtcSettingsPageSharedKeyLooksValid
+                        : AppLocalizations.of(context)
+                              .emberDnsttSettingsPageNotAValidKey,
+                    style: Ember.caption.copyWith(
+                      color: _v('key').isNotEmpty && !keyOk
+                          ? Ember.orange
+                          : null,
+                    ),
+                  ),
+                  const SizedBox(height: 11),
+                  _text(
+                    'token',
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageProviderTokenOptional,
+                    hint: AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageOnlyForAccountsThat,
+                  ),
+                  _text(
+                    'dns',
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageResolverForTheCall,
+                    hint: AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageDnsHint,
+                  ),
+                ]),
+                if (_transport == 'vp8channel')
+                  _section(
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageVp8Channel,
+                    [
+                      _text(
+                        'vp8Fps',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFpsBlankDefault,
+                      ),
+                      _text(
+                        'vp8Batch',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFramesPerTickBlank,
                       ),
                     ],
                   ),
-                ],
-                const SizedBox(height: 4),
-                Text(
-                  complete
-                      ? AppLocalizations.of(context).emberOlcrtcSettingsPageReadyTheNextV2ray
-                      : AppLocalizations.of(context).emberOlcrtcSettingsPageFillInTheRoom3,
-                  style: Ember.caption,
-                ),
-              ]),
-            ],
+                if (_transport == 'seichannel')
+                  _section(
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageSeiChannel,
+                    [
+                      _text(
+                        'seiFps',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFpsBlankDefault,
+                      ),
+                      _text(
+                        'seiBatch',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFramesPerTickBlank,
+                      ),
+                      _text(
+                        'seiFrag',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFragmentSizeBytesBlank,
+                      ),
+                      _text(
+                        'seiAckMs',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageAckTimeoutMsBlank,
+                      ),
+                    ],
+                  ),
+                if (_transport == 'videochannel')
+                  _section(
+                    AppLocalizations.of(context)
+                        .emberOlcrtcSettingsPageVideoChannel,
+                    [
+                      _text(
+                        'videoWidth',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageWidthPxBlankDefault,
+                      ),
+                      _text(
+                        'videoHeight',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageHeightPxBlankDefault,
+                      ),
+                      _text(
+                        'videoFps',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageFpsBlankDefault,
+                      ),
+                      _text(
+                        'videoCodec',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageCodecQrcodeOrTile,
+                      ),
+                      _text(
+                        'videoQrSize',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageQrFragmentSizeBlank,
+                      ),
+                      _text(
+                        'videoQrRecovery',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageQrRecoveryLowMedium,
+                      ),
+                      _text(
+                        'videoTileModule',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageTileSizePxTile,
+                      ),
+                      _text(
+                        'videoTileRs',
+                        AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageTileParityTileOnly,
+                      ),
+                    ],
+                  ),
+                _section(AppLocalizations.of(context).emberLabelClient, [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: Text(stateLine, style: Ember.caption)),
+                      if (_refreshing)
+                        const Padding(
+                          padding: EdgeInsets.all(12),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Ember.orange,
+                            ),
+                          ),
+                        )
+                      else
+                        IconButton(
+                          onPressed: () => unawaited(_refreshState()),
+                          icon: const Icon(
+                            Icons.refresh_rounded,
+                            size: 18,
+                            color: MapUi.dim,
+                          ),
+                          tooltip: AppLocalizations.of(context)
+                              .emberLabelRefresh,
+                        ),
+                    ],
+                  ),
+                  if (_state.logTail.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _state.logTail,
+                      style: Ember.caption,
+                      maxLines: _logExpanded ? null : 6,
+                      overflow: _logExpanded
+                          ? TextOverflow.visible
+                          : TextOverflow.ellipsis,
+                    ),
+                    Row(
+                      children: [
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: () async {
+                            await copySensitive(
+                              scrubDiagnosticText(_state.logTail),
+                            );
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    AppLocalizations.of(context)
+                                        .emberDnsttSettingsPageClientLogCopied,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(
+                            AppLocalizations.of(context)
+                                .emberDnsttSettingsPageCopy,
+                            style: Ember.caption,
+                          ),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                          ),
+                          onPressed: () =>
+                              setState(() => _logExpanded = !_logExpanded),
+                          icon: Icon(
+                            _logExpanded
+                                ? Icons.expand_less_rounded
+                                : Icons.expand_more_rounded,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(
+                            _logExpanded
+                                ? AppLocalizations.of(context)
+                                      .emberSettingsShowLess
+                                : AppLocalizations.of(context)
+                                      .emberSettingsShowMore,
+                            style: Ember.caption,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    complete
+                        ? AppLocalizations.of(context)
+                              .emberOlcrtcSettingsPageReadyTheNextV2ray
+                        : AppLocalizations.of(context)
+                              .emberOlcrtcSettingsPageFillInTheRoom3,
+                    style: Ember.caption,
+                  ),
+                ]),
+              ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 }

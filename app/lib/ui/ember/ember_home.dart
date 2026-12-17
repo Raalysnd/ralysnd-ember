@@ -83,7 +83,7 @@ class EmberHome extends StatefulWidget {
 
   /// Kept for the shell's wiring compatibility; the shell owns
   /// the toggles (and the arbitration) in the Map Control shell.
-  final Future<void> Function() stopOtherEngine;
+  final Future<bool> Function() stopOtherEngine;
 
   @override
   State<EmberHome> createState() => _EmberHomeState();
@@ -356,7 +356,7 @@ class _V2rayHome extends StatelessWidget {
   final AetherController masque;
   final VoidCallback onOpenServers;
   final VoidCallback onOpenAccounts;
-  final Future<void> Function() stopOtherEngine;
+  final Future<bool> Function() stopOtherEngine;
   final VoidCallback? onPowerTap;
 
   @override
@@ -473,8 +473,6 @@ class _V2rayHome extends StatelessWidget {
             21.9 * scale +
             3 * (24 + (22 > 18.2 * scale ? 22.0 : 18.2 * scale));
         final double topGap;
-        var heroScaled = false;
-        var heroCap = 0.0;
         var connectDrop = 170.0;
         if (xray.connecting) {
           topGap = emberHomeFitGap(h, 12 + ladderNat + 16 + 12);
@@ -493,14 +491,6 @@ class _V2rayHome extends StatelessWidget {
           // all at their measured one-line heights.
           final heroNat = 252 + connectPainter.height + wordPainter.height;
           topGap = emberHomeFitGap(h, 12 + heroNat + 18 + blockBudget);
-          var heroAvail = h - 12 - topGap - 18 - blockBudget;
-          if (heroAvail < 0) heroAvail = 0;
-          // The hero rides the scale-down box when the
-          // region cannot hold it at natural size — or when
-          // its word would wrap (a wrap is the same
-          // overflow in slower motion).
-          heroScaled = heroAvail < heroNat || wordPainter.width > contentW;
-          heroCap = heroAvail < heroNat ? heroAvail : heroNat;
         } else {
           topGap = emberHomeTopGap(h);
           if (p != null) {
@@ -543,24 +533,14 @@ class _V2rayHome extends StatelessWidget {
               _ConnectingLadder(xray: xray),
               const SizedBox(height: 16),
             ] else if (!on) ...[
-              if (!heroScaled)
-                _DisconnectedHero(onPowerTap: onPowerTap)
-              else
-                // Build 2170: the region cannot hold the hero
-                // at full size even with no gap — the hero
-                // rides a scale-down box capped at the
-                // remaining height. The FittedBox measures the
-                // hero at its NATURAL size (word on one line,
-                // full height) and scales the whole composition
-                // to the cap; it can neither clip nor overflow.
-                ConstrainedBox(
-                  constraints: BoxConstraints(maxHeight: heroCap),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.topCenter,
-                    child: _DisconnectedHero(onPowerTap: onPowerTap),
-                  ),
-                ),
+              // Round-2 (scan 62): no shrink-to-fit. When
+              // the region cannot hold the hero at natural
+              // size (short viewport / large text scale)
+              // the hero keeps its size and the page
+              // scrolls — scaling the whole composition
+              // down rendered the word and ring unreadably
+              // small exactly where legibility matters.
+              _DisconnectedHero(onPowerTap: onPowerTap),
               const SizedBox(height: 18),
             ],
             if (on && p != null) ...[
@@ -1745,10 +1725,13 @@ class _PsiphonHome extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    // Build 2205 (scan 25): Psiphon exposes
-                    // no traffic proof — never bare
+                    // Build 2205 (scan 25): never bare
                     // 'Connected' on the engine's word.
-                    on
+                    // Round-2: the controller's proof flag
+                    // upgrades the hero, like the bar.
+                    on && psiphon.trafficProven
+                        ? AppLocalizations.of(context).emberHomeConnected
+                        : on
                         ? AppLocalizations.of(context)
                               .emberShellTunnelUpNotProven
                         : state.running
@@ -2063,6 +2046,12 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
     });
     final q = await fetchExitQuality(
       httpProxyPort: widget.xray.settings.httpPort,
+      proxyCredentials: widget.xray.settings.inboundAuthReady
+          ? (
+              user: widget.xray.settings.inboundAuthUser,
+              pass: widget.xray.settings.inboundAuthPass,
+            )
+          : null,
       // Build 2129 (leg 6): the known exit IP lets the
       // offline range tables still name the country when
       // the online quality lookup itself fails.

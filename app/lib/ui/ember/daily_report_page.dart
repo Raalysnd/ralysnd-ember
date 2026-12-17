@@ -16,6 +16,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -27,6 +28,7 @@ import '../../xray/xray_platform.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import 'visible_poll.dart';
 
 class DailyReportPage extends StatelessWidget {
   const DailyReportPage({super.key, required this.xray});
@@ -46,7 +48,10 @@ class DailyReportPage extends StatelessWidget {
         // centered, enlarged title was the only one of its
         // kind — the app dialect is the left-aligned plain
         // Ember.heading title (the recycle bin's form).
-        title: Text(AppLocalizations.of(context).emberSettingsDailyProblemReport, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsDailyProblemReport,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListenableBuilder(
@@ -66,7 +71,12 @@ class DailyReportPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
               children: [
                 Text(
-                  AppLocalizations.of(context).emberDailyReportPageProblemsRecordedTodayThe((now.year).toString(), (now.month.toString().padLeft(2, '0')).toString(), (now.day.toString().padLeft(2, '0')).toString()),
+                  AppLocalizations.of(context)
+                      .emberDailyReportPageProblemsRecordedTodayThe(
+                        (now.year).toString(),
+                        (now.month.toString().padLeft(2, '0')).toString(),
+                        (now.day.toString().padLeft(2, '0')).toString(),
+                      ),
                   style: Ember.caption,
                 ),
                 const SizedBox(height: 14),
@@ -78,7 +88,8 @@ class DailyReportPage extends StatelessWidget {
                 // shape as the digest below.
                 MapActionPill(
                   icon: Icons.send_outlined,
-                  label: AppLocalizations.of(context).emberDailyReportPageSendProblemReport,
+                  label: AppLocalizations.of(context)
+                      .emberDailyReportPageSendProblemReport,
                   primary: true,
                   onTap: () => XrayPlatform.shareText(
                     oneTapReportText(
@@ -87,7 +98,8 @@ class DailyReportPage extends StatelessWidget {
                       appLine: 'App $appVersion (build $appBuildNumber)',
                       l: AppLocalizations.of(context),
                     ),
-                    title: AppLocalizations.of(context).emberDailyReportPageEmberProblemReport,
+                    title: AppLocalizations.of(context)
+                        .emberDailyReportPageEmberProblemReport,
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -95,7 +107,8 @@ class DailyReportPage extends StatelessWidget {
                 const SizedBox(height: 14),
                 if (events.isEmpty)
                   Text(
-                    AppLocalizations.of(context).emberDailyReportPageNoProblemsRecordedToday,
+                    AppLocalizations.of(context)
+                        .emberDailyReportPageNoProblemsRecordedToday,
                     style: Ember.body,
                   )
                 else ...[
@@ -177,7 +190,8 @@ class DailyReportPage extends StatelessWidget {
                     Expanded(
                       child: MapActionPill(
                         icon: Icons.share_outlined,
-                        label: AppLocalizations.of(context).emberDailyReportPageShareReport,
+                        label: AppLocalizations.of(context)
+                            .emberDailyReportPageShareReport,
                         onTap: events.isEmpty
                             ? null
                             : () => XrayPlatform.shareText(
@@ -185,7 +199,9 @@ class DailyReportPage extends StatelessWidget {
                                   now,
                                   l: AppLocalizations.of(context),
                                 ),
-                                title: AppLocalizations.of(context).emberDailyReportPageEmberDailyProblemReport,
+                                title: AppLocalizations.of(
+                                  context,
+                                ).emberDailyReportPageEmberDailyProblemReport,
                               ),
                       ),
                     ),
@@ -226,32 +242,31 @@ class _DetailedLogSection extends StatefulWidget {
   State<_DetailedLogSection> createState() => _DetailedLogSectionState();
 }
 
-class _DetailedLogSectionState extends State<_DetailedLogSection> {
-  Timer? _ticker;
-
+class _DetailedLogSectionState extends State<_DetailedLogSection>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-2 (scan 93): the 1 s countdown ticker runs
+  // only while the detailed window is active AND the
+  // page is foregrounded + visible.
   @override
-  void initState() {
-    super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted) setState(() {});
-    });
-  }
-
+  Duration get pollPeriod => const Duration(seconds: 1);
   @override
-  void dispose() {
-    _ticker?.cancel();
-    super.dispose();
+  bool get pollWanted => widget.xray.detailedLogActive;
+  @override
+  void onPollTick() {
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
     final xray = widget.xray;
+    syncVisiblePoll();
     if (!xray.detailedLogActive) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            AppLocalizations.of(context).emberDailyReportPageChasingAProblemRight,
+            AppLocalizations.of(context)
+                .emberDailyReportPageChasingAProblemRight,
             style: Ember.caption,
           ),
           const SizedBox(height: 10),
@@ -259,15 +274,14 @@ class _DetailedLogSectionState extends State<_DetailedLogSection> {
           // core log to debug, which records connection
           // destinations — say so before it is armed.
           Text(
-            'While it runs, the core log records connection '
-            'destinations. Clear the logs after sending the '
-            'report if you do not want them kept.',
+            AppLocalizations.of(context).emberDailyDetailedLogWarning,
             style: Ember.caption,
           ),
           const SizedBox(height: 10),
           MapActionPill(
             icon: Icons.timer_outlined,
-            label: AppLocalizations.of(context).emberDailyReportPageCollectDetailedLogsFor,
+            label: AppLocalizations.of(context)
+                .emberDailyReportPageCollectDetailedLogsFor,
             onTap: () => unawaited(xray.startDetailedLogging()),
           ),
         ],
@@ -284,7 +298,8 @@ class _DetailedLogSectionState extends State<_DetailedLogSection> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            AppLocalizations.of(context).emberDailyReportPageDetailedLoggingOnLeft((mmss).toString()),
+            AppLocalizations.of(context)
+                .emberDailyReportPageDetailedLoggingOnLeft((mmss).toString()),
             style: Ember.body,
           ),
           const SizedBox(height: 10),
@@ -293,7 +308,8 @@ class _DetailedLogSectionState extends State<_DetailedLogSection> {
               Expanded(
                 child: MapActionPill(
                   icon: Icons.send_outlined,
-                  label: AppLocalizations.of(context).emberDailyReportPageSendReportNow,
+                  label: AppLocalizations.of(context)
+                      .emberDailyReportPageSendReportNow,
                   primary: true,
                   onTap: () => XrayPlatform.shareText(
                     oneTapReportText(
@@ -302,7 +318,8 @@ class _DetailedLogSectionState extends State<_DetailedLogSection> {
                       appLine: 'App $appVersion (build $appBuildNumber)',
                       l: AppLocalizations.of(context),
                     ),
-                    title: AppLocalizations.of(context).emberDailyReportPageEmberProblemReport,
+                    title: AppLocalizations.of(context)
+                        .emberDailyReportPageEmberProblemReport,
                   ),
                 ),
               ),

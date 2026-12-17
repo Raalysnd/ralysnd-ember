@@ -23,6 +23,7 @@ import '../../xray/xray_platform.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'rule_builder_page.dart';
+import 'visible_poll.dart';
 
 class XrayLogsPage extends StatefulWidget {
   const XrayLogsPage({super.key, required this.xray});
@@ -32,11 +33,18 @@ class XrayLogsPage extends StatefulWidget {
   State<XrayLogsPage> createState() => _XrayLogsPageState();
 }
 
-class _XrayLogsPageState extends State<XrayLogsPage> {
+class _XrayLogsPageState extends State<XrayLogsPage>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-2 (scan 93): the 2.5 s tail runs only while
+  // foregrounded + visible (VisiblePagePoll).
+  @override
+  Duration get pollPeriod => const Duration(milliseconds: 2500);
+  @override
+  void onPollTick() => unawaited(_refresh());
+
   String _text = '';
   bool _loading = true;
   bool _failed = false;
-  Timer? _tail;
   final ScrollController _scroll = ScrollController();
   bool _firstLoad = true;
 
@@ -49,16 +57,12 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
   void initState() {
     super.initState();
     unawaited(_refresh());
-    // Build 2095 (audit #21): the live tail.
-    _tail = Timer.periodic(
-      const Duration(milliseconds: 2500),
-      (_) => unawaited(_refresh()),
-    );
+    // Build 2095 (audit #21): the live tail — armed by
+    // VisiblePagePoll from didChangeDependencies.
   }
 
   @override
   void dispose() {
-    _tail?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -181,7 +185,10 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
       builder: (dialogContext) => AlertDialog(
         scrollable: true,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-        title: Text(AppLocalizations.of(context).emberXrayLogsPageRuleFromLogLine, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberXrayLogsPageRuleFromLogLine,
+          style: Ember.heading,
+        ),
         content: TextField(
           controller: controller,
           autofocus: true,
@@ -189,17 +196,23 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
           maxLines: 4,
           textDirection: TextDirection.ltr,
           style: Ember.body,
-          decoration: emberField(dialogContext, AppLocalizations.of(context).emberXrayLogsPagePasteALogLine),
+          decoration: emberField(
+            dialogContext,
+            AppLocalizations.of(context).emberXrayLogsPagePasteALogLine,
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
-            child:  Text(AppLocalizations.of(context).emberShellCancel, style: TextStyle(color: Ember.dim)),
+            child: Text(
+              AppLocalizations.of(context).emberShellCancel,
+              style: TextStyle(color: Ember.dim),
+            ),
           ),
           TextButton(
             onPressed: () =>
                 Navigator.of(dialogContext).pop(controller.text.trim()),
-            child:  Text(
+            child: Text(
               AppLocalizations.of(context).emberXrayLogsPageDraftRule,
               style: TextStyle(color: Ember.orange),
             ),
@@ -212,7 +225,11 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
     final draft = draftRuleFromLogLine(line);
     if (draft == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(content: Text(AppLocalizations.of(context).emberXrayLogsPageNoTargetFoundIn)),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).emberXrayLogsPageNoTargetFoundIn,
+          ),
+        ),
       );
       return;
     }
@@ -233,9 +250,10 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
             // result.
             if (mounted && !widget.xray.settings.visualRulesEnabled) {
               ScaffoldMessenger.of(context).showSnackBar(
-                 SnackBar(
+                SnackBar(
                   content: Text(
-                    AppLocalizations.of(context).emberXrayLogsPageRuleSavedVisualRules,
+                    AppLocalizations.of(context)
+                        .emberXrayLogsPageRuleSavedVisualRules,
                   ),
                 ),
               );
@@ -254,212 +272,216 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
     // still-loading read are NOT an empty log.
     final waiting = _loading && text.isEmpty;
     final empty = !_loading && !_failed && text.trim().isEmpty;
-    return OverlayGuard(child: Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Ember.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Ember.text,
-        title: Text(l.navLogs, style: Ember.heading),
-        actions: [
-          // Build 2159 (B16): the rule-from-log-line action,
-          // visible only behind the visual-rules gate (read
-          // through the controller this page already holds:
-          // widget.xray.settings).
-          if (widget.xray.settings.visualRulesEnabled)
+    return OverlayGuard(
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Ember.bg,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Ember.text,
+          title: Text(l.navLogs, style: Ember.heading),
+          actions: [
+            // Build 2159 (B16): the rule-from-log-line action,
+            // visible only behind the visual-rules gate (read
+            // through the controller this page already holds:
+            // widget.xray.settings).
+            if (widget.xray.settings.visualRulesEnabled)
+              IconButton(
+                tooltip: AppLocalizations.of(context)
+                    .emberXrayLogsPageRuleFromLogLine,
+                onPressed: () => unawaited(_ruleFromLogLine()),
+                icon: const Icon(Icons.playlist_add_rounded, color: Ember.dim),
+              ),
             IconButton(
-              tooltip: AppLocalizations.of(context).emberXrayLogsPageRuleFromLogLine,
-              onPressed: () => unawaited(_ruleFromLogLine()),
-              icon: const Icon(Icons.playlist_add_rounded, color: Ember.dim),
+              // Build 2074 (audit item 8): tooltips on both
+              // AppBar actions.
+              tooltip: AppLocalizations.of(context).emberLabelRefresh,
+              onPressed: () => unawaited(_refresh()),
+              icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
             ),
-          IconButton(
-            // Build 2074 (audit item 8): tooltips on both
-            // AppBar actions.
-            tooltip: AppLocalizations.of(context).emberLabelRefresh,
-            onPressed: () => unawaited(_refresh()),
-            icon: const Icon(Icons.refresh_rounded, color: Ember.dim),
-          ),
-          // Build 2092 (item 51): the wrap toggle.
-          IconButton(
-            tooltip: _wrap ? AppLocalizations.of(context).emberXrayLogsPageScrollLongLinesSideways : AppLocalizations.of(context).emberXrayLogsPageWrapLines,
-            onPressed: () => setState(() => _wrap = !_wrap),
-            icon: Icon(
-              _wrap ? Icons.wrap_text_rounded : Icons.view_headline_rounded,
-              color: Ember.dim,
+            // Build 2092 (item 51): the wrap toggle.
+            IconButton(
+              tooltip: _wrap
+                  ? AppLocalizations.of(context)
+                        .emberXrayLogsPageScrollLongLinesSideways
+                  : AppLocalizations.of(context).emberXrayLogsPageWrapLines,
+              onPressed: () => setState(() => _wrap = !_wrap),
+              icon: Icon(
+                _wrap ? Icons.wrap_text_rounded : Icons.view_headline_rounded,
+                color: Ember.dim,
+              ),
             ),
-          ),
-          IconButton(
-            tooltip: l.clear,
-            onPressed: () => _confirmClear(context),
-            icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
-          ),
-        ],
-      ),
-      body: EmberBackground(
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 4, 16, 16),
-          child: Column(
-            children: [
-              // Build 2095 (audit #28): the core log level,
-              // stored and read by the config builder.
-              Row(
-                children: [
-                  Text(AppLocalizations.of(context).emberXrayLogsPageCoreLogLevel, style: Ember.caption),
-                  const SizedBox(width: 10),
-                  for (final (value, label) in [
-                    ('warning', AppLocalizations.of(context).emberLabelWarning),
-                    ('info', AppLocalizations.of(context).infoRow),
-                    ('debug', AppLocalizations.of(context).emberLabelDebug),
-                  ]) ...[
-                    EmberChip(
-                      label: label,
-                      selected: widget.xray.settings.logLevel == value,
-                      onTap: () async {
-                        // Build 2205 (scan 21): info/debug
-                        // arm the detailed window.
-                        await widget.xray.setLogLevelFromUi(value);
-                        if (mounted) setState(() {});
-                      },
+            IconButton(
+              tooltip: l.clear,
+              onPressed: () => _confirmClear(context),
+              icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
+            ),
+          ],
+        ),
+        body: EmberBackground(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + kToolbarHeight + 4,
+              16,
+              16,
+            ),
+            child: Column(
+              children: [
+                // Build 2095 (audit #28): the core log level,
+                // stored and read by the config builder.
+                Row(
+                  children: [
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberXrayLogsPageCoreLogLevel,
+                      style: Ember.caption,
                     ),
-                    const SizedBox(width: 7),
-                  ],
-                ],
-              ),
-              const SizedBox(height: 4),
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  AppLocalizations.of(context).emberXrayLogsPageAppliesOnTheNext,
-                  style: Ember.caption,
-                ),
-              ),
-              const SizedBox(height: 8),
-              // Build 2070 (review §3.4): Copy All — the one
-              // viewer missing it, and the owner's most-pasted
-              // page; same button shape as the Psiphon and
-              // Lantern viewers.
-              // Build 2074 (audit item 8): a ≥48 dp hit area.
-              if (!empty && text.isNotEmpty)
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      // Build 2183 (diag bundle F6): the
-                      // one-tap Share — the session header +
-                      // journal + xray.log tail + redacted
-                      // effective config, composed by the
-                      // controller and handed to the share
-                      // sheet. User-initiated only, like the
-                      // daily report's Send; nothing here
-                      // uploads anything on its own.
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: () async {
-                          final bundle = await widget.xray
-                              .diagnosticsBundle();
-                          if (!context.mounted) return;
-                          await XrayPlatform.shareText(
-                            bundle,
-                            title: AppLocalizations.of(
-                              context,
-                            ).emberXrayLogsPageEmberDiagnosticsBundle,
-                          );
-                        },
-                        icon: const Icon(
-                          Icons.share_outlined,
-                          size: 16,
-                          color: Ember.dim,
-                        ),
-                        label: Text(
-                          l.emberSettingsShare,
-                          style: Ember.caption,
-                        ),
+                    const SizedBox(width: 10),
+                    for (final (value, label) in [
+                      (
+                        'warning',
+                        AppLocalizations.of(context).emberLabelWarning,
                       ),
-                      TextButton.icon(
-                        style: TextButton.styleFrom(
-                          minimumSize: const Size(0, 48),
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                        onPressed: () async {
-                          // Build 2119 (audit F-20): the
-                          // diagnostics bundle rides the
-                          // self-clearing clipboard like every
-                          // other secret copy in the app — up
-                          // to 2118 this one Copy All left the
-                          // whole export sitting on the
-                          // world-readable clipboard forever.
-                          // Build 2205 (scan 21): shared/copied
-                          // logs are scrubbed; the on-screen
-                          // viewer stays raw.
-                          await copySensitive(scrubDiagnosticText(text));
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(l.logsCopied)),
-                            );
-                          }
+                      ('info', AppLocalizations.of(context).infoRow),
+                      ('debug', AppLocalizations.of(context).emberLabelDebug),
+                    ]) ...[
+                      EmberChip(
+                        label: label,
+                        selected: widget.xray.settings.logLevel == value,
+                        onTap: () async {
+                          // Build 2205 (scan 21): info/debug
+                          // arm the detailed window.
+                          await widget.xray.setLogLevelFromUi(value);
+                          if (mounted) setState(() {});
                         },
-                        icon: const Icon(
-                          Icons.copy_rounded,
-                          size: 16,
-                          color: Ember.dim,
-                        ),
-                        label: Text(l.copyAll, style: Ember.caption),
                       ),
+                      const SizedBox(width: 7),
                     ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                    AppLocalizations.of(context)
+                        .emberXrayLogsPageAppliesOnTheNext,
+                    style: Ember.caption,
                   ),
                 ),
-              Expanded(
-                child: GlassCard(
-                  padding: const EdgeInsets.all(13),
-                  child: SizedBox.expand(
-                    child: waiting
-                        ? const Center(
-                            child: CircularProgressIndicator(
-                              color: Ember.orange,
-                            ),
-                          )
-                        : _failed
-                        ? Center(
-                            child: Text(
-                              AppLocalizations.of(context).emberXrayLogsPageTheLogsCouldNot,
-                              style: Ember.dimStyle,
-                              textAlign: TextAlign.center,
-                            ),
-                          )
-                        : empty
-                        ? Center(
-                            child: Text(
-                              AppLocalizations.of(context).emberXrayLogsPageNoLogsYet,
-                              style: Ember.dimStyle,
-                            ),
-                          )
-                        // Build 2092 (item 51): wrapped
-                        // (default) or sideways-scrolling
-                        // body — in the sideways mode the
-                        // text gets unbounded width, so
-                        // each line stays whole.
-                        : _wrap
-                        ? SingleChildScrollView(
-                            controller: _scroll,
-                            child: SelectableText(
-                              text,
-                              textDirection: TextDirection.ltr,
-                              style: const TextStyle(
-                                fontFamily: 'monospace',
-                                fontSize: Ember.fontMicro,
-                                height: 1.45,
-                                color: Ember.dim,
+                const SizedBox(height: 8),
+                // Build 2070 (review §3.4): Copy All — the one
+                // viewer missing it, and the owner's most-pasted
+                // page; same button shape as the Psiphon and
+                // Lantern viewers.
+                // Build 2074 (audit item 8): a ≥48 dp hit area.
+                if (!empty && text.isNotEmpty)
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Build 2183 (diag bundle F6): the
+                        // one-tap Share — the session header +
+                        // journal + xray.log tail + redacted
+                        // effective config, composed by the
+                        // controller and handed to the share
+                        // sheet. User-initiated only, like the
+                        // daily report's Send; nothing here
+                        // uploads anything on its own.
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          onPressed: () async {
+                            final bundle = await widget.xray
+                                .diagnosticsBundle();
+                            if (!context.mounted) return;
+                            await XrayPlatform.shareText(
+                              bundle,
+                              title: AppLocalizations.of(context)
+                                  .emberXrayLogsPageEmberDiagnosticsBundle,
+                            );
+                          },
+                          icon: const Icon(
+                            Icons.share_outlined,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(
+                            l.emberSettingsShare,
+                            style: Ember.caption,
+                          ),
+                        ),
+                        TextButton.icon(
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, 48),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                          ),
+                          onPressed: () async {
+                            // Build 2119 (audit F-20): the
+                            // diagnostics bundle rides the
+                            // self-clearing clipboard like every
+                            // other secret copy in the app — up
+                            // to 2118 this one Copy All left the
+                            // whole export sitting on the
+                            // world-readable clipboard forever.
+                            // Build 2205 (scan 21): shared/copied
+                            // logs are scrubbed; the on-screen
+                            // viewer stays raw.
+                            await copySensitive(scrubDiagnosticText(text));
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(content: Text(l.logsCopied)),
+                              );
+                            }
+                          },
+                          icon: const Icon(
+                            Icons.copy_rounded,
+                            size: 16,
+                            color: Ember.dim,
+                          ),
+                          label: Text(l.copyAll, style: Ember.caption),
+                        ),
+                      ],
+                    ),
+                  ),
+                Expanded(
+                  child: GlassCard(
+                    padding: const EdgeInsets.all(13),
+                    child: SizedBox.expand(
+                      child: waiting
+                          ? const Center(
+                              child: CircularProgressIndicator(
+                                color: Ember.orange,
                               ),
-                            ),
-                          )
-                        : SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: SingleChildScrollView(
+                            )
+                          : _failed
+                          ? Center(
+                              child: Text(
+                                AppLocalizations.of(context)
+                                    .emberXrayLogsPageTheLogsCouldNot,
+                                style: Ember.dimStyle,
+                                textAlign: TextAlign.center,
+                              ),
+                            )
+                          : empty
+                          ? Center(
+                              child: Text(
+                                AppLocalizations.of(context)
+                                    .emberXrayLogsPageNoLogsYet,
+                                style: Ember.dimStyle,
+                              ),
+                            )
+                          // Build 2092 (item 51): wrapped
+                          // (default) or sideways-scrolling
+                          // body — in the sideways mode the
+                          // text gets unbounded width, so
+                          // each line stays whole.
+                          : _wrap
+                          ? SingleChildScrollView(
                               controller: _scroll,
                               child: SelectableText(
                                 text,
@@ -471,14 +493,30 @@ class _XrayLogsPageState extends State<XrayLogsPage> {
                                   color: Ember.dim,
                                 ),
                               ),
+                            )
+                          : SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: SingleChildScrollView(
+                                controller: _scroll,
+                                child: SelectableText(
+                                  text,
+                                  textDirection: TextDirection.ltr,
+                                  style: const TextStyle(
+                                    fontFamily: 'monospace',
+                                    fontSize: Ember.fontMicro,
+                                    height: 1.45,
+                                    color: Ember.dim,
+                                  ),
+                                ),
+                              ),
                             ),
-                          ),
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        )),
+        ),
       ),
     );
   }

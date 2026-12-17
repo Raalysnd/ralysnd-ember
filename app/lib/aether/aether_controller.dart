@@ -208,7 +208,7 @@ class AetherController extends ChangeNotifier {
   String? get lastError =>
       _engine.error.isNotEmpty ? _engine.error : _lastError ?? storeError;
 
-  Future<void> Function()? stopOtherEngine;
+  Future<bool> Function()? stopOtherEngine;
 
   /// Set by the shell: the global tunnel MTU (build 2038, queue 2f) —
   /// the Xray settings value, read at connect time. Defaults to 1500
@@ -978,7 +978,13 @@ class AetherController extends ChangeNotifier {
     _connectStartedAt = DateTime.now();
     notifyListeners();
     try {
-      await stopOtherEngine?.call();
+      if (await stopOtherEngine?.call() == false) {
+        _lastError =
+            'Another engine did not stop, so this engine was '
+            'not started. Disconnect it first, then connect '
+            'again.';
+        return;
+      }
       if (gen != _connectGen) return;
       await refresh();
       // Build 2164 (WS-2(b/c)): for a WireGuard-protocol
@@ -1582,6 +1588,8 @@ class AetherController extends ChangeNotifier {
   /// own teardown only for the attempt that still owns the
   /// session.
   Future<void> _teardownIfOwned(Object busyToken) async {
+    final attemptStartMs =
+        _connectStartedAt?.millisecondsSinceEpoch ?? 0;
     if (identical(_busyToken, busyToken)) {
       await _teardown();
       return;
@@ -1595,6 +1603,16 @@ class AetherController extends ChangeNotifier {
     // so a fresh connect cannot slip in) and tear down.
     // A claim held by a NEWER attempt still refuses.
     if (_busyToken == null) {
+      // 2205r2 (39): identity, not just an empty claim —
+      // a session that started BEFORE this attempt (an
+      // adopted/live one) is never torn down by it.
+      await refresh();
+      if (_engine.running &&
+          _engine.sinceMs > 0 &&
+          attemptStartMs > 0 &&
+          _engine.sinceMs < attemptStartMs - 5000) {
+        return;
+      }
       _busyToken = busyToken;
       try {
         await _teardown();
@@ -1626,7 +1644,8 @@ class AetherController extends ChangeNotifier {
     }
   }
 
-  Future<void> disconnect() async {
+  /// 2205r2 (5/N2): true only on a confirmed stop.
+  Future<bool> disconnect() async {
     // Build 2095 (audit 2.1): cancel any in-flight connect.
     _connectGen++;
     // Build 2097 (post-2096 audit C4): steal the busy claim.
@@ -1663,8 +1682,15 @@ class AetherController extends ChangeNotifier {
         //   tearing down can kill the fresh session the
         //   stealer (or its successor) starts.
         final tunIsOurs = tunRunning && tunName == displayName;
-        if (!_engine.running && !tunIsOurs) return;
-        if (!identical(_busyToken, busyToken)) return;
+        if (!_engine.running && !tunIsOurs) {
+          // 2205r2 (5): confirm with a strict read — a
+          // failed state read used to read as stopped.
+          try {
+            final strict = await AetherPlatform.stateStrict(slot);
+            if (!strict.running) return true;
+          } catch (_) {}
+        }
+        if (!identical(_busyToken, busyToken)) return false;
         if (_engine.running && tunRunning && !tunIsOurs) {
           // Only the engine is ours to stop right now; the
           // TUN up belongs to a foreign session. (If our own
@@ -1676,13 +1702,15 @@ class AetherController extends ChangeNotifier {
         }
       }
       // Build 2205 (scan 5): expiry is not success.
-      if (identical(_busyToken, busyToken) &&
-          (_engine.running || (tunRunning && tunName == displayName))) {
+      final stillUp = _engine.running ||
+          (tunRunning && tunName == displayName);
+      if (identical(_busyToken, busyToken) && stillUp) {
         _lastError =
             'Disconnect did not finish — the session may '
             'still be running. Try Disconnect again.';
         notifyListeners();
       }
+      return !stillUp;
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       // Build 2175 (component 2): seal this slot's identities on

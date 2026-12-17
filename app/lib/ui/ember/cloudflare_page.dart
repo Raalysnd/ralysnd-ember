@@ -44,12 +44,9 @@ import 'cloud_group_page.dart';
 import 'cloud_received_module.dart';
 import 'ember_theme.dart';
 
-Future<void> openCloudflarePage(
-  BuildContext context, {
-  XrayController? xray,
-}) => Navigator.of(context).push(
-  MaterialPageRoute(builder: (_) => CloudflarePage(xray: xray)),
-);
+Future<void> openCloudflarePage(BuildContext context, {XrayController? xray}) =>
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => CloudflarePage(xray: xray)));
 
 class CloudflarePage extends StatefulWidget {
   const CloudflarePage({super.key, this.xray});
@@ -386,9 +383,7 @@ class _CloudflarePageState extends State<CloudflarePage> {
       e is StateError ? e.message : e.toString();
 
   void _toast(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text)),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   Future<void> _deployGst() async {
@@ -459,7 +454,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
                   isExpanded: true,
                   items: [
                     for (final a in _list)
-                      DropdownMenuItem(value: a, child: Text('${a.name} — ${a.accountId}')),
+                      DropdownMenuItem(
+                        value: a,
+                        child: Text('${a.name} — ${a.accountId}'),
+                      ),
                   ],
                   onChanged: (a) {
                     setState(() => _selected = a);
@@ -487,7 +485,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
                 style: Ember.body,
               ),
               if (_relayUrl != null)
-                Text('${l10n.cloudflareVersion}: $_relayVersion', style: Ember.caption),
+                Text(
+                  '${l10n.cloudflareVersion}: $_relayVersion',
+                  style: Ember.caption,
+                ),
               if (_deployStep != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -503,8 +504,7 @@ class _CloudflarePageState extends State<CloudflarePage> {
               if (_selected == null)
                 Text(l10n.cloudflareNeedAccount, style: Ember.body)
               else ...[
-                for (final make in allDeployers)
-                  _deployerRow(context, make()),
+                for (final make in allDeployers) _deployerRow(context, make()),
                 _row(
                   context,
                   'GST relay',
@@ -598,11 +598,11 @@ class _CloudflarePageState extends State<CloudflarePage> {
             // degrades to copy-winner when xray is null. Strings are
             // hardcoded English like the Arena page itself (l10n gap,
             // recorded in the progress file).
-            _section('Panel race', [
+            _section(AppLocalizations.of(context).arenaPanelRace, [
               _row(
                 context,
-                'Panel race',
-                'Every panel on one clean IP — the best one wins.',
+                AppLocalizations.of(context).arenaPanelRace,
+                AppLocalizations.of(context).arenaPanelRaceSub,
                 onTap: () => openArenaPage(context, xray: widget.xray),
               ),
             ]),
@@ -715,8 +715,7 @@ class _CloudflarePageState extends State<CloudflarePage> {
                       onTap: (fetching || _busy)
                           ? null
                           : () => _fetchConfigs(code),
-                      borderRadius:
-                          BorderRadius.circular(Ember.radiusControl),
+                      borderRadius: BorderRadius.circular(Ember.radiusControl),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Row(
@@ -783,8 +782,7 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     Text(title, style: Ember.body),
                     if (url != null && url.isNotEmpty)
                       Text(url, style: Ember.caption),
-                    if (trailing != null)
-                      Text(trailing, style: Ember.caption),
+                    if (trailing != null) Text(trailing, style: Ember.caption),
                   ],
                 ),
               ),

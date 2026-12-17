@@ -146,6 +146,94 @@ const _bridgeDnsHostIps = <String, String>{
   return fallback;
 }
 
+/// 2205r2 (N10): the sing-box `dns.servers` list for the
+/// configured resolver, preserving its TRANSPORT — a
+/// configured DoH/DoT/DoQ resolver used to be silently
+/// downgraded to plain UDP/53 through the endpoint. A
+/// hostname server carries a plain-UDP bootstrap as its
+/// `domain_resolver` (the provider's own address when
+/// known, else [bridgeDnsServer]), itself detoured
+/// through the endpoint so no query leaves direct.
+List<Map<String, dynamic>> bridgeDnsServersFor(
+  String? configured,
+  String detour,
+) {
+  Map<String, dynamic> udp(String server, int port, String tag) => {
+    'type': 'udp',
+    'tag': tag,
+    'server': server,
+    'server_port': port,
+    'detour': detour,
+  };
+  final fallback = [udp(bridgeDnsServer, 53, 'dns-remote')];
+  if (configured == null) return fallback;
+  var entry = '';
+  for (final raw in configured.split(',')) {
+    if (raw.trim().isNotEmpty) {
+      entry = raw.trim();
+      break;
+    }
+  }
+  if (entry.isEmpty || entry == 'fakedns' || entry == 'localhost') {
+    return fallback;
+  }
+  if (!entry.contains('://')) {
+    final plain = bridgeDnsServerFor(entry);
+    return [udp(plain.server, plain.port, 'dns-remote')];
+  }
+  final uri = Uri.tryParse(entry);
+  if (uri == null || uri.host.isEmpty) return fallback;
+  final host = uri.host;
+  final ip = InternetAddress.tryParse(host);
+  if (ip != null && (ip.isLoopback || host == '0.0.0.0' || host == '::')) {
+    return fallback;
+  }
+  final type = switch (uri.scheme) {
+    'https' => 'https',
+    'tls' => 'tls',
+    'quic' || 'quic+local' => 'quic',
+    'tcp' => 'tcp',
+    'udp' => 'udp',
+    _ => null,
+  };
+  if (type == null) return fallback;
+  if (type == 'udp' || type == 'tcp') {
+    final plain = bridgeDnsServerFor(entry);
+    return [
+      {
+        'type': type,
+        'tag': 'dns-remote',
+        'server': plain.server,
+        'server_port': plain.port,
+        'detour': detour,
+      },
+    ];
+  }
+  final defaultPort = type == 'https' ? 443 : 853;
+  final server = <String, dynamic>{
+    'type': type,
+    'tag': 'dns-remote',
+    'server': host,
+    'server_port': uri.hasPort ? uri.port : defaultPort,
+    if (type == 'https')
+      'path': uri.path.isEmpty ? '/dns-query' : uri.path,
+    'detour': detour,
+  };
+  if (ip == null) {
+    // Hostname: bootstrap through the endpoint.
+    server['domain_resolver'] = 'dns-bootstrap';
+    return [
+      server,
+      udp(
+        _bridgeDnsHostIps[host.toLowerCase()] ?? bridgeDnsServer,
+        53,
+        'dns-bootstrap',
+      ),
+    ];
+  }
+  return [server];
+}
+
 /// The WireGuard endpoint's MTU (design §3.3 — the profile
 /// MTU feeds the TUN inbound instead, clamped 1280..1500).
 const bridgeWireGuardEndpointMtu = 1408;
@@ -306,6 +394,10 @@ Map<String, dynamic> buildBridgeConfig(
   // Null/unset/invalid keeps the pre-2196 constant, so a
   // caller that passes nothing emits the identical config.
   String? dnsServer,
+  // 2205r2 (N10): the stored IPv6-route choice (default
+  // OFF, like XraySettings) and the profile's allowedIPs
+  // shape the TUN routes — ::/0 used to ride always.
+  bool ipv6Route = false,
 }) {
   final error = bridgeConfigError(p);
   if (error != null) throw StateError(error);
@@ -326,7 +418,31 @@ Map<String, dynamic> buildBridgeConfig(
   // fallback — resolved once, here, so the dns block below
   // stays the validated shape with only the server value
   // (and a plain-DNS port, when configured) changed.
-  final dns = bridgeDnsServerFor(dnsServer);
+  final dnsServers = bridgeDnsServersFor(dnsServer, endpointTag);
+  // 2205r2 (N10): TUN routes from allowedIPs. Split-tunnel
+  // allowedIPs route only those subnets into the TUN;
+  // IPv6 is captured-and-rejected when ipv6Route is off or
+  // no v6 subnet is allowed (never leaked direct, never
+  // sent to a peer that does not allow it).
+  final allowed = p.protocol == Protocol.wireguard
+      ? p.wgAllowedIPs
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+      : const <String>[];
+  final allowedV4 = allowed.where((a) => !a.contains(':')).toList();
+  final allowedV6 = allowed.where((a) => a.contains(':')).toList();
+  final routeAddress = <String>[
+    if (allowedV4.isEmpty) '0.0.0.0/0' else ...allowedV4,
+    if (ipv6Route && allowedV6.isNotEmpty)
+      ...allowedV6
+    else if (ipv6Route && allowed.isEmpty)
+      '::/0'
+    else
+      '::/0', // capture; rejected below when not routed
+  ];
+  final rejectV6 = !ipv6Route || (allowed.isNotEmpty && allowedV6.isEmpty);
   // The include/exclude lists arrive already resolved by the
   // caller through [bridgePackageLists] (from
   // AndroidCore.appRouting()); exactly one is populated.
@@ -336,7 +452,7 @@ Map<String, dynamic> buildBridgeConfig(
     'interface_name': 'tun0',
     'mtu': tunMtu,
     'address': [bridgeTunAddressV4, bridgeTunAddressV6],
-    'route_address': ['0.0.0.0/0', '::/0'],
+    'route_address': routeAddress,
     if (includePackages.isNotEmpty) 'include_package': includePackages,
     if (includePackages.isEmpty) 'exclude_package': excludePackages,
     'dns_mode': 'hijack',
@@ -359,15 +475,7 @@ Map<String, dynamic> buildBridgeConfig(
     'inbounds': [inbound],
     'endpoints': [endpoint],
     'dns': {
-      'servers': [
-        {
-          'type': 'udp',
-          'tag': 'dns-remote',
-          'server': dns.server,
-          'server_port': dns.port,
-          'detour': endpointTag,
-        },
-      ],
+      'servers': dnsServers,
       'rules': [
         {'action': 'route', 'server': 'dns-remote'},
       ],
@@ -375,6 +483,9 @@ Map<String, dynamic> buildBridgeConfig(
     },
     'route': {
       'rules': [
+        // 2205r2 (N10): captured IPv6 that must not reach
+        // the peer dies here, not direct.
+        if (rejectV6) {'action': 'reject', 'ip_version': 6},
         // Build 2183 (Smart Iran wiring): the .ir rule rides
         // before the catch-all, so Iranian names leave
         // through the direct outbound instead of the endpoint.

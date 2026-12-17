@@ -349,12 +349,31 @@ def source_gson_contract(root):
 
 # Finding 71: 16 KB page alignment. Every packaged library
 # must be >=16 KB aligned EXCEPT these two recorded
-# exceptions: libsingbox/libwstunnel are vendored subprocess
-# executables built with 4 KB max-page-size; relinking them
-# needs their upstream builds (not in this tree), so they
-# are allowlisted LOUDLY (warning every build) and any NEW
-# 4 KB library fails. If an exception becomes aligned, the
-# gate fails on the stale allowlist entry.
+# exceptions, pinned to EXACTLY 4096 below.
+#
+# Residual proof (2205 round 2, re-measured on the vendored
+# bytes): libsingbox.so PT_LOAD aligns 0x1000 with segment
+# offsets/vaddrs NOT 16 KB-congruent (off%16K 0x33f0/0x3540/
+# 0xa0 vs va%16K 0x3f0/0x1540/0x30a0); libwstunnel.so the
+# same (0x3c00/0x1fb0/0xdf0 vs 0xc00/0x3fb0/0x3df0). A
+# header p_align rewrite would therefore be a lie the
+# 16 KB loader still rejects — only a relink fixes them.
+# Relink is not available without a regression: both are
+# OFFICIAL upstream release binaries (sing-box v1.14.4,
+# wstunnel v11.1.0; app/PROVENANCE.md). A sing-box
+# self-build was already tried and discarded — its Naive
+# outbound dies with "cronet: library not found" because
+# the upstream CI bundles cronet-go's native library and a
+# plain go build does not (engines/singbox/PROVENANCE.md);
+# wstunnel has no source in the workspace at all (binary +
+# release tarball only). So: allowlisted LOUDLY (warning
+# every build), any NEW 4 KB library fails, an exception
+# at any align other than exactly 4096 fails, and an
+# exception becoming >=16384 fails on the stale entry.
+# On a 16 KB-page device these two sidecars (sing-box
+# protocols, WG-over-wstunnel) will not exec; every other
+# engine is unaffected. Fix = upstream 16 KB release or a
+# cronet-complete sing-box build, then delete the entry.
 ALIGN_16K_EXCEPTIONS = {"libsingbox.so", "libwstunnel.so"}
 
 # Finding 95: libraries with no DT_SONAME. Identity is then
@@ -507,10 +526,16 @@ def native_gate(target, root):
                 failures.append(
                     f"{name}: now {align}-aligned; remove it from "
                     "ALIGN_16K_EXCEPTIONS (stale allowlist)")
-        elif name in ALIGN_16K_EXCEPTIONS:
+        elif name in ALIGN_16K_EXCEPTIONS and align == 4096:
             print(f"WARNING: {name} is {align}-aligned (recorded "
                   "16 KB exception, finding 71 — needs an "
                   "upstream relink with max-page-size=16384)")
+        elif name in ALIGN_16K_EXCEPTIONS:
+            failures.append(
+                f"{name}: recorded 16 KB exception is now "
+                f"{align}-aligned, not the pinned 4096 — "
+                "re-measure and update the residual record "
+                "(finding 71)")
         else:
             failures.append(
                 f"{name}: PT_LOAD align {align} < 16384 "

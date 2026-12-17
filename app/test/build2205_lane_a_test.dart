@@ -53,10 +53,17 @@ void main() {
       expect(k, contains('controlPool'));
       expect(k, contains('longWorker.shutdown()'));
       expect(k, contains('controlPool.shutdown()'));
-      // Ladder + sidecar starts on long; stop/state/proof
-      // on control.
+      // 2205r2 (1/N4/N5): per-slot ladder workers, a start
+      // pool, a proof pool; control carries stop/state
+      // only, so proofs never queue a disconnect.
+      expect(k, contains('slotWorkers'));
+      expect(k, contains('startPool'));
+      expect(k, contains('proofPool'));
+      expect(k, contains('proofPool.shutdown()'));
+      expect(k, contains('startPool.shutdown()'));
       expect(k, contains('slot.connectMasque(this, options, gen)'));
-      expect(k, contains('inControl(result) { slot.dataProbe() }'));
+      expect(k, contains('inProof(result) { slot.dataProbe() }'));
+      expect(k, isNot(contains('inLong(result)')));
     });
     test('aether stop aborts the ladder and bumps generation', () {
       final k = _read('$_kt/AetherCore.kt');
@@ -108,14 +115,19 @@ void main() {
         k.indexOf('sessionTag = newTag', connectAt),
         greaterThan(connectAt),
       );
-      expect(k, contains('"error|\$tag|'));
+      // 2205r2 (N18): the verdict tag is URL-encoded so a
+      // '|' inside a private tag cannot break parsing.
+      expect(k, contains('verdictTag(tag)'));
     });
   });
 
   group('finding 35: birth sweep of plaintext configs', () {
     test('sweep runs at birth and covers olcrtc', () {
       final k = _read('$_kt/EmberApplication.kt');
-      expect(k, contains('sweepStaleSidecarConfigs(this)'));
+      // 2205r2 (35): config deletion is gated on the reap
+      // verdict per owner.
+      expect(k, contains('sweepStaleSidecarConfigs(this, reapOk)'));
+      expect(k, contains('dnscrypt/dnscrypt-proxy.toml'));
       expect(k, contains('olcrtc/config.yaml'));
       final c = _read('lib/xray/xray_controller.dart');
       expect(c, contains("'olcrtc/config.yaml'"));

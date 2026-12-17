@@ -338,7 +338,7 @@ class PsiphonController extends ChangeNotifier {
 
   /// Set by the shell: stops the other engines so only one tunnel is
   /// ever up. Returns when they are off.
-  Future<void> Function()? stopOtherEngine;
+  Future<bool> Function()? stopOtherEngine;
 
   /// Build 2205 (scan 16): the data-plane proof seam —
   /// one real request through the core's SOCKS port.
@@ -703,7 +703,9 @@ class PsiphonController extends ChangeNotifier {
         final info = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
         _exitFetching = false;
         exitInfo = info;
-        trafficProven = true;
+        // 2205r2 (N12): an exit answer landing after a
+        // disconnect must not mark a dead session proven.
+        if (state.running) trafficProven = true;
         _exitFailures = 0;
         _exitNextTryAt = null;
         notifyListeners();
@@ -975,8 +977,18 @@ class PsiphonController extends ChangeNotifier {
     var startIssued = false;
     try {
       // One tunnel at a time: the other engines go off first.
-      await stopOtherEngine?.call();
-      if (state.running) await disconnect();
+      if (await stopOtherEngine?.call() == false) {
+        throw StateError(
+          'Another engine did not stop, so Psiphon was not '
+          'started. Disconnect it first, then connect again.',
+        );
+      }
+      if (state.running && !await disconnect()) {
+        throw StateError(
+          'The previous Psiphon session did not stop, so the '
+          'new one was not started.',
+        );
+      }
       // Build 2095 (audit 2.1): the generation is captured
       // AFTER the prologue's own disconnect() call (which
       // bumps it) — from here on, a user disconnect cancels
@@ -1178,6 +1190,9 @@ class PsiphonController extends ChangeNotifier {
           'passed through it — the connection was not started.',
         );
       }
+      // 2205r2 (N12): a disconnect during the proof must
+      // not record proven/winner for a dead session.
+      checkAlive();
       trafficProven = true;
       // Build 2088: the attempt resolved — settle its
       // watchdog (disarm, or hand the deadline to the tail
@@ -1197,10 +1212,12 @@ class PsiphonController extends ChangeNotifier {
       // Idempotent; a newer attempt cannot exist yet
       // (connecting clears in the finally below).
       if (startIssued) {
-        try {
-          await PsiphonPlatform.stop();
-        } catch (stopError) {
-          lastError = 'Psiphon did not stop: $stopError';
+        // 2205r2 (6): confirmed stop with re-issue — one
+        // stop losing to a late service start orphaned it.
+        if (!await _stopConfirmed()) {
+          lastError =
+              'Psiphon did not stop — the session may still '
+              'be running. Try Disconnect again.';
         }
       }
       // Build 2095 (audit 2.1): a user-cancelled attempt
@@ -1356,29 +1373,49 @@ class PsiphonController extends ChangeNotifier {
     _watchdogTail = null;
   }
 
-  Future<void> disconnect() async {
+  /// 2205r2 (6): stop + strict confirmation, re-issuing
+  /// the stop while the service still reports running.
+  Future<bool> _stopConfirmed() async {
+    try {
+      await PsiphonPlatform.stop();
+    } catch (_) {}
+    for (var i = 0; i < 25; i++) {
+      try {
+        state = await PsiphonPlatform.stateStrict();
+      } catch (_) {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+        continue;
+      }
+      if (!state.running) return true;
+      if (i % 5 == 4) {
+        try {
+          await PsiphonPlatform.stop();
+        } catch (_) {}
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    return false;
+  }
+
+  /// 2205r2 (5/N2): true only on a confirmed stop.
+  Future<bool> disconnect() async {
     // Build 2095 (audit 2.1): cancel any in-flight connect.
     _connectGen++;
     // Build 2088: a user stop ends any ticking deadline —
     // the attempt it belonged to is over by his hand.
     _watchdog.disarm();
     _cancelWatchdogTail();
-    await PsiphonPlatform.stop();
-    for (var i = 0; i < 20; i++) {
-      state = await PsiphonPlatform.state();
-      if (!state.running) break;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    }
-    state = await PsiphonPlatform.state();
+    final stopped = await _stopConfirmed();
     // Build 2205 (scan 5): expiry is not success.
-    if (state.running) {
+    if (!stopped) {
       lastError =
           'Psiphon did not stop — the session may still be '
           'running. Try Disconnect again.';
     }
     exitInfo = null;
-    if (!state.running) trafficProven = false;
+    if (stopped) trafficProven = false;
     notifyListeners();
+    return stopped;
   }
 
   @override

@@ -118,8 +118,11 @@ func (s *dashboardServer) handleBootstrapPrepare(w http.ResponseWriter, r *http.
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
+		// Build 2205 round 2 (scan 47): credentials ride
+		// memory only (SetBootstrapSocks below); the file
+		// keeps the bare host:port, like the relay key.
 		next, err := s.d.updateBootstrapConfig(func(n *config.Network) {
-			n.BootstrapSocks = body.Socks
+			n.BootstrapSocks = config.StripBootstrapSocksCredentials(body.Socks)
 		})
 		if err != nil {
 			writeError(w, http.StatusInternalServerError, err.Error())

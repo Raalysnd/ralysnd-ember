@@ -235,7 +235,7 @@ object ArenaEngine {
         val retry = _state.value.lanes.filter { it.lane == Lane.OUT && originals[it.panelId] != null &&
             it.entry.fail in setOf(ArenaFail.UNREACHABLE, ArenaFail.TLS_REFUSED, ArenaFail.NO_RESPONSE) }
         if (retry.isEmpty()) return false
-        Log.i(TAG, "clean ip ${_state.value.cleanIp?.ip} carried nobody; requalifying on own addresses")
+        Log.i(TAG, "clean ip carried nobody; requalifying on own addresses") // scan N3: no IP in logcat
         for (l in retry) {
             pending[l.panelId] = pick(originals.getValue(l.panelId))
             lane(l.panelId) { it.copy(lane = Lane.READY, note = null, entry = it.entry.copy(fail = null, failDetail = null)) }
@@ -279,7 +279,7 @@ object ArenaEngine {
         }
         if (chosen != null) {
             ArenaCleanIp.remember(context, chosen.ip)
-            Log.i(TAG, "clean ip ${chosen.ip}: tls ${chosen.tlsMedianMs}±${chosen.spreadMs} ms, ${chosen.mbps} Mbit/s, of ${chosen.tried}")
+            Log.i(TAG, "clean ip chosen: tls ${chosen.tlsMedianMs}±${chosen.spreadMs} ms, ${chosen.mbps} Mbit/s, of ${chosen.tried}")
             _state.update { it.copy(cleanIp = chosen, cleanNote = null, progress = 1f) }
         } else {
             _state.update { it.copy(cleanNote = tr("آی‌پی تمیز پایداری پیدا نشد؛ هر پنل با نشانی خودش مسابقه می‌دهد.",

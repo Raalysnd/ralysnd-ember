@@ -261,7 +261,7 @@ void main() {
       );
       expect(
         _dart('ui/ember/ember_settings.dart'),
-        contains('Automatic refresh'),
+        contains('emberSettingsAutomaticRefresh'),
       );
     });
   });

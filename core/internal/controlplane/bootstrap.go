@@ -177,8 +177,37 @@ func withEgress(ctx context.Context, factory func(http.RoundTripper) (http.Round
 func bootstrapTransport(kind BootstrapKind, socks string, relay *url.URL, key string, inner http.RoundTripper) (http.RoundTripper, error) {
 	switch kind {
 	case BootstrapSocks:
+		// Build 2205 round 2 (scan 47): the donor address
+		// may carry user:pass@ — the app's loopback proxy
+		// demands its generated login. Present it as the
+		// SOCKS5 credentials; the bare host:port form is
+		// unchanged for donors without auth.
+		// Parsed inline: config imports guardian, which
+		// imports this package — config.ParseBootstrapSocks
+		// would be an import cycle. Same shape: optional
+		// percent-encoded user:pass@ before the host:port.
+		hostPort := socks
+		var user, pass string
+		if at := strings.LastIndex(socks, "@"); at >= 0 {
+			u, pw, hasPass := strings.Cut(socks[:at], ":")
+			if !hasPass || u == "" || pw == "" {
+				return nil, errors.New("bootstrap socks credentials must be user:pass")
+			}
+			var err error
+			if user, err = url.PathUnescape(u); err != nil {
+				return nil, err
+			}
+			if pass, err = url.PathUnescape(pw); err != nil {
+				return nil, err
+			}
+			hostPort = socks[at+1:]
+		}
+		proxyURL := &url.URL{Scheme: "socks5", Host: hostPort}
+		if user != "" {
+			proxyURL.User = url.UserPassword(user, pass)
+		}
 		transport := defaultTransport.Clone()
-		transport.Proxy = http.ProxyURL(&url.URL{Scheme: "socks5", Host: socks})
+		transport.Proxy = http.ProxyURL(proxyURL)
 		return transport, nil
 	case BootstrapRelay:
 		if relay == nil {

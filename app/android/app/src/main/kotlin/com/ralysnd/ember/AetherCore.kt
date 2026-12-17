@@ -1221,7 +1221,20 @@ class AetherSlot(
     // in flight reads the advance as its abort.
     private val connectGen = AtomicLong(0)
 
-    fun claimConnect(): Long = connectGen.incrementAndGet()
+    fun claimConnect(): Long {
+        // 2205r2 (N6): a fresh claim clears a prior stop's
+        // abort; the superseded walk still aborts on its
+        // generation check.
+        ladderAbort = false
+        return connectGen.incrementAndGet()
+    }
+
+    /** 2205r2 (1b): supersede at stop RECEIPT. */
+    fun noteStopIntent(): Long {
+        val g = connectGen.incrementAndGet()
+        ladderAbort = true
+        return g
+    }
 
     private fun superseded(gen: Long): Boolean =
         gen != 0L && gen != connectGen.get()
@@ -1763,10 +1776,25 @@ class AetherSlot(
             )
             else -> MasqueRung.ladder(remembered)
         }
+        // 2205r2 (N14): each SNI gets a fair slice of the
+        // total budget — the first SNI used to eat the whole
+        // walk and rotation never arrived. A slice smaller
+        // than one rung still lets that SNI try ONE rung
+        // (the check runs before rung 2+), then rotates.
+        val sniSliceMs = ladderTotalMs(options.scan) /
+            maxOf(1, sniOrder.size)
         try {
-          for (sniProbe in sniOrder) {
+          for ((sniIndex, sniProbe) in sniOrder.withIndex()) {
             val sni = sniProbe.sni
+            val sniDeadline = startedAll + sniSliceMs * (sniIndex + 1)
+            var rungIndex = 0
             for (rung in rungs) {
+                if (rungIndex++ > 0 &&
+                    SystemClock.elapsedRealtime() > sniDeadline
+                ) {
+                    log("carrier ladder: SNI $sni slice spent, rotating")
+                    break
+                }
                 if (ladderAbort || superseded(gen)) {
                     stopLocked()
                     return mapOf("ok" to false, "error" to "the connect was stopped")
@@ -2299,14 +2327,17 @@ class AetherSlot(
      * directly and never set the abort.
      */
     @Synchronized
-    fun stop() {
-        // Build 2205 (scan 1): always advance the
-        // generation and set the abort — a stop must kill
-        // a QUEUED start/ladder too, not only a walk
-        // already active. The next claimed connect resets
-        // the abort at its entry.
-        connectGen.incrementAndGet()
-        ladderAbort = true
+    fun stop(stopGen: Long = -1) {
+        // 2205r2 (1b/N6): generation+abort set at stop
+        // RECEIPT (noteStopIntent). A newer claim since is
+        // a reconnect: this queued stop leaves it (and its
+        // abort flag) alone; its start stops the old run.
+        if (stopGen == -1L) {
+            connectGen.incrementAndGet()
+            ladderAbort = true
+        } else if (connectGen.get() > stopGen) {
+            return
+        }
         stopLocked()
     }
 
@@ -2331,19 +2362,28 @@ class AetherSlot(
 
     // Build 2125 (audit A25-18): internal — EmberApplication
     // calls it at process birth too (see AetherCore.reapOrphans).
-    internal fun reapOrphan(context: Context) {
+    internal fun reapOrphan(context: Context): Boolean {
         lastContext = context.applicationContext
         val file = pidFile(context)
         try {
-            val pid = file.readText().trim().toIntOrNull() ?: return
+            val pid = file.readText().trim().toIntOrNull() ?: return true
             val cmdline = File("/proc/$pid/cmdline")
             if (cmdline.exists() && cmdline.readText().contains("libaether.so")) {
                 android.os.Process.killProcess(pid)
                 log("reaped orphan core pid $pid")
+                val deadline = System.currentTimeMillis() + 2_000
+                while (cmdline.exists() &&
+                    System.currentTimeMillis() < deadline
+                ) {
+                    try { Thread.sleep(50) } catch (_: InterruptedException) { break }
+                }
+                if (cmdline.exists()) return false
             }
-        } catch (_: Exception) {
-        } finally {
             file.delete()
+            return true
+        } catch (_: Exception) {
+            try { file.delete() } catch (_: Exception) {}
+            return true
         }
     }
 

@@ -41,8 +41,11 @@ void main() {
       final drop = xray.indexOf('void _onUnexpectedDrop(');
       final retryAt = xray.indexOf('void _noteRetryFailed()', drop);
       final dropBody = xray.substring(drop, retryAt);
-      expect('_consumePendingChainExit();'.allMatches(dropBody).length, 2,
-          reason: 'both terminal branches of the drop handler');
+      expect(
+        '_consumePendingChainExit();'.allMatches(dropBody).length,
+        2,
+        reason: 'both terminal branches of the drop handler',
+      );
       final retry = xray.indexOf('void _noteRetryFailed()');
       expect(
         xray.substring(retry, retry + 2000),
@@ -53,8 +56,11 @@ void main() {
     test('the notice-only hand-over does NOT consume it', () {
       final hand = xray.indexOf('void _handOverToReconnect(');
       final body = xray.substring(hand, hand + 1500);
-      expect(body, isNot(contains('_consumePendingChainExit();')),
-          reason: 'the session is still up — the deferral lives');
+      expect(
+        body,
+        isNot(contains('_consumePendingChainExit();')),
+        reason: 'the session is still up — the deferral lives',
+      );
     });
   });
 
@@ -66,7 +72,9 @@ void main() {
       expect(xray, contains("doc['sessionUnderlay'] is String"));
       // A backup restore never carries a live-session claim.
       final imp = xray.indexOf('Future<BackupRestoreResult?> importBackup(');
-      final body = xray.substring(imp, imp + 9000);
+      // Round-2: window widened — importBackup grew past
+      // 9000 chars; the clear itself is unchanged.
+      final body = xray.substring(imp, imp + 14000);
       expect(body, contains("_sessionUnderlay = '';"));
     });
   });
@@ -77,9 +85,7 @@ void main() {
       addTearDown(() => dir.delete(recursive: true));
       final log = await BatteryLog.load(dir.path);
       BatterySessionRecord? emitted;
-      final tracker = BatterySessionTracker(
-        onSession: (r) => emitted = r,
-      );
+      final tracker = BatterySessionTracker(onSession: (r) => emitted = r);
       final t0 = DateTime.now().millisecondsSinceEpoch - 60000;
       tracker.note(
         engine: 'V2Ray',
@@ -90,8 +96,7 @@ void main() {
       final taken = tracker.takeOpen(t0 + 60000);
       expect(taken, isNotNull);
       expect(taken!.engine, 'V2Ray');
-      expect(emitted, isNull,
-          reason: 'takeOpen captures instead of emitting');
+      expect(emitted, isNull, reason: 'takeOpen captures instead of emitting');
       // A second take finds nothing open.
       expect(tracker.takeOpen(t0 + 70000), isNull);
       // The synchronous write lands the record on disk at once.
@@ -105,8 +110,12 @@ void main() {
 
     test('the shell dispose uses the sync path', () {
       final shell = read('lib/ui/ember/ember_shell.dart');
-      expect(shell, contains('_batteryTracker?.takeOpen('));
-      expect(shell, contains('_batteryLog?.addSync(batteryRecord)'));
+      // Round-2 (scan 65): dispose checkpoints the open
+      // session synchronously for adoption/recovery
+      // instead of closing it (takeOpen+addSync split a
+      // still-live session in two).
+      expect(shell, contains('_batteryTracker?.openSnapshot('));
+      expect(shell, contains('checkpointOpenSync(batterySnapshot)'));
     });
   });
 
@@ -127,10 +136,7 @@ void main() {
       expect(dns, contains('stayed silent for its share'));
       expect(dns, contains('void Function(String note)? onNote'));
       final xray = read('lib/xray/xray_controller.dart');
-      expect(
-        xray,
-        contains("onNote: (note) => diagnostics.add('dns', note"),
-      );
+      expect(xray, contains("onNote: (note) => diagnostics.add('dns', note"));
     });
 
     test('a literal still needs no resolution', () async {
@@ -176,8 +182,11 @@ void main() {
     test('the offer row is shared and also rendered with no profile', () {
       final home = read('lib/ui/ember/ember_home.dart');
       expect(home, contains('Widget _labOfferRow('));
-      expect('_labOfferRow(context, xray)'.allMatches(home).length, 2,
-          reason: 'in-card + the independent no-profile surface');
+      expect(
+        '_labOfferRow(context, xray)'.allMatches(home).length,
+        2,
+        reason: 'in-card + the independent no-profile surface',
+      );
       expect(home, contains('if (p == null &&'));
     });
   });
@@ -193,12 +202,14 @@ void main() {
       // packet to port 443, QUIC or not…'), used in
       // ember_settings.dart.
       expect(
-          settings,
-          contains(
-              // PIN UPDATED by build 2193: formatter split
-              // the label call across lines.
-              'label: AppLocalizations.of(context)\n'
-              '                    .emberSettingsBlockQuicAllUdp,'));
+        settings,
+        contains(
+          // PIN UPDATED by build 2193: formatter split
+          // the label call across lines.
+          'label: AppLocalizations.of(context)\n'
+          '                    .emberSettingsBlockQuicAllUdp,',
+        ),
+      );
       expect(settings, contains('emberSettingsDropsEveryUdpPacket'));
     });
   });

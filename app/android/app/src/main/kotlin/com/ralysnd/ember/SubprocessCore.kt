@@ -90,6 +90,12 @@ abstract class SubprocessCore(
 
     fun claimStart(): Long = startGen.incrementAndGet()
 
+    /** 2205r2 (1b/N4/N6): a stop supersedes queued starts at
+     *  RECEIPT (main thread), not when the queued stop body
+     *  finally runs — a bump at execution killed a newer
+     *  reconnect claim made after the stop was requested. */
+    fun noteStopIntent(): Long = startGen.incrementAndGet()
+
     fun startClaimCurrent(gen: Long): Boolean =
         gen == 0L || gen == startGen.get()
 
@@ -134,10 +140,13 @@ abstract class SubprocessCore(
      *  only from start(), so a helper whose owner process
      *  died kept its listener until that same helper was
      *  next started, potentially never. */
-    internal fun reapOrphan(context: Context) {
+    /** Returns true only when no recorded orphan remains
+     *  alive (2205r2 scan 35: the birth sweep may delete a
+     *  helper's config only on this verdict). */
+    internal fun reapOrphan(context: Context): Boolean {
         val file = pidFile(context)
         try {
-            val pid = file.readText().trim().toIntOrNull() ?: return
+            val pid = file.readText().trim().toIntOrNull() ?: return true
             val cmdline = File("/proc/$pid/cmdline")
             if (cmdline.exists() && cmdline.readText().contains(libName)) {
                 android.os.Process.killProcess(pid)
@@ -155,15 +164,17 @@ abstract class SubprocessCore(
                         break
                     }
                 }
-                if (cmdline.exists()) return // still ours, still alive
+                if (cmdline.exists()) return false // still ours, still alive
             }
             file.delete()
+            return true
         } catch (_: Exception) {
             // No orphan, or it is already gone.
             try {
                 file.delete()
             } catch (_: Exception) {
             }
+            return true
         }
     }
 
@@ -372,20 +383,49 @@ abstract class SubprocessCore(
                 } catch (_: InterruptedException) {
                     return@thread
                 }
-                if (p.isAlive) markReady(p)
+                // 2205r2 (36): a UDP forwarder gets an identity
+                // too — our process alive with our cmdline AND
+                // its UDP port actually bound (a bind attempt
+                // must fail). Survival alone blessed a process
+                // whose listener never opened.
+                if (p.isAlive && processIsOurs(p) && udpPortBound()) {
+                    markReady(p)
+                } else if (p.isAlive) {
+                    synchronized(this@SubprocessCore) {
+                        if (process === p && !ready) {
+                            stage = "error"
+                            lastError =
+                                "the $label did not open its listener"
+                        }
+                    }
+                }
             }
         }
     }
 
-    /** The spawned process is still our binary (scan 36). */
+    /** The spawned process is still our binary (scan 36,
+     *  2205r2: fail-CLOSED — an unreadable cmdline/exe used
+     *  to bless any listener; the Process object alone is
+     *  identity only when the platform exposes no pid). */
     private fun processIsOurs(p: Process): Boolean {
         val pid = runCatching {
             p.javaClass.getMethod("pid").invoke(p) as? Long
         }.getOrNull() ?: return true
         val cmdline = runCatching {
             File("/proc/$pid/cmdline").readText()
-        }.getOrNull() ?: return true
-        return cmdline.contains(libName)
+        }.getOrNull()
+        if (!cmdline.isNullOrEmpty()) return cmdline.contains(libName)
+        val exe = runCatching {
+            File("/proc/$pid/exe").canonicalPath
+        }.getOrNull()
+        return exe != null && exe.contains(libName)
+    }
+
+    /** True when something already holds our UDP port. */
+    private fun udpPortBound(): Boolean = try {
+        java.net.DatagramSocket(port).use { false }
+    } catch (_: Exception) {
+        true
     }
 
     /**
@@ -464,15 +504,21 @@ abstract class SubprocessCore(
      * true when nothing is running afterwards.
      */
     @Synchronized
-    fun stop(): Boolean {
-        // Build 2205 (scan 1): an external stop supersedes
-        // any queued start (see startGen).
-        startGen.incrementAndGet()
+    fun stop(stopGen: Long = -1): Boolean {
+        // 2205r2 (1b/N6): the generation bumped at stop
+        // RECEIPT (noteStopIntent); a newer claim since then
+        // is a reconnect this queued stop must not kill —
+        // its own start stops the old process first.
+        if (stopGen == -1L) {
+            startGen.incrementAndGet()
+        } else if (startGen.get() > stopGen) {
+            return true
+        }
         return stopInternal()
     }
 
     @Synchronized
-    private fun stopInternal(): Boolean {
+    protected fun stopInternal(): Boolean {
         val p = process
         readyThread?.interrupt()
         if (p != null && p.isAlive) {

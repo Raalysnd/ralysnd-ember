@@ -29,7 +29,10 @@
 /// the manager/Doctor exist only while this page is open.
 library;
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'package:flutter/material.dart';
+
 import 'map_widgets.dart' show copySensitive;
 
 import '../../cfdoctor/doctor_engine.dart';
@@ -48,9 +51,8 @@ import '../../warp/warp_learning_runtime.dart';
 import 'ember_theme.dart';
 
 Future<void> openCfDoctorPage(BuildContext context) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const CfDoctorPage()),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const CfDoctorPage()));
 
 class CfDoctorPage extends StatefulWidget {
   const CfDoctorPage({
@@ -103,9 +105,10 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
       _copied = false;
     });
     try {
-      final network = await (widget.networkKey?.call() ??
-              WarpLearningRuntime().networkKey())
-          .catchError((_) => 'unknown');
+      final network =
+          await (widget.networkKey?.call() ??
+                  WarpLearningRuntime().networkKey())
+              .catchError((_) => 'unknown');
       var accounts = <CloudAccount>[];
       try {
         accounts = await _accounts.load();
@@ -158,7 +161,7 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
   Future<void> _copyReport() async {
     final report = _report;
     if (report == null) return;
-    await copySensitive(report.text);
+    await copySensitive(scrubDiagnosticText(report.text));
     if (mounted) setState(() => _copied = true);
   }
 
@@ -283,8 +286,11 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
 
   List<MapEntry<String, CfStat>> _sortedLearned() {
     final entries = _learned.entries.toList();
-    entries.sort((a, b) => b.value.confidence(DateTime.now().millisecondsSinceEpoch)
-        .compareTo(a.value.confidence(DateTime.now().millisecondsSinceEpoch)));
+    entries.sort(
+      (a, b) => b.value
+          .confidence(DateTime.now().millisecondsSinceEpoch)
+          .compareTo(a.value.confidence(DateTime.now().millisecondsSinceEpoch)),
+    );
     return entries;
   }
 

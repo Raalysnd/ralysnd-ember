@@ -348,7 +348,7 @@ class DenseProfileRow extends StatelessWidget {
         mainLine,
         if (hasMeta)
           Padding(
-            padding: const EdgeInsets.only(left: 32, top: 2),
+            padding: const EdgeInsetsDirectional.only(start: 32, top: 2),
             child: Row(
               children: [
                 // Build 2157 (feature pick 2): the "Not
@@ -404,54 +404,65 @@ class DenseProfileRow extends StatelessWidget {
     );
 
     // Render row_c: the selected row wears the orange
-    // gradient wash + a 2dp orange left bar; every row is
-    // closed by its hairline.
+    // gradient wash + a 2dp orange start bar; every row
+    // is closed by its hairline.
     // Build 2205 (scan 92): the row announces itself as a
     // selectable button with its state, instead of a pile
-    // of disconnected texts.
-    return Semantics(
-      button: true,
-      selected: selected || (multiSelect && checked),
-      label: [
-        profile.displayName,
-        segment,
-        if (activeHere) AppLocalizations.of(context).emberProfileRowActive,
-        if (profile.delayMs >= 0) '${latDigits(profile.delayMs)} ms',
-      ].join(', '),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: multiSelect ? onToggleMulti : () => xray.select(profile),
-          onLongPress: multiSelect ? null : onEnterMulti,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: (selected || (multiSelect && checked))
-                  ? MapUi.selectedGradient
-                  : null,
-              border: const Border(bottom: BorderSide(color: MapUi.line)),
-            ),
-            child: Stack(
-              children: [
-                Padding(
+    // of disconnected texts. Round-2: excludeSemantics
+    // so name/segment/ms are not announced twice (label +
+    // child texts), with the ⋮ menu OUTSIDE the excluded
+    // subtree so it stays reachable; and directional
+    // positions (NEW-3) — the menu overlay and selected
+    // bar follow the reading direction, so in fa/RTL the
+    // menu sits over the reserved end spacer, not over
+    // the flag/name start.
+    final selectTap = multiSelect ? onToggleMulti : () => xray.select(profile);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: (selected || (multiSelect && checked))
+            ? MapUi.selectedGradient
+            : null,
+        border: const Border(bottom: BorderSide(color: MapUi.line)),
+      ),
+      child: Stack(
+        children: [
+          Semantics(
+            button: true,
+            selected: selected || (multiSelect && checked),
+            excludeSemantics: true,
+            onTap: selectTap,
+            label: [
+              profile.displayName,
+              segment,
+              if (activeHere)
+                AppLocalizations.of(context).emberProfileRowActive,
+              if (profile.delayMs >= 0) '${latDigits(profile.delayMs)} ms',
+            ].join(', '),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: selectTap,
+                onLongPress: multiSelect ? null : onEnterMulti,
+                child: Padding(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 8,
                   ),
                   child: child,
                 ),
-                if (selected || (multiSelect && checked))
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    bottom: 0,
-                    child: Container(width: 2, color: Ember.orange),
-                  ),
-                if (menu != null)
-                  Positioned(right: 0, top: 0, bottom: 0, child: menu),
-              ],
+              ),
             ),
           ),
-        ),
+          if (selected || (multiSelect && checked))
+            PositionedDirectional(
+              start: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(width: 2, color: Ember.orange),
+            ),
+          if (menu != null)
+            PositionedDirectional(end: 0, top: 0, bottom: 0, child: menu),
+        ],
       ),
     );
   }

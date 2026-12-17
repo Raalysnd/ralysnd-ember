@@ -24,6 +24,7 @@ import '../widgets.dart' show CountryFlag;
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'stage_labels.dart';
 import 'map_widgets.dart';
 
 /// The URnetwork home: the hero word and the status line
@@ -48,7 +49,10 @@ class UrHomePage extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(AppLocalizations.of(context).emberUrnetworkPageUrnetwork, style: Ember.hero),
+              Text(
+                AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
+                style: Ember.hero,
+              ),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -56,9 +60,11 @@ class UrHomePage extends StatelessWidget {
                     width: 9,
                     height: 9,
                     decoration: BoxDecoration(
-                      color: on
+                      // Round-2 (scan 25): green only when
+                      // proven; unproven tunnel is amber.
+                      color: on && ur.trafficProven
                           ? Ember.green
-                          : state.running
+                          : on || state.running
                           ? Ember.amber
                           : Ember.faint,
                       shape: BoxShape.circle,
@@ -70,10 +76,9 @@ class UrHomePage extends StatelessWidget {
                       on && ur.trafficProven
                           ? AppLocalizations.of(context).emberHomeConnected
                           : on
-                          ? AppLocalizations.of(
-                              context,
-                            ).emberShellTunnelUpNotProven
-                          : state.stageLabel,
+                          ? AppLocalizations.of(context)
+                                .emberShellTunnelUpNotProven
+                          : urStageLabel(AppLocalizations.of(context), state),
                       style: Ember.heading,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -83,23 +88,30 @@ class UrHomePage extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 on && state.exitLine.isNotEmpty
-                    ? AppLocalizations.of(context).emberOpenvpnPagesExit((state.exitLine).toString())
+                    ? AppLocalizations.of(context)
+                          .emberOpenvpnPagesExit((state.exitLine).toString())
                     : state.reqName.isNotEmpty
-                    ? AppLocalizations.of(context).emberUrnetworkEnginePagesLocation((state.reqName).toString())
-                    : AppLocalizations.of(context).emberUrnetworkEnginePagesBestAvailableUrnetworkPicks,
+                    ? AppLocalizations.of(context)
+                          .emberUrnetworkEnginePagesLocation(
+                            (state.reqName).toString(),
+                          )
+                    : AppLocalizations.of(context)
+                          .emberUrnetworkEnginePagesBestAvailableUrnetworkPicks,
                 style: Ember.body,
               ),
               if (!state.available) ...[
                 const SizedBox(height: 8),
                 Text(
-                  AppLocalizations.of(context).emberUrnetworkEnginePagesTheUrnetworkCoreIs,
+                  AppLocalizations.of(context)
+                      .emberUrnetworkEnginePagesTheUrnetworkCoreIs,
                   style: Ember.caption,
                 ),
               ],
               if (ur.activeAccount == null) ...[
                 const SizedBox(height: 8),
                 Text(
-                  AppLocalizations.of(context).emberUrnetworkEnginePagesNoUrnetworkAccountYet,
+                  AppLocalizations.of(context)
+                      .emberUrnetworkEnginePagesNoUrnetworkAccountYet,
                   style: Ember.caption,
                 ),
               ],
@@ -123,7 +135,9 @@ class UrHomePage extends StatelessWidget {
                       SizedBox(width: 7),
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context).emberUrnetworkEnginePagesTheUrnetworkEngineFailed,
+                          AppLocalizations.of(
+                            context,
+                          ).emberUrnetworkEnginePagesTheUrnetworkEngineFailed,
                           style: Ember.heading,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -133,7 +147,8 @@ class UrHomePage extends StatelessWidget {
                   const SizedBox(height: 8),
                   SelectableText(
                     error.contains('Exception')
-                        ? AppLocalizations.of(context).emberLanternPagesTheEngineReportedAn
+                        ? AppLocalizations.of(context)
+                              .emberLanternPagesTheEngineReportedAn
                         : error,
                     style: Ember.body,
                   ),
@@ -181,12 +196,19 @@ class _UrServersViewState extends State<UrServersView> {
         return ListView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
           children: [
-            Center(child: Text(AppLocalizations.of(context).emberUrnetworkEnginePagesLocation2, style: Ember.title)),
+            Center(
+              child: Text(
+                AppLocalizations.of(context).emberUrnetworkEnginePagesLocation2,
+                style: Ember.title,
+              ),
+            ),
             Center(
               child: Text(
                 state.running
-                    ? AppLocalizations.of(context).emberUrnetworkEnginePagesAppliesToTheNext
-                    : AppLocalizations.of(context).emberUrnetworkEnginePagesBestAvailableIsThe,
+                    ? AppLocalizations.of(context)
+                          .emberUrnetworkEnginePagesAppliesToTheNext
+                    : AppLocalizations.of(context)
+                          .emberUrnetworkEnginePagesBestAvailableIsThe,
                 style: Ember.caption,
               ),
             ),
@@ -198,7 +220,10 @@ class _UrServersViewState extends State<UrServersView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(AppLocalizations.of(context).emberShellAccount, style: Ember.heading),
+                    Text(
+                      AppLocalizations.of(context).emberShellAccount,
+                      style: Ember.heading,
+                    ),
                     const SizedBox(height: 8),
                     for (final account in accounts)
                       _PickRow(
@@ -219,7 +244,8 @@ class _UrServersViewState extends State<UrServersView> {
                 children: [
                   _PickRow(
                     label: AppLocalizations.of(context).emberShellBestAvailable,
-                    subtitle: AppLocalizations.of(context).emberUrnetworkEnginePagesTheStrongestExitChosen,
+                    subtitle: AppLocalizations.of(context)
+                        .emberUrnetworkEnginePagesTheStrongestExitChosen,
                     selected: ur.locationId.isEmpty,
                     onTap: () => unawaited(ur.setLocation(null)),
                   ),
@@ -231,7 +257,10 @@ class _UrServersViewState extends State<UrServersView> {
                       alignment: Alignment.centerLeft,
                       child: TextButton(
                         onPressed: () => unawaited(ur.refreshCountries()),
-                        child: Text(AppLocalizations.of(context).emberSettingsRetry, style: Ember.microLabelOrange),
+                        child: Text(
+                          AppLocalizations.of(context).emberSettingsRetry,
+                          style: Ember.microLabelOrange,
+                        ),
                       ),
                     ),
                   ] else if (ur.countries.isEmpty) ...[
@@ -247,7 +276,11 @@ class _UrServersViewState extends State<UrServersView> {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Text(AppLocalizations.of(context).emberUrnetworkEnginePagesLoadingLocations, style: Ember.body),
+                        Text(
+                          AppLocalizations.of(context)
+                              .emberUrnetworkEnginePagesLoadingLocations,
+                          style: Ember.body,
+                        ),
                       ],
                     ),
                   ] else ...[
@@ -303,8 +336,7 @@ class _PickRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(label, style: Ember.body),
-                  if (subtitle != null)
-                    Text(subtitle!, style: Ember.caption),
+                  if (subtitle != null) Text(subtitle!, style: Ember.caption),
                 ],
               ),
             ),
@@ -337,10 +369,7 @@ class _CountryRow extends StatelessWidget {
             CountryFlag(code: country.countryCode, width: 24),
             const SizedBox(width: 10),
             Expanded(child: Text(country.name, style: Ember.body)),
-            Text(
-              latDigits(country.providerCount),
-              style: Ember.caption,
-            ),
+            Text(latDigits(country.providerCount), style: Ember.caption),
             const SizedBox(width: 8),
             Icon(
               selected
@@ -377,7 +406,12 @@ class UrAboutView extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
           children: [
             Center(child: Text(l.navAccounts, style: Ember.title)),
-            Center(child: Text(AppLocalizations.of(context).emberUrnetworkPageUrnetwork, style: Ember.caption)),
+            Center(
+              child: Text(
+                AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
+                style: Ember.caption,
+              ),
+            ),
             const SizedBox(height: 16),
             MapGlass(
               blur: false,
@@ -389,8 +423,16 @@ class UrAboutView extends StatelessWidget {
                   Expanded(
                     child: Text(
                       account == null
-                          ? AppLocalizations.of(context).emberUrnetworkEnginePagesNoUrnetworkAccountAdd
-                          : AppLocalizations.of(context).emberUrnetworkEnginePagesAccount((account.label).toString(), (account.planName.isNotEmpty ? ' · ${account.planName}' : '').toString()),
+                          ? AppLocalizations.of(context)
+                                .emberUrnetworkEnginePagesNoUrnetworkAccountAdd
+                          : AppLocalizations.of(context)
+                                .emberUrnetworkEnginePagesAccount(
+                                  (account.label).toString(),
+                                  (account.planName.isNotEmpty
+                                          ? ' · ${account.planName}'
+                                          : '')
+                                      .toString(),
+                                ),
                       style: Ember.body,
                     ),
                   ),
@@ -431,19 +473,27 @@ class UrAboutView extends StatelessWidget {
                   ),
                   if (state.exitLine.isNotEmpty) ...[
                     const SizedBox(height: 8),
-                    Text(AppLocalizations.of(context).emberOpenvpnPagesExit((state.exitLine).toString()), style: Ember.body),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberOpenvpnPagesExit((state.exitLine).toString()),
+                      style: Ember.body,
+                    ),
                   ],
                   if (state.killSwitchHeld) ...[
                     const SizedBox(height: 8),
                     Text(
-                      AppLocalizations.of(context).emberOpenvpnPagesKillSwitchHoldingThe,
+                      AppLocalizations.of(context)
+                          .emberOpenvpnPagesKillSwitchHoldingThe,
                       style: Ember.caption,
                     ),
                   ],
                   if (state.providers > 0) ...[
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context).emberUrnetworkEnginePagesProviders((latDigits(state.providers)).toString()),
+                      AppLocalizations.of(context)
+                          .emberUrnetworkEnginePagesProviders(
+                            (latDigits(state.providers)).toString(),
+                          ),
                       style: Ember.body,
                     ),
                   ],
@@ -502,7 +552,10 @@ class UrEngineSettingsPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberUrnetworkPageUrnetwork, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         banded: true,
@@ -525,28 +578,49 @@ class UrEngineSettingsPage extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(AppLocalizations.of(context).emberUrnetworkEnginePagesEngine, style: Ember.heading),
+                      Text(
+                        AppLocalizations.of(context)
+                            .emberUrnetworkEnginePagesEngine,
+                        style: Ember.heading,
+                      ),
                       const SizedBox(height: 6),
                       Text(
                         account == null
-                            ? AppLocalizations.of(context).emberUrnetworkEnginePagesNoAccountYetAccounts
-                            : AppLocalizations.of(context).emberUrnetworkEnginePagesConnectsWith((account.label).toString()),
+                            ? AppLocalizations.of(context)
+                                  .emberUrnetworkEnginePagesNoAccountYetAccounts
+                            : AppLocalizations.of(context)
+                                  .emberUrnetworkEnginePagesConnectsWith(
+                                    (account.label).toString(),
+                                  ),
                         style: Ember.body,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         ur.locationId.isEmpty
-                            ? AppLocalizations.of(context).emberUrnetworkEnginePagesLocationBestAvailable
-                            : AppLocalizations.of(context).emberUrnetworkEnginePagesLocation3((ur.locationName).toString()),
+                            ? AppLocalizations.of(
+                                context,
+                              ).emberUrnetworkEnginePagesLocationBestAvailable
+                            : AppLocalizations.of(context)
+                                  .emberUrnetworkEnginePagesLocation3(
+                                    (ur.locationName).toString(),
+                                  ),
                         style: Ember.body,
                       ),
                       const SizedBox(height: 6),
                       Text(
                         state.connected
-                            ? AppLocalizations.of(context).emberUrnetworkEnginePagesConnected((state.exitLine.isNotEmpty ? ' · ${state.exitLine}' : '').toString())
+                            ? AppLocalizations.of(context)
+                                  .emberUrnetworkEnginePagesConnected(
+                                    (state.exitLine.isNotEmpty
+                                            ? ' · ${state.exitLine}'
+                                            : '')
+                                        .toString(),
+                                  )
                             : state.running
-                            ? AppLocalizations.of(context).emberWgScanPageConnecting
-                            : AppLocalizations.of(context).emberShellNotConnected,
+                            ? AppLocalizations.of(context)
+                                  .emberWgScanPageConnecting
+                            : AppLocalizations.of(context)
+                                  .emberShellNotConnected,
                         style: Ember.body,
                       ),
                     ],
@@ -556,14 +630,19 @@ class UrEngineSettingsPage extends StatelessWidget {
                 MapGlass(
                   blur: false,
                   padding: const EdgeInsets.all(16),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => UrLogsPage(ur: ur)),
-                  ),
+                  onTap: () => Navigator.of(
+                    context,
+                  ).push(MaterialPageRoute(builder: (_) => UrLogsPage(ur: ur))),
                   child: Row(
                     children: [
                       Icon(Icons.terminal_rounded, color: Ember.dim),
                       SizedBox(width: 10),
-                      Expanded(child: Text(AppLocalizations.of(context).emberSettingsEngineLogs, style: Ember.body)),
+                      Expanded(
+                        child: Text(
+                          AppLocalizations.of(context).emberSettingsEngineLogs,
+                          style: Ember.body,
+                        ),
+                      ),
                       Icon(Icons.chevron_right_rounded, color: MapUi.faint),
                     ],
                   ),
@@ -600,7 +679,10 @@ class _UrLogsPageState extends State<UrLogsPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberUrnetworkEnginePagesUrnetworkLogs, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberUrnetworkEnginePagesUrnetworkLogs,
+          style: Ember.heading,
+        ),
         actions: [
           IconButton(
             onPressed: () => setState(() => _logs = widget.ur.readLogs()),
@@ -612,7 +694,8 @@ class _UrLogsPageState extends State<UrLogsPage> {
               final confirmed = await showEmberConfirm(
                 context,
                 title: AppLocalizations.of(context).emberOpenvpnPagesClearLogs2,
-                message: AppLocalizations.of(context).emberUrnetworkEnginePagesDeleteTheSavedUrnetwork,
+                message: AppLocalizations.of(context)
+                    .emberUrnetworkEnginePagesDeleteTheSavedUrnetwork,
                 confirmLabel: AppLocalizations.of(context).emberSettingsClear,
               );
               if (!confirmed) return;
@@ -645,7 +728,8 @@ class _UrLogsPageState extends State<UrLogsPage> {
                   GlassCard(
                     padding: const EdgeInsets.all(13),
                     child: Text(
-                      AppLocalizations.of(context).emberOpenvpnPagesTheLogsCouldNot,
+                      AppLocalizations.of(context)
+                          .emberOpenvpnPagesTheLogsCouldNot,
                       style: Ember.body,
                     ),
                   ),
@@ -664,7 +748,10 @@ class _UrLogsPageState extends State<UrLogsPage> {
                 GlassCard(
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    text.isEmpty ? AppLocalizations.of(context).emberUrnetworkEnginePagesNoLogsYet : text,
+                    text.isEmpty
+                        ? AppLocalizations.of(context)
+                              .emberUrnetworkEnginePagesNoLogsYet
+                        : text,
                     style: Ember.body,
                   ),
                 ),

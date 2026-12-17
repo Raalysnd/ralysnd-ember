@@ -489,8 +489,9 @@ void main() {
       expect(shell, contains('_ur.stopOtherEngine = () async'));
       // _stopUr() is called from the xray hook, every other
       // engine's hook, stopXray and _disconnectMode.
-      expect('await _stopUr();'.allMatches(shell).length,
-          greaterThanOrEqualTo(8));
+      // 2205r2 (N2): cascades AND the confirmations.
+      expect('await _stopUr() && ok'.allMatches(shell).length,
+          greaterThanOrEqualTo(7));
       expect(shell, contains("case 8:\n          await _stopUr();"));
     });
 

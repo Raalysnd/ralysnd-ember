@@ -871,18 +871,27 @@ class EmberChip extends StatelessWidget {
       ),
     );
     if (onTap == null) return chip;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(999),
-        // Build 2074 (audit item 4): the visual chip keeps its
-        // size, but a tappable chip's hit area is at least
-        // 48 dp tall — the transparent padding is part of the
-        // InkWell.
-        child: Padding(
-          padding: EdgeInsets.symmetric(vertical: compact ? 13 : 11),
-          child: chip,
+    // Round-2 (scan 92): a tappable chip announces as a
+    // selectable button, not a bare text.
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          // Build 2074 (audit item 4): the visual chip keeps its
+          // size, but a tappable chip's hit area is at least
+          // 48 dp tall — the transparent padding is part of the
+          // InkWell.
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: compact ? 13 : 11),
+            child: chip,
+          ),
         ),
       ),
     );
@@ -1197,16 +1206,13 @@ class EmberButton extends StatelessWidget {
               ),
               const SizedBox(width: 8),
             ],
-            // Build 2074 (audit item 16): a long label can no
-            // longer overflow the button — it scales down to fit.
-            // FittedBox, not a Flexible: as a plain child of a Row
-            // the button gets unbounded width (a flex child there
-            // is a layout error), and inside an AlertDialog the
-            // actions are measured intrinsically (a LayoutBuilder
-            // cannot answer intrinsic queries). scaleDown sizes
-            // naturally in both and only shrinks when squeezed.
-            FittedBox(
-              fit: BoxFit.scaleDown,
+            // Round-2 (scan 62): no shrink-to-fit — a long
+            // label wraps at full size and the pill grows.
+            // Flexible (loose) so the text takes its natural
+            // width when there is room and wraps when
+            // squeezed; every call site bounds the button
+            // (column stretch, Expanded, dialog actions).
+            Flexible(
               child: Text(
                 label,
                 style: TextStyle(
@@ -1214,8 +1220,7 @@ class EmberButton extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                   color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
                 ),
-                maxLines: 1,
-                softWrap: false,
+                textAlign: TextAlign.center,
               ),
             ),
           ],

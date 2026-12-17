@@ -2562,7 +2562,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emberSettingsBlockAllTrafficWhile =>
-      'Block all traffic while the tunnel is down, including the auto-reconnect wait. Psiphon, Lantern and OpenVPN sessions are covered too (build 2125), URnetwork sessions since build 2156; Mozilla and AmneziaWG are not.';
+      'Block all traffic while the tunnel is down, including the auto-reconnect wait. Psiphon, Lantern, OpenVPN and URnetwork sessions are covered too; Mozilla and AmneziaWG are not.';
 
   @override
   String get emberSettingsBlockAllTrafficWhile2 =>
@@ -2796,7 +2796,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emberSettingsDropsEveryUdpPacket =>
-      'Drops every UDP packet to port 443, QUIC or not, so apps fall back to TCP. V2Ray sessions only — it does not cover DNS-over-QUIC, which resolves on the local endpoint (build 2125, audit A25-35).';
+      'Drops every UDP packet to port 443, QUIC or not, so apps fall back to TCP. V2Ray sessions only — it does not cover DNS-over-QUIC, which resolves on the local endpoint.';
 
   @override
   String get emberSettingsDynamicProtocolSelection =>
@@ -9183,7 +9183,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get emberSyncYourConfigsSubscriptionsAnd =>
-      'Your configs, subscriptions and V2Ray settings, encrypted with a password only you know, stored in a secret gist in your own GitHub account. Push from one device, pull on another. The password is never stored; the token is kept in this device\'s secure keystore vault (build 2116) and sent only to api.github.com.';
+      'Your configs, subscriptions and V2Ray settings, encrypted with a password only you know, stored in a secret gist in your own GitHub account. Push from one device, pull on another. The password is never stored; the token is kept in this device\'s secure keystore vault and sent only to api.github.com.';
 
   @override
   String get emberSyncOpenvpnProfilesPsiphonSettings =>
@@ -10720,4 +10720,349 @@ class AppLocalizationsRu extends AppLocalizations {
   String emberProfileRowMoreActions(String name) {
     return 'More actions for $name';
   }
+
+  @override
+  String get emberStageStartingCore => 'Starting the core…';
+
+  @override
+  String get emberStageFailed => 'Failed';
+
+  @override
+  String get emberStageVerifyingTunnel => 'Verifying the tunnel…';
+
+  @override
+  String get emberStageReconnecting => 'Reconnecting…';
+
+  @override
+  String get emberStageOff => 'Off';
+
+  @override
+  String get emberStageStartingEngine => 'Starting the engine';
+
+  @override
+  String get emberStageIdentity => 'Identity';
+
+  @override
+  String get emberStageCheckingPreviousServer => 'Checking the previous server';
+
+  @override
+  String get emberStageScanningForServer => 'Scanning for a server';
+
+  @override
+  String get emberStageServerSelected => 'Server selected';
+
+  @override
+  String get emberStageHandshake => 'Handshake';
+
+  @override
+  String get emberStageEstablishingTunnel => 'Establishing the tunnel';
+
+  @override
+  String get emberStageValidatingDataFlow => 'Validating data flow';
+
+  @override
+  String get emberStageDroppedReconnecting => 'Dropped — reconnecting';
+
+  @override
+  String get emberStageStopped => 'Stopped';
+
+  @override
+  String get emberStageEngineCrashed => 'Engine crashed';
+
+  @override
+  String emberStageEngineExited(String code) {
+    return 'Engine exited (code $code)';
+  }
+
+  @override
+  String get emberSettingsAutomaticRefresh => 'Automatic refresh';
+
+  @override
+  String get emberSettingsAutomaticRefreshSub =>
+      'Master switch: periodically refresh subscriptions (and URnetwork accounts) while the app is open; missed refreshes catch up when you return. Off means nothing refreshes on its own.';
+
+  @override
+  String get emberSettingsSubPipeline => 'Subscription update pipeline';
+
+  @override
+  String get emberSettingsSubPipelineSub =>
+      'After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.';
+
+  @override
+  String get emberImportFromLinkTitle => 'Import from link?';
+
+  @override
+  String emberImportFromLinkMessage(
+    String scheme,
+    String hostPart,
+    String countPart,
+  ) {
+    return 'Another app sent Ember a $scheme link$hostPart$countPart. Import it? Nothing connects automatically.';
+  }
+
+  @override
+  String emberImportLinkHostPart(String host) {
+    return ' for $host';
+  }
+
+  @override
+  String emberImportLinkCountPart(String count) {
+    return ' ($count profile(s))';
+  }
+
+  @override
+  String get emberImportThisFileTitle => 'Import this file?';
+
+  @override
+  String emberImportThisFileMessage(String name) {
+    return 'Another app sent Ember \"$name\". Import it? Nothing connects automatically.';
+  }
+
+  @override
+  String emberImportInsecureWarning(String count) {
+    return '$count imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.';
+  }
+
+  @override
+  String get emberServersDirectScan => 'Direct scan';
+
+  @override
+  String get emberProbeExposureWarning =>
+      'This scan connects directly, outside the tunnel: your network can see the server addresses and names being tested.';
+
+  @override
+  String get emberAccountsBalancerReserves => 'Balancer reserves';
+
+  @override
+  String get emberAccountsBalancerReservesSub =>
+      'Held back from the pool. A reserve takes over when a member is quarantined after repeated failures. At least 2 configs stay in the pool.';
+
+  @override
+  String get emberAccountsReservesNone => 'Reserves: none held back';
+
+  @override
+  String emberAccountsReservesHeldBack(String count) {
+    return 'Reserves: $count held back';
+  }
+
+  @override
+  String get emberAccountsPickReserves => 'Pick reserves';
+
+  @override
+  String get emberRegionhopLocationWord => 'LOCATION';
+
+  @override
+  String get emberRegionhopLocationsWord => 'LOCATIONS';
+
+  @override
+  String get emberSettingsRulesetImportGate => 'Rule-set import';
+
+  @override
+  String get emberSettingsRulesetImportGateSub =>
+      'Show the row that imports a remote rule-set from a URL.';
+
+  @override
+  String get emberSettingsEffectiveJsonGate => 'Effective JSON';
+
+  @override
+  String get emberSettingsEffectiveJsonGateSub =>
+      'Show the Effective JSON row in a profile\'s diagnostics — what the core actually runs for it.';
+
+  @override
+  String get emberDailyDetailedLogWarning =>
+      'While it runs, the core log records connection destinations. Clear the logs after sending the report if you do not want them kept.';
+
+  @override
+  String get arenaPreparation => 'Preparation';
+
+  @override
+  String get arenaWillInstall => 'For this race, the race will install:';
+
+  @override
+  String get arenaWillUpdate => 'For this race, the race will update:';
+
+  @override
+  String get arenaAndUpdate => 'And update:';
+
+  @override
+  String arenaInstallSuffix(String name) {
+    return '$name — Install';
+  }
+
+  @override
+  String arenaUpdateSuffix(String name) {
+    return '$name — Update';
+  }
+
+  @override
+  String get arenaPrepNote =>
+      'Everything goes on your own Cloudflare account. A panel that fails to install sits out and the others go on.';
+
+  @override
+  String get arenaPrepareAndStart => 'Prepare and start';
+
+  @override
+  String get arenaPanelRace => 'Panel race';
+
+  @override
+  String get arenaPanelRaceSub =>
+      'Every panel on one clean IP — the best one wins.';
+
+  @override
+  String get arenaIntro =>
+      'Every installed panel, one clean IP, measured for real. The race compares panels — not the addresses each one hands out — and the best one wins.';
+
+  @override
+  String arenaLastWinner(String name) {
+    return 'Last winner: $name';
+  }
+
+  @override
+  String get arenaFullRace => 'Full race: adds speed and stability rounds.';
+
+  @override
+  String get arenaQuickRace => 'Quick race: qualify, latency and reach.';
+
+  @override
+  String get arenaRunRace => 'Run the race';
+
+  @override
+  String get arenaLanes => 'Lanes';
+
+  @override
+  String arenaWinnerSuffix(String name) {
+    return '$name — Winner';
+  }
+
+  @override
+  String get arenaRedeployed => 'Redeployed — run the race again.';
+
+  @override
+  String get arenaRedeploying => 'Redeploying…';
+
+  @override
+  String arenaRedeploy(String name) {
+    return 'Redeploy $name';
+  }
+
+  @override
+  String get arenaResults => 'Results';
+
+  @override
+  String arenaRacedOnCleanIp(String ip) {
+    return 'Raced on one clean IP: $ip';
+  }
+
+  @override
+  String get arenaNoCleanIp =>
+      'No clean IP held steady; each panel raced on its own address.';
+
+  @override
+  String arenaBestPanel(String name) {
+    return 'Best panel: $name';
+  }
+
+  @override
+  String arenaScore(String score) {
+    return 'Score $score / 100';
+  }
+
+  @override
+  String arenaMedianSuffix(String ms) {
+    return ' · median ${ms}ms';
+  }
+
+  @override
+  String get arenaCopyWinnerConfig => 'Copy winner config';
+
+  @override
+  String get arenaSaveWinnerConnect => 'Save winner & connect';
+
+  @override
+  String get arenaSavedConnected => 'Saved & connected';
+
+  @override
+  String get arenaCopied => 'Copied';
+
+  @override
+  String get arenaNoWinner => 'No winner — no panel finished the race.';
+
+  @override
+  String get arenaPhaseIdle => 'Idle';
+
+  @override
+  String get arenaPhasePreparing => 'Preparing';
+
+  @override
+  String get arenaPhaseGettingConfigs => 'Getting configs';
+
+  @override
+  String get arenaPhaseCleanIp => 'Clean IP';
+
+  @override
+  String get arenaPhaseQualifying => 'Qualifying';
+
+  @override
+  String get arenaPhaseLatency => 'Latency';
+
+  @override
+  String get arenaPhaseReach => 'Reach';
+
+  @override
+  String get arenaPhaseSpeed => 'Speed';
+
+  @override
+  String get arenaPhaseStability => 'Stability';
+
+  @override
+  String get arenaPhaseDone => 'Done';
+
+  @override
+  String get arenaLaneWaiting => 'Waiting';
+
+  @override
+  String get arenaLaneInstalling => 'Installing';
+
+  @override
+  String get arenaLaneReady => 'Ready';
+
+  @override
+  String get arenaLaneRacing => 'Racing';
+
+  @override
+  String get arenaLaneOut => 'Out';
+
+  @override
+  String get arenaLaneFinished => 'Finished';
+
+  @override
+  String get arenaErrorNoAccount =>
+      'No Cloudflare account — add one on the Cloudflare page first.';
+
+  @override
+  String get arenaErrorNotStarted => 'The race did not start.';
+
+  @override
+  String get arenaErrorNoResult =>
+      'The race ended with no result — no panel produced a result.';
+
+  @override
+  String arenaErrorFailed(String error) {
+    return 'The race failed: $error';
+  }
+
+  @override
+  String arenaErrorNoInstaller(String code) {
+    return 'No installer for $code.';
+  }
+
+  @override
+  String get arenaErrorFetchConfigs => 'Could not fetch configs.';
+
+  @override
+  String get emberSettingsUnencryptedRuleset => 'Unencrypted rule-set';
+
+  @override
+  String get emberSettingsThisRulesetAddressUses =>
+      'This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.';
 }

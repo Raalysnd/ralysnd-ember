@@ -269,7 +269,7 @@ type Network struct {
 	// relay: an https:// URL that takes the target in its url parameter
 	// (scripts/relay: a Cloudflare Worker or a PHP file). The VPN traffic
 	// never uses it.
-	APIRelay         string `json:"api_relay"`
+	APIRelay string `json:"api_relay"`
 	// APIRelayEnabled uses APIRelay (APIRelayInUse): while off, the
 	// address stays set. It controls only the personal relay,
 	// independently of the shared relay pool. Build 2181: OFF by
@@ -293,7 +293,7 @@ type Network struct {
 	// as cloudflare-ech.com); or the key itself, an ECHConfigList
 	// in base64.
 	APIRelayECHConfig string `json:"api_relay_ech_config"`
-	GuardianEndpoint string `json:"guardian_endpoint"`
+	GuardianEndpoint  string `json:"guardian_endpoint"`
 	// BootstrapSocks is the loopback SOCKS5 address ("127.0.0.1:1080") of
 	// another engine the app ran as a bootstrap donor (build 2034): when
 	// Guardian refuses this region (HTTP 451), the control plane retries
@@ -525,8 +525,47 @@ func Load(path string) (cfg Config, created bool, err error) {
 	return cfg, false, nil
 }
 
+// ParseBootstrapSocks splits a bootstrap donor address into
+// its loopback host:port and optional SOCKS5 credentials.
+// Build 2205 round 2 (scan 47): the app's loopback proxy
+// demands a login by default, so the donor address may
+// carry percent-encoded userinfo ("user:pass@127.0.0.1:10808").
+// The credentials are memory-only: callers persist and log
+// only StripBootstrapSocksCredentials(raw), never raw.
+func ParseBootstrapSocks(raw string) (hostPort, user, pass string, err error) {
+	raw = strings.TrimSpace(raw)
+	hostPort = raw
+	if at := strings.LastIndex(raw, "@"); at >= 0 {
+		userinfo := raw[:at]
+		hostPort = raw[at+1:]
+		u, p, hasPass := strings.Cut(userinfo, ":")
+		if !hasPass || u == "" || p == "" {
+			return "", "", "", errors.New("bootstrap socks credentials must be user:pass")
+		}
+		if user, err = url.PathUnescape(u); err != nil {
+			return "", "", "", fmt.Errorf("bootstrap socks user: %w", err)
+		}
+		if pass, err = url.PathUnescape(p); err != nil {
+			return "", "", "", fmt.Errorf("bootstrap socks pass: %w", err)
+		}
+	}
+	return hostPort, user, pass, nil
+}
+
+// StripBootstrapSocksCredentials returns raw without any
+// userinfo — the only form that may be persisted to
+// config.json or written to a log line.
+func StripBootstrapSocksCredentials(raw string) string {
+	hostPort, _, _, err := ParseBootstrapSocks(raw)
+	if err != nil {
+		return ""
+	}
+	return hostPort
+}
+
 // ValidateBootstrapSocks checks a bootstrap donor address: empty
-// (none), or a loopback host:port. Anything else is refused — the
+// (none), or a loopback host:port with optional user:pass@
+// credentials (scan 47). Anything else is refused — the
 // bootstrap egress must stay on this device, where the donor engine
 // listens.
 func ValidateBootstrapSocks(raw string) error {
@@ -534,7 +573,11 @@ func ValidateBootstrapSocks(raw string) error {
 	if raw == "" {
 		return nil
 	}
-	host, port, err := net.SplitHostPort(raw)
+	hostPort, _, _, err := ParseBootstrapSocks(raw)
+	if err != nil {
+		return err
+	}
+	host, port, err := net.SplitHostPort(hostPort)
 	if err != nil {
 		return fmt.Errorf("must be a loopback host:port: %w", err)
 	}

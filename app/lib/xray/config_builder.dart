@@ -2082,12 +2082,16 @@ List<Map<String, dynamic>> _inbounds(XraySettings s) {
   // exists only when sharing is on AND password auth is
   // ready. Sharing on without credentials stays loopback
   // instead of becoming an open proxy for the whole LAN.
-  final listen =
-      (s.lanShareEnabled && s.lanShareAuthReady) ? '0.0.0.0' : '127.0.0.1';
-  final authReady =
-      s.lanShareAuthReady || (!s.lanShareEnabled && s.localProxyAuthReady);
-  final authUser = s.lanShareAuthReady ? s.lanShareUser : s.localProxyUser;
-  final authPass = s.lanShareAuthReady ? s.lanSharePass : s.localProxyPass;
+  final listen = (s.lanShareEnabled && s.lanShareAuthReady)
+      ? '0.0.0.0'
+      : '127.0.0.1';
+  // Build 2205 round 2 (scan 47): the ONE selection on
+  // XraySettings — LAN login when ready, else the
+  // (default-on, generated) local login, including the
+  // sharing-on-without-LAN-credentials loopback above.
+  final authReady = s.inboundAuthReady;
+  final authUser = s.inboundAuthUser;
+  final authPass = s.inboundAuthPass;
   Map<String, dynamic> inbound(String tag, String protocol, int port) => {
     'tag': tag,
     'listen': listen,
@@ -2546,9 +2550,7 @@ String buildTunnelConfig(
     // the detailed-logging window.
     'log': {
       'access': 'none',
-      'loglevel': s.effectiveLogLevelAt(
-        DateTime.now().millisecondsSinceEpoch,
-      ),
+      'loglevel': s.effectiveLogLevelAt(DateTime.now().millisecondsSinceEpoch),
     },
     // The core's own statistics: the per-config traffic totals are
     // read from the "proxy" outbound counters through this local API.
@@ -2829,9 +2831,7 @@ String buildBalancerTunnelConfig(
     // the detailed-logging window.
     'log': {
       'access': 'none',
-      'loglevel': s.effectiveLogLevelAt(
-        DateTime.now().millisecondsSinceEpoch,
-      ),
+      'loglevel': s.effectiveLogLevelAt(DateTime.now().millisecondsSinceEpoch),
     },
     'stats': <String, dynamic>{},
     'api': {

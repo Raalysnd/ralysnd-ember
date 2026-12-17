@@ -284,8 +284,11 @@ flutter {
 }
 
 dependencies {
-    // The Go core: `gomobile bind -target=android -androidapi 24
-    // -o app/android/app/libs/core.aar ./mobile` in core/ (see app/README.md).
+    // The Go core: `gomobile bind -trimpath -target=android/arm64
+    // -androidapi 24 -o app/android/app/libs/core.aar ./mobile`
+    // in core/ (see app/README.md). CI rebuilds it from the
+    // pinned sources on every build (scan 75+86); the
+    // committed file is the local-build copy.
     implementation(files("libs/core.aar"))
     // Build 2091: the Psiphon core is the ralysnd app's AAR
     // again (psiphontunnel-2.0.39-ns, sha256 426c0fda… —

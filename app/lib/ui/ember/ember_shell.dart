@@ -47,6 +47,7 @@ import 'ember_home.dart';
 import 'ember_servers.dart';
 import 'ember_settings.dart';
 import 'ember_theme.dart';
+import 'stage_labels.dart';
 import 'ember_updater.dart';
 import 'lantern_pages.dart';
 import 'map_widgets.dart';
@@ -435,20 +436,20 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // login when it is ready, else the local-proxy login).
     EmberUpdater.instance?.localProxyCredentialsResolver = () {
       final s = _xray.settings;
-      final ready =
-          s.lanShareAuthReady || (!s.lanShareEnabled && s.localProxyAuthReady);
-      if (!ready) return null;
-      return s.lanShareAuthReady
-          ? (user: s.lanShareUser, pass: s.lanSharePass)
-          : (user: s.localProxyUser, pass: s.localProxyPass);
+      // Build 2205 round 2 (scan 47): the ONE selection.
+      if (!s.inboundAuthReady) return null;
+      return (user: s.inboundAuthUser, pass: s.inboundAuthPass);
     };
     _xray.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'v2ray');
-      await _stopPsiphon();
-      await _stopLantern();
-      await _stopOpenVpn();
-      await _stopAether();
-      await _stopUr();
+      // 2205r2 (N2): every stop's confirmation counts; a
+      // false anywhere aborts the connect that asked.
+      var ok = await _stopMozilla(cascadeFrom: 'v2ray');
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
+      return ok;
     };
     // Build 2190 (LC2-1): the Lab run-start refusal and
     // phase/restore vetoes read the shell's engine state
@@ -690,61 +691,79 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // shape as the MTU/DNS above, read at connect time.
     _psiphon.tunnelIpv6 = () => _xray.settings.ipv6Route;
     _psiphon.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'psiphon');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopLantern();
-      await _stopOpenVpn();
-      await _stopAether();
-      await _stopUr();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'psiphon') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
+      return ok;
     };
     _lantern.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'lantern');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopPsiphon();
-      await _stopOpenVpn();
-      await _stopAether();
-      await _stopUr();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'lantern') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
+      return ok;
     };
     _openvpn.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'openvpn');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopPsiphon();
-      await _stopLantern();
-      await _stopAether();
-      await _stopUr();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'openvpn') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
+      return ok;
     };
     _ur.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'urnetwork');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopPsiphon();
-      await _stopLantern();
-      await _stopOpenVpn();
-      await _stopAether();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'urnetwork') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      return ok;
     };
     // Build 2125 (audit A25-04): the kill switch reaches
     // the OpenVPN TUN start the same way.
     _openvpn.killSwitchEnabled = () => _xray.settings.killSwitch;
     _warp.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'warp');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopPsiphon();
-      await _stopLantern();
-      await _stopOpenVpn();
-      await _stopUr();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'warp') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopUr() && ok;
       if (_masque.state.running || _masque.tunRunning) {
-        await _masque.disconnect();
+        ok = await _masque.disconnect() && ok;
       }
+      return ok;
     };
     _masque.stopOtherEngine = () async {
-      await _stopMozilla(cascadeFrom: 'masque');
-      if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-      await _stopPsiphon();
-      await _stopLantern();
-      await _stopOpenVpn();
-      await _stopUr();
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'masque') && ok;
+      if (_xray.state.running || _xray.connecting)
+        ok = await _xray.disconnect() && ok;
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopUr() && ok;
       if (_warp.state.running || _warp.tunRunning) {
-        await _warp.disconnect();
+        ok = await _warp.disconnect() && ok;
       }
+      return ok;
     };
     unawaited(
       _xray.load().then((_) async {
@@ -807,6 +826,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _netSub?.cancel();
     _rotateSub?.cancel();
     _screenOffSub?.cancel();
+    _powerSub?.cancel();
     _ovpnFileSub?.cancel();
     _shortcutSub?.cancel();
     _deepLinkSub?.cancel();
@@ -818,22 +838,25 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
     _budgetTimer?.cancel();
     _batteryCheckpointTimer?.cancel();
-    // Build 2105: land the open battery session, if any —
-    // its end level stays unknown rather than guessed.
-    // Build 2116 (B13-3, 2105-R6): dispose cannot await
-    // the async store write, so the final record is taken
-    // from the tracker and written synchronously — it
-    // used to be losable whenever the process died before
-    // the unawaited rename landed.
-    final batteryRecord = _batteryTracker?.takeOpen(
+    _batteryPendingTimer?.cancel();
+    // Round-2 (scan 65): checkpoint the open battery
+    // session synchronously instead of closing it — the
+    // engine may still be running in its service process
+    // after this shell is gone, and the next shell either
+    // adopts the checkpoint (same engine live) or
+    // recovers it as incomplete. Closing here split one
+    // live session into a finished record plus a fresh
+    // session. (Supersedes the 2116 takeOpen+addSync
+    // dispose shape; the sync write itself is kept.)
+    final batterySnapshot = _batteryTracker?.openSnapshot(
       DateTime.now().millisecondsSinceEpoch,
     );
-    if (batteryRecord != null) {
+    if (batterySnapshot != null) {
       try {
-        _batteryLog?.addSync(batteryRecord);
+        _batteryLog?.checkpointOpenSync(batterySnapshot);
       } catch (_) {
-        // Teardown hygiene only — a failed final write
-        // must never break dispose.
+        // Teardown hygiene only — a failed checkpoint
+        // write must never break dispose.
       }
     }
     _xray.dispose();
@@ -1035,7 +1058,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// own cascade and must not cancel the prepare; a cascade
   /// from any OTHER engine — or a direct call, which passes
   /// null — cancels it. See MozillaBootstrap.cancelFromCascade.
-  Future<void> _stopMozilla({String? cascadeFrom}) async {
+  Future<bool> _stopMozilla({String? cascadeFrom}) async {
     // Build 2098 (post-2097 audit M17): cancel any in-flight
     // bootstrap preparation FIRST. The stop used to no-op
     // through the whole bootstrap window (nothing was
@@ -1061,44 +1084,56 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // setOn below supersedes it via the core's generation
     // guard, so the in-flight call bails at its next poll.
     // Build 2205 (scan 9): waiting/error phases stop too,
-    // and only Phase.off counts as off.
-    final phase = core.status?.state.phase;
+    // and only Phase.off counts as off. 2205r2 (9/N17):
+    // judge on a FRESH status, never the poll cache — a
+    // stale phase burned 30 s or skipped the stop, and a
+    // null status with the native side on stopped nothing.
+    await core.refreshFresh();
+    var phase = core.status?.state.phase;
+    final nativeOn =
+        phase == null && (await AndroidCore.mozillaOnState()) == true;
     if (phase == Phase.running ||
         phase == Phase.starting ||
         phase == Phase.waiting ||
         phase == Phase.error ||
-        core.switchingProxy) {
+        core.switchingProxy ||
+        nativeOn) {
       await core.setOn(false);
       for (var i = 0; i < 150; i++) {
         if (core.status?.state.phase == Phase.off) break;
         await Future<void>.delayed(const Duration(milliseconds: 200));
+        if (i % 5 == 4) await core.refreshFresh();
       }
-      if (core.status?.state.phase != Phase.off) {
+      await core.refreshFresh();
+      phase = core.status?.state.phase;
+      if (phase != Phase.off) {
         _xray.diagnostics.add(
           'connect',
-          'Mozilla did not turn off (phase: '
-              '${core.status?.state.phase.name}).',
+          'Mozilla did not turn off (phase: ${phase?.name}).',
           ok: false,
         );
+        return false;
       }
     }
+    return true;
   }
 
   /// The Psiphon engine goes off (the other engines' hooks pass
   /// through here).
-  Future<void> _stopPsiphon() async {
+  Future<bool> _stopPsiphon() async {
     // Build 2095: the connecting window counts too — a chip
     // switch mid-connect must stop the attempt, and the
     // controller's disconnect is the same call the power
     // capsule already makes in that window.
     if (_psiphon.state.running || _psiphon.connecting) {
-      await _psiphon.disconnect();
+      return _psiphon.disconnect();
     }
+    return true;
   }
 
   /// The Lantern engine goes off (the other engines' hooks pass
   /// through here).
-  Future<void> _stopLantern() async {
+  Future<bool> _stopLantern() async {
     // Build 2096 (post-2095 audit H6): the connecting
     // window counts too, as it already did for Psiphon
     // and Aether — an engine mid-connect when another
@@ -1108,43 +1143,48 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_lantern.state.running ||
         _lantern.state.coreRunning ||
         _lantern.connecting) {
-      await _lantern.disconnect();
+      return _lantern.disconnect();
     }
+    return true;
   }
 
   /// The OpenVPN engine goes off (the other engines' hooks
   /// pass through here).
-  Future<void> _stopOpenVpn() async {
+  Future<bool> _stopOpenVpn() async {
     // Build 2096 (audit H6): connecting counts too.
     if (_openvpn.state.running || _openvpn.connecting) {
-      await _openvpn.disconnect();
+      return _openvpn.disconnect();
     }
+    return true;
   }
 
   /// Both Aether slots go off (the other engines' hooks pass
   /// through here; each slot's own hook spares itself).
-  Future<void> _stopAether() async {
+  Future<bool> _stopAether() async {
     // Build 2095: connecting counts too (see _stopPsiphon).
+    var ok = true;
     if (_warp.state.running || _warp.tunRunning || _warp.connecting) {
-      await _warp.disconnect();
+      ok = await _warp.disconnect() && ok;
     }
     if (_masque.state.running || _masque.tunRunning || _masque.connecting) {
-      await _masque.disconnect();
+      ok = await _masque.disconnect() && ok;
     }
+    return ok;
   }
 
   /// The URnetwork engine goes off (the other engines'
   /// hooks pass through here).
-  Future<void> _stopUr() async {
+  Future<bool> _stopUr() async {
     // The connecting window counts too (build 2096, H6).
     if (_ur.state.running || _ur.connecting) {
-      await _ur.disconnect();
+      return _ur.disconnect();
     }
+    return true;
   }
 
   /// The Mozilla engine's matching hook, used by the home page:
   /// all other engines go off before Mozilla starts.
-  Future<void> stopXray() async {
+  Future<bool> stopXray() async {
     // Build 2190 (LC-1/LC-4): stopping the Xray engine to
     // start another (or by hand) during a Lab run cancels
     // the run first — even when no Xray session is up for
@@ -1152,12 +1192,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Lab's restore dial so it cannot stop the session
     // started after it.
     await _xray.cancelDpiLabRunForUserAction();
-    if (_xray.state.running || _xray.connecting) await _xray.disconnect();
-    await _stopPsiphon();
-    await _stopLantern();
-    await _stopOpenVpn();
-    await _stopAether();
-    await _stopUr();
+    var ok = true;
+    if (_xray.state.running || _xray.connecting) {
+      ok = await _xray.disconnect() && ok;
+    }
+    ok = await _stopPsiphon() && ok;
+    ok = await _stopLantern() && ok;
+    ok = await _stopOpenVpn() && ok;
+    ok = await _stopAether() && ok;
+    ok = await _stopUr() && ok;
+    return ok;
   }
 
   // ------------------------------------------------------------ toggles
@@ -1241,7 +1285,17 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             AppLocalizations.of(context).emberShellMozillaPassRefreshedBefore,
           );
         }
-        await stopXray();
+        if (!await stopXray()) {
+          // 2205r2 (N2): never land Mozilla over an
+          // unconfirmed previous session.
+          _xray.diagnostics.add(
+            'connect',
+            'Mozilla not started: the previous engine did '
+                'not confirm its stop.',
+            ok: false,
+          );
+          return;
+        }
         // Build 2190 (LC3-1): landing re-check after the
         // stopXray await — a run that started while the
         // previous session was stopping (stopXray's cancel
@@ -2025,11 +2079,21 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// Build 2205 (scans 65/67): the sampler is event-driven
   /// now — engine controllers already notify on their
   /// polls, so a label CHANGE (checked cheaply, no channel
-  /// read) triggers the edge tick, and a 5-minute timer
-  /// only checkpoints the open session to disk. The old
-  /// 5 s timer woke 720x/hour to re-note the same engine.
+  /// read) triggers the edge tick, a power-connected
+  /// broadcast ticks for the charging taint (scan 28),
+  /// and a 1-minute timer checkpoints the open session
+  /// to disk. The old 5 s timer woke 720x/hour to
+  /// re-note the same engine.
   String? _batteryLastLabel;
   Timer? _batteryCheckpointTimer;
+
+  /// Round-2 (scan 65): when a leftover checkpoint was
+  /// first seen with no live label yet — controllers may
+  /// not have polled their service state on the first
+  /// tick, so recovery waits out a grace window instead
+  /// of splitting a session that is about to report in.
+  int _batteryPendingSinceMs = 0;
+  Timer? _batteryPendingTimer;
   int _batteryLastCheckpointMs = 0;
 
   /// The battery label for the live Xray session: Concord
@@ -2141,17 +2205,62 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       );
     }
     final label = _batteryLabel();
+    // Round-2 (scan 65): resolve a checkpoint left by a
+    // previous process exactly once. Same engine still
+    // running -> adopt it as this session (no split);
+    // a different engine running -> recover it as
+    // incomplete. No label yet is ambiguous on the first
+    // ticks (controllers have not polled their service
+    // state), so recovery waits out a 15 s grace window
+    // with re-ticks; the checkpoint is never cleared
+    // while unresolved (see the checkpoint write below).
+    final pendingOpen = _batteryLog?.openSession;
+    var pendingUnresolved = false;
+    if (pendingOpen != null && !_batteryTracker!.hasOpenSession) {
+      if (label == pendingOpen.engine) {
+        _batteryTracker!.seedFromCheckpoint(pendingOpen);
+        _batteryLastLabel = label;
+        _batteryPendingSinceMs = 0;
+      } else if (label != null) {
+        if (_batteryLog!.recoverOpenSession()) {
+          unawaited(_batteryLog!.checkpointOpen(null));
+        }
+        _batteryPendingSinceMs = 0;
+      } else {
+        final nowMs0 = DateTime.now().millisecondsSinceEpoch;
+        if (_batteryPendingSinceMs == 0) {
+          _batteryPendingSinceMs = nowMs0;
+        }
+        if (nowMs0 - _batteryPendingSinceMs >= 15000) {
+          if (_batteryLog!.recoverOpenSession()) {
+            unawaited(_batteryLog!.checkpointOpen(null));
+          }
+          _batteryPendingSinceMs = 0;
+        } else {
+          pendingUnresolved = true;
+          _batteryPendingTimer?.cancel();
+          _batteryPendingTimer = Timer(
+            const Duration(seconds: 5),
+            () => unawaited(_batteryTick()),
+          );
+        }
+      }
+    }
     final changed = label != _batteryLastLabel;
     final reading = await readBatteryStatus();
     if (!mounted) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     _batteryTracker?.note(engine: label, nowMs: nowMs, reading: reading);
     _batteryLastLabel = label;
-    // Checkpoint the open session on every edge and at
-    // most every 5 minutes (the checkpoint timer calls
-    // _batteryTick too): a process death then recovers an
-    // incomplete record instead of losing the session.
-    if (changed || nowMs - _batteryLastCheckpointMs >= 300000) {
+    // Checkpoint the open session on every edge and
+    // every minute (the checkpoint timer calls
+    // _batteryTick too): a process death then recovers
+    // an incomplete record at most a minute stale
+    // (round-2 scan 65; was 5 minutes), and the minute
+    // sample also catches mid-session charging (scan 28)
+    // even without the power broadcast.
+    if (!pendingUnresolved &&
+        (changed || nowMs - _batteryLastCheckpointMs >= 60000)) {
       _batteryLastCheckpointMs = nowMs;
       final log = _batteryLog;
       if (log != null) {
@@ -2808,6 +2917,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   StreamSubscription<NetworkIdentity>? _netSub;
   StreamSubscription<void>? _rotateSub;
   StreamSubscription<void>? _screenOffSub;
+  StreamSubscription<bool>? _powerSub;
   StreamSubscription<OvpnIntentFile>? _ovpnFileSub;
   StreamSubscription<String>? _shortcutSub;
   StreamSubscription<String>? _deepLinkSub;
@@ -3273,7 +3383,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final batteryNeeded = widget.settings.batteryReportEnabled;
     if (batteryNeeded && _batteryCheckpointTimer == null) {
       _batteryCheckpointTimer = Timer.periodic(
-        const Duration(minutes: 5),
+        const Duration(minutes: 1),
         (_) => unawaited(_batteryTick()),
       );
       unawaited(_batteryTick());
@@ -3548,17 +3658,26 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (!mounted) return;
     final uri = Uri.tryParse(link.trim());
     final detailed = parseLinksDetailed(link);
-    final insecure = allowInsecureImportWarning(detailed.insecureCount);
+    final l = AppLocalizations.of(context);
+    final insecure = detailed.insecureCount > 0
+        ? l.emberImportInsecureWarning(detailed.insecureCount.toString())
+        : null;
     final confirmed = await showEmberConfirm(
       context,
-      title: 'Import from link?',
+      title: l.emberImportFromLinkTitle,
       message:
-          'Another app sent Ember a '
-          '${uri?.scheme.isNotEmpty == true ? uri!.scheme : 'config'} '
-          'link${uri != null && uri.host.isNotEmpty ? ' for ${uri.host}' : ''}'
-          '${detailed.profiles.isNotEmpty ? ' (${detailed.profiles.length} profile(s))' : ''}. '
-          'Import it? Nothing connects automatically.'
-          '${insecure == null ? '' : '\n\n$insecure'}',
+          l.emberImportFromLinkMessage(
+            uri?.scheme.isNotEmpty == true ? uri!.scheme : 'config',
+            uri != null && uri.host.isNotEmpty
+                ? l.emberImportLinkHostPart(uri.host)
+                : '',
+            detailed.profiles.isNotEmpty
+                ? l.emberImportLinkCountPart(
+                    detailed.profiles.length.toString(),
+                  )
+                : '',
+          ) +
+          (insecure == null ? '' : '\n\n$insecure'),
       confirmLabel: AppLocalizations.of(context).importAction,
     );
     if (!confirmed || !mounted) return;
@@ -3647,10 +3766,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (!mounted) return;
     final fileConfirmed = await showEmberConfirm(
       context,
-      title: 'Import this file?',
-      message:
-          'Another app sent Ember "${file.name}". Import it? '
-          'Nothing connects automatically.',
+      title: AppLocalizations.of(context).emberImportThisFileTitle,
+      message: AppLocalizations.of(context)
+          .emberImportThisFileMessage(file.name),
       confirmLabel: AppLocalizations.of(context).importAction,
     );
     if (!fileConfirmed || !mounted) return;
@@ -3772,6 +3890,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             () => _disconnectMode(running, automatic: true, labStandDown: true),
           ),
         );
+      }
+    });
+    // Round-2 (scan 28): plug-in/unplug during a battery
+    // session ticks the sampler at once, so charging
+    // seen mid-session taints the window even when both
+    // edges are unplugged. The tick itself no-ops while
+    // the report is off.
+    _powerSub = NetworkInfoService.powerChanges.listen((_) {
+      if (mounted && widget.settings.batteryReportEnabled) {
+        unawaited(_batteryTick());
       }
     });
     // "Open with Ember" / share-to-Ember for an .ovpn file
@@ -4582,7 +4710,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return (
           on: on,
           busy: busy,
-          stateWord: on
+          // Round-2 (scan 25): proven Psiphon reads
+          // Connected, matching header/About — the bar
+          // used to say 'not proven' for the whole session.
+          stateWord: on && _psiphon.trafficProven
+              ? AppLocalizations.of(context).emberShellConnectedViaPsiphon
+              : on
               ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
               ? AppLocalizations.of(context).emberShellConnecting
@@ -4774,7 +4907,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
               ? (state.stageLabel.isNotEmpty
-                    ? state.stageLabel
+                    ? aetherStageLabel(AppLocalizations.of(context), state)
                     : AppLocalizations.of(context).emberShellConnecting)
               : AppLocalizations.of(context).emberShellNotConnected,
           cells: [
@@ -4820,7 +4953,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return (
           on: on,
           busy: busy,
-          stateWord: on
+          stateWord: on && _ur.trafficProven
+              ? AppLocalizations.of(context).emberShellConnectedViaUrnetwork
+              : on
               ? AppLocalizations.of(context).emberShellTunnelUpNotProven
               : busy
               ? AppLocalizations.of(context).emberShellConnecting
@@ -5039,50 +5174,61 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// third row. The connected arm is untouched.
   Widget _homeEngineSwitcher({required bool anyRunning}) {
     if (anyRunning) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 2,
-          runSpacing: 2,
-          children: [
-            for (var k = 0; k < _homeEngineOrder.length; k++) ...[
-              if (k > 0)
-                const Text(
-                  '·',
-                  style: TextStyle(
-                    fontSize: Ember.fontMicro,
-                    color: MapUi.faint,
-                  ),
-                ),
-              InkWell(
-                onTap: () => _chipTap(_homeEngineOrder[k]),
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 1,
-                    vertical: 4,
-                  ),
-                  child: Text(
-                    _engineNames[_homeEngineOrder[k]],
-                    style: TextStyle(
-                      fontSize: Ember.fontMicro,
-                      // R1: a hair of tightening so all eight
-                      // names hold the sample's single line at
-                      // the owner's width.
-                      letterSpacing: -0.4,
-                      fontWeight: _homeEngineOrder[k] == mode
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                      color: _homeEngineOrder[k] == mode
-                          ? Ember.orange
-                          : MapUi.dim,
-                    ),
-                  ),
-                ),
+      // Round-2 (NEW-6): nine names no longer hold the
+      // sample's single line — URnetwork wrapped alone
+      // onto a centred second line. The connected line
+      // now splits 5 / 4, the disconnected chips' own
+      // split, so both states share one composition and
+      // no name orphans. Each row still wraps (never
+      // shrinks) at large text scales.
+      Widget name(int k) => Semantics(
+        button: true,
+        selected: _homeEngineOrder[k] == mode,
+        label: _engineNames[_homeEngineOrder[k]],
+        excludeSemantics: true,
+        onTap: () => _chipTap(_homeEngineOrder[k]),
+        child: InkWell(
+          onTap: () => _chipTap(_homeEngineOrder[k]),
+          borderRadius: BorderRadius.circular(6),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
+            child: Text(
+              _engineNames[_homeEngineOrder[k]],
+              style: TextStyle(
+                fontSize: Ember.fontMicro,
+                letterSpacing: -0.4,
+                fontWeight: _homeEngineOrder[k] == mode
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+                color: _homeEngineOrder[k] == mode ? Ember.orange : MapUi.dim,
               ),
-            ],
+            ),
+          ),
+        ),
+      );
+      Widget row(List<int> ks) => Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 2,
+        runSpacing: 2,
+        children: [
+          for (var i = 0; i < ks.length; i++) ...[
+            if (i > 0)
+              const Text(
+                '·',
+                style: TextStyle(fontSize: Ember.fontMicro, color: MapUi.faint),
+              ),
+            name(ks[i]),
+          ],
+        ],
+      );
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row([for (var k = 0; k < 5; k++) k]),
+            row([for (var k = 5; k < _homeEngineOrder.length; k++) k]),
           ],
         ),
       );
@@ -5098,23 +5244,32 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _homeEngineOrder.sublist(0, 5),
       _homeEngineOrder.sublist(5),
     ];
-    Widget chip(int i) => Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _chipTap(i),
-        borderRadius: BorderRadius.circular(999),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-          decoration: BoxDecoration(
-            color: const Color(0xFF141518),
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: i == mode ? Ember.orange : MapUi.line),
-          ),
-          child: Text(
-            _engineNames[i],
-            style: TextStyle(
-              fontSize: Ember.fontSmall,
-              color: i == mode ? Ember.orange : MapUi.dim,
+    Widget chip(int i) => Semantics(
+      button: true,
+      selected: i == mode,
+      label: _engineNames[i],
+      excludeSemantics: true,
+      onTap: () => _chipTap(i),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _chipTap(i),
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            // Tighter than the 2149 chip so five names hold
+            // one row at 390 dp without shrink-to-fit.
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            decoration: BoxDecoration(
+              color: const Color(0xFF141518),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: i == mode ? Ember.orange : MapUi.line),
+            ),
+            child: Text(
+              _engineNames[i],
+              style: TextStyle(
+                fontSize: Ember.fontSmall,
+                color: i == mode ? Ember.orange : MapUi.dim,
+              ),
             ),
           ),
         ),
@@ -5127,21 +5282,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         children: [
           for (var r = 0; r < rows.length; r++) ...[
             if (r > 0) const SizedBox(height: 6),
-            // Scale-down backstop (kept from the 2150 arm):
-            // a narrow width or large text scale shrinks the
-            // row as one piece instead of overflowing it.
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var k = 0; k < rows[r].length; k++) ...[
-                    if (k > 0) const SizedBox(width: 6),
-                    chip(rows[r][k]),
-                  ],
-                ],
-              ),
+            // Round-2 (scan 62): no shrink-to-fit — a
+            // narrow width or large text scale wraps the
+            // chips onto another line at full size.
+            Wrap(
+              alignment: WrapAlignment.center,
+              spacing: 4,
+              runSpacing: 6,
+              children: [for (final i in rows[r]) chip(i)],
             ),
           ],
         ],
@@ -5517,6 +5665,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                             // only the hairline + control row
                             // remain, as in pro3.
                             _ShellControlBar(
+                              on: bar.on,
                               busy: bar.busy,
                               onToggle: bar.onToggle,
                               stateWord: bar.stateWord,
@@ -5588,6 +5737,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 /// control row. The pill keeps the samples' action verbs.
 class _ShellControlBar extends StatelessWidget {
   const _ShellControlBar({
+    required this.on,
     required this.busy,
     required this.onToggle,
     required this.stateWord,
@@ -5598,6 +5748,10 @@ class _ShellControlBar extends StatelessWidget {
     this.quiet = false,
   });
 
+  /// Whether a session is up (proven or not) — the
+  /// pill's action keys on this (NEW-1), not on the
+  /// state word's wording.
+  final bool on;
   final bool busy;
   final VoidCallback? onToggle;
   final String stateWord;
@@ -5637,19 +5791,27 @@ class _ShellControlBar extends StatelessWidget {
     required VoidCallback onTap,
   }) => Tooltip(
     message: tooltip,
-    child: Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: MapUi.line),
+    // Round-2 (scan 92): icon-only controls announce
+    // their tooltip as a button label, not silence.
+    child: Semantics(
+      button: true,
+      label: tooltip,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          customBorder: const CircleBorder(),
+          child: Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: MapUi.line),
+            ),
+            child: Icon(icon, size: 20, color: MapUi.dim),
           ),
-          child: Icon(icon, size: 20, color: MapUi.dim),
         ),
       ),
     ),
@@ -5677,13 +5839,17 @@ class _ShellControlBar extends StatelessWidget {
   /// it does not share the 'Connected' prefix.)
   String _actionWord(BuildContext context) {
     if (!busy) {
+      // Round-2 (NEW-1): the action keys on the session
+      // being up (`on`), not on the state word's prefix —
+      // an unproven 'Tunnel up — traffic not proven'
+      // session (and Mozilla's no-internet word) still
+      // disconnects on tap, so the pill must say
+      // DISCONNECT, not echo the state sentence. The
+      // orange fill rule (_pillConnected, owner-held
+      // scan 55) is unchanged: unproven stays dark.
+      if (on) return AppLocalizations.of(context).emberShellDisconnect;
       if (stateWord == AppLocalizations.of(context).emberShellNotConnected) {
         return AppLocalizations.of(context).emberHomeConnect;
-      }
-      if (stateWord.startsWith(
-        AppLocalizations.of(context).emberHomeConnected,
-      )) {
-        return AppLocalizations.of(context).emberShellDisconnect;
       }
     }
     return stateWord.toUpperCase();
@@ -5761,69 +5927,79 @@ class _ShellControlBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: busy ? null : onToggle,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    // Build 2147 (strict-audit F10): 46 -> 48,
-                    // the sample's slim-pill height.
-                    // Build 2148: the fill follows the state (see
-                    // _pillConnected) — orange while a session is
-                    // up, the hairline dark pill otherwise.
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: _pillConnected(context) ? Ember.orange : null,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(
-                        color: _pillConnected(context)
-                            ? Ember.orange
-                            : const Color(0x40FFFFFF),
+              // Round-2 (scan 92): the power pill announces
+              // its action as a button (state word rides
+              // the bar's own line above).
+              child: Semantics(
+                button: true,
+                enabled: !busy,
+                label: _actionWord(context),
+                excludeSemantics: true,
+                onTap: busy ? null : onToggle,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: busy ? null : onToggle,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      // Build 2147 (strict-audit F10): 46 -> 48,
+                      // the sample's slim-pill height.
+                      // Build 2148: the fill follows the state (see
+                      // _pillConnected) — orange while a session is
+                      // up, the hairline dark pill otherwise.
+                      height: 48,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _pillConnected(context) ? Ember.orange : null,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(
+                          color: _pillConnected(context)
+                              ? Ember.orange
+                              : const Color(0x40FFFFFF),
+                        ),
                       ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (busy) ...[
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (busy) ...[
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _pillConnected(context)
+                                    ? const Color(0xFF1A1206)
+                                    : Ember.orange,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                          ] else ...[
+                            Icon(
+                              Icons.power_settings_new_rounded,
+                              size: 16,
                               color: _pillConnected(context)
                                   ? const Color(0xFF1A1206)
                                   : Ember.orange,
                             ),
-                          ),
-                          const SizedBox(width: 10),
-                        ] else ...[
-                          Icon(
-                            Icons.power_settings_new_rounded,
-                            size: 16,
-                            color: _pillConnected(context)
-                                ? const Color(0xFF1A1206)
-                                : Ember.orange,
-                          ),
-                          const SizedBox(width: 10),
-                        ],
-                        Flexible(
-                          child: Text(
-                            _actionWord(context),
-                            style: TextStyle(
-                              fontSize: Ember.fontBody,
-                              fontWeight: FontWeight.w600,
-                              letterSpacing: 2,
-                              color: _pillConnected(context)
-                                  ? const Color(0xFF1A1206)
-                                  : MapUi.text,
+                            const SizedBox(width: 10),
+                          ],
+                          Flexible(
+                            child: Text(
+                              _actionWord(context),
+                              style: TextStyle(
+                                fontSize: Ember.fontBody,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 2,
+                                color: _pillConnected(context)
+                                    ? const Color(0xFF1A1206)
+                                    : MapUi.text,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -5884,85 +6060,95 @@ class _ShellControlBar extends StatelessWidget {
             ),
             const SizedBox(width: 10),
             Expanded(
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: busy ? null : onToggle,
-                  borderRadius: BorderRadius.circular(999),
-                  child: Container(
-                    height: 52,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      // Build 2148 (see _pillConnected): the
-                      // pill used to be filled orange in EVERY
-                      // state — 'Not connected' rode the same
-                      // orange as 'Connected'. Now orange is
-                      // the connected state only; disconnected
-                      // and busy wear the neutral dark pill
-                      // (near-black fill, hairline rim), the
-                      // same treatment as the slim bar's.
-                      color: _pillConnected(context)
-                          ? Ember.orange
-                          : MapUi.card,
-                      borderRadius: BorderRadius.circular(999),
-                      border: _pillConnected(context)
-                          ? null
-                          : Border.all(color: const Color(0x40FFFFFF)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (busy) ...[
-                          SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
+              // Round-2 (scan 92): the power pill announces
+              // its action as a button (state word rides
+              // the bar's own line above).
+              child: Semantics(
+                button: true,
+                enabled: !busy,
+                label: _actionWord(context),
+                excludeSemantics: true,
+                onTap: busy ? null : onToggle,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: busy ? null : onToggle,
+                    borderRadius: BorderRadius.circular(999),
+                    child: Container(
+                      height: 52,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        // Build 2148 (see _pillConnected): the
+                        // pill used to be filled orange in EVERY
+                        // state — 'Not connected' rode the same
+                        // orange as 'Connected'. Now orange is
+                        // the connected state only; disconnected
+                        // and busy wear the neutral dark pill
+                        // (near-black fill, hairline rim), the
+                        // same treatment as the slim bar's.
+                        color: _pillConnected(context)
+                            ? Ember.orange
+                            : MapUi.card,
+                        borderRadius: BorderRadius.circular(999),
+                        border: _pillConnected(context)
+                            ? null
+                            : Border.all(color: const Color(0x40FFFFFF)),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (busy) ...[
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: _pillConnected(context)
+                                    ? const Color(0xFF1A1206)
+                                    : Ember.orange,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                          ] else ...[
+                            // Build 2144: the samples' power glyph
+                            // rides the pill beside the state word
+                            // (pro5-off centres the whole state on
+                            // this glyph); same icon the pre-reskin
+                            // power switch carried. Build 2148:
+                            // dark on the orange (connected) pill,
+                            // orange on the dark pill.
+                            Icon(
+                              Icons.power_settings_new_rounded,
+                              size: 18,
                               color: _pillConnected(context)
                                   ? const Color(0xFF1A1206)
                                   : Ember.orange,
                             ),
-                          ),
-                          const SizedBox(width: 8),
-                        ] else ...[
-                          // Build 2144: the samples' power glyph
-                          // rides the pill beside the state word
-                          // (pro5-off centres the whole state on
-                          // this glyph); same icon the pre-reskin
-                          // power switch carried. Build 2148:
-                          // dark on the orange (connected) pill,
-                          // orange on the dark pill.
-                          Icon(
-                            Icons.power_settings_new_rounded,
-                            size: 18,
-                            color: _pillConnected(context)
-                                ? const Color(0xFF1A1206)
-                                : Ember.orange,
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Flexible(
-                          child: Text(
-                            // Build 2149 (audit A48-01): the
-                            // action word, as the slim bar —
-                            // DISCONNECT on the connected pill,
-                            // not the state word 'Connected'.
-                            // Caveat words ('Connected — not
-                            // answering') still render verbatim
-                            // via _actionWord's fall-through.
-                            _actionWord(context),
-                            style: TextStyle(
-                              fontSize: Ember.fontTitle,
-                              fontWeight: FontWeight.w600,
-                              color: _pillConnected(context)
-                                  ? const Color(0xFF1A1206)
-                                  : MapUi.text,
+                            const SizedBox(width: 8),
+                          ],
+                          Flexible(
+                            child: Text(
+                              // Build 2149 (audit A48-01): the
+                              // action word, as the slim bar —
+                              // DISCONNECT on the connected pill,
+                              // not the state word 'Connected'.
+                              // Caveat words ('Connected — not
+                              // answering') still render verbatim
+                              // via _actionWord's fall-through.
+                              _actionWord(context),
+                              style: TextStyle(
+                                fontSize: Ember.fontTitle,
+                                fontWeight: FontWeight.w600,
+                                color: _pillConnected(context)
+                                    ? const Color(0xFF1A1206)
+                                    : MapUi.text,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),

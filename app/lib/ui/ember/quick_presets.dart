@@ -86,7 +86,7 @@ class QuickPresetsCard extends StatelessWidget {
   });
 
   final XrayController xray;
-  final Future<void> Function() stopOtherEngine;
+  final Future<bool> Function() stopOtherEngine;
 
   List<Profile> get _pool {
     final sel = xray.selected;

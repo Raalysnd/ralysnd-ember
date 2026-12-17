@@ -2551,7 +2551,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsBlockAllTrafficWhile =>
-      'همهٔ ترافیک را وقتی تونل پایین است مسدود کن، از جمله هنگام انتظار برای اتصال خودکار مجدد. نشست‌های Psiphon و Lantern و OpenVPN نیز پوشش داده می‌شوند (ساخت 2125)، نشست‌های URnetwork از ساخت 2156؛ Mozilla و AmneziaWG نه.';
+      'همهٔ ترافیک را وقتی تونل پایین است مسدود کن، از جمله هنگام انتظار برای اتصال خودکار مجدد. نشست‌های Psiphon و Lantern و OpenVPN و URnetwork نیز پوشش داده می‌شوند؛ Mozilla و AmneziaWG نه.';
 
   @override
   String get emberSettingsBlockAllTrafficWhile2 =>
@@ -2783,7 +2783,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsDropsEveryUdpPacket =>
-      'هر بستهٔ UDP به پورت 443 را می‌اندازد، QUIC باشد یا نه، تا برنامه‌ها به TCP برگردند. فقط نشست‌های V2Ray — DNS-over-QUIC را پوشش نمی‌دهد که روی نقطهٔ پایانی محلی resolve می‌شود (ساخت 2125، ممیزی A25-35).';
+      'هر بستهٔ UDP به پورت 443 را می‌اندازد، QUIC باشد یا نه، تا برنامه‌ها به TCP برگردند. فقط نشست‌های V2Ray — DNS-over-QUIC را پوشش نمی‌دهد که روی نقطهٔ پایانی محلی resolve می‌شود.';
 
   @override
   String get emberSettingsDynamicProtocolSelection => 'انتخاب پویای پروتکل';
@@ -9165,7 +9165,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSyncYourConfigsSubscriptionsAnd =>
-      'پیکربندی‌ها، اشتراک‌ها و تنظیمات V2Ray شما، رمزگذاری‌شده با گذرواژه‌ای که فقط شما می‌دانید، در یک gist مخفی در حساب GitHub خودتان ذخیره شده است. از یک دستگاه push کنید، روی دیگری pull کنید. گذرواژه هرگز ذخیره نمی‌شود؛ توکن در خزانهٔ امن keystore این دستگاه نگه داشته می‌شود (ساخت 2116) و فقط به api.github.com فرستاده می‌شود.';
+      'پیکربندی‌ها، اشتراک‌ها و تنظیمات V2Ray شما، رمزگذاری‌شده با گذرواژه‌ای که فقط شما می‌دانید، در یک gist مخفی در حساب GitHub خودتان ذخیره شده است. از یک دستگاه push کنید، روی دیگری pull کنید. گذرواژه هرگز ذخیره نمی‌شود؛ توکن در خزانهٔ امن keystore این دستگاه نگه داشته می‌شود و فقط به api.github.com فرستاده می‌شود.';
 
   @override
   String get emberSyncOpenvpnProfilesPsiphonSettings =>
@@ -10701,4 +10701,351 @@ class AppLocalizationsFa extends AppLocalizations {
   String emberProfileRowMoreActions(String name) {
     return 'اقدام‌های بیشتر برای $name';
   }
+
+  @override
+  String get emberStageStartingCore => 'در حال راه‌اندازی هسته…';
+
+  @override
+  String get emberStageFailed => 'ناموفق';
+
+  @override
+  String get emberStageVerifyingTunnel => 'در حال بررسی تونل…';
+
+  @override
+  String get emberStageReconnecting => 'در حال اتصال مجدد…';
+
+  @override
+  String get emberStageOff => 'خاموش';
+
+  @override
+  String get emberStageStartingEngine => 'در حال راه‌اندازی موتور';
+
+  @override
+  String get emberStageIdentity => 'هویت';
+
+  @override
+  String get emberStageCheckingPreviousServer => 'در حال بررسی سرور قبلی';
+
+  @override
+  String get emberStageScanningForServer => 'در حال جست‌وجوی سرور';
+
+  @override
+  String get emberStageServerSelected => 'سرور انتخاب شد';
+
+  @override
+  String get emberStageHandshake => 'دست‌دهی';
+
+  @override
+  String get emberStageEstablishingTunnel => 'در حال برقراری تونل';
+
+  @override
+  String get emberStageValidatingDataFlow => 'در حال اعتبارسنجی جریان داده';
+
+  @override
+  String get emberStageDroppedReconnecting => 'قطع شد — در حال اتصال مجدد';
+
+  @override
+  String get emberStageStopped => 'متوقف شد';
+
+  @override
+  String get emberStageEngineCrashed => 'موتور از کار افتاد';
+
+  @override
+  String emberStageEngineExited(String code) {
+    return 'موتور خارج شد (کد $code)';
+  }
+
+  @override
+  String get emberSettingsAutomaticRefresh => 'به‌روزرسانی خودکار';
+
+  @override
+  String get emberSettingsAutomaticRefreshSub =>
+      'کلید اصلی: اشتراک‌ها (و حساب‌های URnetwork) را وقتی برنامه باز است به‌صورت دوره‌ای به‌روز می‌کند؛ به‌روزرسانی‌های ازدست‌رفته هنگام بازگشت جبران می‌شوند. خاموش یعنی هیچ‌چیز خودبه‌خود به‌روز نمی‌شود.';
+
+  @override
+  String get emberSettingsSubPipeline => 'خط لولهٔ به‌روزرسانی اشتراک';
+
+  @override
+  String get emberSettingsSubPipelineSub =>
+      'پس از هر به‌روزرسانی: پیکربندی‌های جدید را تست کن، مرده‌ها را حذف کن، بر اساس تأخیر مرتب کن و نسخه‌های تکراری را دور بینداز.';
+
+  @override
+  String get emberImportFromLinkTitle => 'از لینک وارد شود؟';
+
+  @override
+  String emberImportFromLinkMessage(
+    String scheme,
+    String hostPart,
+    String countPart,
+  ) {
+    return 'برنامهٔ دیگری یک لینک $scheme برای Ember فرستاده است$hostPart$countPart. وارد شود؟ هیچ‌چیز خودکار متصل نمی‌شود.';
+  }
+
+  @override
+  String emberImportLinkHostPart(String host) {
+    return ' برای $host';
+  }
+
+  @override
+  String emberImportLinkCountPart(String count) {
+    return ' ($count پیکربندی)';
+  }
+
+  @override
+  String get emberImportThisFileTitle => 'این فایل وارد شود؟';
+
+  @override
+  String emberImportThisFileMessage(String name) {
+    return 'برنامهٔ دیگری «$name» را برای Ember فرستاده است. وارد شود؟ هیچ‌چیز خودکار متصل نمی‌شود.';
+  }
+
+  @override
+  String emberImportInsecureWarning(String count) {
+    return '$count پیکربندی واردشده بررسی گواهی TLS را غیرفعال می‌کنند (allowInsecure) — هرکس در مسیر باشد می‌تواند خودش را جای آن سرورها جا بزند.';
+  }
+
+  @override
+  String get emberServersDirectScan => 'اسکن مستقیم';
+
+  @override
+  String get emberProbeExposureWarning =>
+      'این اسکن مستقیم و بیرون از تونل متصل می‌شود: شبکهٔ شما می‌تواند آدرس و نام سرورهای در حال تست را ببیند.';
+
+  @override
+  String get emberAccountsBalancerReserves => 'رزروهای متعادل‌کننده';
+
+  @override
+  String get emberAccountsBalancerReservesSub =>
+      'از مجموعه کنار نگه داشته می‌شوند. وقتی عضوی پس از شکست‌های پیاپی قرنطینه شود، یک رزرو جایش را می‌گیرد. دست‌کم 2 پیکربندی در مجموعه می‌مانند.';
+
+  @override
+  String get emberAccountsReservesNone =>
+      'رزروها: هیچ‌کدام کنار نگه داشته نشده‌اند';
+
+  @override
+  String emberAccountsReservesHeldBack(String count) {
+    return 'رزروها: $count کنار نگه داشته شده‌اند';
+  }
+
+  @override
+  String get emberAccountsPickReserves => 'انتخاب رزروها';
+
+  @override
+  String get emberRegionhopLocationWord => 'مکان';
+
+  @override
+  String get emberRegionhopLocationsWord => 'مکان';
+
+  @override
+  String get emberSettingsRulesetImportGate => 'وارد کردن مجموعه‌قانون';
+
+  @override
+  String get emberSettingsRulesetImportGateSub =>
+      'ردیفی را نشان بده که مجموعه‌قانون راه دور را از یک URL وارد می‌کند.';
+
+  @override
+  String get emberSettingsEffectiveJsonGate => 'JSON مؤثر';
+
+  @override
+  String get emberSettingsEffectiveJsonGateSub =>
+      'ردیف JSON مؤثر را در عیب‌یابی پیکربندی نشان بده — همان چیزی که هسته واقعاً برای آن اجرا می‌کند.';
+
+  @override
+  String get emberDailyDetailedLogWarning =>
+      'تا وقتی فعال است، گزارش هسته مقصدهای اتصال را ثبت می‌کند. اگر نمی‌خواهید نگه داشته شوند، پس از ارسال گزارش، گزارش‌ها را پاک کنید.';
+
+  @override
+  String get arenaPreparation => 'آماده‌سازی';
+
+  @override
+  String get arenaWillInstall => 'برای این مسابقه، این پنل‌ها نصب می‌شوند:';
+
+  @override
+  String get arenaWillUpdate => 'برای این مسابقه، این پنل‌ها به‌روز می‌شوند:';
+
+  @override
+  String get arenaAndUpdate => 'و به‌روزرسانی:';
+
+  @override
+  String arenaInstallSuffix(String name) {
+    return '$name — نصب';
+  }
+
+  @override
+  String arenaUpdateSuffix(String name) {
+    return '$name — به‌روزرسانی';
+  }
+
+  @override
+  String get arenaPrepNote =>
+      'همه‌چیز روی حساب Cloudflare خودتان نصب می‌شود. پنلی که نصبش ناموفق باشد کنار می‌رود و بقیه ادامه می‌دهند.';
+
+  @override
+  String get arenaPrepareAndStart => 'آماده‌سازی و شروع';
+
+  @override
+  String get arenaPanelRace => 'مسابقهٔ پنل‌ها';
+
+  @override
+  String get arenaPanelRaceSub =>
+      'هر پنل روی یک IP تمیز — بهترین برنده می‌شود.';
+
+  @override
+  String get arenaIntro =>
+      'هر پنل نصب‌شده، یک IP تمیز، با اندازه‌گیری واقعی. مسابقه پنل‌ها را مقایسه می‌کند — نه آدرس‌هایی که هرکدام می‌دهند — و بهترین برنده می‌شود.';
+
+  @override
+  String arenaLastWinner(String name) {
+    return 'آخرین برنده: $name';
+  }
+
+  @override
+  String get arenaFullRace =>
+      'مسابقهٔ کامل: دورهای سرعت و پایداری هم اضافه می‌شود.';
+
+  @override
+  String get arenaQuickRace => 'مسابقهٔ سریع: صلاحیت، تأخیر و دسترسی.';
+
+  @override
+  String get arenaRunRace => 'اجرای مسابقه';
+
+  @override
+  String get arenaLanes => 'مسیرها';
+
+  @override
+  String arenaWinnerSuffix(String name) {
+    return '$name — برنده';
+  }
+
+  @override
+  String get arenaRedeployed => 'دوباره مستقر شد — مسابقه را دوباره اجرا کنید.';
+
+  @override
+  String get arenaRedeploying => 'در حال استقرار مجدد…';
+
+  @override
+  String arenaRedeploy(String name) {
+    return '$name را دوباره مستقر کن';
+  }
+
+  @override
+  String get arenaResults => 'نتایج';
+
+  @override
+  String arenaRacedOnCleanIp(String ip) {
+    return 'روی یک IP تمیز مسابقه داده شد: $ip';
+  }
+
+  @override
+  String get arenaNoCleanIp =>
+      'هیچ IP تمیزی پایدار نماند؛ هر پنل روی آدرس خودش مسابقه داد.';
+
+  @override
+  String arenaBestPanel(String name) {
+    return 'بهترین پنل: $name';
+  }
+
+  @override
+  String arenaScore(String score) {
+    return 'امتیاز $score / 100';
+  }
+
+  @override
+  String arenaMedianSuffix(String ms) {
+    return ' · میانه ${ms}ms';
+  }
+
+  @override
+  String get arenaCopyWinnerConfig => 'کپی پیکربندی برنده';
+
+  @override
+  String get arenaSaveWinnerConnect => 'ذخیرهٔ برنده و اتصال';
+
+  @override
+  String get arenaSavedConnected => 'ذخیره و متصل شد';
+
+  @override
+  String get arenaCopied => 'کپی شد';
+
+  @override
+  String get arenaNoWinner => 'برنده‌ای نیست — هیچ پنلی مسابقه را تمام نکرد.';
+
+  @override
+  String get arenaPhaseIdle => 'بیکار';
+
+  @override
+  String get arenaPhasePreparing => 'در حال آماده‌سازی';
+
+  @override
+  String get arenaPhaseGettingConfigs => 'گرفتن پیکربندی‌ها';
+
+  @override
+  String get arenaPhaseCleanIp => 'IP تمیز';
+
+  @override
+  String get arenaPhaseQualifying => 'بررسی صلاحیت';
+
+  @override
+  String get arenaPhaseLatency => 'تأخیر';
+
+  @override
+  String get arenaPhaseReach => 'دسترسی';
+
+  @override
+  String get arenaPhaseSpeed => 'سرعت';
+
+  @override
+  String get arenaPhaseStability => 'پایداری';
+
+  @override
+  String get arenaPhaseDone => 'انجام شد';
+
+  @override
+  String get arenaLaneWaiting => 'در انتظار';
+
+  @override
+  String get arenaLaneInstalling => 'در حال نصب';
+
+  @override
+  String get arenaLaneReady => 'آماده';
+
+  @override
+  String get arenaLaneRacing => 'در حال مسابقه';
+
+  @override
+  String get arenaLaneOut => 'خارج';
+
+  @override
+  String get arenaLaneFinished => 'تمام‌شده';
+
+  @override
+  String get arenaErrorNoAccount =>
+      'هیچ حساب Cloudflareای نیست — اول از صفحهٔ Cloudflare یکی اضافه کنید.';
+
+  @override
+  String get arenaErrorNotStarted => 'مسابقه شروع نشد.';
+
+  @override
+  String get arenaErrorNoResult =>
+      'مسابقه بدون نتیجه تمام شد — هیچ پنلی نتیجه‌ای تولید نکرد.';
+
+  @override
+  String arenaErrorFailed(String error) {
+    return 'مسابقه ناموفق بود: $error';
+  }
+
+  @override
+  String arenaErrorNoInstaller(String code) {
+    return 'برای $code نصابی وجود ندارد.';
+  }
+
+  @override
+  String get arenaErrorFetchConfigs => 'پیکربندی‌ها دریافت نشدند.';
+
+  @override
+  String get emberSettingsUnencryptedRuleset => 'مجموعه‌قانون رمزگذاری‌نشده';
+
+  @override
+  String get emberSettingsThisRulesetAddressUses =>
+      'این نشانی مجموعه‌قانون از http ساده استفاده می‌کند، نه https. هر کسی در مسیر شبکه می‌تواند قانون‌های مسیریابی آن را جایگزین کند. فقط اگر به این شبکه اعتماد دارید واردش کنید.';
 }

@@ -148,10 +148,19 @@ class UrPlatform {
     // Build 2116 (AB-11) pattern: catch→stopped — a thrown
     // state read must never freeze the card on its last state.
     try {
-      final m = await _channel.invokeMapMethod<dynamic, dynamic>('urState').timeout(const Duration(seconds: 10));
-      return m == null ? const UrState() : UrState.fromMap(m);
+      return await stateStrict();
     } catch (_) {
       return const UrState();
     }
+  }
+
+  /// 2205r2 (5): stop-confirmation read — throws on a
+  /// failed read instead of reading as stopped.
+  static Future<UrState> stateStrict() async {
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('urState')
+        .timeout(const Duration(seconds: 10));
+    if (m == null) throw StateError('ur state unavailable');
+    return UrState.fromMap(m);
   }
 }

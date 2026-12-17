@@ -31,6 +31,7 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -169,6 +170,8 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         )
 
     private val stopping = AtomicBoolean(false)
+    // 2205r2 (N1): start generation at intent receipt.
+    private val startGen = AtomicLong(0)
 
     @Volatile
     private var tunPfd: ParcelFileDescriptor? = null
@@ -491,6 +494,7 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 ) {
                     ConnectWidget.noteLabNotificationStop(this)
                 }
+                startGen.incrementAndGet()
                 stopTunnel()
                 // Build 2116 (B7-1): the claim is released.
                 // Build 2123 (plan §5): only when this instance
@@ -596,7 +600,9 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                 if (inProtocols.isNotEmpty() || inDisableTimeouts || inCdnFront) {
                     CrashLog.breadcrumb(this, "psiphon:settings-inputs-applied")
                 }
-                worker.execute { startTunnel() }
+                stopping.set(false)
+                val gen = startGen.incrementAndGet()
+                worker.execute { startTunnel(gen) }
             }
         } catch (e: Throwable) {
             CrashLog.append(this, "PsiphonVpnService.onStartCommand", e)
@@ -639,7 +645,13 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
 
     // ---- the start ------------------------------------------
 
-    private fun startTunnel() {
+    private fun startTunnel(gen: Long = 0) {
+        // 2205r2 (N1): a stop that overtook this queued
+        // start refuses it — startTunnel used to clear
+        // `stopping` itself and resurrect the session.
+        if ((gen != 0L && gen != startGen.get()) || stopping.get()) {
+            return
+        }
         // Build 2087: a new attempt clears the previous
         // attempt's wedge record — the flag means "the CURRENT
         // start wedged", and a stale one would fail this
@@ -680,7 +692,6 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
         egressRegion = inRegion
         startedAtMs = System.currentTimeMillis()
         startInForeground()
-        stopping.set(false)
         beginSession()
         // The ladder first, before the TUN exists: a pinned
         // method with nothing to work with fails here without
@@ -2545,7 +2556,15 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                         break
                     }
                     try {
-                        Thread.sleep(5000)
+                        // Round-2 (NEW-4): screen off, the
+                        // bridge-death watch stretches
+                        // 5 s -> 30 s (the Xray supervision
+                        // trade): the TUN stays up either
+                        // way, teardown just lands later.
+                        val screenOn = getSystemService(
+                            android.os.PowerManager::class.java,
+                        )?.isInteractive ?: true
+                        Thread.sleep(if (screenOn) 5000 else 30000)
                     } catch (e: InterruptedException) {
                         break
                     }
@@ -2594,6 +2613,7 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
     // ---- the stop ----------------------------------------------
 
     private fun stopTunnel() {
+        startGen.incrementAndGet()
         stopping.set(true)
         // Build 2087: the start attempt is over.
         startInFlight = false
@@ -3012,6 +3032,7 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
          *  snapshot's age means "the process is gone", never
          *  "the tunnel was idle". */
         private const val REPUBLISH_MS = 30_000L
+        private const val REPUBLISH_SCREEN_OFF_MS = 60_000L
 
         /** Build 2116 (B10-1): a live-claiming snapshot older
          *  than this reads as stopped — four missed
@@ -3047,14 +3068,23 @@ class PsiphonVpnService : VpnService(), PsiphonTunnel.HostService {
                     return
                 }
                 publishState()
-                republishHandler.postDelayed(this, REPUBLISH_MS)
+                // Round-2 (NEW-4): screen off, 60 s
+                // (half the 120 s stale bound).
+                republishHandler.postDelayed(this, republishDelayMs())
             }
         }
 
         private fun armRepublish() {
             if (republishArmed) return
             republishArmed = true
-            republishHandler.postDelayed(republishRunnable, REPUBLISH_MS)
+            republishHandler.postDelayed(republishRunnable, republishDelayMs())
+        }
+
+        private fun republishDelayMs(): Long {
+            val screenOn = appContext
+                ?.getSystemService(android.os.PowerManager::class.java)
+                ?.isInteractive ?: true
+            return if (screenOn) REPUBLISH_MS else REPUBLISH_SCREEN_OFF_MS
         }
 
         /** The application context of the service's

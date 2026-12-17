@@ -73,7 +73,8 @@ class MlmApiManager(private val context: Context) {
                     return@withContext res.users ?: emptyList()
                 } else {
                     lastGetUsersError = "HTTP ${response.code}: ${body?.take(300)}"
-                    android.util.Log.e("MlmApi", "getUsers Failed! Code: ${response.code}, Body: $body")
+                    // Scan N3: status only — the body carries user records.
+                    android.util.Log.e("MlmApi", "getUsers failed: HTTP ${response.code}")
                 }
             }
         } catch (e: Exception) {
@@ -140,7 +141,7 @@ class MlmApiManager(private val context: Context) {
                 if (response.isSuccessful) {
                     return@withContext gson.fromJson(body, MlmProxySettings::class.java)
                 } else {
-                    android.util.Log.e("MlmApi", "getProxySettings Failed! Code: ${response.code}, Body: $body")
+                    android.util.Log.e("MlmApi", "getProxySettings failed: HTTP ${response.code}")
                 }
             }
         } catch (e: Exception) {

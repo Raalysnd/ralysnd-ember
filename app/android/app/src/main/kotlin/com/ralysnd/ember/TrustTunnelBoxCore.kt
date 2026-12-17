@@ -18,7 +18,7 @@ package com.ralysnd.ember
  * on [PORT], the profile's trusttunnel outbound, and the
  * Xray tunnel's proxy outbound is a plain SOCKS outbound
  * aimed at that port. The Dart side writes the generated
- * config to filesDir/trusttunnel/config.json and passes
+ * config to noBackupFilesDir/trusttunnel/config.json and passes
  * `run -c <path>`.
  */
 object TrustTunnelBoxCore : SubprocessCore(

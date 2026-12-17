@@ -28,6 +28,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -39,6 +40,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import 'visible_poll.dart';
 
 class SenpaiPage extends StatefulWidget {
   const SenpaiPage({super.key, required this.xray});
@@ -49,11 +51,20 @@ class SenpaiPage extends StatefulWidget {
   State<SenpaiPage> createState() => _SenpaiPageState();
 }
 
-class _SenpaiPageState extends State<SenpaiPage> {
+class _SenpaiPageState extends State<SenpaiPage>
+    with WidgetsBindingObserver, VisiblePagePoll {
   XrayController get xray => widget.xray;
 
   SenpaiState _state = SenpaiState.idle;
-  Timer? _poll;
+
+  // Round-2 (scan 93): 2 s poll only while running AND
+  // foregrounded + visible.
+  @override
+  Duration get pollPeriod => const Duration(seconds: 2);
+  @override
+  bool get pollWanted => _state.running;
+  @override
+  void onPollTick() => unawaited(_refresh());
   bool _starting = false;
   bool _importing = false;
   String _note = '';
@@ -92,7 +103,6 @@ class _SenpaiPageState extends State<SenpaiPage> {
 
   @override
   void dispose() {
-    _poll?.cancel();
     for (final c in [
       _count,
       _workers,
@@ -112,18 +122,7 @@ class _SenpaiPageState extends State<SenpaiPage> {
     final s = await SenpaiPlatform.state();
     if (!mounted) return;
     setState(() => _state = s);
-    _syncPoll();
-  }
-
-  void _syncPoll() {
-    if (_state.running && _poll == null) {
-      _poll = Timer.periodic(const Duration(seconds: 2), (_) {
-        unawaited(_refresh());
-      });
-    } else if (!_state.running && _poll != null) {
-      _poll!.cancel();
-      _poll = null;
-    }
+    syncVisiblePoll();
   }
 
   SenpaiRequest _formRequest() {
@@ -164,7 +163,11 @@ class _SenpaiPageState extends State<SenpaiPage> {
       String wire;
       if (action == 'resume') {
         if (workDir.isEmpty) {
-          setState(() => _note = AppLocalizations.of(context).emberSenpaiPageTheScannerIsNot);
+          setState(
+            () =>
+                _note = AppLocalizations.of(context)
+                    .emberSenpaiPageTheScannerIsNot,
+          );
           return;
         }
         final last = await SenpaiLastRequest(workDir).load();
@@ -174,7 +177,9 @@ class _SenpaiPageState extends State<SenpaiPage> {
       } else if (action == 'speed') {
         if (_state.rows.isEmpty) {
           setState(
-            () => _note = AppLocalizations.of(context).emberSenpaiPageScanFirstThereIs,
+            () =>
+                _note = AppLocalizations.of(context)
+                    .emberSenpaiPageScanFirstThereIs,
           );
           return;
         }
@@ -247,7 +252,8 @@ class _SenpaiPageState extends State<SenpaiPage> {
         final clone = template.copy()
           ..address = row.ip
           ..port = row.port
-          ..name = AppLocalizations.of(context).emberSenpaiPageSenpai((row.endpoint).toString());
+          ..name = AppLocalizations.of(context)
+              .emberSenpaiPageSenpai((row.endpoint).toString());
         links.writeln(profileToLink(clone));
       }
       final added = xray.importLinks(links.toString());
@@ -259,7 +265,11 @@ class _SenpaiPageState extends State<SenpaiPage> {
         _imported = fresh;
         _note = added == 0
             ? AppLocalizations.of(context).emberSenpaiPageNothingWasImportedThe
-            : AppLocalizations.of(context).emberSenpaiPageImportedProfileNowRunning((added).toString(), (added == 1 ? '' : 's').toString());
+            : AppLocalizations.of(context)
+                  .emberSenpaiPageImportedProfileNowRunning(
+                    (added).toString(),
+                    (added == 1 ? '' : 's').toString(),
+                  );
       });
       // Build 2166: Ember's verdict is the real-path check,
       // one phase for the whole imported set: only a profile
@@ -288,7 +298,26 @@ class _SenpaiPageState extends State<SenpaiPage> {
               .length;
           final unchecked = outcomes.values.where((o) => o == null).length;
           setState(() {
-            _note = AppLocalizations.of(context).emberSenpaiPageImportedProfileEmberReal((fresh.length).toString(), (fresh.length == 1 ? '' : 's').toString(), (working).toString(), (failed > 0 ? AppLocalizations.of(context).emberSenpaiPageFailedRealCheckSuffix((failed).toString()) : '').toString(), (unchecked > 0 ? AppLocalizations.of(context).emberSenpaiPageUncheckedSuffix((unchecked).toString()) : '').toString());
+            _note = AppLocalizations.of(context)
+                .emberSenpaiPageImportedProfileEmberReal(
+                  (fresh.length).toString(),
+                  (fresh.length == 1 ? '' : 's').toString(),
+                  (working).toString(),
+                  (failed > 0
+                          ? AppLocalizations.of(context)
+                                .emberSenpaiPageFailedRealCheckSuffix(
+                                  (failed).toString(),
+                                )
+                          : '')
+                      .toString(),
+                  (unchecked > 0
+                          ? AppLocalizations.of(context)
+                                .emberSenpaiPageUncheckedSuffix(
+                                  (unchecked).toString(),
+                                )
+                          : '')
+                      .toString(),
+                );
           });
         }
       }
@@ -307,14 +336,22 @@ class _SenpaiPageState extends State<SenpaiPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberSettingsSenpaiScanner, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsSenpaiScanner,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
+          ),
           children: [
             MapGlass(
-        blur: false,
+              blur: false,
               luminous: true,
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -324,7 +361,8 @@ class _SenpaiPageState extends State<SenpaiPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context).emberSettingsSenpaiScanner,
+                          AppLocalizations.of(context)
+                              .emberSettingsSenpaiScanner,
                           style: Ember.heading,
                         ),
                       ),
@@ -341,7 +379,8 @@ class _SenpaiPageState extends State<SenpaiPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberSenpaiPageOffByDefaultWhen,
+                    AppLocalizations.of(context)
+                        .emberSenpaiPageOffByDefaultWhen,
                     style: Ember.body,
                   ),
                 ],
@@ -366,23 +405,51 @@ class _SenpaiPageState extends State<SenpaiPage> {
   Widget _formCard() {
     final running = _state.running;
     return MapGlass(
-        blur: false,
+      blur: false,
       luminous: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(AppLocalizations.of(context).emberSenpaiPageScan, style: Ember.heading),
+          Text(
+            AppLocalizations.of(context).emberSenpaiPageScan,
+            style: Ember.heading,
+          ),
           const SizedBox(height: 10),
-          _numField(_count, AppLocalizations.of(context).emberSenpaiPageCandidatesToTry),
+          _numField(
+            _count,
+            AppLocalizations.of(context).emberSenpaiPageCandidatesToTry,
+          ),
           _numField(_workers, AppLocalizations.of(context).emberLabelWorkers),
-          _numField(_timeoutSec, AppLocalizations.of(context).emberSenpaiPageTimeoutSeconds),
-          _textField(_ports, AppLocalizations.of(context).emberSenpaiPagePortsCommaSeparated),
-          _textField(_targets, AppLocalizations.of(context).emberSenpaiPageTargetsOptionalOnePer),
-          _numField(_topN, AppLocalizations.of(context).emberSenpaiPageTopResultsToKeep),
-          _numField(_speedKb, AppLocalizations.of(context).emberSenpaiPageSpeedTestSizeKib),
-          _textField(_minSpeed, AppLocalizations.of(context).emberSenpaiPageMinimumSpeedMbitS),
-          _switchRow(AppLocalizations.of(context).emberSenpaiPageGentleMode, _gentle, (v) => _gentle = v),
+          _numField(
+            _timeoutSec,
+            AppLocalizations.of(context).emberSenpaiPageTimeoutSeconds,
+          ),
+          _textField(
+            _ports,
+            AppLocalizations.of(context).emberSenpaiPagePortsCommaSeparated,
+          ),
+          _textField(
+            _targets,
+            AppLocalizations.of(context).emberSenpaiPageTargetsOptionalOnePer,
+          ),
+          _numField(
+            _topN,
+            AppLocalizations.of(context).emberSenpaiPageTopResultsToKeep,
+          ),
+          _numField(
+            _speedKb,
+            AppLocalizations.of(context).emberSenpaiPageSpeedTestSizeKib,
+          ),
+          _textField(
+            _minSpeed,
+            AppLocalizations.of(context).emberSenpaiPageMinimumSpeedMbitS,
+          ),
+          _switchRow(
+            AppLocalizations.of(context).emberSenpaiPageGentleMode,
+            _gentle,
+            (v) => _gentle = v,
+          ),
           _switchRow(
             AppLocalizations.of(context).emberSenpaiPageRequireWebsocket,
             _requireWS,
@@ -394,7 +461,8 @@ class _SenpaiPageState extends State<SenpaiPage> {
             (v) => _neighborScan = v,
           ),
           _switchRow(
-            AppLocalizations.of(context).emberSenpaiPageDirectOnlyTargetsRequired,
+            AppLocalizations.of(context)
+                .emberSenpaiPageDirectOnlyTargetsRequired,
             _directOnly,
             (v) => _directOnly = v,
           ),
@@ -446,18 +514,40 @@ class _SenpaiPageState extends State<SenpaiPage> {
         ? AppLocalizations.of(context).emberSenpaiPageCheckingAddresses
         : '';
     return MapGlass(
-        blur: false,
+      blur: false,
       luminous: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(AppLocalizations.of(context).emberOpenvpnPagesStatus, style: Ember.heading),
+          Text(
+            AppLocalizations.of(context).emberOpenvpnPagesStatus,
+            style: Ember.heading,
+          ),
           const SizedBox(height: 6),
           Text(
             s.available
-                ? AppLocalizations.of(context).emberSenpaiPageStageTestedHealthyResults((s.stage).toString(), (phaseLabel.isEmpty ? '' : ' · $phaseLabel').toString(), (s.tested).toString(), (s.total).toString(), (s.healthy).toString(), (s.rowsTotal).toString(), (s.resumable ? AppLocalizations.of(context).emberSenpaiPageResumableSuffix : '').toString(), (s.cancelled ? AppLocalizations.of(context).emberSenpaiPageStoppedByYouSuffix : '').toString())
-                : AppLocalizations.of(context).emberSenpaiPageTheScannerBinaryIs,
+                ? AppLocalizations.of(context)
+                      .emberSenpaiPageStageTestedHealthyResults(
+                        (s.stage).toString(),
+                        (phaseLabel.isEmpty ? '' : ' · $phaseLabel').toString(),
+                        (s.tested).toString(),
+                        (s.total).toString(),
+                        (s.healthy).toString(),
+                        (s.rowsTotal).toString(),
+                        (s.resumable
+                                ? AppLocalizations.of(context)
+                                      .emberSenpaiPageResumableSuffix
+                                : '')
+                            .toString(),
+                        (s.cancelled
+                                ? AppLocalizations.of(context)
+                                      .emberSenpaiPageStoppedByYouSuffix
+                                : '')
+                            .toString(),
+                      )
+                : AppLocalizations.of(context)
+                      .emberSenpaiPageTheScannerBinaryIs,
             style: Ember.body,
           ),
           if (s.error.isNotEmpty) ...[
@@ -476,16 +566,20 @@ class _SenpaiPageState extends State<SenpaiPage> {
   Widget _resultsCard() {
     final template = _template;
     return MapGlass(
-        blur: false,
+      blur: false,
       luminous: true,
       padding: const EdgeInsets.all(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(AppLocalizations.of(context).emberSenpaiPageResults, style: Ember.heading),
+          Text(
+            AppLocalizations.of(context).emberSenpaiPageResults,
+            style: Ember.heading,
+          ),
           const SizedBox(height: 6),
           Text(
-            AppLocalizations.of(context).emberSenpaiPageMeasuredByTheScanneru2019s,
+            AppLocalizations.of(context)
+                .emberSenpaiPageMeasuredByTheScanneru2019s,
             style: Ember.caption,
           ),
           const SizedBox(height: 8),
@@ -501,14 +595,37 @@ class _SenpaiPageState extends State<SenpaiPage> {
                     ),
                   ),
                   Text(
-                    AppLocalizations.of(context).emberSenpaiPageRowLine((row.latencyMs).toString(), (row.colo.isEmpty ? '' : AppLocalizations.of(context).emberSenpaiPageColoSuffix((row.colo).toString())).toString(), (row.speedTested ? (row.speedOk ? AppLocalizations.of(context).emberSenpaiPageSpeedSuffix((row.mbps.toStringAsFixed(1)).toString()) : AppLocalizations.of(context).emberSenpaiPageSpeedFailedSuffix) : '').toString()),
+                    AppLocalizations.of(context).emberSenpaiPageRowLine(
+                      (row.latencyMs).toString(),
+                      (row.colo.isEmpty
+                              ? ''
+                              : AppLocalizations.of(context)
+                                    .emberSenpaiPageColoSuffix(
+                                      (row.colo).toString(),
+                                    ))
+                          .toString(),
+                      (row.speedTested
+                              ? (row.speedOk
+                                    ? AppLocalizations.of(context)
+                                          .emberSenpaiPageSpeedSuffix(
+                                            (row.mbps.toStringAsFixed(1))
+                                                .toString(),
+                                          )
+                                    : AppLocalizations.of(context)
+                                          .emberSenpaiPageSpeedFailedSuffix)
+                              : '')
+                          .toString(),
+                    ),
                     style: Ember.caption,
                   ),
                 ],
               ),
             ),
           const SizedBox(height: 12),
-          Text(AppLocalizations.of(context).emberSenpaiPageImportAsProfilesOf, style: Ember.heading),
+          Text(
+            AppLocalizations.of(context).emberSenpaiPageImportAsProfilesOf,
+            style: Ember.heading,
+          ),
           const SizedBox(height: 6),
           if (_templates.isEmpty)
             Text(
@@ -531,7 +648,9 @@ class _SenpaiPageState extends State<SenpaiPage> {
             ),
           const SizedBox(height: 10),
           _actionButton(
-            _importing ? 'Importing…' : AppLocalizations.of(context).emberSenpaiPageImportTopResults,
+            _importing
+                ? 'Importing…'
+                : AppLocalizations.of(context).emberSenpaiPageImportTopResults,
             Icons.download_rounded,
             template == null || _importing ? null : _importTop,
           ),
@@ -550,12 +669,18 @@ class _SenpaiPageState extends State<SenpaiPage> {
                     ),
                     Text(
                       !_verdicts.containsKey(p.id)
-                          ? AppLocalizations.of(context).emberSenpaiPageRealCheckPending
+                          ? AppLocalizations.of(context)
+                                .emberSenpaiPageRealCheckPending
                           : _verdicts[p.id] == null
-                          ? AppLocalizations.of(context).emberSenpaiPageRealCheckCouldNot
+                          ? AppLocalizations.of(context)
+                                .emberSenpaiPageRealCheckCouldNot
                           : _verdicts[p.id]!.passed
-                          ? AppLocalizations.of(context).emberSenpaiPageRealCheckMs((_verdicts[p.id]!.ms).toString())
-                          : AppLocalizations.of(context).emberSenpaiPageRealCheckFailed,
+                          ? AppLocalizations.of(context)
+                                .emberSenpaiPageRealCheckMs(
+                                  (_verdicts[p.id]!.ms).toString(),
+                                )
+                          : AppLocalizations.of(context)
+                                .emberSenpaiPageRealCheckFailed,
                       style: Ember.caption,
                     ),
                   ],
@@ -590,28 +715,18 @@ class _SenpaiPageState extends State<SenpaiPage> {
     ),
   );
 
-  Widget _switchRow(
-    String label,
-    bool value,
-    void Function(bool) apply,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 4),
-    child: Row(
-      children: [
-        Expanded(child: Text(label, style: Ember.body)),
-        MapToggle(
-          value: value,
-          onChanged: (v) => setState(() => apply(v)),
+  Widget _switchRow(String label, bool value, void Function(bool) apply) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: Ember.body)),
+            MapToggle(value: value, onChanged: (v) => setState(() => apply(v))),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 
-  Widget _actionButton(
-    String label,
-    IconData icon,
-    VoidCallback? onTap,
-  ) {
+  Widget _actionButton(String label, IconData icon, VoidCallback? onTap) {
     final enabledBtn = onTap != null;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -625,11 +740,7 @@ class _SenpaiPageState extends State<SenpaiPage> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 18,
-              color: enabledBtn ? Colors.white : Ember.dim,
-            ),
+            Icon(icon, size: 18, color: enabledBtn ? Colors.white : Ember.dim),
             const SizedBox(width: 8),
             Text(
               label,

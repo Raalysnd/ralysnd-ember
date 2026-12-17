@@ -60,7 +60,7 @@ class UrEngineController extends ChangeNotifier {
   /// quietly reverted on the next launch.
   String? storeError;
 
-  Future<void> Function()? stopOtherEngine;
+  Future<bool> Function()? stopOtherEngine;
 
   /// Set by the shell: the Settings kill switch — read at
   /// connect time; with it on, an unexpectedly dead
@@ -415,7 +415,13 @@ class UrEngineController extends ChangeNotifier {
         return;
       }
       if (gen != _startGen) return;
-      await stopOtherEngine?.call();
+      if (await stopOtherEngine?.call() == false) {
+        _lastError =
+            'Another engine did not stop, so URnetwork was '
+            'not started. Disconnect it first, then connect '
+            'again.';
+        return;
+      }
       if (gen != _startGen) return;
       // Build 2198 (2197 audit High 22): a session already
       // running is STOPPED first, so this connect's
@@ -514,10 +520,24 @@ class UrEngineController extends ChangeNotifier {
         // never a plain success. (No SOCKS face exists
         // for a request-level proof in this shape.)
         if (_state.countersReported) {
+          // 2205r2 (N8): the UID counter counts the SDK's
+          // own control traffic — settle 3 s, rebase, then
+          // require real volume, not one byte. Bounded;
+          // unproven stays up (never torn down on proof).
+          final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
+          await Future<void>.delayed(const Duration(seconds: 3));
+          if (gen != _startGen) {
+            await UrPlatform.stop();
+            return;
+          }
+          await refresh();
           final baseUp = _state.upBytes;
           final baseDown = _state.downBytes;
-          final proofDeadline = DateTime.now().add(const Duration(seconds: 20));
-          var proven = _state.upBytes > baseUp || _state.downBytes > baseDown;
+          bool moved() =>
+              (_state.upBytes - baseUp).clamp(0, 1 << 62) +
+                  (_state.downBytes - baseDown).clamp(0, 1 << 62) >=
+              16384;
+          var proven = moved();
           while (!proven &&
               _state.connected &&
               DateTime.now().isBefore(proofDeadline)) {
@@ -527,8 +547,9 @@ class UrEngineController extends ChangeNotifier {
             }
             await Future<void>.delayed(const Duration(milliseconds: 600));
             await refresh();
-            proven = _state.upBytes > baseUp || _state.downBytes > baseDown;
+            proven = moved();
           }
+          if (gen != _startGen) return;
           if (_state.connected && !proven) {
             _lastError =
                 'URnetwork connected, but no traffic has '
@@ -554,24 +575,41 @@ class UrEngineController extends ChangeNotifier {
   /// returned silently either way, so a session that
   /// refused to stop read as disconnected.
   Future<bool> _stopAndAwait() async {
-    await UrPlatform.stop();
+    try {
+      await UrPlatform.stop();
+    } catch (_) {}
     final deadline = DateTime.now().add(stopBudget);
+    var polls = 0;
     while (true) {
-      await refresh();
-      if (!_state.running) return true;
+      var strictOk = false;
+      try {
+        _state = await UrPlatform.stateStrict();
+        strictOk = true;
+        notifyListeners();
+      } catch (_) {
+        // A failed read confirms nothing (2205r2 scan 5).
+      }
+      if (strictOk && !_state.running) return true;
       if (!DateTime.now().isBefore(deadline)) return false;
+      if (++polls % 5 == 0) {
+        try {
+          await UrPlatform.stop();
+        } catch (_) {}
+      }
       await Future<void>.delayed(const Duration(milliseconds: 400));
     }
   }
 
-  Future<void> disconnect() async {
+  /// 2205r2 (N2): true only on a confirmed stop.
+  Future<bool> disconnect() async {
     _startGen++;
     final busyToken = Object();
     _busyToken = busyToken;
     _startRequested = false;
     notifyListeners();
     try {
-      if (await _stopAndAwait()) {
+      final stopped = await _stopAndAwait();
+      if (stopped) {
         _sessionAccountId = null;
         if (_lastError != null &&
             _lastError!.startsWith('URnetwork did not stop')) {
@@ -585,6 +623,7 @@ class UrEngineController extends ChangeNotifier {
             'URnetwork did not stop — the session is still running. '
             'Try Disconnect again.';
       }
+      return stopped;
     } finally {
       if (identical(_busyToken, busyToken)) _busyToken = null;
       await refresh();

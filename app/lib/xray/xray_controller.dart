@@ -482,7 +482,8 @@ bool adoptionProofDue({
   if (proofVerifiedSinceMs == sessionSinceMs) return false;
   if (adoptionProofFor == sessionSinceMs) return false;
   if (!profileFound) return false;
-  if (protocolIsWireguard) return false;
+  // 2205r2 (12): WireGuard proves by data too — a
+  // handshake alone used to stamp verified + learn.
   return true;
 }
 
@@ -751,10 +752,17 @@ class XrayController extends ChangeNotifier {
   Map<String, Profile> _profilesById = const {};
   bool _profileIndexDirty = true;
 
-  late final _TrackedProfileList _profiles = _TrackedProfileList(
-    [],
-    () => _profileIndexDirty = true,
-  );
+  /// Round-2 (NEW-5): monotonic store version, bumped by
+  /// every tracked list mutation. Pages memoize derived
+  /// lists (servers items, rankings) on it instead of
+  /// re-deriving O(profiles) work on every poll tick.
+  int _profilesVersion = 0;
+  int get profilesVersion => _profilesVersion;
+
+  late final _TrackedProfileList _profiles = _TrackedProfileList([], () {
+    _profileIndexDirty = true;
+    _profilesVersion++;
+  });
 
   /// The profile store. Assignment replaces the contents
   /// (and dirties the index); the returned list is the
@@ -819,16 +827,12 @@ class XrayController extends ChangeNotifier {
   /// failed auth against the app's own inbound. A warp
   /// session's port belongs to a core with no auth, so its
   /// call sites pass '' explicitly instead of these.
-  String get _socksUser => settings.lanShareAuthReady
-      ? settings.lanShareUser
-      : (!settings.lanShareEnabled && settings.localProxyAuthReady)
-      ? settings.localProxyUser
-      : '';
-  String get _socksPass => settings.lanShareAuthReady
-      ? settings.lanSharePass
-      : (!settings.lanShareEnabled && settings.localProxyAuthReady)
-      ? settings.localProxyPass
-      : '';
+  // Build 2205 round 2 (scan 47): the ONE selection on
+  // XraySettings (inboundAuth*), shared with the builder.
+  String get _socksUser =>
+      settings.inboundAuthReady ? settings.inboundAuthUser : '';
+  String get _socksPass =>
+      settings.inboundAuthReady ? settings.inboundAuthPass : '';
 
   /// The subscription fetch this controller runs (build 2050,
   /// audit F-M20): the real fetcher in the app; tests inject a
@@ -926,9 +930,9 @@ class XrayController extends ChangeNotifier {
   /// instead of every change being lost silently, forever.
   String? storeError;
 
-  /// Build 2195 (analysis M5): true while the last save's
-  /// vault write failed and the document on disk therefore
-  /// carries secrets in plaintext (the no-loss fallback).
+  /// Build 2195 (analysis M5), fail-closed since 2205
+  /// (scan 44): true while the last save's vault write
+  /// failed and changes are therefore not being saved.
   /// Surfaced via [storeError] + a journal line on the
   /// transition; cleared by the next cleanly-vaulted save.
   /// Never silent again.
@@ -986,7 +990,7 @@ class XrayController extends ChangeNotifier {
 
   /// Set by the shell: stops the Mozilla engine so only one tunnel is
   /// ever up. Returns when that engine is off.
-  Future<void> Function()? stopOtherEngine;
+  Future<bool> Function()? stopOtherEngine;
 
   /// Set by the shell: whether launcher shortcuts are on (build
   /// 2093) — the switch lives in AppSettings, which this
@@ -1349,11 +1353,7 @@ class XrayController extends ChangeNotifier {
     // a dead Concord WG session inherited the verified
     // wording and never re-proved. Concord WG re-proves
     // like every other dial.
-    if (profile == null ||
-        (profile.protocol == Protocol.wireguard &&
-            _sessionSidecarKind != 'concord')) {
-      return;
-    }
+    if (profile == null) return;
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final latched =
         _proofVerifiedSinceMs != 0 && _proofVerifiedSinceMs == sample.sinceMs;
@@ -1367,7 +1367,9 @@ class XrayController extends ChangeNotifier {
       // since build 2126 (A26-07), a failed ADOPTION
       // proof — leaves a live session unlatched with a
       // retry time set; connect latches at connect.
-      if (_reproofNextAtMs == 0 || nowMs < _reproofNextAtMs) return;
+      // 2205r2 (42): an unlatched session with no retry
+      // armed re-proves now instead of never.
+      if (_reproofNextAtMs != 0 && nowMs < _reproofNextAtMs) return;
     }
     _reproofInFlight = true;
     _reproofNextAtMs = nowMs + _reproofCadenceMs;
@@ -3038,6 +3040,12 @@ class XrayController extends ChangeNotifier {
   final Map<String, Map<String, List<DelayOutcome>>> _delayHistory2159 = {};
   String _lastNetworkKey2159 = '';
 
+  /// Round-2 (NEW-5): bumped whenever a delay outcome is
+  /// recorded or restored — the quality dashboard
+  /// memoizes its ranking on it.
+  int _delayHistoryVersion = 0;
+  int get delayHistoryVersion => _delayHistoryVersion;
+
   /// Build 2159 (B5): records the verdict now sitting on [p]
   /// (delayMs / delayFailed / delayStage) into the ring
   /// buffer for the current network.
@@ -3063,6 +3071,7 @@ class XrayController extends ChangeNotifier {
       ),
     );
     if (list.length > 8) list.removeRange(0, list.length - 8);
+    _delayHistoryVersion++;
   }
 
   /// Build 2159 (B5): [p]'s recorded history on [networkKey]
@@ -3420,7 +3429,9 @@ class XrayController extends ChangeNotifier {
   /// Poll-tick counter for the sidecar liveness check
   /// (build 2075): the sidecar's state is read every fifth
   /// tick, not every tick.
-  int _sidecarTick = 0;
+  int _sidecarCheckAtMs = 0;
+  int _dnsCryptUnreadyTicks = 0;
+  int _zapretUnreadyTicks = 0;
 
   /// Build 2125 (audit A25-27): consecutive sidecar
   /// supervision checks that found the process running
@@ -4281,6 +4292,15 @@ class XrayController extends ChangeNotifier {
       // session too.
       if (await _overlayStoreSecrets()) secretsPlaintextFound = true;
     }
+    // Build 2205 round 2 (scan 47): loopback auth is
+    // default-on with generated credentials. Generation
+    // runs HERE, after the vault overlay filled any
+    // vault-only password, so an entered/vaulted pair is
+    // never replaced; a fresh install (no document) and a
+    // migrated store both land with a ready pair, and the
+    // save below persists it (password to the vault).
+    final localProxyCredsGenerated =
+        (docDecoded || !docPresent) && ensureLocalProxyCredentials(settings);
     _loaded = true;
     // Build 2103 (verification iteration 2): the defaults
     // term carries the same partial-document guard as its
@@ -4290,6 +4310,8 @@ class XrayController extends ChangeNotifier {
     if (fingerprintMigrated ||
         addressNamesHealed ||
         secretsPlaintextFound ||
+        localProxyCredsGenerated ||
+        (settings.localProxyAuthJustMigrated && (!docPresent || docDecoded)) ||
         (settings.defaultsJustMigrated2103 && (!docPresent || docDecoded))) {
       await _save();
     }
@@ -4690,19 +4712,18 @@ class XrayController extends ChangeNotifier {
       // Build 2149 (audit A43-03): the settings secrets go
       // to the vault FIRST, and the document is written
       // scrubbed only when every non-empty secret landed
-      // there. Any vault failure keeps the pre-2149
-      // plaintext document — a save can never lose a
-      // secret to a Keystore error, and the next save
-      // retries the migration.
+      // there. Any vault failure writes nothing at all
+      // (fail-closed since 2205, scan 44) — the previous
+      // document stays and the next save retries.
       final settingsScrubbed = await _vaultSettingsSecrets();
       // Build 2159 (S-1): the profile / warp / subscription
       // secrets take the same vault-first ride — the
       // document is written scrubbed only when BOTH vault
-      // steps fully landed; any failure keeps the plaintext
-      // document, and the next save retries the migration.
+      // steps fully landed; any failure writes nothing
+      // (fail-closed), and the next save retries.
       final storeScrubbed = await _vaultStoreSecrets();
       final scrubbed = settingsScrubbed && storeScrubbed;
-      // Build 2195 (analysis M5): the plaintext fallback is
+      // Build 2195 (analysis M5): the vault failure is
       // surfaced, never silent — flag + journal + error
       // surface on the transition into failure, cleared
       // (with a journal line) when a save vaults cleanly.
@@ -4775,8 +4796,8 @@ class XrayController extends ChangeNotifier {
   /// Returns true when every non-empty secret is safely
   /// there (an empty value deletes its vault copy, so a
   /// cleared field can never resurrect at the next load).
-  /// Any failure returns false and the caller keeps the
-  /// plaintext document — the lossless fallback.
+  /// Any failure returns false and the caller writes
+  /// nothing (fail-closed, scan 44).
   Future<bool> _vaultSettingsSecrets() async {
     var ok = true;
     Future<void> put(String settingsKey, String value) async {
@@ -4858,8 +4879,8 @@ class XrayController extends ChangeNotifier {
   /// there (an owner with no secrets deletes its vault
   /// copy, so a cleared credential can never resurrect at
   /// the next load). Any failure returns false and the
-  /// caller keeps the plaintext document — the lossless
-  /// fallback, exactly as in _vaultSettingsSecrets.
+  /// caller writes nothing (fail-closed, scan 44),
+  /// exactly as in _vaultSettingsSecrets.
   Future<bool> _vaultStoreSecrets() async {
     var ok = true;
     Future<void> put(String vaultKey, Map<String, Object?> blob) async {
@@ -5280,6 +5301,7 @@ class XrayController extends ChangeNotifier {
               (_delayHistory2159[net.key.toString()] ??= {})[prof.key
                       .toString()] =
                   outcomes;
+              _delayHistoryVersion++;
             }
           }
         }
@@ -5438,9 +5460,7 @@ class XrayController extends ChangeNotifier {
       throw const FormatException('That rule-set link is not a valid URL.');
     }
     final client = HttpClient();
-    if (subFetchProxyDirective.isNotEmpty) {
-      client.findProxy = (_) => subFetchProxyDirective;
-    }
+    applySubFetchProxy(client);
     client.connectionTimeout = const Duration(seconds: 20);
     client.userAgent = 'v2rayNG/1.9.5 RalysndEmber/2.0';
     try {
@@ -5448,7 +5468,8 @@ class XrayController extends ChangeNotifier {
       final response = await request.close().timeout(
         const Duration(seconds: 30),
       );
-      final body = await response.transform(utf8.decoder).join();
+      // Scan N1: capped while streaming.
+      final body = await decodeRulesetBodyCapped(response);
       if (response.statusCode != 200) {
         throw FormatException(
           'The rule-set server answered HTTP ${response.statusCode}.',
@@ -6368,6 +6389,12 @@ class XrayController extends ChangeNotifier {
           sub.url,
           transports: defaultResilientTransports(
             tunnelSocksPort: () => state.running ? settings.socksPort : null,
+            tunnelSocksCredentials: () => settings.inboundAuthReady
+                ? (
+                    user: settings.inboundAuthUser,
+                    pass: settings.inboundAuthPass,
+                  )
+                : null,
             directFetcher: subscriptionFetcher,
             tunnelFetcher: subscriptionFetcher,
           ),
@@ -8250,6 +8277,17 @@ class XrayController extends ChangeNotifier {
       if (newSettings.lanSharePass.isEmpty) {
         newSettings.lanSharePass = settings.lanSharePass;
       }
+      // Build 2205 round 2 (scan 47): the loopback login
+      // is device-local like the LAN one — a backup never
+      // carries it (scrubbed), so a restore keeps this
+      // device's pair instead of regenerating under the
+      // user's local-proxy clients.
+      if (newSettings.localProxyPass.isEmpty) {
+        newSettings.localProxyPass = settings.localProxyPass;
+      }
+      if (newSettings.localProxyUser.isEmpty) {
+        newSettings.localProxyUser = settings.localProxyUser;
+      }
       if (newSettings.deviceHwid.isEmpty) {
         newSettings.deviceHwid = settings.deviceHwid;
       }
@@ -8364,6 +8402,11 @@ class XrayController extends ChangeNotifier {
     // non-empty plaintext values win over the vault, and
     // the save vaults them like any other value.
     await _overlayStoreSecrets();
+    // Build 2205 round 2 (scan 47): a restored pre-2205
+    // backup migrates in the restore session (fromJson
+    // turned auth on); generate the pair now if neither
+    // the backup nor this device had one.
+    ensureLocalProxyCredentials(settings);
     await _save();
     notifyListeners();
     final rawSubs = doc['subscriptions'];
@@ -8496,8 +8539,8 @@ class XrayController extends ChangeNotifier {
               // when the data plane was fine. The
               // poll's re-proof now retries it on the
               // normal cadence.
-              _reproofNextAtMs =
-                  DateTime.now().millisecondsSinceEpoch + _reproofCadenceMs;
+              // 2205r2 (42): retry in 60 s, not 10 minutes.
+              _reproofNextAtMs = DateTime.now().millisecondsSinceEpoch + 60000;
               // Build 2149 (expansion 4): the day's
               // report counts it — an adopted session
               // whose proof has not landed.
@@ -8725,8 +8768,7 @@ class XrayController extends ChangeNotifier {
       // Build 2183 (diag bundle): session-start journal
       // line, once per session. Build 2205 (scan 21): no
       // profile name/id in the journal.
-      if (state.sinceMs != 0 &&
-          _sessionStartJournaledFor != state.sinceMs) {
+      if (state.sinceMs != 0 && _sessionStartJournaledFor != state.sinceMs) {
         _sessionStartJournaledFor = state.sinceMs;
         diagnostics.add(
           'connect',
@@ -9251,9 +9293,17 @@ class XrayController extends ChangeNotifier {
       // core down and the auto-reconnect / failover
       // machinery takes it from there, restarting the
       // sidecar with the session).
+      // 2205r2 (37): time-based supervision — every 5th
+      // tick meant 150 s blind in the background (30 s
+      // poll). Check at most every 10 s of wall clock, so
+      // a background poll always checks.
+      final superviseDue =
+          DateTime.now().millisecondsSinceEpoch - _sidecarCheckAtMs >= 10000;
+      if (superviseDue)
+        _sidecarCheckAtMs = DateTime.now().millisecondsSinceEpoch;
       if (_sessionSidecarPort != 0 &&
           !_sidecarRestartInFlight &&
-          ++_sidecarTick % 5 == 0) {
+          superviseDue) {
         // Build 2205 (scan 37): bounded read — a hung
         // state call must not stall supervision (or the
         // poll). A timeout reads as unready, so the
@@ -9300,7 +9350,15 @@ class XrayController extends ChangeNotifier {
                   'recovered.',
               ok: false,
             );
-            unawaited(XrayPlatform.stop());
+            unawaited(
+              XrayPlatform.stop().catchError((Object e) {
+                diagnostics.add(
+                  'connect',
+                  'Session recovery stop failed: $e',
+                  ok: false,
+                );
+              }),
+            );
           }
         } else if (!st.ready) {
           // Build 2125 (audit A25-27 / P-32): the listener
@@ -9329,11 +9387,78 @@ class XrayController extends ChangeNotifier {
                     'answering; the session is being recovered.',
                 ok: false,
               );
-              unawaited(XrayPlatform.stop());
+              unawaited(
+              XrayPlatform.stop().catchError((Object e) {
+                diagnostics.add(
+                  'connect',
+                  'Session recovery stop failed: $e',
+                  ok: false,
+                );
+              }),
+            );
             }
           }
         } else {
           _sidecarUnreadyTicks = 0;
+        }
+      }
+      // 2205r2 (N9): DNSCrypt + Zapret are supervised too —
+      // their mid-session death used to sit silent under
+      // "Connected" (DNS on fallback / desync gone). Two
+      // unready checks restart the helper in place; the
+      // session itself is never torn down for them.
+      if (superviseDue &&
+          (_sessionDnsCrypt || _sessionZapretStrategy.isNotEmpty)) {
+        if (_sessionDnsCrypt) {
+          try {
+            final st = await DnsCryptPlatform.state().timeout(
+              const Duration(seconds: 5),
+            );
+            if (!st.running || !st.ready) {
+              if (++_dnsCryptUnreadyTicks >= 2) {
+                _dnsCryptUnreadyTicks = 0;
+                diagnostics.add(
+                  'dnscrypt',
+                  'The DNSCrypt proxy stopped mid-session; '
+                      'restarting it.',
+                  ok: false,
+                );
+                unawaited(_startDnsCrypt());
+              }
+            } else {
+              _dnsCryptUnreadyTicks = 0;
+            }
+          } catch (_) {}
+        }
+        if (_sessionZapretStrategy.isNotEmpty) {
+          try {
+            final st = await ZapretPlatform.state().timeout(
+              const Duration(seconds: 5),
+            );
+            if (!st.running || !st.ready) {
+              if (++_zapretUnreadyTicks >= 2) {
+                _zapretUnreadyTicks = 0;
+                diagnostics.add(
+                  'zapret',
+                  'The Zapret desync proxy stopped '
+                      'mid-session; restarting it.',
+                  ok: false,
+                );
+                unawaited(
+                  _startZapretForConnect(_sessionZapretStrategy)
+                      .catchError((Object e) {
+                        diagnostics.add(
+                          'zapret',
+                          'Zapret restart failed: $e',
+                          ok: false,
+                        );
+                      }),
+                );
+              }
+            } else {
+              _zapretUnreadyTicks = 0;
+            }
+          } catch (_) {}
         }
       }
       // A tunnel that came up outside connect() (e.g. the service
@@ -9423,11 +9548,28 @@ class XrayController extends ChangeNotifier {
       if (_sessionSidecarPort != 0 ||
           _sessionSidecarKind.isNotEmpty ||
           _sessionZapretStrategy.isNotEmpty) {
-        unawaited(_stopSidecars());
+        unawaited(
+          _stopSidecars().catchError((Object e) {
+            diagnostics.add(
+              'connect',
+              'Dropped-session sidecar stop failed: $e',
+              ok: false,
+            );
+            return false;
+          }),
+        );
       }
       if (_sessionDnsCrypt) {
         _sessionDnsCrypt = false;
-        unawaited(DnsCryptPlatform.stop());
+        unawaited(
+          DnsCryptPlatform.stop().catchError((Object e) {
+            diagnostics.add(
+              'dnscrypt',
+              'DNSCrypt stop failed: $e',
+              ok: false,
+            );
+          }),
+        );
       }
       if (wasExpected && sample.userStopped) {
         // Build 2087 (analysis A2): the stop was the user's
@@ -9844,7 +9986,13 @@ class XrayController extends ChangeNotifier {
           // first. (The native reap is generation-scoped
           // besides, so even a reap that lands late cannot
           // kill the new underlay.)
-          if (state.running) await _stopTunnel();
+          if (state.running && !await _stopTunnel()) {
+            throw StateError(
+              'The previous engine did not stop, so the new '
+              'connection was not started. Disconnect it first, '
+              'then connect again.',
+            );
+          }
           // Build 2190 (LC-2): a Lab run that started during
           // the stop await defers the retry — un-charged,
           // countdown re-armed — instead of the suppressed
@@ -10380,6 +10528,18 @@ class XrayController extends ChangeNotifier {
         : '';
     if (subFetchProxyDirective != want) subFetchProxyDirective = want;
     if (regionHopProxyDirective != want) regionHopProxyDirective = want;
+    // Build 2205 round 2 (scan 47): the inbound login
+    // rides beside both directives while they are set.
+    final user = want.isNotEmpty && settings.inboundAuthReady
+        ? settings.inboundAuthUser
+        : '';
+    final pass = want.isNotEmpty && settings.inboundAuthReady
+        ? settings.inboundAuthPass
+        : '';
+    subFetchProxyUser = user;
+    subFetchProxyPass = pass;
+    regionHopProxyUser = user;
+    regionHopProxyPass = pass;
   }
 
   /// Feature #13: the exit monitor — while a session runs
@@ -11536,7 +11696,16 @@ class XrayController extends ChangeNotifier {
     if (_sessionZapretStrategy.isEmpty) {
       try {
         await ZapretPlatform.stop();
-      } catch (_) {}
+        if (ZapretPlatform.lastStopError.isNotEmpty) {
+          diagnostics.add(
+            'zapret',
+            'Zapret stop failed: ${ZapretPlatform.lastStopError}',
+            ok: false,
+          );
+        }
+      } catch (e) {
+        diagnostics.add('zapret', 'Zapret stop failed: $e', ok: false);
+      }
     }
     lastError = null;
     exitInfo = null;
@@ -11571,8 +11740,20 @@ class XrayController extends ChangeNotifier {
     var startIssued = false;
     notifyListeners();
     try {
-      await stopOtherEngine?.call();
-      if (state.running) await _stopTunnel();
+      if (await stopOtherEngine?.call() == false) {
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
+      }
+      if (state.running && !await _stopTunnel()) {
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
+      }
       // Build 2159 (B2): per-network learning, the EmberWarp
       // face — a recorded winner for this network shapes the
       // attempt (on a COPY; the stored profile is never
@@ -11688,10 +11869,22 @@ class XrayController extends ChangeNotifier {
           state = await XrayPlatform.state();
           if (state.running) await _stopTunnel();
         }
-        if (!state.running) unawaited(WarpPlatform.stop());
+        if (!state.running) {
+          unawaited(
+            WarpPlatform.stop().catchError((Object e) {
+              diagnostics.add('warp', 'WARP stop failed: $e', ok: false);
+            }),
+          );
+        }
         return;
       }
-      if (!state.running) unawaited(WarpPlatform.stop());
+      if (!state.running) {
+          unawaited(
+            WarpPlatform.stop().catchError((Object e) {
+              diagnostics.add('warp', 'WARP stop failed: $e', ok: false);
+            }),
+          );
+        }
       lastError = e.toString();
       // Build 2164 (WS-1b): the same truthful problem
       // report as _connectSelected's catch — a start
@@ -12123,7 +12316,16 @@ class XrayController extends ChangeNotifier {
     if (_sessionZapretStrategy.isEmpty) {
       try {
         await ZapretPlatform.stop();
-      } catch (_) {}
+        if (ZapretPlatform.lastStopError.isNotEmpty) {
+          diagnostics.add(
+            'zapret',
+            'Zapret stop failed: ${ZapretPlatform.lastStopError}',
+            ok: false,
+          );
+        }
+      } catch (e) {
+        diagnostics.add('zapret', 'Zapret stop failed: $e', ok: false);
+      }
     }
     try {
       // One tunnel at a time: the Mozilla engine goes off
@@ -12131,8 +12333,8 @@ class XrayController extends ChangeNotifier {
       // bridge service claims the single VPN slot after
       // the previous owner is fully down (the same funnel
       // _connectSelected uses).
-      await stopOtherEngine?.call();
-      if (state.running) await _stopTunnel();
+      if (await stopOtherEngine?.call() == false) return false;
+      if (state.running && !await _stopTunnel()) return false;
       if (_tunnelGen != gen) return false;
       AppRouting routing;
       try {
@@ -12206,6 +12408,7 @@ class XrayController extends ChangeNotifier {
         dnsServer: p.wgDns.trim().isNotEmpty
             ? p.wgDns
             : primaryResolvers(settings).first,
+        ipv6Route: settings.ipv6Route,
       );
       final started = await BridgePlatform.start(
         jsonEncode(config),
@@ -12649,10 +12852,14 @@ class XrayController extends ChangeNotifier {
       }
       if (gen != _tunnelGen) return;
       if (!carries && state.running) {
+        final remainingMs = deadline.difference(DateTime.now()).inMilliseconds;
         final ms = await XrayPlatform.tunnelCheck(
           settings.socksPort,
           socksUser: _socksUser,
           socksPass: _socksPass,
+          // 2205r2 (38): one slow check must not burn the
+          // whole switch-proof deadline.
+          timeout: Duration(milliseconds: remainingMs.clamp(1000, 8000)),
         );
         carries = ms >= 0;
         // Build 2097 (post-2096 audit N2): the tunnel check
@@ -12873,7 +13080,16 @@ class XrayController extends ChangeNotifier {
     if (_sessionZapretStrategy.isEmpty) {
       try {
         await ZapretPlatform.stop();
-      } catch (_) {}
+        if (ZapretPlatform.lastStopError.isNotEmpty) {
+          diagnostics.add(
+            'zapret',
+            'Zapret stop failed: ${ZapretPlatform.lastStopError}',
+            ok: false,
+          );
+        }
+      } catch (e) {
+        diagnostics.add('zapret', 'Zapret stop failed: $e', ok: false);
+      }
     }
     _connectingProfileId = p.id;
     lastError = null;
@@ -12886,7 +13102,13 @@ class XrayController extends ChangeNotifier {
     notifyListeners();
     try {
       // One tunnel at a time: the Mozilla engine goes off first.
-      await stopOtherEngine?.call();
+      if (await stopOtherEngine?.call() == false) {
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
+      }
       if (gen != _tunnelGen) throw const _ConnectCancelled();
       // Build 2100 (verification iteration 1, H1): a held
       // kill-switch blackhole reports running=false, so the
@@ -12919,7 +13141,13 @@ class XrayController extends ChangeNotifier {
       // identical text and a string sentinel cannot tell
       // it from a stale echo.
       final problemSeqBefore = state.awgProblemSeq;
-      if (state.running || wasHeld) await _stopTunnel();
+      if ((state.running || wasHeld) && !await _stopTunnel()) {
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
+      }
       if (gen != _tunnelGen) throw const _ConnectCancelled();
       // Build 2100 (verification iteration 2, Low): in the
       // hold case, wait — bounded, 10 x 200 ms — until the
@@ -13686,6 +13914,9 @@ class XrayController extends ChangeNotifier {
           _proofVerifiedSinceMs = state.sinceMs;
           _proofVerifiedAtMs = DateTime.now().millisecondsSinceEpoch;
           state = state.withVerified(true);
+          // 2205r2 (N18): the switch proof flushes deferred
+          // learning for the profile it just proved.
+          _flushPendingLearning(next.id);
           _fetchExitInfo();
           switchNotice = 'Switched to ${next.name} — connection kept.';
           diagnostics.add(
@@ -15560,18 +15791,10 @@ class XrayController extends ChangeNotifier {
       // them — the same selection the shell wires for
       // the updater (the LAN login when ready, else the
       // local-proxy login).
-      final dpiCredsReady =
-          settings.lanShareAuthReady ||
-          (!settings.lanShareEnabled && settings.localProxyAuthReady);
       final body = await fetchDpiStrategyFeedBody(
         proxy: state.running ? '127.0.0.1:${settings.httpPort}' : null,
-        proxyCredentials: state.running && dpiCredsReady
-            ? (settings.lanShareAuthReady
-                  ? (user: settings.lanShareUser, pass: settings.lanSharePass)
-                  : (
-                      user: settings.localProxyUser,
-                      pass: settings.localProxyPass,
-                    ))
+        proxyCredentials: state.running && settings.inboundAuthReady
+            ? (user: settings.inboundAuthUser, pass: settings.inboundAuthPass)
             : null,
       );
       final parsed = parseDpiStrategyFeedBody(body);
@@ -16725,32 +16948,52 @@ class XrayController extends ChangeNotifier {
   /// engine joined in build 2127) and the Zapret desync
   /// proxy (build 2127, H1), and clears the session
   /// markers. Idempotent — safe from every teardown path.
-  Future<void> _stopSidecars() async {
-    _sessionSidecarPort = 0;
-    _sessionSidecarKind = '';
-    _sessionZapretStrategy = '';
-    _sidecarInPlaceRestartUsed = false;
-    // Build 2126 (audit A26-16): the unready debounce is
-    // per-session evidence — it resets with the session,
-    // so a stale count cannot pair with the next
-    // session's warm-up flicker into a spurious recovery.
-    _sidecarUnreadyTicks = 0;
-    // Build 2205 (scan 34/79): parallel, each bounded —
-    // six serial unbounded stops used to stretch every
-    // disconnect and hang it behind any one of them.
-    final stops = <String, Future<void> Function()>{
-      'singbox': SingBoxPlatform.stop,
-      'mieru': MieruPlatform.stop,
-      'sudoku': SudokuBoxPlatform.stop,
-      'trusttunnel': TrustTunnelBoxPlatform.stop,
-      'concord': ConcordPlatform.stop,
-      'zapret': ZapretPlatform.stop,
-    };
+  /// 2205r2 (34/N15): stops only the helpers THIS session
+  /// owns (every disconnect used to stop all six and bump
+  /// every generation), confirms each stop by its state,
+  /// and clears markers / deletes configs ONLY for
+  /// confirmed stops — an unconfirmed helper keeps its
+  /// marker and config under supervision instead of
+  /// becoming an unsupervised orphan. True when every
+  /// owned helper confirmed down.
+  Future<bool> _stopSidecars() async {
+    final kind = _sessionSidecarKind;
+    final zapretOwned = _sessionZapretStrategy.isNotEmpty;
+    final owned =
+        <String, (Future<void> Function(), Future<SidecarState> Function())>{
+          if (kind == 'singbox')
+            'singbox': (SingBoxPlatform.stop, SingBoxPlatform.state),
+          if (kind == 'mieru')
+            'mieru': (MieruPlatform.stop, MieruPlatform.state),
+          if (kind == 'sudokubox')
+            'sudoku': (SudokuBoxPlatform.stop, SudokuBoxPlatform.state),
+          if (kind == 'trusttunnelbox')
+            'trusttunnel': (
+              TrustTunnelBoxPlatform.stop,
+              TrustTunnelBoxPlatform.state,
+            ),
+          if (kind == 'concord')
+            'concord': (ConcordPlatform.stop, ConcordPlatform.state),
+          if (zapretOwned)
+            'zapret': (ZapretPlatform.stop, ZapretPlatform.state),
+        };
+    if (owned.isEmpty) {
+      _sessionSidecarPort = 0;
+      _sessionSidecarKind = '';
+      _sessionZapretStrategy = '';
+      _sidecarInPlaceRestartUsed = false;
+      _sidecarUnreadyTicks = 0;
+      return true;
+    }
+    final confirmed = <String, bool>{};
     await Future.wait([
-      for (final entry in stops.entries)
+      for (final entry in owned.entries)
         () async {
+          var ok = false;
           try {
-            await entry.value().timeout(const Duration(seconds: 10));
+            await entry.value.$1().timeout(
+              Duration(seconds: entry.key == 'concord' ? 20 : 15),
+            );
           } catch (e) {
             diagnostics.add(
               'connect',
@@ -16758,12 +17001,54 @@ class XrayController extends ChangeNotifier {
               ok: false,
             );
           }
+          // Confirm by state (bounded re-checks).
+          for (var i = 0; i < 10 && !ok; i++) {
+            try {
+              final st = await entry.value.$2().timeout(
+                const Duration(seconds: 5),
+              );
+              ok = !st.running;
+            } catch (_) {}
+            if (!ok) {
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+            }
+          }
+          confirmed[entry.key] = ok;
+          if (!ok) {
+            diagnostics.add(
+              'connect',
+              'Sidecar ${entry.key} did not confirm its stop; '
+                  'its marker and config are kept.',
+              ok: false,
+            );
+          }
         }(),
     ]);
-    // Build 2198 (audit High 28): the generated sidecar
-    // configs carry credentials in plaintext; they end
-    // with the session, whoever ended it.
-    await _deleteSidecarConfigs();
+    final sidecarOk =
+        kind.isEmpty ||
+        (confirmed[kind == 'sudokubox'
+                ? 'sudoku'
+                : kind == 'trusttunnelbox'
+                ? 'trusttunnel'
+                : kind] ??
+            false);
+    if (sidecarOk) {
+      _sessionSidecarPort = 0;
+      _sessionSidecarKind = '';
+      _sidecarInPlaceRestartUsed = false;
+      _sidecarUnreadyTicks = 0;
+    }
+    if (!zapretOwned || (confirmed['zapret'] ?? false)) {
+      _sessionZapretStrategy = '';
+    }
+    // Configs delete only for confirmed helpers.
+    await _deleteSidecarConfigs(
+      only: {
+        for (final e in confirmed.entries)
+          if (e.value) e.key,
+      },
+    );
+    return confirmed.values.every((v) => v);
   }
 
   /// Deletes every generated sidecar config file
@@ -16789,7 +17074,15 @@ class XrayController extends ChangeNotifier {
     return dir;
   }
 
-  Future<void> _deleteSidecarConfigs() async {
+  Future<void> _deleteSidecarConfigs({Set<String>? only}) async {
+    bool allowed(String rel) {
+      if (only == null) return true;
+      final owner = rel.split('/').first;
+      return only.contains(owner) ||
+          (owner == 'sudokubox' && only.contains('sudoku')) ||
+          (owner == 'trusttunnel' && only.contains('trusttunnel'));
+    }
+
     try {
       final coreDir = await AndroidCore.dataDir();
       final bases = <String>[
@@ -16817,17 +17110,23 @@ class XrayController extends ChangeNotifier {
           // its key too.
           'olcrtc/config.yaml',
         ]) {
+          if (!allowed(rel)) continue;
           try {
             final f = File('$base/$rel');
             if (await f.exists()) await f.delete();
-          } catch (_) {
-            // Best-effort: a stuck file is reaped at the
-            // next start/stop, never a teardown failure.
+          } catch (e) {
+            // 2205r2 (80): journaled, never silent.
+            diagnostics.add(
+              'connect',
+              'Sidecar config delete failed ($rel): $e',
+              ok: false,
+            );
           }
         }
         // The Mieru protobuf store (credentials) under its
         // HOME; `replace config` recreates it at start.
         try {
+          if (!allowed('mieru/x')) continue;
           final store = Directory('$base/mieru/.config/mieru');
           if (await store.exists()) await store.delete(recursive: true);
         } catch (_) {}
@@ -17649,14 +17948,25 @@ class XrayController extends ChangeNotifier {
     // Build 2205 (scan 13): this attempt's chain shape,
     // captured for the catch's underlay cleanup.
     var chained = false;
+    var warpOverlayAttempt = false;
     var warpChained = false;
     var dnsttChained = false;
     var olcrtcChained = false;
     try {
       // One tunnel at a time: the Mozilla engine goes off first.
-      await stopOtherEngine?.call();
+      if (await stopOtherEngine?.call() == false) {
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
+      }
       if (state.running && !await _stopTunnel()) {
-        throw StateError('stop-unconfirmed');
+        throw StateError(
+          'The previous engine did not stop, so the new '
+          'connection was not started. Disconnect it first, '
+          'then connect again.',
+        );
       }
       checkAlive();
       // Build 2110 (wg-start diagnosis, defect 2): the
@@ -17818,6 +18128,7 @@ class XrayController extends ChangeNotifier {
       // mirror flag. The setters + the store read guarantee
       // it is never 'warp' together with the warp underlay.
       final warpOverlayOn = settings.chainOverlay == 'warp' && !sidecarServed;
+      warpOverlayAttempt = warpOverlayOn;
       if (settings.chainOverlay == 'warp' && sidecarServed) {
         diagnostics.add(
           'connect',
@@ -18553,13 +18864,9 @@ class XrayController extends ChangeNotifier {
       // the data proof (flushed in _scheduleAdoptionProof
       // / _maybeReproof). WireGuard's handshake IS its
       // proof, so it still records at adoption.
-      if (p.protocol == Protocol.wireguard &&
-          _sessionSidecarKind != 'concord') {
-        if (racedWin2162 != null) {
-          _recordMethodRaceWin2162(p, racedWin2162);
-        }
-        _recordSniffGuardOutcome2181(guardDecision2181, success: true);
-      } else {
+      // 2205r2 (12): no protocol learns at adoption;
+      // every success waits for the data proof.
+      {
         _pendingLearnProfile = p;
         _pendingRaceWin = racedWin2162;
         _pendingSniffDecision = guardDecision2181;
@@ -18627,37 +18934,48 @@ class XrayController extends ChangeNotifier {
       // orphan the underlay that actually ran.
       final underlayToReap = <String>{
         if (chained) 'psiphon',
-        if (warpChained) 'warp',
+        // 2205r2 (13): the warp OVERLAY is captured too.
+        if (warpChained || warpOverlayAttempt) 'warp',
         if (dnsttChained) 'dnstt',
         if (olcrtcChained) 'olcrtc',
         if (_sessionUnderlay.isNotEmpty) _sessionUnderlay,
       };
-      if (!state.running) {
-        if (underlayToReap.contains('psiphon')) {
-          unawaited(PsiphonPlatform.stop());
+      // 2205r2 (13/79): judge cleanup on a FRESH strict
+      // read, not the stale sample; stops are awaited
+      // with their errors journaled, never unawaited.
+      var freshRunning = state.running;
+      try {
+        freshRunning = (await XrayPlatform.stateStrict()).running;
+      } catch (_) {}
+      if (!freshRunning) {
+        Future<void> reap(String name, Future<void> Function() stop) async {
+          try {
+            await stop().timeout(const Duration(seconds: 15));
+          } catch (e) {
+            diagnostics.add(
+              'connect',
+              'Cleanup stop $name failed: $e',
+              ok: false,
+            );
+          }
         }
-        if (underlayToReap.contains('warp')) {
-          unawaited(WarpPlatform.stop());
-        }
-        if (underlayToReap.contains('dnstt')) {
-          unawaited(DnsttPlatform.stop());
-        }
-        if (underlayToReap.contains('olcrtc')) {
-          unawaited(OlcrtcPlatform.stop());
-        }
-      }
-      if (!state.running) {
-        unawaited(WstunnelPlatform.stop());
-      }
-      // Build 2075: a failed sidecar session reaps its
-      // sidecar and the DNSCrypt proxy the same way — no
-      // helper outlives the session that started it.
-      if (!state.running) {
-        unawaited(_stopSidecars());
-        if (_sessionDnsCrypt) {
-          _sessionDnsCrypt = false;
-          unawaited(DnsCryptPlatform.stop());
-        }
+
+        await Future.wait([
+          if (underlayToReap.contains('psiphon'))
+            reap('psiphon', PsiphonPlatform.stop),
+          if (underlayToReap.contains('warp')) reap('warp', WarpPlatform.stop),
+          if (underlayToReap.contains('dnstt'))
+            reap('dnstt', DnsttPlatform.stop),
+          if (underlayToReap.contains('olcrtc'))
+            reap('olcrtc', OlcrtcPlatform.stop),
+          reap('wstunnel', WstunnelPlatform.stop),
+          _stopSidecars(),
+          if (_sessionDnsCrypt)
+            () async {
+              _sessionDnsCrypt = false;
+              await reap('dnscrypt', DnsCryptPlatform.stop);
+            }(),
+        ]);
       }
       // Build 2095 (audit 2.1): a superseded attempt
       // unwinds quietly — the user cancelled it; there is
@@ -18754,7 +19072,10 @@ class XrayController extends ChangeNotifier {
 
   /// A manual disconnect also ends the adaptive failover's
   /// session: counters and notice reset.
-  Future<void> disconnect({
+  /// 2205r2 (4/N2): true only when the tunnel stop is
+  /// confirmed; arbitration/connect paths must not start
+  /// over an unconfirmed session.
+  Future<bool> disconnect({
     bool consumeChainExit = true,
     Object? labInternalStopToken,
     bool labAutomatic = false,
@@ -18816,7 +19137,7 @@ class XrayController extends ChangeNotifier {
     switchNotice = '';
     switchingProfileId = null;
     final stopped = await _stopTunnel();
-    if (!stopped) return;
+    if (!stopped) return false;
     // Build 2097 (post-2096 audit N3): the session has
     // ended — a chain applied during it now takes its
     // deferred exit selection, so the next connect runs
@@ -18853,9 +19174,10 @@ class XrayController extends ChangeNotifier {
       final after = await _labStateSample();
       if (_tunnelGen == genAtSample &&
           (after.running || _labSampleFailed(after))) {
-        await _stopTunnel();
+        if (!await _stopTunnel()) return false;
       }
     }
+    return true;
   }
 
   /// Applies a chain exit deferred by a live-session chain
@@ -18944,7 +19266,22 @@ class XrayController extends ChangeNotifier {
     final stopDeadline = DateTime.now().add(const Duration(seconds: 25));
     var lastStopIssue = DateTime.now();
     while (true) {
-      state = await XrayPlatform.state();
+      // 2205r2 (4): a failed state read confirms nothing —
+      // it used to read as "stopped" and end this loop
+      // over a live tunnel.
+      try {
+        state = await XrayPlatform.stateStrict();
+      } catch (_) {
+        if (DateTime.now().isAfter(stopDeadline)) {
+          lastError =
+              'The tunnel did not stop — it may still be '
+              'running. Try Disconnect again.';
+          notifyListeners();
+          return false;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        continue;
+      }
       if (!state.running && !state.killSwitchHeld) break;
       if (DateTime.now().isAfter(stopDeadline)) {
         lastError =
@@ -18955,6 +19292,25 @@ class XrayController extends ChangeNotifier {
           'Stop unconfirmed after 25 s; session kept.',
           ok: false,
         );
+        // 2205r2 (14): the helpers still stop (parallel,
+        // bounded) — a disconnect the user asked for must
+        // not leave sidecars/DNSCrypt/bridge running
+        // behind an unconfirmed tunnel stop.
+        await Future.wait([
+          _teardownStep('sidecars-stop', _stopSidecars),
+          if (_sessionDnsCrypt)
+            () async {
+              _sessionDnsCrypt = false;
+              await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
+            }(),
+          if (bridgeSessionActive)
+            () async {
+              if (await _teardownStep('bridge-stop', BridgePlatform.stop)) {
+                bridgeSessionActive = false;
+                bridgeSessionKind = '';
+              }
+            }(),
+        ]);
         notifyListeners();
         return false;
       }
@@ -19024,19 +19380,22 @@ class XrayController extends ChangeNotifier {
     // proxy end with the session, whoever ended it. Build
     // 2127 (H1): the Zapret desync proxy ends on the same
     // condition (see the drop path's note).
-    if (_sessionSidecarPort != 0 ||
-        _sessionSidecarKind.isNotEmpty ||
-        _sessionZapretStrategy.isNotEmpty) {
-      await _teardownStep('sidecars-stop', _stopSidecars);
-    }
-    if (_sessionDnsCrypt) {
-      _sessionDnsCrypt = false;
-      await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
-    }
+    // 2205r2 (14): teardown steps run in parallel, each
+    // bounded — serial steps stretched disconnect past a
+    // minute in the worst case.
+    await Future.wait([
+      if (_sessionSidecarPort != 0 ||
+          _sessionSidecarKind.isNotEmpty ||
+          _sessionZapretStrategy.isNotEmpty)
+        _teardownStep('sidecars-stop', _stopSidecars),
+      if (_sessionDnsCrypt)
+        () async {
+          _sessionDnsCrypt = false;
+          await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
+        }(),
+      _teardownStep('stats-flush', _flushStatsSave),
+    ]);
     exitInfo = null;
-    // Build 2050: the session's final totals reach disk even
-    // when the last debounced write is still pending.
-    await _teardownStep('stats-flush', _flushStatsSave);
     notifyListeners();
     return true;
   }

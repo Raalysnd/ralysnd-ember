@@ -29,7 +29,8 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'map_widgets.dart' show copySensitive;
+
+import 'map_widgets.dart' show OverlayGuard, copySensitive;
 
 import '../../cloudflare/cloud_groups.dart';
 import '../../l10n/app_localizations.dart';
@@ -189,6 +190,12 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Build 2205 round 2 (scan 88): group URIs are
+    // credentials — FLAG_SECURE while visible.
+    return OverlayGuard(child: _buildGuarded(context));
+  }
+
+  Widget _buildGuarded(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final engine = _group.nodes.isNotEmpty
         ? _group.nodes.first.engineType
@@ -223,10 +230,7 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    l10n.cloudGroupConfigs,
-                    style: Ember.microLabel,
-                  ),
+                  Text(l10n.cloudGroupConfigs, style: Ember.microLabel),
                   const SizedBox(height: 4),
                   Text(
                     '${_group.nodes.length}',
@@ -391,11 +395,7 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(
-              Icons.copy_rounded,
-              color: Ember.dim,
-              size: 18,
-            ),
+            icon: const Icon(Icons.copy_rounded, color: Ember.dim, size: 18),
             tooltip: AppLocalizations.of(context).cloudGroupCopyAll,
             onPressed: () => _copyText(node.uri),
           ),
@@ -433,16 +433,12 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(title, style: Ember.body),
-                    if (subtitle != null)
-                      Text(subtitle, style: Ember.caption),
+                    if (subtitle != null) Text(subtitle, style: Ember.caption),
                   ],
                 ),
               ),
               if (onTap != null)
-                const Icon(
-                  Icons.chevron_right_rounded,
-                  color: Ember.dim,
-                ),
+                const Icon(Icons.chevron_right_rounded, color: Ember.dim),
             ],
           ),
         ),

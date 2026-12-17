@@ -67,7 +67,7 @@ class WarpPlatform {
         'args': args,
         'port': port,
         if (greetingWaitMs != null) 'greetingWaitMs': greetingWaitMs,
-      });
+      }).timeout(const Duration(seconds: 45));
       if (v == true) lastStartError = '';
       return v ?? false;
     } catch (e) {
@@ -126,7 +126,7 @@ class WarpPlatform {
     try {
       final v = await _channel.invokeMethod<bool>('warpRenew', {
         'kind': kind,
-      });
+      }).timeout(const Duration(seconds: 45));
       return v ?? false;
     } catch (_) {
       return false;
@@ -137,7 +137,7 @@ class WarpPlatform {
   /// because nothing is saved.
   static Future<void> resetIdentity() async {
     try {
-      await _channel.invokeMethod('warpResetIdentity');
+      await _channel.invokeMethod('warpResetIdentity').timeout(const Duration(seconds: 30));
     } catch (_) {
       // Nothing to reset.
     }
@@ -146,7 +146,7 @@ class WarpPlatform {
   /// Finishes an interrupted renewal settle, if one is staged.
   static Future<void> settle() async {
     try {
-      await _channel.invokeMethod('warpSettle');
+      await _channel.invokeMethod('warpSettle').timeout(const Duration(seconds: 30));
     } catch (_) {
       // Nothing staged.
     }

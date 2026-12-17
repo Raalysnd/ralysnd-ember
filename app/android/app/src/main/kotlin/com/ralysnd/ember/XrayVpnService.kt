@@ -1346,6 +1346,23 @@ class XrayVpnService : VpnService() {
      * the new TUN as the blackhole when the kill switch
      * is on.
      */
+    /** 2205r2 (N11): the TUN resolver is validated here,
+     *  at the last mile — an invalid/comma/URL value or an
+     *  IPv6 resolver on an IPv4-only (capture-drop) TUN
+     *  falls back to 1.1.1.1 instead of killing
+     *  establish() or leaving the tunnel resolver-less. */
+    private fun validatedTunDns(dns: String, ipv6: Boolean): String {
+        val v = dns.split(",").firstOrNull()?.trim().orEmpty()
+        val v4 = v.matches(Regex("""\d{1,3}(\.\d{1,3}){3}""")) &&
+            v.split(".").all { (it.toIntOrNull() ?: 256) in 0..255 }
+        if (v4) return v
+        val v6 = v.contains(":") &&
+            v.matches(Regex("""[0-9a-fA-F:.]+"""))
+        if (v6 && ipv6) return v
+        CrashLog.breadcrumb(this, "xray:tun-dns-fallback")
+        return "1.1.1.1"
+    }
+
     private fun establishTun(dns: String, ipv6: Boolean, mtu: Int): Boolean {
         if (prepare(this) != null) {
             Log.w(TAG, "the VPN has no permission")
@@ -1370,7 +1387,7 @@ class XrayVpnService : VpnService() {
             .setMtu(mtu)
             .addAddress("10.10.14.1", 30)
             .addRoute("0.0.0.0", 0)
-            .addDnsServer(dns)
+            .addDnsServer(validatedTunDns(dns, ipv6))
         if (ipv6) {
             builder.addAddress("fdfe:dcba:9876::1", 126)
         } else {
@@ -1598,7 +1615,7 @@ class XrayVpnService : VpnService() {
                 .setMtu(mtu)
                 .addAddress("10.10.14.1", 30)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer(dns)
+                .addDnsServer(validatedTunDns(dns, ipv6))
             if (ipv6) {
                 builder.addAddress("fdfe:dcba:9876::1", 126)
             } else {
@@ -1810,7 +1827,7 @@ class XrayVpnService : VpnService() {
                 .setMtu(mtu)
                 .addAddress("10.10.14.1", 30)
                 .addRoute("0.0.0.0", 0)
-                .addDnsServer(dns)
+                .addDnsServer(validatedTunDns(dns, ipv6))
             if (ipv6) {
                 builder.addAddress("fdfe:dcba:9876::1", 126)
             } else {

@@ -96,7 +96,16 @@ class EmberApplication : Application() {
             // failure-proof by design; the runCatching is
             // belt and braces — a sweep must never break a
             // birth.
-            runCatching { SingBoxCore.reapOrphan(this) }
+            // 2205r2 (35): reap verdicts gate the config
+            // sweep — a helper that survived its reap keeps
+            // its config + pid record for the next attempt,
+            // never an unsupervised listener with its
+            // credential file deleted under it.
+            val reapOk = mutableMapOf<String, Boolean>()
+            fun reap(name: String, body: () -> Boolean) {
+                reapOk[name] = runCatching { body() }.getOrDefault(false)
+            }
+            reap("singbox") { SingBoxCore.reapOrphan(this) }
             // Build 2135 (audit A34-03): the two
             // SubprocessCore families added in 2127 were
             // missing from this list — their orphans were
@@ -104,15 +113,15 @@ class EmberApplication : Application() {
             // killed process left libzapret.so /
             // libsudokubox.so holding 127.0.0.1:20864 /
             // :20865 across restarts.
-            runCatching { ZapretCore.reapOrphan(this) }
-            runCatching { SudokuBoxCore.reapOrphan(this) }
-            runCatching { TrustTunnelBoxCore.reapOrphan(this) }
-            runCatching { MieruCore.reapOrphan(this) }
-            runCatching { DnsCryptCore.reapOrphan(this) }
-            runCatching { DnsttCore.reapOrphan(this) }
-            runCatching { OlcrtcCore.reapOrphan(this) }
-            runCatching { WstunnelCore.reapOrphan(this) }
-            runCatching { EmberWarpCore.reapOrphan(this) }
+            reap("zapret") { ZapretCore.reapOrphan(this) }
+            reap("sudokubox") { SudokuBoxCore.reapOrphan(this) }
+            reap("trusttunnel") { TrustTunnelBoxCore.reapOrphan(this) }
+            reap("mieru") { MieruCore.reapOrphan(this) }
+            reap("dnscrypt") { DnsCryptCore.reapOrphan(this) }
+            reap("dnstt") { DnsttCore.reapOrphan(this) }
+            reap("olcrtc") { OlcrtcCore.reapOrphan(this) }
+            reap("wstunnel") { WstunnelCore.reapOrphan(this) }
+            reap("emberwarp") { EmberWarpCore.reapOrphan(this) }
             runCatching { AetherCore.reapOrphans(this) }
             // Build 2129 (Leg 3): the Senpai scanner — a
             // killed app's scan must not leak into the next
@@ -147,7 +156,7 @@ class EmberApplication : Application() {
             // stale credential material (Concord/sing-box/
             // Sudoku/TrustTunnel/Mieru/OLCRTC). A fresh
             // connect rewrites the one it needs.
-            runCatching { sweepStaleSidecarConfigs(this) }
+            runCatching { sweepStaleSidecarConfigs(this, reapOk) }
         }
     }
 
@@ -185,10 +194,24 @@ class EmberApplication : Application() {
          * onCreate, main process only.
          */
         /** Build 2205 (scan 35): see the onCreate call. */
-        internal fun sweepStaleSidecarConfigs(context: Context) {
+        internal fun sweepStaleSidecarConfigs(
+            context: Context,
+            reapOk: Map<String, Boolean> = emptyMap(),
+        ) {
             // Build 2205 (scan 45): both the legacy filesDir
             // homes and the noBackupFilesDir session homes,
-            // the Xray session config included.
+            // the Xray session config included. 2205r2 (35):
+            // a helper whose orphan survived its reap keeps
+            // its config (its listener is still supervised
+            // by the pid record); in-process cores (Concord/
+            // Xray) have no orphan and always sweep.
+            fun allowed(rel: String): Boolean {
+                val owner = rel.substringBefore('/')
+                return when (owner) {
+                    "concord", "xray" -> true
+                    else -> reapOk[owner] ?: true
+                }
+            }
             for (base in listOf(context.filesDir, context.noBackupFilesDir)) {
                 for (rel in listOf(
                     "concord/ember.yaml",
@@ -205,18 +228,23 @@ class EmberApplication : Application() {
                     "trusttunnel/config.json",
                     "mieru/client-config.json",
                     "olcrtc/config.yaml",
+                    // 2205r2 (35): was missing from the sweep.
+                    "dnscrypt/dnscrypt-proxy.toml",
                     "xray/config.json",
                 )) {
+                    if (!allowed(rel)) continue
                     try {
                         java.io.File(base, rel).delete()
                     } catch (e: Throwable) {
                         // One undeletable file never stops the sweep.
                     }
                 }
-                try {
-                    java.io.File(base, "mieru/.config/mieru")
-                        .deleteRecursively()
-                } catch (e: Throwable) {
+                if (allowed("mieru/x")) {
+                    try {
+                        java.io.File(base, "mieru/.config/mieru")
+                            .deleteRecursively()
+                    } catch (e: Throwable) {
+                    }
                 }
             }
         }

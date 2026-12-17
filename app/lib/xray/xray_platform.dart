@@ -692,6 +692,11 @@ class XrayPlatform {
     }
   }
 
+  /// 2205r2 (4): the stop-confirmation read — a failed
+  /// read THROWS instead of reading as "stopped", so a
+  /// disconnect loop can never confirm on a broken read.
+  static Future<XrayState> stateStrict() => _state();
+
   static Future<XrayState> _state() async {
     final m = await _channel
         .invokeMapMethod<String, dynamic>('xrayState')
@@ -811,19 +816,21 @@ class XrayPlatform {
     // password-protected SOCKS inbound; ''/'' is noauth.
     String socksUser = '',
     String socksPass = '',
+    Duration timeout = const Duration(seconds: 20),
   }) async {
     try {
       // Build 2205 (scan 38): bounded at the native
       // worst case (two 8 s targets) + slack, so one
       // queued/slow check cannot burn a caller's whole
-      // proof deadline in a single await.
+      // proof deadline in a single await. 2205r2: the
+      // switch proof passes its remaining budget.
       final v = await _channel
           .invokeMethod<int>('xrayTunnelCheck', {
             'socksPort': socksPort,
             'socksUser': socksUser,
             'socksPass': socksPass,
           })
-          .timeout(const Duration(seconds: 20));
+          .timeout(timeout);
       return v ?? -1;
     } catch (_) {
       return -1;

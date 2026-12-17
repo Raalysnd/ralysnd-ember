@@ -24,17 +24,32 @@ The Lantern bridge dex is rebuilt in CI instead
 (scripts/build-lantern-bridge.sh), so it needs no pair here.
 The libbox plugin/bridge dexes are likewise rebuilt in CI
 since 2205 (app/android/libbox-plugin-src/).
+
+Build 2205 round 2 (scan 75+86): core.aar is now ALSO
+rebuilt in CI from this source tree (gomobile bind in
+.github/workflows/android.yml, arm64, -trimpath,
+-androidapi 24) — the committed AAR is the local-build
+copy, and the shipped AAR is built from the pinned
+source on the runner, so a Go edit (the 2205 log scrub)
+cannot silently miss the APK again. CI therefore runs
+this gate with --source-only BEFORE the rebuild: the
+recorded source hash is the conscious pin (a core edit
+without updating RECORDED + the committed AAR fails),
+while the AAR byte hash is a local-build pin only (CI
+toolchain bytes legitimately differ). A plain run
+(no flag) still checks both hashes.
 """
 import hashlib
 import pathlib
 import sys
 
-# Pair verified 2026-12-17 (2205): core.aar as committed
-# (matches scripts/check-2182-gomobile.sh EXPECTED_AARS)
-# against the full core source tree under the widened hash.
+# Pair verified 2026-12-17 (2205 round 2): core.aar rebuilt
+# with gomobile (-trimpath, android/arm64, api 24) from this
+# source tree — log scrub (86) + bootstrap credentials (47)
+# inside; matches EXPECTED_AARS in check-2182-gomobile.sh.
 RECORDED = {
-    "core_src_sha256": "ec79972631fb898df866724fc0d02b9fb068f96231ba95d3aa3bb2d4f0bb435b",
-    "core_aar_sha256": "4e5140b7035b49b82853dc64c1e3d82f83b05fee0054538cde3cd2c43d25bdd3",
+    "core_src_sha256": "4e8ace6912f1b11d13e14642b96ac9b2b5a0369bd7cae5b2401b72b8f5c9466c",
+    "core_aar_sha256": "0d9e8a0d2e869751f7abd73057180a62138f5b78426b01ff19a1d5881f07e14f",
 }
 
 
@@ -54,6 +69,7 @@ def core_src_hash(root: pathlib.Path) -> str:
 
 
 def main() -> int:
+    source_only = "--source-only" in sys.argv[1:]
     root = pathlib.Path(__file__).resolve().parent.parent
     src_hash = core_src_hash(root)
     aar = root / "app/android/app/libs/core.aar"
@@ -70,14 +86,17 @@ def main() -> int:
             "in the same commit."
         )
         ok = False
-    if aar_hash != RECORDED["core_aar_sha256"]:
+    if not source_only and aar_hash != RECORDED["core_aar_sha256"]:
         print(
             "FAIL: core.aar changed without a recorded source "
             f"pair (aar {aar_hash} != recorded "
             f"{RECORDED['core_aar_sha256']})."
         )
         ok = False
-    if ok:
+    if ok and source_only:
+        print("native freshness: PASS (core sources match the "
+              "recorded pin; CI rebuilds core.aar from them)")
+    elif ok:
         print("native freshness: PASS (core.aar matches recorded core sources)")
     return 0 if ok else 1
 

@@ -40,7 +40,8 @@ object ArenaStudio {
             is StudioResult.Ok -> s.value
             is StudioResult.Err -> error("Config Studio: ${s.error.code}")
         }
-        android.util.Log.i("Arena", "MLM via Config Studio: user ${user.id}, subscription ${sub.url.substringBefore("/s/")}/s/…")
+        // Scan N3: no user id / subscription URL prefix in logcat.
+        android.util.Log.i("Arena", "MLM via Config Studio: subscription fetched")
         fetchList(context, sub.url).ifEmpty { error("Config Studio: " + tr("اشتراک کاربر مسابقه کانفیگی نداشت", "the arena user's subscription had no config")) }
     }
 

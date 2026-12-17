@@ -139,6 +139,9 @@ void main() {
       expect(dns['final'], 'dns-remote');
       final route = cfg['route'] as Map;
       expect(route['rules'], [
+        // 2205r2 (N10): ipv6Route default OFF captures and
+        // rejects IPv6 ahead of the endpoint route.
+        {'action': 'reject', 'ip_version': 6},
         {'action': 'route', 'outbound': 'wg-ep'},
       ]);
       expect(route['final'], 'wg-ep');
@@ -163,6 +166,7 @@ void main() {
       final route = cfg['route'] as Map;
       expect(route['final'], 'ts-ep');
       expect(route['rules'], [
+        {'action': 'reject', 'ip_version': 6},
         {'action': 'route', 'outbound': 'ts-ep'},
       ]);
       final inbound = (cfg['inbounds'] as List).single as Map;

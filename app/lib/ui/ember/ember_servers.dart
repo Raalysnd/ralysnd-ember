@@ -17,7 +17,6 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'cf_scanner_page.dart';
 import 'ember_accounts.dart';
-import '../../xray/scan_probes.dart' show probeExposureWarning;
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
@@ -629,6 +628,84 @@ class _V2rayServersState extends State<_V2rayServers> {
   Map<String, List<Profile>> _bySubCache = const {};
   List<Profile> _looseCache = const [];
 
+  /// Round-2 (NEW-5): memoized flat items + ping-card
+  /// summaries. The visible tab rebuilds on every 2 s
+  /// poll tick; re-deriving the item list and re-scanning
+  /// every group for its summary was O(profiles) of
+  /// allocation per tick even when nothing changed. The
+  /// key carries the store version, a cheap fingerprint
+  /// of the in-place-mutated profile fields the
+  /// derivation reads (delay, exit country, name), the
+  /// view filter state and the locale.
+  List<_ServersItem>? _itemsCache;
+  Object? _itemsKey;
+  final Map<String, (Object, String)> _summaryCache = {};
+
+  int _profileFingerprint() {
+    var h = xray.profiles.length;
+    for (final p in xray.profiles) {
+      h = Object.hash(
+        h,
+        p.delayMs,
+        p.delayFailed,
+        p.exitCountryCode,
+        p.name,
+        p.address,
+        p.protocol,
+      );
+    }
+    return h;
+  }
+
+  List<_ServersItem> _flatItemsCached() {
+    final key = (
+      xray.profilesVersion,
+      _profileFingerprint(),
+      _query,
+      _filter,
+      _groupSel,
+      _groupByCountry,
+      Localizations.localeOf(context).languageCode,
+      xray.subAutoRefreshFailing,
+      xray.deletedProfileCount,
+    );
+    if (_itemsCache != null && _itemsKey == key) return _itemsCache!;
+    _itemsKey = key;
+    return _itemsCache = _flatItems();
+  }
+
+  String _pingSummaryCached(
+    String keyName,
+    String bestName,
+    int bestMs,
+    int lastPingMs,
+    List<Profile> members,
+  ) {
+    final key = (
+      xray.profilesVersion,
+      _profileFingerprint(),
+      _query,
+      _filter,
+      Localizations.localeOf(context).languageCode,
+      bestName,
+      bestMs,
+      lastPingMs,
+      // formatSince ages by the minute — never freeze it.
+      DateTime.now().millisecondsSinceEpoch ~/ 60000,
+    );
+    final hit = _summaryCache[keyName];
+    if (hit != null && hit.$1 == key) return hit.$2;
+    final text = pingSummaryText(
+      AppLocalizations.of(context),
+      bestName,
+      bestMs,
+      lastPingMs,
+      profiles: members,
+    );
+    _summaryCache[keyName] = (key, text);
+    return text;
+  }
+
   /// Build 2205 (scan 26): the last built page, returned
   /// verbatim while this tab is hidden (the shell signals
   /// the selected tab through TickerMode) — a hidden tab
@@ -1031,8 +1108,8 @@ class _V2rayServersState extends State<_V2rayServers> {
       _probeWarningShown = true;
       final ok = await showEmberConfirm(
         context,
-        title: 'Direct scan',
-        message: probeExposureWarning,
+        title: AppLocalizations.of(context).emberServersDirectScan,
+        message: AppLocalizations.of(context).emberProbeExposureWarning,
         confirmLabel: AppLocalizations.of(context).continueLabel,
       );
       if (!ok || !mounted) return;
@@ -1108,7 +1185,7 @@ class _V2rayServersState extends State<_V2rayServers> {
               ),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
-                minimumSize: const Size(0, 40),
+                minimumSize: const Size(48, 48),
               ),
               child: Text(
                 _pingGroupKey == keyName ? l.emberServersStopPing : l.pingLabel,
@@ -1140,17 +1217,22 @@ class _V2rayServersState extends State<_V2rayServers> {
         : base;
   }
 
-  List<Profile> _shown(Iterable<Profile> all) => all.where((p) {
-    if (_filter != null && p.protocol != _filter) return false;
-    if (_query.isEmpty) return true;
-    final q = _query.toLowerCase();
-    // Build 2045: search matches the name the user sees AND the
-    // server name, so a renamed config is still found by the
-    // name the provider gave it.
-    return p.displayName.toLowerCase().contains(q) ||
-        p.name.toLowerCase().contains(q) ||
-        p.address.toLowerCase().contains(q);
-  }).toList();
+  List<Profile> _shown(List<Profile> all) {
+    // Round-2 (NEW-5): unfiltered = the list itself, no
+    // O(n) copy per group per tick. Callers only read.
+    if (_filter == null && _query.isEmpty) return all;
+    return all.where((p) {
+      if (_filter != null && p.protocol != _filter) return false;
+      if (_query.isEmpty) return true;
+      final q = _query.toLowerCase();
+      // Build 2045: search matches the name the user sees AND the
+      // server name, so a renamed config is still found by the
+      // name the provider gave it.
+      return p.displayName.toLowerCase().contains(q) ||
+          p.name.toLowerCase().contains(q) ||
+          p.address.toLowerCase().contains(q);
+    }).toList();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1176,7 +1258,7 @@ class _V2rayServersState extends State<_V2rayServers> {
             !xray.subscriptions.any((s) => 'sub:${s.id}' == sel0)) {
           _groupSel = null;
         }
-        final items = _flatItems();
+        final items = _flatItemsCached();
         final hasRows = items.any((i) => i is _ServersProfileItem);
         // Build 2170 (F2): the selected subscription itself,
         // for the Sort menu's 'Update this subscription'
@@ -1601,13 +1683,15 @@ class _V2rayServersState extends State<_V2rayServers> {
                             // Build 2205 (scan 90): Ping
                             // tests the FILTERED members the
                             // user sees, not the whole group.
+                            // Round-2 (NEW-5): members derived
+                            // once, summary memoized.
                             members: _shown(_bySubCache[sub.id] ?? const []),
-                            summary: pingSummaryText(
-                              l,
+                            summary: _pingSummaryCached(
+                              _subGroupKey(sub),
                               sub.bestPingName,
                               sub.bestPingMs,
                               sub.lastPingMs,
-                              profiles: _shown(_bySubCache[sub.id] ?? const []),
+                              _shown(_bySubCache[sub.id] ?? const []),
                             ),
                             record: (name, ms) {
                               sub.lastPingMs =
@@ -1622,12 +1706,12 @@ class _V2rayServersState extends State<_V2rayServers> {
                           title:
                               '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
                           members: _shown(_looseCache),
-                          summary: pingSummaryText(
-                            l,
+                          summary: _pingSummaryCached(
+                            _manualGroupKey,
                             xray.settings.looseBestPingName,
                             xray.settings.looseBestPingMs,
                             xray.settings.looseLastPingMs,
-                            profiles: _shown(_looseCache),
+                            _shown(_looseCache),
                           ),
                           record: (name, ms) {
                             xray.settings.looseLastPingMs =

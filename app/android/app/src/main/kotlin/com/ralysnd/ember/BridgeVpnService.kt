@@ -406,10 +406,16 @@ class BridgeVpnService : VpnService() {
                     Log.w(TAG, "start with no config; ignoring")
                     return START_NOT_STICKY
                 }
-                sessionName = intent.getStringExtra(EXTRA_NAME).orEmpty()
-                sessionKind = intent.getStringExtra(EXTRA_KIND).orEmpty()
-                sessionKillSwitch = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
-                startBridge(config)
+                // 2205r2 (N10): session identity is assigned
+                // only when the start is ACCEPTED — a refused
+                // second start used to rewrite the live
+                // session's name/kind/kill-switch.
+                startBridge(
+                    config,
+                    intent.getStringExtra(EXTRA_NAME).orEmpty(),
+                    intent.getStringExtra(EXTRA_KIND).orEmpty(),
+                    intent.getBooleanExtra(EXTRA_KILL_SWITCH, false),
+                )
             }
             ACTION_STOP -> {
                 // Build 2190 (LC3-2): a shade Disconnect
@@ -458,8 +464,16 @@ class BridgeVpnService : VpnService() {
 
     // -- Start / stop ----------------------------------------------------------
 
-    private fun startBridge(configJson: String) {
+    private fun startBridge(
+        configJson: String,
+        name: String,
+        kind: String,
+        killSwitch: Boolean,
+    ) {
         if (running || !starting.compareAndSet(false, true)) return
+        sessionName = name
+        sessionKind = kind
+        sessionKillSwitch = killSwitch
         EngineClaim.claim(this, EngineClaim.BRIDGE)
         startedAtMs = System.currentTimeMillis()
         running = true

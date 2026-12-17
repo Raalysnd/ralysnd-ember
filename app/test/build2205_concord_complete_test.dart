@@ -578,8 +578,9 @@ void main() {
       // Journal honesty.
       expect(c, contains('a setting keeps it there'));
       expect(c, contains("concordServed(p) ? 'Concord' : 'sing-box'"));
-      // WireGuard proof exemption is plain-WG only.
-      expect(c, contains("_sessionSidecarKind != 'concord'"));
+      // 2205r2 (12): WireGuard proves by data like every
+      // protocol; no adoption exemption remains.
+      expect(c, contains('no protocol learns at adoption'));
       expect(c, contains("_sessionSidecarKind == 'concord'"));
       // Merged-profile orphan cleanup.
       expect(c, contains("'concord/config.yaml'"));
@@ -597,7 +598,9 @@ void main() {
         'android/app/src/main/kotlin/com/ralysnd/ember/'
         'ConcordCore.kt',
       );
-      expect(k, contains('starting.join(10_000)'));
+      // 2205r2 (79): stop join bounded so the whole native
+      // stop fits the Dart timeout.
+      expect(k, contains('starting.join(6_000)'));
       final app = read(
         'android/app/src/main/kotlin/com/ralysnd/ember/'
         'EmberApplication.kt',

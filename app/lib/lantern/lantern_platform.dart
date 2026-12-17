@@ -84,6 +84,7 @@ class LanternState {
     this.serversJson = '[]',
     this.smartRouting = false,
     this.privateResult = '',
+    this.switchSeq = 0,
     this.sinceMs = 0,
     this.upBytes = 0,
     this.countersReported = false,
@@ -114,6 +115,7 @@ class LanternState {
     // the core's own readback of the setting.
     smartRouting: m['smartRouting'] == true,
     privateResult: (m['privateResult'] as String?) ?? '',
+    switchSeq: (m['switchSeq'] as num?)?.toInt() ?? 0,
     sinceMs: (m['sinceMs'] as num?)?.toInt() ?? 0,
     upBytes: (m['up'] as num?)?.toInt() ?? 0,
     downBytes: (m['down'] as num?)?.toInt() ?? 0,
@@ -172,6 +174,9 @@ class LanternState {
   /// The last private-server registration outcome from the
   /// service: "", `ok|<tag>` or `error|<words>`.
   final String privateResult;
+
+  /// 2205r2 (N7): accepted-live-switch sequence.
+  final int switchSeq;
 
   final int sinceMs;
   final int upBytes;
@@ -252,13 +257,20 @@ class LanternPlatform {
     // the platform family — a thrown state read froze the
     // Lantern card on its last state.
     try {
-      final m = await _channel.invokeMapMethod<dynamic, dynamic>(
-        'lanternState',
-      ).timeout(const Duration(seconds: 10));
-      return m == null ? const LanternState() : LanternState.fromMap(m);
+      return await stateStrict();
     } catch (_) {
       return const LanternState();
     }
+  }
+
+  /// 2205r2 (5): stop-confirmation read — throws on a
+  /// failed read instead of reading as stopped.
+  static Future<LanternState> stateStrict() async {
+    final m = await _channel.invokeMapMethod<dynamic, dynamic>(
+      'lanternState',
+    ).timeout(const Duration(seconds: 10));
+    if (m == null) throw StateError('lantern state unavailable');
+    return LanternState.fromMap(m);
   }
 
   /// Asks the :lantern process to initialize the core and

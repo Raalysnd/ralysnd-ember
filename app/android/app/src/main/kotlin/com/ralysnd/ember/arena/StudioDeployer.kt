@@ -293,7 +293,7 @@ class StudioDeployer(private val context: Context) {
                 break
             }
             detail = r.second
-            Log.w("StudioDeployer", "deploy with SESSIONS ($migration) failed: $detail")
+            Log.w("StudioDeployer", "deploy with SESSIONS ($migration) failed")
         }
         if (!ok) {
             onProgress(50, "نصب موتور (بدون محدودیت دستگاه)")
@@ -410,7 +410,8 @@ class StudioDeployer(private val context: Context) {
             .build()
         client.newCall(req).execute().use { res ->
             val text = res.body!!.string()
-            if (!res.isSuccessful) Log.w("StudioDeployer", "secret $name failed ${res.code}: ${text.take(200)}")
+            // Scan N3: status only — error bodies can echo identifiers.
+            if (!res.isSuccessful) Log.w("StudioDeployer", "secret $name failed: HTTP ${res.code}")
             res.isSuccessful
         }
     } catch (e: Exception) {
@@ -431,7 +432,7 @@ class StudioDeployer(private val context: Context) {
         client.newCall(req).execute().use { res ->
             val text = res.body!!.string()
             if (!res.isSuccessful) {
-                Log.w("StudioDeployer", "bootstrap failed ${res.code}: ${text.take(200)}")
+                Log.w("StudioDeployer", "bootstrap failed: HTTP ${res.code}")
                 null
             } else {
                 // "cs_<keyId>_<secret>" -- split rather than trusted, so a malformed answer is a
@@ -461,10 +462,10 @@ class StudioDeployer(private val context: Context) {
                 .delete()
                 .build()
             client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) Log.w("StudioDeployer", "revoke $keyId: ${res.code}")
+                if (!res.isSuccessful) Log.w("StudioDeployer", "revoke failed: HTTP ${res.code}")
             }
         } catch (e: Exception) {
-            Log.w("StudioDeployer", "revoke $keyId error: ${e.message}")
+            Log.w("StudioDeployer", "revoke error: ${e.javaClass.simpleName}")
         }
     }
 

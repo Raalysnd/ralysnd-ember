@@ -80,7 +80,13 @@ import 'regionhop_defaults.dart';
 /// The distinct failure states the page can show. Each
 /// carries the plain-English line the design fixes for it;
 /// none of them is ever silent.
-enum RegionHopErrorKind { unreachable, notFound, loginFailed, lockout, badResponse }
+enum RegionHopErrorKind {
+  unreachable,
+  notFound,
+  loginFailed,
+  lockout,
+  badResponse,
+}
 
 class RegionHopException implements Exception {
   const RegionHopException(this.kind, this.message, {this.transport});
@@ -152,9 +158,7 @@ RegionHopException _transportFailure(Object error) {
     transport: RegionHopTransportFailure(
       clazz: clazz,
       type: error.runtimeType.toString(),
-      osErrorCode: error is SocketException
-          ? error.osError?.errorCode
-          : null,
+      osErrorCode: error is SocketException ? error.osError?.errorCode : null,
     ),
   );
 }
@@ -234,12 +238,26 @@ SecurityContext? regionHopSecurityContextFor(String baseUrl) {
 /// direct, as in every earlier build.
 String regionHopProxyDirective = '';
 
+/// Build 2205 round 2 (scan 47): the session inbound's
+/// login beside the directive (loopback auth default-on).
+String regionHopProxyUser = '';
+String regionHopProxyPass = '';
+
 HttpClient regionHopHttpClientFor(String baseUrl) {
   final context = regionHopSecurityContextFor(baseUrl);
-  final client =
-      context == null ? HttpClient() : HttpClient(context: context);
+  final client = context == null ? HttpClient() : HttpClient(context: context);
   if (regionHopProxyDirective.isNotEmpty) {
     client.findProxy = (_) => regionHopProxyDirective;
+    final m = RegExp(r'^(?:SOCKS|PROXY) (.+):(\d+)$')
+        .firstMatch(regionHopProxyDirective.trim());
+    if (m != null && regionHopProxyUser.isNotEmpty) {
+      client.addProxyCredentials(
+        m.group(1)!,
+        int.parse(m.group(2)!),
+        '',
+        HttpClientBasicCredentials(regionHopProxyUser, regionHopProxyPass),
+      );
+    }
   }
   return client;
 }
@@ -296,7 +314,7 @@ const _unreachable = RegionHopException(
 const _notFound = RegionHopException(
   RegionHopErrorKind.notFound,
   'Panel not found at this address — paste the full panel '
-      'URL, including its path.',
+  'URL, including its path.',
 );
 const _loginFailed = RegionHopException(
   RegionHopErrorKind.loginFailed,
@@ -305,7 +323,7 @@ const _loginFailed = RegionHopException(
 const _lockout = RegionHopException(
   RegionHopErrorKind.lockout,
   'Too many failed logins — the panel locks for 5 minutes. '
-      'Wait, then try once.',
+  'Wait, then try once.',
 );
 const _badResponse = RegionHopException(
   RegionHopErrorKind.badResponse,
@@ -564,10 +582,7 @@ RegionHopProbe parseRegionHopProbe(String body) {
 /// the RegionHop page, so an optional [l] localizes them;
 /// without one the original English is returned (existing
 /// tests pin the English form).
-RegionHopRelayBlock parseRegionHopRelays(
-  String block, {
-  AppLocalizations? l,
-}) {
+RegionHopRelayBlock parseRegionHopRelays(String block, {AppLocalizations? l}) {
   final relays = <String, RegionHopRelay>{};
   final errors = <String>[];
   final lines = block.split('\n');
@@ -637,8 +652,7 @@ String? regionHopConnectBlock(
   }
   if (!location.isActive) {
     if (location.isConnecting) {
-      return l?.emberRegionhopBlockConnecting ??
-          'Tunnel is still connecting…';
+      return l?.emberRegionhopBlockConnecting ?? 'Tunnel is still connecting…';
     }
     if (location.status == 'failed') {
       return l?.emberRegionhopBlockFailed ??
@@ -696,7 +710,12 @@ Profile regionHopManagedProfile({
 }
 
 class _PanelResponse {
-  const _PanelResponse(this.statusCode, this.body, this.setCookies, this.location);
+  const _PanelResponse(
+    this.statusCode,
+    this.body,
+    this.setCookies,
+    this.location,
+  );
 
   final int statusCode;
   final String body;
@@ -747,7 +766,7 @@ class RegionHopClient {
   /// tokens only). The client itself still never
   /// journals.
   void Function(RegionHopPhaseTimings phases, {required bool ok})?
-      onStatusPhases;
+  onStatusPhases;
 
   String? _cookie;
   bool _everLoggedIn = false;
@@ -783,6 +802,7 @@ class RegionHopClient {
       if (left < Duration.zero) return Duration.zero;
       return left < timeout ? left : timeout;
     }
+
     // Build 2143: the factory pins the panel's
     // certificate for the baked https endpoint only;
     // every other base URL gets the default client.
@@ -810,7 +830,9 @@ class RegionHopClient {
     try {
       final HttpClientRequest request;
       try {
-        request = await client.openUrl(method, Uri.parse('$_base$path')).timeout(phaseTimeout());
+        request = await client
+            .openUrl(method, Uri.parse('$_base$path'))
+            .timeout(phaseTimeout());
       } on TimeoutException catch (e) {
         phases?.openFailure = _transportClassOf(e);
         throw _transportFailure(e);
@@ -835,10 +857,7 @@ class RegionHopClient {
         regionHopBrowserUserAgent,
       );
       request.headers.set(HttpHeaders.acceptHeader, '*/*');
-      request.headers.set(
-        HttpHeaders.acceptLanguageHeader,
-        'en-US,en;q=0.9',
-      );
+      request.headers.set(HttpHeaders.acceptLanguageHeader, 'en-US,en;q=0.9');
       if (auth && _cookie != null) {
         request.headers.set(HttpHeaders.cookieHeader, _cookie!);
       }
@@ -863,14 +882,16 @@ class RegionHopClient {
         throw _transportFailure(e);
       }
       if (phases != null) {
-        phases.headersMs =
-            watch!.elapsedMilliseconds - (phases.openMs ?? 0);
+        phases.headersMs = watch!.elapsedMilliseconds - (phases.openMs ?? 0);
       }
       final setCookies = response.headers[HttpHeaders.setCookieHeader];
       final location = response.headers.value(HttpHeaders.locationHeader);
       final String body;
       try {
-        body = await response.transform(utf8.decoder).join().timeout(phaseTimeout());
+        body = await response
+            .transform(utf8.decoder)
+            .join()
+            .timeout(phaseTimeout());
       } on TimeoutException catch (e) {
         phases?.bodyFailure = _transportClassOf(e);
         throw _transportFailure(e);

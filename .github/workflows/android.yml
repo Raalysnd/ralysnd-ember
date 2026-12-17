@@ -237,8 +237,52 @@ jobs:
       # Mozilla Go source edits without a gomobile rebuild
       # of core.aar fail here instead of silently shipping
       # the old core.
-      - name: Gate (core.aar matches core Go sources)
-        run: python3 scripts/check-native-freshness.py
+      # Build 2205 round 2 (scan 75+86): the gate now pins
+      # the SOURCE (--source-only) and the next steps
+      # REBUILD core.aar from that pinned source on the
+      # runner, like the Lantern/libbox dexes — the 2205
+      # log scrub sat in Go source while the committed
+      # AAR (and the APK) still carried the old core.
+      # The committed AAR remains the local-build copy,
+      # byte-pinned by the plain gate run locally.
+      - name: Gate (core Go sources match recorded pin)
+        run: python3 scripts/check-native-freshness.py --source-only
+
+      - name: Set up Go (core/go.mod pin)
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: core/go.mod
+          cache-dependency-path: core/go.sum
+
+      # gomobile/gobind at the exact x/mobile version
+      # core/go.mod pins (tool directive + require), NDK
+      # from the pinned install above, JDK 21 already set
+      # up. arm64 only: the APK is arm64-v8a only (scan
+      # 78/99), so the other ABIs were dead weight in the
+      # AAR. -trimpath matches the committed AAR's build.
+      - name: Rebuild core.aar (gomobile, arm64)
+        env:
+          EMBER_CORE_AAR_CI_REBUILT: "1"
+        run: |
+          set -eu
+          go install golang.org/x/mobile/cmd/gomobile@v0.0.0-20260908204917-8b95e45f8d3e
+          go install golang.org/x/mobile/cmd/gobind@v0.0.0-20260908204917-8b95e45f8d3e
+          export PATH="$HOME/go/bin:$PATH"
+          (cd core && gomobile bind -trimpath \
+            -target=android/arm64 -androidapi 24 \
+            -o ../app/android/app/libs/core.aar ./mobile)
+          sha256sum app/android/app/libs/core.aar
+          # The 2205 log scrub (scan 86) must be IN the
+          # shipped core, not only in source: its redaction
+          # markers are string constants in libgojni.so.
+          mkdir -p "$RUNNER_TEMP/core-aar"
+          unzip -o -q app/android/app/libs/core.aar \
+            jni/arm64-v8a/libgojni.so -d "$RUNNER_TEMP/core-aar"
+          strings "$RUNNER_TEMP/core-aar/jni/arm64-v8a/libgojni.so" \
+            | grep -q '<redacted-host>'
+          strings "$RUNNER_TEMP/core-aar/jni/arm64-v8a/libgojni.so" \
+            | grep -q '<redacted-url>'
+          echo "EMBER_CORE_AAR_CI_REBUILT=1" >> "$GITHUB_ENV"
 
       # Build 2205 (scan finding 30): libhevbridge.so's
       # DT_SONAME is upstream's "libhev-socks5-tunnel.so" —

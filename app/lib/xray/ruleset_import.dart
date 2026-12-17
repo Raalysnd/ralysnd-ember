@@ -159,7 +159,8 @@ RulesetImportResult convertRulesetDocument(Object? doc) {
       skipped: [
         SkippedRule(
           index: -1,
-          reason: 'the document holds no rule list '
+          reason:
+              'the document holds no rule list '
               '(expected a JSON array, or an object with a '
               '"rules" list)',
         ),
@@ -281,13 +282,74 @@ RulesetImportResult parseRulesetBody(String body) {
   return convertRulesetDocument(doc);
 }
 
+/// Build 2205 round 2 (scan N1): a rule-set URL over plain
+/// http (non-loopback) — anyone on the path can replace
+/// the routing rules it returns (direct/proxy/block), the
+/// same cleartext class the subscription fetcher refuses
+/// (scan 85). Callers must confirm explicitly before
+/// fetching such a URL; the fetchers refuse it otherwise.
+bool rulesetUrlIsCleartext(String url) {
+  final uri = Uri.tryParse(url.trim());
+  if (uri == null || uri.scheme != 'http') return false;
+  final host = uri.host.toLowerCase();
+  return host != 'localhost' && host != '127.0.0.1' && host != '::1';
+}
+
+/// Build 2205 round 2 (scan N1): the rule-set body cap.
+/// A routing rule-set is a small JSON document; 4 MiB is
+/// far above any real one and bounds a hostile or broken
+/// server streaming forever into memory (both fetchers
+/// previously joined the whole body unbounded).
+const rulesetBodyMaxBytes = 4 * 1024 * 1024;
+
+/// Build 2205 round 2 (scan N1): decode [bytes] as UTF-8
+/// with the cap enforced WHILE streaming — the stream is
+/// cancelled as soon as the cap is crossed, never joined
+/// whole first. Throws [FormatException] over the cap.
+Future<String> decodeRulesetBodyCapped(
+  Stream<List<int>> bytes, {
+  int maxBytes = rulesetBodyMaxBytes,
+}) async {
+  final chunks = <int>[];
+  await for (final chunk in bytes) {
+    chunks.addAll(chunk);
+    if (chunks.length > maxBytes) {
+      throw const FormatException(
+        'That rule-set is too large — a routing rule-set '
+        'is a small JSON document, so this answer was '
+        'refused instead of being read into memory.',
+      );
+    }
+  }
+  return utf8.decode(chunks);
+}
+
 /// Build 2159 (B4): fetches a remote rule-set document
 /// through the injectable [fetcher] and converts it.
+/// Build 2205 round 2 (scan N1): a cleartext http URL is
+/// refused unless [allowCleartext] — the caller's explicit
+/// confirmation, mirroring the subscription rule (85).
 Future<RulesetImportResult> importRemoteRuleset(
   String url, {
   required RulesetFetcher fetcher,
+  bool allowCleartext = false,
 }) async {
+  if (!allowCleartext && rulesetUrlIsCleartext(url)) {
+    throw const FormatException(
+      'That rule-set link uses unencrypted http — anyone '
+      'on the network path could replace its routing '
+      'rules. Use the https:// form, or confirm the '
+      'cleartext risk explicitly.',
+    );
+  }
   final body = await fetcher(url);
+  if (body.length > rulesetBodyMaxBytes) {
+    throw const FormatException(
+      'That rule-set is too large — a routing rule-set '
+      'is a small JSON document, so this answer was '
+      'refused instead of being read into memory.',
+    );
+  }
   return parseRulesetBody(body);
 }
 

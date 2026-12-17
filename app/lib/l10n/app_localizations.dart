@@ -4540,7 +4540,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsBlockAllTrafficWhile.
   ///
   /// In en, this message translates to:
-  /// **'Block all traffic while the tunnel is down, including the auto-reconnect wait. Psiphon, Lantern and OpenVPN sessions are covered too (build 2125), URnetwork sessions since build 2156; Mozilla and AmneziaWG are not.'**
+  /// **'Block all traffic while the tunnel is down, including the auto-reconnect wait. Psiphon, Lantern, OpenVPN and URnetwork sessions are covered too; Mozilla and AmneziaWG are not.'**
   String get emberSettingsBlockAllTrafficWhile;
 
   /// No description provided for @emberSettingsBlockAllTrafficWhile2.
@@ -4930,7 +4930,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsDropsEveryUdpPacket.
   ///
   /// In en, this message translates to:
-  /// **'Drops every UDP packet to port 443, QUIC or not, so apps fall back to TCP. V2Ray sessions only — it does not cover DNS-over-QUIC, which resolves on the local endpoint (build 2125, audit A25-35).'**
+  /// **'Drops every UDP packet to port 443, QUIC or not, so apps fall back to TCP. V2Ray sessions only — it does not cover DNS-over-QUIC, which resolves on the local endpoint.'**
   String get emberSettingsDropsEveryUdpPacket;
 
   /// No description provided for @emberSettingsDynamicProtocolSelection.
@@ -15164,7 +15164,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSyncYourConfigsSubscriptionsAnd.
   ///
   /// In en, this message translates to:
-  /// **'Your configs, subscriptions and V2Ray settings, encrypted with a password only you know, stored in a secret gist in your own GitHub account. Push from one device, pull on another. The password is never stored; the token is kept in this device\'s secure keystore vault (build 2116) and sent only to api.github.com.'**
+  /// **'Your configs, subscriptions and V2Ray settings, encrypted with a password only you know, stored in a secret gist in your own GitHub account. Push from one device, pull on another. The password is never stored; the token is kept in this device\'s secure keystore vault and sent only to api.github.com.'**
   String get emberSyncYourConfigsSubscriptionsAnd;
 
   /// No description provided for @emberSyncOpenvpnProfilesPsiphonSettings.
@@ -17702,6 +17702,592 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'More actions for {name}'**
   String emberProfileRowMoreActions(String name);
+
+  /// No description provided for @emberStageStartingCore.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the core…'**
+  String get emberStageStartingCore;
+
+  /// No description provided for @emberStageFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get emberStageFailed;
+
+  /// No description provided for @emberStageVerifyingTunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying the tunnel…'**
+  String get emberStageVerifyingTunnel;
+
+  /// No description provided for @emberStageReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnecting…'**
+  String get emberStageReconnecting;
+
+  /// No description provided for @emberStageOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get emberStageOff;
+
+  /// No description provided for @emberStageStartingEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the engine'**
+  String get emberStageStartingEngine;
+
+  /// No description provided for @emberStageIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get emberStageIdentity;
+
+  /// No description provided for @emberStageCheckingPreviousServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the previous server'**
+  String get emberStageCheckingPreviousServer;
+
+  /// No description provided for @emberStageScanningForServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning for a server'**
+  String get emberStageScanningForServer;
+
+  /// No description provided for @emberStageServerSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'Server selected'**
+  String get emberStageServerSelected;
+
+  /// No description provided for @emberStageHandshake.
+  ///
+  /// In en, this message translates to:
+  /// **'Handshake'**
+  String get emberStageHandshake;
+
+  /// No description provided for @emberStageEstablishingTunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'Establishing the tunnel'**
+  String get emberStageEstablishingTunnel;
+
+  /// No description provided for @emberStageValidatingDataFlow.
+  ///
+  /// In en, this message translates to:
+  /// **'Validating data flow'**
+  String get emberStageValidatingDataFlow;
+
+  /// No description provided for @emberStageDroppedReconnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Dropped — reconnecting'**
+  String get emberStageDroppedReconnecting;
+
+  /// No description provided for @emberStageStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Stopped'**
+  String get emberStageStopped;
+
+  /// No description provided for @emberStageEngineCrashed.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine crashed'**
+  String get emberStageEngineCrashed;
+
+  /// No description provided for @emberStageEngineExited.
+  ///
+  /// In en, this message translates to:
+  /// **'Engine exited (code {code})'**
+  String emberStageEngineExited(String code);
+
+  /// No description provided for @emberSettingsAutomaticRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic refresh'**
+  String get emberSettingsAutomaticRefresh;
+
+  /// No description provided for @emberSettingsAutomaticRefreshSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Master switch: periodically refresh subscriptions (and URnetwork accounts) while the app is open; missed refreshes catch up when you return. Off means nothing refreshes on its own.'**
+  String get emberSettingsAutomaticRefreshSub;
+
+  /// No description provided for @emberSettingsSubPipeline.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription update pipeline'**
+  String get emberSettingsSubPipeline;
+
+  /// No description provided for @emberSettingsSubPipelineSub.
+  ///
+  /// In en, this message translates to:
+  /// **'After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.'**
+  String get emberSettingsSubPipelineSub;
+
+  /// No description provided for @emberImportFromLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from link?'**
+  String get emberImportFromLinkTitle;
+
+  /// No description provided for @emberImportFromLinkMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app sent Ember a {scheme} link{hostPart}{countPart}. Import it? Nothing connects automatically.'**
+  String emberImportFromLinkMessage(
+    String scheme,
+    String hostPart,
+    String countPart,
+  );
+
+  /// No description provided for @emberImportLinkHostPart.
+  ///
+  /// In en, this message translates to:
+  /// **' for {host}'**
+  String emberImportLinkHostPart(String host);
+
+  /// No description provided for @emberImportLinkCountPart.
+  ///
+  /// In en, this message translates to:
+  /// **' ({count} profile(s))'**
+  String emberImportLinkCountPart(String count);
+
+  /// No description provided for @emberImportThisFileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import this file?'**
+  String get emberImportThisFileTitle;
+
+  /// No description provided for @emberImportThisFileMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Another app sent Ember \"{name}\". Import it? Nothing connects automatically.'**
+  String emberImportThisFileMessage(String name);
+
+  /// No description provided for @emberImportInsecureWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.'**
+  String emberImportInsecureWarning(String count);
+
+  /// No description provided for @emberServersDirectScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct scan'**
+  String get emberServersDirectScan;
+
+  /// No description provided for @emberProbeExposureWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'This scan connects directly, outside the tunnel: your network can see the server addresses and names being tested.'**
+  String get emberProbeExposureWarning;
+
+  /// No description provided for @emberAccountsBalancerReserves.
+  ///
+  /// In en, this message translates to:
+  /// **'Balancer reserves'**
+  String get emberAccountsBalancerReserves;
+
+  /// No description provided for @emberAccountsBalancerReservesSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Held back from the pool. A reserve takes over when a member is quarantined after repeated failures. At least 2 configs stay in the pool.'**
+  String get emberAccountsBalancerReservesSub;
+
+  /// No description provided for @emberAccountsReservesNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserves: none held back'**
+  String get emberAccountsReservesNone;
+
+  /// No description provided for @emberAccountsReservesHeldBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Reserves: {count} held back'**
+  String emberAccountsReservesHeldBack(String count);
+
+  /// No description provided for @emberAccountsPickReserves.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick reserves'**
+  String get emberAccountsPickReserves;
+
+  /// No description provided for @emberRegionhopLocationWord.
+  ///
+  /// In en, this message translates to:
+  /// **'LOCATION'**
+  String get emberRegionhopLocationWord;
+
+  /// No description provided for @emberRegionhopLocationsWord.
+  ///
+  /// In en, this message translates to:
+  /// **'LOCATIONS'**
+  String get emberRegionhopLocationsWord;
+
+  /// No description provided for @emberSettingsRulesetImportGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule-set import'**
+  String get emberSettingsRulesetImportGate;
+
+  /// No description provided for @emberSettingsRulesetImportGateSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the row that imports a remote rule-set from a URL.'**
+  String get emberSettingsRulesetImportGateSub;
+
+  /// No description provided for @emberSettingsEffectiveJsonGate.
+  ///
+  /// In en, this message translates to:
+  /// **'Effective JSON'**
+  String get emberSettingsEffectiveJsonGate;
+
+  /// No description provided for @emberSettingsEffectiveJsonGateSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Show the Effective JSON row in a profile\'s diagnostics — what the core actually runs for it.'**
+  String get emberSettingsEffectiveJsonGateSub;
+
+  /// No description provided for @emberDailyDetailedLogWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'While it runs, the core log records connection destinations. Clear the logs after sending the report if you do not want them kept.'**
+  String get emberDailyDetailedLogWarning;
+
+  /// No description provided for @arenaPreparation.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparation'**
+  String get arenaPreparation;
+
+  /// No description provided for @arenaWillInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'For this race, the race will install:'**
+  String get arenaWillInstall;
+
+  /// No description provided for @arenaWillUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'For this race, the race will update:'**
+  String get arenaWillUpdate;
+
+  /// No description provided for @arenaAndUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'And update:'**
+  String get arenaAndUpdate;
+
+  /// No description provided for @arenaInstallSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — Install'**
+  String arenaInstallSuffix(String name);
+
+  /// No description provided for @arenaUpdateSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — Update'**
+  String arenaUpdateSuffix(String name);
+
+  /// No description provided for @arenaPrepNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything goes on your own Cloudflare account. A panel that fails to install sits out and the others go on.'**
+  String get arenaPrepNote;
+
+  /// No description provided for @arenaPrepareAndStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare and start'**
+  String get arenaPrepareAndStart;
+
+  /// No description provided for @arenaPanelRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel race'**
+  String get arenaPanelRace;
+
+  /// No description provided for @arenaPanelRaceSub.
+  ///
+  /// In en, this message translates to:
+  /// **'Every panel on one clean IP — the best one wins.'**
+  String get arenaPanelRaceSub;
+
+  /// No description provided for @arenaIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Every installed panel, one clean IP, measured for real. The race compares panels — not the addresses each one hands out — and the best one wins.'**
+  String get arenaIntro;
+
+  /// No description provided for @arenaLastWinner.
+  ///
+  /// In en, this message translates to:
+  /// **'Last winner: {name}'**
+  String arenaLastWinner(String name);
+
+  /// No description provided for @arenaFullRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Full race: adds speed and stability rounds.'**
+  String get arenaFullRace;
+
+  /// No description provided for @arenaQuickRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick race: qualify, latency and reach.'**
+  String get arenaQuickRace;
+
+  /// No description provided for @arenaRunRace.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the race'**
+  String get arenaRunRace;
+
+  /// No description provided for @arenaLanes.
+  ///
+  /// In en, this message translates to:
+  /// **'Lanes'**
+  String get arenaLanes;
+
+  /// No description provided for @arenaWinnerSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} — Winner'**
+  String arenaWinnerSuffix(String name);
+
+  /// No description provided for @arenaRedeployed.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeployed — run the race again.'**
+  String get arenaRedeployed;
+
+  /// No description provided for @arenaRedeploying.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeploying…'**
+  String get arenaRedeploying;
+
+  /// No description provided for @arenaRedeploy.
+  ///
+  /// In en, this message translates to:
+  /// **'Redeploy {name}'**
+  String arenaRedeploy(String name);
+
+  /// No description provided for @arenaResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get arenaResults;
+
+  /// No description provided for @arenaRacedOnCleanIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Raced on one clean IP: {ip}'**
+  String arenaRacedOnCleanIp(String ip);
+
+  /// No description provided for @arenaNoCleanIp.
+  ///
+  /// In en, this message translates to:
+  /// **'No clean IP held steady; each panel raced on its own address.'**
+  String get arenaNoCleanIp;
+
+  /// No description provided for @arenaBestPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Best panel: {name}'**
+  String arenaBestPanel(String name);
+
+  /// No description provided for @arenaScore.
+  ///
+  /// In en, this message translates to:
+  /// **'Score {score} / 100'**
+  String arenaScore(String score);
+
+  /// No description provided for @arenaMedianSuffix.
+  ///
+  /// In en, this message translates to:
+  /// **' · median {ms}ms'**
+  String arenaMedianSuffix(String ms);
+
+  /// No description provided for @arenaCopyWinnerConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy winner config'**
+  String get arenaCopyWinnerConfig;
+
+  /// No description provided for @arenaSaveWinnerConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Save winner & connect'**
+  String get arenaSaveWinnerConnect;
+
+  /// No description provided for @arenaSavedConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved & connected'**
+  String get arenaSavedConnected;
+
+  /// No description provided for @arenaCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get arenaCopied;
+
+  /// No description provided for @arenaNoWinner.
+  ///
+  /// In en, this message translates to:
+  /// **'No winner — no panel finished the race.'**
+  String get arenaNoWinner;
+
+  /// No description provided for @arenaPhaseIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'Idle'**
+  String get arenaPhaseIdle;
+
+  /// No description provided for @arenaPhasePreparing.
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing'**
+  String get arenaPhasePreparing;
+
+  /// No description provided for @arenaPhaseGettingConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting configs'**
+  String get arenaPhaseGettingConfigs;
+
+  /// No description provided for @arenaPhaseCleanIp.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean IP'**
+  String get arenaPhaseCleanIp;
+
+  /// No description provided for @arenaPhaseQualifying.
+  ///
+  /// In en, this message translates to:
+  /// **'Qualifying'**
+  String get arenaPhaseQualifying;
+
+  /// No description provided for @arenaPhaseLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency'**
+  String get arenaPhaseLatency;
+
+  /// No description provided for @arenaPhaseReach.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach'**
+  String get arenaPhaseReach;
+
+  /// No description provided for @arenaPhaseSpeed.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed'**
+  String get arenaPhaseSpeed;
+
+  /// No description provided for @arenaPhaseStability.
+  ///
+  /// In en, this message translates to:
+  /// **'Stability'**
+  String get arenaPhaseStability;
+
+  /// No description provided for @arenaPhaseDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get arenaPhaseDone;
+
+  /// No description provided for @arenaLaneWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting'**
+  String get arenaLaneWaiting;
+
+  /// No description provided for @arenaLaneInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing'**
+  String get arenaLaneInstalling;
+
+  /// No description provided for @arenaLaneReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready'**
+  String get arenaLaneReady;
+
+  /// No description provided for @arenaLaneRacing.
+  ///
+  /// In en, this message translates to:
+  /// **'Racing'**
+  String get arenaLaneRacing;
+
+  /// No description provided for @arenaLaneOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Out'**
+  String get arenaLaneOut;
+
+  /// No description provided for @arenaLaneFinished.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished'**
+  String get arenaLaneFinished;
+
+  /// No description provided for @arenaErrorNoAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'No Cloudflare account — add one on the Cloudflare page first.'**
+  String get arenaErrorNoAccount;
+
+  /// No description provided for @arenaErrorNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'The race did not start.'**
+  String get arenaErrorNotStarted;
+
+  /// No description provided for @arenaErrorNoResult.
+  ///
+  /// In en, this message translates to:
+  /// **'The race ended with no result — no panel produced a result.'**
+  String get arenaErrorNoResult;
+
+  /// No description provided for @arenaErrorFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The race failed: {error}'**
+  String arenaErrorFailed(String error);
+
+  /// No description provided for @arenaErrorNoInstaller.
+  ///
+  /// In en, this message translates to:
+  /// **'No installer for {code}.'**
+  String arenaErrorNoInstaller(String code);
+
+  /// No description provided for @arenaErrorFetchConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not fetch configs.'**
+  String get arenaErrorFetchConfigs;
+
+  /// No description provided for @emberSettingsUnencryptedRuleset.
+  ///
+  /// In en, this message translates to:
+  /// **'Unencrypted rule-set'**
+  String get emberSettingsUnencryptedRuleset;
+
+  /// No description provided for @emberSettingsThisRulesetAddressUses.
+  ///
+  /// In en, this message translates to:
+  /// **'This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.'**
+  String get emberSettingsThisRulesetAddressUses;
 }
 
 class _AppLocalizationsDelegate

@@ -70,6 +70,39 @@ class UsageRankingPage2196 extends StatefulWidget {
 class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
   UsageWindow _window = UsageWindow.allTime;
 
+  // Round-2 (NEW-5): memoized ranking — the page
+  // rebuilds on every controller notify (2 s poll while
+  // open) and re-sorted every profile each time. The
+  // key carries the store version, the window, the
+  // traffic store identity, the current hour (bounded
+  // windows slide) and a fingerprint of the totals.
+  List<UsageRank>? _ranksCache;
+  Object? _ranksKey;
+
+  List<UsageRank> _ranks() {
+    final xray = widget.xray;
+    var totalsHash = xray.profiles.length;
+    for (final p in xray.profiles) {
+      totalsHash = Object.hash(totalsHash, p.totalUpBytes, p.totalDownBytes);
+    }
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    final key = (
+      xray.profilesVersion,
+      _window,
+      identityHashCode(xray.trafficHistory),
+      nowMs ~/ 3600000,
+      totalsHash,
+    );
+    if (_ranksCache != null && _ranksKey == key) return _ranksCache!;
+    _ranksKey = key;
+    return _ranksCache = usageRanking(
+      xray.profiles,
+      window: _window,
+      nowMs: nowMs,
+      bucketsOf: xray.trafficHistory?.bucketsFor,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -86,13 +119,7 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
     return ListenableBuilder(
       listenable: widget.xray,
       builder: (context, _) {
-        final store = widget.xray.trafficHistory;
-        final ranks = usageRanking(
-          widget.xray.profiles,
-          window: _window,
-          nowMs: DateTime.now().millisecondsSinceEpoch,
-          bucketsOf: store?.bucketsFor,
-        );
+        final ranks = _ranks();
         return _lazyShell(
           title: l.ember2196UsageRanking,
           itemCount: ranks.isEmpty ? 2 : ranks.length + 2,
@@ -152,20 +179,41 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
 // #6 — outbound quality dashboard
 // ------------------------------------------------------------------
 
-class OutboundQualityPage2196 extends StatelessWidget {
+class OutboundQualityPage2196 extends StatefulWidget {
   const OutboundQualityPage2196({super.key, required this.xray});
   final XrayController xray;
 
   @override
+  State<OutboundQualityPage2196> createState() =>
+      _OutboundQualityPage2196State();
+}
+
+class _OutboundQualityPage2196State extends State<OutboundQualityPage2196> {
+  // Round-2 (NEW-5): memoized ranking on the store +
+  // delay-history versions; the outcomes map rebuild and
+  // the sort no longer run on every poll tick.
+  List<OutboundQuality>? _rowsCache;
+  Object? _rowsKey;
+
+  List<OutboundQuality> _rows() {
+    final xray = widget.xray;
+    final key = (xray.profilesVersion, xray.delayHistoryVersion);
+    if (_rowsCache != null && _rowsKey == key) return _rowsCache!;
+    _rowsKey = key;
+    return _rowsCache = outboundQualityRanking(
+      xray.profiles,
+      xray.delayOutcomesByProfile2196(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
+    final xray = widget.xray;
     return ListenableBuilder(
       listenable: xray,
       builder: (context, _) {
-        final rows = outboundQualityRanking(
-          xray.profiles,
-          xray.delayOutcomesByProfile2196(),
-        );
+        final rows = _rows();
         return _lazyShell(
           title: l.ember2196OutboundQuality,
           itemCount: rows.isEmpty ? 1 : rows.length + 1,

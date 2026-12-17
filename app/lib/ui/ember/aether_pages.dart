@@ -6,6 +6,8 @@
 /// vocabulary, its selected endpoint, a Cloudflare trace
 /// through the tunnel) — nothing is decorative data.
 
+import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+
 import 'dart:async';
 
 import '../../l10n/app_localizations.dart';
@@ -23,6 +25,7 @@ import 'cloudflare_page.dart';
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'stage_labels.dart';
 import 'map_widgets.dart';
 import 'warp_country_page.dart';
 import 'warp_settings_page.dart';
@@ -197,15 +200,14 @@ class _AetherStatusCard extends StatelessWidget {
             ).emberAetherPagesCloudflareMasqueInMasque,
             _ => 'CLOUDFLARE · ${title.toUpperCase()}',
           };
-    final stateWord = on &&
-            !controller.exitUnverified &&
-            controller.exitTrace != null
+    final stateWord =
+        on && !controller.exitUnverified && controller.exitTrace != null
         ? AppLocalizations.of(context).emberHomeConnected
         : on
         ? AppLocalizations.of(context).emberShellTunnelUpNotProven
         : state.running || controller.connecting
         ? (state.stageLabel.isNotEmpty
-              ? state.stageLabel
+              ? aetherStageLabel(AppLocalizations.of(context), state)
               : AppLocalizations.of(context).emberWgScanPageConnecting)
         : AppLocalizations.of(context).emberShellNotConnected;
     return Column(
@@ -576,7 +578,7 @@ class _AetherLogCardState extends State<_AetherLogCard> {
               MapActionPill(
                 icon: Icons.copy_rounded,
                 label: AppLocalizations.of(context).emberDnsttSettingsPageCopy,
-                onTap: () => copySensitive(log),
+                onTap: () => copySensitive(scrubDiagnosticText(log)),
               ),
             ],
           ),
@@ -1984,10 +1986,7 @@ class AetherOptionsPage extends StatelessWidget {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    'MASQUE SNI',
-                                    style: Ember.heading,
-                                  ),
+                                  Text('MASQUE SNI', style: Ember.heading),
                                   const SizedBox(height: 3),
                                   Text(
                                     o.sni.isEmpty
@@ -2408,9 +2407,15 @@ class AetherAboutView extends StatelessWidget {
                         width: 9,
                         height: 9,
                         decoration: BoxDecoration(
-                          color: controller.connected
+                          // Round-2 (scan 25): green + bare
+                          // Connected only on a verified exit
+                          // trace (the home hero's rule).
+                          color:
+                              controller.connected &&
+                                  !controller.exitUnverified &&
+                                  controller.exitTrace != null
                               ? Ember.green
-                              : state.running
+                              : controller.connected || state.running
                               ? Ember.amber
                               : Ember.faint,
                           shape: BoxShape.circle,
@@ -2418,8 +2423,13 @@ class AetherAboutView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        controller.connected
+                        controller.connected &&
+                                !controller.exitUnverified &&
+                                controller.exitTrace != null
                             ? AppLocalizations.of(context).emberHomeConnected
+                            : controller.connected
+                            ? AppLocalizations.of(context)
+                                  .emberShellTunnelUpNotProven
                             : state.running
                             ? AppLocalizations.of(context)
                                   .emberWgScanPageConnecting

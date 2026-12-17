@@ -19,6 +19,7 @@
 library;
 
 import 'dart:async';
+
 import 'map_widgets.dart' show OverlayGuard;
 import '../../l10n/app_localizations.dart';
 
@@ -31,11 +32,11 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'visible_poll.dart';
 
 Future<void> openRegionHop(BuildContext context, XrayController xray) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => RegionHopPage(xray: xray)),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => RegionHopPage(xray: xray)));
 
 class RegionHopPage extends StatefulWidget {
   const RegionHopPage({super.key, required this.xray});
@@ -82,11 +83,21 @@ String regionHopEffectivePanelUrl(String stored) {
   return stored;
 }
 
-class _RegionHopPageState extends State<RegionHopPage> {
+class _RegionHopPageState extends State<RegionHopPage>
+    with WidgetsBindingObserver, VisiblePagePoll {
+  // Round-2 (scan 93): the 5 s panel poll runs only
+  // while wanted AND foregrounded + visible (it used to
+  // check route currency but not app background).
+  bool _pollWanted = false;
+  @override
+  Duration get pollPeriod => const Duration(seconds: 5);
+  @override
+  bool get pollWanted => _pollWanted;
+  @override
+  void onPollTick() => unawaited(_refresh());
+
   late final TextEditingController _url = TextEditingController(
-    text: regionHopEffectivePanelUrl(
-      widget.xray.settings.regionHopPanelUrl,
-    ),
+    text: regionHopEffectivePanelUrl(widget.xray.settings.regionHopPanelUrl),
   );
   late final TextEditingController _password = TextEditingController(
     text: _effectiveRegionHopValue(
@@ -136,7 +147,6 @@ class _RegionHopPageState extends State<RegionHopPage> {
   final Set<String> _acting = {};
   bool _connectBusy = false;
   String? _previousSelection;
-  Timer? _pollTimer;
 
   XraySettings get _settings => widget.xray.settings;
 
@@ -162,17 +172,14 @@ class _RegionHopPageState extends State<RegionHopPage> {
 
   @override
   void dispose() {
-    _pollTimer?.cancel();
     _url.dispose();
     _password.dispose();
     _relays.dispose();
     super.dispose();
   }
 
-  RegionHopRelayBlock get _relayBlock => parseRegionHopRelays(
-    _relays.text,
-    l: AppLocalizations.of(context),
-  );
+  RegionHopRelayBlock get _relayBlock =>
+      parseRegionHopRelays(_relays.text, l: AppLocalizations.of(context));
 
   Future<void> _persistFields() async {
     _settings
@@ -193,19 +200,21 @@ class _RegionHopPageState extends State<RegionHopPage> {
       _loginBusy = true;
       if (!silent) _pageError = null;
     });
-    final client = RegionHopClient(
-      // Build 2149 (audit A43-26): connect uses the
-      // migrated URL too, explicitly — not merely
-      // whatever the field happened to be initialised
-      // with.
-      panelUrl: regionHopEffectivePanelUrl(_url.text),
-      password: _password.text,
-      // Build 2141: the fetch's single retry journals its
-      // transition (sanitized failure tokens only).
-      // Build 2142: each fetch's conclusion journals its
-      // phase timings on failure / recovery transitions.
-    )..onStatusRetry = _journal.fetchRetrying
-      ..onStatusPhases = _journal.fetchPhases;
+    final client =
+        RegionHopClient(
+            // Build 2149 (audit A43-26): connect uses the
+            // migrated URL too, explicitly — not merely
+            // whatever the field happened to be initialised
+            // with.
+            panelUrl: regionHopEffectivePanelUrl(_url.text),
+            password: _password.text,
+            // Build 2141: the fetch's single retry journals its
+            // transition (sanitized failure tokens only).
+            // Build 2142: each fetch's conclusion journals its
+            // phase timings on failure / recovery transitions.
+          )
+          ..onStatusRetry = _journal.fetchRetrying
+          ..onStatusPhases = _journal.fetchPhases;
     try {
       await client.login();
       _journal.loginOk();
@@ -239,13 +248,13 @@ class _RegionHopPageState extends State<RegionHopPage> {
   }
 
   void _startPolling() {
-    _pollTimer?.cancel();
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      // Only while this page is the visible route.
-      if (ModalRoute.of(context)?.isCurrent ?? false) {
-        unawaited(_refresh());
-      }
-    });
+    _pollWanted = true;
+    syncVisiblePoll();
+  }
+
+  void _stopPolling() {
+    _pollWanted = false;
+    syncVisiblePoll();
   }
 
   Future<void> _refresh() async {
@@ -276,8 +285,7 @@ class _RegionHopPageState extends State<RegionHopPage> {
       // by hand when he has dealt with it.
       if (e.kind == RegionHopErrorKind.loginFailed ||
           e.kind == RegionHopErrorKind.lockout) {
-        _pollTimer?.cancel();
-        _pollTimer = null;
+        _stopPolling();
         _authStopped = true;
         // Build 2149 (expansion 4): a detected panel
         // lockout lands in the day's problem report.
@@ -286,7 +294,8 @@ class _RegionHopPageState extends State<RegionHopPage> {
             type: ProblemTypes.regionHopLockout,
             engine: AppLocalizations.of(context).emberRegionhopPageRegionhop,
             stage: 'panel login',
-            reason: AppLocalizations.of(context).emberRegionhopPageThePanelReportedToo,
+            reason: AppLocalizations.of(context)
+                .emberRegionhopPageThePanelReportedToo,
           );
         }
       }
@@ -299,7 +308,10 @@ class _RegionHopPageState extends State<RegionHopPage> {
         // this failure — never claim the panel is empty
         // (build 2140, leg B).
         _listState = RegionHopListState.loadFailed;
-        _listLoadError = regionHopErrorText(e.kind, AppLocalizations.of(context));
+        _listLoadError = regionHopErrorText(
+          e.kind,
+          AppLocalizations.of(context),
+        );
       });
     } finally {
       _pollBusy = false;
@@ -320,7 +332,12 @@ class _RegionHopPageState extends State<RegionHopPage> {
     } on RegionHopException catch (e) {
       _journal.probeFailed(location.name, e.kind);
       if (!mounted) return;
-      setState(() => _rowError = regionHopErrorText(e.kind, AppLocalizations.of(context)));
+      setState(
+        () => _rowError = regionHopErrorText(
+          e.kind,
+          AppLocalizations.of(context),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _probing.remove(location.name));
     }
@@ -344,13 +361,21 @@ class _RegionHopPageState extends State<RegionHopPage> {
     } on RegionHopException catch (e) {
       _journal.actionFailed(location.name, start, e.kind);
       if (!mounted) return;
-      setState(() => _rowError = regionHopErrorText(e.kind, AppLocalizations.of(context)));
+      setState(
+        () => _rowError = regionHopErrorText(
+          e.kind,
+          AppLocalizations.of(context),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _acting.remove(location.name));
     }
   }
 
-  Future<void> _connect(RegionHopLocation location, RegionHopRelay relay) async {
+  Future<void> _connect(
+    RegionHopLocation location,
+    RegionHopRelay relay,
+  ) async {
     if (_connectBusy) return;
     setState(() => _connectBusy = true);
     try {
@@ -400,134 +425,147 @@ class _RegionHopPageState extends State<RegionHopPage> {
 
   @override
   Widget build(BuildContext context) {
-    return OverlayGuard(child: Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Ember.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        foregroundColor: Ember.text,
-      ),
-      // Build 2147 (strict-audit F1): the banded ground.
-      body: EmberBackground(
-        banded: true,
-        child: ListenableBuilder(
-          listenable: widget.xray,
-          builder: (context, _) => ListView(
-            padding: EdgeInsets.fromLTRB(
-              18,
-              MediaQuery.of(context).padding.top + kToolbarHeight + 6,
-              18,
-              24,
-            ),
-            children: [
-              // Build 2144 (reskin): the samples' huge light
-              // page title (the AppBar keeps only the back
-              // arrow).
-              Text(AppLocalizations.of(context).emberRegionhopPageRegionhop, style: Ember.hero),
-              const SizedBox(height: 6),
-              // Build 2145 (composition rebuild, pro6-regionhop
-              // sample): the sample's subtitle line under the
-              // hero title (the sample's own wording), then a
-              // panel-state line built ONLY from this page's
-              // real state — the connected location when a
-              // session is live here, the stale flag when the
-              // last fetch failed, otherwise the loaded row
-              // count. Panel uptime and panel-level Stop /
-              // Restart are GAPS: the client exposes neither
-              // (actions stay per-location Start/Stop).
-               Text(
-                AppLocalizations.of(context).emberRegionhopPageSelfHostedPsiphonPanel,
-                style: TextStyle(
-                  fontSize: Ember.fontDisplay,
-                  fontWeight: FontWeight.w300,
-                  color: Ember.dim,
+    return OverlayGuard(
+      child: Scaffold(
+        extendBodyBehindAppBar: true,
+        backgroundColor: Ember.bg,
+        appBar: AppBar(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          foregroundColor: Ember.text,
+        ),
+        // Build 2147 (strict-audit F1): the banded ground.
+        body: EmberBackground(
+          banded: true,
+          child: ListenableBuilder(
+            listenable: widget.xray,
+            builder: (context, _) => ListView(
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
+              children: [
+                // Build 2144 (reskin): the samples' huge light
+                // page title (the AppBar keeps only the back
+                // arrow).
+                Text(
+                  AppLocalizations.of(context).emberRegionhopPageRegionhop,
+                  style: Ember.hero,
                 ),
-              ),
-              const SizedBox(height: 12),
-              _PanelStateLine(
-                xray: widget.xray,
-                inList: _inList,
-                locations: _locations,
-                stale: _stale,
-                listState: _listState,
-              ),
-              const SizedBox(height: 18),
-              if (!_inList)
-                _SetupSection(
-                  urlController: _url,
-                  passwordController: _password,
-                  relaysController: _relays,
-                  relayErrors: _relayBlock.errors,
-                  pageError: _pageError,
-                  loginBusy: _loginBusy,
-                  onRelaysChanged: () => setState(() {}),
-                  onConnect: _loginBusy
-                      ? null
-                      : () => unawaited(_connectToPanel()),
-                )
-              else ...[
-                if (_pageError != null) regionHopErrorLine(_pageError!),
-                if (_rowError != null) regionHopErrorLine(_rowError!),
-                _Section(
-                  title: AppLocalizations.of(context).locationsSection,
-                  children: [
-                  if (_locations.isEmpty)
-                    RegionHopListEmpty(
-                      state: _listState,
-                      error: _listLoadError,
-                    )
-                  else
-                    for (final location in _locations)
-                      _LocationRow(
-                        location: location,
-                        xray: widget.xray,
-                        relay: _relayBlock.relays[location.name],
-                        probe: _probes[location.name],
-                        stale: _stale,
-                        connectBusy: _connectBusy,
-                        probing: _probing.contains(location.name),
-                        acting: _acting.contains(location.name),
-                        onCheck: () => unawaited(_probe(location)),
-                        onStart: () => unawaited(_act(location, true)),
-                        onStop: () => unawaited(_act(location, false)),
-                        onConnect: _relayBlock.relays[location.name] == null
-                            ? null
-                            : () => unawaited(
-                                _connect(
-                                  location,
-                                  _relayBlock.relays[location.name]!,
-                                ),
-                              ),
-                        onDisconnect: () => unawaited(_disconnect()),
+                const SizedBox(height: 6),
+                // Build 2145 (composition rebuild, pro6-regionhop
+                // sample): the sample's subtitle line under the
+                // hero title (the sample's own wording), then a
+                // panel-state line built ONLY from this page's
+                // real state — the connected location when a
+                // session is live here, the stale flag when the
+                // last fetch failed, otherwise the loaded row
+                // count. Panel uptime and panel-level Stop /
+                // Restart are GAPS: the client exposes neither
+                // (actions stay per-location Start/Stop).
+                Text(
+                  AppLocalizations.of(context)
+                      .emberRegionhopPageSelfHostedPsiphonPanel,
+                  style: TextStyle(
+                    fontSize: Ember.fontDisplay,
+                    fontWeight: FontWeight.w300,
+                    color: Ember.dim,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                _PanelStateLine(
+                  xray: widget.xray,
+                  inList: _inList,
+                  locations: _locations,
+                  stale: _stale,
+                  listState: _listState,
+                ),
+                const SizedBox(height: 18),
+                if (!_inList)
+                  _SetupSection(
+                    urlController: _url,
+                    passwordController: _password,
+                    relaysController: _relays,
+                    relayErrors: _relayBlock.errors,
+                    pageError: _pageError,
+                    loginBusy: _loginBusy,
+                    onRelaysChanged: () => setState(() {}),
+                    onConnect: _loginBusy
+                        ? null
+                        : () => unawaited(_connectToPanel()),
+                  )
+                else ...[
+                  if (_pageError != null) regionHopErrorLine(_pageError!),
+                  if (_rowError != null) regionHopErrorLine(_rowError!),
+                  _Section(
+                    title: AppLocalizations.of(context).locationsSection,
+                    children: [
+                      if (_locations.isEmpty)
+                        RegionHopListEmpty(
+                          state: _listState,
+                          error: _listLoadError,
+                        )
+                      else
+                        for (final location in _locations)
+                          _LocationRow(
+                            location: location,
+                            xray: widget.xray,
+                            relay: _relayBlock.relays[location.name],
+                            probe: _probes[location.name],
+                            stale: _stale,
+                            connectBusy: _connectBusy,
+                            probing: _probing.contains(location.name),
+                            acting: _acting.contains(location.name),
+                            onCheck: () => unawaited(_probe(location)),
+                            onStart: () => unawaited(_act(location, true)),
+                            onStop: () => unawaited(_act(location, false)),
+                            onConnect: _relayBlock.relays[location.name] == null
+                                ? null
+                                : () => unawaited(
+                                    _connect(
+                                      location,
+                                      _relayBlock.relays[location.name]!,
+                                    ),
+                                  ),
+                            onDisconnect: () => unawaited(_disconnect()),
+                          ),
+                    ],
+                  ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      // Build 2149 (audit A43-01): after an
+                      // auth-stopped poll, the way back is a
+                      // deliberate tap — a fresh client, one
+                      // login attempt, the owner's action.
+                      if (_authStopped)
+                        regionHopSmallButton(
+                          AppLocalizations.of(context).emberLabelReconnect,
+                          () {
+                            setState(() => _authStopped = false);
+                            unawaited(_connectToPanel());
+                          },
+                        ),
+                      if (_authStopped) const SizedBox(width: 10),
+                      regionHopSmallButton(
+                        AppLocalizations.of(context)
+                            .emberRegionhopPageEditPanelDetails,
+                        () {
+                          _stopPolling();
+                          setState(() => _inList = false);
+                        },
                       ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    // Build 2149 (audit A43-01): after an
-                    // auth-stopped poll, the way back is a
-                    // deliberate tap — a fresh client, one
-                    // login attempt, the owner's action.
-                    if (_authStopped)
-                      regionHopSmallButton(AppLocalizations.of(context).emberLabelReconnect, () {
-                        setState(() => _authStopped = false);
-                        unawaited(_connectToPanel());
-                      }),
-                    if (_authStopped) const SizedBox(width: 10),
-                    regionHopSmallButton(AppLocalizations.of(context).emberRegionhopPageEditPanelDetails, () {
-                      _pollTimer?.cancel();
-                      setState(() => _inList = false);
-                    }),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
-    ));
+    );
   }
 }
 
@@ -558,11 +596,16 @@ class RegionHopListEmpty extends StatelessWidget {
   Widget build(BuildContext context) {
     if (state == RegionHopListState.loadFailed) {
       return regionHopErrorLine(
-        AppLocalizations.of(context).emberRegionhopPageCouldNotLoadThe((error ?? 'unknown error').toString()),
+        AppLocalizations.of(context).emberRegionhopPageCouldNotLoadThe(
+          (error ?? 'unknown error').toString(),
+        ),
       );
     }
     if (state == RegionHopListState.loading) {
-      return Text(AppLocalizations.of(context).emberUrnetworkEnginePagesLoadingLocations, style: Ember.dimStyle);
+      return Text(
+        AppLocalizations.of(context).emberUrnetworkEnginePagesLoadingLocations,
+        style: Ember.dimStyle,
+      );
     }
     return Text(
       AppLocalizations.of(context).emberRegionhopPageNoLocationsOnThis,
@@ -632,10 +675,7 @@ class RegionHopJournal {
     if (signature == _fetchSignature) return;
     _fetchSignature = signature;
     _retrySignature = null;
-    _add(
-      'status fetch ok — $rows location${rows == 1 ? '' : 's'}',
-      ok: true,
-    );
+    _add('status fetch ok — $rows location${rows == 1 ? '' : 's'}', ok: true);
   }
 
   /// The status fetch's first attempt failed on the
@@ -697,10 +737,7 @@ class RegionHopJournal {
   }
 
   void actionFailed(String name, bool start, RegionHopErrorKind kind) {
-    _add(
-      '${start ? 'start' : 'stop'} $name failed — ${kind.name}',
-      ok: false,
-    );
+    _add('${start ? 'start' : 'stop'} $name failed — ${kind.name}', ok: false);
   }
 }
 
@@ -710,10 +747,7 @@ Widget regionHopErrorLine(String text) => Padding(
   padding: const EdgeInsets.only(top: 2, bottom: 6),
   child: Text(
     text,
-    style: Ember.body.copyWith(
-      color: Ember.orange,
-      fontSize: Ember.fontSmall,
-    ),
+    style: Ember.body.copyWith(color: Ember.orange, fontSize: Ember.fontSmall),
   ),
 );
 
@@ -761,9 +795,7 @@ Widget regionHopConnectPill(
         borderRadius: BorderRadius.circular(999),
         border: filled
             ? null
-            : Border.all(
-                color: onTap == null ? MapUi.line : MapUi.lineStrong,
-              ),
+            : Border.all(color: onTap == null ? MapUi.line : MapUi.lineStrong),
       ),
       child: Text(
         label,
@@ -845,7 +877,8 @@ class RegionHopLocationTile extends StatelessWidget {
     final exitLine = p != null && p.ok && p.ip.isNotEmpty
         ? AppLocalizations.of(context).emberRegionhopPageExit((p.ip).toString())
         : location.exitRegion.isNotEmpty
-        ? AppLocalizations.of(context).emberRegionhopPageExit2((location.exitRegion).toString())
+        ? AppLocalizations.of(context)
+              .emberRegionhopPageExit2((location.exitRegion).toString())
         : AppLocalizations.of(context).emberRegionhopPageNoExitMeasuredYet;
     // Build 2144 (reskin, pro6-regionhop sample): the row is
     // typographic — huge light country-code letters, the
@@ -931,7 +964,10 @@ class RegionHopLocationTile extends StatelessWidget {
                               color: Ember.text,
                             ),
                           ),
-                          _TileChip(location: location, sessionHere: sessionHere),
+                          _TileChip(
+                            location: location,
+                            sessionHere: sessionHere,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 4),
@@ -952,9 +988,7 @@ class RegionHopLocationTile extends StatelessWidget {
                           style: TextStyle(
                             fontFamily: 'monospace',
                             fontSize: Ember.fontSmall,
-                            color: p != null && p.ok
-                                ? Ember.orange
-                                : Ember.dim,
+                            color: p != null && p.ok ? Ember.orange : Ember.dim,
                           ),
                         ),
                       ),
@@ -1010,20 +1044,30 @@ class RegionHopLocationTile extends StatelessWidget {
               regionHopErrorLine(p.detail),
             if (sessionHere && !sessionVerified)
               regionHopErrorLine(
-                AppLocalizations.of(context).emberRegionhopPageTheTunnelIsUp((location.name).toString()),
+                AppLocalizations.of(
+                  context,
+                ).emberRegionhopPageTheTunnelIsUp((location.name).toString()),
               ),
             const SizedBox(height: 8),
             Row(
               children: [
                 regionHopSmallButton(
-                  probing ? 'Checking…' : AppLocalizations.of(context).emberCheck,
+                  probing
+                      ? 'Checking…'
+                      : AppLocalizations.of(context).emberCheck,
                   probing ? null : onCheck,
                 ),
                 const SizedBox(width: 8),
                 if (location.isActive)
-                  regionHopSmallButton(AppLocalizations.of(context).emberLabelStop, acting ? null : onStop)
+                  regionHopSmallButton(
+                    AppLocalizations.of(context).emberLabelStop,
+                    acting ? null : onStop,
+                  )
                 else
-                  regionHopSmallButton(AppLocalizations.of(context).start, acting ? null : onStart),
+                  regionHopSmallButton(
+                    AppLocalizations.of(context).start,
+                    acting ? null : onStart,
+                  ),
               ],
             ),
             // The reason a row cannot connect is a line of
@@ -1167,7 +1211,8 @@ class _SetupSection extends StatelessWidget {
       _SetupField(
         controller: urlController,
         label: AppLocalizations.of(context).emberRegionhopPagePanelUrl,
-        hint: AppLocalizations.of(context).emberRegionhopPageTheFullPanelAddress,
+        hint: AppLocalizations.of(context)
+            .emberRegionhopPageTheFullPanelAddress,
       ),
       _SetupField(
         controller: passwordController,
@@ -1196,7 +1241,7 @@ class _SetupSection extends StatelessWidget {
                     color: Ember.orange,
                   ),
                 )
-              :  Text(
+              : Text(
                   AppLocalizations.of(context).emberRegionhopPageConnectToPanel,
                   style: TextStyle(color: Ember.orange),
                 ),
@@ -1240,16 +1285,37 @@ class _PanelStateLine extends StatelessWidget {
       }
     }
     final (dotColor, label) = !inList
-        ? (Ember.faint, AppLocalizations.of(context).emberRegionhopPagePanelNotConnected)
+        ? (
+            Ember.faint,
+            AppLocalizations.of(context).emberRegionhopPagePanelNotConnected,
+          )
         : connectedRegion.isNotEmpty
-        ? (Ember.green, AppLocalizations.of(context).emberRegionhopPageConnected((connectedRegion.toUpperCase()).toString()))
+        ? (
+            Ember.green,
+            AppLocalizations.of(context).emberRegionhopPageConnected(
+              (connectedRegion.toUpperCase()).toString(),
+            ),
+          )
         : stale
-        ? (Ember.orange, AppLocalizations.of(context).emberRegionhopPagePanelUnreachable)
+        ? (
+            Ember.orange,
+            AppLocalizations.of(context).emberRegionhopPagePanelUnreachable,
+          )
         : listState == RegionHopListState.loading
-        ? (Ember.faint, AppLocalizations.of(context).emberRegionhopPageLoadingLocations)
+        ? (
+            Ember.faint,
+            AppLocalizations.of(context).emberRegionhopPageLoadingLocations,
+          )
         : (
             Ember.green,
-            AppLocalizations.of(context).emberRegionhopPagePanel((latDigits(locations.length)).toString(), (locations.length == 1 ? 'LOCATION' : 'LOCATIONS').toString()),
+            AppLocalizations.of(context).emberRegionhopPagePanel(
+              (latDigits(locations.length)).toString(),
+              (locations.length == 1
+                      ? AppLocalizations.of(context).emberRegionhopLocationWord
+                      : AppLocalizations.of(context)
+                            .emberRegionhopLocationsWord)
+                  .toString(),
+            ),
           );
     return Row(
       children: [

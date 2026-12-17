@@ -27,12 +27,11 @@ class NetworkIdentity {
 
   static const none = NetworkIdentity(transport: 'none');
 
-  factory NetworkIdentity.fromMap(Map<dynamic, dynamic> m) =>
-      NetworkIdentity(
-        transport: m['transport'] as String? ?? 'none',
-        ssid: m['ssid'] as String? ?? '',
-        operatorName: m['operator'] as String? ?? '',
-      );
+  factory NetworkIdentity.fromMap(Map<dynamic, dynamic> m) => NetworkIdentity(
+    transport: m['transport'] as String? ?? 'none',
+    ssid: m['ssid'] as String? ?? '',
+    operatorName: m['operator'] as String? ?? '',
+  );
 
   bool get isWifi => transport == 'wifi';
   bool get isMobile => transport == 'mobile';
@@ -56,11 +55,7 @@ class NetworkIdentity {
 /// hand the file over. The shape is the picker's {name, content},
 /// so the import path treats both alike.
 class OvpnIntentFile {
-  const OvpnIntentFile({
-    required this.name,
-    required this.content,
-    this.error,
-  });
+  const OvpnIntentFile({required this.name, required this.content, this.error});
 
   final String name;
   final String content;
@@ -68,12 +63,11 @@ class OvpnIntentFile {
 
   bool get isError => error != null;
 
-  factory OvpnIntentFile.fromMap(Map<dynamic, dynamic> m) =>
-      OvpnIntentFile(
-        name: (m['name'] as String?) ?? 'profile.ovpn',
-        content: (m['content'] as String?) ?? '',
-        error: m['error'] as String?,
-      );
+  factory OvpnIntentFile.fromMap(Map<dynamic, dynamic> m) => OvpnIntentFile(
+    name: (m['name'] as String?) ?? 'profile.ovpn',
+    content: (m['content'] as String?) ?? '',
+    error: m['error'] as String?,
+  );
 }
 
 /// Build 2162 (item 9): whether [identity] reports NO network
@@ -154,6 +148,18 @@ class NetworkInfoService {
     return _screenOffRequests.stream;
   }
 
+  static final StreamController<bool> _powerChanges =
+      StreamController<bool>.broadcast();
+
+  /// Power connected (true) / disconnected (false)
+  /// broadcasts, forwarded by MainActivity. The battery
+  /// report uses them to taint a session that charged
+  /// mid-window (scan 28).
+  static Stream<bool> get powerChanges {
+    _armHandler();
+    return _powerChanges.stream;
+  }
+
   static final StreamController<String> _shortcutConnectRequests =
       StreamController<String>.broadcast();
 
@@ -176,6 +182,8 @@ class NetworkInfoService {
         _rotateRequests.add(null);
       } else if (call.method == 'screenOff') {
         _screenOffRequests.add(null);
+      } else if (call.method == 'powerChanged') {
+        _powerChanges.add(call.arguments == true);
       } else if (call.method == 'openOvpnFile' && call.arguments is Map) {
         _openOvpnFiles.add(
           OvpnIntentFile.fromMap(call.arguments as Map<dynamic, dynamic>),
