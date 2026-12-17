@@ -39,7 +39,7 @@ const path = require('path'); // BUILD 2069: engine-folder cwd
 const { spawn } = require('child_process');
 const { spawnGuard } = require('./manager-boundary');
 const { canonical } = require('./core-paths');
-const { scrubLogLineForExport, isAccessLogLine } = require('./host-log');
+const { scrubChildLineForDisk, isAccessLogLine } = require('./host-log');
 
 const MAX_LINE = 8192;            // exec_launcher.go maxLine
 const SCAN_MAX = MAX_LINE + 1024; // the Go scanner's buffer cap
@@ -458,9 +458,9 @@ class ProcManager {
     /* H12 (privacy law): child output never lands raw on disk.
      * Access-class lines (destinations) are dropped from the
      * file log entirely; every other child line is scrubbed
-     * with the export scrubber before logging. The renderer
+     * with the fast disk scrubber before logging. The renderer
      * still receives the live line in memory (Logs page). */
-    const diskLine = isAccessLogLine(line) ? null : scrubLogLineForExport(line);
+    const diskLine = isAccessLogLine(line) ? null : scrubChildLineForDisk(line);
     if (diskLine !== null) {
       if (isTunProc(name)) {
         this._log('ember-service: ' + name + ' ' + stream + ': ' + diskLine);
@@ -488,6 +488,21 @@ class ProcManager {
     for (const h of this.hooks.slice()) {
       if (this.boundary) this.boundary.run('proc-manager', 'lineHook', () => h(name, stream, line));
       else { try { h(name, stream, line); } catch {} }
+    }
+    /* PERF: access-class lines flood at browsing rates; the
+     * renderer keeps a capped sample (20/s) plus a suppressed
+     * count — never a WS/DOM storm. Other lines pass whole. */
+    if (diskLine === null) {
+      const now = Date.now();
+      if (!this._accessWindow || now - this._accessWindow.start >= 1000) {
+        if (this._accessWindow && this._accessWindow.suppressed > 0) {
+          this._emit({ v: 1, event: 'proc.output', data: { name, stream,
+            line: '[access lines suppressed: ' + this._accessWindow.suppressed + ']' } });
+        }
+        this._accessWindow = { start: now, sent: 0, suppressed: 0 };
+      }
+      if (this._accessWindow.sent >= 20) { this._accessWindow.suppressed++; return; }
+      this._accessWindow.sent++;
     }
     this._emit({ v: 1, event: 'proc.output', data: { name, stream, line } });
   }

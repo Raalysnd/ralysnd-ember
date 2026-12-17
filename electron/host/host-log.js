@@ -328,6 +328,26 @@ function scrubDottedToken(token) {
   }
   return '[host]';
 }
+/* PERF (owner lag report 2026-12-17): the export scrubber
+ * costs ~300 us/line (measured) — far too heavy for the
+ * per-child-line disk path at access-line rates. This fast
+ * disk scrubber redacts the same classes that matter on
+ * disk (destinations, IPs, URLs, UUIDs, long tokens,
+ * credential label=value) with a handful of regexes.
+ * Reports/exports still use the full scrubber. */
+const DISK_SCRUB_RES = [
+  [/\b[a-z][a-z0-9+.-]*:\/\/[^\s'")]+/gi, '[url]'],
+  [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
+  [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],
+  [/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(:\d{1,5})?\b/gi, '[host]$1'],
+  [/\b(password|passwd|token|secret|authorization|cookie|api[-_]?key|private[-_]?key|psk|otp|pin)\b(\s*[:=]\s*)\S+/gi, '$1$2[redacted]'],
+  [/\b[A-Za-z0-9+/=_-]{40,}\b/g, '[token]'],
+];
+function scrubChildLineForDisk(text) {
+  let out = String(text == null ? '' : text);
+  for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
+  return out;
+}
 function scrubLogLineForExport(text) {
   /* BUILD 2084 (freeze): compile the scrub machinery ONCE
    * and reuse it — rebuilding ~50 huge regexes per call
@@ -1853,5 +1873,5 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
    * builders + probe, scrubbed export. */
   isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
-  scrubLogLineForExport, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
+  scrubLogLineForExport, scrubChildLineForDisk, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
   readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };

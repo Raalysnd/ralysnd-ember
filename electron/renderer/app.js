@@ -3629,8 +3629,15 @@ function wireMozillaDonorHooks() {
   /* BUILD 2060: the controller's status poll reports each tick
    * through this hook — repaint the account card while the
    * Mozilla page is shown (the old loop's 2 s repaint). */
-  CTRLS.mozilla.onStatusHook = () => {
-    if (currentScreen === 'mozilla') paintMozillaAccount().catch(() => {});
+  let mozPaintSig = null;
+  CTRLS.mozilla.onStatusHook = (status, accounts) => {
+    if (currentScreen !== 'mozilla') return;
+    /* PERF: 2 s poll must not repaint an unchanged card. */
+    let sig = null;
+    try { sig = JSON.stringify([status, accounts]); } catch {}
+    if (sig !== null && sig === mozPaintSig) return;
+    mozPaintSig = sig;
+    paintMozillaAccount().catch(() => {});
   };
 }
 wireMozillaDonorHooks();

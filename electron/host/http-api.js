@@ -262,6 +262,9 @@ function createHttpApi(deps) {
    * so ordering (lines before their proc.exit) is kept. */
   function broadcast(ev) {
     if (ev && ev.event === 'proc.output') {
+      /* Bounded queue: a flooding child can never grow host
+       * memory or deliver a multi-second stale burst. */
+      if (outputQueue.length >= 4000) outputQueue.splice(0, outputQueue.length - 3999);
       outputQueue.push(ev);
       if (!outputTimer) {
         outputTimer = setTimeout(flushOutput, OUTPUT_BATCH_MS);
