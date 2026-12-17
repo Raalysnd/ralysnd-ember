@@ -936,7 +936,7 @@ function coreDir() { return engineDir('core'); }
  * keep it on uninstall). Must be set before app ready, before any
  * getPath('userData') call — the store and the secret vault both live
  * under userData. Dev runs keep Electron's default userData. */
-if (app.isPackaged) {
+if (app.isPackaged && !process.argv.includes('--uninstall-cleanup')) {
   try { app.setPath('userData', path.join(appRoot(), 'user-data')); } catch {}
 }
 
