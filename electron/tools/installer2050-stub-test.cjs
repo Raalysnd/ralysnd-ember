@@ -981,6 +981,47 @@ function sectionPins() {
       'I: 2091 CI fix 2 — smoke asserts {app}\\ember-wfp-disarm.ps1 present after BOTH installs and byte-identical to the repo script');
     ok((build.match(/ember-wfp-disarm\.ps1 survived/g) || []).length === 2,
       'I: 2091 CI fix 2 — smoke asserts {app}\\ember-wfp-disarm.ps1 gone after BOTH uninstalls (leaves-behind)');
+    /* REPAIR 2093 CI fix (run 50141676409) regression lock:
+     * the silent uninstall aborted (helper state unknown ->
+     * static disarm script exited 1 -> Runtime error
+     * 125:1035) on a machine with NOTHING armed. Cause: the
+     * script compared the [uint32] FWP_E_SUBLAYER_NOT_FOUND
+     * return (2150760455) against the hex literal 0x80320007,
+     * which PowerShell parses as the negative [int32]
+     * -2144206841 — never equal, so "already gone" threw.
+     * Dormant until 2092 Low 7 made the provider/sublayer
+     * delete unconditional (no early exit on no filters).
+     * The codes are decimal [uint32] casts now (the hex 'u'
+     * suffix needs PS 6.2+; the uninstaller runs
+     * powershell.exe 5.1). Pin: no sign-bit hex literal in
+     * disarm code, the three exact constants, each delete
+     * tolerating ONLY its own not-found code and throwing on
+     * anything else (a real armed failure must still abort),
+     * the final re-read verdict, and the smoke's second,
+     * none-present run through powershell.exe. */
+    const disarmCode = disarmRaw.split('\n')
+      .filter((l) => !/^\s*#/.test(l))
+      .map((l) => l.replace(/\s+#.*$/, ''))
+      .join('\n');
+    ok(!/0x[89a-fA-F][0-9a-fA-F]{7}\b/.test(disarmCode),
+      'U: 2093 CI fix — no sign-bit hex literal in ember-wfp-disarm.ps1 code (PowerShell parses it as a negative int32; CI 50141676409)');
+    ok(disarmCode.includes('$fwpmFilterNotFound = [uint32]2150760451') &&
+       disarmCode.includes('$fwpmProviderNotFound = [uint32]2150760453') &&
+       disarmCode.includes('$fwpmSublayerNotFound = [uint32]2150760455'),
+      'U: 2093 CI fix — FWP_E_FILTER/PROVIDER/SUBLAYER_NOT_FOUND are decimal [uint32] constants (0x80320003/05/07, PS 5.1-safe)');
+    ok(/FwpmFilterDeleteById0\(\$engine, \$id\)\s*\n(?:\s*#[^\n]*\n)*\s*if \(\$rc -ne 0 -and \$rc -ne \$fwpmFilterNotFound\) \{ throw/.test(disarmRaw) &&
+       /FwpmSubLayerDeleteByKey0\(\$engine, \[ref\]\$sub\)\s*\n(?:\s*#[^\n]*\n)*\s*if \(\$rc -ne 0 -and \$rc -ne \$fwpmSublayerNotFound\) \{ throw/.test(disarmRaw) &&
+       /FwpmProviderDeleteByKey0\(\$engine, \[ref\]\$prov\)\s*\n(?:\s*#[^\n]*\n)*\s*if \(\$rc -ne 0 -and \$rc -ne \$fwpmProviderNotFound\) \{ throw/.test(disarmRaw),
+      'U: 2093 CI fix — each WFP delete tolerates only its own not-found code and throws on any other failure (armed failure still aborts)');
+    ok(disarmCode.includes("if ($left.Count -ne 0)") &&
+       disarmCode.includes("throw \"kill-switch filters still present after disarm:") &&
+       disarmCode.includes("'DISARMED none-present (empty provider/sublayer removed)'"),
+      'U: 2093 CI fix — final re-read still throws if filters remain; none-present is a success exit');
+    const iArmedRun = build.indexOf('$ksDisarmOut = & pwsh');
+    const iNoneRun = build.indexOf('$ksNoneOut = & powershell.exe');
+    ok(iArmedRun >= 0 && iNoneRun > iArmedRun &&
+       build.includes('SMOKE 2093 CI fix: ember-wfp-disarm.ps1 FAILED on a none-present machine'),
+      'I: 2093 CI fix — smoke re-runs the disarm script none-present via powershell.exe (5.1) after the armed run');
   }
   /* REPAIR 2091 CI smoke fix 3 (CI 50096102899) regression
    * lock: the Smoke leaves-behind assert found an

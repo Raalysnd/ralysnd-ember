@@ -1401,6 +1401,22 @@ if (-not $elevated2050) {
         $ksState = & $ksHelper state | ConvertFrom-Json
         if ($ksState.armed -or $ksState.pending) { throw "SMOKE 2091: kill switch still armed/pending after the static disarm script: $($ksState | ConvertTo-Json -Compress)" }
         Write-Host "SMOKE 2091: static WFP disarm script OK ($ksDisarmOut; helper state disarmed)"
+        # REPAIR 2093 CI fix (run 50141676409): run the script
+        # a SECOND time, now that no filter, sublayer or
+        # provider is registered. That none-present shape is
+        # the normal uninstall, and it is exactly what died:
+        # the script compared the [uint32] FWP_E_*_NOT_FOUND
+        # return against a hex literal PowerShell parses as a
+        # negative [int32], never recognised "already gone",
+        # exited 1, and DisarmKillSwitchOrAbort aborted the
+        # silent uninstall. The armed run above cannot catch
+        # that (its deletes return 0); this one must exit 0
+        # and say none-present. Run it through powershell.exe
+        # (5.1), the interpreter the uninstaller itself uses,
+        # not only pwsh.
+        $ksNoneOut = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\scripts\ember-wfp-disarm.ps1"
+        if ($LASTEXITCODE -ne 0 -or "$ksNoneOut" -notmatch 'none-present') { throw "SMOKE 2093 CI fix: ember-wfp-disarm.ps1 FAILED on a none-present machine (exit $LASTEXITCODE): $ksNoneOut — a clean uninstall would abort (CI 50141676409)" }
+        Write-Host "SMOKE 2093 CI fix: static WFP disarm script none-present OK ($ksNoneOut)"
         # FIX ROUND 1 (B-6d): first-launch-reads-migrated-data —
         # launch the packaged host from the NEW tree over the
         # migrated store and prove it reads it (leg ownership:

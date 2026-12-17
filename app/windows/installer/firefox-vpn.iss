@@ -356,8 +356,8 @@ const
   // script, anything else is a swap and refuses.
   // scripts\build-windows.ps1 recomputes both from the
   // script and fails the build if they drift from these.
-  WfpDisarmSha256Lf = '2656e28411dab69d98f7bfce78fd2123cdaeb6dfd2d0531094f2f710c4320ea7';
-  WfpDisarmSha256Crlf = 'c4cad311a70a97afd17973da7bd919285e78efe84e36b999c077e097eebe9c03';
+  WfpDisarmSha256Lf = '829933c564984ee231a620fd1ef089fc95ec636e13f0b32e25596d35131b3b47';
+  WfpDisarmSha256Crlf = 'a8f58e6520b2f645f58c7d7382b46bf24faf2c408ce53dc4abb832ef2c9d0518';
   // REPAIR 2091 (Medium 16): the sysproxy helper's backup of
   // the user's pre-Ember proxy setting (core/internal/desktop
   // backupKey) and the bypass list Ember writes with its own

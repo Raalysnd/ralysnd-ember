@@ -17,6 +17,25 @@
 $ErrorActionPreference = 'Stop'
 $provider = '{39d4a7b2-6c1e-4f8a-9b27-51d0843ec619}'
 $sublayer = '{51be08d4-93a7-42c5-8f6d-2ab97014e53c}'
+# REPAIR 2093 CI fix (run 50141676409): the FWP_E_*_NOT_FOUND
+# codes MUST be written as decimal [uint32], never as hex
+# literals. PowerShell parses an 8-digit hex literal whose
+# first digit is 8-F as a NEGATIVE [int32] (0x80320007 is
+# -2144206841), while the P/Invoke return below is [uint32]
+# 2150760455 — the two never compare equal, so "already
+# gone" was never recognised. That was dormant while the
+# script early-exited on no filters; REPAIR 2092 Low 7 made
+# the provider/sublayer delete unconditional, so a clean
+# machine (nothing armed, nothing registered — the normal
+# uninstall) threw on FWP_E_SUBLAYER_NOT_FOUND, exited 1,
+# and DisarmKillSwitchOrAbort aborted the silent uninstall
+# (Runtime error 125:1035). The 'u' literal suffix that
+# would fix the hex form needs PowerShell 6.2+; the
+# uninstaller runs Windows PowerShell 5.1 (powershell.exe),
+# so decimal casts are the only shape that works in both.
+$fwpmFilterNotFound = [uint32]2150760451   # 0x80320003 FWP_E_FILTER_NOT_FOUND
+$fwpmProviderNotFound = [uint32]2150760453 # 0x80320005 FWP_E_PROVIDER_NOT_FOUND
+$fwpmSublayerNotFound = [uint32]2150760455 # 0x80320007 FWP_E_SUBLAYER_NOT_FOUND
 
 function Get-EmberFilterIds {
     # netsh wfp show filters writes filters.xml into the
@@ -104,16 +123,24 @@ if ($rc -ne 0) { throw "FwpmEngineOpen0 failed: $rc" }
 try {
     foreach ($id in $ids) {
         $rc = [EmberFwpm]::FwpmFilterDeleteById0($engine, $id)
-        if ($rc -ne 0) { throw "FwpmFilterDeleteById0($id) failed: $rc" }
+        # FILTER_NOT_FOUND: the filter vanished between the
+        # enumeration above and this delete — already gone is
+        # fine, and the re-read below is the verdict either
+        # way. Any other code is a real armed failure: throw,
+        # so the uninstall aborts instead of deleting files
+        # behind a live kill switch.
+        if ($rc -ne 0 -and $rc -ne $fwpmFilterNotFound) { throw "FwpmFilterDeleteById0($id) failed: $rc (0x$($rc.ToString('X8')))" }
     }
     $sub = [Guid]$sublayer
     $rc = [EmberFwpm]::FwpmSubLayerDeleteByKey0($engine, [ref]$sub)
-    # 0x80320007 = FWP_E_SUBLAYER_NOT_FOUND: already gone is fine.
-    if ($rc -ne 0 -and $rc -ne 0x80320007) { throw "FwpmSubLayerDeleteByKey0 failed: $rc" }
+    # SUBLAYER_NOT_FOUND: already gone is fine — including
+    # the none-present machine, where nothing was ever
+    # registered. Any other code still throws.
+    if ($rc -ne 0 -and $rc -ne $fwpmSublayerNotFound) { throw "FwpmSubLayerDeleteByKey0 failed: $rc (0x$($rc.ToString('X8')))" }
     $prov = [Guid]$provider
     $rc = [EmberFwpm]::FwpmProviderDeleteByKey0($engine, [ref]$prov)
-    # 0x80320005 = FWP_E_PROVIDER_NOT_FOUND: already gone is fine.
-    if ($rc -ne 0 -and $rc -ne 0x80320005) { throw "FwpmProviderDeleteByKey0 failed: $rc" }
+    # PROVIDER_NOT_FOUND: already gone is fine, as above.
+    if ($rc -ne 0 -and $rc -ne $fwpmProviderNotFound) { throw "FwpmProviderDeleteByKey0 failed: $rc (0x$($rc.ToString('X8')))" }
 } finally {
     [EmberFwpm]::FwpmEngineClose0($engine) | Out-Null
 }
