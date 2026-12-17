@@ -5,7 +5,9 @@ package config
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -196,10 +198,24 @@ type Routing struct {
 type Proxy struct {
 	// Listen is the local SOCKS5 address.
 	Listen string `json:"listen"`
-	// Username and Password, when set, require SOCKS5 username/password
-	// authentication (RFC 1929) from every client. Both or neither.
+	// Username and Password require SOCKS5 username/password
+	// authentication (RFC 1929) from every client — loopback
+	// included, so any local program cannot ride the tunnel.
+	// Both or neither. Load generates a random pair when both
+	// are empty and NoAuth is false (AutoAuth marks that pair),
+	// so authentication is the default, not an opt-in.
 	Username string `json:"username"`
 	Password string `json:"password"`
+	// NoAuth is the explicit opt-out: the user cleared the
+	// login in Settings (or set this by hand), accepting that
+	// every local program may use the SOCKS listener. Load
+	// never generates credentials while it is set.
+	NoAuth bool `json:"no_auth,omitempty"`
+	// AutoAuth marks a Load-generated pair. It matters for the
+	// system-proxy mode, whose clients cannot present
+	// credentials: only an auto pair is waived there, never
+	// one the user chose.
+	AutoAuth bool `json:"auto_auth,omitempty"`
 	// Country selects the location by code or name; empty selects the
 	// recommended location, and "fastest" the location with the lowest
 	// measured latency at each start. Mutually exclusive with Server.
@@ -479,6 +495,32 @@ const DefaultRoutingUpdateInterval = 10 * 24 * time.Hour
 // program routes it to its log.
 var Warn func(string)
 
+// ensureProxyAuth gives cfg a random SOCKS login when it has none
+// and the user has not explicitly opted out (Proxy.NoAuth), and
+// reports whether it changed cfg. Authentication is the default:
+// an unauthenticated loopback SOCKS listener is usable by every
+// local program, not only the user's own apps. The pair persists
+// in config.json (owner-only, like the rest of the file) so the
+// app's own proof fetch and a manually configured client can use
+// it across restarts.
+func ensureProxyAuth(cfg *Config) bool {
+	if cfg.Proxy.Username != "" || cfg.Proxy.Password != "" || cfg.Proxy.NoAuth {
+		return false
+	}
+	user := make([]byte, 4)
+	pass := make([]byte, 18)
+	if _, err := rand.Read(user); err != nil {
+		return false
+	}
+	if _, err := rand.Read(pass); err != nil {
+		return false
+	}
+	cfg.Proxy.Username = "ember" + hex.EncodeToString(user)
+	cfg.Proxy.Password = base64.RawURLEncoding.EncodeToString(pass)
+	cfg.Proxy.AutoAuth = true
+	return true
+}
+
 // recoverCorrupt handles a config.json that is not JSON at all (empty or
 // cut short by a crash, or edited into invalid JSON): the file is kept
 // as config.json.corrupt for the user, and the program starts with the
@@ -493,6 +535,7 @@ func recoverCorrupt(path string, data []byte, parseErr error) (Config, bool, err
 		kept = "; the old file is kept as " + filepath.Base(path) + ".corrupt"
 	}
 	cfg := Default()
+	ensureProxyAuth(&cfg)
 	if err := Save(path, cfg); err != nil {
 		return Config{}, false, fmt.Errorf("parsing %s: %w (replacing it failed: %v)", path, parseErr, err)
 	}
@@ -507,6 +550,7 @@ func Load(path string) (cfg Config, created bool, err error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = Default()
+		ensureProxyAuth(&cfg)
 		if err := Save(path, cfg); err != nil {
 			return Config{}, false, err
 		}
@@ -577,6 +621,12 @@ func Load(path string) (cfg Config, created bool, err error) {
 	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, false, fmt.Errorf("invalid %s: %w", path, err)
+	}
+	// A config from before SOCKS authentication was the
+	// default gains a random login here, once, and the file is
+	// rewritten with it.
+	if ensureProxyAuth(&cfg) {
+		rewrite = true
 	}
 	if rewrite {
 		if err := Save(path, cfg); err != nil {
@@ -830,6 +880,9 @@ func (c Config) Validate() error {
 	}
 	if len(p.Username) > 255 || len(p.Password) > 255 {
 		return errors.New("proxy.username and proxy.password are limited to 255 bytes")
+	}
+	if p.NoAuth && p.Username != "" {
+		return errors.New("proxy.no_auth cannot be set together with proxy.username and proxy.password")
 	}
 	if strings.TrimSpace(p.Country) != "" && strings.TrimSpace(p.Server) != "" {
 		return errors.New("proxy.country and proxy.server are mutually exclusive")

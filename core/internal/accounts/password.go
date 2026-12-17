@@ -31,6 +31,41 @@ const (
 // ErrNoPassword reports an account without a stored password.
 var ErrNoPassword = errors.New("no stored password")
 
+// MigrateLegacySecrets rewrites every legacy plaintext secret
+// file in the store (secret.key, each account's credentials.json
+// and pass.json) in protected form, at start-up, instead of
+// leaving plaintext on disk until a later write replaces it.
+// It returns how many files it migrated; a file it cannot
+// rewrite is reported and left for the next start, never fatal
+// — the secret still reads either way.
+func (s *Store) MigrateLegacySecrets() (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	paths := []string{filepath.Join(s.dir, secretKeyFileName)}
+	if entries, err := os.ReadDir(s.dir); err == nil {
+		for _, entry := range entries {
+			if !entry.IsDir() {
+				continue
+			}
+			paths = append(paths,
+				filepath.Join(s.dir, entry.Name(), credentialsFileName),
+				filepath.Join(s.dir, entry.Name(), passFileName))
+		}
+	}
+	migrated := 0
+	var firstErr error
+	for _, path := range paths {
+		done, err := securefile.MigrateSecret(path)
+		if err != nil && firstErr == nil {
+			firstErr = fmt.Errorf("migrating %s: %w", filepath.Base(path), err)
+		}
+		if done {
+			migrated++
+		}
+	}
+	return migrated, firstErr
+}
+
 // SetPassword stores the account's password, encrypted, in its credentials
 // file. An empty password removes it.
 func (s *Store) SetPassword(id, password string) error {

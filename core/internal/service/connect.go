@@ -222,7 +222,8 @@ func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
 			addr = net.JoinHostPort("127.0.0.1", port)
 		}
 	}
-	dial, err := tun.SOCKS5Dialer(addr, engine.cfg.Proxy.Username, engine.cfg.Proxy.Password)
+	socksUser, socksPassword := d.effectiveSocksAuth(engine.cfg)
+	dial, err := tun.SOCKS5Dialer(addr, socksUser, socksPassword)
 	if err != nil {
 		return socksOpener{}
 	}

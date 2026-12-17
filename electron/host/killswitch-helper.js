@@ -16,9 +16,11 @@
  * running) and must be disarmed, not left armed.
  *
  * Contract with the helper: argv is the verb plus, for arm,
- * --ifindex <n> and one --program <exe> per program; success
- * prints exactly one JSON line {"armed":bool,
- * "interfaceIndex":n} on stdout, which resolves verbatim;
+ * --ifindex <n> and one --program <exe> per program (for
+ * arm-pending, the connect-window guard, programs only — no
+ * interface exists yet); success prints exactly one JSON line
+ * {"armed":bool,"pending":bool,"interfaceIndex":n} on stdout,
+ * which resolves verbatim;
  * any failure exits nonzero with the error's text on stderr,
  * which rejects as an Error carrying that text VERBATIM —
  * the wfp validation sentinels and WFP failures alike reach
@@ -60,13 +62,13 @@ function createKillswitchRun(opts) {
         return;
       }
       const args = [String(verb)];
-      if (verb === 'arm') {
+      if (verb === 'arm' || verb === 'arm-pending') {
         const t = target || {};
-        args.push('--ifindex', String(t.interfaceIndex));
+        if (verb === 'arm') args.push('--ifindex', String(t.interfaceIndex));
         for (const p of t.programs || []) args.push('--program', String(p));
       } else if (verb !== 'disarm' && verb !== 'state') {
         reject(new Error('killswitch: unknown verb ' + JSON.stringify(String(verb)) +
-          ' (want arm, disarm or state)'));
+          ' (want arm, arm-pending, disarm or state)'));
         return;
       }
       execFileImpl(exePath, args, { timeout: timeoutMs, windowsHide: true },

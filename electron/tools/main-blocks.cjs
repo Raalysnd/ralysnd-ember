@@ -136,14 +136,14 @@ function loadMainHandlers(mainSrc, stubs) {
     sliceOf(mainSrc, 'const DEFAULT_STATE = {', 'function parseSemver'),
     sliceOf(mainSrc, 'function parseSemver', '/* ---------- window / tray ---------- */'),
     sliceOf(mainSrc, 'function tcpPingProbe(opts)', '/* ---------- UI-S-B2 loopback + diagnostics ---------- */'),
-    sliceOf(mainSrc, 'function socksHttpsGet(opts)', '/* Through-proxy DNS probe'),
+    sliceOf(mainSrc, 'let mozillaSocksAuthCache', '/* Through-proxy DNS probe'),
     sliceOf(mainSrc, 'function dnsProbeNet(opts)', '/* Problem-report files'),
     sliceOf(mainSrc, 'async function saveTextFile(opts)', '/* Global shortcut'),
     sliceOf(mainSrc, 'let shortcutRegistered = false;', 'function storeGet(key)'),
     sliceOf(mainSrc, 'function storeGet(key)', '/* ---------- window controls'),
     sliceOf(mainSrc, 'function windowMinimize()', '/* ---------- backup / restore'),
     sliceOf(mainSrc, 'async function backupExport(', '/* Engine config delivery'),
-    sliceOf(mainSrc, 'function writeEngineConfig(opts)', '/* Mozilla dashboard port helpers'),
+    sliceOf(mainSrc, 'const engineConfigDirAclDone', '/* Mozilla dashboard port helpers'),
     sliceOf(mainSrc, 'async function shellOpen(url)', '/* ---------- lifecycle ---------- */'),
   ];
   for (let i = 0; i < blocks.length; i++) {

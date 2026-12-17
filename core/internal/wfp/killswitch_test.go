@@ -114,3 +114,42 @@ func TestKillSwitchValidationIsNamed(t *testing.T) {
 		t.Error("the named validation errors are not distinguishable")
 	}
 }
+
+// The connect-window (pending) guard: programs + loopback +
+// block-all, NO interface permit, and its status reads pending —
+// neither armed nor partial.
+func TestKillSwitchPendingRulesetAndStatus(t *testing.T) {
+	rules := KillSwitchRuleSet(KillSwitchRules{
+		Pending:  true,
+		Programs: []string{`C:\ember\xray.exe`},
+	})
+	if len(rules) != 3 {
+		t.Fatalf("pending ruleset has %d rules, want 3 (program + loopback + block)", len(rules))
+	}
+	for _, r := range rules {
+		if r.Condition == KillSwitchConditionInterface {
+			t.Fatalf("pending ruleset permits an interface: %+v", r)
+		}
+	}
+	if err := ValidateKillSwitchRules(KillSwitchRules{Pending: true, Programs: []string{"a.exe"}}); err != nil {
+		t.Errorf("valid pending ruleset: err = %v, want nil", err)
+	}
+	if err := ValidateKillSwitchRules(KillSwitchRules{Pending: true, Interface: 3, Programs: []string{"a.exe"}}); !errors.Is(err, ErrKillSwitchPendingInterface) {
+		t.Errorf("pending with interface: err = %v, want ErrKillSwitchPendingInterface", err)
+	}
+	program := KillSwitchNamePrefix + ": permit program " + `C:\a.exe`
+	loopback := KillSwitchNamePrefix + ": permit loopback"
+	obs := []killSwitchObservation{
+		{Name: program}, {Name: loopback}, {Name: killSwitchBlockAllName},
+		{Name: program, V6: true}, {Name: loopback, V6: true}, {Name: killSwitchBlockAllName, V6: true},
+	}
+	st := killSwitchStatusFromObservations(obs)
+	if !st.Pending || st.Armed {
+		t.Errorf("pending observations: got %+v, want pending and not armed", st)
+	}
+	// One layer only is neither shape.
+	st = killSwitchStatusFromObservations(obs[:3])
+	if st.Pending || st.Armed {
+		t.Errorf("IPv4-only pending: got %+v, want neither", st)
+	}
+}

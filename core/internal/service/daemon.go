@@ -263,6 +263,14 @@ func NewDaemon(paths DataPaths, forceVerbose bool) (*Daemon, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Legacy plaintext secrets (from before DPAPI protection)
+	// are rewritten protected now, at start, not whenever a
+	// later write happens to replace them.
+	if migrated, merr := store.MigrateLegacySecrets(); merr != nil {
+		logx.Warn("migrating legacy secret files failed err=%s", logx.Err(merr))
+	} else if migrated > 0 {
+		logx.Info("migrated %d legacy plaintext secret file(s) to protected form", migrated)
+	}
 	mgr, err := accounts.NewManager(store, order, accounts.Policy{ThresholdPercent: cfg.Accounts.SwitchThresholdPercent}, paths.State)
 	if err != nil {
 		return nil, err
@@ -572,7 +580,8 @@ func (d *Daemon) ProxyEndpoint() (addr, user, password string) {
 	cfg := d.config()
 	engine := d.currentEngine()
 	if engine == nil {
-		return "", cfg.Proxy.Username, cfg.Proxy.Password
+		user, password := d.effectiveSocksAuth(cfg)
+		return "", user, password
 	}
 	addr = engine.listener.Addr().String()
 	if host, port, err := net.SplitHostPort(addr); err == nil {
@@ -582,7 +591,8 @@ func (d *Daemon) ProxyEndpoint() (addr, user, password string) {
 	}
 	// The login that engine's server was built with: a new one in the
 	// config takes effect when the engine restarts.
-	return addr, engine.cfg.Proxy.Username, engine.cfg.Proxy.Password
+	user, password := d.effectiveSocksAuth(engine.cfg)
+	return addr, user, password
 }
 
 // NetworkChanged takes the phone's network state from Android: up after a
@@ -1023,6 +1033,23 @@ func (d *Daemon) updateSettings(next config.Config, newPassword *string) (settin
 
 	next.Version = config.CurrentVersion
 	next.Proxy.AllowLocked = false // ignored; see config.Proxy
+	// SOCKS authentication is the default (Load generates a
+	// pair): clearing both fields in Settings is the explicit
+	// opt-out, recorded as no_auth so the next start does not
+	// silently re-generate a login the user just removed.
+	// Setting a pair is the user's own login: never auto,
+	// never waived in system-proxy mode.
+	if next.Proxy.Username == "" && next.Proxy.Password == "" {
+		if prev.Proxy.Username != "" {
+			next.Proxy.NoAuth = true
+		}
+		next.Proxy.AutoAuth = false
+	} else {
+		next.Proxy.NoAuth = false
+		if next.Proxy.Username != prev.Proxy.Username || next.Proxy.Password != prev.Proxy.Password {
+			next.Proxy.AutoAuth = false
+		}
+	}
 	next.Accounts.Order = prev.Accounts.Order
 	next.Dashboard.Enabled = prev.Dashboard.Enabled
 	next.Dashboard.Username = strings.TrimSpace(next.Dashboard.Username)
@@ -1086,7 +1113,11 @@ func (d *Daemon) updateSettings(next config.Config, newPassword *string) (settin
 	logx.Verbose.Store(next.Logging.Verbose || d.forceVerbose)
 	d.mgr.SetPolicy(accounts.Policy{ThresholdPercent: next.Accounts.SwitchThresholdPercent})
 	change := settingsChange{
-		restartEngine:    next.Proxy != prev.Proxy || next.Network != prev.Network,
+		restartEngine: next.Proxy != prev.Proxy || next.Network != prev.Network ||
+			// The generated SOCKS login is waived in system-proxy
+			// "set" mode only, so entering/leaving it rebuilds
+			// the listener's authentication.
+			(next.SystemProxy.Mode == config.SystemProxySet) != (prev.SystemProxy.Mode == config.SystemProxySet),
 		restartDashboard: !d.privateDashboard && next.Dashboard.Listen != prev.Dashboard.Listen,
 	}
 	logx.Info("settings saved restart_proxy=%v restart_dashboard=%v", change.restartEngine, change.restartDashboard)

@@ -176,9 +176,15 @@ func runLazyDaemon(t *testing.T) (*Daemon, *lazyFixture) {
 	return d, f
 }
 
-func lazyEcho(t *testing.T, listen, value string) error {
+func lazyEcho(t *testing.T, d *Daemon, listen, value string) error {
 	t.Helper()
-	dialer, err := xproxy.SOCKS5("tcp", listen, nil, &net.Dialer{Timeout: 5 * time.Second})
+	// The SOCKS listener requires the generated login by default.
+	_, user, password := d.ProxyEndpoint()
+	var auth *xproxy.Auth
+	if user != "" {
+		auth = &xproxy.Auth{User: user, Password: password}
+	}
+	dialer, err := xproxy.SOCKS5("tcp", listen, auth, &net.Dialer{Timeout: 5 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +233,7 @@ func TestEngineStartsAsleepAndConnectsOnFirstUse(t *testing.T) {
 		t.Fatalf("status.json at start: %s %v", data, err)
 	}
 
-	if err := lazyEcho(t, view.Proxy.Listen, "first connection"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "first connection"); err != nil {
 		t.Fatalf("the first connection must wait for the wake and succeed: %v", err)
 	}
 	if n, m := f.serverLists.Load(), f.passes.Load(); n != 1 || m != 1 {
@@ -246,7 +252,7 @@ func TestEngineStartsAsleepAndConnectsOnFirstUse(t *testing.T) {
 		defer d.mu.Unlock()
 		return d.lastTest != nil
 	})
-	if err := lazyEcho(t, view.Proxy.Listen, "second connection"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "second connection"); err != nil {
 		t.Fatal(err)
 	}
 	if m := f.passes.Load(); m != 1 {
@@ -275,14 +281,14 @@ func TestFailedWakeWaitsBeforeRetrying(t *testing.T) {
 	d, f := runLazyDaemon(t)
 	f.guardianRefuses.Store(true)
 	view, _ := d.StatusView()
-	if err := lazyEcho(t, view.Proxy.Listen, "x"); err == nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "x"); err == nil {
 		t.Fatal("no pass: the connection fails")
 	}
 	asked := f.passes.Load()
 	if asked == 0 {
 		t.Fatal("the connection asked for a pass")
 	}
-	if err := lazyEcho(t, view.Proxy.Listen, "x"); err == nil || f.passes.Load() != asked {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "x"); err == nil || f.passes.Load() != asked {
 		t.Fatalf("a connection right after a failed wake must not ask again: %v, passes %d -> %d", err, asked, f.passes.Load())
 	}
 	view, _ = d.StatusView()
@@ -315,11 +321,11 @@ func TestTransientWakeFailureLetsTestsRetry(t *testing.T) {
 	d, f := runLazyDaemon(t)
 	f.guardianFails.Store(true)
 	view, _ := d.StatusView()
-	if err := lazyEcho(t, view.Proxy.Listen, "x"); err == nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "x"); err == nil {
 		t.Fatal("no pass: the connection fails")
 	}
 	asked := f.passes.Load()
-	if err := lazyEcho(t, view.Proxy.Listen, "x"); err == nil || f.passes.Load() != asked {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "x"); err == nil || f.passes.Load() != asked {
 		t.Fatalf("a connection right after a failed wake must not ask again: %v, passes %d -> %d", err, asked, f.passes.Load())
 	}
 	f.guardianFails.Store(false)
@@ -358,7 +364,7 @@ func TestProxyOffClosesThePortAndOnReopensIt(t *testing.T) {
 	if view, err = d.StatusView(); err != nil || view.Proxy == nil {
 		t.Fatalf("on again: %+v %v", view.Proxy, err)
 	}
-	if err := lazyEcho(t, view.Proxy.Listen, "on again"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "on again"); err != nil {
 		t.Fatal(err)
 	}
 	if m := f.passes.Load(); m != 1 {
@@ -431,7 +437,7 @@ func TestHTTP3FallsBackToHTTP2(t *testing.T) {
 	})
 	waitMessage(t, d, PhaseRunning, "Proxy running")
 	view, _ := d.StatusView()
-	if err := lazyEcho(t, view.Proxy.Listen, "over h2"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "over h2"); err != nil {
 		t.Fatalf("the fallback must connect: %v", err)
 	}
 	if view, _ = d.StatusView(); view.Proxy.Transport != "h2" {
@@ -476,7 +482,7 @@ func TestWakeMovesToAnotherServerOfTheLocation(t *testing.T) {
 	// Client connections try the other server at once, without the wait
 	// that failed wakes leave.
 	view, _ := d.StatusView()
-	if err := lazyEcho(t, view.Proxy.Listen, "next server"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "next server"); err != nil {
 		t.Fatalf("the next wake uses the other server: %v", err)
 	}
 	if view, _ = d.StatusView(); view.Proxy == nil || view.Proxy.Upstream != f.upstream || view.Proxy.CountryCode != "NL" {
@@ -503,7 +509,7 @@ func TestFirstWakeTriesStandInWhenRecommendedServerTimesOut(t *testing.T) {
 	}
 
 	view, _ := d.StatusView()
-	if err := lazyEcho(t, view.Proxy.Listen, "first connection through stand-in"); err != nil {
+	if err := lazyEcho(t, d, view.Proxy.Listen, "first connection through stand-in"); err != nil {
 		t.Fatalf("first wake should try the stand-in itself: %v", err)
 	}
 	if got := f.passes.Load(); got != 1 {

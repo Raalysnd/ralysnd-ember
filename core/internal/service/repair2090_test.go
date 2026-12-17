@@ -4,6 +4,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/armanlife/firefox-vpn-client/core/internal/config"
 )
 
 // H21: no dashboard username no longer means no authentication, and
@@ -63,5 +65,43 @@ func TestDashboardLogoutSurvivesRestart(t *testing.T) {
 	restarted.cookie = cookie
 	if rec := restarted.do(http.MethodGet, "/api/status", nil); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("signed-out cookie revived after restart: %d", rec.Code)
+	}
+}
+
+// SOCKS auth default: required normally, waived only for a
+// generated pair in system-proxy "set" mode or an explicit
+// no_auth opt-out; a user-chosen pair is never waived.
+func TestEffectiveSocksAuth(t *testing.T) {
+	base := config.Default()
+	base.Proxy.Username, base.Proxy.Password = "ember1234", "secret"
+	base.Proxy.AutoAuth = true
+	if user, _ := (&Daemon{}).effectiveSocksAuth(base); user == "" {
+		t.Fatal("generated login not required in TUN/clear mode")
+	}
+	set := base
+	set.SystemProxy.Mode = config.SystemProxySet
+	if user, _ := (&Daemon{}).effectiveSocksAuth(set); user != "" {
+		t.Fatal("generated login must be waived in system-proxy set mode")
+	}
+	chosen := set
+	chosen.Proxy.AutoAuth = false
+	if user, _ := (&Daemon{}).effectiveSocksAuth(chosen); user == "" {
+		t.Fatal("a user-chosen login must never be waived")
+	}
+	optOut := base
+	optOut.Proxy.NoAuth = true
+	optOut.Proxy.Username, optOut.Proxy.Password = "", ""
+	if user, _ := (&Daemon{}).effectiveSocksAuth(optOut); user != "" {
+		t.Fatal("no_auth opt-out not honoured")
+	}
+	// Clearing the login in Settings records the opt-out.
+	d := newTestDaemon(t)
+	cfg := d.config()
+	cfg.Proxy.Username, cfg.Proxy.Password = "", ""
+	if _, err := d.updateSettings(cfg, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !d.config().Proxy.NoAuth {
+		t.Fatal("clearing the SOCKS login did not record no_auth")
 	}
 }

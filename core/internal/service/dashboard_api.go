@@ -279,7 +279,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 			SelectionSource: source,
 			Transport:       engine.currentTransport(),
 			StartedAt:       engine.startedAt,
-			LoginRequired:   cfg.Proxy.Username != "",
+			LoginRequired:   func() bool { user, _ := d.effectiveSocksAuth(cfg); return user != "" }(),
 		}
 		view.ExitMismatch = exitMismatch(engine.cfg.Proxy, selected, view.Exit)
 		if at, code, err := engine.wakeFailure(); err != nil {
@@ -315,7 +315,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 		"login_required":              true,
 		"exposed_without_login":       !d.privateDashboard && dashboardExposedWithoutLogin(cfg),
 		"plaintext_over_network":      !d.privateDashboard && !hostIsLoopbackListen(listen),
-		"socks_exposed_without_login": cfg.Proxy.Username == "" && !hostIsLoopbackListen(cfg.Proxy.Listen),
+		"socks_exposed_without_login": func() bool { user, _ := d.effectiveSocksAuth(cfg); return user == "" }() && !hostIsLoopbackListen(cfg.Proxy.Listen),
 	}
 	return view, nil
 }

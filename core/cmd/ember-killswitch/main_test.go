@@ -214,3 +214,29 @@ func TestRunFailureGoesToStderrOnly(t *testing.T) {
 		t.Errorf("run with no verb: code=%d called=%v stdout=%q stderr=%q", code, called, out.String(), serr.String())
 	}
 }
+
+// arm-pending: parses programs only, refuses an interface, and
+// verifies the PENDING read-back (armed would be the wrong shape).
+func TestArmPendingVerb(t *testing.T) {
+	verb, rules, err := parseArgs([]string{"arm-pending", "--program", `C:\ember\xray.exe`})
+	if err != nil || verb != "arm-pending" || !rules.Pending || rules.Interface != 0 || len(rules.Programs) != 1 {
+		t.Fatalf("parse arm-pending: verb=%q rules=%+v err=%v", verb, rules, err)
+	}
+	if _, _, err := parseArgs([]string{"arm-pending", "--ifindex", "3", "--program", `C:\a.exe`}); err == nil ||
+		!strings.Contains(err.Error(), "takes no --ifindex") {
+		t.Errorf("arm-pending with ifindex: err = %v, want the named refusal", err)
+	}
+	stubWFP(t,
+		func(wfp.KillSwitchRules) error { return nil },
+		func() (wfp.KillSwitchStatus, error) { return wfp.KillSwitchStatus{Pending: true}, nil })
+	st, err := execute("arm-pending", wfp.KillSwitchRules{Pending: true, Programs: []string{`C:\a.exe`}})
+	if err != nil || !st.Pending || st.Armed {
+		t.Errorf("arm-pending read-back: st=%+v err=%v, want pending", st, err)
+	}
+	stubWFP(t,
+		func(wfp.KillSwitchRules) error { return nil },
+		func() (wfp.KillSwitchStatus, error) { return wfp.KillSwitchStatus{Armed: true, InterfaceIndex: 9}, nil })
+	if _, err := execute("arm-pending", wfp.KillSwitchRules{Pending: true, Programs: []string{`C:\a.exe`}}); !errors.Is(err, errArmVerificationFailed) {
+		t.Errorf("arm-pending with armed read-back: err = %v, want errArmVerificationFailed", err)
+	}
+}

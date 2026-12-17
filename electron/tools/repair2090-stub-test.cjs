@@ -102,5 +102,36 @@ check('suite registered in ps1 + runner',
   read('scripts/build-windows.ps1').includes("'repair2090-stub-test.cjs'") &&
   read('electron/tools/run-stub-suites.cjs').includes("'repair2090-stub-test.cjs'"));
 
+/* Residuals (rescan 2090): kill-switch pending arm at connect
+ * start, token rotation, engine-config ACL, SOCKS auth proof. */
+const integrationSrc = read('electron/host/integration.js');
+const helperSrc = read('electron/host/killswitch-helper.js');
+const httpApiSrc = read('electron/host/http-api.js');
+check('killswitch: pending programs resolver exported (v2ray xray+singbox)',
+  /resolveKillSwitchPendingPrograms/.test(integrationSrc) &&
+  /case 'v2ray': return killSwitchPrograms\(corePaths, \['xray', 'singbox'\]\);/.test(integrationSrc));
+check('killswitch: pending arm sends no ifindex (helper + integration)',
+  /verb === 'arm-pending'/.test(helperSrc) &&
+  /pending === true/.test(integrationSrc));
+check('killswitch: renderer arms pending on in-flight words, full on Connected',
+  appSrc.includes('killSwitchArm(eng, true)') &&
+  appSrc.includes('isConnectedWord(word)) { killSwitchArm(eng)'));
+check('killswitch: failed pending session releases, armed holds (phase tracked)',
+  appSrc.includes("killSwitchPhase[eng] === 'pending'"));
+check('token: host API token rotates with grace cookie re-issue',
+  /15 \* 60 \* 1000/.test(httpApiSrc) &&
+  /60 \* 1000/.test(httpApiSrc) &&
+  /previousToken/.test(httpApiSrc));
+check('engine config: ACL restricted before write, refuse on failure',
+  /restrictEngineConfigDir/.test(mainSrc) &&
+  /icacls\.exe'/.test(mainSrc) &&
+  /could not restrict the engine-configs folder ACL/.test(mainSrc));
+check('socks auth: proof clients offer RFC1929 with Mozilla login from config',
+  /mozillaSocksAuthForPort/.test(mainSrc) &&
+  (mainSrc.match(/Buffer\.from\(\[5, 2, 0, 2\]\)/g) || []).length === 2);
+check('owner-held: Account card still absent (comment pin only)',
+  (appSrc.match(/Data & privacy/g) || []).length === 1 &&
+  /NO Data & privacy \/ Licences \/ About card/.test(appSrc));
+
 console.log(`\nrepair2090: ${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

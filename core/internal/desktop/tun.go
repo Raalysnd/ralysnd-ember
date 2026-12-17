@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -70,6 +71,11 @@ type tunSync struct {
 	// updated holds the service versions an update was asked of, so a
 	// refused or ineffective update is not asked again.
 	updated map[string]bool
+	// installTried latches the one elevated reinstall a
+	// not-allowed refusal may trigger (legacy service with no
+	// recorded app folder), so a declined prompt is never
+	// repeated by the retry loop.
+	installTried bool
 	// refresh: an installed service older than this core is asked to
 	// update itself at the start, even while the TUN mode is not used (the
 	// app was just updated).
@@ -118,7 +124,7 @@ func (t *tunSync) refreshService(ctx context.Context) {
 	if installed, _ := tunInstalled(); !installed || t.bundled == "" {
 		return
 	}
-	conn, peer, err := t.connect(ctx)
+	conn, peer, err := t.connect(ctx, false)
 	if err != nil {
 		logx.Warn("the TUN service did not update after the app's update service=%s err=%s", peer.Version, logx.Err(err))
 		return
@@ -240,7 +246,7 @@ func failed(code string, format string, args ...any) error {
 // start opens and routes the TUN.
 func (t *tunSync) start(ctx context.Context) {
 	t.host.SetTunStatus(service.TunStatus{State: service.TunStarting})
-	conn, peer, err := t.connect(ctx)
+	conn, peer, err := t.connect(ctx, true)
 	if err != nil {
 		t.fail(err, "")
 		return
@@ -313,11 +319,27 @@ func (t *tunSync) start(ctx context.Context) {
 
 // connect says hello to the service, updating it first when it is older
 // than this core, and returns the connection and the service's hello (its
-// version and protocols; the version alone after a failure).
-func (t *tunSync) connect(ctx context.Context) (*tunapi.Conn, tunapi.Message, error) {
+// version and protocols; the version alone after a failure). With
+// recoverInstall (a real TUN start, never the background refresh), a
+// not-allowed refusal — a legacy service with no recorded app folder,
+// failing closed, or one installed for another user — runs the
+// elevated install once, which records this folder and user, and
+// retries; the latch keeps a declined prompt from repeating.
+func (t *tunSync) connect(ctx context.Context, recoverInstall bool) (*tunapi.Conn, tunapi.Message, error) {
 	for attempt := 0; ; attempt++ {
 		conn, hello, err := t.dialHello(ctx)
 		if err != nil {
+			var e *tunapi.Error
+			if recoverInstall && !t.installTried && t.bundled != "" &&
+				errors.As(err, &e) && e.Code == tunapi.CodeNotAllowed {
+				t.installTried = true
+				logx.Warn("the TUN service refused this app err=%s; reinstalling it once to record the app folder", logx.Err(err))
+				if ierr := t.installService(ctx); ierr != nil {
+					return nil, tunapi.Message{}, failed(service.TunCodeMissing,
+						"%w (reinstalling the TUN service failed: %v)", err, ierr)
+				}
+				continue
+			}
 			return nil, tunapi.Message{}, err
 		}
 		peer := tunapi.Message{Version: hello.Version}
@@ -381,10 +403,12 @@ func (t *tunSync) dialHello(ctx context.Context) (*tunapi.Conn, tunapi.Message, 
 		return conn, tunapi.Message{Type: tunapi.TypeError, Code: e.Code, Protocol: e.Protocol, MinProtocol: e.MinProtocol, Version: e.Version}, nil
 	}
 	if errors.As(err, &e) && e.Code == tunapi.CodeNotAllowed {
-		// Installed by another user of this computer (a Unix socket): the
-		// app installs it for this one too.
+		// Installed for another user, or a legacy install with
+		// no recorded app folder (identity fails closed): the
+		// app reinstalls it for this user and folder. The
+		// refusal itself rides along for connect's recovery.
 		conn.Close()
-		return nil, tunapi.Message{}, failed(service.TunCodeMissing, "%w", tunapi.ErrNotAllowed)
+		return nil, tunapi.Message{}, failed(service.TunCodeMissing, "%w", err)
 	}
 	if err == nil && reply.Type != tunapi.TypeHello {
 		err = fmt.Errorf("unexpected reply %q", reply.Type)
@@ -394,6 +418,19 @@ func (t *tunSync) dialHello(ctx context.Context) (*tunapi.Conn, tunapi.Message, 
 		return nil, tunapi.Message{}, failed(service.TunCodeFailed, "talking to the TUN service: %w", err)
 	}
 	return conn, reply, nil
+}
+
+// installService runs the bundled TUN program's elevated install
+// (the administrator prompt is that program's own), which records
+// this app folder and user with the service and starts it.
+func (t *tunSync) installService(ctx context.Context) error {
+	ictx, cancel := context.WithTimeout(ctx, 3*time.Minute)
+	defer cancel()
+	out, err := exec.CommandContext(ictx, t.bundled, "install").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("%w: %s", err, string(out))
+	}
+	return t.waitForService(ctx)
 }
 
 // waitForService waits for an updated service to answer.

@@ -67,6 +67,7 @@ func TestClientIdentity(t *testing.T) {
 		Self:                  `C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
 		RequireClientIdentity: true,
 		ClientDir:             `C:\Apps\Ember\core`,
+		InstallDir:            `C:\Program Files\Firefox VPN`,
 	})
 	for path, want := range map[string]bool{
 		`C:\Apps\Ember\core\firefox-vpn-core.exe`:          true,
@@ -110,5 +111,62 @@ func TestIPv6DisabledError(t *testing.T) {
 	}
 	if ipv6DisabledError(errors.New("access denied")) {
 		t.Fatal("unrelated error would retry without IPv6")
+	}
+}
+
+// B5 residual: a legacy install with NO recorded ClientDir fails
+// closed for every client — name-only identity from any folder
+// is the hole — and a service copy outside its install folder
+// does not make its own folder trusted.
+func TestClientIdentityFailsClosedWithoutRecordedDir(t *testing.T) {
+	legacy := NewServer(Config{
+		Self:                  `C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
+		RequireClientIdentity: true,
+		InstallDir:            `C:\Program Files\Firefox VPN`,
+	})
+	for _, path := range []string{
+		`C:\Apps\Ember\core\firefox-vpn-core.exe`,
+		`C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
+		`C:\Users\x\Downloads\firefox-vpn-core.exe`,
+	} {
+		if legacy.clientIdentityOK(path) {
+			t.Errorf("legacy (no ClientDir) accepted %q, want fail closed", path)
+		}
+	}
+	// A relative or root ClientDir is not a recorded folder.
+	for _, dir := range []string{`Apps\Ember`, `C:\`, `C:`} {
+		s := NewServer(Config{
+			Self:                  `C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
+			RequireClientIdentity: true,
+			ClientDir:             dir,
+			InstallDir:            `C:\Program Files\Firefox VPN`,
+		})
+		if s.clientIdentityOK(`C:\Apps\Ember\core\firefox-vpn-core.exe`) {
+			t.Errorf("ClientDir %q accepted a client, want fail closed", dir)
+		}
+	}
+	// Service copy in a user-writable folder: its neighbours are
+	// not trusted even with a recorded ClientDir elsewhere.
+	moved := NewServer(Config{
+		Self:                  `C:\Users\x\Downloads\firefox-vpn-tun.exe`,
+		RequireClientIdentity: true,
+		ClientDir:             `C:\Apps\Ember\core`,
+		InstallDir:            `C:\Program Files\Firefox VPN`,
+	})
+	if moved.clientIdentityOK(`C:\Users\x\Downloads\firefox-vpn-tun.exe`) {
+		t.Error("a client beside a moved service copy was trusted")
+	}
+	if !moved.clientIdentityOK(`C:\Apps\Ember\core\ember-tun-bridge.exe`) {
+		t.Error("the recorded app folder must still be accepted")
+	}
+	// A ..-dressed path is the folder it resolves to.
+	recorded := NewServer(Config{
+		Self:                  `C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
+		RequireClientIdentity: true,
+		ClientDir:             `C:\Apps\Ember\core`,
+		InstallDir:            `C:\Program Files\Firefox VPN`,
+	})
+	if recorded.clientIdentityOK(`C:\Apps\Ember\core\..\..\Downloads\firefox-vpn-core.exe`) {
+		t.Error("a .. path out of the app folder was accepted as inside it")
 	}
 }

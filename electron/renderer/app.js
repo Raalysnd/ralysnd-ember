@@ -509,6 +509,28 @@ function killSwitchCovered(engine) { return KILLSWITCH_ENGINES.includes(engine);
 function killSwitchAnyCoveredLive() {
   return KILLSWITCH_ENGINES.some(e => isConnectedWord(engineState.get(e)));
 }
+/* Connect-window phase per engine: 'pending' (armed at connect
+ * START with the Go helper's arm-pending ruleset — engine
+ * programs + loopback only, everything else blocked, no
+ * interface permit because the adapter does not exist yet) or
+ * 'armed' (the full ruleset at Connected). The phase only ever
+ * upgrades within a session: a Reconnecting word re-arms
+ * pending underneath, but the phase stays 'armed', so an
+ * unexpected death still holds protection. A session that ends
+ * Idle/Failed while still only 'pending' never established a
+ * tunnel: its guard is released (killSwitchOnWord), or a failed
+ * connect would leave the machine blocked with no session to
+ * disconnect. */
+const killSwitchPhase = {};
+function killSwitchAnyCoveredBusy() {
+  /* 'stopping' is a disconnect in progress, not a session to
+   * protect — it must not hold the guard after user intent. */
+  return KILLSWITCH_ENGINES.some(e => {
+    const w = String(engineState.get(e) || '').trim().toLowerCase();
+    return isConnectedWord(w) ||
+      (isInFlightWord(w) && w !== 'stopping');
+  });
+}
 /* BUILD 2055 (W7): EVERY kill-switch service call from this
  * driver (arm, disarm, state) goes through ONE serialized
  * promise chain, so calls land at the service in the order the
@@ -524,12 +546,15 @@ function killSwitchCall(method, params) {
   killSwitchChain = run.then(() => {}, () => {});
   return run;
 }
-async function killSwitchArm(engine) {
+async function killSwitchArm(engine, pending) {
   if (!killSwitchCovered(engine)) return;
   if (settingGet('killSwitch') !== true) return;
+  if (pending && killSwitchPhase[engine] !== 'armed') killSwitchPhase[engine] = 'pending';
+  if (!pending) killSwitchPhase[engine] = 'armed';
   try {
-    await killSwitchCall('killswitch.arm', { engine });
-    shellLog('shell killswitch armed engine=' + engine);
+    await killSwitchCall('killswitch.arm', pending ? { engine, pending: true } : { engine });
+    shellLog('shell killswitch ' + (pending ? 'pending-armed (connect window)' : 'armed') +
+      ' engine=' + engine);
   } catch (e) {
     /* Never silent, never claim protection: the failure is named
      * on the face's own error surface (Mozilla's page error line
@@ -544,6 +569,7 @@ async function killSwitchArm(engine) {
   }
 }
 async function killSwitchDisarm(reason) {
+  for (const e of KILLSWITCH_ENGINES) delete killSwitchPhase[e];
   try {
     await killSwitchCall('killswitch.disarm', {});
     shellLog('shell killswitch disarmed (' + reason + ')');
@@ -564,7 +590,7 @@ async function killSwitchUserDisconnected(engine) {
    * needless disarm could paint a false "protection may still
    * be holding" error on a switch that was never on. */
   if (settingGet('killSwitch') !== true) return;
-  if (killSwitchAnyCoveredLive()) return;
+  if (killSwitchAnyCoveredBusy()) return;
   await killSwitchDisarm('user disconnect of ' + engine);
 }
 /* The Settings toggle flipped: ON arms for any live covered
@@ -573,6 +599,10 @@ async function killSwitchOnToggleFlip(on) {
   if (!on) { await killSwitchDisarm('kill switch turned off in Settings'); return; }
   for (const e of KILLSWITCH_ENGINES) {
     if (isConnectedWord(engineState.get(e))) await killSwitchArm(e);
+    else if (isInFlightWord(engineState.get(e)) &&
+        String(engineState.get(e)).trim().toLowerCase() !== 'stopping') {
+      await killSwitchArm(e, true);
+    }
   }
 }
 /* Startup reconcile: no session is expected at a fresh start, so
@@ -586,7 +616,7 @@ async function killSwitchReconcileOnBoot() {
     shellLog('shell killswitch reconcile: state check failed: ' + (e && e.message ? e.message : String(e)));
     return;
   }
-  if (st && st.armed && !killSwitchAnyCoveredLive()) {
+  if (st && (st.armed || st.pending) && !killSwitchAnyCoveredLive()) {
     try {
       await killSwitchCall('killswitch.disarm', {});
       shellLog('shell killswitch reconcile: released a stale kill switch left armed by a previous session — no live covered session at start');
@@ -12803,9 +12833,30 @@ async function boot() {
    * disconnect paths and the Settings toggle release it (the
    * driver at the top of this file). */
   engineState.on((eng, word) => {
+    if (!eng || !killSwitchCovered(eng)) return;
+    const w = String(word || '').trim().toLowerCase();
     /* Arm when a connect STARTS, not only once Connected —
-     * the connect window itself must be protected. */
-    if (eng && (isConnectedWord(word) || isInFlightWord(word))) killSwitchArm(eng).catch(() => {});
+     * the connect window itself must be protected. The Go
+     * helper's arm-pending ruleset blocks everything but the
+     * engine programs and loopback until the full arm at
+     * Connected permits the tunnel interface. 'stopping' is a
+     * disconnect, never an arm. */
+    if (isConnectedWord(word)) { killSwitchArm(eng).catch(() => {}); return; }
+    if (w === 'starting' || w === 'connecting' || w === 'registering' || w === 'reconnecting') {
+      killSwitchArm(eng, true).catch(() => {});
+      return;
+    }
+    if ((w === 'idle' || w === 'failed') && killSwitchPhase[eng] === 'pending' &&
+        settingGet('killSwitch') === true && !killSwitchAnyCoveredBusy()) {
+      /* The attempt ended without ever connecting (failure or
+       * cancel): release the connect-window guard — there is
+       * no session whose death it would protect, and holding
+       * it would block the machine until toggle-off/reboot.
+       * A phase of 'armed' (a session that did connect) is
+       * never released here: unexpected death holds. */
+      delete killSwitchPhase[eng];
+      killSwitchDisarm('connect attempt ended before connecting (' + eng + ')').catch(() => {});
+    }
   });
   /* BUILD 2062 (appearance/H-4): auto-reconnect + notifications ride
    * the same word transitions. */

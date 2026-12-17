@@ -40,9 +40,12 @@ var pageFiles embed.FS
 
 const (
 	sessionCookieName = "fvpn_session"
-	// sessionLifetime bounds a signed-in browser: 30 days, not the
-	// 400-day cookie maximum.
-	sessionLifetime     = 30 * 24 * time.Hour
+	// sessionLifetime bounds a signed-in browser server-side:
+	// 12 hours. The cookie itself is a session cookie (no
+	// MaxAge/Expires), so closing the browser drops it; a
+	// stolen copy is worth at most the remaining 12 hours,
+	// not a month.
+	sessionLifetime     = 12 * time.Hour
 	failedLoginDelay    = time.Second
 	maxRequestBodyBytes = 1 << 20
 	minPasswordLength   = 6
@@ -393,12 +396,14 @@ func (s *dashboardServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
 }
 
-// setSession gives the browser a session cookie for login.
+// setSession gives the browser a session cookie for login: no
+// MaxAge or Expires, so the browser drops it when it closes;
+// the signed expiry inside bounds it server-side regardless.
 func (s *dashboardServer) setSession(w http.ResponseWriter, login config.Dashboard) {
 	expiry := time.Now().Add(sessionLifetime)
 	http.SetCookie(w, &http.Cookie{
 		Name: sessionCookieName, Value: s.sessionToken(login, expiry), Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteStrictMode, MaxAge: int(sessionLifetime / time.Second), Expires: expiry,
+		SameSite: http.SameSiteStrictMode,
 	})
 }
 

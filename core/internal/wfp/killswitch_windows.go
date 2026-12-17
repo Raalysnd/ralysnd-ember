@@ -63,7 +63,7 @@ func ArmKillSwitch(r KillSwitchRules) error {
 	if err := ValidateKillSwitchRules(r); err != nil {
 		return err
 	}
-	if r.InterfaceLUID == 0 {
+	if !r.Pending && r.InterfaceLUID == 0 {
 		luid, err := interfaceLUID(r.Interface)
 		if err != nil {
 			return fmt.Errorf("the tunnel adapter's LUID: %w", err)
@@ -106,7 +106,11 @@ func ArmKillSwitch(r KillSwitchRules) error {
 	if err != nil {
 		return fmt.Errorf("reading the kill switch back: %w", err)
 	}
-	if !st.Armed || st.InterfaceLUID != r.InterfaceLUID {
+	complete := st.Armed && st.InterfaceLUID == r.InterfaceLUID
+	if r.Pending {
+		complete = st.Pending && !st.Armed
+	}
+	if !complete {
 		_ = DisarmKillSwitch()
 		return errors.New("killswitch: the installed ruleset does not read back complete; it was removed")
 	}

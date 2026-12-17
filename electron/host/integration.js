@@ -90,12 +90,30 @@ function killSwitchPrograms(corePaths, exeKey) {
   if (!corePaths || typeof corePaths.path !== 'function' || !corePaths.root) {
     throw new Error('killswitch: core paths are not wired — cannot build the egress program list');
   }
-  /* The engine's core exe ONLY: it is the one program that
-   * needs standing egress while the switch is armed. The
+  /* The engine's core exe(s) ONLY: the program(s) that need
+   * standing egress while the switch is armed (V2Ray has two
+   * faces, Xray and sing-box; permitting only Xray would block
+   * a sing-box session's own egress the moment it armed). The
    * ember-killswitch helper itself is one-shot (spawned per
    * verb, done before any rule matters) and the retired
    * ember-service exe is gone from the list with its package. */
-  return [corePaths.path(exeKey)];
+  return (Array.isArray(exeKey) ? exeKey : [exeKey]).map((k) => corePaths.path(k));
+}
+
+/* resolveKillSwitchPendingPrograms(engine, corePaths) →
+ * programs for the helper's arm-pending verb (the connect-window
+ * guard, armed when a connect STARTS, before any tunnel adapter
+ * exists to permit). Same coverage and same named refusal for
+ * an unknown engine as resolveKillSwitchTarget. */
+function resolveKillSwitchPendingPrograms(engine, corePaths) {
+  switch (String(engine || '')) {
+    case 'v2ray': return killSwitchPrograms(corePaths, ['xray', 'singbox']);
+    case 'mozilla': return killSwitchPrograms(corePaths, 'mozillaCore');
+    case 'lantern': return killSwitchPrograms(corePaths, 'lanternd');
+    default:
+      throw new Error('killswitch: unknown engine ' + JSON.stringify(String(engine || '')) +
+        ' — no tunnel adapter can be identified for it');
+  }
 }
 
 /* resolveKillSwitchTarget(engine, seams) → { interfaceIndex,
@@ -124,7 +142,7 @@ function resolveKillSwitchTarget(engine, seams) {
         throw new Error('killswitch: cannot arm for engine "v2ray": ' +
           'the TUN bridge has not reported a tunnel interface index');
       }
-      return { interfaceIndex: idx, programs: killSwitchPrograms(s.corePaths, 'xray') };
+      return { interfaceIndex: idx, programs: killSwitchPrograms(s.corePaths, ['xray', 'singbox']) };
     }
     case 'mozilla': return byAdapterName(MOZILLA_ADAPTER_NAME, 'mozillaCore');
     case 'lantern': {
@@ -460,6 +478,16 @@ function createSvcRouter(deps) {
     if (typeof run !== 'function') throw new Error(KILLSWITCH_NO_HELPER_REASON);
     switch (method) {
       case 'killswitch.arm': {
+        /* Connect-window guard: arm at connect START, before
+         * the adapter exists — programs + loopback + block-all,
+         * no interface permit to guess. The full arm at
+         * Connected replaces it. Lantern's pin state does not
+         * gate this: no adapter is identified here. */
+        if (p.pending === true) {
+          return run('arm-pending', {
+            programs: resolveKillSwitchPendingPrograms(p.engine, corePaths),
+          });
+        }
         if (p.engine === 'lantern' && lanternPinLost) {
           throw new Error('killswitch: cannot arm for engine "lantern": the previously identified Lantern adapter is no longer present — restart Lantern from Ember so its adapter can be re-identified');
         }
@@ -753,6 +781,6 @@ function logAbsentConvergeSeams(log) {
 module.exports = {
   createSvcRouter, buildConvergeDeps, logAbsentConvergeSeams,
   withExeKey, CONVERGE_ABSENT_SEAMS,
-  resolveKillSwitchTarget, identifyLanternAdapter,
+  resolveKillSwitchTarget, resolveKillSwitchPendingPrograms, identifyLanternAdapter,
   MOZILLA_ADAPTER_NAME, KILLSWITCH_NO_HELPER_REASON,
 };

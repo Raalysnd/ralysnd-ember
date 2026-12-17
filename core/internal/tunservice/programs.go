@@ -2,6 +2,7 @@ package tunservice
 
 import (
 	"net/netip"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -70,9 +71,16 @@ func (s programSet) lookup(name string) (udpOnly, ok bool) {
 }
 
 // normalizePath compares executable paths without case or separator
-// style (Windows paths arrive with either).
-func normalizePath(path string) string {
-	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(path), "/", `\`))
+// style (Windows paths arrive with either), with "." and ".."
+// segments collapsed so a path cannot dress itself as another
+// folder ("C:\Apps\Ember\core\..\..\Downloads\x.exe" is the
+// Downloads program, never the app's).
+func normalizePath(p string) string {
+	p = strings.TrimSpace(strings.ReplaceAll(p, `\`, "/"))
+	if p == "" {
+		return ""
+	}
+	return strings.ToLower(strings.ReplaceAll(path.Clean(p), "/", `\`))
 }
 
 // lookupPath reports whether the program at path is listed: an exact

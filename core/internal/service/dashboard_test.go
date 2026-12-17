@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -604,7 +605,8 @@ func TestWithDelayKeepsTheRestOfTheTest(t *testing.T) {
 	}
 }
 
-// A session lasts at most 30 days, survives a restart
+// A session is a browser-session cookie (no MaxAge/Expires)
+// bounded server-side to 12 hours; it survives a restart
 // of the dashboard, and ends with a new password, a sign-out, or tampering.
 func TestDashboardSessionsLastAndEnd(t *testing.T) {
 	d := newTestDaemon(t)
@@ -622,8 +624,13 @@ func TestDashboardSessionsLastAndEnd(t *testing.T) {
 				c.cookie = cookie
 			}
 		}
-		if c.cookie == nil || c.cookie.MaxAge > 30*24*3600 {
-			t.Fatalf("expected a session cookie of at most 30 days, got %+v", c.cookie)
+		if c.cookie == nil || c.cookie.MaxAge != 0 || !c.cookie.Expires.IsZero() {
+			t.Fatalf("expected a session cookie (no MaxAge/Expires), got %+v", c.cookie)
+		}
+		stamp, _, _ := strings.Cut(c.cookie.Value, ".")
+		expiry, err := strconv.ParseInt(stamp, 10, 64)
+		if err != nil || expiry > time.Now().Add(12*time.Hour+time.Minute).Unix() {
+			t.Fatalf("session expiry %q is beyond 12 hours (err %v)", stamp, err)
 		}
 	}
 	status := func(c *dashboardClient) int { return c.do(http.MethodGet, "/api/status", nil).Code }

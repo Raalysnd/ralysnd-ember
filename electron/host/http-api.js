@@ -150,7 +150,22 @@ function createHttpApi(deps) {
   const rendererDir = path.resolve(deps.rendererDir || path.join(__dirname, '..', 'renderer'));
   const portFilePath = deps.portFilePath
     || path.join(require('os').tmpdir(), 'Ralysnd Ember', PORT_FILE_NAME);
-  const token = crypto.randomBytes(24).toString('hex');
+  /* Token rotation: the API token is not one secret for the
+   * process's whole life. It rotates lazily — the first
+   * authenticated request after TOKEN_ROTATE_MS gets a fresh
+   * token in its response cookie, and the previous token is
+   * honoured for TOKEN_GRACE_MS so parallel in-flight requests
+   * do not fail. Lazy (not timer) rotation means an idle
+   * window's token never expires under it: its next request is
+   * the one that rotates. A stolen cookie/header token is
+   * therefore worth at most one rotation interval plus grace.
+   * deps.tokenRotateMs / deps.tokenGraceMs are the test seams. */
+  const TOKEN_ROTATE_MS = deps.tokenRotateMs > 0 ? deps.tokenRotateMs : 15 * 60 * 1000;
+  const TOKEN_GRACE_MS = deps.tokenGraceMs >= 0 ? deps.tokenGraceMs : 60 * 1000;
+  let token = crypto.randomBytes(24).toString('hex');
+  let tokenIssuedAt = Date.now();
+  let previousToken = '';
+  let previousTokenUntil = 0;
   /* Blocker 1: one-time bootstrap secret, known only in this
    * process. main reads it via bootstrapPath() and passes it
    * once in the window URL; a valid presentation is exchanged
@@ -184,7 +199,30 @@ function createHttpApi(deps) {
     const b = Buffer.from(String(secret || ''));
     return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
   }
-  function tokenMatches(presented) { return secretMatches(presented, token); }
+  function tokenMatches(presented) {
+    if (secretMatches(presented, token)) return true;
+    return previousToken !== '' && Date.now() < previousTokenUntil &&
+      secretMatches(presented, previousToken);
+  }
+  /* maybeRotateToken(req, res): called on an authenticated
+   * request; rotates when the token is due and stamps the new
+   * cookie on this response (Node merges a setHeader cookie
+   * into writeHead unless the handler sets its own). A request
+   * that presented the CURRENT token always leaves with the
+   * new one; a grace-token request also gets it, so a client
+   * that missed the rotation response recovers instead of
+   * being stranded at grace expiry. */
+  function maybeRotateToken(res) {
+    const now = Date.now();
+    if (now - tokenIssuedAt < TOKEN_ROTATE_MS) return null;
+    previousToken = token;
+    previousTokenUntil = now + TOKEN_GRACE_MS;
+    token = crypto.randomBytes(24).toString('hex');
+    tokenIssuedAt = now;
+    const cookie = sessionCookieHeader();
+    if (res) { try { res.setHeader('set-cookie', cookie); } catch {} }
+    return cookie;
+  }
   function cookieToken(req) {
     const raw = String((req.headers && req.headers.cookie) || '');
     for (const part of raw.split(';')) {
@@ -353,8 +391,10 @@ function createHttpApi(deps) {
     if (clients.size >= WS_MAX_CLIENTS) { socket.destroy(); return; }
     const key = req.headers['sec-websocket-key'];
     if (!key || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.destroy(); return; }
+    const rotatedCookie = maybeRotateToken(null);
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
-      'Sec-WebSocket-Accept: ' + wsAccept(String(key)) + '\r\n\r\n');
+      'Sec-WebSocket-Accept: ' + wsAccept(String(key)) + '\r\n' +
+      (rotatedCookie ? 'Set-Cookie: ' + rotatedCookie + '\r\n' : '') + '\r\n');
     const client = { socket, buf: Buffer.alloc(0), fragments: [], closed: false };
     clients.add(client);
     socket.on('data', (chunk) => {
@@ -428,6 +468,7 @@ function createHttpApi(deps) {
      * HttpOnly cookie, after which the secret rotates. An
      * unauthenticated local process gets 401 and no token. */
     let setCookie = null;
+    if (requestAuthed(req)) maybeRotateToken(res);
     if (!requestAuthed(req)) {
       const presented = isIndex && query ? query.get('b') : null;
       if (presented && secretMatches(presented, bootstrap)) {
@@ -923,6 +964,7 @@ function createHttpApi(deps) {
     const isGet = req.method === 'GET';
     const g = guard(req, { allowAbsentOrigin: isGet });
     if (g) return sendJson(res, g.code, { ok: false, error: g.error });
+    maybeRotateToken(res);
     const matched = matchRoute(req.method, pathname);
     if (matched && matched.badPath) return sendJson(res, 400, { ok: false, error: 'bad path' });
     if (!matched) return sendJson(res, 404, { ok: false, error: 'not found' });

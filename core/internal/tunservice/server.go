@@ -80,11 +80,21 @@ type Config struct {
 	// program could route the system through its own SOCKS, exempt
 	// itself from the DNS filters, or uninstall the service.
 	RequireClientIdentity bool
-	// ClientDir is the app folder recorded at install time; identity
-	// clients must live there (or beside the service). Empty (an
-	// install from before it was recorded) checks the executable name
-	// only, until the next install records it.
+	// ClientDir is the app folder recorded at install time (in
+	// HKLM, written by the elevated install); identity clients
+	// must live there. It is REQUIRED: empty (an install from
+	// before it was recorded, or a value that is not an absolute
+	// folder) fails closed — a name-only check would let any
+	// same-user program renamed to an app executable drive the
+	// SYSTEM service. The clients recover by running the
+	// elevated install once, which records the folder.
 	ClientDir string
+	// InstallDir is the service's own install folder (Program
+	// Files, administrators only). A client beside the service
+	// is accepted only when the service actually lives there:
+	// a service copy run from a user-writable folder must not
+	// make that folder trusted.
+	InstallDir string
 }
 
 // clientExecutables are the app's own pipe clients.
@@ -109,18 +119,44 @@ func (s *Server) clientIdentityOK(path string) bool {
 }
 
 func (s *Server) clientDirOK(path string) bool {
-	dirs := []string{s.cfg.ClientDir, dirOf(s.cfg.Self)}
-	known := false
-	for _, dir := range dirs {
-		if dir == "" {
-			continue
-		}
-		known = true
-		if strings.EqualFold(normalizePath(dirOf(path)), normalizePath(dir)) {
-			return true
-		}
+	// Fail closed on a legacy install with no recorded folder:
+	// name-only identity is exactly the hole this check exists
+	// to close. The recorded folder must be absolute and not a
+	// drive root (a root would trust every program on it).
+	if !absoluteWinDir(s.cfg.ClientDir) {
+		return false
 	}
-	return !known
+	clientDir := normalizePath(dirOf(path))
+	if clientDir == normalizePath(s.cfg.ClientDir) {
+		return true
+	}
+	// Beside the service counts only in the real install
+	// folder, and only once a ClientDir is recorded (above).
+	if absoluteWinDir(s.cfg.InstallDir) &&
+		normalizePath(dirOf(s.cfg.Self)) == normalizePath(s.cfg.InstallDir) &&
+		clientDir == normalizePath(s.cfg.InstallDir) {
+		return true
+	}
+	return false
+}
+
+// absoluteWinDir reports whether dir is an absolute Windows
+// folder below a drive or UNC root ("C:\Apps\Ember",
+// "\\server\share\Ember"), never a root itself, a relative
+// path, or a bare drive.
+func absoluteWinDir(dir string) bool {
+	d := strings.ReplaceAll(strings.TrimSpace(dir), "/", `\`)
+	d = strings.TrimSuffix(d, `\`)
+	if len(d) < 4 {
+		return false
+	}
+	if strings.HasPrefix(d, `\\`) {
+		// UNC: \\server\share\folder — at least three parts.
+		return len(strings.Split(strings.TrimPrefix(d, `\\`), `\`)) >= 3
+	}
+	// Drive: X:\folder — a letter, colon, backslash, then more.
+	c := d[0]
+	return (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z') && d[1] == ':' && d[2] == '\\'
 }
 
 // adminClientOK: update and uninstall take the same identity as a

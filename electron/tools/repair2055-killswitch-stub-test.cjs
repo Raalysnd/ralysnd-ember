@@ -171,6 +171,10 @@ try {
     extractFn(appSrc, 'function killSwitchCall'),
     extractFn(appSrc, 'function killSwitchCovered'),
     extractFn(appSrc, 'function killSwitchAnyCoveredLive'),
+    extractConst(appSrc, 'const killSwitchPhase'),
+    extractConst(appSrc, 'const IN_FLIGHT_WORDS'),
+    extractFn(appSrc, 'function isInFlightWord'),
+    extractFn(appSrc, 'function killSwitchAnyCoveredBusy'),
     extractFn(appSrc, 'async function killSwitchArm'),
     extractFn(appSrc, 'async function killSwitchDisarm'),
     extractFn(appSrc, 'async function killSwitchUserDisconnected'),
@@ -252,8 +256,9 @@ check(!!CTRLS && !!engineState, 'harness: controllers load (real engineState + w
     await F.killSwitchArm('v2ray');
     check(ksCalls('killswitch.arm').length === 0,
       '(ii) setting OFF + Connected stamp → no arm');
-    check(/engineState\.on\(\(eng, word\) => \{[\s\S]{0,200}\(isConnectedWord\(word\) \|\| isInFlightWord\(word\)\)\) killSwitchArm\(eng\)\.catch/.test(appSrc),
-      '(ii) boot registers the arm listener on engineState — REPAIR 2090: arms at connect START (in-flight), not only Connected');
+    check(appSrc.includes('isConnectedWord(word)) { killSwitchArm(eng)') &&
+        appSrc.includes('killSwitchArm(eng, true)'),
+      '(ii) boot registers the arm listener on engineState — residual: pending arm at connect START, full arm at Connected');
   }
 
   /* ================= (iii) user disconnect disarms ================= */

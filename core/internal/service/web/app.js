@@ -1856,7 +1856,7 @@ $("#settings-form").addEventListener("submit", async (event) => {
   const { config, password } = collectSettings();
   $("#settings-error").textContent = "";
   if (!config.proxy.username !== !config.proxy.password) {
-    $("#settings-error").textContent = "Set both the proxy username and password, or leave both empty.";
+    $("#settings-error").textContent = "Set both the proxy username and password, or clear both to turn the login off.";
     return;
   }
   try {

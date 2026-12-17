@@ -103,8 +103,10 @@ function fakeExecFile(reply) {
     const res = await call('killswitch.arm', { engine: 'v2ray' });
     ok(calls.length === 1 && calls[0].verb === 'arm', 'A: v2ray arm handed to the helper seam once, as verb "arm"');
     ok(calls[0].target.interfaceIndex === 23, 'A: interfaceIndex is the tun-manager ifIndex (23)', JSON.stringify(calls[0].target));
-    ok(JSON.stringify(calls[0].target.programs) === JSON.stringify([corePaths.path('xray')]),
-      'A: programs are [xray.exe] only — no service exe', JSON.stringify(calls[0].target.programs));
+    ok(JSON.stringify(calls[0].target.programs) ===
+        JSON.stringify([corePaths.path('xray'), corePaths.path('singbox')]),
+      'A: programs are [xray.exe, sing-box.exe] — both egress faces, no service exe',
+      JSON.stringify(calls[0].target.programs));
     ok(res && res.armed === true && res.interfaceIndex === 23, 'A: the helper result is returned verbatim');
   }
   /* B — mozilla: the "Firefox VPN" adapter from the table. */

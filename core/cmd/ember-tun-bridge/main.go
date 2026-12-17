@@ -278,13 +278,22 @@ func ensureService() error {
 	if err == nil && installed {
 		return nil
 	}
+	return installService()
+}
+
+// installService runs the elevated install from the copy beside
+// this helper: it (re)installs the service, records this app
+// folder as the only trusted client folder, and starts it. It is
+// also the recovery for a legacy service with no recorded folder,
+// which now refuses every client (fail closed) until this runs.
+func installService() error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	tunExe := filepath.Join(filepath.Dir(exe), tunapi.ExeName)
 	if _, err := os.Stat(tunExe); err != nil {
-		return errors.New("the TUN service is not installed and no installer copy is beside the bridge")
+		return errors.New("no TUN service installer copy is beside the bridge")
 	}
 	cmd := exec.Command(tunExe, "install")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stderr, os.Stderr
@@ -304,13 +313,31 @@ func ensureService() error {
 	}
 }
 
-// hello dials the service and exchanges hellos, updating an older
+// hello is helloOnce with one recovery: a not-allowed refusal
+// (a legacy service with no recorded app folder, failing closed,
+// or a service installed for another user) runs the elevated
+// install once — which records this folder and this user — and
+// retries. A second refusal is reported as it stands.
+func hello() (*tunapi.Conn, tunapi.Message, error) {
+	conn, peer, err := helloOnce()
+	var e *tunapi.Error
+	if err == nil || !errors.As(err, &e) || e.Code != tunapi.CodeNotAllowed {
+		return conn, peer, err
+	}
+	fmt.Fprintf(os.Stderr, "the TUN service refused this app (%s); reinstalling it once to record the app folder\n", errText(err))
+	if ierr := installService(); ierr != nil {
+		return nil, tunapi.Message{}, fmt.Errorf("%w (reinstalling the TUN service failed: %v)", err, ierr)
+	}
+	return helloOnce()
+}
+
+// helloOnce dials the service and exchanges hellos, updating an older
 // service from the copy beside this helper first when it speaks an
 // overlapping protocol — internal/desktop's connect, reduced to one
 // update attempt. The returned connection is ready for open; the
 // returned message is the service's hello (its version and protocol
 // range), for the session record.
-func hello() (*tunapi.Conn, tunapi.Message, error) {
+func helloOnce() (*tunapi.Conn, tunapi.Message, error) {
 	for attempt := 0; ; attempt++ {
 		conn, peer, err := dialHello()
 		if err != nil {

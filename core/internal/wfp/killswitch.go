@@ -53,6 +53,15 @@ const KillSwitchNamePrefix = "Ralysnd Ember Kill Switch"
 //   - loopback may connect;
 //   - everything else is blocked.
 type KillSwitchRules struct {
+	// Pending arms the connect-window guard BEFORE the tunnel
+	// adapter exists: program permits + loopback + block-all,
+	// with NO interface permit (Interface must be 0). Traffic
+	// may leave only from the engine programs themselves while
+	// the connect runs; the full arm at Connected replaces it
+	// with the interface permit. Without it the whole connect
+	// window — the seconds before the adapter appears — was
+	// unprotected.
+	Pending bool
 	// Interface is the tunnel adapter's interface index.
 	Interface uint32
 	// InterfaceLUID is the adapter's LUID: the permit matches it, not
@@ -70,12 +79,20 @@ type KillSwitchRules struct {
 var (
 	ErrKillSwitchNoInterface = errors.New("killswitch: interfaceIndex must be the tunnel adapter's non-zero interface index")
 	ErrKillSwitchNoPrograms  = errors.New("killswitch: programs must name at least one executable allowed physical egress")
+	// ErrKillSwitchPendingInterface: a pending (connect-window)
+	// arm names no interface — the adapter does not exist yet,
+	// and permitting a guessed index could permit the NIC.
+	ErrKillSwitchPendingInterface = errors.New("killswitch: a pending arm must not name an interface")
 )
 
 // ValidateKillSwitchRules reports the named validation error
 // for an unusable ruleset, or nil.
 func ValidateKillSwitchRules(r KillSwitchRules) error {
-	if r.Interface == 0 {
+	if r.Pending {
+		if r.Interface != 0 {
+			return ErrKillSwitchPendingInterface
+		}
+	} else if r.Interface == 0 {
 		return ErrKillSwitchNoInterface
 	}
 	if len(r.Programs) == 0 {
@@ -153,28 +170,28 @@ func KillSwitchRuleSet(r KillSwitchRules) []KillSwitchRule {
 			Program:   program,
 		})
 	}
-	rules = append(rules,
-		KillSwitchRule{
-			Name:      KillSwitchNamePrefix + ": permit loopback",
-			Weight:    ksWeightLoopback,
-			Action:    KillSwitchPermit,
-			Condition: KillSwitchConditionLoopback,
-		},
-		KillSwitchRule{
+	rules = append(rules, KillSwitchRule{
+		Name:      KillSwitchNamePrefix + ": permit loopback",
+		Weight:    ksWeightLoopback,
+		Action:    KillSwitchPermit,
+		Condition: KillSwitchConditionLoopback,
+	})
+	if !r.Pending {
+		rules = append(rules, KillSwitchRule{
 			Name:          killSwitchInterfacePermitName,
 			Weight:        ksWeightInterface,
 			Action:        KillSwitchPermit,
 			Condition:     KillSwitchConditionInterface,
 			Interface:     r.Interface,
 			InterfaceLUID: r.InterfaceLUID,
-		},
-		KillSwitchRule{
-			Name:      killSwitchBlockAllName,
-			Weight:    ksWeightBlockAll,
-			Action:    KillSwitchBlock,
-			Condition: KillSwitchConditionNone,
-		},
-	)
+		})
+	}
+	rules = append(rules, KillSwitchRule{
+		Name:      killSwitchBlockAllName,
+		Weight:    ksWeightBlockAll,
+		Action:    KillSwitchBlock,
+		Condition: KillSwitchConditionNone,
+	})
 	return rules
 }
 
@@ -229,8 +246,14 @@ func killSwitchStatusFromObservations(obs []killSwitchObservation) KillSwitchSta
 		}
 	}
 	complete := func(l *layer) bool { return l.block && l.loopback && l.program && l.iface }
+	// Pending is the complete connect-window guard: everything
+	// but the interface permit, on both layers, and no
+	// interface permit at all (a stray one makes it neither
+	// shape — reported not armed, not pending).
+	pending := func(l *layer) bool { return l.block && l.loopback && l.program && !l.iface }
 	st := KillSwitchStatus{
 		Armed:         complete(layers[false]) && complete(layers[true]) && !luidMismatch && luid != 0,
+		Pending:       pending(layers[false]) && pending(layers[true]),
 		Present:       len(obs) > 0,
 		InterfaceLUID: luid,
 	}
@@ -248,6 +271,12 @@ func killSwitchStatusFromObservations(obs []killSwitchObservation) KillSwitchSta
 // partial ruleset reports Armed:false.
 type KillSwitchStatus struct {
 	Armed bool
+	// Pending: the complete connect-window guard is present
+	// (block-all + loopback + program permits on both layers,
+	// no interface permit yet). It protects like Armed; it is
+	// reported apart so the shell knows the full arm is still
+	// owed at Connected, and boot reconcile releases either.
+	Pending bool
 	// Present: any kill-switch filter exists, complete or not.
 	Present        bool
 	InterfaceIndex uint32

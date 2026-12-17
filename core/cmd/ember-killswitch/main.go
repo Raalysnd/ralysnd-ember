@@ -11,11 +11,15 @@
 // Usage:
 //
 //	ember-killswitch arm --ifindex <n> --program <exe> [--program <exe>...]
+//	ember-killswitch arm-pending --program <exe> [--program <exe>...]
 //	ember-killswitch disarm
 //	ember-killswitch state
 //
 // Contract: success prints exactly one JSON line to stdout —
-// {"armed":<bool>,"interfaceIndex":<n>} — and exits 0. Arm
+// {"armed":<bool>,"pending":<bool>,"interfaceIndex":<n>} — and
+// exits 0. arm-pending installs the connect-window guard (no
+// interface permit: the adapter does not exist yet) and verifies
+// the pending read-back the same way. Arm
 // VERIFIES: after arming it reads the state back from the
 // filtering engine and prints THAT status — a read-back that
 // does not report armed (a partial ruleset) is the named
@@ -69,6 +73,7 @@ func main() {
 // three verbs. Field order is the wire order.
 type statusJSON struct {
 	Armed          bool   `json:"armed"`
+	Pending        bool   `json:"pending"`
 	InterfaceIndex uint32 `json:"interfaceIndex"`
 }
 
@@ -80,7 +85,7 @@ type executor func(verb string, rules wfp.KillSwitchRules) (wfp.KillSwitchStatus
 // execute is the production executor.
 func execute(verb string, rules wfp.KillSwitchRules) (wfp.KillSwitchStatus, error) {
 	switch verb {
-	case "arm":
+	case "arm", "arm-pending":
 		// Validate FIRST, through the wfp sentinels, so the
 		// named validation text — not a platform or WFP
 		// error — answers a bad request on every platform.
@@ -98,7 +103,11 @@ func execute(verb string, rules wfp.KillSwitchRules) (wfp.KillSwitchStatus, erro
 		if err != nil {
 			return wfp.KillSwitchStatus{}, fmt.Errorf("ember-killswitch: arm verification failed: reading the kill switch state back: %w", err)
 		}
-		if !st.Armed {
+		if verb == "arm-pending" {
+			if !st.Pending || st.Armed {
+				return wfp.KillSwitchStatus{}, errArmVerificationFailed
+			}
+		} else if !st.Armed {
 			return wfp.KillSwitchStatus{}, errArmVerificationFailed
 		}
 		return st, nil
@@ -111,7 +120,7 @@ func execute(verb string, rules wfp.KillSwitchRules) (wfp.KillSwitchStatus, erro
 	case "state":
 		return killSwitchStateFn()
 	}
-	return wfp.KillSwitchStatus{}, fmt.Errorf("ember-killswitch: unknown verb %q (want arm, disarm or state)", verb)
+	return wfp.KillSwitchStatus{}, fmt.Errorf("ember-killswitch: unknown verb %q (want arm, arm-pending, disarm or state)", verb)
 }
 
 // run parses argv, executes, and renders the contract:
@@ -128,7 +137,7 @@ func run(args []string, exec executor, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	line, err := json.Marshal(statusJSON{Armed: st.Armed, InterfaceIndex: st.InterfaceIndex})
+	line, err := json.Marshal(statusJSON{Armed: st.Armed, Pending: st.Pending, InterfaceIndex: st.InterfaceIndex})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -142,7 +151,7 @@ func run(args []string, exec executor, stdout, stderr io.Writer) int {
 func parseArgs(args []string) (string, wfp.KillSwitchRules, error) {
 	var rules wfp.KillSwitchRules
 	if len(args) == 0 {
-		return "", rules, fmt.Errorf("ember-killswitch: a verb is required (arm, disarm or state)")
+		return "", rules, fmt.Errorf("ember-killswitch: a verb is required (arm, arm-pending, disarm or state)")
 	}
 	verb, rest := args[0], args[1:]
 	switch verb {
@@ -151,7 +160,8 @@ func parseArgs(args []string) (string, wfp.KillSwitchRules, error) {
 			return "", rules, fmt.Errorf("ember-killswitch: %s takes no arguments, got %q", verb, strings.Join(rest, " "))
 		}
 		return verb, rules, nil
-	case "arm":
+	case "arm", "arm-pending":
+		rules.Pending = verb == "arm-pending"
 		for i := 0; i < len(rest); i++ {
 			name, inline, hasInline := strings.Cut(rest[i], "=")
 			value := func() (string, error) {
@@ -166,6 +176,9 @@ func parseArgs(args []string) (string, wfp.KillSwitchRules, error) {
 			}
 			switch name {
 			case "--ifindex":
+				if rules.Pending {
+					return "", rules, fmt.Errorf("ember-killswitch: arm-pending takes no --ifindex (the tunnel adapter does not exist yet)")
+				}
 				v, err := value()
 				if err != nil {
 					return "", rules, err
@@ -187,5 +200,5 @@ func parseArgs(args []string) (string, wfp.KillSwitchRules, error) {
 		}
 		return verb, rules, nil
 	}
-	return "", rules, fmt.Errorf("ember-killswitch: unknown verb %q (want arm, disarm or state)", verb)
+	return "", rules, fmt.Errorf("ember-killswitch: unknown verb %q (want arm, arm-pending, disarm or state)", verb)
 }

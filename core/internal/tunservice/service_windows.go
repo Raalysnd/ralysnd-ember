@@ -67,13 +67,27 @@ type serviceHandler struct{ self string }
 
 func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
+	// Install-dir check: this SYSTEM service is trusted only
+	// from its Program Files folder. A copy registered from a
+	// user-writable folder (or a moved install) gets no
+	// recorded client folder, so identity fails closed for
+	// every client until a proper elevated install runs.
+	installDir, _ := InstallDir()
+	recordedClientDir := clientDir()
+	if installDir == "" || !strings.EqualFold(filepath.Clean(filepath.Dir(h.self)), filepath.Clean(installDir)) {
+		logx.Error("the TUN service is not in its install folder self=%s install_dir=%s; refusing all clients until it is reinstalled", h.self, installDir)
+		recordedClientDir = ""
+	} else if recordedClientDir == "" {
+		logx.Error("no app folder is recorded for the TUN service (legacy install); refusing all clients until the app reinstalls it")
+	}
 	server := NewServer(Config{
 		Version:               version.Current,
 		Self:                  h.self,
 		Update:                func(path string) error { return applyUpdate(h.self, path) },
 		Uninstall:             func() error { return removeSelf(h.self) },
 		RequireClientIdentity: true,
-		ClientDir:             clientDir(),
+		ClientDir:             recordedClientDir,
+		InstallDir:            installDir,
 	})
 	served := make(chan struct{})
 	ready := make(chan struct{})
@@ -152,7 +166,8 @@ func allowedUsers() []string {
 }
 
 // clientDir is the app folder recorded at install time ("" before it
-// was recorded): pipe clients must be the app's executables there.
+// was recorded, or when the recorded value is not an absolute
+// folder): pipe clients must be the app's executables there.
 func clientDir() string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE)
 	if err != nil {
@@ -160,10 +175,18 @@ func clientDir() string {
 	}
 	defer k.Close()
 	dir, _, _ := k.GetStringValue("ClientDir")
+	dir = filepath.Clean(strings.TrimSpace(dir))
+	if !absoluteWinDir(dir) {
+		return ""
+	}
 	return dir
 }
 
 func recordClientDir(dir string) error {
+	dir = filepath.Clean(strings.TrimSpace(dir))
+	if !absoluteWinDir(dir) {
+		return fmt.Errorf("the app folder %q is not an absolute folder", dir)
+	}
 	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE|registry.SET_VALUE)
 	if err != nil {
 		return err
@@ -210,7 +233,22 @@ func restrictDirACL(dir string, users []string) error {
 		}
 		fmt.Fprintf(&sddl, "(A;OICI;FA;;;%s)", sid)
 	}
-	sd, err := windows.SecurityDescriptorFromString(sddl.String())
+	return setDirDACL(dir, sddl.String())
+}
+
+// restrictInstallDirACL locks the service's install folder to a
+// protected DACL: SYSTEM and administrators full, ordinary users
+// read/execute only. Program Files already defaults that way;
+// this makes it a checked property of the install rather than an
+// assumption about the machine, so no same-user program can
+// replace the SYSTEM service's executable or plant a library
+// beside it.
+func restrictInstallDirACL(dir string) error {
+	return setDirDACL(dir, "D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;GRGX;;;BU)")
+}
+
+func setDirDACL(dir, sddl string) error {
+	sd, err := windows.SecurityDescriptorFromString(sddl)
 	if err != nil {
 		return err
 	}
@@ -384,6 +422,9 @@ func Install(user string) (err error) {
 		if err := recordClientDir(filepath.Dir(self)); err != nil {
 			return fmt.Errorf("recording the app folder: %w", err)
 		}
+	}
+	if err := restrictInstallDirACL(dir); err != nil {
+		return fmt.Errorf("locking the service install folder: %w", err)
 	}
 	if err := restrictDirACL(filepath.Join(dir, "logs"), allowedUsers()); err != nil {
 		logx.Warn("restricting the service log folder failed err=%s", logx.Err(err))

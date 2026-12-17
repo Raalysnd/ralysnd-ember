@@ -569,6 +569,10 @@ const testControl = createTestControl({
  * IPC handlers used — transport swap only. */
 const httpApi = createHttpApi({
   log: hostLog,
+  /* Host API token rotation: fresh token every 15 min of use,
+   * previous honoured 60 s for in-flight requests. */
+  tokenRotateMs: 15 * 60 * 1000,
+  tokenGraceMs: 60 * 1000,
   rendererDir: path.join(__dirname, 'renderer'),
   portFilePath: path.join(path.dirname(hostLog.filePath), 'ember2059-api.json'),
   hostCall,
@@ -1844,6 +1848,37 @@ async function mozillaDashboardStream(opts, onLine) {
  * killed the core). Domain-form CONNECT lets the core resolve;
  * no browser session, no setProxy race. Cert verification stays
  * on (servername = URL host). */
+/* Mozilla SOCKS login for the host's own proof fetches: the
+ * core's SOCKS listener requires authentication by default
+ * (a generated pair in config.json), so the proof client must
+ * present it — read here in main, never sent to the renderer.
+ * Only for the Mozilla proxy's own port (config proxy.listen);
+ * every other SOCKS port (Xray/sing-box inbounds) is no-auth
+ * and gets null. Mirrors the core's effectiveSocksAuth: an
+ * explicit no_auth, or a generated pair waived in system-proxy
+ * "set" mode, means no login is presented. Cached on the
+ * config file's mtime+size like the local token. */
+let mozillaSocksAuthCache = { mtimeMs: -1, size: -1, value: null };
+function mozillaSocksAuthForPort(port) {
+  try {
+    const p = path.join(app.getPath('userData'), 'config.json');
+    const st = fs.statSync(p);
+    if (mozillaSocksAuthCache.mtimeMs !== st.mtimeMs || mozillaSocksAuthCache.size !== st.size) {
+      const cfg = JSON.parse(fs.readFileSync(p, 'utf8'));
+      const proxy = (cfg && cfg.proxy) || {};
+      const listenPort = Number(String(proxy.listen || '').split(':').pop()) || null;
+      let auth = null;
+      if (proxy.username && proxy.password && !proxy.no_auth &&
+          !(proxy.auto_auth && cfg.system_proxy && cfg.system_proxy.mode === 'set')) {
+        auth = { user: String(proxy.username), pass: String(proxy.password) };
+      }
+      mozillaSocksAuthCache = { mtimeMs: st.mtimeMs, size: st.size,
+        value: listenPort ? { port: listenPort, auth } : null };
+    }
+    const v = mozillaSocksAuthCache.value;
+    return v && v.port === port ? v.auth : null;
+  } catch { return null; }
+}
 function socksHttpsGet(opts) {
   return new Promise((resolve) => {
     const port = Number(opts && opts.socksPort);
@@ -1867,18 +1902,40 @@ function socksHttpsGet(opts) {
     const finishT = (r) => { clearTimeout(timer); finish(r); };
     try { sock = net.connect({ host: '127.0.0.1', port }); }
     catch (e) { return finishT({ ok: false, error: String(e.message || e) }); }
+    const socksAuth = mozillaSocksAuthForPort(port);
     sock.once('error', (e) => finishT({ ok: false, error: String(e.message || e) }));
-    sock.once('connect', () => sock.write(Buffer.from([5, 1, 0])));
+    sock.once('connect', () => sock.write(socksAuth
+      ? Buffer.from([5, 2, 0, 2]) : Buffer.from([5, 1, 0])));
+    const sendSocksConnect = () => {
+      stage = 1;
+      const hb = Buffer.from(host, 'utf8');
+      sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, hb.length]), hb,
+        Buffer.from([(hostPort >> 8) & 255, hostPort & 255])]));
+    };
     sock.on('data', (d) => {
       if (stage === 2) return; // TLS owns the socket now
       buf = Buffer.concat([buf, d]);
       if (stage === 0) {
         if (buf.length < 2) return;
-        if (buf[0] !== 5 || buf[1] !== 0) return finishT({ ok: false, error: 'SOCKS proxy refused no-auth.' });
-        buf = buf.slice(2); stage = 1;
-        const hb = Buffer.from(host, 'utf8');
-        sock.write(Buffer.concat([Buffer.from([5, 1, 0, 3, hb.length]), hb,
-          Buffer.from([(hostPort >> 8) & 255, hostPort & 255])]));
+        if (buf[0] !== 5 || (buf[1] !== 0 && buf[1] !== 2)) {
+          return finishT({ ok: false, error: 'SOCKS proxy refused the offered authentication.' });
+        }
+        const method = buf[1];
+        buf = buf.slice(2);
+        if (method === 2) {
+          if (!socksAuth) return finishT({ ok: false, error: 'SOCKS proxy requires a login this app does not have.' });
+          stage = 'auth';
+          const ub = Buffer.from(socksAuth.user, 'utf8');
+          const pb = Buffer.from(socksAuth.pass, 'utf8');
+          sock.write(Buffer.concat([Buffer.from([1, ub.length]), ub,
+            Buffer.from([pb.length]), pb]));
+        } else sendSocksConnect();
+      }
+      if (stage === 'auth') {
+        if (buf.length < 2) return;
+        if (buf[1] !== 0) return finishT({ ok: false, error: 'SOCKS proxy rejected the login.' });
+        buf = buf.slice(2);
+        sendSocksConnect();
       }
       if (stage === 1) {
         if (buf.length < 4) return;
@@ -2026,16 +2083,38 @@ function dnsProbeNet(opts) { return new Promise((resolve) => {
   try { sock = net.connect({ host: socksHost, port: socksPort }); }
   catch (e) { return resolve({ ok: false, error: String(e.message || e) }); }
   sock.setTimeout(10000, () => finish({ ok: false, error: 'DNS probe timed out.' }));
+  const socksAuth = mozillaSocksAuthForPort(socksPort);
   sock.once('error', e => finish({ ok: false, error: String(e.message || e) }));
-  sock.once('connect', () => sock.write(Buffer.from([5, 1, 0])));
+  sock.once('connect', () => sock.write(socksAuth
+    ? Buffer.from([5, 2, 0, 2]) : Buffer.from([5, 1, 0])));
+  const sendSocksConnect = () => {
+    stage = 1;
+    const ip = dnsServer.split('.').map(Number);
+    sock.write(Buffer.concat([Buffer.from([5, 1, 0, 1]), Buffer.from(ip), Buffer.from([0, 53])]));
+  };
   sock.on('data', d => {
     buf = Buffer.concat([buf, d]);
     if (stage === 0) {
       if (buf.length < 2) return;
-      if (buf[0] !== 5 || buf[1] !== 0) return finish({ ok: false, error: 'SOCKS proxy refused no-auth.' });
-      buf = buf.slice(2); stage = 1;
-      const ip = dnsServer.split('.').map(Number);
-      sock.write(Buffer.concat([Buffer.from([5, 1, 0, 1]), Buffer.from(ip), Buffer.from([0, 53])]));
+      if (buf[0] !== 5 || (buf[1] !== 0 && buf[1] !== 2)) {
+        return finish({ ok: false, error: 'SOCKS proxy refused the offered authentication.' });
+      }
+      const method = buf[1];
+      buf = buf.slice(2);
+      if (method === 2) {
+        if (!socksAuth) return finish({ ok: false, error: 'SOCKS proxy requires a login this app does not have.' });
+        stage = 'auth';
+        const ub = Buffer.from(socksAuth.user, 'utf8');
+        const pb = Buffer.from(socksAuth.pass, 'utf8');
+        sock.write(Buffer.concat([Buffer.from([1, ub.length]), ub,
+          Buffer.from([pb.length]), pb]));
+      } else sendSocksConnect();
+    }
+    if (stage === 'auth') {
+      if (buf.length < 2) return;
+      if (buf[1] !== 0) return finish({ ok: false, error: 'SOCKS proxy rejected the login.' });
+      buf = buf.slice(2);
+      sendSocksConnect();
     }
     if (stage === 1) {
       if (buf.length < 10) return;
@@ -2241,6 +2320,36 @@ async function backupImport() {
  * filename (no separators, no traversal), `text` a string under a
  * 1 MiB cap. Invalid input throws — the renderer's invoke rejects
  * with the reason, never a silent partial write. */
+/* Engine configs carry profile credentials in plaintext (the
+ * core reads the file; DPAPI-encrypting it would make it
+ * unreadable to the core). The protection is therefore the
+ * directory ACL plus delete-on-stop plus the boot sweep: mode
+ * 0600 is not an ACL on Windows, so the directory gets a
+ * protected DACL — current user, SYSTEM and Administrators
+ * full, inheritance removed — verified once per directory per
+ * process. If the ACL cannot be set the write REFUSES: a
+ * credential file is never left in a folder whose protection
+ * could not be established. */
+const engineConfigDirAclDone = new Set();
+function restrictEngineConfigDir(dir) {
+  if (process.platform !== 'win32' || engineConfigDirAclDone.has(dir)) return;
+  const user = (process.env.USERDOMAIN && process.env.USERNAME)
+    ? process.env.USERDOMAIN + '\\' + process.env.USERNAME
+    : os.userInfo().username;
+  const { execFileSync } = require('child_process');
+  try {
+    execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'),
+      [dir, '/inheritance:r',
+        '/grant:r', '*S-1-5-18:(OI)(CI)F',
+        '/grant:r', '*S-1-5-32-544:(OI)(CI)F',
+        '/grant:r', user + ':(OI)(CI)F'],
+      { windowsHide: true, timeout: 15000, stdio: 'pipe' });
+  } catch (e) {
+    throw new Error('could not restrict the engine-configs folder ACL (' +
+      String((e && e.message) || e) + ') — refusing to write a credential config there');
+  }
+  engineConfigDirAclDone.add(dir);
+}
 function writeEngineConfig(opts) {
   const name = String((opts && opts.name) || '');
   const text = opts && opts.text;
@@ -2252,6 +2361,7 @@ function writeEngineConfig(opts) {
   if (text.length > 1024 * 1024) throw new Error('ember:writeEngineConfig config text exceeds the 1 MiB cap.');
   const dir = path.join(app.getPath('userData'), 'engine-configs');
   fs.mkdirSync(dir, { recursive: true });
+  restrictEngineConfigDir(dir);
   const file = path.join(dir, name);
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 }); // RR-4: credential config, owner-only

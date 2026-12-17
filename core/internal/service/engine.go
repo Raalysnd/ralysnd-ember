@@ -19,6 +19,28 @@ import (
 // errNoAccounts reports that the service has no enabled account to use.
 var errNoAccounts = errors.New("no enabled accounts")
 
+// effectiveSocksAuth is the login the SOCKS listener actually
+// requires for cfg ("", "" for none). Authentication is the
+// default (config.Load generates a pair); it is off only when
+// the user explicitly opted out (proxy.no_auth), or — for a
+// generated pair only — where the client cannot present
+// credentials at all: system-proxy "set" mode (the Windows
+// system proxy) and the phone's private-dashboard mode (its
+// VPN forwarder takes an address only; Android's per-app VPN
+// routing is that boundary). A login the user chose is never
+// waived. Every internal client (proof, self-egress,
+// ProxyEndpoint) uses this same answer, so they can never
+// disagree with the listener.
+func (d *Daemon) effectiveSocksAuth(cfg config.Config) (user, password string) {
+	if cfg.Proxy.NoAuth || cfg.Proxy.Username == "" {
+		return "", ""
+	}
+	if cfg.Proxy.AutoAuth && (cfg.SystemProxy.Mode == config.SystemProxySet || d.privateDashboard) {
+		return "", ""
+	}
+	return cfg.Proxy.Username, cfg.Proxy.Password
+}
+
 // proxyEngine is one running instance of the proxy: the SOCKS5/HTTP
 // listener, the upstream controller, and the location it was started for.
 // Settings changes stop it and start a new one.
@@ -76,15 +98,15 @@ func (e *proxyEngine) selection() (proxy.Candidate, string) {
 // is the listener's own, loopback-normalised the way
 // Daemon.ProxyEndpoint normalises it, and the configured proxy
 // login rides along when one is set.
-func selfEgressProxyURL(p config.Proxy, addr string) string {
+func (d *Daemon) selfEgressProxyURL(cfg config.Config, addr string) string {
 	if host, port, err := net.SplitHostPort(addr); err == nil {
 		if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
 			addr = net.JoinHostPort("127.0.0.1", port)
 		}
 	}
 	u := url.URL{Scheme: "http", Host: addr}
-	if p.Username != "" {
-		u.User = url.UserPassword(p.Username, p.Password)
+	if user, password := d.effectiveSocksAuth(cfg); user != "" {
+		u.User = url.UserPassword(user, password)
 	}
 	return u.String()
 }
@@ -115,7 +137,7 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 			Guardian:   cfg.Network.GuardianEndpoint,
 			Timeout:    connectTimeout,
 			Transports: proxy.TransportOrder(engineTransport(cfg)),
-			SelfEgress: selfEgressProxyURL(cfg.Proxy, ln.Addr().String()),
+			SelfEgress: d.selfEgressProxyURL(cfg, ln.Addr().String()),
 			Sessions:   cfg.Proxy.UpstreamConnections,
 			StatusFile: d.paths.Status,
 			Accounts:   d.pool,
@@ -131,7 +153,11 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 	routed.SetRouter(d.currentRouter())
 	engine.routed = routed
 	socks := proxy.NewSOCKSServer(routed, config.HandshakeTimeout, config.IdleTimeout, cfg.Proxy.MaxConnections)
-	socks.Auth = proxy.SOCKSCredentials(cfg.Proxy.Username, cfg.Proxy.Password)
+	socksUser, socksPassword := d.effectiveSocksAuth(cfg)
+	socks.Auth = proxy.SOCKSCredentials(socksUser, socksPassword)
+	if socks.Auth == nil && cfg.Proxy.Username != "" {
+		logx.Warn("the SOCKS5 proxy requires no login in this mode; every local program can use it while that mode is on")
+	}
 	socks.Notices = d.notices
 	socks.Conns, socks.Transport = d.conns, engine.currentTransport
 	if socks.Auth == nil && !hostIsLoopbackListen(cfg.Proxy.Listen) {
