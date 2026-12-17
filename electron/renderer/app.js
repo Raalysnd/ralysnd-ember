@@ -1934,20 +1934,17 @@ function accountHTML() {
     <div><div style="font-size:21px;font-weight:700">Ralysnd</div>
     <div class="note" style="margin-top:3px">Ember account &middot; Windows</div></div>
    </div>
-   <div class="kv" style="margin-top:14px"><span class="k">Member since</span><span class="v">2026</span></div>
-   <div class="kv"><span class="k">Plan</span><span class="v">Ember &middot; Free</span></div>
-   <div class="kv"><span class="k">Devices</span><span class="v">Windows &middot; Android</span></div>
+   <div class="kv" style="margin-top:14px"><span class="k">Account type</span><span class="v">Local profile on this machine</span></div>
+   <div class="kv"><span class="k">Cloud account</span><span class="v">None — Ember has no account server</span></div>
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">Session</span></div>
    <div class="note">Signing out removes the local session and the stored Mozilla sign-in on this machine. Subscriptions and configs stay on the device.</div>
    <div style="display:flex;gap:10px;margin-top:16px">
     <span class="btn btn-red" data-action="account-signout">Sign out</span>
-    <span class="btn btn-ghost" data-action="account-change-password">Change password</span>
    </div>
-   <div style="margin-top:16px"><span class="ptitle">Active sessions</span></div>
+   <div style="margin-top:16px"><span class="ptitle">This session</span></div>
    <div class="kv" style="margin-top:6px"><span class="k">Windows &middot; this device</span><span class="v" style="color:#3ED598">Active now</span></div>
-   <div class="kv"><span class="k">Android &middot; phone</span><span class="v">Last seen Dec 9</span></div>
   </div>
  </div>
  <div style="display:flex;flex-direction:column;gap:16px;min-height:0">
@@ -1961,7 +1958,7 @@ function accountHTML() {
   </div>
   <div class="panel" style="flex:1">
    <div class="phead"><span class="ptitle">This device</span></div>
-   <div class="kv"><span class="k">Build</span><span class="v">2089 &middot; Windows &middot; <span id="acct-ver">2.2.0</span></span></div>
+   <div class="kv"><span class="k">Build</span><span class="v">Windows &middot; <span id="acct-ver">…</span></span></div>
    <div class="kv"><span class="k">Engines on this build</span><span class="v">V2Ray &middot; Mozilla &middot; Lantern</span></div>
    <div class="kv"><span class="k">Configs</span><span class="v">Built-in DarkPX + Ermao</span></div>
    <div class="kv"><span class="k">Update status</span><span class="v" id="update-word">Not checked yet.</span></div>
@@ -6544,16 +6541,58 @@ function wireEngineSection() {
  * the safeStorage vault under the secret key 'appLockPinHash'
  * (the vault). settings.appLock (bool) arms the lock. */
 const APP_LOCK_PIN_KEY = 'appLockPinHash';
+/* H15: true from boot until the PIN gate passes — connect
+ * paths (shortcut included) refuse while locked. */
+let appLocked = false;
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+const PIN_PBKDF2_ITERATIONS = 210000;
+function bytesToHex(bytes) { return [...bytes].map(b => b.toString(16).padStart(2, '0')).join(''); }
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+/* Salted PBKDF2: 'v2:<saltHex>:<iterations>:<hashHex>' — an
+ * extracted vault value no longer falls to a PIN dictionary. */
+async function pinHashCreate(pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PIN_PBKDF2_ITERATIONS, hash: 'SHA-256' }, key, 256);
+  return 'v2:' + bytesToHex(salt) + ':' + PIN_PBKDF2_ITERATIONS + ':' + bytesToHex(new Uint8Array(bits));
+}
+async function pinVerify(pin, stored) {
+  if (!stored) return false;
+  if (String(stored).startsWith('v2:')) {
+    const parts = String(stored).split(':');
+    if (parts.length !== 4) return false;
+    const iterations = Number(parts[2]);
+    if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 2000000) return false;
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits(
+      { name: 'PBKDF2', salt: hexToBytes(parts[1]), iterations, hash: 'SHA-256' }, key, 256);
+    return bytesToHex(new Uint8Array(bits)) === parts[3];
+  }
+  /* Legacy unsalted SHA-256 — accepted once, upgraded by caller. */
+  return await sha256Hex(pin) === stored;
+}
+async function pinVerifyAndUpgrade(pin) {
+  const stored = await secretsGet(APP_LOCK_PIN_KEY);
+  if (!(await pinVerify(pin, stored))) return false;
+  if (stored && !String(stored).startsWith('v2:')) {
+    try { await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(pin)); } catch {}
+  }
+  return true;
 }
 async function setPinFlow() {
   const has = await secretsHas(APP_LOCK_PIN_KEY).catch(() => false);
   if (has) {
     const cur = await emberPrompt('Current PIN:', '', 'password');
     if (cur == null) return false;
-    if (await sha256Hex(cur) !== await secretsGet(APP_LOCK_PIN_KEY)) {
+    if (!(await pinVerifyAndUpgrade(cur))) {
       showSvcError(new Error('Wrong current PIN.')); return false;
     }
   }
@@ -6562,7 +6601,7 @@ async function setPinFlow() {
   if (p1.length < 4) { showSvcError(new Error('PIN must be at least 4 characters.')); return false; }
   const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
   if (p2 !== p1) { showSvcError(new Error('PINs do not match.')); return false; }
-  await secretsSet(APP_LOCK_PIN_KEY, await sha256Hex(p1));
+  await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
   showSvcNote('App-lock PIN set.');
   return true;
 }
@@ -6591,7 +6630,7 @@ async function wireAppLockRows() {
         } else {
           const pin = await emberPrompt('Enter your PIN to turn off the app lock:', '', 'password');
           if (pin == null) return;
-          if (await sha256Hex(pin) !== await secretsGet(APP_LOCK_PIN_KEY)) {
+          if (!(await pinVerifyAndUpgrade(pin))) {
             showSvcError(new Error('Wrong PIN.')); return;
           }
           await persistSetting('appLock', false);
@@ -6607,7 +6646,7 @@ async function wireAppLockRows() {
     const wrap = document.createElement('div');
     wrap.id = 'applock-pin-rows';
     wrap.innerHTML =
-      '<div class="srow"><div><div class="t">Lock PIN</div><div class="d">Set or change the app-lock PIN — only its SHA-256 hash is kept, in the vault</div></div><span class="val" id="pin-set-val">Set ›</span></div>' +
+      '<div class="srow"><div><div class="t">Lock PIN</div><div class="d">Set or change the app-lock PIN — only a salted PBKDF2 hash is kept, in the vault</div></div><span class="val" id="pin-set-val">Set ›</span></div>' +
       '<div class="srow"><div><div class="t">Remove PIN</div><div class="d">Remove the PIN and turn the app lock off</div></div><span class="val" id="pin-remove-val">›</span></div>' +
       ''; // BUILD 2063 (H-4): Fingerprint/face row removed — no biometric backend exists; a disabled row is not a feature
     row.after(wrap);
@@ -6625,7 +6664,7 @@ async function wireAppLockRows() {
         if (!has) { showSvcNote('No app-lock PIN is set.'); return; }
         const pin = await emberPrompt('Enter your PIN to remove it:', '', 'password');
         if (pin == null) return;
-        if (await sha256Hex(pin) !== await secretsGet(APP_LOCK_PIN_KEY)) {
+        if (!(await pinVerifyAndUpgrade(pin))) {
           showSvcError(new Error('Wrong PIN.')); return;
         }
         await secretsSet(APP_LOCK_PIN_KEY, '');
@@ -6643,10 +6682,11 @@ async function wireAppLockRows() {
 async function appLockGate() {
   if (meta.shoot) return; // screenshot mode never locks
   if (!settingGet('appLock')) return;
+  appLocked = true; // locked until the gate passes (shortcut included)
   const has = await secretsHas(APP_LOCK_PIN_KEY).catch(() => false);
-  if (!has) return;
+  if (!has) { appLocked = false; return; }
   const hash = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
-  if (!hash) return;
+  if (!hash) { appLocked = false; return; }
   await new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'ember-dialog-wrap';
@@ -6659,7 +6699,7 @@ async function appLockGate() {
     const input = wrap.querySelector('#lock-pin');
     input.focus();
     const tryUnlock = async () => {
-      if (await sha256Hex(input.value) === hash) { wrap.remove(); resolve(); }
+      if (await pinVerifyAndUpgrade(input.value)) { appLocked = false; wrap.remove(); resolve(); }
       else { wrap.querySelector('#lock-err').textContent = 'Wrong PIN — try again.'; input.select(); }
     };
     wrap.querySelector('#lock-ok').onclick = tryUnlock;
@@ -7438,6 +7478,7 @@ async function webdavDownloadBackup() {
  * No result is invented: a strategy that errors shows its error. */
 const DPI_SCAN_URL = 'https://speed.cloudflare.com/__down?bytes=1000';
 let dpiScanCancelRequested = false;
+let dpiScanAbort = null;
 function dpiScanResultText(label, r) {
   if (!r) return label + ' — not run';
   if (r.ok) return label + ' — works · ' + r.ms + ' ms';
@@ -7459,6 +7500,7 @@ async function scanDpiStrategies(onLine) {
   const prevStrategy = BYEDPI.strategy;
   const results = [];
   dpiScanCancelRequested = false;
+  dpiScanAbort = new AbortController();
   try {
     for (const s of ZAPRET_STRATEGIES) {
       /* ADV7-4 belt-and-braces: hop adoption refuses while
@@ -7486,8 +7528,9 @@ async function scanDpiStrategies(onLine) {
           throw new Error('ciadpi did not stop — scan aborted rather than risk a false result for this strategy');
         }
         await BYEDPI.start(s.id); // start() itself waits for the SOCKS to answer
-        const fr = await apiPost('/api/net/speed-test', { socksPort: BYEDPI.socksPort, url: DPI_SCAN_URL })
-          .catch(e => ({ ok: false, error: String(e.message || e) }));
+        const fr = await apiPost('/api/net/speed-test', { socksPort: BYEDPI.socksPort, url: DPI_SCAN_URL },
+            undefined, { signal: dpiScanAbort.signal })
+          .catch(e => ({ ok: false, error: dpiScanCancelRequested ? 'scan cancelled' : String(e.message || e) }));
         r = fr && fr.ok
           ? { ok: true, ms: Date.now() - t0 }
           : { ok: false, error: (fr && fr.error) || 'fetch through the ciadpi SOCKS failed' };
@@ -7624,7 +7667,14 @@ function wireDpiLabCard(card) {
     scanBtn.style.cursor = 'pointer';
     scanBtn.onclick = () => { startScan().catch(() => {}); };
     cancelBtn.style.cursor = 'pointer';
-    cancelBtn.onclick = () => { dpiScanCancelRequested = true; cancelBtn.classList.add('dis'); };
+    cancelBtn.onclick = () => {
+      dpiScanCancelRequested = true;
+      cancelBtn.classList.add('dis');
+      /* Immediate: abort the in-flight probe and stop ciadpi
+       * now, not after the current strategy times out. */
+      try { if (dpiScanAbort) dpiScanAbort.abort(); } catch {}
+      try { if (BYEDPI.running && !BYEDPI.hopInUse) BYEDPI.stopVerified().catch(() => {}); } catch {}
+    };
   }
   rows.forEach(r => {
     if (/senpai/i.test(rowLabelOf(r))) {
@@ -8110,7 +8160,7 @@ function wireSettingsPage() {
       paint();
       go(async () => { togglePerAppPanel(row, paint); });
     }
-    else if (/launcher shortcuts/.test(l)) {
+    else if (/keyboard shortcut|launcher shortcuts/.test(l)) {
       // UI-S-B2 task 9: the global shortcut toggle — main registers
       // Ctrl+Alt+E (applyShortcut runs on every settings save too).
       const t = makeToggle(val, 'globalShortcut');
@@ -8118,7 +8168,7 @@ function wireSettingsPage() {
       // FIX-ROUND3: makeToggle already bound the whole row to
       // t.onclick AT CLICK TIME, so this wrap (with the
       // applyShortcut follow-up) is what row clicks run too.
-      t.onclick = async () => { await orig(); await apiPost('/api/shortcut', { on: settingGet('globalShortcut') === true }).catch(() => {}); };
+      t.onclick = async () => { await orig(); await apiPost('/api/shortcut', { on: settingGet('globalShortcut') === true }); };
     }
     else if (/tunnel mtu/.test(l)) {
       // BUILD 2062 (B-1): a WORKING control. Cycles Automatic (the
@@ -11566,7 +11616,11 @@ function autoReconnectOnWord(eng, word) {
   autoReconnectState.engine = eng;
   autoReconnectState.timer = setTimeout(() => {
     autoReconnectState.timer = null;
-    if (isConnectedWord(engineState.get(eng))) return; // connected meanwhile — never disconnect a live session
+    /* Fire only from a settled Failed/Idle word: a manual
+     * attempt in flight (or Connected) must never be
+     * cancelled by the retry toggle. */
+    const fireWord = String(engineState.get(eng) || '');
+    if (fireWord !== 'Failed' && fireWord !== 'Idle') return;
     if (userStoppedEngine[eng]) return;
     /* ADV11-2 audit sibling: the autoReconnect toggle was
      * read at schedule time — turning it off during the
@@ -11938,12 +11992,15 @@ async function paintLanternLive() {
 }
 function startLanternLivePolling() {
   if (lanternLiveTimer) return;
+  let ticking = false;
   const tick = () => {
     if (currentScreen !== 'lantern') {
       clearInterval(lanternLiveTimer); lanternLiveTimer = null; lanternLivePrev = null;
       return;
     }
-    paintLanternLive().catch(() => {});
+    if (ticking) return; // never overlap paints
+    ticking = true;
+    paintLanternLive().catch(() => {}).finally(() => { ticking = false; });
   };
   lanternLiveTimer = setInterval(tick, 2000);
   tick();
@@ -12031,6 +12088,7 @@ function paintLanternSessions() {
   }
 }
 async function toggleConnect(engine) {
+  if (appLocked) { shellLog('shell toggleConnect ignored: app is locked'); return; }
   /* ADV10-1 choke point: a face is never an engine — any
    * caller still passing 'singbox' lands on the v2ray word
    * and the full funnel (connect AND disconnect cleanup),
@@ -12064,6 +12122,14 @@ async function toggleConnect(engine) {
     showSvcNote((ENGINE_LABEL[engine] || engine) + ' is already stopping — wait for it to finish.');
     shellLog('shell toggleConnect engine=' + engine + ' ignored: already stopping');
     return;
+  }
+  /* A manual connect supersedes any pending auto-reconnect. */
+  if (autoReconnectState.timer && autoReconnectState.engine === engine &&
+      !isConnectedWord(engineState.get(engine)) && !isInFlightWord(engineState.get(engine))) {
+    clearTimeout(autoReconnectState.timer);
+    autoReconnectState.timer = null;
+    autoReconnectState.attempts = 0;
+    autoReconnectState.engine = null;
   }
   if (isInFlightWord(engineState.get(engine)) && !isConnectedWord(engineState.get(engine))) {
     await cancelInFlightConnect(engine, c);
@@ -12725,7 +12791,11 @@ async function boot() {
    * keeps the protection, and only toggleConnect's user-intent
    * disconnect paths and the Settings toggle release it (the
    * driver at the top of this file). */
-  engineState.on((eng, word) => { if (eng && isConnectedWord(word)) killSwitchArm(eng).catch(() => {}); });
+  engineState.on((eng, word) => {
+    /* Arm when a connect STARTS, not only once Connected —
+     * the connect window itself must be protected. */
+    if (eng && (isConnectedWord(word) || isInFlightWord(word))) killSwitchArm(eng).catch(() => {});
+  });
   /* BUILD 2062 (appearance/H-4): auto-reconnect + notifications ride
    * the same word transitions. */
   engineState.on((eng, word) => autoReconnectOnWord(eng, word));

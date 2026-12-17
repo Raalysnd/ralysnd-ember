@@ -16,7 +16,9 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const tls = require('tls');
-if (process.env.EMBER_NO_SANDBOX === '1') app.commandLine.appendSwitch('no-sandbox');
+/* Dev-only escape hatch: a packaged build NEVER disables the
+ * Chromium sandbox from the environment. */
+if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.appendSwitch('no-sandbox');
 
 const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1';
 
@@ -144,6 +146,8 @@ const emitSvcEvent = (ev) => { try { if (typeof wsBroadcast === 'function') wsBr
  * plain R-33 sink now. */
 const procManager = new ProcManager({
   corePaths, log: hostLog, boundary: hostBoundary, geoAssets, // BUILD 2064 (L-1)
+  /* H6: the only directory a config-file arg may name. */
+  configDir: () => path.join(app.getPath('userData'), 'engine-configs'),
   job: jobBackend, reaper: createReaper({ log: hostLog }),
   emit: emitSvcEvent,
   /* R-07 exception + WS-B §5 item 1: Lantern paths are NEVER
@@ -386,7 +390,7 @@ async function mozillaEnsureCore(opts) {
   try {
     const api = await proc.connect();
     try {
-      currentMozillaListen = await MozillaCoreLocator.dashboardListen(mozillaDataDir());
+      currentMozillaListen = mozillaLoopbackListen(await MozillaCoreLocator.dashboardListen(mozillaDataDir()));
     } catch { /* the base stays as prepared */ }
     startMozillaLogPoll(api);
     return { ok: true, base: api.endpoint.baseUri, owned: proc.owned };
@@ -496,9 +500,11 @@ async function hostCall(method, params) {
  * Converge releases ONLY the Ember-shaped stranded shape
  * (known local SOCKS ports) and journals before changing. */
 const { execFile: _execFileCb } = require('child_process');
+const REG_EXE = /^[A-Za-z]:\\Windows$/i.test(process.env.SystemRoot || '')
+  ? process.env.SystemRoot + '\\System32\\reg.exe' : 'C:\\Windows\\System32\\reg.exe';
 function _regQueryValue(name) {
   return new Promise((resolve) => {
-    _execFileCb('reg.exe', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', name],
+    _execFileCb(REG_EXE, ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', name],
       { windowsHide: true, timeout: 5000 }, (err, stdout) => {
         if (err) return resolve(null);
         const m = new RegExp(name + '\\s+REG_\\w+\\s+(.+)$', 'm').exec(String(stdout || ''));
@@ -520,7 +526,7 @@ const wininetProxySeam = process.platform === 'win32' ? {
    * settling 'applied' over a proxy that is still set. */
   releaseSystemProxy() {
     return new Promise((resolve, reject) => {
-      _execFileCb('reg.exe', ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
+      _execFileCb(REG_EXE, ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
         '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', '0', '/f'], { windowsHide: true, timeout: 5000 },
         (err) => (err ? reject(err) : resolve()));
     });
@@ -702,11 +708,49 @@ const DEFAULT_STATE = {
   lastDailyReportDate: '', // UI-S-B2 task 6: date (YYYY-MM-DD) of the last daily problem report written by main (ember:saveDailyReport); renderer-owned bookkeeping, no secret content
 };
 let stateCache = null;
+let stateRecoveryNote = null; // H7: surfaced via appMeta, never silent
 function stateFile() { return path.join(app.getPath('userData'), 'ember-state.json'); }
 function loadState() {
   if (stateCache) return stateCache;
-  try { stateCache = Object.assign({}, DEFAULT_STATE, JSON.parse(fs.readFileSync(stateFile(), 'utf8'))); }
-  catch { stateCache = JSON.parse(JSON.stringify(DEFAULT_STATE)); }
+  let raw = null;
+  try { raw = fs.readFileSync(stateFile(), 'utf8'); }
+  catch (e) {
+    if (!e || e.code !== 'ENOENT') {
+      stateRecoveryNote = 'state file unreadable (' + String((e && e.message) || e) + ')';
+      try { hostLog.log('ember-host: ' + stateRecoveryNote + ' — trying the backup'); } catch {}
+    }
+  }
+  let parsed = null;
+  if (raw !== null) {
+    try {
+      parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('state is not an object');
+    } catch (e) {
+      /* H7: a corrupt state file is NEVER silently reset and
+       * overwritten — quarantine it, restore the last-good
+       * backup when one parses, and name the recovery. */
+      const quarantine = stateFile() + '.corrupt-' + Date.now();
+      try { fs.renameSync(stateFile(), quarantine); } catch {}
+      stateRecoveryNote = 'state file was corrupt (' + String((e && e.message) || e) +
+        '); original preserved as ' + path.basename(quarantine);
+      try { hostLog.log('ember-host: ' + stateRecoveryNote); } catch {}
+      parsed = null;
+    }
+  }
+  if (!parsed) {
+    try {
+      const bak = JSON.parse(fs.readFileSync(stateFile() + '.bak', 'utf8'));
+      if (bak && typeof bak === 'object' && !Array.isArray(bak)) {
+        parsed = bak;
+        stateRecoveryNote = (stateRecoveryNote ? stateRecoveryNote + '; ' : '') +
+          'restored profiles/settings from the last-good backup';
+        try { hostLog.log('ember-host: state restored from backup'); } catch {}
+      }
+    } catch { /* no usable backup */ }
+  }
+  stateCache = parsed
+    ? Object.assign({}, DEFAULT_STATE, parsed)
+    : JSON.parse(JSON.stringify(DEFAULT_STATE));
   stateCache.settings = Object.assign({}, DEFAULT_STATE.settings, stateCache.settings || {});
   /* BUILD 2062 (M-7): sweepAutoCut/sweepThreshold are dead — their
    * only consumer (pingAllProfiles) was deleted in 2060 by owner
@@ -773,6 +817,7 @@ function loadState() {
 let saveStateTimer2084 = null;
 let saveStateInFlight2084 = false;
 let saveStateDirty2084 = false;
+let saveStateGen2084 = 0; // a sync flush supersedes an in-flight async write
 function saveState() {
   saveStateDirty2084 = true;
   if (saveStateTimer2084 || saveStateInFlight2084) return;
@@ -788,10 +833,18 @@ async function flushSaveStateAsync2084() {
   try {
     while (saveStateDirty2084) {
       saveStateDirty2084 = false;
-      const f = stateFile(), tmp = f + '.tmp';
+      const gen = saveStateGen2084;
+      const f = stateFile(), tmp = f + '.tmp-async';
       const text = JSON.stringify(stateCache, null, 1);
       await fs.promises.mkdir(path.dirname(f), { recursive: true });
       await fs.promises.writeFile(tmp, text);
+      if (gen !== saveStateGen2084) {
+        /* A sync flush landed newer state while we wrote —
+         * never rename the stale copy over it. */
+        try { await fs.promises.unlink(tmp); } catch {}
+        continue;
+      }
+      try { await fs.promises.copyFile(f, f + '.bak'); } catch { /* first write */ }
       await fs.promises.rename(tmp, f);
     }
   } catch (e) {
@@ -811,9 +864,11 @@ function flushSaveStateSync2084() {
   }
   if (!saveStateDirty2084 && !saveStateInFlight2084) return;
   saveStateDirty2084 = false;
-  const f = stateFile(), tmp = f + '.tmp';
+  saveStateGen2084++; // invalidate any in-flight async write
+  const f = stateFile(), tmp = f + '.tmp-sync';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(tmp, JSON.stringify(stateCache, null, 1));
+  try { fs.copyFileSync(f, f + '.bak'); } catch { /* first write */ }
   fs.renameSync(tmp, f);
 }
 
@@ -926,7 +981,15 @@ function verifySecretsOnDisk(expected) {
 }
 function secretGet(key) {
   const all = readSecrets(); if (!all[key]) return null;
-  try { return safeStorage.decryptString(Buffer.from(all[key], 'base64')); } catch { return null; }
+  try { return safeStorage.decryptString(Buffer.from(all[key], 'base64')); }
+  catch (e) {
+    /* A present-but-undecryptable entry is NOT an absent one:
+     * callers must not treat it as "no credential" and
+     * overwrite/sweep it. Named error, key only. */
+    throw new Error('vault entry ' + JSON.stringify(String(key)) +
+      ' exists but cannot be decrypted on this machine (' +
+      String((e && e.message) || e) + ')');
+  }
 }
 function secretSet(key, value) {
   refreshVaultCorruptFlag();
@@ -1099,7 +1162,11 @@ function checkUpdates() {
      * version (the 2045 L-4 lock). */
     const req = https.get('https://api.github.com/repos/Mojdee12/ralysnd-ember/releases?per_page=30',
       { headers: { 'User-Agent': 'RalysndEmber/2.2.0', Accept: 'application/vnd.github+json' } }, res => {
-        let body = ''; res.on('data', c => body += c);
+        let body = '';
+        res.on('data', c => {
+          body += c;
+          if (body.length > 2 * 1024 * 1024) { req.destroy(); resolve({ available: false, reason: 'Update check failed: response too large.' }); }
+        });
         res.on('end', () => {
           try {
             const parsed = JSON.parse(body);
@@ -1115,8 +1182,13 @@ function checkUpdates() {
                 return resolve({ available: false,
                   reason: 'You are up to date — the newest Windows release is ' + rel.tag_name + '.' });
               }
+              const dl = String(asset.browser_download_url || '');
+              if (!/^https:\/\/github\.com\/Mojdee12\/ralysnd-ember\/releases\/download\//.test(dl) &&
+                  !/^https:\/\/github\.com\/Raalysnd\/ralysnd-ember\/releases\/download\//.test(dl)) {
+                return resolve({ available: false, reason: 'Update asset URL is not on the Ember GitHub releases path — refused.' });
+              }
               return resolve({ available: true, version: assetVer ? 'v' + assetVer : rel.tag_name,
-                        url: asset.browser_download_url, name: asset.name });
+                        url: dl, name: asset.name });
             }
             resolve({ available: false, reason: 'No Windows installer found in the recent releases.' });
           } catch (e) { resolve({ available: false, reason: 'Update check failed: ' + e.message }); }
@@ -1288,19 +1360,38 @@ function createWindow() {
    * attempts (MLM main.js:180-196 shape); the failure is
    * host-logged on every attempt, and converge-on-start is
    * not gated on the renderer either way. */
-  const apiUrl = 'http://127.0.0.1:' + httpApiPort + '/' + (SHOOT ? '#/home' : '');
+  /* Blocker 1: the window URL carries the one-time bootstrap
+   * secret (main-only knowledge); the server exchanges it
+   * for the HttpOnly session cookie and rotates it. A fresh
+   * path is minted per load attempt. Never logged. */
+  const apiUrl = () => 'http://127.0.0.1:' + httpApiPort + httpApi.bootstrapPath() + (SHOOT ? '#/home' : '');
+  /* Navigation guard: the main window may only ever show
+   * its own loopback origin; external links go through the
+   * shell-open route, never by navigating the app window. */
+  const ownOrigin = 'http://127.0.0.1:' + httpApiPort;
+  win.webContents.on('will-navigate', (e, navUrl) => {
+    let ok = false;
+    try { ok = new URL(navUrl).origin === ownOrigin; } catch {}
+    if (!ok) {
+      e.preventDefault();
+      hostLog.log('ember-host: main window navigation refused (non-app origin)');
+    }
+  });
+  if (typeof win.webContents.setWindowOpenHandler === 'function') {
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  }
   let loadAttempts = 0;
   win.webContents.on('did-fail-load', (_e, code, desc, _url, isMainFrame) => {
     if (isMainFrame === false) return;
     loadAttempts += 1;
     if (loadAttempts < 10) {
       hostLog.log('ember-host: renderer main-frame load FAILED (' + code + ' ' + desc + ') — retry ' + loadAttempts + '/10 (converge-on-start is not gated on the renderer and runs on the app-ready trigger regardless)');
-      setTimeout(() => { if (win && !win.isDestroyed()) win.loadURL(apiUrl).catch(() => {}); }, 500);
+      setTimeout(() => { if (win && !win.isDestroyed()) win.loadURL(apiUrl()).catch(() => {}); }, 500);
     } else {
       hostLog.log('ember-host: renderer main-frame load FAILED after 10 attempts (' + code + ' ' + desc + ') — the window stays blank; the HTTP API server is on 127.0.0.1:' + httpApiPort);
     }
   });
-  win.loadURL(apiUrl).catch(() => {});
+  win.loadURL(apiUrl()).catch(() => {});
   win.on('closed', () => { win = null; });
 }
 function refreshTray() {
@@ -1388,7 +1479,19 @@ async function fetchTextNet(opts) {
     // 127.0.0.1:49202/connections). External fetches never see
     // an Authorization header from this function, so the L4
     // guarantee stands for every URL that leaves the machine.
-    const isLoopback = /^(https?:\/\/)(127\.0\.0\.1|localhost|\[::1\])(:\d+)?\//i.test(url);
+    let parsedUrl = null;
+    try { parsedUrl = new URL(url); } catch { return { ok: false, error: 'net:fetchText needs a valid http(s) URL.' }; }
+    const hostLower = parsedUrl.hostname.toLowerCase();
+    if (hostLower === '169.254.169.254' || hostLower === 'metadata.google.internal' ||
+        hostLower === 'metadata') {
+      return { ok: false, error: 'net:fetchText refuses cloud metadata endpoints.' };
+    }
+    const isLoopback = ['127.0.0.1', 'localhost', '::1'].includes(hostLower);
+    /* Loopback is only Ember's own metrics/clash surfaces —
+     * never an arbitrary local service. */
+    if (isLoopback && !['/connections', '/debug/vars'].includes(parsedUrl.pathname)) {
+      return { ok: false, error: 'net:fetchText refuses loopback paths other than the metrics/clash surfaces.' };
+    }
     const headers = { 'user-agent': 'RalysndEmber/2.2' };
     if (opts && opts.headers && typeof opts.headers === 'object') {
       for (const [k, v] of Object.entries(opts.headers)) {
@@ -1397,7 +1500,28 @@ async function fetchTextNet(opts) {
         if (lk === 'authorization' && isLoopback) { if (v != null && String(v) !== '') headers['authorization'] = String(v); continue; }
       }
     }
-    const res = await fetch(url, { signal: ctl.signal, redirect: 'follow', headers });
+    /* Manual redirects (max 5): caller headers (x-hwid,
+     * authorization) never ride to a different host. */
+    let res = null;
+    let currentUrl = url;
+    for (let hop = 0; hop <= 5; hop++) {
+      res = await fetch(currentUrl, { signal: ctl.signal, redirect: 'manual', headers });
+      if (!(res.status >= 300 && res.status < 400)) break;
+      const loc = res.headers && typeof res.headers.get === 'function' ? res.headers.get('location') : null;
+      if (!loc) break;
+      if (hop === 5) { clearTimeout(timer); return { ok: false, error: 'too many redirects' }; }
+      const next = new URL(loc, currentUrl);
+      if (next.hostname.toLowerCase() !== new URL(currentUrl).hostname.toLowerCase()) {
+        delete headers['x-hwid'];
+        delete headers.authorization;
+      }
+      if (['169.254.169.254', 'metadata.google.internal', 'metadata'].includes(next.hostname.toLowerCase())) {
+        clearTimeout(timer);
+        return { ok: false, error: 'net:fetchText refuses cloud metadata endpoints.' };
+      }
+      currentUrl = next.toString();
+      try { if (res.body) await res.body.cancel(); } catch {}
+    }
     if (!res.ok) { clearTimeout(timer); return { ok: false, error: 'HTTP ' + res.status }; }
     try {
       const text = await readBodyCapped(res, 8 * 1024 * 1024, ctl); // M-R11: timer covers body
@@ -1601,8 +1725,9 @@ async function mozillaDashboard(opts) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), httpLocalTimeoutMs(opts));
     const res = await fetch(mozillaApiBase() + v.path, httpLocalFetchInit(opts, v.method, ctl.signal));
-    clearTimeout(timer);
-    const text = await res.text();
+    let text;
+    try { text = await readBodyCapped(res, 4 * 1024 * 1024, ctl); }
+    finally { clearTimeout(timer); }
     let json = null;
     try { json = JSON.parse(text); } catch { /* non-JSON body — json stays null */ }
     return { status: res.status, json, text: json === null ? text.slice(0, 500) : undefined };
@@ -1630,8 +1755,9 @@ async function mozillaDashboardStream(opts, onLine) {
   try {
     const res = await fetch(mozillaApiBase() + v.path, httpLocalFetchInit(opts, v.method, ctl.signal));
     if (res.status !== 200) {
-      clearTimeout(timer);
-      const text = await res.text();
+      let text;
+      try { text = await readBodyCapped(res, 1024 * 1024, ctl); }
+      finally { clearTimeout(timer); }
       let json = null;
       try { json = JSON.parse(text); } catch { /* non-JSON body — json stays null */ }
       return { status: res.status, json, text: json === null ? text.slice(0, 500) : undefined };
@@ -1656,6 +1782,10 @@ async function mozillaDashboardStream(opts, onLine) {
       const { done, value } = await reader.read();
       if (done) break;
       buf += decoder.decode(value, { stream: true });
+      if (buf.length > 1024 * 1024 && buf.indexOf('\n') < 0) {
+        clearTimeout(timer);
+        return { status: 0, error: 'Mozilla dashboard stream line exceeds the 1 MiB cap' };
+      }
       let nl = buf.indexOf('\n');
       while (nl >= 0) {
         sendLine(buf.slice(0, nl).replace(/\r$/, ''));
@@ -1686,7 +1816,7 @@ function socksHttpsGet(opts) {
   return new Promise((resolve) => {
     const port = Number(opts && opts.socksPort);
     const url = String((opts && opts.url) || '');
-    const timeoutMs = (opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 15000;
+    const timeoutMs = Math.min((opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 15000, 120000);
     const capBytes = (opts && Number.isInteger(opts.capBytes) && opts.capBytes > 0) ? opts.capBytes : 0;
     let u;
     try { u = new URL(url); } catch { return resolve({ ok: false, error: 'bad URL' }); }
@@ -1755,9 +1885,9 @@ function socksHttpsGet(opts) {
           const status = m ? Number(m[1]) : 0;
           if (!status) return finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
           let body = raw.slice(headEnd + 4);
-          let complete = ended || status === 204 || status === 304;
+          let complete = status === 204 || status === 304;
           if (/transfer-encoding:\s*chunked/i.test(head)) {
-            const parts = []; let off = 0; complete = ended;
+            const parts = []; let off = 0; complete = false;
             while (off < body.length) {
               const eol = body.indexOf('\r\n', off); if (eol < 0) break;
               const size = parseInt(body.slice(off, eol).toString('latin1'), 16);
@@ -1770,19 +1900,45 @@ function socksHttpsGet(opts) {
             body = Buffer.concat(parts);
           } else {
             const cl = /content-length:\s*(\d+)/i.exec(head);
-            if (cl && body.length >= Number(cl[1])) {
-              body = body.slice(0, Number(cl[1])); complete = true;
+            if (cl) {
+              if (body.length >= Number(cl[1])) {
+                body = body.slice(0, Number(cl[1])); complete = true;
+              } else if (ended) {
+                /* Truncated body: a short read is a FAILURE,
+                 * never a proof success. */
+                return finishT({ ok: false, status, error: 'truncated HTTP body (' +
+                  body.length + ' of ' + cl[1] + ' bytes)' });
+              }
+            } else if (ended) {
+              complete = true; // close-delimited body
             }
           }
-          if (!complete) return;
+          if (!complete) {
+            if (ended) {
+              return finishT({ ok: false, status, error: 'truncated HTTP body (incomplete chunked stream)' });
+            }
+            return;
+          }
           finishT({ ok: status >= 200 && status < 400, status, bytes: body.length,
             text: body.toString('utf8'), ms: Date.now() - started,
             error: status >= 200 && status < 400 ? undefined : 'HTTP ' + status });
         };
         tlsSock.on('data', (chunk) => {
           raw = Buffer.concat([raw, chunk]);
-          if (capBytes && raw.length > capBytes + 65536) {
-            finishT({ ok: true, status: 200, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
+          const hardCap = capBytes ? capBytes + 65536 : 128 * 1024 * 1024;
+          if (raw.length > hardCap) {
+            /* Over-cap: success ONLY when the status line is a
+             * real 2xx/3xx — a large ERROR body is a failure,
+             * never a fabricated 200. */
+            const headEnd = raw.indexOf('\r\n\r\n');
+            const m2 = headEnd >= 0
+              ? /^HTTP\/1\.[01] (\d{3})/.exec(raw.slice(0, headEnd).toString('latin1')) : null;
+            const st = m2 ? Number(m2[1]) : 0;
+            if (st >= 200 && st < 400) {
+              finishT({ ok: true, status: st, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
+            } else {
+              finishT({ ok: false, status: st, error: st ? 'HTTP ' + st : 'oversized response with no HTTP status' });
+            }
             return;
           }
           tryFinish(false);
@@ -1798,7 +1954,7 @@ async function speedTestNet(opts) {
   const url = String((opts && opts.url) || '');
   if (!Number.isInteger(port) || port < 1 || port > 65535) return { ok: false, error: 'net:speedTest needs a valid socksPort.' };
   if (!/^https:\/\//i.test(url)) return { ok: false, error: 'net:speedTest needs an https URL.' };
-  const timeoutMs = (opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 60000;
+  const timeoutMs = Math.min((opts && Number.isInteger(opts.timeoutMs) && opts.timeoutMs > 0) ? opts.timeoutMs : 60000, 120000);
   const r = await socksHttpsGet({ socksPort: port, url, timeoutMs });
   if (!r.ok) return { ok: false, error: r.error || 'Speed test failed.' };
   return { ok: true, bytes: r.bytes, ms: r.ms, mbps: r.ms > 0 ? (r.bytes * 8 / (r.ms / 1000) / 1e6) : 0 };
@@ -1958,8 +2114,20 @@ function applyShortcutRoute(opts) {
   saveState(); applyShortcut();
   return shortcutRegistered;
 }
-function storeGet(key) { const s = loadState(); return key ? s[key] : s; }
+/* Store schema: only known top-level keys may be written —
+ * an arbitrary key (incl. __proto__-shaped) is refused. */
+const STORE_KEYS = new Set(['version', 'selectedEngine', 'profiles', 'subscriptions',
+  'selectedProfileId', 'settings', 'engineSettings', 'lantern', 'lanternSessions',
+  'lastDailyReportDate', 'groups', 'dnsHijack2086MigrationApplied',
+  'domainStrategy2064MigrationApplied', 'pcFix2059MigrationApplied']);
+function storeGet(key) {
+  const s = loadState();
+  if (!key) return s;
+  if (!STORE_KEYS.has(String(key))) throw new Error('unknown store key ' + JSON.stringify(String(key)));
+  return s[key];
+}
 function storeSet(key, value) {
+  if (!STORE_KEYS.has(String(key))) throw new Error('unknown store key ' + JSON.stringify(String(key)));
   // BUILD 2045 (scan F-5): shoot mode's demo seeding is
   // in-memory only in the renderer; this is the hard backstop —
   // in shoot mode the profile list and the selected profile
@@ -1970,7 +2138,10 @@ function storeSet(key, value) {
   applySettingsSideEffects();   // startOnBoot / closeToTray take effect on save
   return true;
 }
-function secretHas(key) { return secretGet(key) != null; }
+function secretHas(key) {
+  const all = readSecrets();
+  return typeof all[key] === 'string' && all[key].length > 0;
+}
 /* ---------- window controls (owner requirement C) ----------
  * The frameless window's minimize / maximize / close, driven by the
  * renderer's custom top bar. 'win:maximizeToggle' still returns
@@ -2024,7 +2195,9 @@ async function backupImport() {
   });
   if (r.canceled || !r.filePaths || !r.filePaths[0]) return { ok: false, cancelled: true };
   try {
-    const data = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8'));
+    const st = await fs.promises.stat(r.filePaths[0]);
+    if (st.size > 64 * 1024 * 1024) return { ok: false, error: 'Backup file exceeds the 64 MiB cap.' };
+    const data = JSON.parse(await fs.promises.readFile(r.filePaths[0], 'utf8'));
     return { ok: true, data };
   } catch (e) { return { ok: false, error: 'Backup file is not valid JSON: ' + String(e.message || e) }; }
 }
@@ -2120,10 +2293,14 @@ function mozillaPortOf(listen) {
   return Number.isInteger(p) && p >= 1 && p <= 65535 ? p : null;
 }
 function mozillaWithPort(listen, port) {
-  const s = String(listen || '');
-  const colon = s.lastIndexOf(':');
-  const host = colon < 0 ? '127.0.0.1' : (s.slice(0, colon) || '127.0.0.1');
-  return host + ':' + port;
+  /* H10: the dashboard host is ALWAYS loopback — a config
+   * listen naming any other host is rewritten, so the local
+   * token can never be sent off-machine. */
+  return '127.0.0.1:' + port;
+}
+function mozillaLoopbackListen(listen) {
+  const port = mozillaPortOf(listen);
+  return port === null ? '127.0.0.1:10820' : '127.0.0.1:' + port;
 }
 function mozillaPortIsFree(port) {
   return new Promise(resolve => {
@@ -2175,7 +2352,7 @@ function mozillaRecordedListen() {
     const listen = cfg && cfg.dashboard && typeof cfg.dashboard.listen === 'string'
       ? cfg.dashboard.listen : null;
     if (!listen || mozillaPortOf(listen) === null) return null;
-    return listen;
+    return mozillaLoopbackListen(listen);
   } catch { return null; }
 }
 /* Does a Mozilla dashboard ANSWER at the given listen? The
@@ -2233,7 +2410,7 @@ async function prepareMozillaData() {
       cfg = parsed;
     }
     if (!cfg.dashboard || typeof cfg.dashboard !== 'object') cfg.dashboard = {};
-    const configured = cfg.dashboard.listen || '127.0.0.1:10820';
+    const configured = mozillaLoopbackListen(cfg.dashboard.listen || '127.0.0.1:10820');
     /* BUILD 2048J (M3): prepare during a LIVE core follows the
      * adoption rule — when a dashboard already ANSWERS at the
      * configured listen, a core is running there and the listen
@@ -2587,6 +2764,23 @@ function startMozillaSignInView(url) {
       settleWith(hit);
       return;
     }
+    /* Confinement: after the gated first URL the view may
+     * only navigate https within Mozilla/Firefox hosts —
+     * never an arbitrary site in a credential window. */
+    let allowed = false;
+    try {
+      const u = new URL(navUrl);
+      allowed = u.protocol === 'https:' &&
+        (u.hostname === 'accounts.firefox.com' ||
+         u.hostname.endsWith('.firefox.com') ||
+         u.hostname.endsWith('.mozilla.org'));
+    } catch {}
+    if (!allowed && e && typeof e.preventDefault === 'function') {
+      e.preventDefault();
+      let hostOnly = 'unparseable';
+      try { hostOnly = new URL(navUrl).hostname; } catch {}
+      hostLog.log('ember-host: mozilla sign-in view navigation refused: ' + hostOnly);
+    }
   };
   w.webContents.on('will-navigate', guard);
   w.webContents.on('will-redirect', guard);
@@ -2659,6 +2853,7 @@ async function shellOpen(url) {
 }
 function appMeta() {
   return { version: app.getVersion(), shoot: SHOOT, platform: process.platform,
+    stateRecovery: stateRecoveryNote,
     appRoot: appRoot(), userData: app.getPath('userData'),
     engineDirs: Object.fromEntries(ENGINE_FOLDERS.map(f => [f, engineDir(f)])) };
 }
@@ -2725,6 +2920,7 @@ else {
      * the setting's consumer. Best-effort, sync, last: the log is
      * truncated only after the settle + driver stop above. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
+    try { clearStaleEngineConfigs(); } catch {} // plaintext engine configs never outlive quit
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084: no state loss on quit
     quitSettled = true;
     app.quit();
@@ -2741,6 +2937,7 @@ else {
     /* BUILD 2062 (appearance/H-4): same clear-on-exit consumer as
      * before-quit — session-end never fires before-quit. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
+    try { clearStaleEngineConfigs(); } catch {}
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084
   });
   app.whenReady().then(async () => {

@@ -999,7 +999,45 @@ function parseSubscriptionBody(body) {
       catch (e) { errors.push('JSON config: ' + e.message); }
       continue;
     }
-    try { profiles.push(parseLink(t)); } catch (e) { errors.push(t.slice(0, 40) + '…: ' + e.message); }
+    /* Never echo the line — it carries credentials. Scheme only. */
+    try { profiles.push(parseLink(t)); } catch (e) {
+      if (errors.length < 50) {
+        const scheme = (/^([a-z][a-z0-9+.-]*):/i.exec(t) || [])[1] || 'unknown';
+        errors.push(scheme + ' link: ' + e.message);
+      }
+    }
+  }
+  const deduped = dedupeProfiles(profiles);
+  return { profiles: deduped.profiles, errors, duplicates: deduped.duplicates };
+}
+/* Chunked async variant: a multi-MB subscription must not
+ * freeze the UI in one synchronous parse. JSON bodies and
+ * small bodies take the sync path; link lists yield to the
+ * event loop every 500 lines. Same result shape. */
+async function parseSubscriptionBodyAsync(body) {
+  const raw = String(body || '');
+  if (raw.length < 256 * 1024) return parseSubscriptionBody(raw);
+  let text = raw;
+  if (looksLikeBase64(text)) { try { text = b64DecodeText(text); } catch { /* keep raw */ } }
+  const trimmed = text.trim();
+  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return parseSubscriptionBody(raw);
+  const profiles = [], errors = [];
+  const lines = text.split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    if (i > 0 && i % 500 === 0) await new Promise(r => setTimeout(r, 0));
+    const t = lines[i].trim();
+    if (!t) continue;
+    if (t.startsWith('{')) {
+      try { profiles.push(parseCustomJson(t)); }
+      catch (e) { if (errors.length < 50) errors.push('JSON config: ' + e.message); }
+      continue;
+    }
+    try { profiles.push(parseLink(t)); } catch (e) {
+      if (errors.length < 50) {
+        const scheme = (/^([a-z][a-z0-9+.-]*):/i.exec(t) || [])[1] || 'unknown';
+        errors.push(scheme + ' link: ' + e.message);
+      }
+    }
   }
   const deduped = dedupeProfiles(profiles);
   return { profiles: deduped.profiles, errors, duplicates: deduped.duplicates };
@@ -8613,7 +8651,7 @@ function validateProfile(p) {
   return p;
 }
 
-window.EmberProfiles = { parseLink, parseSubscriptionBody, parseClashYaml, dedupeProfiles, buildXrayConfig, buildSingboxConfig, b64DecodeText, normalizeProfile, resolveDnsServers, resolveDnsHosts, parseDnsHostsText, DNS_PRESETS, DOH_HOST_PINS, BUILTIN_SUBSCRIPTIONS, getBuiltinSubscriptions, isBuiltinSubscription, buildShareLink, parseConfigJson, parseShadowTlsPlugin, parseMetricsVars, splitProfileSecrets, mergeProfileSecrets, profileSecretsOf, CREDENTIAL_PARAM_KEYS, CREDENTIAL_TOP_KEYS,
+window.EmberProfiles = { parseLink, parseSubscriptionBody, parseSubscriptionBodyAsync, parseClashYaml, dedupeProfiles, buildXrayConfig, buildSingboxConfig, b64DecodeText, normalizeProfile, resolveDnsServers, resolveDnsHosts, parseDnsHostsText, DNS_PRESETS, DOH_HOST_PINS, BUILTIN_SUBSCRIPTIONS, getBuiltinSubscriptions, isBuiltinSubscription, buildShareLink, parseConfigJson, parseShadowTlsPlugin, parseMetricsVars, splitProfileSecrets, mergeProfileSecrets, profileSecretsOf, CREDENTIAL_PARAM_KEYS, CREDENTIAL_TOP_KEYS,
   validateRoutingRule, validateRoutingRules, compileRoutingRules, compileSingboxRules, ROUTING_OUTBOUND_TAGS, safeDisplayName,
   BALANCER_STRATEGIES, POOL_TAG, POOL_MEMBER_PREFIX, POOL_MAX_MEMBERS,
   profileEditorFields, profileEditorValues, applyProfileEdits, validateProfile, blankProfile,

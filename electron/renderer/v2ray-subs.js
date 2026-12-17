@@ -317,7 +317,7 @@
       throw e;
     }
     var body = fetched.text;
-    var parsed = P.parseSubscriptionBody(body);
+    var parsed = P.parseSubscriptionBodyAsync ? await P.parseSubscriptionBodyAsync(body) : P.parseSubscriptionBody(body);
     var profiles = parsed.profiles.map(function (p) {
       p.subId = sub.id;
       p.group = sub.name;
