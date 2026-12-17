@@ -1887,8 +1887,20 @@ async function partB() {
     };
     const endFn43 = extractFn43(appSrc42, 'async function endTrafficSession');
     const ksFn43 = extractFn43(appSrc42, 'async function killSwitchUserDisconnected');
-    ok(endFn43.includes('expectedSession') && ksFn43.includes('killSwitchAnyCoveredLive()'),
-      'L2067-R43 harness: real endTrafficSession + killSwitchUserDisconnected extracted from app.js');
+    /* REPAIR 2090 arm-pending: killSwitchUserDisconnected now
+     * re-reads killSwitchAnyCoveredBusy() (Connected OR
+     * in-flight except 'stopping'), not Live — a covered engine
+     * still Connecting holds its pending-arm guard, so another
+     * engine's disconnect must not disarm under it. Extract the
+     * REAL Busy predicate too (no hand stub to drift): the
+     * disarm counts below then prove production semantics —
+     * genuine disconnect (Idle) and failed reconnect (Failed)
+     * disarm once, stale cleanup under B Connected holds. */
+    const busyFn43 = extractFn43(appSrc42, 'function killSwitchAnyCoveredBusy');
+    ok(endFn43.includes('expectedSession') &&
+       ksFn43.includes('killSwitchAnyCoveredBusy()') &&
+       busyFn43.includes("'stopping'"),
+      'L2067-R43 harness: real endTrafficSession + killSwitchUserDisconnected + killSwitchAnyCoveredBusy extracted from app.js');
     const makeFunnel43 = (region, endFn) => {
       const notices = { notes: [], errors: [], dialogs: [] };
       const profile = { id: 'p1', engine: 'v2ray', protocol: 'vless', name: 'P1' };
@@ -1937,8 +1949,9 @@ async function partB() {
       const settingGet = (k) => settings43[k];
       const KILLSWITCH_ENGINES = ['v2ray', 'mozilla', 'lantern'];
       const killSwitchCovered = (e) => KILLSWITCH_ENGINES.includes(e);
-      const killSwitchAnyCoveredLive = () =>
-        KILLSWITCH_ENGINES.some((e) => isConnectedWord(engineState.get(e)));
+      /* killSwitchAnyCoveredBusy is NOT stubbed here — the real
+       * predicate extracted above is eval'd below over this
+       * scope's engineState/isConnectedWord/isInFlightWord. */
       let disarmCalls = 0;
       const killSwitchDisarm = async () => { disarmCalls++; };
       const persistProfiles = async () => {};
@@ -1970,7 +1983,7 @@ async function partB() {
       const connectedProfileFor = () => null;
       let v2rayHopActive = false;
       let funnelApi = null;
-      eval(endFn + '\n' + ksFn43 + '\n' + region + // eslint-disable-line no-eval
+      eval(busyFn43 + '\n' + endFn + '\n' + ksFn43 + '\n' + region + // eslint-disable-line no-eval
         '\n;funnelApi = { toggle: toggleConnect,' +
         ' setSession: (s) => { trafficSession = s; },' +
         ' getSession: () => trafficSession,' +
@@ -2198,16 +2211,20 @@ function partC() {
   /* BUILD 2067 fix ADV3-4 source lock: disconnect/cancel
    * cleanup captures its session, rechecks the attempt token
    * after the hop-stop await, ends the session by identity,
-   * and the kill-switch disarm still re-reads live covered
-   * words (never token-skipped into a stranded arm). */
+   * and the kill-switch disarm still re-reads busy covered
+   * words (never token-skipped into a stranded arm).
+   * REPAIR 2090 arm-pending: the re-read is Busy (Connected
+   * or in-flight except 'stopping'), so a pending-armed
+   * Connecting engine holds its guard against another
+   * engine's disconnect disarm. */
   ok(/const sessionAtDisconnect = trafficSession;/.test(appSrc) &&
      /const sessionAtCancel = trafficSession;/.test(appSrc) &&
      /async function endTrafficSession\(expectedSession\)/.test(appSrc) &&
      /if \(expectedSession !== undefined && trafficSession !== expectedSession\) return;/.test(appSrc) &&
      /await endTrafficSession\(sessionAtDisconnect\);/.test(appSrc) &&
      /await endTrafficSession\(sessionAtCancel\)/.test(appSrc) &&
-     /async function killSwitchUserDisconnected\(engine\) \{[\s\S]{0,600}if \(killSwitchAnyCoveredLive\(\)\) return;/.test(appSrc),
-    'L2067-S14 (ADV3-4) funnel cleanup token-rechecks after hop await, ends session by identity, kill-switch re-reads live words');
+     /async function killSwitchUserDisconnected\(engine\) \{[\s\S]{0,600}if \(killSwitchAnyCoveredBusy\(\)\) return;/.test(appSrc),
+    'L2067-S14 (ADV3-4) funnel cleanup token-rechecks after hop await, ends session by identity, kill-switch re-reads busy words');
   /* The dead Q7 control is gone in the v2059 template: no
    * lantern:// chip, no private-server row on the Lantern page. */
   const tpl = JSON.parse(read('electron/renderer/templates.json'));
