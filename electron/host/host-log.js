@@ -485,8 +485,11 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
  * and the is/[:=] are both part of the separator now, so the
  * value judged against the diagnostic set is the real one:
  * `secret key is missing` still survives byte-identical. */
+/* REPAIR 2095 (rescan 2094 L1): joined/camel labels
+ * (secret-key, secret_key, secretKey, session-id), the
+ * `is:` copula-colon, and `secret is key <value>` leaked. */
 const DISK_SCRUB_CRED_SPACE_RE =
-  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|token|secret|auth|authorization|cookie|session|psk|otp|pin)(\s+(?:(?:key|value|id|token|cookie)(?:\s+is\s+|\s*[:=]\s*|\s+))?(?:is\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
+  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|secret[\s_-]?key|session[\s_-]?id|token|secret|auth|authorization|cookie|session|psk|otp|pin)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
 const DISK_SCRUB_DEST_SPACE_RE =
   /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
 /* REPAIR 2094 (rescan 2093 M1): the disk sample is capped

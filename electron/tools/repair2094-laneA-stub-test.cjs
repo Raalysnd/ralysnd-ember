@@ -43,6 +43,14 @@ function main() {
     ['private key is', 'private key is abc123keymat', 'abc123keymat'],
     ['secretKey:', 'secretKey: abc123secret', 'abc123secret'],
     ['JSON secretKey', '{"secretKey":"abc123secret"}', 'abc123secret'],
+    ['secret key is:', 'secret key is: hunter2value', 'hunter2value'],
+    ['token value is:', 'token value is: abc123secret', 'abc123secret'],
+    ['secret-key is', 'secret-key is hunter2value', 'hunter2value'],
+    ['secret_key is', 'secret_key is hunter2value', 'hunter2value'],
+    ['session-id is', 'session-id is abc123session', 'abc123session'],
+    ['secretKey is', 'secretKey is abc123secret', 'abc123secret'],
+    ['secretKey value is', 'secretKey value is abc123secret', 'abc123secret'],
+    ['secret is key', 'secret is key hunter2value', 'hunter2value'],
     ['unterminated JSON password', '"password":"hunter2secret', 'hunter2secret'],
   ];
   for (const [name, line, secret] of leaks) {

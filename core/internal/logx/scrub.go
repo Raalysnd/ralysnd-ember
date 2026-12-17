@@ -38,7 +38,7 @@ var (
 	// quoted (JSON), then its separator and value. The value is
 	// a quoted string or a run without whitespace, quotes, or
 	// the delimiters that end a field in log lines and JSON.
-	credentialRE = regexp.MustCompile(`(?i)(["']?(?:password|passwd|pwd|private[_-]?key|secret[_-]?key|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|auth|authorization|cookie|session)["']?(?:\s+(?:key|value|id))?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;\]}]+)`)
+	credentialRE = regexp.MustCompile(`(?i)(["']?(?:password|passwd|pwd|private[_-]?key|secret[_-]?key|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|auth|authorization|cookie|session[_-]?id|session)["']?(?:\s+(?:key|value|id))?(?:\s+is)?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;\]}]+)`)
 	// credentialSpaceRE is the space-separated form ("token
 	// abc123short"). REPAIR 2094 (rescan 2093 L3): the
 	// separator may carry a middle noun and a copula/colon —
@@ -48,7 +48,7 @@ var (
 	// credential, not prose: at least 8 characters with a
 	// digit or a symbol, so "token expires" and "secret key
 	// is missing" stay readable.
-	credentialSpaceRE = regexp.MustCompile(`(?i)\b(password|passwd|private[\s_-]?key|secret|token|api[\s_-]?key|auth|session)(\s+(?:(?:key|value|id|token|cookie)(?:\s+is|\s*[:=])?\s+)?(?:is\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
+	credentialSpaceRE = regexp.MustCompile(`(?i)\b(password|passwd|private[\s_-]?key|secret[\s_-]?key|session[\s_-]?id|secret|token|api[\s_-]?key|auth|session)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
 	bearerRE          = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9_\-./+=]+`)
 	urlUserinfoRE     = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
 	uncRE             = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
