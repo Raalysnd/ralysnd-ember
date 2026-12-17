@@ -25,11 +25,39 @@ import 'app_localizations.dart';
 
 typedef _Render = String Function(AppLocalizations l, List<String> args);
 
+/// Build 2208 round 5 (rescan r4 lane D I1): a pattern
+/// carries its regex SOURCE, not a compiled [RegExp].
+/// The table holds 312 patterns; compiling all of them
+/// on the first fa pattern/miss call was a one-frame
+/// hitch on the first fa frame (persisted-fa cold start
+/// or a language switch). The literal prefilter
+/// ([requiredLiteralOf]) runs on the source, so a
+/// pattern compiles only when its required literal is
+/// actually present in the message — in practice the
+/// one candidate that can match, never the table.
 class _Pattern {
-  const _Pattern(this.regex, this.render);
-  final RegExp regex;
+  _Pattern(this.source, this.render);
+  final String source;
   final _Render render;
+  RegExp? _regex;
+  RegExp get regex {
+    var compiled = _regex;
+    if (compiled == null) {
+      compiled = RegExp(source, dotAll: true);
+      _regex = compiled;
+      _compiledPatternCount++;
+    }
+    return compiled;
+  }
 }
+
+int _compiledPatternCount = 0;
+
+/// How many table patterns have actually compiled in
+/// this process (I1 regression lock: a first fa call
+/// must not compile the table).
+@visibleForTesting
+int get debugCompiledPatternCount => _compiledPatternCount;
 
 /// Build 2208 round 4 (rescan r3 lane D H1): this runs in
 /// `build` at ~1,195 sites, so the same unchanged string
@@ -202,8 +230,10 @@ class _IndexedPattern {
 }
 
 /// Buckets are indexed lazily on first use, so the
-/// first fa frame does not also pay to index all 311
-/// patterns on top of compiling them.
+/// first fa frame does not also pay to index all 312
+/// patterns; indexing reads only the regex source
+/// (I1 — compilation itself is per-pattern, on the
+/// literal-prefilter pass, in [_Pattern.regex]).
 final Map<String, List<_IndexedPattern>> _indexedBuckets = {};
 
 List<_IndexedPattern> _bucket(String key) =>
@@ -211,8 +241,7 @@ List<_IndexedPattern> _bucket(String key) =>
       final bucket = _patterns[key];
       if (bucket == null) return const [];
       return [
-        for (final p in bucket)
-          _IndexedPattern(p, requiredLiteralOf(p.regex.pattern)),
+        for (final p in bucket) _IndexedPattern(p, requiredLiteralOf(p.source)),
       ];
     });
 
@@ -1363,2129 +1392,1409 @@ final Map<String, _Render> _exact = {
   'Flagged': (l, _) => l.engineText0986,
   'unknown error': (l, _) => l.engineText0987,
   'socket error': (l, _) => l.engineText0988,
+  // Build 2208 round 5 (rescan r4 lane C LG-1): label
+  // producers that had no template — DPI Lab network
+  // label, Senpai stage tokens, SNI-spoof empty rule.
+  // The suffixed network forms are patterns below.
+  'Unknown network': (l, _) => l.engineText0989,
+  'Mobile': (l, _) => l.engineText0990,
+  'Ethernet': (l, _) => l.engineText0991,
+  'idle': (l, _) => l.engineText0995,
+  'starting': (l, _) => l.engineText0996,
+  'running': (l, _) => l.engineText0997,
+  'done': (l, _) => l.engineText0998,
+  'error': (l, _) => l.engineText0999,
+  'Empty rule': (l, _) => l.engineText1000,
 };
 
 final Map<String, List<_Pattern>> _patterns = {
   '': [
     _Pattern(
-      RegExp(
-        '^(.+?)\\ imported\\ config\\(s\\)\\ disable\\ TLS\\ certificate\\ verification\\ \\(allowInsecure\\)\\ —\\ anyone\\ on\\ the\\ path\\ could\\ impersonate\\ those\\ servers\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ imported\\ config\\(s\\)\\ disable\\ TLS\\ certificate\\ verification\\ \\(allowInsecure\\)\\ —\\ anyone\\ on\\ the\\ path\\ could\\ impersonate\\ those\\ servers\\.\$',
       (l, a) => l.engineText0615(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ best\\ available\\ on\\ this\\ network\\ —\\ about\\ (.+?)\\ ms\\ across\\ (.+?)\\ good\\ test\\(s\\),\\ with\\ (.+?)\\ failed\\ test\\(s\\)\\ counted\\ against\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ best\\ available\\ on\\ this\\ network\\ —\\ about\\ (.+?)\\ ms\\ across\\ (.+?)\\ good\\ test\\(s\\),\\ with\\ (.+?)\\ failed\\ test\\(s\\)\\ counted\\ against\\ it\\.\$',
       (l, a) => l.engineText0946(a[0], a[1], a[2], a[3], a[4], a[5]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ confirmed\\ —\\ the\\ real\\ check\\ loaded\\ YouTube\\ through\\ the\\ strategy\\ in\\ (.+?)\\ ms\\ \\(quick\\ test\\ (.+?)\\ ms,\\ probes\\ (.+?)\\ /\\ (.+?)\\ /\\ (.+?)\\ ms\\)\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ confirmed\\ —\\ the\\ real\\ check\\ loaded\\ YouTube\\ through\\ the\\ strategy\\ in\\ (.+?)\\ ms\\ \\(quick\\ test\\ (.+?)\\ ms,\\ probes\\ (.+?)\\ /\\ (.+?)\\ /\\ (.+?)\\ ms\\)\\.\$',
       (l, a) => l.engineText0879(a[0], a[1], a[2], a[3], a[4], a[5]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ answered\\ the\\ quick\\ test\\ \\((.+?)\\ ms\\)\\ but\\ the\\ real\\ check\\ could\\ not\\ run\\ —\\ nothing\\ is\\ proven\\ about\\ this\\ strategy\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ answered\\ the\\ quick\\ test\\ \\((.+?)\\ ms\\)\\ but\\ the\\ real\\ check\\ could\\ not\\ run\\ —\\ nothing\\ is\\ proven\\ about\\ this\\ strategy\\.\$',
       (l, a) => l.engineText0880(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ answered\\ in\\ (.+?)\\ ms\\ but\\ the\\ confirmation\\ round\\ could\\ not\\ run\\ —\\ nothing\\ is\\ proven\\ about\\ this\\ strategy\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ answered\\ in\\ (.+?)\\ ms\\ but\\ the\\ confirmation\\ round\\ could\\ not\\ run\\ —\\ nothing\\ is\\ proven\\ about\\ this\\ strategy\\.\$',
       (l, a) => l.engineText0882(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ —\\ the\\ saved\\ identity\\ was\\ refused;\\ use\\ Reset\\ identity\\ on\\ this\\ page\\ to\\ register\\ a\\ fresh\\ one\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ —\\ the\\ saved\\ identity\\ was\\ refused;\\ use\\ Reset\\ identity\\ on\\ this\\ page\\ to\\ register\\ a\\ fresh\\ one\\.\$',
       (l, a) => l.engineText0009(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ runs\\ on\\ its\\ sidecar\\ engine,\\ so\\ this\\ session\\ does\\ not\\ chain\\ through\\ the\\ (.+?)\\ underlay\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ runs\\ on\\ its\\ sidecar\\ engine,\\ so\\ this\\ session\\ does\\ not\\ chain\\ through\\ the\\ (.+?)\\ underlay\\.\$',
       (l, a) => l.engineText0903(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ endpoint\\ (.+?)\\ is\\ a\\ public\\ DNS\\ resolver\\ address\\ —\\ a\\ known\\ DNS\\-carriage\\ trap\\ shape\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ endpoint\\ (.+?)\\ is\\ a\\ public\\ DNS\\ resolver\\ address\\ —\\ a\\ known\\ DNS\\-carriage\\ trap\\ shape\\.\$',
       (l, a) => l.engineText0596(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ best\\ available\\ on\\ this\\ network\\ —\\ about\\ (.+?)\\ ms\\ across\\ (.+?)\\ good\\ test\\(s\\)\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ best\\ available\\ on\\ this\\ network\\ —\\ about\\ (.+?)\\ ms\\ across\\ (.+?)\\ good\\ test\\(s\\)\\.\$',
       (l, a) => l.engineText0945(a[0], a[1], a[2], a[3], a[4]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ configs\\ have\\ a\\ protocol\\ this\\ build\\ does\\ not\\ know\\ and\\ was\\ read\\ as\\ VLESS\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ configs\\ have\\ a\\ protocol\\ this\\ build\\ does\\ not\\ know\\ and\\ was\\ read\\ as\\ VLESS\\.\$',
       (l, a) => l.engineText0262(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ config\\ has\\ a\\ protocol\\ this\\ build\\ does\\ not\\ know\\ and\\ was\\ read\\ as\\ VLESS\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ config\\ has\\ a\\ protocol\\ this\\ build\\ does\\ not\\ know\\ and\\ was\\ read\\ as\\ VLESS\\.\$',
       (l, a) => l.engineText0260(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ endpoint\\ (.+?)\\ is\\ a\\ local/private\\ address\\ —\\ it\\ cannot\\ be\\ a\\ public\\ server\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ endpoint\\ (.+?)\\ is\\ a\\ local/private\\ address\\ —\\ it\\ cannot\\ be\\ a\\ public\\ server\\.\$',
       (l, a) => l.engineText0595(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ fastest\\ stable\\ on\\ this\\ network\\ —\\ (.+?)\\ good\\ tests,\\ about\\ (.+?)\\ ms\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ \\((.+?)/(.+?)\\)\\ is\\ the\\ fastest\\ stable\\ on\\ this\\ network\\ —\\ (.+?)\\ good\\ tests,\\ about\\ (.+?)\\ ms\\.\$',
       (l, a) => l.engineText0579(a[0], a[1], a[2], a[3], a[4]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ the\\ scan\\ was\\ interrupted,\\ so\\ its\\ previous\\ result\\ was\\ not\\ pinned\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ the\\ scan\\ was\\ interrupted,\\ so\\ its\\ previous\\ result\\ was\\ not\\ pinned\$',
       (l, a) => l.engineText0778(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ duplicate\\ WireGuard\\ configs\\ were\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ duplicate\\ WireGuard\\ configs\\ were\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
       (l, a) => l.engineText0265(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ duplicate\\ WireGuard\\ config\\ was\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ duplicate\\ WireGuard\\ config\\ was\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
       (l, a) => l.engineText0264(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ from\\ the\\ start\\ of\\ the\\ run\\ were\\ no\\ longer\\ in\\ the\\ subscription\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ from\\ the\\ start\\ of\\ the\\ run\\ were\\ no\\ longer\\ in\\ the\\ subscription\$',
       (l, a) => l.engineText0267(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ from\\ the\\ start\\ of\\ the\\ run\\ was\\ no\\ longer\\ in\\ the\\ subscription\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ from\\ the\\ start\\ of\\ the\\ run\\ was\\ no\\ longer\\ in\\ the\\ subscription\$',
       (l, a) => l.engineText0266(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ answered\\ in\\ (.+?)\\ ms\\ but\\ the\\ session\\ froze\\ \\(probes\\ (.+?)\\ /\\ (.+?)\\ /\\ (.+?)\\ ms\\)\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ answered\\ in\\ (.+?)\\ ms\\ but\\ the\\ session\\ froze\\ \\(probes\\ (.+?)\\ /\\ (.+?)\\ /\\ (.+?)\\ ms\\)\\.\$',
       (l, a) => l.engineText0881(a[0], a[1], a[2], a[3], a[4]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ configs\\ quarantined\\ —\\ the\\ core\\ cannot\\ run\\ them\\ as\\ fetched\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ configs\\ quarantined\\ —\\ the\\ core\\ cannot\\ run\\ them\\ as\\ fetched\$',
       (l, a) => l.engineText0263(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ Clash\\ entries\\ were\\ skipped\\ \\(a\\ type\\ Ember\\ does\\ not\\ serve\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ Clash\\ entries\\ were\\ skipped\\ \\(a\\ type\\ Ember\\ does\\ not\\ serve\\)\$',
       (l, a) => l.engineText0256(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?):\\ preparing\\ its\\ identity\\ failed;\\ its\\ scan\\ was\\ still\\ tried\$',
-        dotAll: true,
-      ),
+      '^(.+?):\\ preparing\\ its\\ identity\\ failed;\\ its\\ scan\\ was\\ still\\ tried\$',
       (l, a) => l.engineText0776(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ config\\ quarantined\\ —\\ the\\ core\\ cannot\\ run\\ it\\ as\\ fetched\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ config\\ quarantined\\ —\\ the\\ core\\ cannot\\ run\\ it\\ as\\ fetched\$',
       (l, a) => l.engineText0261(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ Clash\\ entry\\ was\\ skipped\\ \\(a\\ type\\ Ember\\ does\\ not\\ serve\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ Clash\\ entry\\ was\\ skipped\\ \\(a\\ type\\ Ember\\ does\\ not\\ serve\\)\$',
       (l, a) => l.engineText0257(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ is\\ reachable:\\ DNS,\\ TCP,\\ TLS\\ and\\ HTTP\\ all\\ passed\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ is\\ reachable:\\ DNS,\\ TCP,\\ TLS\\ and\\ HTTP\\ all\\ passed\\.\$',
       (l, a) => l.engineText0070(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ arrived\\ during\\ the\\ run\\ and\\ were\\ left\\ untouched\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ arrived\\ during\\ the\\ run\\ and\\ were\\ left\\ untouched\$',
       (l, a) => l.engineText0259(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ arrived\\ during\\ the\\ run\\ and\\ was\\ left\\ untouched\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ arrived\\ during\\ the\\ run\\ and\\ was\\ left\\ untouched\$',
       (l, a) => l.engineText0258(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ duplicates\\ were\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ duplicates\\ were\\ skipped\\ \\(already\\ in\\ the\\ list\\)\$',
       (l, a) => l.engineText0822(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ unsupported\\ protocol\\ schemes\\ set\\ aside\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ unsupported\\ protocol\\ schemes\\ set\\ aside\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0271(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ unsupported\\ protocol\\ scheme\\ set\\ aside\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ unsupported\\ protocol\\ scheme\\ set\\ aside\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0270(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ of\\ (.+?)\\ services\\ answered\\ through\\ this\\ node\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ of\\ (.+?)\\ services\\ answered\\ through\\ this\\ node\\.\$',
       (l, a) => l.engineText0283(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ unreadable\\ config\\ lines\\ set\\ aside\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ unreadable\\ config\\ lines\\ set\\ aside\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0269(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ unreadable\\ config\\ line\\ set\\ aside\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ unreadable\\ config\\ line\\ set\\ aside\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0268(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ lines\\ could\\ not\\ be\\ read\\ \\(first:\\ (.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ lines\\ could\\ not\\ be\\ read\\ \\(first:\\ (.+?)\\)\$',
       (l, a) => l.engineText0824(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^(.+?)\\ community\\ strategies\\ installed\\.\$', dotAll: true),
+      '^(.+?)\\ community\\ strategies\\ installed\\.\$',
       (l, a) => l.engineText0962(a[0]),
     ),
     _Pattern(
-      RegExp('^(.+?)\\ community\\ strategy\\ installed\\.\$', dotAll: true),
+      '^(.+?)\\ community\\ strategy\\ installed\\.\$',
       (l, a) => l.engineText0961(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ is\\ not\\ a\\ sing\\-box\\ protocol\\.\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ is\\ not\\ a\\ sing\\-box\\ protocol\\.\$',
       (l, a) => l.engineText0693(a[0]),
     ),
     _Pattern(
-      RegExp('^(.+?):\\ the\\ scan\\ found\\ no\\ endpoint\$', dotAll: true),
+      '^(.+?):\\ the\\ scan\\ found\\ no\\ endpoint\$',
       (l, a) => l.engineText0779(a[0]),
     ),
     _Pattern(
-      RegExp('^1\\ line\\ could\\ not\\ be\\ read:\\ (.+?)\$', dotAll: true),
+      '^1\\ line\\ could\\ not\\ be\\ read:\\ (.+?)\$',
       (l, a) => l.engineText0823(a[0]),
     ),
     _Pattern(
-      RegExp('^(.+?):\\ the\\ scan\\ could\\ not\\ run\$', dotAll: true),
+      '^(.+?):\\ the\\ scan\\ could\\ not\\ run\$',
       (l, a) => l.engineText0780(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^(.+?)\\ failed\\ at\\ the\\ (.+?)\\ stage:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^(.+?)\\ failed\\ at\\ the\\ (.+?)\\ stage:\\ (.+?)\$',
       (l, a) => l.engineText0071(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp('^(.+?):(.+?)\\ answered\\ in\\ (.+?)\\ ms\\.\$', dotAll: true),
+      '^(.+?):(.+?)\\ answered\\ in\\ (.+?)\\ ms\\.\$',
       (l, a) => l.engineText0485(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp('^(.+?)\\ state\\ unavailable\$', dotAll: true),
+      '^(.+?)\\ state\\ unavailable\$',
       (l, a) => l.engineText0670(a[0]),
     ),
     _Pattern(
-      RegExp('^(.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$', dotAll: true),
+      '^(.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0627(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp('^(.+?)\\ cannot\\ connect\\.\$', dotAll: true),
+      '^(.+?)\\ cannot\\ connect\\.\$',
       (l, a) => l.engineText0862(a[0]),
     ),
+    _Pattern('^(.+?):\\ no\\ answer\\.\$', (l, a) => l.engineText0883(a[0])),
     _Pattern(
-      RegExp('^(.+?):\\ no\\ answer\\.\$', dotAll: true),
-      (l, a) => l.engineText0883(a[0]),
-    ),
-    _Pattern(
-      RegExp('^(.+?)\\ for\\ "(.+?)"\\ \\((.+?)\\)\\.\$', dotAll: true),
+      '^(.+?)\\ for\\ "(.+?)"\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0116(a[0], a[1], a[2]),
     ),
+    _Pattern('^(.+?)\\ is\\ missing\$', (l, a) => l.engineText0194(a[0])),
     _Pattern(
-      RegExp('^(.+?)\\ is\\ missing\$', dotAll: true),
-      (l, a) => l.engineText0194(a[0]),
-    ),
-    _Pattern(
-      RegExp('^(.+?):\\ pinned\\ (.+?)\$', dotAll: true),
+      '^(.+?):\\ pinned\\ (.+?)\$',
       (l, a) => l.engineText0777(a[0], a[1]),
     ),
+    _Pattern('^(.+?)\\ configs\$', (l, a) => l.engineText0030(a[0])),
     _Pattern(
-      RegExp('^(.+?)\\ configs\$', dotAll: true),
-      (l, a) => l.engineText0030(a[0]),
-    ),
-    _Pattern(
-      RegExp('^(.+?)\\ for\\ "(.+?)"\\.\$', dotAll: true),
+      '^(.+?)\\ for\\ "(.+?)"\\.\$',
       (l, a) => l.engineText0115(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^(.+?)\\ file\\ \\((.+?)\\)\$', dotAll: true),
+      '^(.+?)\\ file\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0290(a[0], a[1]),
     ),
-    _Pattern(
-      RegExp('^(.+?)\\ ·\\ SOCKS\$', dotAll: true),
-      (l, a) => l.engineText0346(a[0]),
-    ),
-    _Pattern(
-      RegExp('^(.+?)\\ ·\\ HTTPS\$', dotAll: true),
-      (l, a) => l.engineText0348(a[0]),
-    ),
-    _Pattern(
-      RegExp('^(.+?)\\ ·\\ HTTP\$', dotAll: true),
-      (l, a) => l.engineText0347(a[0]),
-    ),
+    _Pattern('^(.+?)\\ ·\\ SOCKS\$', (l, a) => l.engineText0346(a[0])),
+    _Pattern('^(.+?)\\ ·\\ HTTPS\$', (l, a) => l.engineText0348(a[0])),
+    _Pattern('^(.+?)\\ ·\\ HTTP\$', (l, a) => l.engineText0347(a[0])),
   ],
   'A': [
     _Pattern(
-      RegExp(
-        '^A\\ NOT\\ ip\\ condition\\ over\\ "(.+?)"\\ cannot\\ be\\ expressed\\ —\\ only\\ plain\\ IPv4\\ addresses\\ and\\ CIDRs\\ have\\ a\\ finite\\ complement\\.\\ The\\ branch\\ was\\ dropped\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ NOT\\ ip\\ condition\\ over\\ "(.+?)"\\ cannot\\ be\\ expressed\\ —\\ only\\ plain\\ IPv4\\ addresses\\ and\\ CIDRs\\ have\\ a\\ finite\\ complement\\.\\ The\\ branch\\ was\\ dropped\\.\$',
       (l, a) => l.engineText0640(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^A\\ NOT\\ (.+?)\\ condition\\ cannot\\ be\\ expressed\\ —\\ the\\ core\\ rule\\ has\\ no\\ negation\\ and\\ the\\ complement\\ is\\ not\\ a\\ finite\\ list\\.\\ The\\ branch\\ was\\ dropped\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ NOT\\ (.+?)\\ condition\\ cannot\\ be\\ expressed\\ —\\ the\\ core\\ rule\\ has\\ no\\ negation\\ and\\ the\\ complement\\ is\\ not\\ a\\ finite\\ list\\.\\ The\\ branch\\ was\\ dropped\\.\$',
       (l, a) => l.engineText0639(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^A\\ link\\ carries\\ a\\ "(.+?)"\\ parameter\\ —\\ a\\ device\\ identifier\\ payload;\\ it\\ was\\ not\\ imported\\ into\\ any\\ field\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ link\\ carries\\ a\\ "(.+?)"\\ parameter\\ —\\ a\\ device\\ identifier\\ payload;\\ it\\ was\\ not\\ imported\\ into\\ any\\ field\\.\$',
       (l, a) => l.engineText0597(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^A\\ filtering\\ app\\ \\((.+?)\\)\\ is\\ installed\\ and\\ may\\ fight\\ Ember\\ for\\ the\\ tunnel\\ or\\ filter\\ its\\ traffic\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ filtering\\ app\\ \\((.+?)\\)\\ is\\ installed\\ and\\ may\\ fight\\ Ember\\ for\\ the\\ tunnel\\ or\\ filter\\ its\\ traffic\\.\$',
       (l, a) => l.engineText0943(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^A\\ request\\ by\\ name\\ answered\\ through\\ the\\ tunnel\\ in\\ (.+?)\\ ms\\ —\\ DNS\\ inside\\ the\\ tunnel\\ works\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ request\\ by\\ name\\ answered\\ through\\ the\\ tunnel\\ in\\ (.+?)\\ ms\\ —\\ DNS\\ inside\\ the\\ tunnel\\ works\\.\$',
       (l, a) => l.engineText0503(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^A\\ request\\ through\\ this\\ profile\\ answered\\ in\\ (.+?)\\ ms,\\ resolved\\ by\\ the\\ core\\ itself\\.\$',
-        dotAll: true,
-      ),
+      '^A\\ request\\ through\\ this\\ profile\\ answered\\ in\\ (.+?)\\ ms,\\ resolved\\ by\\ the\\ core\\ itself\\.\$',
       (l, a) => l.engineText0490(a[0]),
     ),
   ],
   'Adding': [
     _Pattern(
-      RegExp(
-        '^Adding\\ your\\ private\\ server\\ failed:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Adding\\ your\\ private\\ server\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0200(a[0]),
     ),
   ],
   'All': [
     _Pattern(
-      RegExp(
-        '^All\\ (.+?)\\ services\\ answered\\ through\\ this\\ node\\.\$',
-        dotAll: true,
-      ),
+      '^All\\ (.+?)\\ services\\ answered\\ through\\ this\\ node\\.\$',
       (l, a) => l.engineText0281(a[0]),
     ),
   ],
   'Already': [
-    _Pattern(
-      RegExp('^Already\\ on\\ (.+?)\\.\$', dotAll: true),
-      (l, a) => l.engineText0866(a[0]),
-    ),
+    _Pattern('^Already\\ on\\ (.+?)\\.\$', (l, a) => l.engineText0866(a[0])),
   ],
   'Another': [
     _Pattern(
-      RegExp(
-        '^Another\\ VPN\\ \\((.+?)\\)\\ is\\ active\\ right\\ now\\ and\\ holds\\ the\\ tunnel\\ —\\ Ember\\ cannot\\ connect\\ until\\ it\\ is\\ disconnected\\.\$',
-        dotAll: true,
-      ),
+      '^Another\\ VPN\\ \\((.+?)\\)\\ is\\ active\\ right\\ now\\ and\\ holds\\ the\\ tunnel\\ —\\ Ember\\ cannot\\ connect\\ until\\ it\\ is\\ disconnected\\.\$',
       (l, a) => l.engineText0474(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Another\\ VPN\\ \\((.+?)\\)\\ is\\ installed\\ and\\ may\\ fight\\ Ember\\ for\\ the\\ tunnel\\.\$',
-        dotAll: true,
-      ),
+      '^Another\\ VPN\\ \\((.+?)\\)\\ is\\ installed\\ and\\ may\\ fight\\ Ember\\ for\\ the\\ tunnel\\.\$',
       (l, a) => l.engineText0478(a[0]),
     ),
   ],
   'Auto': [
     _Pattern(
-      RegExp(
-        '^Auto\\-reconnect\\ gave\\ up\\ after\\ (.+?)\\ attempts\\ —\\ tap\\ Connect\\ to\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^Auto\\-reconnect\\ gave\\ up\\ after\\ (.+?)\\ attempts\\ —\\ tap\\ Connect\\ to\\ try\\ again\\.\$',
       (l, a) => l.engineText0628(a[0]),
     ),
   ],
   'Cloudflare': [
     _Pattern(
-      RegExp(
-        '^Cloudflare\\ rate\\-limited\\ this\\ request\\ \\(HTTP\\ (.+?)\\)\\.\\ Try\\ again\\ in\\ a\\ minute\\.\$',
-        dotAll: true,
-      ),
+      '^Cloudflare\\ rate\\-limited\\ this\\ request\\ \\(HTTP\\ (.+?)\\)\\.\\ Try\\ again\\ in\\ a\\ minute\\.\$',
       (l, a) => l.engineText0177(a[0]),
     ),
-    _Pattern(
-      RegExp('^Cloudflare\\ error\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0128(a[0]),
-    ),
+    _Pattern('^Cloudflare\\ error\\ (.+?)\$', (l, a) => l.engineText0128(a[0])),
   ],
   'Concord': [
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ a\\ vision\\ flow\\ over\\ the\\ "(.+?)"\\ transport\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ a\\ vision\\ flow\\ over\\ the\\ "(.+?)"\\ transport\$',
       (l, a) => l.engineText0435(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ cannot\\ apply\\ the\\ Shadowsocks\\ plugin\\ option\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ cannot\\ apply\\ the\\ Shadowsocks\\ plugin\\ option\\ "(.+?)"\$',
       (l, a) => l.engineText0460(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ plugin\\ mode\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ plugin\\ mode\\ "(.+?)"\$',
       (l, a) => l.engineText0462(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ REALITY\\ over\\ the\\ "(.+?)"\\ transport\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ REALITY\\ over\\ the\\ "(.+?)"\\ transport\$',
       (l, a) => l.engineText0417(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ obfs\\ mode\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ obfs\\ mode\\ "(.+?)"\$',
       (l, a) => l.engineText0463(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ Trojan\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ Trojan\$',
       (l, a) => l.engineText0420(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ Mieru\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ Mieru\$',
       (l, a) => l.engineText0431(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ a\\ TLS\\ layer\\ for\\ (.+?)\\ profiles\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ a\\ TLS\\ layer\\ for\\ (.+?)\\ profiles\$',
       (l, a) => l.engineText0418(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ cipher\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ cipher\\ "(.+?)"\$',
       (l, a) => l.engineText0445(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ plugin\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Shadowsocks\\ plugin\\ "(.+?)"\$',
       (l, a) => l.engineText0461(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ security\\ layer\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ security\\ layer\$',
       (l, a) => l.engineText0412(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ REALITY\\ for\\ (.+?)\\ profiles\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ REALITY\\ for\\ (.+?)\\ profiles\$',
       (l, a) => l.engineText0413(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\\ for\\ (.+?)\$',
       (l, a) => l.engineText0432(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Hysteria2\\ obfs\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Hysteria2\\ obfs\\ "(.+?)"\$',
       (l, a) => l.engineText0450(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ Snell\\ obfs\\ "(.+?)"\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ Snell\\ obfs\\ "(.+?)"\$',
       (l, a) => l.engineText0456(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ the\\ "(.+?)"\\ transport\$',
       (l, a) => l.engineText0419(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ Snell\\ version\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ Snell\\ version\\ (.+?)\$',
       (l, a) => l.engineText0455(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Concord\\ does\\ not\\ serve\\ (.+?)\\ profiles\$',
-        dotAll: true,
-      ),
+      '^Concord\\ does\\ not\\ serve\\ (.+?)\\ profiles\$',
       (l, a) => l.engineText0392(a[0]),
     ),
   ],
   'Cone': [
     _Pattern(
-      RegExp(
-        '^Cone\\ NAT\\ —\\ every\\ STUN\\ server\\ saw\\ the\\ same\\ mapped\\ port,\\ so\\ inbound\\ mappings\\ are\\ reusable\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Cone\\ NAT\\ —\\ every\\ STUN\\ server\\ saw\\ the\\ same\\ mapped\\ port,\\ so\\ inbound\\ mappings\\ are\\ reusable\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0480(a[0]),
     ),
   ],
   'Config': [
     _Pattern(
-      RegExp('^Config\\ Studio:\\ http_(.+?)\\.\$', dotAll: true),
+      '^Config\\ Studio:\\ http_(.+?)\\.\$',
       (l, a) => l.engineText0057(a[0]),
     ),
     _Pattern(
-      RegExp('^Config\\ Studio:\\ (.+?)\\.\$', dotAll: true),
+      '^Config\\ Studio:\\ (.+?)\\.\$',
       (l, a) => l.engineText0209(a[0]),
     ),
   ],
   'Connection': [
     _Pattern(
-      RegExp(
-        '^Connection\\ dropped\\ —\\ reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\\ Traffic\\ stays\\ blocked\\ until\\ you\\ disconnect\\.\$',
-        dotAll: true,
-      ),
+      '^Connection\\ dropped\\ —\\ reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\\ Traffic\\ stays\\ blocked\\ until\\ you\\ disconnect\\.\$',
       (l, a) => l.engineText0936(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^Connection\\ dropped\\ —\\ reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Connection\\ dropped\\ —\\ reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0935(a[0], a[1], a[2]),
     ),
   ],
   'Could': [
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ resolve\\ an\\ endpoint\\ for\\ (.+?)\\ —\\ the\\ previous\\ peer\\ is\\ still\\ in\\ force\\.\\ Check\\ the\\ connection\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ resolve\\ an\\ endpoint\\ for\\ (.+?)\\ —\\ the\\ previous\\ peer\\ is\\ still\\ in\\ force\\.\\ Check\\ the\\ connection\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0354(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ resolve\\ (.+?)\\ on\\ this\\ network\\ —\\ check\\ the\\ address,\\ or\\ pin\\ the\\ host\\ under\\ Settings\\ →\\ Custom\\ DNS\\ hosts\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ resolve\\ (.+?)\\ on\\ this\\ network\\ —\\ check\\ the\\ address,\\ or\\ pin\\ the\\ host\\ under\\ Settings\\ →\\ Custom\\ DNS\\ hosts\\.\$',
       (l, a) => l.engineText0724(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ resolve\\ (.+?)\\ —\\ the\\ profile\\ keeps\\ its\\ hostname\\ and\\ resolves\\ at\\ connect\\ time\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ resolve\\ (.+?)\\ —\\ the\\ profile\\ keeps\\ its\\ hostname\\ and\\ resolves\\ at\\ connect\\ time\\.\$',
       (l, a) => l.engineText0754(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ reach\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\ \\((.+?)\\)\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ reach\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\ \\((.+?)\\)\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0210(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ reach\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ reach\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0211(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ fetch\\ the\\ config\\ from\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?):\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ fetch\\ the\\ config\\ from\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?):\\ (.+?)\$',
       (l, a) => l.engineText0607(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ secure\\ the\\ Gozargah\\ panel\\ \\(HTTP\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ secure\\ the\\ Gozargah\\ panel\\ \\(HTTP\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0144(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ enable\\ the\\ worker\\ address\\ \\(HTTP\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ enable\\ the\\ worker\\ address\\ \\(HTTP\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0175(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ enable\\ the\\ Worker\\ address\\ \\(HTTP\\ (.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ enable\\ the\\ Worker\\ address\\ \\(HTTP\\ (.+?)\\)\$',
       (l, a) => l.engineText0119(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ upload\\ the\\ Gemini\\ exit\\ worker\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ upload\\ the\\ Gemini\\ exit\\ worker\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0146(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ write\\ the\\ KV\\ value\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ write\\ the\\ KV\\ value\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
       (l, a) => l.engineText0117(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ sign\\ in\\ to\\ Nova\\ \\(HTTP\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ sign\\ in\\ to\\ Nova\\ \\(HTTP\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0163(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Could\\ not\\ fetch\\ (.+?)\\ \\(HTTP\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Could\\ not\\ fetch\\ (.+?)\\ \\(HTTP\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0129(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^Could\\ not\\ reach\\ (.+?):\\ (.+?)\$', dotAll: true),
+      '^Could\\ not\\ reach\\ (.+?):\\ (.+?)\$',
       (l, a) => l.engineText0725(a[0], a[1]),
     ),
   ],
   'Country': [
     _Pattern(
-      RegExp(
-        '^Country\\ could\\ not\\ be\\ re\\-applied\\:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Country\\ could\\ not\\ be\\ re\\-applied\\:\\ (.+?)\$',
       (l, a) => l.engineText0974(a[0]),
     ),
   ],
+  'Ethernet': [
+    _Pattern('^Ethernet\\ \u00b7\\ (.+?)\$', (l, a) => l.engineText0993(a[0])),
+  ],
   'Failed': [
     _Pattern(
-      RegExp(
-        '^Failed\\ (.+?)\\ times\\ on\\ this\\ network\\ \\(build\\ 2147\\ quarantine\\)\$',
-        dotAll: true,
-      ),
+      '^Failed\\ (.+?)\\ times\\ on\\ this\\ network\\ \\(build\\ 2147\\ quarantine\\)\$',
       (l, a) => l.engineText0802(a[0]),
     ),
   ],
   'Fallback': [
     _Pattern(
-      RegExp(
-        '^Fallback\\ group:\\ (.+?)\\ failed\\ and\\ no\\ other\\ member\\ in\\ its\\ group\\ connected\\.\$',
-        dotAll: true,
-      ),
+      '^Fallback\\ group:\\ (.+?)\\ failed\\ and\\ no\\ other\\ member\\ in\\ its\\ group\\ connected\\.\$',
       (l, a) => l.engineText0893(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Fallback\\ group:\\ switched\\ to\\ (.+?)\\ \\(another\\ group\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Fallback\\ group:\\ switched\\ to\\ (.+?)\\ \\(another\\ group\\)\\.\$',
       (l, a) => l.engineText0213(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Fallback\\ group:\\ switched\\ to\\ (.+?)\\ \\(same\\ group\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Fallback\\ group:\\ switched\\ to\\ (.+?)\\ \\(same\\ group\\)\\.\$',
       (l, a) => l.engineText0214(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Fallback\\ group:\\ (.+?)\\ failed,\\ connected\\ via\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^Fallback\\ group:\\ (.+?)\\ failed,\\ connected\\ via\\ (.+?)\\.\$',
       (l, a) => l.engineText0892(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Fallback\\ group:\\ switching\\ to\\ (.+?)\\ failed\\.\$',
-        dotAll: true,
-      ),
+      '^Fallback\\ group:\\ switching\\ to\\ (.+?)\\ failed\\.\$',
       (l, a) => l.engineText0846(a[0]),
     ),
   ],
   'Fetch': [
     _Pattern(
-      RegExp('^Fetch\\ from\\ (.+?)\\ failed:\\ (.+?)\$', dotAll: true),
+      '^Fetch\\ from\\ (.+?)\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0726(a[0], a[1]),
     ),
   ],
   'Found': [
     _Pattern(
-      RegExp('^Found\\ (.+?)\\ reachable\\ edge\\(s\\)\\.\$', dotAll: true),
+      '^Found\\ (.+?)\\ reachable\\ edge\\(s\\)\\.\$',
       (l, a) => l.engineText0293(a[0]),
     ),
   ],
   'Gateway': [
     _Pattern(
-      RegExp(
-        '^Gateway\\ fetch\\ is\\ blocked:\\ Ember\\ holds\\ no\\ shared\\ gateway\\ record\\ \\(no\\ registry\\ key\\ GW,\\ no\\ wsPath,\\ no\\ connected\\-panel\\ ids\\),\\ so\\ the\\ donor\\ pull\\ that\\ builds\\ (.+?)\\ links\\ has\\ nothing\\ to\\ read\\.\$',
-        dotAll: true,
-      ),
+      '^Gateway\\ fetch\\ is\\ blocked:\\ Ember\\ holds\\ no\\ shared\\ gateway\\ record\\ \\(no\\ registry\\ key\\ GW,\\ no\\ wsPath,\\ no\\ connected\\-panel\\ ids\\),\\ so\\ the\\ donor\\ pull\\ that\\ builds\\ (.+?)\\ links\\ has\\ nothing\\ to\\ read\\.\$',
       (l, a) => l.engineText0154(a[0]),
     ),
   ],
   'Gozargah': [
     _Pattern(
-      RegExp(
-        '^Gozargah\\ did\\ not\\ answer\\ after\\ the\\ install\\.\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^Gozargah\\ did\\ not\\ answer\\ after\\ the\\ install\\.\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0143(a[0]),
     ),
   ],
   'GraphQL': [
-    _Pattern(
-      RegExp('^GraphQL:\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0112(a[0]),
-    ),
+    _Pattern('^GraphQL:\\ (.+?)\$', (l, a) => l.engineText0112(a[0])),
   ],
   'HTTP': [
     _Pattern(
-      RegExp(
-        '^HTTP\\ port\\ (.+?)\\ is\\ already\\ used\\ by\\ another\\ engine\\ —\\ pick\\ a\\ different\\ one\\.\$',
-        dotAll: true,
-      ),
+      '^HTTP\\ port\\ (.+?)\\ is\\ already\\ used\\ by\\ another\\ engine\\ —\\ pick\\ a\\ different\\ one\\.\$',
       (l, a) => l.engineText0925(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^HTTP\\ port\\ must\\ not\\ be\\ the\\ stats\\ port\\ \\(SOCKS\\ \\+\\ 5000\\ =\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^HTTP\\ port\\ must\\ not\\ be\\ the\\ stats\\ port\\ \\(SOCKS\\ \\+\\ 5000\\ =\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0926(a[0]),
     ),
     _Pattern(
-      RegExp('^HTTP\\ (.+?):\\ (.+?)\$', dotAll: true),
+      '^HTTP\\ (.+?):\\ (.+?)\$',
       (l, a) => l.engineText0120(a[0], a[1]),
     ),
-    _Pattern(
-      RegExp('^HTTP\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0020(a[0]),
-    ),
+    _Pattern('^HTTP\\ (.+?)\$', (l, a) => l.engineText0020(a[0])),
   ],
   'Import': [
     _Pattern(
-      RegExp(
-        '^Import\\ warning:\\ (.+?)\\.\\ The\\ rest\\ of\\ the\\ subscription\\ imported\\ normally\\.\$',
-        dotAll: true,
-      ),
+      '^Import\\ warning:\\ (.+?)\\.\\ The\\ rest\\ of\\ the\\ subscription\\ imported\\ normally\\.\$',
       (l, a) => l.engineText0215(a[0]),
     ),
   ],
   'Invalid': [
-    _Pattern(
-      RegExp('^Invalid\\ JSON:\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0472(a[0]),
-    ),
+    _Pattern('^Invalid\\ JSON:\\ (.+?)\$', (l, a) => l.engineText0472(a[0])),
   ],
   'Its': [
     _Pattern(
-      RegExp(
-        '^Its\\ Shadowsocks\\ plugin\\ \\((.+?)\\)\\ cannot\\ be\\ applied\\ by\\ the\\ bundled\\ core\\.\$',
-        dotAll: true,
-      ),
+      '^Its\\ Shadowsocks\\ plugin\\ \\((.+?)\\)\\ cannot\\ be\\ applied\\ by\\ the\\ bundled\\ core\\.\$',
       (l, a) => l.engineText0592(a[0]),
     ),
   ],
   'Kill': [
     _Pattern(
-      RegExp(
-        '^Kill\\ switch\\ on\\ —\\ traffic\\ is\\ blocked\\.\\ Reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\\ Traffic\\ stays\\ blocked\\ until\\ you\\ disconnect\\.\$',
-        dotAll: true,
-      ),
+      '^Kill\\ switch\\ on\\ —\\ traffic\\ is\\ blocked\\.\\ Reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\\ Traffic\\ stays\\ blocked\\ until\\ you\\ disconnect\\.\$',
       (l, a) => l.engineText0934(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^Kill\\ switch\\ on\\ —\\ traffic\\ is\\ blocked\\.\\ Reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Kill\\ switch\\ on\\ —\\ traffic\\ is\\ blocked\\.\\ Reconnecting\\ in\\ (.+?)s\\ \\(attempt\\ (.+?)\\ of\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0933(a[0], a[1], a[2]),
     ),
   ],
   'L': [
     _Pattern(
-      RegExp(
-        '^L3\\ bridge\\ applies\\ only\\ to\\ WireGuard\\ /\\ Tailscale\\ profiles\\ —\\ (.+?)\\ runs\\ on\\ the\\ normal\\ path\\.\$',
-        dotAll: true,
-      ),
+      '^L3\\ bridge\\ applies\\ only\\ to\\ WireGuard\\ /\\ Tailscale\\ profiles\\ —\\ (.+?)\\ runs\\ on\\ the\\ normal\\ path\\.\$',
       (l, a) => l.engineText0382(a[0]),
     ),
   ],
   'Lantern': [
     _Pattern(
-      RegExp('^Lantern\\ import\\ failed:\\ (.+?)\$', dotAll: true),
+      '^Lantern\\ import\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0817(a[0]),
     ),
     _Pattern(
-      RegExp('^Lantern\\ did\\ not\\ stop:\\ (.+?)\$', dotAll: true),
+      '^Lantern\\ did\\ not\\ stop:\\ (.+?)\$',
       (l, a) => l.engineText0204(a[0]),
     ),
   ],
   'Latency': [
-    _Pattern(
-      RegExp('^Latency\\ ≤\\ (.+?)\\ ms\$', dotAll: true),
-      (l, a) => l.engineText0698(a[0]),
-    ),
+    _Pattern('^Latency\\ ≤\\ (.+?)\\ ms\$', (l, a) => l.engineText0698(a[0])),
   ],
   'Line': [
     _Pattern(
-      RegExp(
-        '^Line\\ (.+?):\\ write\\ headers\\ as\\ "Name:\\ value"\\ —\\ this\\ line\\ has\\ no\\ colon\\.\$',
-        dotAll: true,
-      ),
+      '^Line\\ (.+?):\\ write\\ headers\\ as\\ "Name:\\ value"\\ —\\ this\\ line\\ has\\ no\\ colon\\.\$',
       (l, a) => l.engineText0728(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Line\\ (.+?):\\ User\\-Agent\\ is\\ set\\ by\\ the\\ app\\ and\\ cannot\\ be\\ changed\\ here\\.\$',
-        dotAll: true,
-      ),
+      '^Line\\ (.+?):\\ User\\-Agent\\ is\\ set\\ by\\ the\\ app\\ and\\ cannot\\ be\\ changed\\ here\\.\$',
       (l, a) => l.engineText0730(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Line\\ (.+?):\\ "(.+?)"\\ has\\ no\\ value\\ after\\ the\\ colon\\.\$',
-        dotAll: true,
-      ),
+      '^Line\\ (.+?):\\ "(.+?)"\\ has\\ no\\ value\\ after\\ the\\ colon\\.\$',
       (l, a) => l.engineText0731(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Line\\ (.+?):\\ "(.+?)"\\ is\\ not\\ a\\ valid\\ header\\ name\\.\$',
-        dotAll: true,
-      ),
+      '^Line\\ (.+?):\\ "(.+?)"\\ is\\ not\\ a\\ valid\\ header\\ name\\.\$',
       (l, a) => l.engineText0729(a[0], a[1]),
     ),
   ],
   'Making': [
     _Pattern(
-      RegExp(
-        '^Making\\ a\\ WARP\\ identity\\ is\\ filtered\\ on\\ this\\ network\\ —\\ the\\ WARP\\ identity\\ could\\ not\\ be\\ made\\ directly\\ or\\ through\\ the\\ worker\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^Making\\ a\\ WARP\\ identity\\ is\\ filtered\\ on\\ this\\ network\\ —\\ the\\ WARP\\ identity\\ could\\ not\\ be\\ made\\ directly\\ or\\ through\\ the\\ worker\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0219(a[0]),
     ),
   ],
+  'Mobile': [
+    _Pattern('^Mobile\\ \u00b7\\ (.+?)\$', (l, a) => l.engineText0992(a[0])),
+  ],
   'Mozilla': [
     _Pattern(
-      RegExp(
-        '^Mozilla\\ did\\ not\\ reach\\ a\\ running\\ state\\ \\(phase:\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Mozilla\\ did\\ not\\ reach\\ a\\ running\\ state\\ \\(phase:\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0190(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Mozilla\\ session\\ running\\ —\\ (.+?);\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^Mozilla\\ session\\ running\\ —\\ (.+?);\\ (.+?)\\.\$',
       (l, a) => l.engineText0193(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Mozilla\\ pass\\ renewed\\ —\\ (.+?);\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^Mozilla\\ pass\\ renewed\\ —\\ (.+?);\\ (.+?)\\.\$',
       (l, a) => l.engineText0942(a[0], a[1]),
     ),
   ],
   'Name': [
-    _Pattern(
-      RegExp('^Name\\ contains\\ “(.+?)”\$', dotAll: true),
-      (l, a) => l.engineText0696(a[0]),
-    ),
+    _Pattern('^Name\\ contains\\ “(.+?)”\$', (l, a) => l.engineText0696(a[0])),
+  ],
+  'Network': [
+    _Pattern('^Network\\ \u00b7\\ (.+?)\$', (l, a) => l.engineText0994(a[0])),
   ],
   'No': [
     _Pattern(
-      RegExp(
-        '^No\\ engine\\ in\\ Ember\\ serves\\ (.+?)\\ yet\\.\$',
-        dotAll: true,
-      ),
+      '^No\\ engine\\ in\\ Ember\\ serves\\ (.+?)\\ yet\\.\$',
       (l, a) => l.engineText0591(a[0]),
     ),
     _Pattern(
-      RegExp('^No\\ (.+?)\\ worker\\ on\\ this\\ account\\.\$', dotAll: true),
+      '^No\\ (.+?)\\ worker\\ on\\ this\\ account\\.\$',
       (l, a) => l.engineText0063(a[0]),
     ),
     _Pattern(
-      RegExp('^No\\ config\\ fetch\\ for\\ panel\\ (.+?)\\.\$', dotAll: true),
+      '^No\\ config\\ fetch\\ for\\ panel\\ (.+?)\\.\$',
       (l, a) => l.engineText0153(a[0]),
     ),
     _Pattern(
-      RegExp('^No\\ commits\\ for\\ (.+?)/(.+?)\\ (.+?)\\.\$', dotAll: true),
+      '^No\\ commits\\ for\\ (.+?)/(.+?)\\ (.+?)\\.\$',
       (l, a) => l.engineText0131(a[0], a[1], a[2]),
     ),
   ],
   'Nothing': [
     _Pattern(
-      RegExp(
-        '^Nothing\\ answered\\ at\\ (.+?):(.+?)\\.\\ The\\ address\\ may\\ be\\ blocked\\ on\\ this\\ network,\\ or\\ the\\ server\\ is\\ down\\.\$',
-        dotAll: true,
-      ),
+      '^Nothing\\ answered\\ at\\ (.+?):(.+?)\\.\\ The\\ address\\ may\\ be\\ blocked\\ on\\ this\\ network,\\ or\\ the\\ server\\ is\\ down\\.\$',
       (l, a) => l.engineText0932(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Nothing\\ is\\ listening\\ on\\ (.+?):(.+?)\\ —\\ the\\ tunnel\\ core\\ is\\ not\\ running\\.\$',
-        dotAll: true,
-      ),
+      '^Nothing\\ is\\ listening\\ on\\ (.+?):(.+?)\\ —\\ the\\ tunnel\\ core\\ is\\ not\\ running\\.\$',
       (l, a) => l.engineText0501(a[0], a[1]),
     ),
   ],
   'Nova': [
     _Pattern(
-      RegExp(
-        '^Nova\\ did\\ not\\ take\\ a\\ password\\ after\\ the\\ install\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^Nova\\ did\\ not\\ take\\ a\\ password\\ after\\ the\\ install\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0140(a[0]),
     ),
   ],
   'Only': [
     _Pattern(
-      RegExp(
-        '^Only\\ one\\ STUN\\ server\\ answered\\ \\((.+?)\\)\\ —\\ not\\ enough\\ to\\ tell\\ cone\\ from\\ symmetric\\ NAT\\.\$',
-        dotAll: true,
-      ),
+      '^Only\\ one\\ STUN\\ server\\ answered\\ \\((.+?)\\)\\ —\\ not\\ enough\\ to\\ tell\\ cone\\ from\\ symmetric\\ NAT\\.\$',
       (l, a) => l.engineText0483(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Only\\ (.+?)\\ edge\\(s\\)\\ answered\\ before\\ the\\ list\\ ran\\ out\\.\$',
-        dotAll: true,
-      ),
+      '^Only\\ (.+?)\\ edge\\(s\\)\\ answered\\ before\\ the\\ list\\ ran\\ out\\.\$',
       (l, a) => l.engineText0295(a[0]),
     ),
   ],
   'OpenVPN': [
     _Pattern(
-      RegExp('^OpenVPN\\ did\\ not\\ stop:\\ (.+?)\$', dotAll: true),
+      '^OpenVPN\\ did\\ not\\ stop:\\ (.+?)\$',
       (l, a) => l.engineText0287(a[0]),
     ),
   ],
   'Ping': [
     _Pattern(
-      RegExp(
-        '^Ping\\ sweep:\\ no\\ answer\\ in\\ (.+?)\\ consecutive\\ sweeps\$',
-        dotAll: true,
-      ),
+      '^Ping\\ sweep:\\ no\\ answer\\ in\\ (.+?)\\ consecutive\\ sweeps\$',
       (l, a) => l.engineText0825(a[0]),
     ),
   ],
   'Pinging': [
     _Pattern(
-      RegExp('^Pinging\\ (.+?)\\ Cloudflare\\ IPs…\$', dotAll: true),
+      '^Pinging\\ (.+?)\\ Cloudflare\\ IPs…\$',
       (l, a) => l.engineText0023(a[0]),
     ),
   ],
   'Priority': [
     _Pattern(
-      RegExp(
-        '^Priority\\ failover:\\ recovered\\ to\\ (.+?),\\ earlier\\ in\\ the\\ group\\ list\\.\$',
-        dotAll: true,
-      ),
+      '^Priority\\ failover:\\ recovered\\ to\\ (.+?),\\ earlier\\ in\\ the\\ group\\ list\\.\$',
       (l, a) => l.engineText0849(a[0]),
     ),
   ],
   'Provider': [
     _Pattern(
-      RegExp(
-        '^Provider\\ DNS\\ bootstrap\\ target\\ (.+?)\\ stayed\\ silent\\ for\\ its\\ share\\ of\\ the\\ lookup\\ budget;\\ trying\\ the\\ next\\ address\\.\$',
-        dotAll: true,
-      ),
+      '^Provider\\ DNS\\ bootstrap\\ target\\ (.+?)\\ stayed\\ silent\\ for\\ its\\ share\\ of\\ the\\ lookup\\ budget;\\ trying\\ the\\ next\\ address\\.\$',
       (l, a) => l.engineText0623(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Provider\\ DNS\\ did\\ not\\ pin\\ (.+?)\\ —\\ connected\\ through\\ the\\ tunnel\\ DNS\\ instead\\.\$',
-        dotAll: true,
-      ),
+      '^Provider\\ DNS\\ did\\ not\\ pin\\ (.+?)\\ —\\ connected\\ through\\ the\\ tunnel\\ DNS\\ instead\\.\$',
       (l, a) => l.engineText0805(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Provider\\ DNS\\ did\\ not\\ pin\\ (.+?)\\ —\\ the\\ subscription\\ carries\\ no\\ DNS\\.\$',
-        dotAll: true,
-      ),
+      '^Provider\\ DNS\\ did\\ not\\ pin\\ (.+?)\\ —\\ the\\ subscription\\ carries\\ no\\ DNS\\.\$',
       (l, a) => l.engineText0804(a[0]),
     ),
   ],
   'Real': [
     _Pattern(
-      RegExp(
-        '^Real\\ test\\ of\\ (.+?)\\ IPs\\ with\\ the\\ base\\ config…\$',
-        dotAll: true,
-      ),
+      '^Real\\ test\\ of\\ (.+?)\\ IPs\\ with\\ the\\ base\\ config…\$',
       (l, a) => l.engineText0024(a[0]),
     ),
   ],
   'RegionHop': [
-    _Pattern(
-      RegExp('^RegionHop\\ ·\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0328(a[0]),
-    ),
+    _Pattern('^RegionHop\\ ·\\ (.+?)\$', (l, a) => l.engineText0328(a[0])),
   ],
   'Registry': [
     _Pattern(
-      RegExp(
-        '^Registry\\ write\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Registry\\ write\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
       (l, a) => l.engineText0169(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Registry\\ read\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Registry\\ read\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
       (l, a) => l.engineText0167(a[0], a[1]),
     ),
   ],
   'Response': [
     _Pattern(
-      RegExp(
-        '^Response\\ from\\ (.+?)\\ is\\ larger\\ than\\ the\\ (.+?)\\-byte\\ cap\\.\$',
-        dotAll: true,
-      ),
+      '^Response\\ from\\ (.+?)\\ is\\ larger\\ than\\ the\\ (.+?)\\-byte\\ cap\\.\$',
       (l, a) => l.engineText0130(a[0], a[1]),
     ),
   ],
   'Rule': [
     _Pattern(
-      RegExp(
-        '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists;\\ (.+?)\\ entries\\ were\\ skipped\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists;\\ (.+?)\\ entries\\ were\\ skipped\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0225(a[0], a[1], a[2], a[3], a[4]),
     ),
     _Pattern(
-      RegExp(
-        '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists;\\ (.+?)\\ entry\\ was\\ skipped\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists;\\ (.+?)\\ entry\\ was\\ skipped\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0226(a[0], a[1], a[2], a[3], a[4]),
     ),
     _Pattern(
-      RegExp(
-        '^Rule\\ "(.+?)":\\ HTTPS/SVCB\\ blocking\\ skips\\ the\\ negated\\ domain\\ "(.+?)"\\ —\\ a\\ negated\\ domain\\ has\\ no\\ finite\\ scope\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\ "(.+?)":\\ HTTPS/SVCB\\ blocking\\ skips\\ the\\ negated\\ domain\\ "(.+?)"\\ —\\ a\\ negated\\ domain\\ has\\ no\\ finite\\ scope\\.\$',
       (l, a) => l.engineText0633(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\-set\\ imported:\\ (.+?)\\ rule\\ value\\(s\\)\\ from\\ (.+?)\\ of\\ (.+?)\\ entries\\ added\\ to\\ the\\ custom\\ routing\\ lists\\.\$',
       (l, a) => l.engineText0224(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^Rule\\ "(.+?)":\\ a\\ branch\\ with\\ no\\ conditions\\ would\\ match\\ everything\\ and\\ was\\ not\\ emitted\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\ "(.+?)":\\ a\\ branch\\ with\\ no\\ conditions\\ would\\ match\\ everything\\ and\\ was\\ not\\ emitted\\.\$',
       (l, a) => l.engineText0631(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Rule\\ "(.+?)":\\ HTTPS/SVCB\\ blocking\\ skips\\ "(.+?)"\\ —\\ only\\ plain\\ domains\\ can\\ be\\ scoped\\.\$',
-        dotAll: true,
-      ),
+      '^Rule\\ "(.+?)":\\ HTTPS/SVCB\\ blocking\\ skips\\ "(.+?)"\\ —\\ only\\ plain\\ domains\\ can\\ be\\ scoped\\.\$',
       (l, a) => l.engineText0634(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^Rule\\-set\\ import\\ failed:\\ (.+?)\$', dotAll: true),
+      '^Rule\\-set\\ import\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0815(a[0]),
     ),
     _Pattern(
-      RegExp('^Rule\\ "(.+?)":\\ (.+?)\$', dotAll: true),
+      '^Rule\\ "(.+?)":\\ (.+?)\$',
       (l, a) => l.engineText0632(a[0], a[1]),
     ),
   ],
   'SOCKS': [
     _Pattern(
-      RegExp(
-        '^SOCKS\\ port\\ (.+?)\\ is\\ already\\ used\\ by\\ another\\ engine\\ —\\ pick\\ a\\ different\\ one\\.\$',
-        dotAll: true,
-      ),
+      '^SOCKS\\ port\\ (.+?)\\ is\\ already\\ used\\ by\\ another\\ engine\\ —\\ pick\\ a\\ different\\ one\\.\$',
       (l, a) => l.engineText0924(a[0]),
     ),
   ],
   'Scan': [
     _Pattern(
-      RegExp(
-        '^Scan\\ time\\ budget\\ ran\\ out\\ with\\ (.+?)\\ reachable\\ edge\\(s\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Scan\\ time\\ budget\\ ran\\ out\\ with\\ (.+?)\\ reachable\\ edge\\(s\\)\\.\$',
       (l, a) => l.engineText0297(a[0]),
     ),
   ],
   'Server': [
     _Pattern(
-      RegExp('^Server\\ contains\\ “(.+?)”\$', dotAll: true),
+      '^Server\\ contains\\ “(.+?)”\$',
       (l, a) => l.engineText0697(a[0]),
     ),
   ],
   'Session': [
     _Pattern(
-      RegExp('^Session\\ froze\\ after\\ (.+?)\\ s\$', dotAll: true),
+      '^Session\\ froze\\ after\\ (.+?)\\ s\$',
       (l, a) => l.engineText0667(a[0]),
     ),
   ],
   'Small': [
     _Pattern(
-      RegExp(
-        '^Small\\ traffic\\ passed,\\ then\\ nothing\\ came\\ back\\ —\\ the\\ classic\\ MTU\\ black\\-hole\\ sign\\.\\ Retry\\ with\\ a\\ lowered\\ MTU\\ \\((.+?)\\ instead\\ of\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Small\\ traffic\\ passed,\\ then\\ nothing\\ came\\ back\\ —\\ the\\ classic\\ MTU\\ black\\-hole\\ sign\\.\\ Retry\\ with\\ a\\ lowered\\ MTU\\ \\((.+?)\\ instead\\ of\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0668(a[0], a[1]),
     ),
   ],
   'Smart': [
     _Pattern(
-      RegExp(
-        '^Smart\\ routing\\ could\\ not\\ be\\ changed:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Smart\\ routing\\ could\\ not\\ be\\ changed:\\ (.+?)\$',
       (l, a) => l.engineText0197(a[0]),
     ),
   ],
   'Speed': [
     _Pattern(
-      RegExp('^Speed\\ of\\ the\\ top\\ (.+?)…\$', dotAll: true),
+      '^Speed\\ of\\ the\\ top\\ (.+?)…\$',
       (l, a) => l.engineText0025(a[0]),
     ),
   ],
   'Spider': [
     _Pattern(
-      RegExp(
-        '^Spider\'s\\ new\\ code\\ no\\ longer\\ has\\ a\\ place\\ for\\ (.+?)\\ —\\ not\\ installed\\.\$',
-        dotAll: true,
-      ),
+      '^Spider\'s\\ new\\ code\\ no\\ longer\\ has\\ a\\ place\\ for\\ (.+?)\\ —\\ not\\ installed\\.\$',
       (l, a) => l.engineText0136(a[0]),
     ),
   ],
   'State': [
     _Pattern(
-      RegExp('^State\\ refresh\\ failed:\\ (.+?)\$', dotAll: true),
+      '^State\\ refresh\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0001(a[0]),
     ),
   ],
   'Subscription': [
     _Pattern(
-      RegExp('^Subscription\\ answered\\ HTTP\\ (.+?)\\.\$', dotAll: true),
+      '^Subscription\\ answered\\ HTTP\\ (.+?)\\.\$',
       (l, a) => l.engineText0065(a[0]),
     ),
     _Pattern(
-      RegExp('^Subscription\\ fetch\\ failed:\\ (.+?)\$', dotAll: true),
+      '^Subscription\\ fetch\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0727(a[0]),
     ),
   ],
   'Sudoku': [
     _Pattern(
-      RegExp(
-        '^Sudoku\\ AEAD\\ method\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\ \\(chacha20\\-poly1305,\\ aes\\-128\\-gcm,\\ none\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Sudoku\\ AEAD\\ method\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\ \\(chacha20\\-poly1305,\\ aes\\-128\\-gcm,\\ none\\)\\.\$',
       (l, a) => l.engineText0759(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Sudoku\\ table\\ type\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\.\$',
-        dotAll: true,
-      ),
+      '^Sudoku\\ table\\ type\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\.\$',
       (l, a) => l.engineText0760(a[0]),
     ),
   ],
   'Switch': [
     _Pattern(
-      RegExp(
-        '^Switch\\ to\\ (.+?)\\ failed\\ \\((.+?)\\);\\ falling\\ back\\ to\\ a\\ full\\ reconnect\\.\$',
-        dotAll: true,
-      ),
+      '^Switch\\ to\\ (.+?)\\ failed\\ \\((.+?)\\);\\ falling\\ back\\ to\\ a\\ full\\ reconnect\\.\$',
       (l, a) => l.engineText0877(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Switch\\ to\\ (.+?)\\ failed;\\ the\\ tunnel\\ did\\ not\\ start\\.\$',
-        dotAll: true,
-      ),
+      '^Switch\\ to\\ (.+?)\\ failed;\\ the\\ tunnel\\ did\\ not\\ start\\.\$',
       (l, a) => l.engineText0878(a[0]),
     ),
   ],
   'Switched': [
     _Pattern(
-      RegExp(
-        '^Switched\\ to\\ (.+?)\\ —\\ not\\ answering\\ yet\\.\$',
-        dotAll: true,
-      ),
+      '^Switched\\ to\\ (.+?)\\ —\\ not\\ answering\\ yet\\.\$',
       (l, a) => l.engineText0876(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Switched\\ to\\ (.+?)\\ —\\ connection\\ kept\\.\$',
-        dotAll: true,
-      ),
+      '^Switched\\ to\\ (.+?)\\ —\\ connection\\ kept\\.\$',
       (l, a) => l.engineText0875(a[0]),
     ),
     _Pattern(
-      RegExp('^Switched\\ the\\ exit\\ to\\ (.+?)\\.\$', dotAll: true),
+      '^Switched\\ the\\ exit\\ to\\ (.+?)\\.\$',
       (l, a) => l.engineText0082(a[0]),
     ),
   ],
   'Switching': [
     _Pattern(
-      RegExp(
-        '^Switching\\ the\\ Lantern\\ server\\ was\\ not\\ confirmed\\ —\\ the\\ session\\ is\\ still\\ on\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^Switching\\ the\\ Lantern\\ server\\ was\\ not\\ confirmed\\ —\\ the\\ session\\ is\\ still\\ on\\ (.+?)\\.\$',
       (l, a) => l.engineText0227(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Switching\\ the\\ Lantern\\ server\\ failed:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Switching\\ the\\ Lantern\\ server\\ failed:\\ (.+?)\$',
       (l, a) => l.engineText0199(a[0]),
     ),
   ],
   'Symmetric': [
     _Pattern(
-      RegExp(
-        '^Symmetric\\ NAT\\ —\\ each\\ STUN\\ server\\ saw\\ a\\ different\\ mapped\\ port,\\ so\\ a\\ new\\ mapping\\ is\\ made\\ per\\ destination\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Symmetric\\ NAT\\ —\\ each\\ STUN\\ server\\ saw\\ a\\ different\\ mapped\\ port,\\ so\\ a\\ new\\ mapping\\ is\\ made\\ per\\ destination\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0481(a[0]),
     ),
   ],
   'TLS': [
     _Pattern(
-      RegExp(
-        '^TLS\\ handshake\\ with\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\ failed,\\ so\\ the\\ config\\ could\\ not\\ be\\ fetched\\ securely\\.\$',
-        dotAll: true,
-      ),
+      '^TLS\\ handshake\\ with\\ the\\ Lantern\\ server\\ at\\ (.+?):(.+?)\\ failed,\\ so\\ the\\ config\\ could\\ not\\ be\\ fetched\\ securely\\.\$',
       (l, a) => l.engineText0606(a[0], a[1]),
     ),
   ],
   'The': [
     _Pattern(
-      RegExp(
-        '^The\\ tunnel\\ DNS\\ \\((.+?)\\)\\ is\\ IPv6\\-only,\\ but\\ this\\ session\'s\\ TUN\\ carries\\ no\\ IPv6\\ \\(the\\ IPv6\\ route\\ setting\\ is\\ off\\)\\ —\\ the\\ engine\\ would\\ drop\\ every\\ server\\ and\\ leave\\ the\\ tunnel\\ with\\ no\\ resolver\\ at\\ all\\.\\ Using\\ 1\\.1\\.1\\.1\\ inside\\ the\\ tunnel\\ instead\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ tunnel\\ DNS\\ \\((.+?)\\)\\ is\\ IPv6\\-only,\\ but\\ this\\ session\'s\\ TUN\\ carries\\ no\\ IPv6\\ \\(the\\ IPv6\\ route\\ setting\\ is\\ off\\)\\ —\\ the\\ engine\\ would\\ drop\\ every\\ server\\ and\\ leave\\ the\\ tunnel\\ with\\ no\\ resolver\\ at\\ all\\.\\ Using\\ 1\\.1\\.1\\.1\\ inside\\ the\\ tunnel\\ instead\\.\$',
       (l, a) => l.engineText0950(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ DNS\\ for\\ (.+?)\\ \\((.+?)\\)\\ does\\ not\\ match\\ this\\ tunnel\'s\\ address\\ families\\ —\\ the\\ engine\\ would\\ drop\\ every\\ server\\ and\\ leave\\ the\\ tunnel\\ with\\ no\\ resolver\\ at\\ all\\.\\ Using\\ (.+?)\\ inside\\ the\\ tunnel\\ instead\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ DNS\\ for\\ (.+?)\\ \\((.+?)\\)\\ does\\ not\\ match\\ this\\ tunnel\'s\\ address\\ families\\ —\\ the\\ engine\\ would\\ drop\\ every\\ server\\ and\\ leave\\ the\\ tunnel\\ with\\ no\\ resolver\\ at\\ all\\.\\ Using\\ (.+?)\\ inside\\ the\\ tunnel\\ instead\\.\$',
       (l, a) => l.engineText0949(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ answered\\ a\\ redirect\\ \\(HTTP\\ (.+?)\\)\\ that\\ would\\ turn\\ this\\ (.+?)\\ into\\ a\\ GET\\ —\\ that\\ was\\ refused\\ rather\\ than\\ silently\\ changing\\ the\\ request\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ answered\\ a\\ redirect\\ \\(HTTP\\ (.+?)\\)\\ that\\ would\\ turn\\ this\\ (.+?)\\ into\\ a\\ GET\\ —\\ that\\ was\\ refused\\ rather\\ than\\ silently\\ changing\\ the\\ request\\.\$',
       (l, a) => l.engineText0750(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ disconnect\\ could\\ not\\ be\\ confirmed,\\ so\\ (.+?)\\ was\\ not\\ done\\ —\\ the\\ session\\ may\\ still\\ be\\ live\\.\\ Disconnect\\ manually,\\ then\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ disconnect\\ could\\ not\\ be\\ confirmed,\\ so\\ (.+?)\\ was\\ not\\ done\\ —\\ the\\ session\\ may\\ still\\ be\\ live\\.\\ Disconnect\\ manually,\\ then\\ try\\ again\\.\$',
       (l, a) => l.engineText0803(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ Warp\\ ping\\ identity\\ could\\ not\\ be\\ made\\ \\((.+?)\\)\\ —\\ Ping\\-all\\ needs\\ one\\ before\\ it\\ can\\ measure\\.\\ Check\\ the\\ connection\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ Warp\\ ping\\ identity\\ could\\ not\\ be\\ made\\ \\((.+?)\\)\\ —\\ Ping\\-all\\ needs\\ one\\ before\\ it\\ can\\ measure\\.\\ Check\\ the\\ connection\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0230(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ AmneziaWG\\ session\\ for\\ (.+?)\\ ended\\ before\\ it\\ carried\\ traffic\\ —\\ this\\ session\\ runs\\ as\\ plain\\ WireGuard,\\ without\\ obfuscation\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ AmneziaWG\\ session\\ for\\ (.+?)\\ ended\\ before\\ it\\ carried\\ traffic\\ —\\ this\\ session\\ runs\\ as\\ plain\\ WireGuard,\\ without\\ obfuscation\\.\$',
       (l, a) => l.engineText0860(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ assistant\\ is\\ not\\ allowed\\ to\\ change\\ Ember\'s\\ connection\\.\\ Turn\\ on\\ "Assistant\\ can\\ switch\\ exits"\\ in\\ Settings\\ to\\ allow\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ assistant\\ is\\ not\\ allowed\\ to\\ change\\ Ember\'s\\ connection\\.\\ Turn\\ on\\ "Assistant\\ can\\ switch\\ exits"\\ in\\ Settings\\ to\\ allow\\ (.+?)\\.\$',
       (l, a) => l.engineText0073(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ strategy\\ feed\\ uses\\ format\\ version\\ (.+?),\\ which\\ this\\ build\\ cannot\\ read\\ —\\ update\\ the\\ app\\ to\\ receive\\ new\\ strategies\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ strategy\\ feed\\ uses\\ format\\ version\\ (.+?),\\ which\\ this\\ build\\ cannot\\ read\\ —\\ update\\ the\\ app\\ to\\ receive\\ new\\ strategies\\.\$',
       (l, a) => l.engineText0574(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ rejected\\ this\\ link\'s\\ access\\ token\\ \\(HTTP\\ (.+?)\\)\\.\\ These\\ links\\ expire\\ —\\ get\\ a\\ fresh\\ one\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ rejected\\ this\\ link\'s\\ access\\ token\\ \\(HTTP\\ (.+?)\\)\\.\\ These\\ links\\ expire\\ —\\ get\\ a\\ fresh\\ one\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0608(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ assistant\\ is\\ not\\ allowed\\ to\\ read\\ Ember\'s\\ state\\.\\ Turn\\ on\\ "Assistant\\ can\\ check"\\ in\\ Settings\\ to\\ allow\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ assistant\\ is\\ not\\ allowed\\ to\\ read\\ Ember\'s\\ state\\.\\ Turn\\ on\\ "Assistant\\ can\\ check"\\ in\\ Settings\\ to\\ allow\\ (.+?)\\.\$',
       (l, a) => l.engineText0072(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ exit\\ address\\ \\((.+?)\\)\\ is\\ the\\ same\\ as\\ your\\ direct\\ connection\\ —\\ traffic\\ may\\ be\\ escaping\\ the\\ tunnel\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ exit\\ address\\ \\((.+?)\\)\\ is\\ the\\ same\\ as\\ your\\ direct\\ connection\\ —\\ traffic\\ may\\ be\\ escaping\\ the\\ tunnel\\.\$',
       (l, a) => l.engineText0851(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ answered\\ a\\ redirect\\ \\(HTTP\\ (.+?)\\)\\ with\\ no\\ destination\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ answered\\ a\\ redirect\\ \\(HTTP\\ (.+?)\\)\\ with\\ no\\ destination\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
       (l, a) => l.engineText0748(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ an\\ invalid\\ AllowedIPs\\ entry\\ \\((.+?)\\),\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ an\\ invalid\\ AllowedIPs\\ entry\\ \\((.+?)\\),\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0387(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ certificate\\ of\\ (.+?)\\ is\\ not\\ trusted\\ —\\ it\\ is\\ self\\-signed,\\ expired,\\ or\\ issued\\ for\\ another\\ name\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ certificate\\ of\\ (.+?)\\ is\\ not\\ trusted\\ —\\ it\\ is\\ self\\-signed,\\ expired,\\ or\\ issued\\ for\\ another\\ name\\.\$',
       (l, a) => l.engineText0722(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ subscription\\ server\\ refused\\ the\\ link\\ \\(HTTP\\ (.+?)\\)\\ —\\ it\\ may\\ be\\ wrong,\\ expired\\ or\\ revoked\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ subscription\\ server\\ refused\\ the\\ link\\ \\(HTTP\\ (.+?)\\)\\ —\\ it\\ may\\ be\\ wrong,\\ expired\\ or\\ revoked\\.\$',
       (l, a) => l.engineText0707(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ live\\ session\\ runs\\ through\\ the\\ (.+?)\\ bridge\\ tunnel;\\ it\\ has\\ no\\ local\\ proxy\\ port\\ to\\ probe\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ live\\ session\\ runs\\ through\\ the\\ (.+?)\\ bridge\\ tunnel;\\ it\\ has\\ no\\ local\\ proxy\\ port\\ to\\ probe\\.\$',
       (l, a) => l.engineText0495(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ subscription\\ server\\ is\\ having\\ trouble\\ \\(HTTP\\ (.+?)\\)\\ —\\ the\\ link\\ itself\\ is\\ probably\\ fine\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ subscription\\ server\\ is\\ having\\ trouble\\ \\(HTTP\\ (.+?)\\)\\ —\\ the\\ link\\ itself\\ is\\ probably\\ fine\\.\$',
       (l, a) => l.engineText0705(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ Lantern\\ server\\ at\\ (.+?)\\ did\\ not\\ answer\\ in\\ time\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ Lantern\\ server\\ at\\ (.+?)\\ did\\ not\\ answer\\ in\\ time\\.\\ Check\\ your\\ connection\\ and\\ try\\ again\\.\$',
       (l, a) => l.engineText0605(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ assigned\\ address,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ assigned\\ address,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0384(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ valid\\ peer\\ port,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ valid\\ peer\\ port,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0386(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ private\\ key,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ private\\ key,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0383(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ Tailscale\\ profile\\ (.+?)\\ has\\ no\\ auth\\ key,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ Tailscale\\ profile\\ (.+?)\\ has\\ no\\ auth\\ key,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0388(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ feed\\ carried\\ no\\ usable\\ strategies\\ —\\ your\\ (.+?)\\ installed\\ ones\\ were\\ kept\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ feed\\ carried\\ no\\ usable\\ strategies\\ —\\ your\\ (.+?)\\ installed\\ ones\\ were\\ kept\\.\$',
       (l, a) => l.engineText0889(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ answered\\ HTTP\\ (.+?)\\ \\((.+?)\\)\\ for\\ (.+?)\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ answered\\ HTTP\\ (.+?)\\ \\((.+?)\\)\\ for\\ (.+?)\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
       (l, a) => l.engineText0232(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ peer,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ WireGuard\\ profile\\ (.+?)\\ has\\ no\\ peer,\\ so\\ the\\ L3\\ bridge\\ cannot\\ start\\ it\\.\$',
       (l, a) => l.engineText0385(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ answered\\ HTTP\\ (.+?)\\ for\\ (.+?)\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ answered\\ HTTP\\ (.+?)\\ for\\ (.+?)\\ —\\ the\\ link\\ may\\ be\\ wrong\\ or\\ expired\\.\$',
       (l, a) => l.engineText0233(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ proxy\\ ports\\ were\\ reset\\ to\\ (.+?)/(.+?)\\ \\(the\\ backup\\ pair\\ was\\ not\\ usable\\)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ proxy\\ ports\\ were\\ reset\\ to\\ (.+?)/(.+?)\\ \\(the\\ backup\\ pair\\ was\\ not\\ usable\\)\\.\$',
       (l, a) => l.engineText0836(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ session\\ state\\ could\\ not\\ be\\ read\\ while\\ proving\\ the\\ switch\\ to\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ session\\ state\\ could\\ not\\ be\\ read\\ while\\ proving\\ the\\ switch\\ to\\ (.+?)\\.\$',
       (l, a) => l.engineText0873(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ session\\ is\\ chained\\ under\\ (.+?)\\ —\\ switching\\ needs\\ a\\ full\\ reconnect\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ session\\ is\\ chained\\ under\\ (.+?)\\ —\\ switching\\ needs\\ a\\ full\\ reconnect\\.\$',
       (l, a) => l.engineText0960(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ network\\ gateway\\ is\\ unavailable\\ —\\ the\\ switch\\ to\\ (.+?)\\ cannot\\ dial\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ network\\ gateway\\ is\\ unavailable\\ —\\ the\\ switch\\ to\\ (.+?)\\ cannot\\ dial\\.\$',
       (l, a) => l.engineText0869(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ Lantern\\ server\\ answered\\ HTTP\\ (.+?);\\ no\\ config\\ was\\ imported\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ Lantern\\ server\\ answered\\ HTTP\\ (.+?);\\ no\\ config\\ was\\ imported\\.\$',
       (l, a) => l.engineText0609(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ strategy\\ feed\\ answered\\ HTTP\\ (.+?)\\ —\\ try\\ again\\ later\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ strategy\\ feed\\ answered\\ HTTP\\ (.+?)\\ —\\ try\\ again\\ later\\.\$',
       (l, a) => l.engineText0569(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ core\\ stopped\\ while\\ proving\\ the\\ switch\\ to\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ core\\ stopped\\ while\\ proving\\ the\\ switch\\ to\\ (.+?)\\.\$',
       (l, a) => l.engineText0874(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ core\\ did\\ not\\ take\\ the\\ new\\ config\\ for\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ core\\ did\\ not\\ take\\ the\\ new\\ config\\ for\\ (.+?)\\.\$',
       (l, a) => l.engineText0872(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ engine\\ did\\ not\\ accept\\ the\\ switch\\ to\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ engine\\ did\\ not\\ accept\\ the\\ switch\\ to\\ (.+?)\\.\$',
       (l, a) => l.engineText0083(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ server\\ at\\ (.+?)\\ took\\ too\\ long\\ to\\ answer\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ server\\ at\\ (.+?)\\ took\\ too\\ long\\ to\\ answer\\.\$',
       (l, a) => l.engineText0723(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ (.+?)\\ did\\ not\\ open\\ its\\ listener\\ in\\ time\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ (.+?)\\ did\\ not\\ open\\ its\\ listener\\ in\\ time\\.\$',
       (l, a) => l.engineText0897(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ WARP\\ identity\\ could\\ not\\ be\\ made\\ \\((.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^The\\ WARP\\ identity\\ could\\ not\\ be\\ made\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0229(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ rule\\-set\\ server\\ answered\\ HTTP\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ rule\\-set\\ server\\ answered\\ HTTP\\ (.+?)\\.\$',
       (l, a) => l.engineText0814(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ tunnel\\ core\\ is\\ listening\\ on\\ (.+?):(.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ tunnel\\ core\\ is\\ listening\\ on\\ (.+?):(.+?)\\.\$',
       (l, a) => l.engineText0500(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ tunnel\\ MTU\\ was\\ clamped\\ to\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ tunnel\\ MTU\\ was\\ clamped\\ to\\ (.+?)\\.\$',
       (l, a) => l.engineText0837(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ L3\\ bridge\\ would\\ not\\ start:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^The\\ L3\\ bridge\\ would\\ not\\ start:\\ (.+?)\$',
       (l, a) => l.engineText0956(a[0]),
     ),
     _Pattern(
-      RegExp('^The\\ VPN\\ tunnel\\ did\\ not\\ stop:\\ (.+?)\$', dotAll: true),
+      '^The\\ VPN\\ tunnel\\ did\\ not\\ stop:\\ (.+?)\$',
       (l, a) => l.engineText0014(a[0]),
     ),
     _Pattern(
-      RegExp('^The\\ MLM\\ panel\\ answered\\ HTTP\\ (.+?)\\.\$', dotAll: true),
+      '^The\\ MLM\\ panel\\ answered\\ HTTP\\ (.+?)\\.\$',
       (l, a) => l.engineText0059(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^The\\ latest\\ (.+?)/(.+?)\\ release\\ has\\ no\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^The\\ latest\\ (.+?)/(.+?)\\ release\\ has\\ no\\ (.+?)\\.\$',
       (l, a) => l.engineText0132(a[0], a[1], a[2]),
     ),
     _Pattern(
-      RegExp('^The\\ (.+?)\\ stopped\\ while\\ starting\\.\$', dotAll: true),
+      '^The\\ (.+?)\\ stopped\\ while\\ starting\\.\$',
       (l, a) => l.engineText0895(a[0]),
     ),
     _Pattern(
-      RegExp('^The\\ (.+?)\\ start\\ was\\ superseded\\.\$', dotAll: true),
+      '^The\\ (.+?)\\ start\\ was\\ superseded\\.\$',
       (l, a) => l.engineText0894(a[0]),
     ),
     _Pattern(
-      RegExp('^The\\ engine\\ did\\ not\\ stop:\\ (.+?)\$', dotAll: true),
+      '^The\\ engine\\ did\\ not\\ stop:\\ (.+?)\$',
       (l, a) => l.engineText0015(a[0]),
     ),
   ],
   'This': [
     _Pattern(
-      RegExp(
-        '^This\\ config\\ points\\ at\\ external\\ files\\ \\((.+?)\\)\\ that\\ are\\ not\\ inside\\ it\\.\\ Re\\-export\\ it\\ with\\ the\\ certificates\\ and\\ keys\\ inlined\\ \\(<ca>,\\ <cert>,\\ <key>\\ blocks\\)\\ and\\ import\\ that\\ file\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ config\\ points\\ at\\ external\\ files\\ \\((.+?)\\)\\ that\\ are\\ not\\ inside\\ it\\.\\ Re\\-export\\ it\\ with\\ the\\ certificates\\ and\\ keys\\ inlined\\ \\(<ca>,\\ <cert>,\\ <key>\\ blocks\\)\\ and\\ import\\ that\\ file\\.\$',
       (l, a) => l.engineText0234(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^This\\ transport\\ usually\\ needs\\ ALPN\\ http/1\\.1\\ \\(the\\ profile\\ currently\\ offers\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ transport\\ usually\\ needs\\ ALPN\\ http/1\\.1\\ \\(the\\ profile\\ currently\\ offers\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0376(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^This\\ Mieru\\ config\\ has\\ transport\\ "(.+?)";\\ the\\ client\\ speaks\\ tcp\\ or\\ udp\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ Mieru\\ config\\ has\\ transport\\ "(.+?)";\\ the\\ client\\ speaks\\ tcp\\ or\\ udp\\.\$',
       (l, a) => l.engineText0619(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^This\\ Snell\\ config\\ has\\ version\\ (.+?);\\ the\\ engine\\ loads\\ versions\\ 1\\-4\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ Snell\\ config\\ has\\ version\\ (.+?);\\ the\\ engine\\ loads\\ versions\\ 1\\-4\\.\$',
       (l, a) => l.engineText0678(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^This\\ Snell\\ config\\ has\\ obfs\\ "(.+?)";\\ the\\ engine\\ loads\\ http\\ or\\ tls\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ Snell\\ config\\ has\\ obfs\\ "(.+?)";\\ the\\ engine\\ loads\\ http\\ or\\ tls\\.\$',
       (l, a) => l.engineText0679(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^This\\ (.+?)\\ config\\ has\\ no\\ valid\\ server\\ port\\.\$',
-        dotAll: true,
-      ),
+      '^This\\ (.+?)\\ config\\ has\\ no\\ valid\\ server\\ port\\.\$',
       (l, a) => l.engineText0671(a[0]),
     ),
   ],
   'Top': [
     _Pattern(
-      RegExp(
-        '^Top\\ level\\ must\\ be\\ a\\ JSON\\ object:\\ \\{"key":\\ \\.\\.\\.\\}\$',
-        dotAll: true,
-      ),
+      '^Top\\ level\\ must\\ be\\ a\\ JSON\\ object:\\ \\{"key":\\ \\.\\.\\.\\}\$',
       (l, a) => l.engineText0473,
     ),
   ],
   'Traffic': [
     _Pattern(
-      RegExp(
-        '^Traffic\\ leaves\\ through\\ (.+?)\\ \\((.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Traffic\\ leaves\\ through\\ (.+?)\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0235(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^Traffic\\ leaves\\ through\\ (.+?)\\.\$', dotAll: true),
+      '^Traffic\\ leaves\\ through\\ (.+?)\\.\$',
       (l, a) => l.engineText0236(a[0]),
     ),
   ],
   'TrustTunnel': [
     _Pattern(
-      RegExp(
-        '^TrustTunnel\\ QUIC\\ congestion\\ control\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\ \\(bbr,\\ cubic,\\ reno\\)\\.\$',
-        dotAll: true,
-      ),
+      '^TrustTunnel\\ QUIC\\ congestion\\ control\\ "(.+?)"\\ is\\ not\\ one\\ the\\ engine\\ accepts\\ \\(bbr,\\ cubic,\\ reno\\)\\.\$',
       (l, a) => l.engineText0768(a[0]),
     ),
   ],
   'Two': [
     _Pattern(
-      RegExp(
-        '^Two\\ "(.+?)"\\ conditions\\ in\\ one\\ AND\\ group\\ cannot\\ both\\ be\\ expressed\\ \\(a\\ field\\ list\\ is\\ an\\ OR\\ in\\ the\\ core\\ rule\\);\\ the\\ branch\\ was\\ dropped\\.\$',
-        dotAll: true,
-      ),
+      '^Two\\ "(.+?)"\\ conditions\\ in\\ one\\ AND\\ group\\ cannot\\ both\\ be\\ expressed\\ \\(a\\ field\\ list\\ is\\ an\\ OR\\ in\\ the\\ core\\ rule\\);\\ the\\ branch\\ was\\ dropped\\.\$',
       (l, a) => l.engineText0636(a[0]),
     ),
   ],
   'Unsupported': [
     _Pattern(
-      RegExp(
-        '^Unsupported\\ protocol\\ schemes\\ skipped:\\ (.+?)\\ —\\ no\\ engine\\ in\\ Ember\\ serves\\ them\\.\$',
-        dotAll: true,
-      ),
+      '^Unsupported\\ protocol\\ schemes\\ skipped:\\ (.+?)\\ —\\ no\\ engine\\ in\\ Ember\\ serves\\ them\\.\$',
       (l, a) => l.engineText0238(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^Unsupported\\ protocol\\ scheme\\ skipped:\\ (.+?)\\ —\\ no\\ engine\\ in\\ Ember\\ serves\\ them\\.\$',
-        dotAll: true,
-      ),
+      '^Unsupported\\ protocol\\ scheme\\ skipped:\\ (.+?)\\ —\\ no\\ engine\\ in\\ Ember\\ serves\\ them\\.\$',
       (l, a) => l.engineText0237(a[0]),
     ),
   ],
   'Update': [
     _Pattern(
-      RegExp(
-        '^Update\\ pipeline:\\ (.+?),\\ sorted\\ by\\ delay;\\ (.+?)\\.\$',
-        dotAll: true,
-      ),
+      '^Update\\ pipeline:\\ (.+?),\\ sorted\\ by\\ delay;\\ (.+?)\\.\$',
       (l, a) => l.engineText0240(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Update\\ pipeline:\\ (.+?),\\ sorted\\ by\\ delay\\.\$',
-        dotAll: true,
-      ),
+      '^Update\\ pipeline:\\ (.+?),\\ sorted\\ by\\ delay\\.\$',
       (l, a) => l.engineText0239(a[0]),
     ),
     _Pattern(
-      RegExp('^Update\\ pipeline:\\ (.+?);\\ (.+?)\\.\$', dotAll: true),
+      '^Update\\ pipeline:\\ (.+?);\\ (.+?)\\.\$',
       (l, a) => l.engineText0242(a[0], a[1]),
     ),
     _Pattern(
-      RegExp('^Update\\ pipeline:\\ (.+?)\\.\$', dotAll: true),
+      '^Update\\ pipeline:\\ (.+?)\\.\$',
       (l, a) => l.engineText0241(a[0]),
     ),
   ],
   'Uploading': [
     _Pattern(
-      RegExp(
-        '^Uploading\\ the\\ Worker\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^Uploading\\ the\\ Worker\\ failed\\ \\(HTTP\\ (.+?)\\):\\ (.+?)\$',
       (l, a) => l.engineText0118(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^Uploading\\ the\\ worker\\ failed\\ \\(HTTP\\ (.+?)\\)\\.\$',
-        dotAll: true,
-      ),
+      '^Uploading\\ the\\ worker\\ failed\\ \\(HTTP\\ (.+?)\\)\\.\$',
       (l, a) => l.engineText0173(a[0]),
     ),
   ],
-  'VIP': [
-    _Pattern(
-      RegExp('^VIP\\ ·\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0198(a[0]),
-    ),
-  ],
+  'VIP': [_Pattern('^VIP\\ ·\\ (.+?)\$', (l, a) => l.engineText0198(a[0]))],
   'WireGuard': [
     _Pattern(
-      RegExp('^WireGuard\\ leg:\\ pinned\\ (.+?)\$', dotAll: true),
+      '^WireGuard\\ leg:\\ pinned\\ (.+?)\$',
       (l, a) => l.engineText0781(a[0]),
     ),
   ],
   'Worker': [
     _Pattern(
-      RegExp('^Worker\\ setup\\ failed\\ \\((.+?)\\)\\.\$', dotAll: true),
+      '^Worker\\ setup\\ failed\\ \\((.+?)\\)\\.\$',
       (l, a) => l.engineText0965(a[0]),
     ),
   ],
   'Your': [
     _Pattern(
-      RegExp(
-        '^Your\\ Cloudflare\\ account\\ has\\ reached\\ its\\ D1\\ database\\ limit\\ \\(max\\ 10\\ on\\ the\\ Free\\ plan\\),\\ and\\ none\\ of\\ the\\ existing\\ ones\\ belong\\ to\\ (.+?),\\ so\\ a\\ new\\ one\\ can\'t\\ be\\ created\\.\\\n\\\nExisting\\ databases\\ on\\ this\\ account:\\\n(.+?)\\\n\\\nDelete\\ one\\ you\\ don\'t\\ need\\ at\\ dash\\.cloudflare\\.com\\ \\->\\ Workers\\ \\&\\ Pages\\ \\->\\ D1,\\ then\\ try\\ deploying\\ again\\.\$',
-        dotAll: true,
-      ),
+      '^Your\\ Cloudflare\\ account\\ has\\ reached\\ its\\ D1\\ database\\ limit\\ \\(max\\ 10\\ on\\ the\\ Free\\ plan\\),\\ and\\ none\\ of\\ the\\ existing\\ ones\\ belong\\ to\\ (.+?),\\ so\\ a\\ new\\ one\\ can\'t\\ be\\ created\\.\\\n\\\nExisting\\ databases\\ on\\ this\\ account:\\\n(.+?)\\\n\\\nDelete\\ one\\ you\\ don\'t\\ need\\ at\\ dash\\.cloudflare\\.com\\ \\->\\ Workers\\ \\&\\ Pages\\ \\->\\ D1,\\ then\\ try\\ deploying\\ again\\.\$',
       (l, a) => l.engineText0134(a[0], a[1]),
     ),
   ],
   'a': [
     _Pattern(
-      RegExp(
-        '^a\\ TCP\\ connection\\ to\\ port\\ (.+?)\\ opens\$',
-        dotAll: true,
-      ),
+      '^a\\ TCP\\ connection\\ to\\ port\\ (.+?)\\ opens\$',
       (l, a) => l.engineText0076(a[0]),
     ),
   ],
   'auth': [
     _Pattern(
-      RegExp('^auth\\-user\\-pass\\ file\\ \\((.+?)\\)\$', dotAll: true),
+      '^auth\\-user\\-pass\\ file\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0289(a[0]),
     ),
   ],
   'bad': [
     _Pattern(
-      RegExp('^bad\\ DNS\\ query:\\ (.+?)/(.+?)\$', dotAll: true),
+      '^bad\\ DNS\\ query:\\ (.+?)/(.+?)\$',
       (l, a) => l.engineText0088(a[0], a[1]),
     ),
-    _Pattern(
-      RegExp('^bad\\ DNS\\ label:\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0089(a[0]),
-    ),
+    _Pattern('^bad\\ DNS\\ label:\\ (.+?)\$', (l, a) => l.engineText0089(a[0])),
   ],
   'checked': [
     _Pattern(
-      RegExp('^checked\\ (.+?)\\ min\\ ago\$', dotAll: true),
+      '^checked\\ (.+?)\\ min\\ ago\$',
       (l, a) => l.engineText0278(a[0]),
     ),
-    _Pattern(
-      RegExp('^checked\\ (.+?)\\ h\\ ago\$', dotAll: true),
-      (l, a) => l.engineText0279(a[0]),
-    ),
+    _Pattern('^checked\\ (.+?)\\ h\\ ago\$', (l, a) => l.engineText0279(a[0])),
   ],
   'config': [
     _Pattern(
-      RegExp('^config\\ validation\\ unavailable:\\ (.+?)\$', dotAll: true),
+      '^config\\ validation\\ unavailable:\\ (.+?)\$',
       (l, a) => l.engineText0930(a[0]),
     ),
   ],
   'confirmation': [
     _Pattern(
-      RegExp('^confirmation\\-retested\\ (.+?)\\ failed\$', dotAll: true),
+      '^confirmation\\-retested\\ (.+?)\\ failed\$',
       (l, a) => l.engineText0752(a[0]),
     ),
   ],
   'connect': [
     _Pattern(
-      RegExp(
-        '^connect\\-timeout\\ —\\ the\\ Psiphon\\ log\\ tail:\\\n(.+?)\$',
-        dotAll: true,
-      ),
+      '^connect\\-timeout\\ —\\ the\\ Psiphon\\ log\\ tail:\\\n(.+?)\$',
       (l, a) => l.engineText0310(a[0]),
     ),
   ],
   'core': [
-    _Pattern(
-      RegExp('^core\\-rejected:(.+?)\$', dotAll: true),
-      (l, a) => l.engineText0244(a[0]),
-    ),
+    _Pattern('^core\\-rejected:(.+?)\$', (l, a) => l.engineText0244(a[0])),
   ],
   'deleted': [
-    _Pattern(
-      RegExp('^deleted\\ (.+?)\\ dead\$', dotAll: true),
-      (l, a) => l.engineText0753(a[0]),
-    ),
+    _Pattern('^deleted\\ (.+?)\\ dead\$', (l, a) => l.engineText0753(a[0])),
   ],
   'exit': [
-    _Pattern(
-      RegExp('^exit\\ code\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0195(a[0]),
-    ),
+    _Pattern('^exit\\ code\\ (.+?)\$', (l, a) => l.engineText0195(a[0])),
   ],
   'extra': [
     _Pattern(
-      RegExp('^extra\\ endpoints\\ \\((.+?)\\ not\\ dialed\\)\$', dotAll: true),
+      '^extra\\ endpoints\\ \\((.+?)\\ not\\ dialed\\)\$',
       (l, a) => l.engineText0951(a[0]),
     ),
   ],
   'fingerprint': [
     _Pattern(
-      RegExp(
-        '^fingerprint\\ "(.+?)"\\ \\(not\\ one\\ the\\ engine\\ accepts;\\ chrome\\ used\\)\$',
-        dotAll: true,
-      ),
+      '^fingerprint\\ "(.+?)"\\ \\(not\\ one\\ the\\ engine\\ accepts;\\ chrome\\ used\\)\$',
       (l, a) => l.engineText0774(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^fingerprint\\ "(.+?)"\\ \\(not\\ one\\ the\\ engine\\ accepts\\)\$',
-        dotAll: true,
-      ),
+      '^fingerprint\\ "(.+?)"\\ \\(not\\ one\\ the\\ engine\\ accepts\\)\$',
       (l, a) => l.engineText0694(a[0]),
     ),
   ],
-  'kept': [
-    _Pattern(
-      RegExp('^kept\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0246(a[0]),
-    ),
-  ],
+  'kept': [_Pattern('^kept\\ (.+?)\$', (l, a) => l.engineText0246(a[0]))],
   'mozilla': [
     _Pattern(
-      RegExp(
-        '^mozilla\\ setOn\\(false\\)\\ timed\\ out\\ in\\ phase\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^mozilla\\ setOn\\(false\\)\\ timed\\ out\\ in\\ phase\\ (.+?)\$',
       (l, a) => l.engineText0191(a[0]),
     ),
   ],
   'no': [
     _Pattern(
-      RegExp('^no\\ TCP\\ connection\\ to\\ port\\ (.+?)\$', dotAll: true),
+      '^no\\ TCP\\ connection\\ to\\ port\\ (.+?)\$',
       (l, a) => l.engineText0077(a[0]),
     ),
     _Pattern(
-      RegExp('^no\\ asset\\ loader\\ for\\ (.+?)\$', dotAll: true),
+      '^no\\ asset\\ loader\\ for\\ (.+?)\$',
       (l, a) => l.engineText0133(a[0]),
     ),
   ],
   'not': [
     _Pattern(
-      RegExp('^not\\ a\\ zap\\ candidate:\\ (.+?)\$', dotAll: true),
+      '^not\\ a\\ zap\\ candidate:\\ (.+?)\$',
       (l, a) => l.engineText0931(a[0]),
     ),
   ],
   'outbound': [
     _Pattern(
-      RegExp(
-        '^outbound\\ "(.+?)"\\ is\\ not\\ one\\ of\\ Ember’s\\ direct\\ /\\ proxy\\ /\\ block\\ rule\\ targets\$',
-        dotAll: true,
-      ),
+      '^outbound\\ "(.+?)"\\ is\\ not\\ one\\ of\\ Ember’s\\ direct\\ /\\ proxy\\ /\\ block\\ rule\\ targets\$',
       (l, a) => l.engineText0647(a[0]),
     ),
   ],
   'pass': [
     _Pattern(
-      RegExp('^pass\\ expires\\ in\\ (.+?)\\ min\$', dotAll: true),
+      '^pass\\ expires\\ in\\ (.+?)\\ min\$',
       (l, a) => l.engineText0941(a[0]),
     ),
   ],
   'pool': [
     _Pattern(
-      RegExp(
-        '^pool\\ definition\\ names\\ unknown\\ node:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^pool\\ definition\\ names\\ unknown\\ node:\\ (.+?)\$',
       (l, a) => l.engineText0378(a[0]),
     ),
   ],
   'protocol': [
     _Pattern(
-      RegExp(
-        '^protocol\\ not\\ supported\\ by\\ the\\ core:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^protocol\\ not\\ supported\\ by\\ the\\ core:\\ (.+?)\$',
       (l, a) => l.engineText0471(a[0]),
     ),
   ],
   'removed': [
     _Pattern(
-      RegExp('^removed\\ (.+?)\\ duplicates\$', dotAll: true),
+      '^removed\\ (.+?)\\ duplicates\$',
       (l, a) => l.engineText0248(a[0]),
     ),
     _Pattern(
-      RegExp('^removed\\ (.+?)\\ duplicate\$', dotAll: true),
+      '^removed\\ (.+?)\\ duplicate\$',
       (l, a) => l.engineText0247(a[0]),
     ),
   ],
   'rule': [
     _Pattern(
-      RegExp(
-        '^rule\\ type\\ "(.+?)"\\ is\\ not\\ a\\ field\\ rule\$',
-        dotAll: true,
-      ),
+      '^rule\\ type\\ "(.+?)"\\ is\\ not\\ a\\ field\\ rule\$',
       (l, a) => l.engineText0644(a[0]),
     ),
     _Pattern(
-      RegExp('^rule\\ \\#(.+?):\\ (.+?)\$', dotAll: true),
+      '^rule\\ \\#(.+?):\\ (.+?)\$',
       (l, a) => l.engineText0641(a[0], a[1]),
     ),
   ],
   'running': [
     _Pattern(
-      RegExp(
-        '^running\\ past\\ (.+?)s\\ with\\ no\\ tunnel;\\ the\\ session\\ log\\ tail\\ follows\\.\$',
-        dotAll: true,
-      ),
+      '^running\\ past\\ (.+?)s\\ with\\ no\\ tunnel;\\ the\\ session\\ log\\ tail\\ follows\\.\$',
       (l, a) => l.engineText0314(a[0]),
     ),
   ],
   'session': [
     _Pattern(
-      RegExp('^session\\ age\\ (.+?)\\ min\$', dotAll: true),
+      '^session\\ age\\ (.+?)\\ min\$',
       (l, a) => l.engineText0939(a[0]),
     ),
   ],
   'start': [
-    _Pattern(
-      RegExp('^start\\-failed:\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0859(a[0]),
-    ),
+    _Pattern('^start\\-failed:\\ (.+?)\$', (l, a) => l.engineText0859(a[0])),
   ],
   'stop': [
-    _Pattern(
-      RegExp('^stop\\ failed:\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0389(a[0]),
-    ),
+    _Pattern('^stop\\ failed:\\ (.+?)\$', (l, a) => l.engineText0389(a[0])),
   ],
   'tested': [
     _Pattern(
-      RegExp('^tested\\ (.+?)\\ of\\ (.+?)\$', dotAll: true),
+      '^tested\\ (.+?)\\ of\\ (.+?)\$',
       (l, a) => l.engineText0250(a[0], a[1]),
     ),
-    _Pattern(
-      RegExp('^tested\\ (.+?)\$', dotAll: true),
-      (l, a) => l.engineText0249(a[0]),
-    ),
+    _Pattern('^tested\\ (.+?)\$', (l, a) => l.engineText0249(a[0])),
   ],
   'the': [
     _Pattern(
-      RegExp(
-        '^the\\ engine\\ answered,\\ but\\ real\\ data\\ did\\ not\\ pass\\ through\\ it\\ \\((.+?)\\)\\ —\\ the\\ connection\\ was\\ not\\ started\$',
-        dotAll: true,
-      ),
+      '^the\\ engine\\ answered,\\ but\\ real\\ data\\ did\\ not\\ pass\\ through\\ it\\ \\((.+?)\\)\\ —\\ the\\ connection\\ was\\ not\\ started\$',
       (l, a) => l.engineText0253(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ rule\\ is\\ conditioned\\ on\\ (.+?),\\ which\\ Ember’s\\ custom\\ rule\\ lists\\ cannot\\ express\$',
-        dotAll: true,
-      ),
+      '^the\\ rule\\ is\\ conditioned\\ on\\ (.+?),\\ which\\ Ember’s\\ custom\\ rule\\ lists\\ cannot\\ express\$',
       (l, a) => l.engineText0947(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ session\\ has\\ not\\ answered\\ a\\ proof\\ yet\\ \\(failed\\ at\\ the\\ (.+?)\\ stage,\\ dialer:\\ (.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^the\\ session\\ has\\ not\\ answered\\ a\\ proof\\ yet\\ \\(failed\\ at\\ the\\ (.+?)\\ stage,\\ dialer:\\ (.+?)\\)\$',
       (l, a) => l.engineText0839(a[0], a[1]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ profile\\ carries\\ XHTTP\\ extra\\ settings\\ \\((.+?)\\)\\ Concord\\ cannot\\ apply\$',
-        dotAll: true,
-      ),
+      '^the\\ profile\\ carries\\ XHTTP\\ extra\\ settings\\ \\((.+?)\\)\\ Concord\\ cannot\\ apply\$',
       (l, a) => l.engineText0426(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ engine\\ did\\ not\\ connect\\ in\\ time\\ —\\ most\\ probes\\ failed\\ with:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^the\\ engine\\ did\\ not\\ connect\\ in\\ time\\ —\\ most\\ probes\\ failed\\ with:\\ (.+?)\$',
       (l, a) => l.engineText0255(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ profile\\ carries\\ NaiveProxy\\ options\\ \\((.+?)\\)\\ Concord\\ cannot\\ apply\$',
-        dotAll: true,
-      ),
+      '^the\\ profile\\ carries\\ NaiveProxy\\ options\\ \\((.+?)\\)\\ Concord\\ cannot\\ apply\$',
       (l, a) => l.engineText0458(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ session\\ has\\ not\\ answered\\ a\\ proof\\ yet\\ \\(dialer:\\ (.+?)\\)\$',
-        dotAll: true,
-      ),
+      '^the\\ session\\ has\\ not\\ answered\\ a\\ proof\\ yet\\ \\(dialer:\\ (.+?)\\)\$',
       (l, a) => l.engineText0838(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ service\\ check\\ did\\ not\\ answer:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^the\\ service\\ check\\ did\\ not\\ answer:\\ (.+?)\$',
       (l, a) => l.engineText0968(a[0]),
     ),
     _Pattern(
-      RegExp(
-        '^the\\ sandbox\\ test\\ did\\ not\\ answer:\\ (.+?)\$',
-        dotAll: true,
-      ),
+      '^the\\ sandbox\\ test\\ did\\ not\\ answer:\\ (.+?)\$',
       (l, a) => l.engineText0967(a[0]),
     ),
     _Pattern(
-      RegExp('^the\\ connect\\ attempt\\ failed\\ \\((.+?)\\)\$', dotAll: true),
+      '^the\\ connect\\ attempt\\ failed\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0906(a[0]),
     ),
     _Pattern(
-      RegExp('^the\\ server\\ answers\\ HTTP\\ (.+?)\$', dotAll: true),
+      '^the\\ server\\ answers\\ HTTP\\ (.+?)\$',
       (l, a) => l.engineText0080(a[0]),
     ),
     _Pattern(
-      RegExp('^the\\ engine\\ failed\\ \\((.+?)\\)\$', dotAll: true),
+      '^the\\ engine\\ failed\\ \\((.+?)\\)\$',
       (l, a) => l.engineText0010(a[0]),
     ),
   ],
   'unknown': [
     _Pattern(
-      RegExp('^unknown\\ account\\ URL\\ field:\\ (.+?)\$', dotAll: true),
+      '^unknown\\ account\\ URL\\ field:\\ (.+?)\$',
       (l, a) => l.engineText0170(a[0]),
     ),
     _Pattern(
-      RegExp('^unknown\\ pool\\ node:\\ (.+?)\$', dotAll: true),
+      '^unknown\\ pool\\ node:\\ (.+?)\$',
       (l, a) => l.engineText0379(a[0]),
     ),
-    _Pattern(
-      RegExp('^unknown\\ tag\\ <(.+?)>\$', dotAll: true),
-      (l, a) => l.engineText0797(a[0]),
-    ),
+    _Pattern('^unknown\\ tag\\ <(.+?)>\$', (l, a) => l.engineText0797(a[0])),
   ],
   'version': [
     _Pattern(
-      RegExp('^version\\ (.+?)\\ is\\ not\\ published\\ yet\$', dotAll: true),
+      '^version\\ (.+?)\\ is\\ not\\ published\\ yet\$',
       (l, a) => l.engineText0019(a[0]),
     ),
   ],

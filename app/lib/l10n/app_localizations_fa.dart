@@ -15355,6 +15355,48 @@ class AppLocalizationsFa extends AppLocalizations {
   String get engineText0988 => 'خطای سوکت';
 
   @override
+  String get engineText0989 => 'شبکهٔ ناشناخته';
+
+  @override
+  String get engineText0990 => 'موبایل';
+
+  @override
+  String get engineText0991 => 'اترنت';
+
+  @override
+  String engineText0992(String a) {
+    return 'موبایل · $a';
+  }
+
+  @override
+  String engineText0993(String a) {
+    return 'اترنت · $a';
+  }
+
+  @override
+  String engineText0994(String a) {
+    return 'شبکه · $a';
+  }
+
+  @override
+  String get engineText0995 => 'بیکار';
+
+  @override
+  String get engineText0996 => 'در حال شروع';
+
+  @override
+  String get engineText0997 => 'در حال اجرا';
+
+  @override
+  String get engineText0998 => 'تمام شد';
+
+  @override
+  String get engineText0999 => 'خطا';
+
+  @override
+  String get engineText1000 => 'قاعدهٔ خالی';
+
+  @override
   String get cfDoctorStepIdle => 'بیکار';
 
   @override

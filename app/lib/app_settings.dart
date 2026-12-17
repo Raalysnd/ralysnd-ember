@@ -502,12 +502,28 @@ class AppSettings extends ChangeNotifier {
         // Build 2205 (scan 43): trusted SSIDs overlay from
         // the vault; a legacy plaintext list migrates in
         // and the document is rewritten without it.
+        // Build 2208 round 5 (rescan r4 LB8R4-1a): a
+        // sealed copy AND a legacy plaintext list can
+        // coexist (a kill/failure between the original
+        // vault store and its _save, or any later state
+        // with both present). The sealed branch used to
+        // overlay and never rewrite, so the plaintext
+        // list persisted indefinitely until an unrelated
+        // settings save — the startup SSID scrub
+        // deliberately leaves the main list for this
+        // migration, so nothing else closed it. Rewrite
+        // once the sealed list is proven readable, the
+        // sync-token branch's shape below; an
+        // unreadable sealed value keeps the legacy list
+        // (never delete the only readable copy).
+        final legacyTrustedSsidsPresent = s.trustedSsids.isNotEmpty;
         final sealedSsids = await SecretStore.load('trusted_ssids');
         if (sealedSsids != null && sealedSsids.isNotEmpty) {
           try {
             final decoded = jsonDecode(sealedSsids);
             if (decoded is List) {
               s.trustedSsids = decoded.whereType<String>().toList();
+              if (legacyTrustedSsidsPresent) await s._save();
             }
           } catch (_) {}
         } else if (s.trustedSsids.isNotEmpty) {
@@ -927,10 +943,7 @@ class AppSettings extends ChangeNotifier {
       if (this.trustedSsids.isEmpty) {
         await SecretStore.delete('trusted_ssids');
       } else {
-        await SecretStore.store(
-          'trusted_ssids',
-          jsonEncode(this.trustedSsids),
-        );
+        await SecretStore.store('trusted_ssids', jsonEncode(this.trustedSsids));
       }
     }
     if (syncGithubToken != null) {

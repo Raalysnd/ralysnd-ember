@@ -15387,6 +15387,48 @@ class AppLocalizationsTr extends AppLocalizations {
   String get engineText0988 => 'socket error';
 
   @override
+  String get engineText0989 => 'Unknown network';
+
+  @override
+  String get engineText0990 => 'Mobile';
+
+  @override
+  String get engineText0991 => 'Ethernet';
+
+  @override
+  String engineText0992(String a) {
+    return 'Mobile · $a';
+  }
+
+  @override
+  String engineText0993(String a) {
+    return 'Ethernet · $a';
+  }
+
+  @override
+  String engineText0994(String a) {
+    return 'Network · $a';
+  }
+
+  @override
+  String get engineText0995 => 'idle';
+
+  @override
+  String get engineText0996 => 'starting';
+
+  @override
+  String get engineText0997 => 'running';
+
+  @override
+  String get engineText0998 => 'done';
+
+  @override
+  String get engineText0999 => 'error';
+
+  @override
+  String get engineText1000 => 'Empty rule';
+
+  @override
   String get cfDoctorStepIdle => 'idle';
 
   @override

@@ -563,7 +563,10 @@ class _SenpaiPageState extends State<SenpaiPage>
                   ? AppLocalizations.of(
                       context,
                     ).emberSenpaiPageStageTestedHealthyResults(
-                      (s.stage).toString(),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        s.stage,
+                      ),
                       (phaseLabel.isEmpty ? '' : ' · $phaseLabel').toString(),
                       (s.tested).toString(),
                       (s.total).toString(),

@@ -1321,8 +1321,10 @@ class _LabPageView extends StatelessWidget {
                                 AppLocalizations.of(context),
                                 (AppLocalizations.of(context)
                                     .emberDpiLabPageNetwork(
-                                      (dpiLabNetworkLabel(xray.networkFp))
-                                          .toString(),
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        dpiLabNetworkLabel(xray.networkFp),
+                                      ),
                                     )),
                               ),
                               style: Ember.caption,
@@ -1837,7 +1839,10 @@ class _LabPageView extends StatelessWidget {
                                     AppLocalizations.of(context),
                                     (AppLocalizations.of(context)
                                         .emberDpiLabPageRememberedForConnectsOn(
-                                          (filedLabel).toString(),
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            filedLabel,
+                                          ),
                                         )),
                                   ),
                                   style: Ember.caption,
@@ -2046,7 +2051,10 @@ class _LabPageView extends StatelessWidget {
                                       AppLocalizations.of(context),
                                       (AppLocalizations.of(context)
                                           .dpiForgetNetwork(
-                                            dpiLabNetworkLabel(e.key),
+                                            localizeEngineMessage(
+                                              AppLocalizations.of(context),
+                                              dpiLabNetworkLabel(e.key),
+                                            ),
                                           )),
                                     ),
                                     excludeSemantics: true,
@@ -2619,7 +2627,7 @@ class _ResultRow extends StatelessWidget {
                                   (ageLabel(saved.measuredMs)).toString(),
                                   (saved.networkFp.isEmpty
                                           ? ''
-                                          : ' · ${dpiLabNetworkLabel(saved.networkFp)}')
+                                          : ' · ${localizeEngineMessage(l, dpiLabNetworkLabel(saved.networkFp))}')
                                       .toString(),
                                 ),
                                 style: Ember.caption,

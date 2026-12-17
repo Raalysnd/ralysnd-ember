@@ -24951,6 +24951,78 @@ abstract class AppLocalizations {
   /// **'socket error'**
   String get engineText0988;
 
+  /// No description provided for @engineText0989.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown network'**
+  String get engineText0989;
+
+  /// No description provided for @engineText0990.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile'**
+  String get engineText0990;
+
+  /// No description provided for @engineText0991.
+  ///
+  /// In en, this message translates to:
+  /// **'Ethernet'**
+  String get engineText0991;
+
+  /// No description provided for @engineText0992.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile · {a}'**
+  String engineText0992(String a);
+
+  /// No description provided for @engineText0993.
+  ///
+  /// In en, this message translates to:
+  /// **'Ethernet · {a}'**
+  String engineText0993(String a);
+
+  /// No description provided for @engineText0994.
+  ///
+  /// In en, this message translates to:
+  /// **'Network · {a}'**
+  String engineText0994(String a);
+
+  /// No description provided for @engineText0995.
+  ///
+  /// In en, this message translates to:
+  /// **'idle'**
+  String get engineText0995;
+
+  /// No description provided for @engineText0996.
+  ///
+  /// In en, this message translates to:
+  /// **'starting'**
+  String get engineText0996;
+
+  /// No description provided for @engineText0997.
+  ///
+  /// In en, this message translates to:
+  /// **'running'**
+  String get engineText0997;
+
+  /// No description provided for @engineText0998.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get engineText0998;
+
+  /// No description provided for @engineText0999.
+  ///
+  /// In en, this message translates to:
+  /// **'error'**
+  String get engineText0999;
+
+  /// No description provided for @engineText1000.
+  ///
+  /// In en, this message translates to:
+  /// **'Empty rule'**
+  String get engineText1000;
+
   /// No description provided for @cfDoctorStepIdle.
   ///
   /// In en, this message translates to:
