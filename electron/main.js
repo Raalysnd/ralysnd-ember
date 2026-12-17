@@ -3930,6 +3930,9 @@ const { runMainEntry } = require('./host/main-entry');
 runMainEntry({
   argv: process.argv,
   runCleanup: ({ deleteData }) => {
+    /* REPAIR 2094 CI: module-load hostLog holds service.log
+     * open; delete-data cannot delete an open file. */
+    try { hostLog.close(); } catch {}
     const { runUninstallCleanup } = require('./host/uninstall-cleanup');
     return runUninstallCleanup({ deleteData });
   },

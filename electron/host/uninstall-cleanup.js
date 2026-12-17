@@ -154,10 +154,13 @@ function defaultRun(file, args, opts) {
   });
 }
 
-function defaultLog() {
+function defaultLog(deleteData) {
   // Install-time logging (R-37): the helper's lines land in the
   // host log at the old service.log path, so an uninstall's
   // evidence survives even though no app start follows it.
+  if (deleteData) {
+    return { log: (line) => { try { process.stderr.write('uninstall-cleanup: ' + line + '\n'); } catch {} }, close: () => {} };
+  }
   try {
     const { HostLog } = require('./host-log');
     const hl = new HostLog({});
@@ -706,7 +709,7 @@ function createCleanup(deps) {
 async function runUninstallCleanup(opts) {
   opts = opts || {};
   const ownLog = !opts.log;
-  const logger = opts.log || defaultLog();
+  const logger = opts.log || defaultLog(!!opts.deleteData);
   const cleanup = createCleanup({
     ...opts,
     log: logger,
