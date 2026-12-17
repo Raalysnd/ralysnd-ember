@@ -1032,11 +1032,58 @@ function sectionPins() {
     ok(cleanup.includes('RemoveSecureTree(SecureScriptDir)') &&
        cleanup.includes('SweepStaleSecureDirs;'),
       'U: 2091 CI fix 3 — CleanupSecureDir removes its own folder verified, then sweeps stale ones (install abort + uninstall both)');
-    ok((build.match(/Filter '\*\.tmp'/g) || []).length === 4 &&
+    ok((build.match(/Filter '\*\.tmp'/g) || []).length === 1 &&
+       (build.match(/Assert-SmokeNoSecureTmp -Dir \$smokeNew/g) || []).length === 4 &&
        build.includes('survived the INSTALL in {app}') &&
+       build.includes('survived the uninstall in {app}') &&
        build.includes('survived the foreign-TUN INSTALL in {app}') &&
        build.includes('survived the foreign-TUN uninstall in {app}'),
-      'I: 2091 CI fix 3 — smoke asserts no ACL-locked *.tmp folder after BOTH installs and BOTH uninstalls (phase-localizing)');
+      'I: 2091 CI fix 3/4 — smoke asserts no ACL-locked *.tmp folder after BOTH installs and BOTH uninstalls (phase-localizing, one shared helper since fix 4)');
+  }
+  /* REPAIR 2091 CI smoke fix 4 (CI 50104747581) regression
+   * lock: install-phase *.tmp asserts passed, the
+   * uninstall leaves-behind *.tmp assert still threw
+   * despite fix 3's RemoveSecureTree retry/icacls/rmdir,
+   * every other leaves-behind assert passed. Either
+   * (a) the smoke looked while Inno's temp-copy
+   * uninstaller (parent unins000.exe exits early; the
+   * copy removes the script folder LAST, in
+   * DeinitializeUninstall) was still finishing, or
+   * (b) the deletion genuinely failed. The uninstall
+   * asserts poll BOUNDED 60 s then throw (a folder that
+   * never goes still fails — the poll waits out (a), it
+   * does not mask (b)); the install asserts stay
+   * immediate (Setup does not temp-copy itself). On
+   * throw: surviving folder names + contents, whether an
+   * unins* process still runs, and the uninstaller log
+   * tail. Product-side, RemoveSecureTree now logs the
+   * surviving path's CONTENTS, not just the folder. */
+  {
+    const iHelper = build.indexOf('function Assert-SmokeNoSecureTmp');
+    const helper = build.slice(iHelper, build.indexOf('function Wait-SmokeBoundedProcess', iHelper));
+    ok(iHelper >= 0 && helper.includes('AddSeconds($PollSeconds)') &&
+       helper.includes('Start-Sleep -Seconds 2') &&
+       helper.includes('still present after a bounded ${PollSeconds} s poll'),
+      'I: 2091 CI fix 4 — Assert-SmokeNoSecureTmp polls bounded by PollSeconds, then throws (never an unbounded wait, never a silent pass)');
+    ok((build.match(/-PollSeconds 60\r?$/gm) || []).length === 2 &&
+       (build.match(/-PollSeconds 0\r?$/gm) || []).length === 2 &&
+       build.includes("Label 'survived the uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60") &&
+       build.includes("Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60"),
+      'I: 2091 CI fix 4 — BOTH uninstall *.tmp asserts poll 60 s; BOTH install asserts stay immediate (PollSeconds 0)');
+    ok(helper.includes('surviving folder: $($folder.FullName)') &&
+       helper.includes('Get-ChildItem $folder.FullName -Recurse -Force') &&
+       helper.includes("Name LIKE '%unins%'") &&
+       helper.includes('Get-SmokeInnoLogTail $LogPath'),
+      'I: 2091 CI fix 4 — on throw the smoke prints folder names + contents, unins* liveness, and the uninstaller log tail');
+    ok(helper.includes('disappeared ${waited} s after'),
+      'I: 2091 CI fix 4 — a folder disappearing mid-poll is named with its wait (hypothesis (a) evidence, not silently absorbed)');
+    const iRemove4 = flat.indexOf('function RemoveSecureTree(Dir: String): Boolean;');
+    const removeTree4 = flat.slice(iRemove4, flat.indexOf('// SweepStaleSecureDirs', iRemove4));
+    ok(flat.includes('procedure LogSurvivingSecureTree(Dir: String; Depth: Integer);') &&
+       removeTree4.includes('LogSurvivingSecureTree(Dir, 0)') &&
+       flat.includes('surviving file ') &&
+       flat.includes('is EMPTY (or unreadable)'),
+      'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
   ok(/\[int\]\$BuildNumber = 2091/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');

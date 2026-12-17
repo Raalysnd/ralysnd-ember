@@ -1133,6 +1133,66 @@ if (-not $elevated2050) {
             "`n--- Inno log tail ($logPath) ---`n" + ((Get-Content $logPath -Tail 60 -ErrorAction SilentlyContinue) -join "`n")
         } else { "`n--- Inno log absent at $logPath ---" }
     }
+    # REPAIR 2091 CI smoke fix 4 (CI 50104747581): the
+    # install-phase *.tmp asserts passed, but the uninstall
+    # leaves-behind *.tmp assert still threw despite fix 3's
+    # RemoveSecureTree retry/icacls/rmdir, while every other
+    # leaves-behind assert passed. Two hypotheses, and this
+    # helper is honest about both instead of guessing:
+    #   (a) TIMING: Inno's uninstaller copies itself to a
+    #       temp folder and the PARENT unins000.exe exits
+    #       early — Wait-SmokeBoundedProcess waits on the
+    #       parent, not the temp copy. The copy deletes the
+    #       app files (so the exe/TunService/service asserts
+    #       pass) and only removes the ACL-locked is-*.tmp
+    #       script folder LAST, in DeinitializeUninstall —
+    #       so the smoke can legitimately look while the
+    #       folder is still scheduled to disappear seconds
+    #       later. Setup does not temp-copy itself and
+    #       DeinitializeSetup runs before it exits, which is
+    #       why the INSTALL asserts passed and keep
+    #       -PollSeconds 0 (immediate, no poll).
+    #   (b) GENUINE: the deletion really failed (locked
+    #       file / stranded ACL) and the folder never goes.
+    # The uninstall asserts therefore poll BOUNDED (60 s)
+    # for disappearance, then throw — a folder that never
+    # goes still fails the build, so the poll is the
+    # correct wait for (a), not a mask for (b). A folder
+    # that disappears mid-poll is named in the log with
+    # how long it took (evidence for (a), not silently
+    # absorbed). On throw, the surviving folder names +
+    # contents, whether an unins* process is still running
+    # ((a) still in flight vs (b) finished-and-failed),
+    # and the uninstaller log tail (whose RemoveSecureTree
+    # lines name the surviving path + contents product-
+    # side) all land in the failure.
+    function Assert-SmokeNoSecureTmp([string]$Dir, [string]$Label, [string]$LogPath, [int]$PollSeconds) {
+        $started = Get-Date
+        $deadline = $started.AddSeconds($PollSeconds)
+        while ($true) {
+            $left = @(Get-ChildItem $Dir -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue)
+            if ($left.Count -eq 0) {
+                $waited = [int]((Get-Date) - $started).TotalSeconds
+                if ($waited -ge 2) { Write-Host "SMOKE 2091 CI fix 4: the ACL-locked *.tmp folder disappeared ${waited} s after the '$Label' assert first looked (the temp-copy uninstaller was still in DeinitializeUninstall — hypothesis (a), named here, not silently absorbed)" }
+                return
+            }
+            if ((Get-Date) -ge $deadline) { break }
+            Start-Sleep -Seconds 2
+        }
+        $detail = @(foreach ($folder in $left) {
+            "  surviving folder: $($folder.FullName)"
+            $contents = @(Get-ChildItem $folder.FullName -Recurse -Force -ErrorAction SilentlyContinue)
+            if ($contents.Count -eq 0) { '    (empty, or contents unreadable — the folder itself is locked/ACL-stranded)' }
+            foreach ($item in $contents) {
+                if ($item.PSIsContainer) { "    directory: $($item.FullName)" }
+                else { "    file: $($item.FullName) ($($item.Length) bytes)" }
+            }
+        })
+        $uninsLeft = @(Get-CimInstance Win32_Process -Filter "Name LIKE '%unins%'" -ErrorAction SilentlyContinue)
+        $uninsDetail = if ($uninsLeft.Count -eq 0) { '  no unins* process is running — the uninstaller finished and the folder genuinely survived its deletion (hypothesis (b))' }
+            else { ($uninsLeft | ForEach-Object { "  unins* process still running: PID $($_.ProcessId) $($_.ExecutablePath)" }) -join "`n" }
+        throw "SMOKE 2091 CI fix 4 leaves-behind: an ACL-locked script folder $Label — still present after a bounded ${PollSeconds} s poll for its disappearance (a folder that never goes still fails the build):`n" + ($detail -join "`n") + "`n$uninsDetail" + (Get-SmokeInnoLogTail $LogPath)
+    }
     # BUILD 2061 (SMOKE-TIMEOUT): CI run 48670392879 died at
     # the Smoke step's 15-min ceiling after 14m36s of silence
     # — unins000.exe hung inside its own unbounded Exec wait
@@ -1288,7 +1348,7 @@ if (-not $elevated2050) {
         # uninstall-phase leftover were indistinguishable.
         # Assert after the install too, so the next failure
         # names its phase.
-        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3: an ACL-locked script folder survived the INSTALL in {app} (DeinitializeSetup cleanup)' }
+        Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the INSTALL in {app} (DeinitializeSetup cleanup)' -LogPath $smokeSetupLog1 -PollSeconds 0
         Write-Host 'SMOKE: install-over-2049 OK (S2.8: discovery, service stop-proved + registration deleted, user-data migrated + verified, old tree + HKCU entry gone, one HKLM registration, TUN registered)'
         # REPAIR 2091 (Medium 18): prove the static WFP disarm
         # script (scripts\ember-wfp-disarm.ps1 — the
@@ -1454,7 +1514,11 @@ if (-not $elevated2050) {
         # REPAIR 2091 round 2 (Low): the ACL-locked
         # elevated-script folder (unique *.tmp under
         # {app}) must not outlive the uninstaller.
-        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 round 2 leaves-behind: an ACL-locked script folder survived the uninstall in {app}' }
+        # CI fix 4: bounded 60 s poll — the temp-copy
+        # uninstaller removes this folder last, in
+        # DeinitializeUninstall, after the parent
+        # unins000.exe the smoke waited on has exited.
+        Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60
         # REPAIR 2091 CI smoke fix 2: the installed disarm
         # script is a normal [Files] entry, so Inno removes
         # it on uninstall even though user-data is kept.
@@ -1484,7 +1548,7 @@ if (-not $elevated2050) {
         if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — High 2" }
         if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the foreign-TUN install' }
-        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3: an ACL-locked script folder survived the foreign-TUN INSTALL in {app} (DeinitializeSetup cleanup)' }
+        Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN INSTALL in {app} (DeinitializeSetup cleanup)' -LogPath $smokeSetupLog1 -PollSeconds 0
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
         if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
@@ -1496,7 +1560,7 @@ if (-not $elevated2050) {
         # not orphan) an Ember TunService folder either.
         if (Test-Path "$smokeNew\TunService") { throw 'SMOKE 2091 round 2 leaves-behind: the {app}\TunService folder survived the foreign-TUN uninstall' }
         if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the foreign-TUN uninstall' }
-        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3 leaves-behind: an ACL-locked script folder survived the foreign-TUN uninstall in {app}' }
+        Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60
         Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049

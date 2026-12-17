@@ -479,6 +479,54 @@ begin
     Result := AddBackslash(Dir) + Name;
 end;
 
+// LogSurvivingSecureTree names every entry still inside
+// a script folder RemoveSecureTree could not delete (CI
+// smoke fix 4, CI 50104747581: the uninstall leaves-
+// behind assert still found the folder after fix 3's
+// retries, and the log named only the folder — not
+// WHAT inside it was locked). An empty/unreadable folder
+// is named as such: that shape means the folder itself
+// is locked/ACL-stranded, while a named surviving file
+// points at whatever still holds that file. Depth-
+// capped; the folder's real contents are flat scripts
+// and outputs.
+procedure LogSurvivingSecureTree(Dir: String; Depth: Integer);
+var
+  FindRec: TFindRec;
+  Sub: String;
+  Any: Boolean;
+begin
+  if Depth > 4 then
+  begin
+    Log('RemoveSecureTree:   ' + Dir + ' ... (contents listing depth-capped)');
+    Exit;
+  end;
+  Any := False;
+  if FindFirst(AddBackslash(Dir) + '*', FindRec) then
+  begin
+    try
+      repeat
+        if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          Any := True;
+          Sub := AddBackslash(Dir) + FindRec.Name;
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          begin
+            Log('RemoveSecureTree:   surviving directory ' + Sub);
+            LogSurvivingSecureTree(Sub, Depth + 1);
+          end
+          else
+            Log('RemoveSecureTree:   surviving file ' + Sub);
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  if not Any then
+    Log('RemoveSecureTree:   ' + Dir + ' is EMPTY (or unreadable) — the folder itself is locked/ACL-stranded, no file inside it');
+end;
+
 // RemoveSecureTree deletes one ACL-locked script folder
 // and PROVES it gone (DirExists), retrying while a
 // just-exited PowerShell/cmd child or an antivirus scan
@@ -543,7 +591,15 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := not DirExists(Dir);
   if not Result then
+  begin
     Log('RemoveSecureTree: ' + Dir + ' STILL EXISTS after DelTree retries, icacls re-assert and rmdir (exit ' + IntToStr(ResultCode) + ') — an ACL-locked script folder is being left behind, named here instead of silently');
+    // CI fix 4: name WHAT survived inside it, not just
+    // the folder — a surviving file vs an empty folder
+    // are different failures (locked file vs stranded
+    // folder ACL) and the next diagnosis needs the one
+    // that actually happened.
+    LogSurvivingSecureTree(Dir, 0);
+  end;
 end;
 
 // SweepStaleSecureDirs removes is-*.tmp script folders
