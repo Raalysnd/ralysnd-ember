@@ -186,6 +186,14 @@ class QuitSettle {
     if (this.proc && typeof this.proc.killAllSync === 'function') {
       try { this.proc.killAllSync(); } catch {}
     }
+    /* REPAIR 2091 (M18) + round 2 (Low): sync TUN service
+     * stop (owned only) BEFORE the disarm/restore — the
+     * async order (2b TUN, 3 disarm, 4 restore). Disarming
+     * first left a brief unguarded window with the tunnel
+     * still up on session-end/deadline. */
+    if (this.tun && typeof this.tun.serviceStopSync === 'function') {
+      try { this.tun.serviceStopSync(); } catch {}
+    }
     /* BUILD 2062 (H-3): sync disarm for the session-end path —
      * same reason as the async step, best-effort, never throws. */
     if (this.killswitch && typeof this.killswitch.disarmSync === 'function') {
@@ -196,10 +204,6 @@ class QuitSettle {
      * best-effort, never throws. */
     if (this.sysproxy && typeof this.sysproxy.restoreSync === 'function') {
       try { this.sysproxy.restoreSync(); } catch {}
-    }
-    /* REPAIR 2091 (M18): sync TUN service stop (owned only). */
-    if (this.tun && typeof this.tun.serviceStopSync === 'function') {
-      try { this.tun.serviceStopSync(); } catch {}
     }
   }
 }

@@ -130,47 +130,47 @@ fa.DataText=در پوشه user-data می‌مانند و با نصب دوبار�
 fa.DataKeep=نگه داشته شوند (پیشنهادی)
 fa.DataDelete=پاک شوند
 ar.DataQuestion=هل تريد الاحتفاظ بحساباتك وإعداداتك؟
-ar.DataText=تبقى في مجلد user-data، فتعود عند تثبيت التطبيق مرة أخرى. وتبقى أيضًا بيانات الخدمة في ProgramData (مجلد Ralysnd Ember ومجلد Lantern). احذفها فقط إذا كنت لن تستخدم Ralysnd Ember مجددًا: فالحذف يزيل أيضًا بيانات الخدمة تلك ومفاتيحها الخاصة.
+ar.DataText=تبقى في مجلد user-data، فتعود عند تثبيت التطبيق مرة أخرى. وتبقى أيضًا بيانات خدمة Ralysnd Ember في ProgramData. احذفها فقط إذا كنت لن تستخدم Ralysnd Ember مجددًا: فالحذف يزيل أيضًا بيانات الخدمة تلك ومفاتيحها الخاصة. أما مجلد Lantern في ProgramData فهو مشترك مع تطبيق Lantern نفسه، لذا يبقى في كلتا الحالتين.
 ar.DataKeep=احتفظ بها (موصى به)
 ar.DataDelete=احذفها
 ru.DataQuestion=Сохранить ваши аккаунты и настройки?
-ru.DataText=Они останутся в папке user-data, и при повторной установке приложение их вернёт. Данные службы в ProgramData (папка Ralysnd Ember и папка Lantern) тоже сохраняются. Удаляйте их, только если больше не будете пользоваться Ralysnd Ember: удаление также уберёт эти данные службы и их закрытые ключи.
+ru.DataText=Они останутся в папке user-data, и при повторной установке приложение их вернёт. Данные службы Ralysnd Ember в ProgramData тоже сохраняются. Удаляйте их, только если больше не будете пользоваться Ralysnd Ember: удаление также уберёт эти данные службы и их закрытые ключи. Папка Lantern в ProgramData общая с самим приложением Lantern, поэтому она сохраняется в любом случае.
 ru.DataKeep=Сохранить (рекомендуется)
 ru.DataDelete=Удалить
 tr.DataQuestion=Hesaplarınız ve ayarlarınız saklansın mı?
-tr.DataText=user-data klasöründe kalırlar; uygulamayı yeniden kurduğunuzda geri gelirler. ProgramData içindeki hizmet verileri (Ralysnd Ember klasörü ve Lantern klasörü) de saklanır. Yalnızca Ralysnd Ember'i bir daha kullanmayacaksanız silin: silmek, o hizmet verilerini ve özel anahtarlarını da kaldırır.
+tr.DataText=user-data klasöründe kalırlar; uygulamayı yeniden kurduğunuzda geri gelirler. ProgramData içindeki Ralysnd Ember hizmet verileri de saklanır. Yalnızca Ralysnd Ember'i bir daha kullanmayacaksanız silin: silmek, o hizmet verilerini ve özel anahtarlarını da kaldırır. ProgramData içindeki Lantern klasörü Lantern uygulamasının kendisiyle paylaşıldığı için her durumda saklanır.
 tr.DataKeep=Sakla (önerilen)
 tr.DataDelete=Sil
 az.DataQuestion=Hesablarınız və ayarlarınız saxlanılsın?
-az.DataText=Onlar user-data qovluğunda qalır və tətbiqi yenidən quraşdıranda geri qayıdır. ProgramData-dakı xidmət məlumatları (Ralysnd Ember qovluğu və Lantern qovluğu) da saxlanılır. Yalnız Ralysnd Ember-dən bir daha istifadə etməyəcəksinizsə silin: silmək həmin xidmət məlumatlarını və onların şəxsi açarlarını da silir.
+az.DataText=Onlar user-data qovluğunda qalır və tətbiqi yenidən quraşdıranda geri qayıdır. ProgramData-dakı Ralysnd Ember xidmət məlumatları da saxlanılır. Yalnız Ralysnd Ember-dən bir daha istifadə etməyəcəksinizsə silin: silmək həmin xidmət məlumatlarını və onların şəxsi açarlarını da silir. ProgramData-dakı Lantern qovluğu Lantern tətbiqinin özü ilə paylaşılır, ona görə hər halda saxlanılır.
 az.DataKeep=Saxla (tövsiyə olunur)
 az.DataDelete=Sil
 id.DataQuestion=Simpan akun dan pengaturan Anda?
-id.DataText=Semuanya tetap di folder user-data, jadi akan kembali saat aplikasi dipasang lagi. Data layanan di ProgramData (folder Ralysnd Ember dan folder Lantern) juga disimpan. Hapus hanya jika Anda tidak akan memakai Ralysnd Ember lagi: menghapus juga menghilangkan data layanan tersebut dan kunci privatnya.
+id.DataText=Semuanya tetap di folder user-data, jadi akan kembali saat aplikasi dipasang lagi. Data layanan Ralysnd Ember di ProgramData juga disimpan. Hapus hanya jika Anda tidak akan memakai Ralysnd Ember lagi: menghapus juga menghilangkan data layanan tersebut dan kunci privatnya. Folder Lantern di ProgramData dipakai bersama dengan aplikasi Lantern itu sendiri, jadi tetap disimpan dalam kedua pilihan.
 id.DataKeep=Simpan (disarankan)
 id.DataDelete=Hapus
 es.DataQuestion=¿Conservar tus cuentas y ajustes?
-es.DataText=Se quedan en la carpeta user-data, así que vuelven al instalar de nuevo la aplicación. Los datos del servicio en ProgramData (la carpeta Ralysnd Ember y la carpeta Lantern) también se conservan. Bórralos solo si no vas a volver a usar Ralysnd Ember: al borrarlos también se eliminan esos datos del servicio y sus claves privadas.
+es.DataText=Se quedan en la carpeta user-data, así que vuelven al instalar de nuevo la aplicación. Los datos del servicio de Ralysnd Ember en ProgramData también se conservan. Bórralos solo si no vas a volver a usar Ralysnd Ember: al borrarlos también se eliminan esos datos del servicio y sus claves privadas. La carpeta Lantern en ProgramData se comparte con la propia aplicación Lantern, así que se conserva en ambos casos.
 es.DataKeep=Conservarlos (recomendado)
 es.DataDelete=Borrarlos
 fr.DataQuestion=Conserver vos comptes et paramètres ?
-fr.DataText=Ils restent dans le dossier user-data et reviennent si vous réinstallez l'application. Les données du service dans ProgramData (le dossier Ralysnd Ember et le dossier Lantern) sont également conservées. Ne les supprimez que si vous n'utiliserez plus Ralysnd Ember : la suppression retire aussi ces données du service et leurs clés privées.
+fr.DataText=Ils restent dans le dossier user-data et reviennent si vous réinstallez l'application. Les données du service Ralysnd Ember dans ProgramData sont également conservées. Ne les supprimez que si vous n'utiliserez plus Ralysnd Ember : la suppression retire aussi ces données du service et leurs clés privées. Le dossier Lantern dans ProgramData est partagé avec l'application Lantern elle-même, il est donc conservé dans les deux cas.
 fr.DataKeep=Les conserver (recommandé)
 fr.DataDelete=Les supprimer
 hu.DataQuestion=Megtartja a fiókjait és a beállításait?
-hu.DataText=A user-data mappában maradnak, így az alkalmazás újratelepítésekor visszakerülnek. A ProgramData szolgáltatásadatai (a Ralysnd Ember mappa és a Lantern mappa) szintén megmaradnak. Csak akkor törölje őket, ha többé nem használja a Ralysnd Ember-t: a törlés ezeket a szolgáltatásadatokat és a privát kulcsaikat is eltávolítja.
+hu.DataText=A user-data mappában maradnak, így az alkalmazás újratelepítésekor visszakerülnek. A Ralysnd Ember szolgáltatás ProgramData-beli adatai szintén megmaradnak. Csak akkor törölje őket, ha többé nem használja a Ralysnd Ember-t: a törlés ezeket a szolgáltatásadatokat és a privát kulcsaikat is eltávolítja. A ProgramData Lantern mappája magával a Lantern alkalmazással közös, ezért mindkét esetben megmarad.
 hu.DataKeep=Megtartás (ajánlott)
 hu.DataDelete=Törlés
 pt.DataQuestion=Manter suas contas e configurações?
-pt.DataText=Elas ficam na pasta user-data e voltam se você instalar o aplicativo de novo. Os dados do serviço em ProgramData (a pasta Ralysnd Ember e a pasta Lantern) também são mantidos. Apague-as só se não for mais usar o Ralysnd Ember: apagar também remove esses dados do serviço e suas chaves privadas.
+pt.DataText=Elas ficam na pasta user-data e voltam se você instalar o aplicativo de novo. Os dados do serviço do Ralysnd Ember em ProgramData também são mantidos. Apague-as só se não for mais usar o Ralysnd Ember: apagar também remove esses dados do serviço e suas chaves privadas. A pasta Lantern em ProgramData é compartilhada com o próprio aplicativo Lantern, por isso é mantida nos dois casos.
 pt.DataKeep=Manter (recomendado)
 pt.DataDelete=Apagar
 vi.DataQuestion=Giữ lại tài khoản và cài đặt của bạn?
-vi.DataText=Chúng vẫn nằm trong thư mục user-data, nên sẽ quay lại khi bạn cài lại ứng dụng. Dữ liệu dịch vụ trong ProgramData (thư mục Ralysnd Ember và thư mục Lantern) cũng được giữ lại. Chỉ xóa nếu bạn sẽ không dùng Ralysnd Ember nữa: xóa cũng sẽ loại bỏ dữ liệu dịch vụ đó và các khóa riêng của chúng.
+vi.DataText=Chúng vẫn nằm trong thư mục user-data, nên sẽ quay lại khi bạn cài lại ứng dụng. Dữ liệu dịch vụ Ralysnd Ember trong ProgramData cũng được giữ lại. Chỉ xóa nếu bạn sẽ không dùng Ralysnd Ember nữa: xóa cũng sẽ loại bỏ dữ liệu dịch vụ đó và các khóa riêng của chúng. Thư mục Lantern trong ProgramData được dùng chung với chính ứng dụng Lantern, nên được giữ lại trong cả hai trường hợp.
 vi.DataKeep=Giữ lại (khuyên dùng)
 vi.DataDelete=Xóa
 bn.DataQuestion=আপনার অ্যাকাউন্ট ও সেটিংস রেখে দেবেন?
-bn.DataText=এগুলো user-data ফোল্ডারে থেকে যায়, তাই অ্যাপটি আবার ইনস্টল করলে ফিরে আসে। ProgramData-তে থাকা পরিষেবা ডেটা (Ralysnd Ember ফোল্ডার এবং Lantern ফোল্ডার) ও রেখে দেওয়া হয়। Ralysnd Ember আর ব্যবহার না করলে তবেই মুছুন: মুছলে সেই পরিষেবা ডেটা ও তার ব্যক্তিগত কীগুলোও মুছে যাবে।
+bn.DataText=এগুলো user-data ফোল্ডারে থেকে যায়, তাই অ্যাপটি আবার ইনস্টল করলে ফিরে আসে। ProgramData-তে থাকা Ralysnd Ember পরিষেবা ডেটাও রেখে দেওয়া হয়। Ralysnd Ember আর ব্যবহার না করলে তবেই মুছুন: মুছলে সেই পরিষেবা ডেটা ও তার ব্যক্তিগত কীগুলোও মুছে যাবে। ProgramData-তে থাকা Lantern ফোল্ডারটি Lantern অ্যাপের সঙ্গেই ভাগ করা, তাই দুই ক্ষেত্রেই তা রেখে দেওয়া হয়।
 bn.DataKeep=রেখে দিন (প্রস্তাবিত)
 bn.DataDelete=মুছে ফেলুন
 
@@ -185,9 +185,15 @@ Type: files; Name: "{app}\firefox-vpn-core.exe"
 ; Never an existing data folder, if one was in the source.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "user-data,portable"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; REPAIR 2091 (Medium 18): the static WFP disarm script,
-; extracted to {tmp} by the uninstaller only when
+; extracted by the uninstaller only when
 ; ember-killswitch.exe is missing from the tree — never
 ; installed. Path is relative to this .iss (repo scripts\).
+; REPAIR 2091 round 2 (Low, elevated scripts): extraction
+; lands in {tmp} (Inno's only extraction target), so the
+; uninstaller copies it at once into its ACL-locked script
+; folder, deletes the {tmp} copy, and verifies the pinned
+; SHA-256 (WfpDisarmSha256Lf/Crlf below) before running it
+; elevated — a swapped {tmp} copy never runs.
 Source: "..\..\..\scripts\ember-wfp-disarm.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
@@ -243,6 +249,59 @@ var
   // tree at uninstall time, named for the loud message/log —
   // a missing helper is never a silent skip.
   MissingHelpers: String;
+  // REPAIR 2091 round 2 (Low, elevated scripts): the
+  // ACL-locked folder every elevated PowerShell script and
+  // every intermediate output file lives in (SecureDir
+  // below). '' until created; SecureDirFailed caches a
+  // creation/lock failure so polling callers fail closed
+  // without respawning the lock attempt every second.
+  SecureScriptDir: String;
+  SecureDirFailed: Boolean;
+  // REPAIR 2091 round 2 (Medium, TunService folder orphan +
+  // Low, partial-install rollback): whether FirefoxVPNTun
+  // was RUNNING before PrepareToInstall stopped it — the
+  // state an abort / a failed service install must restore
+  // (and the state a service that was stopped must stay in:
+  // rollback never starts a service the user had stopped).
+  TunServiceWasRunning: Boolean;
+  // Ownership proof captured at the START of usUninstall,
+  // before the app's --uninstall-cleanup runs: in the
+  // default install the cleanup deletes the service
+  // registration itself (its binary sits under {app}), so by
+  // RemoveTunService time the registration — and with it
+  // the registry ownership proof — is already gone, while
+  // {app}\TunService still sits on disk. This capture is
+  // what lets the folder removal stay ownership-proven.
+  TunOwnershipBeforeCleanup: Integer;
+  TunBinaryBeforeCleanup: String;
+  // REPAIR 2091 round 2 (Low, partial-install rollback):
+  // the pre-install snapshot of the TUN service's
+  // registration + Parameters values, taken in
+  // InstallTunService before the Go install verb runs. The
+  // verb's own defer rolls back exe/dll/marker only; a
+  // failure after it rewrote the service config (new
+  // BinaryPathName, ClientDir/Owner/hash pins) or stopped
+  // the service left that half-applied state behind.
+  // RollbackTunInstall restores exactly this snapshot.
+  SnapTaken: Boolean;
+  SnapExisted: Boolean;
+  SnapCanonicalFolderExisted: Boolean;
+  SnapBinaryPath: String;
+  SnapStartType: String;
+  SnapErrorControl: String;
+  SnapDisplayName: String;
+  SnapDescription: String;
+  SnapDescriptionExists: Boolean;
+  SnapClientDir: String;
+  SnapClientDirExists: Boolean;
+  SnapOwner: String;
+  SnapOwnerExists: Boolean;
+  SnapUsers: String;
+  SnapUsersExists: Boolean;
+  SnapClientHashes: String;
+  SnapClientHashesExists: Boolean;
+  SnapFailureActions: AnsiString;
+  SnapFailureActionsExists: Boolean;
 
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -272,6 +331,21 @@ const
   // — not the service name, not the Program Files\Firefox VPN
   // folder both clients share — is the ownership proof.
   TunParamsKey = 'SYSTEM\CurrentControlSet\Services\FirefoxVPNTun\Parameters';
+  // The service's own registry key (Description and
+  // FailureActions live here, beside the Parameters subkey)
+  // — snapshot/restored by the partial-install rollback.
+  TunServiceKey = 'SYSTEM\CurrentControlSet\Services\FirefoxVPNTun';
+  // REPAIR 2091 round 2 (Low, elevated scripts): pinned
+  // SHA-256 of scripts\ember-wfp-disarm.ps1, verified on
+  // the ACL-locked copy before it runs elevated. Two pins
+  // because the checkout that ISCC embedded may carry LF
+  // or CRLF line endings (no eol pin for .ps1 in
+  // .gitattributes); either exact byte shape is the
+  // script, anything else is a swap and refuses.
+  // scripts\build-windows.ps1 recomputes both from the
+  // script and fails the build if they drift from these.
+  WfpDisarmSha256Lf = '377de1e363726c767c97778b9dadd397a45fb9148e56a3c0b83f70c14f1c187a';
+  WfpDisarmSha256Crlf = '7ce13b2e7f6d4b0d8b31361f5106179b40899d723c4e7331db9d80d10e49c730';
   // REPAIR 2091 (Medium 16): the sysproxy helper's backup of
   // the user's pre-Ember proxy setting (core/internal/desktop
   // backupKey) and the bypass list Ember writes with its own
@@ -303,6 +377,113 @@ const
 function SameDir(A, B: String): Boolean;
 begin
   Result := Lowercase(AddBackslash(A)) = Lowercase(AddBackslash(B));
+end;
+
+// --- REPAIR 2091 round 2 (Low): elevated scripts never run
+// from {tmp} ------------------------------------------------
+// The uninstaller's PowerShell scripts (owned-PID
+// enumeration, legacy adapter removal, static WFP disarm)
+// run ELEVATED, and their output files select taskkill
+// targets — yet they used to live directly in {tmp} under
+// predictable names, the owned-PID script was even REUSED
+// when a file of that name already sat there, and the
+// outputs were read back from the same folder. {tmp}'s ACL
+// is whatever the temp folder inherits; a pre-planted or
+// swapped script/output there would run (or pick PIDs)
+// with admin rights. Every script and intermediate file
+// now lives in ONE folder created for this run:
+//   * a unique name under Program Files\Ralysnd Ember
+//     (GenerateUniqueName) — NOT under {tmp}: a same-user
+//     process can write the Temp parent and rename/delete
+//     a folder inside it between write and exec, while
+//     Program Files itself is admin-writable only, so the
+//     folder cannot be swapped out from under the
+//     elevated run. Created EXCLUSIVELY — CreateDir fails
+//     on a pre-planted folder, and the next unique name
+//     is tried instead of reusing anything;
+//   * locked with icacls before anything is written into
+//     it: inheritance removed, full access for SYSTEM and
+//     Administrators only (inheritable to the files
+//     inside). Setup/the uninstaller and every child they
+//     spawn run elevated as an administrator, so nothing
+//     else needs access — and no non-admin process can
+//     plant, swap or read a script or an output file.
+// '' = the folder could not be created/locked: every
+// caller fails closed (enumeration unknown, disarm
+// aborts, adapter check skipped loudly) rather than
+// falling back to {tmp}. The folder is deleted in
+// DeinitializeSetup/DeinitializeUninstall.
+function SecureDir: String;
+var
+  Candidate: String;
+  ResultCode, Tries: Integer;
+begin
+  Result := SecureScriptDir;
+  if (Result <> '') or SecureDirFailed then
+    Exit;
+  if not ForceDirectories(ExpandConstant('{autopf}\{#AppDir}')) then
+  begin
+    Log('SecureDir: could not create the Program Files\Ralysnd Ember parent — elevated scripts will fail closed instead of running from {tmp}');
+    SecureDirFailed := True;
+    Result := '';
+    Exit;
+  end;
+  for Tries := 0 to 7 do
+  begin
+    Candidate := GenerateUniqueName(ExpandConstant('{autopf}\{#AppDir}'), '.tmp');
+    if not CreateDir(Candidate) then
+      Continue;
+    ResultCode := -1;
+    if Exec(ExpandConstant('{sys}\icacls.exe'),
+      '"' + Candidate + '" /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F',
+      '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0) then
+    begin
+      SecureScriptDir := Candidate;
+      Result := Candidate;
+      Log('SecureDir: elevated scripts and outputs live in the ACL-locked folder ' + Candidate + ' (SYSTEM + Administrators only), never directly in {tmp}');
+      Exit;
+    end;
+    Log('SecureDir: could not ACL-lock ' + Candidate + ' (icacls exit ' + IntToStr(ResultCode) + ') — elevated scripts will fail closed instead of running from {tmp}');
+    RemoveDir(Candidate);
+    SecureDirFailed := True;
+    Result := '';
+    Exit;
+  end;
+  Log('SecureDir: no unique folder could be created under Program Files\Ralysnd Ember — elevated scripts will fail closed instead of running from {tmp}');
+  SecureDirFailed := True;
+  Result := '';
+end;
+
+// SecureFilePath names one file inside SecureDir, or ''
+// when there is no locked folder (callers fail closed).
+function SecureFilePath(Name: String): String;
+var
+  Dir: String;
+begin
+  Dir := SecureDir;
+  if Dir = '' then
+    Result := ''
+  else
+    Result := AddBackslash(Dir) + Name;
+end;
+
+// CleanupSecureDir removes the locked folder and
+// everything in it (scripts, outputs, snapshots), then
+// the Program Files\Ralysnd Ember parent when this run
+// created it and it is now empty (RemoveDir only succeeds
+// empty — the default {app} with its files/user-data is
+// never touched). Called from
+// DeinitializeSetup/DeinitializeUninstall; a crash leaves
+// the ACL-locked folder behind for the next run's
+// uninstall sweep to name, never a runnable {tmp} script.
+procedure CleanupSecureDir;
+begin
+  if SecureScriptDir <> '' then
+  begin
+    DelTree(SecureScriptDir, True, True, True);
+    SecureScriptDir := '';
+    RemoveDir(ExpandConstant('{autopf}\{#AppDir}'));
+  end;
 end;
 
 // --- §2.8 step 1: discover the old per-user install ----------
@@ -347,6 +528,20 @@ begin
   if Exec(ExpandConstant('{cmd}'), '/C sc.exe query "' + Name + '" | find "STOPPED" >nul 2>&1', '',
      SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Result := (ResultCode = 0);
+end;
+
+// ServiceRunning tells whether sc.exe agrees the service is
+// RUNNING right now (False when stopped, absent or
+// unreadable). PrepareToInstall records it before stopping
+// FirefoxVPNTun so an abort / failed install restores the
+// exact prior state — and never starts a service that was
+// stopped.
+function ServiceRunning(Name: String): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := Exec(ExpandConstant('{cmd}'), '/C sc.exe query "' + Name + '" | find "RUNNING" >nul 2>&1', '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
 // StopServiceAndWait asks one service to stop, then polls the
@@ -437,19 +632,25 @@ end;
 // A tunnel list that cannot be read aborts Setup loudly (F6
 // fix): assuming "no tunnels" over an unreadable list would
 // silently leave a live orphan behind.
-// ServiceBinaryPath returns the BINARY_PATH_NAME of a service
-// (quotes and trailing arguments stripped), or '' when `sc qc`
-// fails or the output carries no path.
-function ServiceBinaryPath(Name: String): String;
+// ServiceQcField returns one `sc qc` field's value (the
+// text after the field's ':' separator, trimmed), or ''
+// when `sc qc` fails or the field is absent. The qc output
+// lands in the ACL-locked SecureDir (round 2 Low): it
+// proves service ownership, so a planted output file in
+// {tmp} must never be able to forge that proof. No locked
+// folder = '' = unreadable = fail closed at every caller.
+function ServiceQcField(Name, Field: String): String;
 var
   ResultCode: Integer;
   QcFile: String;
   Lines: TArrayOfString;
-  I, P, Q: Integer;
-  Val: String;
+  I, P: Integer;
 begin
   Result := '';
-  QcFile := ExpandConstant('{tmp}\awg-qc.txt');
+  QcFile := SecureFilePath('ember-sc-qc.txt');
+  if QcFile = '' then
+    Exit;
+  DeleteFile(QcFile);
   if not Exec(ExpandConstant('{cmd}'), '/C sc.exe qc "' + Name + '" > "' + QcFile + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Exit;
@@ -457,32 +658,44 @@ begin
     Exit;
   for I := 0 to GetArrayLength(Lines) - 1 do
   begin
-    if Pos('BINARY_PATH_NAME', Lines[I]) = 0 then
+    if Pos(Field, Lines[I]) = 0 then
       Continue;
-    // The first ':' is the separator after BINARY_PATH_NAME
-    // (the drive-letter colon inside the path comes later).
+    // The first ':' is the separator after the field name
+    // (a drive-letter colon inside a path comes later).
     P := Pos(':', Lines[I]);
     if P = 0 then
       Exit;
-    Val := Trim(Copy(Lines[I], P + 1, Length(Lines[I])));
-    if Val = '' then
-      Exit;
-    if Copy(Val, 1, 1) = '"' then
-    begin
-      Q := Pos('"', Copy(Val, 2, Length(Val)));
-      if Q = 0 then
-        Exit;
-      Result := Copy(Val, 2, Q - 1);
-    end
-    else
-    begin
-      Q := Pos(' ', Val);
-      if Q = 0 then
-        Result := Val
-      else
-        Result := Copy(Val, 1, Q - 1);
-    end;
+    Result := Trim(Copy(Lines[I], P + 1, Length(Lines[I])));
     Exit;
+  end;
+end;
+
+// ServiceBinaryPath returns the BINARY_PATH_NAME of a service
+// (quotes and trailing arguments stripped), or '' when `sc qc`
+// fails or the output carries no path.
+function ServiceBinaryPath(Name: String): String;
+var
+  Q: Integer;
+  Val: String;
+begin
+  Result := '';
+  Val := ServiceQcField(Name, 'BINARY_PATH_NAME');
+  if Val = '' then
+    Exit;
+  if Copy(Val, 1, 1) = '"' then
+  begin
+    Q := Pos('"', Copy(Val, 2, Length(Val)));
+    if Q = 0 then
+      Exit;
+    Result := Copy(Val, 2, Q - 1);
+  end
+  else
+  begin
+    Q := Pos(' ', Val);
+    if Q = 0 then
+      Result := Val
+    else
+      Result := Copy(Val, 1, Q - 1);
   end;
 end;
 
@@ -606,6 +819,19 @@ begin
     Result := 1;
     Exit;
   end;
+  // REPAIR 2091 round 2 (Medium): the marker in the NEW
+  // service folder proves ownership too — with a custom
+  // {app} the binary sits in Program Files\Ralysnd Ember,
+  // which PathUnderAnyEmberRoot does not cover, so a
+  // markerless check read Ember's own service as foreign.
+  Marker := '';
+  if LoadStringFromFile(ExpandConstant('{autopf}\{#AppDir}\TunService\ember-owner.marker'), MarkerRaw) then
+    Marker := MarkerRaw;
+  if Pos('Ralysnd Ember TUN service', Marker) > 0 then
+  begin
+    Result := 1;
+    Exit;
+  end;
   if RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
      PathUnderAnyEmberRoot(ClientDir) then
   begin
@@ -613,7 +839,10 @@ begin
     Exit;
   end;
   Bin := ServiceBinaryPath(TunServiceName);
-  if (Bin <> '') and PathUnderAnyEmberRoot(Bin) then
+  // A binary under Ember's Program Files root is Ember's
+  // (the Go classifyService rule), wherever {app} is.
+  if (Bin <> '') and (PathUnderAnyEmberRoot(Bin) or
+     PathUnderDir(Bin, ExpandConstant('{autopf}\{#AppDir}'))) then
   begin
     Result := 1;
     Exit;
@@ -642,6 +871,206 @@ begin
     Result := 2;
 end;
 
+// --- REPAIR 2091 round 2 (Medium): the TUN service folder
+// is never orphaned on uninstall ----------------------------
+// The service lives in Program Files\Ralysnd Ember\
+// TunService — inside {app} in the default install. The
+// uninstall order orphaned it there: the app cleanup
+// deleted the registration only (binary under the install
+// root), RemoveTunService then saw the service absent and
+// exited without running the uninstall verb, and nobody
+// removed {app}\TunService (exe + wintun.dll + marker +
+// logs — none of them Inno-installed files, so Inno's own
+// deletion never touched them). With a custom {app} the
+// verb cleaned TunService but left the empty Program
+// Files\Ralysnd Ember parent. RemoveTunServiceFolders
+// closes both, ownership-proven, in every
+// RemoveTunService branch. It is deliberately NOT an
+// [UninstallDelete] entry: that would delete whatever
+// sits in {app}\TunService unproven, unknown files
+// included, and could not reach the custom-{app} parent.
+// The shape mirrors the Go removeOwnedFolder: Ember's
+// KNOWN files + the logs tree only, then the folder
+// itself when empty; unknown files survive with the
+// folder, logged — they are not Ember's to delete. The
+// marker is deleted LAST, only once every other known
+// file is gone, so a locked-file failure keeps its
+// ownership proof for the retry.
+function TunCanonicalDir: String;
+begin
+  Result := ExpandConstant('{autopf}\{#AppDir}\TunService');
+end;
+
+function TunLegacyDir: String;
+begin
+  Result := ExpandConstant('{autopf}\Firefox VPN');
+end;
+
+function TunMarkerPresent(Dir: String): Boolean;
+var
+  MarkerRaw: AnsiString;
+  Marker: String;
+begin
+  Result := False;
+  if LoadStringFromFile(AddBackslash(Dir) + 'ember-owner.marker', MarkerRaw) then
+  begin
+    Marker := MarkerRaw;
+    Result := Pos('Ralysnd Ember TUN service', Marker) > 0;
+  end;
+end;
+
+// DeleteKnownTunFile deletes one known file if present;
+// False only when it is still there afterwards.
+function DeleteKnownTunFile(Dir, Name: String): Boolean;
+begin
+  Result := True;
+  if FileExists(AddBackslash(Dir) + Name) then
+    Result := DeleteFile(AddBackslash(Dir) + Name) and
+      not FileExists(AddBackslash(Dir) + Name);
+end;
+
+// RemoveKnownTunFiles removes Ember's known service files
+// (core/internal/tunservice knownServiceFiles — keep in
+// sync) + the logs tree from a folder already proven
+// Ember's, retrying while a just-stopped service process
+// releases its exe. True = no known file remains (the
+// folder itself is removed when empty; unknown files keep
+// it, logged). False = a known file is locked/stuck —
+// the caller aborts loudly instead of orphaning it.
+function RemoveKnownTunFiles(Dir: String): Boolean;
+var
+  Tries: Integer;
+  Gone: Boolean;
+begin
+  Result := True;
+  if not DirExists(Dir) then
+    Exit;
+  Gone := False;
+  for Tries := 0 to 19 do
+  begin
+    Gone := DeleteKnownTunFile(Dir, 'firefox-vpn-tun.exe') and
+      DeleteKnownTunFile(Dir, 'firefox-vpn-tun.new.exe') and
+      DeleteKnownTunFile(Dir, 'firefox-vpn-tun.old.exe') and
+      DeleteKnownTunFile(Dir, 'firefox-vpn-tun.exe.tmp') and
+      DeleteKnownTunFile(Dir, 'wintun.dll') and
+      DeleteKnownTunFile(Dir, 'wintun.dll.tmp');
+    if DirExists(AddBackslash(Dir) + 'logs') then
+      DelTree(AddBackslash(Dir) + 'logs', True, True, True);
+    Gone := Gone and not DirExists(AddBackslash(Dir) + 'logs');
+    if Gone then
+      Break;
+    Sleep(500);
+  end;
+  if not Gone then
+  begin
+    Log('RemoveKnownTunFiles: known TUN service files in ' + Dir + ' could not be removed (locked?) — the marker stays as ownership proof for a retry');
+    Result := False;
+    Exit;
+  end;
+  // Marker last: it is the retry's ownership proof.
+  if not DeleteKnownTunFile(Dir, 'ember-owner.marker') then
+  begin
+    Log('RemoveKnownTunFiles: the ownership marker in ' + Dir + ' could not be removed');
+    Result := False;
+    Exit;
+  end;
+  if not RemoveDir(Dir) and DirExists(Dir) then
+    Log('RemoveKnownTunFiles: leaving ' + Dir + ' in place — it still holds files that are not Ember''s known service files');
+end;
+
+// RemoveTunServiceFolders removes the service folder(s)
+// with ownership proof. ProofOwnership/ProofBinary are
+// the ownership evidence captured BEFORE whatever deleted
+// the registration (the app cleanup, the uninstall verb,
+// or this uninstaller's own direct deletion); a marker in
+// a folder is proof on its own. The legacy folder is
+// touched only with its marker or a proven binary inside
+// it — without either it may be the foreign client's
+// home. A folder a still-registered service's binary sits
+// in is never touched (the foreign-service guard).
+// Returns 0 = clean, 1 = a known file in a proven folder
+// could not be removed (caller aborts loudly), 2 = a
+// folder was skipped by the live-service guard (logged).
+function RemoveTunServiceFolders(ProofOwnership: Integer; ProofBinary: String): Integer;
+var
+  Canonical, Legacy, AppTun, LiveBinary: String;
+  CanonicalAllowed, LegacyAllowed, AppTunAllowed: Boolean;
+begin
+  Result := 0;
+  Canonical := TunCanonicalDir;
+  Legacy := TunLegacyDir;
+  AppTun := ExpandConstant('{app}\TunService');
+  LiveBinary := '';
+  if not ServiceAbsent(TunServiceName) then
+    LiveBinary := ServiceBinaryPath(TunServiceName);
+  CanonicalAllowed := TunMarkerPresent(Canonical) or (ProofOwnership = 1);
+  LegacyAllowed := TunMarkerPresent(Legacy) or
+    ((ProofOwnership = 1) and (ProofBinary <> '') and PathUnderDir(ProofBinary, Legacy));
+  AppTunAllowed := TunMarkerPresent(AppTun) or
+    ((ProofOwnership = 1) and (ProofBinary <> '') and
+     PathUnderDir(ProofBinary, ExpandConstant('{app}')));
+  if CanonicalAllowed then
+  begin
+    if (LiveBinary <> '') and PathUnderDir(LiveBinary, Canonical) then
+    begin
+      Log('RemoveTunServiceFolders: a registered FirefoxVPNTun binary sits in ' + Canonical + ' — folder left untouched');
+      Result := 2;
+    end
+    else if not RemoveKnownTunFiles(Canonical) then
+      Result := 1;
+  end
+  else if DirExists(Canonical) then
+    Log('RemoveTunServiceFolders: leaving ' + Canonical + ' — no Ember ownership proof (no marker, no proven registration)');
+  // {app}\TunService is the canonical folder in the
+  // default install; only a distinct folder needs its
+  // own pass.
+  if not SameDir(AppTun, Canonical) then
+  begin
+    if AppTunAllowed then
+    begin
+      if (LiveBinary <> '') and PathUnderDir(LiveBinary, AppTun) then
+      begin
+        Log('RemoveTunServiceFolders: a registered FirefoxVPNTun binary sits in ' + AppTun + ' — folder left untouched');
+        if Result = 0 then
+          Result := 2;
+      end
+      else if not RemoveKnownTunFiles(AppTun) then
+        Result := 1;
+    end
+    else if DirExists(AppTun) then
+      Log('RemoveTunServiceFolders: leaving ' + AppTun + ' — no Ember ownership proof (no marker, no proven registration)');
+  end;
+  if LegacyAllowed then
+  begin
+    if (LiveBinary <> '') and PathUnderDir(LiveBinary, Legacy) then
+    begin
+      Log('RemoveTunServiceFolders: a registered FirefoxVPNTun binary sits in ' + Legacy + ' — folder left untouched');
+      if Result = 0 then
+        Result := 2;
+    end
+    else if not RemoveKnownTunFiles(Legacy) then
+      Result := 1;
+  end;
+  // The empty Ember parent (custom {app}: the verb removed
+  // TunService and left Program Files\Ralysnd Ember).
+  // RemoveDir only succeeds on an empty folder, so this
+  // can never delete app files or user-data.
+  if not DirExists(Canonical) then
+    RemoveDir(ExpandConstant('{autopf}\{#AppDir}'));
+end;
+
+// AbortTunFolderStuck aborts the uninstall when a proven
+// TUN service folder's known files could not be removed:
+// proceeding would orphan a SYSTEM service's exe/dll on
+// disk with no registration and no owner. The marker
+// survives (deleted last), so the retry after a restart
+// still proves ownership and finishes the removal.
+procedure AbortTunFolderStuck;
+begin
+  SuppressibleMsgBox('Restart Windows and run the uninstall again — the Ralysnd Ember TUN service folder could not be removed because its files are still in use, so the uninstall is stopping instead of leaving them behind.', mbCriticalError, MB_OK, IDOK);
+  RaiseException('The TUN service folder could not be removed; the uninstall is aborting with Ralysnd Ember still installed.');
+end;
+
 function SweepAmneziaWGTunnels: Boolean;
 var
   ResultCode: Integer;
@@ -651,7 +1080,17 @@ var
   Name: String;
 begin
   Result := True;
-  ListFile := ExpandConstant('{tmp}\awg-tunnels.txt');
+  // Round 2 (Low): the tunnel list selects services to
+  // stop/delete, so it lives in the ACL-locked folder —
+  // a planted list in {tmp} must not name targets.
+  ListFile := SecureFilePath('ember-awg-tunnels.txt');
+  if ListFile = '' then
+  begin
+    Log('SweepAmneziaWGTunnels: no ACL-locked folder for the tunnel list — aborting Setup rather than reading one from {tmp}');
+    Result := False;
+    Exit;
+  end;
+  DeleteFile(ListFile);
   Exec(ExpandConstant('{cmd}'), '/C sc.exe query state= all | findstr /I "AmneziaWGTunnel" > "' + ListFile + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if not LoadStringsFromFile(ListFile, Lines) then
@@ -1222,7 +1661,11 @@ begin
     except
     end;
   end;
-  if TunServiceStoppedByUs then
+  // Round 2 (Low, rollback): only a service that was
+  // RUNNING before PrepareToInstall stopped it is started
+  // again — an abort must not leave running a service the
+  // user had stopped.
+  if TunServiceStoppedByUs and TunServiceWasRunning then
   begin
     try
       Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
@@ -1245,8 +1688,9 @@ var
   ResultCode: Integer;
 begin
   // REPAIR 2091 (High 2): only a TUN service Setup itself
-  // stopped (Ember-owned) is restarted on abort.
-  if not TunServiceStoppedByUs then
+  // stopped (Ember-owned) is restarted on abort. Round 2:
+  // and only when it was running before Setup stopped it.
+  if not TunServiceStoppedByUs or not TunServiceWasRunning then
     Exit;
   try
     Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
@@ -1258,18 +1702,25 @@ end;
 procedure DeinitializeSetup;
 begin
   try
-    if SetupCompletedOK or PointOfNoReturn then
+    if not SetupCompletedOK and not PointOfNoReturn then
+    begin
       // Completed: nothing to restore. Past the point of no
       // return: the old install cannot be promised back —
       // Setup either completed step 7 or failed loudly.
-      Exit;
-    if OldServiceDeleted then
-    begin
-      ReRegisterOldService;
-      RestartTunService;
-    end
-    else if StoppedBundledServices then
-      RestartStoppedBundledServices;
+      if OldServiceDeleted then
+      begin
+        ReRegisterOldService;
+        RestartTunService;
+      end
+      else if StoppedBundledServices then
+        RestartStoppedBundledServices;
+    end;
+  except
+  end;
+  // Round 2 (Low): the ACL-locked script folder never
+  // outlives Setup, on any path.
+  try
+    CleanupSecureDir;
   except
   end;
 end;
@@ -1325,6 +1776,12 @@ begin
   end
   else
   begin
+    // Round 2 (Low, rollback): record the running state
+    // BEFORE stopping, so an abort or a failed service
+    // install restores exactly it (never starts a stopped
+    // service, never leaves a running one stopped).
+    TunServiceWasRunning := (TunServiceOwnership = 1) and
+      ServiceRunning(TunServiceName);
     if not StopServiceAndWait(TunServiceName) then
     begin
       Result := 'The Ralysnd Ember TUN service (FirefoxVPNTun) did not stop, so its files cannot be replaced safely. Close Ralysnd Ember, wait a few seconds, and run Setup again.';
@@ -1388,6 +1845,261 @@ begin
   end;
 end;
 
+// --- REPAIR 2091 round 2 (Low): partial-install rollback ---
+// The Go install verb's own defer rolls back the exe, the
+// dll and the marker when Install fails partway — but not
+// the service config it already rewrote (new
+// BinaryPathName/StartType/DisplayName/Description/
+// ErrorControl, recovery actions), not the Parameters
+// values (ClientDir/Owner/Users/ClientHashes pins), and
+// not the stopped state of a service it stopped. A failed
+// upgrade could therefore leave a registration pointing
+// at the new folder with the old exe rolled back into it
+// (or, fresh, pointing at an exe the rollback removed),
+// pins for a client folder that never finished
+// installing, and a previously-running service stopped.
+// Setup snapshots the whole registration before the verb
+// runs and restores it on failure. (The verb is also run
+// by the app's ensure-service path, where no installer
+// snapshot exists — that residue is the Go defer's, named
+// in the round-2 report; the installer path is whole.)
+
+// SnapshotTunService records the registration exactly as
+// it stands before the install verb runs.
+procedure SnapshotTunService;
+var
+  Qc: String;
+begin
+  SnapTaken := True;
+  SnapExisted := not ServiceAbsent(TunServiceName);
+  SnapCanonicalFolderExisted := DirExists(TunCanonicalDir);
+  SnapBinaryPath := '';
+  SnapStartType := '';
+  SnapErrorControl := '';
+  SnapDisplayName := '';
+  SnapDescription := '';
+  SnapDescriptionExists := False;
+  SnapClientDir := '';
+  SnapClientDirExists := False;
+  SnapOwner := '';
+  SnapOwnerExists := False;
+  SnapUsers := '';
+  SnapUsersExists := False;
+  SnapClientHashes := '';
+  SnapClientHashesExists := False;
+  SnapFailureActions := '';
+  SnapFailureActionsExists := False;
+  if not SnapExisted then
+    Exit;
+  SnapBinaryPath := ServiceBinaryPath(TunServiceName);
+  Qc := ServiceQcField(TunServiceName, 'START_TYPE');
+  if Pos('DEMAND_START', Qc) > 0 then
+    SnapStartType := 'demand'
+  else if Pos('AUTO_START', Qc) > 0 then
+    SnapStartType := 'auto'
+  else if Pos('DISABLED', Qc) > 0 then
+    SnapStartType := 'disabled'
+  else if Pos('BOOT_START', Qc) > 0 then
+    SnapStartType := 'boot'
+  else if Pos('SYSTEM_START', Qc) > 0 then
+    SnapStartType := 'system';
+  Qc := ServiceQcField(TunServiceName, 'ERROR_CONTROL');
+  if Pos('CRITICAL', Qc) > 0 then
+    SnapErrorControl := 'critical'
+  else if Pos('SEVERE', Qc) > 0 then
+    SnapErrorControl := 'severe'
+  else if Pos('IGNORE', Qc) > 0 then
+    SnapErrorControl := 'ignore'
+  else if Pos('NORMAL', Qc) > 0 then
+    SnapErrorControl := 'normal';
+  SnapDisplayName := ServiceQcField(TunServiceName, 'DISPLAY_NAME');
+  SnapDescriptionExists := RegValueExists(HKLM, TunServiceKey, 'Description');
+  if SnapDescriptionExists then
+    RegQueryStringValue(HKLM, TunServiceKey, 'Description', SnapDescription);
+  SnapClientDirExists := RegValueExists(HKLM, TunParamsKey, 'ClientDir');
+  if SnapClientDirExists then
+    RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', SnapClientDir);
+  SnapOwnerExists := RegValueExists(HKLM, TunParamsKey, 'Owner');
+  if SnapOwnerExists then
+    RegQueryStringValue(HKLM, TunParamsKey, 'Owner', SnapOwner);
+  SnapUsersExists := RegValueExists(HKLM, TunParamsKey, 'Users');
+  if SnapUsersExists then
+    RegQueryMultiStringValue(HKLM, TunParamsKey, 'Users', SnapUsers);
+  SnapClientHashesExists := RegValueExists(HKLM, TunParamsKey, 'ClientHashes');
+  if SnapClientHashesExists then
+    RegQueryMultiStringValue(HKLM, TunParamsKey, 'ClientHashes', SnapClientHashes);
+  SnapFailureActionsExists := RegValueExists(HKLM, TunServiceKey, 'FailureActions');
+  if SnapFailureActionsExists then
+    RegQueryBinaryValue(HKLM, TunServiceKey, 'FailureActions', SnapFailureActions);
+  Log('SnapshotTunService: pre-install registration recorded (binary "' + SnapBinaryPath + '", start ' + SnapStartType + ') for partial-install rollback');
+end;
+
+// RestoreSnapString restores one string value, or deletes
+// it when the snapshot says it did not exist. False when
+// the write/delete did not take.
+function RestoreSnapString(Key, Name, Value: String; Existed: Boolean): Boolean;
+begin
+  if Existed then
+    Result := RegWriteStringValue(HKLM, Key, Name, Value)
+  else
+  begin
+    RegDeleteValue(HKLM, Key, Name);
+    Result := not RegValueExists(HKLM, Key, Name);
+  end;
+end;
+
+function RestoreSnapMulti(Key, Name, Value: String; Existed: Boolean): Boolean;
+begin
+  if Existed then
+    Result := RegWriteMultiStringValue(HKLM, Key, Name, Value)
+  else
+  begin
+    RegDeleteValue(HKLM, Key, Name);
+    Result := not RegValueExists(HKLM, Key, Name);
+  end;
+end;
+
+// RollbackTunInstall restores the SnapshotTunService state
+// after a failed install verb. False = some part could
+// not be restored (logged; the caller says so loudly —
+// the install already failed, a silent half-rollback
+// would compound it).
+function RollbackTunInstall: Boolean;
+var
+  ResultCode, Tries: Integer;
+  Params, LiveBinary: String;
+begin
+  Result := True;
+  if not SnapTaken then
+    Exit;
+  if not SnapExisted then
+  begin
+    // Fresh install failed: a registration the verb
+    // created must not survive pointing at rolled-back
+    // (possibly removed) files. Only an Ember-owned
+    // registration is removed — a foreign service that
+    // appeared meanwhile is never touched.
+    if not ServiceAbsent(TunServiceName) then
+    begin
+      LiveBinary := ServiceBinaryPath(TunServiceName);
+      if (TunServiceOwnership = 1) or
+         ((LiveBinary <> '') and (PathUnderDir(LiveBinary, TunCanonicalDir) or
+          PathUnderDir(LiveBinary, ExpandConstant('{app}')))) then
+      begin
+        Log('RollbackTunInstall: removing the registration the failed fresh install created');
+        if not StopServiceAndWait(TunServiceName) then
+          Result := False;
+        if not DeleteServiceRegistration(TunServiceName) then
+          Result := False;
+        // Parameters the verb wrote can outlive the
+        // registration deletion; they are this failed
+        // install's, with the service gone.
+        if ServiceAbsent(TunServiceName) and RegKeyExists(HKLM, TunServiceKey) then
+          RegDeleteKeyIncludingSubkeys(HKLM, TunServiceKey);
+      end
+      else
+        Log('RollbackTunInstall: a FirefoxVPNTun registration exists but is not Ember-owned — left untouched');
+    end;
+    // A service folder this install created goes too; a
+    // folder that pre-existed keeps the bytes the verb's
+    // own rollback restored into it.
+    if not SnapCanonicalFolderExisted then
+    begin
+      if not RemoveKnownTunFiles(TunCanonicalDir) then
+        Result := False;
+      if not DirExists(TunCanonicalDir) then
+        RemoveDir(ExpandConstant('{autopf}\{#AppDir}'));
+    end;
+    Exit;
+  end;
+  // Upgrade failed: stop whatever the verb left (it may
+  // have started the service before failing), restore the
+  // registration + Parameters exactly, then restore the
+  // running state PrepareToInstall recorded.
+  if not StopServiceAndWait(TunServiceName) then
+  begin
+    Log('RollbackTunInstall: the service did not stop for rollback — restoring config anyway, it takes effect at next start');
+    Result := False;
+  end;
+  if ServiceAbsent(TunServiceName) then
+  begin
+    // The verb never deletes a registration it is
+    // installing over; absent here means something else
+    // removed it. Nothing honest to restore onto — say so.
+    Log('RollbackTunInstall: the pre-existing registration is GONE after the failed install — cannot restore it');
+    Result := False;
+    Exit;
+  end;
+  Params := 'config "' + TunServiceName + '"';
+  if SnapBinaryPath <> '' then
+    Params := Params + ' binPath= "\"' + SnapBinaryPath + '\" service"'
+  else
+  begin
+    Log('RollbackTunInstall: the snapshot could not read the prior binary path — that part cannot be restored');
+    Result := False;
+  end;
+  if SnapStartType = '' then
+  begin
+    Log('RollbackTunInstall: the snapshot could not read the prior start type — that part cannot be restored');
+    Result := False;
+  end;
+  if SnapStartType <> '' then
+    Params := Params + ' start= ' + SnapStartType;
+  if SnapErrorControl <> '' then
+    Params := Params + ' error= ' + SnapErrorControl;
+  if SnapDisplayName <> '' then
+    Params := Params + ' DisplayName= "' + SnapDisplayName + '"';
+  ResultCode := -1;
+  if not Exec(ExpandConstant('{sys}\sc.exe'), Params, '',
+    SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+  begin
+    Log('RollbackTunInstall: restoring the service config failed (sc config exit ' + IntToStr(ResultCode) + ')');
+    Result := False;
+  end;
+  if not RestoreSnapString(TunServiceKey, 'Description', SnapDescription, SnapDescriptionExists) then
+    Result := False;
+  if not RestoreSnapString(TunParamsKey, 'ClientDir', SnapClientDir, SnapClientDirExists) then
+    Result := False;
+  if not RestoreSnapString(TunParamsKey, 'Owner', SnapOwner, SnapOwnerExists) then
+    Result := False;
+  if not RestoreSnapMulti(TunParamsKey, 'Users', SnapUsers, SnapUsersExists) then
+    Result := False;
+  if not RestoreSnapMulti(TunParamsKey, 'ClientHashes', SnapClientHashes, SnapClientHashesExists) then
+    Result := False;
+  if SnapFailureActionsExists then
+  begin
+    if not RegWriteBinaryValue(HKLM, TunServiceKey, 'FailureActions', SnapFailureActions) then
+      Result := False;
+  end
+  else
+  begin
+    RegDeleteValue(HKLM, TunServiceKey, 'FailureActions');
+    if RegValueExists(HKLM, TunServiceKey, 'FailureActions') then
+      Result := False;
+  end;
+  if TunServiceWasRunning then
+  begin
+    Log('RollbackTunInstall: the service was running before Setup — starting the restored registration');
+    Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    for Tries := 0 to 29 do
+    begin
+      if ServiceRunning(TunServiceName) then
+        Break;
+      Sleep(500);
+    end;
+    if not ServiceRunning(TunServiceName) then
+    begin
+      Log('RollbackTunInstall: the restored service did not start again');
+      Result := False;
+    end;
+  end
+  else
+    Log('RollbackTunInstall: the service was stopped before Setup — left stopped');
+  if Result then
+    Log('RollbackTunInstall: pre-install service state fully restored');
+end;
+
 // InstallTunService installs the ONLY bundled service 2050
 // ships (R-15). There is no ember-service.exe install step:
 // the service is retired, and §2.8 steps 3-4 removed the old
@@ -1417,8 +2129,16 @@ begin
     SuppressibleMsgBox('Setup could not find the TUN service program (core\firefox-vpn-tun.exe) in the installed files, so the TUN service was not installed. Run Setup again; if it keeps happening, download Ralysnd Ember again.', mbCriticalError, MB_OK, IDOK);
     RaiseException('The TUN service program is missing from the installed files; Setup is aborting instead of leaving Ralysnd Ember without it.');
   end;
+  // Round 2 (Low): snapshot first, so a partway failure
+  // rolls the registration/Parameters/running state back
+  // instead of leaving the verb's half-applied config.
+  SnapshotTunService;
   if not RunServiceInstall(ExpandConstant('{app}\core\firefox-vpn-tun.exe'), 'TUN service') then
+  begin
+    if not RollbackTunInstall then
+      SuppressibleMsgBox('The TUN service install failed and its previous state could not be fully restored. Restart Windows and run Setup again; if it keeps happening, download Ralysnd Ember again.', mbCriticalError, MB_OK, IDOK);
     RaiseException('The TUN service did not install; Setup is aborting instead of leaving Ralysnd Ember without it.');
+  end;
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);
@@ -1484,7 +2204,9 @@ end;
 // VPN core, another user's Ember session. A process is
 // Ember's only when its ExecutablePath sits under {app};
 // enumeration is a PowerShell/CIM query (tasklist cannot
-// report paths), written to {tmp} once. Foreign same-named
+// report paths), written to the ACL-locked SecureDir
+// (round 2 Low) and rewritten on every enumeration —
+// never reused from {tmp}. Foreign same-named
 // processes are logged and left alone. Enumeration failure
 // is "unknown" (-1), never "none": the stop path then checks
 // by name and aborts for a manual close rather than killing
@@ -1492,16 +2214,31 @@ end;
 
 function OwnedPidScriptPath: String;
 begin
-  Result := ExpandConstant('{tmp}\ember-owned-pids.ps1');
+  // Round 2 (Low): the ACL-locked folder, never {tmp}
+  // directly — this script runs elevated and its output
+  // selects taskkill targets.
+  Result := SecureFilePath('ember-owned-pids.ps1');
 end;
 
 function EnsureOwnedPidScript: Boolean;
 var
   Script: String;
+  ScriptPath: String;
+  Written: AnsiString;
+  WrittenStr: String;
 begin
-  Result := FileExists(OwnedPidScriptPath);
-  if Result then
+  Result := False;
+  ScriptPath := OwnedPidScriptPath;
+  if ScriptPath = '' then
+  begin
+    Log('EnsureOwnedPidScript: no ACL-locked folder — enumeration will report unknown instead of running a script from {tmp}');
     Exit;
+  end;
+  // Round 2 (Low): ALWAYS rewritten from the string below,
+  // never reused when a file of that name already exists —
+  // reuse trusted whatever sat in {tmp} under a predictable
+  // name. The read-back proves the bytes on disk are the
+  // bytes this uninstaller meant to run elevated.
   Script :=
     'param([string]$Name,[string]$Root)' + #13#10 +
     '$ErrorActionPreference = ''Stop''' + #13#10 +
@@ -1513,7 +2250,14 @@ begin
     '  if ($owned) { "PID $($_.ProcessId)" } else { "FOREIGN $($_.ProcessId)" }' + #13#10 +
     '}' + #13#10 +
     Chr(39) + 'DONE' + Chr(39) + #13#10;
-  Result := SaveStringToFile(OwnedPidScriptPath, Script, False);
+  if not SaveStringToFile(ScriptPath, Script, False) then
+    Exit;
+  if not LoadStringFromFile(ScriptPath, Written) then
+    Exit;
+  WrittenStr := Written;
+  Result := WrittenStr = Script;
+  if not Result then
+    Log('EnsureOwnedPidScript: the written enumeration script does not read back as written — refusing to run it elevated');
 end;
 
 // IsAllDigits guards every PID before it is embedded in a
@@ -1547,7 +2291,14 @@ begin
     Log('OwnedProcessPids: could not write the enumeration script');
     Exit;
   end;
-  OutFile := ExpandConstant('{tmp}\ember-owned-pids.txt');
+  // Round 2 (Low): the output selects taskkill targets,
+  // so it is written and read back inside SecureDir only.
+  OutFile := SecureFilePath('ember-owned-pids.txt');
+  if OutFile = '' then
+  begin
+    Log('OwnedProcessPids: no ACL-locked folder for the enumeration output — reporting unknown');
+    Exit;
+  end;
   DeleteFile(OutFile);
   ResultCode := -1;
   if not Exec(ExpandConstant('{cmd}'),
@@ -1894,6 +2645,9 @@ end;
 // not stop aborts loudly instead of deleting files under a
 // live tunnel (R-41).
 procedure RemoveTunService;
+var
+  BinBefore: String;
+  FolderStatus: Integer;
 begin
   // REPAIR 2091 (High 2): ownership before stop/uninstall.
   // Absent: do NOT run the uninstall verb — the verb deletes
@@ -1901,24 +2655,38 @@ begin
   // registered, which may be the foreign client's folder.
   // Foreign: leave it running and untouched; Ember's
   // uninstall is not blocked by another client's service.
+  // REPAIR 2091 round 2 (Medium): every branch also removes
+  // the service FOLDER ownership-proven
+  // (RemoveTunServiceFolders) — the absent branch is the
+  // default install's orphan path: the app cleanup already
+  // deleted the registration, and {app}\TunService used to
+  // survive the whole uninstall.
   if TunServiceOwnership = 0 then
   begin
-    Log('RemoveTunService: no FirefoxVPNTun service registered — nothing to remove (uninstall verb not run)');
+    Log('RemoveTunService: no FirefoxVPNTun service registered — uninstall verb not run; removing the service folder with the ownership proof captured before the cleanup');
+    FolderStatus := RemoveTunServiceFolders(TunOwnershipBeforeCleanup, TunBinaryBeforeCleanup);
+    if FolderStatus = 1 then
+      AbortTunFolderStuck;
     Exit;
   end;
   if TunServiceOwnership = 2 then
   begin
-    Log('RemoveTunService: FirefoxVPNTun is not Ember-owned — left running and untouched');
+    Log('RemoveTunService: FirefoxVPNTun is not Ember-owned — left running and untouched; only a marker-proven Ember service folder is cleaned, never the folder the foreign binary sits in');
+    FolderStatus := RemoveTunServiceFolders(2, ServiceBinaryPath(TunServiceName));
+    if FolderStatus = 1 then
+      AbortTunFolderStuck;
     SuppressibleMsgBox('The Firefox VPN TUN service on this computer does not belong to Ralysnd Ember, so it was left installed and untouched.', mbInformation, MB_OK, IDOK);
     Exit;
   end;
+  BinBefore := ServiceBinaryPath(TunServiceName);
   if not FileExists(ExpandConstant('{app}\core\firefox-vpn-tun.exe')) then
   begin
     // REPAIR 2091 (Medium 18): missing helper, loud — but the
     // registration is Ember-owned (proven above), so remove
     // it directly instead of trapping the uninstall: stop,
-    // delete the registration, and say plainly that the
-    // service folder could not be cleaned by its own verb.
+    // delete the registration, and clean the service folder
+    // ownership-proven (round 2 Medium — the old shape left
+    // the folder behind with only a message).
     Log('RemoveTunService: core\firefox-vpn-tun.exe is MISSING — removing the Ember-owned registration directly');
     if not StopServiceAndWait(TunServiceName) then
     begin
@@ -1930,7 +2698,13 @@ begin
       SuppressibleMsgBox('The Ralysnd Ember TUN service registration could not be removed because its program file is missing. Reinstall Ralysnd Ember, then run the uninstall again.', mbCriticalError, MB_OK, IDOK);
       RaiseException('The TUN service registration could not be removed; the uninstall is aborting with Ralysnd Ember still installed.');
     end;
-    SuppressibleMsgBox('The TUN service program file was missing, so its registration was removed directly. Its folder under Program Files\Firefox VPN may still be present; it is safe to delete that folder if no other Firefox VPN client uses it.', mbInformation, MB_OK, IDOK);
+    FolderStatus := RemoveTunServiceFolders(1, BinBefore);
+    if FolderStatus = 1 then
+      AbortTunFolderStuck;
+    if DirExists(TunCanonicalDir) or DirExists(TunLegacyDir) then
+      SuppressibleMsgBox('The TUN service program file was missing, so its registration was removed directly and its known files were cleaned. A service folder may still be present because it holds files that are not Ralysnd Ember''s; those were left untouched.', mbInformation, MB_OK, IDOK)
+    else
+      SuppressibleMsgBox('The TUN service program file was missing, so its registration and folder were removed directly.', mbInformation, MB_OK, IDOK);
     Exit;
   end;
   if not StopServiceAndWait(TunServiceName) then
@@ -1940,6 +2714,13 @@ begin
   end;
   if not RunServiceUninstall(ExpandConstant('{app}\core\firefox-vpn-tun.exe'), 'TUN service', 'uninstall', '') then
     RaiseException('The TUN service did not uninstall; the uninstall is aborting with Ralysnd Ember still installed.');
+  // Round 2 (Medium): the verb cleans its folder, but the
+  // empty Program Files\Ralysnd Ember parent (custom {app})
+  // and any known file the verb left are this sweep's —
+  // ownership was proven before the verb ran.
+  FolderStatus := RemoveTunServiceFolders(1, BinBefore);
+  if FolderStatus = 1 then
+    AbortTunFolderStuck;
 end;
 
 // --- REPAIR 2091 (rescan 2090 Medium 18): helpers, static
@@ -1986,7 +2767,11 @@ begin
   Result := -1;
   if not FileExists(ExpandConstant('{app}\core\ember-killswitch.exe')) then
     Exit;
-  OutFile := ExpandConstant('{tmp}\ember-killswitch-state.txt');
+  // Round 2 (Low): the state answer gates the uninstall,
+  // so it is written/read inside SecureDir only.
+  OutFile := SecureFilePath('ember-killswitch-state.txt');
+  if OutFile = '' then
+    Exit;
   DeleteFile(OutFile);
   ResultCode := -1;
   if not Exec(ExpandConstant('{cmd}'),
@@ -2027,6 +2812,7 @@ procedure DisarmKillSwitchOrAbort;
 var
   ResultCode: Integer;
   State: Integer;
+  ScriptPath, ExtractedPath, Hash: String;
 begin
   ResultCode := -1;
   State := KillSwitchArmedByHelper;
@@ -2047,11 +2833,34 @@ begin
     Exit;
   end;
   // Helper missing or unreadable: the static disarm script.
-  Log('DisarmKillSwitchOrAbort: helper state unknown (missing helper?) — running the static WFP disarm script');
+  // Round 2 (Low): it runs elevated, so it never runs from
+  // {tmp}. Extraction lands there (Inno's only extraction
+  // target); the script is copied at once into SecureDir,
+  // the {tmp} copy deleted, and the copy's SHA-256 must
+  // match the pinned hash (either line-ending shape)
+  // before PowerShell sees it — a swapped extraction
+  // refuses instead of running with admin rights. The
+  // script writes filters.xml beside itself, which lands
+  // in SecureDir with it.
+  Log('DisarmKillSwitchOrAbort: helper state unknown (missing helper?) — running the static WFP disarm script from the ACL-locked folder, hash-verified');
+  ScriptPath := SecureFilePath('ember-wfp-disarm.ps1');
+  if ScriptPath = '' then
+    AbortKillSwitchArmed('no ACL-locked folder could be created for the static WFP disarm script, and it must not run elevated from {tmp}');
   ExtractTemporaryFile('ember-wfp-disarm.ps1');
+  ExtractedPath := ExpandConstant('{tmp}\ember-wfp-disarm.ps1');
+  DeleteFile(ScriptPath);
+  if not FileCopy(ExtractedPath, ScriptPath, True) then
+  begin
+    DeleteFile(ExtractedPath);
+    AbortKillSwitchArmed('the static WFP disarm script could not be moved into the ACL-locked folder');
+  end;
+  DeleteFile(ExtractedPath);
+  Hash := Lowercase(GetSHA256OfFile(ScriptPath));
+  if (Hash <> WfpDisarmSha256Lf) and (Hash <> WfpDisarmSha256Crlf) then
+    AbortKillSwitchArmed('the static WFP disarm script does not match its pinned SHA-256 (' + Hash + ') — refusing to run it elevated');
   if not Exec(ExpandConstant('{cmd}'),
     '/C powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\ember-wfp-disarm.ps1') + '"',
+    ScriptPath + '"',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
     AbortKillSwitchArmed('the static WFP disarm script exited ' + IntToStr(ResultCode));
   Log('DisarmKillSwitchOrAbort: static WFP disarm script verified no Ember filters remain');
@@ -2069,7 +2878,9 @@ end;
 procedure RemoveOvpnAdapterIfPresent;
 var
   ResultCode: Integer;
-  Script, OutFile: String;
+  Script, ScriptPath, OutFile: String;
+  Written: AnsiString;
+  WrittenStr: String;
   Lines: TArrayOfString;
   I: Integer;
 begin
@@ -2083,18 +2894,30 @@ begin
     '  if ($LASTEXITCODE -ne 0) { "FAILED $($ad.PnPDeviceID) $LASTEXITCODE"; exit 1 }' + #13#10 +
     '  "REMOVED $($ad.PnPDeviceID)"' + #13#10 +
     '}' + #13#10;
-  if not SaveStringToFile(ExpandConstant('{tmp}\ember-ovpn-adapter.ps1'), Script, False) then
+  // Round 2 (Low): script + output in SecureDir only,
+  // written fresh and read back before the elevated run.
+  ScriptPath := SecureFilePath('ember-ovpn-adapter.ps1');
+  OutFile := SecureFilePath('ember-ovpn-adapter.txt');
+  if (ScriptPath = '') or (OutFile = '') or
+     not SaveStringToFile(ScriptPath, Script, False) or
+     not LoadStringFromFile(ScriptPath, Written) then
   begin
-    Log('RemoveOvpnAdapterIfPresent: could not write the adapter script — adapter check skipped loudly');
+    Log('RemoveOvpnAdapterIfPresent: could not write the adapter script in the ACL-locked folder — adapter check skipped loudly instead of running from {tmp}');
     SuppressibleMsgBox('The uninstaller could not check for the old Ralysnd Ember OpenVPN network adapter. If it is still present, remove "' + OvpnAdapterName + '" in Device Manager.', mbInformation, MB_OK, IDOK);
     Exit;
   end;
-  OutFile := ExpandConstant('{tmp}\ember-ovpn-adapter.txt');
+  WrittenStr := Written;
+  if WrittenStr <> Script then
+  begin
+    Log('RemoveOvpnAdapterIfPresent: the written adapter script does not read back as written — refusing to run it elevated');
+    SuppressibleMsgBox('The uninstaller could not check for the old Ralysnd Ember OpenVPN network adapter. If it is still present, remove "' + OvpnAdapterName + '" in Device Manager.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
   DeleteFile(OutFile);
   ResultCode := -1;
   Exec(ExpandConstant('{cmd}'),
     '/C powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
-    ExpandConstant('{tmp}\ember-ovpn-adapter.ps1') + '" > "' + OutFile + '" 2>nul',
+    ScriptPath + '" > "' + OutFile + '" 2>nul',
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if LoadStringsFromFile(OutFile, Lines) then
     for I := 0 to GetArrayLength(Lines) - 1 do
@@ -2313,6 +3136,13 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
+    // Round 2 (Medium): capture the TUN ownership proof
+    // BEFORE anything can delete the registration (the app
+    // cleanup does, in the default install) — it is what
+    // lets RemoveTunService remove {app}\TunService
+    // ownership-proven instead of orphaning it.
+    TunOwnershipBeforeCleanup := TunServiceOwnership;
+    TunBinaryBeforeCleanup := ServiceBinaryPath(TunServiceName);
     DeleteAllData := AskDeleteAllData;
     // REPAIR 2091 (Medium 18): missing helpers are named up
     // front, loudly — their duties run through the
@@ -2363,5 +3193,16 @@ begin
       RegDeleteKeyIfEmpty(HKCU, KeptKey);
     end;
     RemoveDir(ExpandConstant('{app}'));
+  end;
+end;
+
+// Round 2 (Low): the ACL-locked script folder never
+// outlives the uninstaller, on any path (completed,
+// aborted by a gate, or failed).
+procedure DeinitializeUninstall;
+begin
+  try
+    CleanupSecureDir;
+  except
   end;
 end;

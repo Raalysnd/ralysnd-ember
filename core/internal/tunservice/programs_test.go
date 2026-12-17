@@ -21,20 +21,21 @@ import (
 // appSource is an app's connection on the adapter, as the stack sees it.
 var appSource = netip.MustParseAddrPort("198.18.0.1:50000")
 
-// fakeOwners makes findProgram answer by the source port; it counts the
-// lookups.
+// fakeOwners makes findOwner answer by the source port; it counts the
+// lookups. findProgram derives from findOwner, so TCP decisions see
+// the same fakes.
 func fakeOwners(t *testing.T, byPort map[uint16]string) *atomic.Int32 {
 	t.Helper()
-	old := findProgram
+	old := findOwner
 	var lookups atomic.Int32
-	findProgram = func(_ bool, source netip.AddrPort) (string, error) {
+	findOwner = func(_ bool, source netip.AddrPort) (programOwner, error) {
 		lookups.Add(1)
 		if path, ok := byPort[source.Port()]; ok {
-			return path, nil
+			return programOwner{pid: uint32(source.Port()), path: path}, nil
 		}
-		return "", errors.New("no such socket")
+		return programOwner{}, errors.New("no such socket")
 	}
-	t.Cleanup(func() { findProgram = old })
+	t.Cleanup(func() { findOwner = old })
 	return &lookups
 }
 

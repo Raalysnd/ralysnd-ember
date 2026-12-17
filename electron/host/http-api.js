@@ -165,9 +165,9 @@ function createHttpApi(deps) {
   /* REPAIR 2091 (Low): idle expiry — lazy rotation alone meant
    * a stolen token stayed valid through any idle period (its
    * next use would rotate it). After TOKEN_IDLE_MS with no
-   * authenticated request, both tokens are dead; only main's
-   * one-time bootstrap (window reload on show/focus) mints a
-   * fresh one. deps.tokenIdleMs is the test seam. */
+   * authenticated request, both tokens are dead; only main
+   * mints a fresh one (refreshIdleToken on show/focus, or
+   * the one-time bootstrap). deps.tokenIdleMs is the seam. */
   const TOKEN_IDLE_MS = deps.tokenIdleMs > 0 ? deps.tokenIdleMs : 2 * 60 * 60 * 1000;
   let token = crypto.randomBytes(24).toString('hex');
   let tokenIssuedAt = Date.now();
@@ -1133,6 +1133,24 @@ function createHttpApi(deps) {
     /* Main-only: has the session token idle-expired? Main
      * reloads the window through bootstrapPath() on show. */
     tokenIdleExpired() { return tokenIdleExpired(); },
+    /* REPAIR 2091 round 2 (Low): idle recovery WITHOUT a
+     * renderer reload (the reload threw away in-memory
+     * unsaved UI state). Main-only, same trust as the
+     * bootstrap reload it replaces — main already holds the
+     * bootstrap secret, and show/focus is user presence.
+     * Mints a FRESH token (the idle one stays dead, previous
+     * cleared — a stolen token gains nothing), resets the
+     * idle clock, and returns the cookie for main to plant
+     * via session.cookies.set. Null when not idle-expired. */
+    refreshIdleToken() {
+      if (!tokenIdleExpired()) return null;
+      token = crypto.randomBytes(24).toString('hex');
+      previousToken = '';
+      previousTokenUntil = 0;
+      tokenIssuedAt = Date.now();
+      lastAuthedAt = Date.now();
+      return { name: COOKIE_NAME, value: token };
+    },
     get port() { return port; },
     get portFile() { return portFilePath; },
   };

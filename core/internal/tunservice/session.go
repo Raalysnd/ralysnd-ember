@@ -46,6 +46,10 @@ type session struct {
 	// 2 closed. devClosed/filtersClosed make close repeatable for a
 	// placeholder closed before its device existed.
 	mu            sync.Mutex
+	// closeMu serializes close() itself: a background retry and
+	// an explicit retry (open/Close) must not close the device
+	// or filters concurrently.
+	closeMu       sync.Mutex
 	state         int
 	devClosed     bool
 	filtersClosed bool
@@ -279,6 +283,8 @@ func closeWithRetry(what string, closeFn func() error) bool {
 // repeatable: a placeholder closed before its device existed does not
 // consume the cleanup of the real session.
 func (s *session) close() {
+	s.closeMu.Lock()
+	defer s.closeMu.Unlock()
 	s.mu.Lock()
 	s.state = 2
 	dev, filters := s.dev, s.filters
@@ -305,6 +311,17 @@ func (s *session) close() {
 			s.mu.Unlock()
 		}
 	}
+}
+
+// closeComplete reports whether everything close() had to remove
+// is gone. A session that is not complete must stay reachable
+// (Server.retireSession keeps the reference and retries): dropping
+// it would strand the adapter or the DNS filters with nobody left
+// to remove them.
+func (s *session) closeComplete() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return (s.dev == nil || s.devClosed) && (s.filters == nil || s.filtersClosed)
 }
 
 // forward carries an app's connection from src to dst: DNS over TCP is

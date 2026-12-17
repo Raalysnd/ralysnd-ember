@@ -101,13 +101,16 @@ func TestClientHashPin(t *testing.T) {
 	}
 }
 
-// REPAIR 2091 (Medium 15): a cached UDP owner must not give a
-// direct verdict to a different program that reused the port.
+// REPAIR 2091 (Medium 15), round 2: a reused port is re-judged
+// by its new program — at the next owner revalidation (ownerTTL)
+// and, for a new flow, on its first packet (see the round-2
+// relay tests). The judging cache alone never sends a packet
+// direct; the relay's fresh lookup does that.
 func TestUDPOwnerCachePortReuse(t *testing.T) {
-	owner := `C:\Games\steam.exe`
-	old := findProgram
-	findProgram = func(bool, netip.AddrPort) (string, error) { return owner, nil }
-	defer func() { findProgram = old }()
+	owner := programOwner{pid: 111, path: `C:\Games\steam.exe`}
+	old := findOwner
+	findOwner = func(bool, netip.AddrPort) (programOwner, error) { return owner, nil }
+	defer func() { findOwner = old }()
 
 	s, _ := coreSession(t, tunapi.Program{Name: "steam.exe"})
 	source := port(51000)
@@ -115,9 +118,15 @@ func TestUDPOwnerCachePortReuse(t *testing.T) {
 	if got := s.udpRoute(source, dst); got != udpDirect {
 		t.Fatalf("listed program verdict = %v, want direct", got)
 	}
-	// The port is reused by another program within the cache
-	// TTL: the cached direct verdict must be revalidated.
-	owner = `C:\Users\x\Downloads\other.exe`
+	// The port is reused by another program; once the cached
+	// identity ages past ownerTTL it is revalidated and the
+	// new program does not inherit the direct verdict.
+	owner = programOwner{pid: 222, path: `C:\Users\x\Downloads\other.exe`}
+	s.owners.mu.Lock()
+	entry := s.owners.seen[source]
+	entry.at = entry.at.Add(-2 * ownerTTL)
+	s.owners.seen[source] = entry
+	s.owners.mu.Unlock()
 	if got := s.udpRoute(source, dst); got == udpDirect {
 		t.Fatal("reused port inherited the previous program's direct verdict")
 	}

@@ -195,46 +195,79 @@ func programName(path string) string {
 	return path
 }
 
-// findProgram is the executable of the program whose socket has source as
-// its local address ("" with an error when none is found); tests replace
-// it.
-var findProgram = ownerPath
+// programOwner is the identity of the program behind a socket: its
+// process and that process's executable. The pair is what a cached
+// UDP verdict is bound to — a port taken over by another program
+// differs in pid, in path, or both, so revalidation re-judges it.
+// (The same pid at the same path is the same program restarted,
+// whose verdict is the same either way, so no process-start stamp
+// is needed to tell verdicts apart.)
+type programOwner struct {
+	pid  uint32
+	path string
+}
+
+// ownerPath is the executable of the program whose socket has source
+// as its local address ("" with an error when none is found).
+func ownerPath(udp bool, source netip.AddrPort) (string, error) {
+	owner, err := ownerIdentity(udp, source)
+	return owner.path, err
+}
+
+// findOwner is ownerIdentity; tests replace it. findProgram is the
+// path alone, for the TCP decision (once per connection, never per
+// packet); tests replace it too.
+var findOwner = ownerIdentity
+
+var findProgram = func(udp bool, source netip.AddrPort) (string, error) {
+	owner, err := findOwner(udp, source)
+	return owner.path, err
+}
 
 // owners keeps the programs of UDP ports a moment: a port whose UDP is
 // refused is asked about again with each packet.
 type owners struct {
 	mu   sync.Mutex
-	seen map[netip.AddrPort]owner
+	seen map[netip.AddrPort]ownerEntry
 }
 
-type owner struct {
-	path string
-	at   time.Time
+type ownerEntry struct {
+	owner programOwner
+	at    time.Time
 }
 
 const (
-	// ownerTTL is how long a UDP port's program is kept.
-	// REPAIR 2091 (Medium 15): 5s was a port-reuse leak — a
-	// program that exited and whose port another program took
-	// inherited the first program's direct verdict. The cache
-	// now only spares the socket-table scan for verdicts that
-	// fail closed (through the VPN, or refused); a DIRECT
-	// verdict is always revalidated fresh (udpRoute), and the
-	// TTL is short for the rest.
+	// ownerTTL is how long a UDP flow's program identity is
+	// trusted before it is revalidated against the socket
+	// table. REPAIR 2091 round 2 (Medium 15 perf): the first
+	// 2091 fix revalidated a direct verdict on EVERY packet —
+	// a full socket-table scan plus ProcessPath per packet of
+	// a split-tunnel call/game or an only-mode program, a
+	// CPU/battery regression in exactly the high-rate case.
+	// The identity is now cached per flow (udpRelay.route)
+	// and in this table, for at most ownerTTL: the scan runs
+	// at most once a second per flow, never per packet. A new
+	// flow always starts with a fresh lookup, so a reused
+	// port's new program is judged as itself before any of
+	// its packets go direct; within a live flow a takeover
+	// is caught at the next revalidation, at most ownerTTL
+	// later, when the pid/path no longer match.
 	ownerTTL = time.Second
 	// maxOwners bounds owners.
 	maxOwners = 4096
 )
 
 // udp is the program of the UDP port source, and whether the
-// answer came from the cache (a direct verdict on a cached
-// answer must be revalidated with udpFresh before it is used).
-func (o *owners) udp(source netip.AddrPort) (string, bool) {
+// answer came from the cache. This is the flow-judging answer
+// (takeUDP): a cached direct answer there only takes the flow;
+// the relay revalidates fresh before sending anything direct
+// (udpRelay.route), so the cache cannot leak a packet.
+func (o *owners) udp(source netip.AddrPort) (programOwner, bool) {
 	now := time.Now()
 	o.mu.Lock()
 	if e, ok := o.seen[source]; ok && now.Sub(e.at) < ownerTTL {
 		o.mu.Unlock()
-		return e.path, true
+		return e.owner, true
 	}
 	o.mu.Unlock()
 	return o.udpFresh(source), false
@@ -243,15 +276,25 @@ func (o *owners) udp(source netip.AddrPort) (string, bool) {
 // udpFresh looks the port's program up now, ignoring and
 // refreshing the cache: the owner at this moment, so a reused
 // port is judged by its new program, never its old one.
-func (o *owners) udpFresh(source netip.AddrPort) string {
-	path := lookProgram(true, source)
+func (o *owners) udpFresh(source netip.AddrPort) programOwner {
+	owner := lookOwner(true, source)
 	o.mu.Lock()
 	if o.seen == nil || len(o.seen) >= maxOwners {
-		o.seen = map[netip.AddrPort]owner{}
+		o.seen = map[netip.AddrPort]ownerEntry{}
 	}
-	o.seen[source] = owner{path: path, at: time.Now()}
+	o.seen[source] = ownerEntry{owner: owner, at: time.Now()}
 	o.mu.Unlock()
-	return path
+	return owner
+}
+
+// lookOwner is findOwner, the zero identity when it finds none.
+func lookOwner(udp bool, source netip.AddrPort) programOwner {
+	owner, err := findOwner(udp, source)
+	if err != nil {
+		logx.Debug("TUN: no program found for source=%s udp=%v err=%s", source, udp, logx.Err(err))
+		return programOwner{}
+	}
+	return owner
 }
 
 // lookProgram is findProgram, "" when it finds none.

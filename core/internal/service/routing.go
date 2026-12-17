@@ -172,7 +172,9 @@ func (d *Daemon) TunnelAllowsUDP(host, port string) bool {
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
 		ip = ip.Unmap()
-		if tunnelDeadEnd(ip) || !ip.IsGlobalUnicast() || ip.IsPrivate() {
+		// LocalAddress adds CGNAT shared space and broadcast,
+		// which IsGlobalUnicast/IsPrivate alone let through.
+		if tunnelDeadEnd(ip) || !ip.IsGlobalUnicast() || ip.IsPrivate() || proxy.LocalAddress(host) {
 			return false
 		}
 	}

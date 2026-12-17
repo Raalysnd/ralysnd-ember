@@ -251,6 +251,11 @@ func (d *Daemon) wake(e *proxyEngine, why wakeReason) error {
 	// proof through the client path, not by wake success here.
 	if !first {
 		logx.Info("proxy woke up for a connection account=%s took=%s", logx.Email(d.pool.ActiveName()), time.Since(started).Round(time.Millisecond))
+		// Sleep cleared the traffic proof; waking re-proves it,
+		// or Connected would never return until a manual test.
+		if why != wakeForTest {
+			go d.autoTest(e, "proxy woke")
+		}
 		return nil
 	}
 	// The line "connected to Mozilla" (connectEngine) already says it.
@@ -315,6 +320,9 @@ func (d *Daemon) sleepIfIdle(e *proxyEngine) bool {
 	if c == nil {
 		return false
 	}
+	// Asleep is not Connected: the proof ends with the session
+	// it was earned on.
+	d.clearProven(e)
 	_ = c.Close()
 	if err := proxy.WriteIdleStatus(e.statusFile, proxy.StatusSleeping); err != nil {
 		logx.Warn("writing status file failed path=%s err=%s", e.statusFile, logx.Err(err))

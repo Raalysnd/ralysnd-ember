@@ -14,19 +14,24 @@ import (
 	"github.com/armanlife/firefox-vpn-client/core/internal/tunapi"
 )
 
-// ownerPath is the executable of the program whose socket has source as
-// its local address: the socket's inode from /proc/net, then the process
-// that holds it (the service runs as root, so it may look at every one).
-func ownerPath(udp bool, source netip.AddrPort) (string, error) {
+// ownerIdentity is the program whose socket has source as its local
+// address: the socket's inode from /proc/net, then the process that
+// holds it (the service runs as root, so it may look at every one),
+// and that process's executable.
+func ownerIdentity(udp bool, source netip.AddrPort) (programOwner, error) {
 	inode, uid, err := socketInode(udp, source)
 	if err != nil {
-		return "", err
+		return programOwner{}, err
 	}
 	pid, err := socketOwner(inode, uid)
 	if err != nil {
-		return "", err
+		return programOwner{}, err
 	}
-	return tunapi.ProcessPath(uint32(pid))
+	path, err := tunapi.ProcessPath(uint32(pid))
+	if err != nil {
+		return programOwner{}, err
+	}
+	return programOwner{pid: uint32(pid), path: path}, nil
 }
 
 // procNet is where the kernel lists the sockets; tests replace it.

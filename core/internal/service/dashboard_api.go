@@ -240,7 +240,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	view.SystemProxy = cfg.SystemProxy.Mode
 	view.AutoConnecting = d.autoConnect != nil
 	view.ConnectPending = d.connectAttempt != nil
-	view.TrafficProven = d.engine != nil && d.provenEngine == d.engine && !d.off
+	view.TrafficProven = d.trafficProvenLocked(d.engine, time.Now())
 	view.ConnectFailure = d.connectFailure
 	view.Selection = cfg.Proxy.Country
 	view.NetworkChangedAt = d.networkChangedAt
@@ -271,6 +271,20 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	d.mu.Unlock()
 
 	if engine != nil {
+		// An expired traffic proof is renewed by one automatic
+		// test (at most once per provenMaxAge): a healthy
+		// tunnel returns to Connected, a dead one stays
+		// unproven instead of keeping a stale Connected.
+		d.mu.Lock()
+		renew := !d.proofRetryAt.IsZero() && !time.Now().Before(d.proofRetryAt) &&
+			d.engine == engine && !d.off
+		if renew {
+			d.proofRetryAt = time.Now().Add(provenMaxAge)
+		}
+		d.mu.Unlock()
+		if renew {
+			go d.autoTest(engine, "traffic proof expired")
+		}
 		if controller := engine.currentController(); controller != nil {
 			status := controller.CurrentStatus("")
 			view.Pass = &status
@@ -908,21 +922,24 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, controller *proxy.Contro
 	}
 	exit := result.Exit()
 	d.mu.Lock()
-	if d.engine == engine && !d.off {
+	current := d.engine == engine && !d.off
+	if current {
 		d.lastTest = &result
 		if exit.IP() != "" {
 			d.exit = &exit
 		}
-		// A passed test with a verified exit is proof; a
-		// failed one withdraws it, so Connected never
-		// outlives the last evidence (REPAIR 2091, Medium 14).
-		if result.OK && exit.IP() != "" {
-			d.provenEngine, d.provenAt = engine, time.Now()
-		} else if d.provenEngine == engine {
-			d.provenEngine, d.provenAt = nil, time.Time{}
-		}
 	}
 	d.mu.Unlock()
+	// A passed test with a verified exit is proof; a failed
+	// one withdraws it, so Connected never outlives the last
+	// evidence (REPAIR 2091, Medium 14).
+	if current {
+		if result.OK && exit.IP() != "" {
+			d.markProven(engine)
+		} else {
+			d.clearProven(engine)
+		}
+	}
 	if !result.OK {
 		logx.Warn("connection test failed reason=%s err=%s", why, result.Error)
 		return result

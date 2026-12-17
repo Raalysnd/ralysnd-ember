@@ -796,6 +796,14 @@ func TestSecureTempExecution(t *testing.T) {
 		"func verifyFileHash(path string, want [32]byte) error",
 		"WinVerifyTrustEx",
 		"func verifyMicrosoftBootstrapper(path string) error",
+		// REPAIR 2091 round 2 (Low): the signer is identified
+		// from the PKCS#7 message and its subject
+		// organization must be exactly Microsoft Corporation.
+		"CryptMsgGetParam",
+		"cmsgSignerCertInfoParam",
+		"CERT_FIND_SUBJECT_CERT",
+		"CERT_NAME_ATTR_TYPE",
+		`"Microsoft Corporation"`,
 	} {
 		if !strings.Contains(secure, need) {
 			t.Fatalf("securetemp_windows.go must contain %q (REPAIR 2091 High 3)", need)
@@ -820,6 +828,19 @@ func TestSecureTempExecution(t *testing.T) {
 	} {
 		if !strings.Contains(boot, need) {
 			t.Fatalf("webview2_setup_windows.go must contain %q (REPAIR 2091 High 3)", need)
+		}
+	}
+	// REPAIR 2091 round 2 (Low) regression lock: the old
+	// signer check accepted ANY embedded certificate whose
+	// subject contained "Microsoft" — a foreign signer whose
+	// chain passes through a Microsoft CA passed. That shape
+	// must never return.
+	for _, banned := range []string{
+		"CertEnumCertificatesInStore",
+		`strings.Contains(subject, "Microsoft")`,
+	} {
+		if strings.Contains(secure, banned) {
+			t.Fatalf("securetemp_windows.go must not contain %q — the signer certificate itself must be Microsoft Corporation (REPAIR 2091 round 2)", banned)
 		}
 	}
 	// The pre-exec verify must precede the process start.

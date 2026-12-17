@@ -346,7 +346,12 @@ const DISK_SCRUB_RES = [
   [/(\/home\/)[^/\s'")]+/g, '$1[user]'],
   [/\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\](?::\d{1,5})?/g, '[ip]'],
   [/\b[0-9a-fA-F]{0,4}::[0-9a-fA-F:.]*(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
-  [/\b(?=[0-9a-fA-F:]*[a-fA-F])[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}\b/g, '[ip]'],
+  /* REPAIR 2091 round 2 (Low): full-form IPv6 with NO a-f
+   * letter (2001:4860:4860:0:0:0:0:8888) leaked — the old
+   * rule demanded a hex letter. 6-8 colon groups is an
+   * address (or a MAC) by shape; diagnostics carry one
+   * colon (port:10808), times two (12:34:56). */
+  [/\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
   [/\b(?:bearer|basic)\s+[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],

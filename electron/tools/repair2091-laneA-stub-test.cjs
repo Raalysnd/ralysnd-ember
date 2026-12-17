@@ -60,6 +60,29 @@ async function main() {
   check('M1 redirect hop re-validated in fetchTextNet',
     /fetchTextHopRefusal\(next, originalClass\)/.test(mainSrc) &&
     /https to http redirect downgrade/.test(mainSrc));
+  /* Round 2: mapped/compatible/NAT64/6to4 embedded IPv4 in
+   * the hex spelling WHATWG URL actually yields, plus loose
+   * IPv4 spellings classified without the URL parser. */
+  const urlCls = (u) => ssrf.cls(new URL(u).hostname);
+  check('M1r2 mapped/compatible/NAT64 hex forms classify by embedded IPv4',
+    urlCls('http://[::ffff:7f00:1]/') === 'loopback' &&
+    urlCls('http://[::ffff:a9fe:a9fe]/') === 'private' &&
+    urlCls('http://[::7f00:1]/') === 'loopback' &&
+    urlCls('http://[64:ff9b::a9fe:a9fe]/') === 'private' &&
+    urlCls('http://[64:ff9b:1:a9fe:a9:fe00::]/') === 'private' &&
+    urlCls('http://[2002:7f00:1::]/') === 'loopback' &&
+    urlCls('http://[::ffff:808:808]/') === 'public' &&
+    urlCls('http://[64:ff9b::808:808]/') === 'public' &&
+    urlCls('http://[2606:4700:4700::1111]/') === 'public');
+  check('M1r2 mapped loopback/metadata refused as redirect and first hop',
+    !!ssrf.refusal(new URL('http://[::ffff:7f00:1]:49202/connections'), 'public') &&
+    !!ssrf.refusal(new URL('http://[::ffff:a9fe:a9fe]/latest/meta-data/'), 'private') &&
+    !!ssrf.refusal(new URL('http://[64:ff9b::a9fe:a9fe]/'), 'public'));
+  check('M1r2 loose IPv4 spellings classify (hex/decimal/octal/short)',
+    ssrf.cls('0x7f000001') === 'loopback' && ssrf.cls('2130706433') === 'loopback' &&
+    ssrf.cls('0177.0.0.1') === 'loopback' && ssrf.cls('127.1') === 'loopback' &&
+    ssrf.cls('0xa9fea9fe') === 'private' && ssrf.cls('999.1.1.1') === 'private' &&
+    ssrf.cls('123.example.com') === 'public');
 
   /* Medium 2: proc/start arg confinement. */
   const { ProcManager } = require(path.join(hostDir, 'proc-manager'));
@@ -171,6 +194,22 @@ async function main() {
     check('M18 quit sync settle stops TUN service',
       order.join('>') === 'killAllSync>tunStopSync', order.join('>'));
   }
+  {
+    /* Round 2 Low: sync order mirrors async — TUN stop
+     * BEFORE kill-switch disarm and proxy restore. */
+    const order = [];
+    const qs = new QuitSettle({
+      proc: { killAllSync: () => order.push('killAllSync') },
+      tun: { serviceStopSync: () => order.push('tunStopSync') },
+      killswitch: { disarmSync: () => order.push('disarmSync') },
+      sysproxy: { restoreSync: () => order.push('restoreSync') },
+      log: { log: () => {} },
+    });
+    qs.syncSettle();
+    check('Lowr2 sync settle: TUN stop before disarm/restore',
+      order.join('>') === 'killAllSync>tunStopSync>disarmSync>restoreSync',
+      order.join('>'));
+  }
   const { createWinService } = require(path.join(hostDir, 'win-service'));
   {
     const ws = createWinService({ runSync: () => ({ code: 1062 }) });
@@ -189,6 +228,9 @@ async function main() {
     scrubbed.includes('plain words stay'), scrubbed);
   check('M6 diagnostics labels survive (port:/code:)',
     scrubChildLineForDisk('port:10808 code:0').includes('port:10808'));
+  check('M6r2 numeric-only full-form IPv6 scrubbed, time/port survive',
+    !scrubChildLineForDisk('dial 2001:4860:4860:0:0:0:0:8888 ok').includes('2001:4860') &&
+    scrubChildLineForDisk('at 12:34:56 port:10808').includes('12:34:56'));
 
   /* Medium 7 + 9: state backup + quit tail pins. */
   check('M7 .bak rotation gated on known-good main (async parse + sync flag)',
@@ -216,6 +258,23 @@ async function main() {
   check('Low token idle expiry + bootstrap re-mint',
     /TOKEN_IDLE_MS/.test(httpApiSrc) && /tokenIdleExpired\(\)/.test(httpApiSrc) &&
     /bootstrap mints a FRESH token/.test(httpApiSrc));
+  {
+    /* Round 2 Low: idle recovery re-mints in place (cookie
+     * plant), no renderer reload / state loss; reload is
+     * only the plant-failure fallback. */
+    const { createHttpApi } = require(path.join(hostDir, 'http-api'));
+    const api = createHttpApi({ log: { log: () => {} }, tokenIdleMs: 50 });
+    const freshBefore = api.refreshIdleToken();
+    await new Promise((r) => setTimeout(r, 80));
+    const minted = api.refreshIdleToken();
+    check('Lowr2 refreshIdleToken: null while fresh, fresh cookie after idle',
+      freshBefore === null && minted && minted.name === 'ember_api' &&
+      /^[0-9a-f]{48}$/.test(minted.value) &&
+      api.tokenIdleExpired() === false && api.refreshIdleToken() === null);
+    check('Lowr2 main plants cookie in place, reload only as fallback',
+      /session\.cookies\.set\(/.test(mainSrc) &&
+      /idle cookie plant FAILED/.test(mainSrc));
+  }
   const pmSrc = read('host/proc-manager.js');
   check('Low proc log flood rate cap (hooks still see every line)',
     /log flood: /.test(pmSrc) && /w\.sent >= 200/.test(pmSrc));

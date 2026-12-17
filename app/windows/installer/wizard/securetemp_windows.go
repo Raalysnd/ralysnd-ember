@@ -24,8 +24,11 @@ package main
 //     checked against the embedded bytes right after writing
 //     AND again in startInstall immediately before CreateProcess;
 //     the bootstrapper must pass WinVerifyTrust (Authenticode
-//     chain to the system trust store) with a Microsoft signer
-//     in its embedded certificate store.
+//     chain to the system trust store) and its actual signer
+//     certificate's subject organization must be exactly
+//     Microsoft Corporation (round 2 Low: not merely some
+//     embedded certificate whose subject mentions Microsoft —
+//     a foreign signer's chain can carry a Microsoft CA cert).
 // Residual, named honestly: between the final hash check and
 // CreateProcess there is a theoretical TOCTOU window, but
 // writing in it requires write access the DACL denies to every
@@ -172,12 +175,34 @@ func verifyAuthenticode(path string) error {
 	return verifyErr
 }
 
-// authenticodeSignerIsMicrosoft proves the embedded PKCS#7 store
-// of path carries a Microsoft-issued signing certificate (subject
-// naming Microsoft). Combined with verifyAuthenticode's chain
-// validation this refuses a validly-signed-but-foreign binary
-// swapped in for the Microsoft bootstrapper: a foreign signer's
-// embedded store holds its own CA's certificates, not Microsoft's.
+// crypt32 procs x/sys/windows does not wrap, for reading the
+// PKCS#7 signer identity out of the embedded signature.
+var (
+	crypt32              = windows.NewLazySystemDLL("crypt32.dll")
+	procCryptMsgGetParam = crypt32.NewProc("CryptMsgGetParam")
+	procCryptMsgClose    = crypt32.NewProc("CryptMsgClose")
+)
+
+// cmsgSignerCertInfoParam is CMSG_SIGNER_CERT_INFO_PARAM: the
+// CERT_INFO (issuer + serial number) of the certificate that
+// actually signed the message — the shape Microsoft's own
+// Authenticode sample uses to find the signer certificate.
+const cmsgSignerCertInfoParam = 7
+
+// authenticodeSignerIsMicrosoft proves the certificate that
+// actually signed path has subject organization exactly
+// "Microsoft Corporation". REPAIR 2091 round 2 (Low): the old
+// shape accepted ANY embedded certificate whose subject
+// contained "Microsoft" — a foreign-signed binary whose chain
+// merely passes through a Microsoft CA (or that embeds a
+// Microsoft cert beside its own signer) passed. Now the
+// signer is identified from the PKCS#7 message itself
+// (CryptMsgGetParam CMSG_SIGNER_CERT_INFO_PARAM, then
+// CertFindCertificateInStore CERT_FIND_SUBJECT_CERT) and only
+// that certificate's subject is judged. Combined with
+// verifyAuthenticode's chain validation this refuses a
+// validly-signed-but-foreign binary swapped in for the
+// Microsoft bootstrapper.
 func authenticodeSignerIsMicrosoft(path string) error {
 	path16, err := windows.UTF16PtrFromString(path)
 	if err != nil {
@@ -195,29 +220,49 @@ func authenticodeSignerIsMicrosoft(path string) error {
 		return fmt.Errorf("reading the signature of %s: %w", filepath.Base(path), err)
 	}
 	defer windows.CertCloseStore(store, 0)
-	var prev *windows.CertContext
-	for {
-		cert, enumErr := windows.CertEnumCertificatesInStore(store, prev)
-		if enumErr != nil || cert == nil {
-			break
-		}
-		prev = cert
-		subject := certNameString(cert)
-		if strings.Contains(subject, "Microsoft") {
-			return nil
-		}
+	defer procCryptMsgClose.Call(uintptr(msg))
+	// Size, then fetch, the signer CERT_INFO.
+	var size uint32
+	r, _, callErr := procCryptMsgGetParam.Call(uintptr(msg),
+		cmsgSignerCertInfoParam, 0, 0, uintptr(unsafe.Pointer(&size)))
+	if r == 0 || size == 0 {
+		return fmt.Errorf("reading the signer of %s: %v", filepath.Base(path), callErr)
 	}
-	return fmt.Errorf("%s is not signed by Microsoft — refusing to run it", filepath.Base(path))
+	buf := make([]byte, size)
+	r, _, callErr = procCryptMsgGetParam.Call(uintptr(msg),
+		cmsgSignerCertInfoParam, 0, uintptr(unsafe.Pointer(&buf[0])),
+		uintptr(unsafe.Pointer(&size)))
+	if r == 0 {
+		return fmt.Errorf("reading the signer of %s: %v", filepath.Base(path), callErr)
+	}
+	signerInfo := (*windows.CertInfo)(unsafe.Pointer(&buf[0]))
+	cert, err := windows.CertFindCertificateInStore(store,
+		windows.X509_ASN_ENCODING|windows.PKCS_7_ASN_ENCODING, 0,
+		windows.CERT_FIND_SUBJECT_CERT, unsafe.Pointer(signerInfo), nil)
+	if err != nil || cert == nil {
+		return fmt.Errorf("finding the signer certificate of %s: %w", filepath.Base(path), err)
+	}
+	defer windows.CertFreeCertificateContext(cert)
+	org := certSubjectAttr(cert, "2.5.4.10") // szOID_ORGANIZATION_NAME
+	if !strings.EqualFold(strings.TrimSpace(org), "Microsoft Corporation") {
+		return fmt.Errorf("%s signer subject organization is %q, not Microsoft Corporation — refusing to run it",
+			filepath.Base(path), org)
+	}
+	return nil
 }
 
-// certNameString returns a certificate's simple display subject.
-func certNameString(cert *windows.CertContext) string {
-	n := windows.CertGetNameString(cert, windows.CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nil, nil, 0)
+// certSubjectAttr returns one subject attribute (by OID) of a
+// certificate, or "" when it has none.
+func certSubjectAttr(cert *windows.CertContext, oid string) string {
+	oidBytes := append([]byte(oid), 0)
+	n := windows.CertGetNameString(cert, windows.CERT_NAME_ATTR_TYPE, 0,
+		unsafe.Pointer(&oidBytes[0]), nil, 0)
 	if n <= 1 {
 		return ""
 	}
 	buf := make([]uint16, n)
-	windows.CertGetNameString(cert, windows.CERT_NAME_SIMPLE_DISPLAY_TYPE, 0, nil, &buf[0], n)
+	windows.CertGetNameString(cert, windows.CERT_NAME_ATTR_TYPE, 0,
+		unsafe.Pointer(&oidBytes[0]), &buf[0], n)
 	return windows.UTF16ToString(buf)
 }
 

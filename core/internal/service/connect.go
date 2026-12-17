@@ -170,6 +170,7 @@ func (d *Daemon) failConnect(attempt *connectAttempt, reason string) {
 	d.endConnectLocked()
 	d.connectFailure, d.off = reason, true
 	d.mu.Unlock()
+	d.clearProven(nil)
 	logx.Warn("connection attempts ended; the proxy is off again reason=%s", reason)
 	d.RequestRestart()
 }
@@ -234,29 +235,62 @@ func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
 // connectProof is proveConnected; tests replace it (no network there).
 var connectProof = (*Daemon).proveConnected
 
+// provenMaxAge bounds how long a traffic proof may keep the
+// tray/dashboard saying Connected. REPAIR 2091 round 2 (Low,
+// M14 residue): provenAt was written but never read and
+// clearProven had no caller, so a tunnel that died silently
+// under a running engine kept "Connected" until an engine
+// restart or a failed manual test. Proof now expires at this
+// age and is cleared on engine stop, on a network change, on
+// sleep, and when the proxy is turned off or a connect fails;
+// a fresh proof (connect, auto-test, manual test) renews it.
+const provenMaxAge = 15 * time.Minute
+
 // markProven records engine's traffic as proven (see
-// Daemon.provenEngine); clearProven withdraws it for engine.
+// Daemon.provenEngine); clearProven withdraws it for engine
+// (a nil engine withdraws any proof).
 func (d *Daemon) markProven(engine *proxyEngine) {
 	d.mu.Lock()
 	if d.engine == engine && !d.off {
 		d.provenEngine, d.provenAt = engine, time.Now()
+		d.proofRetryAt = time.Time{}
 	}
 	d.mu.Unlock()
 }
 
 func (d *Daemon) clearProven(engine *proxyEngine) {
 	d.mu.Lock()
-	if d.provenEngine == engine {
+	if engine == nil || d.provenEngine == engine {
 		d.provenEngine, d.provenAt = nil, time.Time{}
+		d.proofRetryAt = time.Time{}
 	}
 	d.mu.Unlock()
 }
 
-// trafficProven reports whether engine is the proven one.
+// trafficProven reports whether engine is the proven one and
+// the proof is still within provenMaxAge; an expired proof is
+// cleared, not merely ignored.
 func (d *Daemon) trafficProven(engine *proxyEngine) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return engine != nil && d.provenEngine == engine && !d.off
+	return d.trafficProvenLocked(engine, time.Now())
+}
+
+// trafficProvenLocked is trafficProven for a caller holding mu
+// (StatusView).
+func (d *Daemon) trafficProvenLocked(engine *proxyEngine, now time.Time) bool {
+	if engine == nil || d.provenEngine != engine || d.off {
+		return false
+	}
+	if d.provenAt.IsZero() || now.Sub(d.provenAt) >= provenMaxAge {
+		d.provenEngine, d.provenAt = nil, time.Time{}
+		// Renewal is due: StatusView launches one automatic
+		// test, so a healthy tunnel re-proves itself and a
+		// dead one stays honestly unproven.
+		d.proofRetryAt = now
+		return false
+	}
+	return true
 }
 
 // proveConnected proves the connection in two halves (REPAIR

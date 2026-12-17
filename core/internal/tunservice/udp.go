@@ -64,6 +64,14 @@ type udpRelay struct {
 	assoc        *tun.UDPAssociation
 	assocRetryAt time.Time
 	closed       bool
+	// owner is this flow's program identity, looked up fresh on
+	// the flow's first packet and revalidated at most once per
+	// ownerTTL after that (route): the socket-table scan is
+	// never per packet, and a new flow never inherits the
+	// previous flow's verdict for a reused port.
+	owner      programOwner
+	ownerAt    time.Time
+	ownerKnown bool
 }
 
 // relayUDP carries a flow takeUDP took until it ends.
@@ -86,7 +94,7 @@ func (s *session) relay(source netip.AddrPort, f packetFlow) {
 		if err != nil {
 			return
 		}
-		switch s.udpRoute(source, dst) {
+		switch r.route(dst) {
 		case udpDirect:
 			r.sendDirect(dst, b[:n])
 		case udpThroughVPN:
@@ -338,6 +346,13 @@ func (s *session) setUDPPorts(ports []tunapi.PortRange) {
 // not QUIC (port 443), so that it falls back to TCP through the VPN. Anything
 // else goes through the VPN if it can; otherwise it is refused, and a call or
 // a game told to the core (the app offers to send the program directly).
+//
+// This is the flow-judging decision (takeUDP, once when a flow starts
+// and again for each refused packet): the owner may come from the
+// ownerTTL cache, because a direct answer here only takes the flow —
+// the relay revalidates the owner fresh on the flow's first packet
+// before anything is sent direct (udpRelay.route), so a port reused
+// within the TTL cannot leak through this cache.
 func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 	set := s.programSet()
 	carried := s.carriesUDP(dst)
@@ -350,20 +365,38 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 			return udpRefused
 		}
 	}
-	path, cached := s.owners.udp(source)
-	verdict := s.udpRouteFor(set, path, dst, carried, call)
-	if verdict == udpDirect && cached {
-		// REPAIR 2091 (Medium 15): a direct verdict is the
-		// leak direction, so it is never taken from the owner
-		// cache — the port may have been reused by another
-		// program since the cache entry was written. Look the
-		// owner up fresh and judge again; the cached answer
-		// only ever spares the scan for through-VPN and
-		// refused verdicts, which fail closed.
-		path = s.owners.udpFresh(source)
-		verdict = s.udpRouteFor(set, path, dst, carried, call)
+	owner, _ := s.owners.udp(source)
+	return s.udpRouteFor(set, owner.path, dst, carried, call)
+}
+
+// route is udpRoute for a packet of this flow, with the flow's own
+// cached owner identity: looked up fresh on the first packet (a new
+// flow is always judged by the program that owns the port now, never
+// by a previous flow's program), then revalidated at most once per
+// ownerTTL. Between revalidations no socket-table scan runs, however
+// many packets the flow carries; at a revalidation a changed pid or
+// path — the port taken over by another program — is judged as the
+// new program from that packet on. The verdict itself is still
+// computed per packet from the identity, so program-list and
+// UDP-port changes apply at once.
+func (r *udpRelay) route(dst netip.AddrPort) udpVerdict {
+	s := r.sess
+	set := s.programSet()
+	carried := s.carriesUDP(dst)
+	call := callLike(dst)
+	if set.size() == 0 && !set.only {
+		if carried {
+			return udpThroughVPN
+		}
+		if !call {
+			return udpRefused
+		}
 	}
-	return verdict
+	if !r.ownerKnown || time.Since(r.ownerAt) >= ownerTTL {
+		r.owner = s.owners.udpFresh(r.source)
+		r.ownerAt, r.ownerKnown = time.Now(), true
+	}
+	return s.udpRouteFor(set, r.owner.path, dst, carried, call)
 }
 
 // udpRouteFor is udpRoute's verdict for the program at path.

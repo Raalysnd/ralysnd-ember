@@ -226,7 +226,14 @@ type Daemon struct {
 	// unproven (REPAIR 2091, Medium 14).
 	provenEngine *proxyEngine
 	provenAt     time.Time
-	dashboard      *dashboardServer
+	// proofRetryAt is when an expired proof may be renewed by
+	// an automatic test (StatusView): set on expiry, pushed a
+	// provenMaxAge out when a renewal is launched, so a dead
+	// tunnel is retested at most once per provenMaxAge and a
+	// healthy one returns to Connected instead of sitting on
+	// Connecting. Guarded by mu.
+	proofRetryAt time.Time
+	dashboard    *dashboardServer
 	pings          []proxy.LocationPing
 	pingedAt       time.Time
 
@@ -442,6 +449,8 @@ func (d *Daemon) superviseEngine() {
 			d.mu.Lock()
 			d.engine = nil
 			d.mu.Unlock()
+			// The proof was this engine's; it does not outlive it.
+			d.clearProven(engine)
 			close(engineStopped)
 			engine.stop()
 			d.noteEngineUsage(engine)
@@ -553,6 +562,9 @@ func (d *Daemon) setOn(on bool) {
 		d.connectFailure = ""
 	}
 	d.mu.Unlock()
+	if !on {
+		d.clearProven(nil)
+	}
 	if changed {
 		logx.Info("proxy turned on=%t", on)
 		d.RequestRestart()
@@ -621,6 +633,10 @@ func (d *Daemon) networkChange(up bool) {
 	d.mu.Lock()
 	d.networkChangedAt = time.Now()
 	d.mu.Unlock()
+	// The proof was earned on the old network; Connected waits
+	// for a fresh one on this network (the reconnect's
+	// auto-test, or the next connect/test).
+	d.clearProven(nil)
 	logx.Info("network changed connected=%t", up)
 	netstate.SetLabel("") // another network: its operator is asked again
 	if !up {

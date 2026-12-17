@@ -7,8 +7,8 @@ import (
 	"net/netip"
 )
 
-// ownerPath finds no program here (macOS): no program skips the VPN, and
-// no refused UDP names one.
-func ownerPath(bool, netip.AddrPort) (string, error) {
-	return "", errors.ErrUnsupported
+// ownerIdentity finds no program here (macOS): no program skips the
+// VPN, and no refused UDP names one.
+func ownerIdentity(bool, netip.AddrPort) (programOwner, error) {
+	return programOwner{}, errors.ErrUnsupported
 }

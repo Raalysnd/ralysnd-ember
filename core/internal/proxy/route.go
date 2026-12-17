@@ -98,22 +98,43 @@ func refuseThisMachine(_, address string, _ syscall.RawConn) error {
 		// Private/ULA too: a shared proxy must not become a way for
 		// other devices to scan or reach the LAN behind it. Checked
 		// on the resolved address, so a name cannot rebind into it.
-		if ip = ip.Unmap(); ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsPrivate() {
+		// CGNAT shared space (100.64/10 — the ISP's or a mesh VPN's
+		// local addresses, REPAIR 2091 round 2), the broadcast
+		// address, and multicast are local in the same way and
+		// were the gaps a deny-local client could still dial.
+		if ip = ip.Unmap(); ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsPrivate() ||
+			isCGNAT(ip) || isBroadcast(ip) || ip.IsMulticast() {
 			return ErrThisMachine
 		}
 	}
 	return nil
 }
 
+// isCGNAT reports whether ip is in 100.64.0.0/10, the shared
+// address space: carrier-grade NAT and mesh VPNs (Tailscale and
+// kin) number local devices there, so it is local, not internet.
+func isCGNAT(ip netip.Addr) bool {
+	ip = ip.Unmap()
+	return ip.Is4() && ip.As4()[0] == 100 && ip.As4()[1]&0xc0 == 64
+}
+
+// isBroadcast reports whether ip is 255.255.255.255, the local
+// network's broadcast address.
+func isBroadcast(ip netip.Addr) bool {
+	return ip.Unmap() == netip.AddrFrom4([4]byte{255, 255, 255, 255})
+}
+
 // LocalAddress reports whether host is an address of this machine or the local
-// network, which Mozilla's proxy cannot reach.
+// network, which Mozilla's proxy cannot reach. CGNAT shared space
+// and the broadcast address count as local (see refuseThisMachine).
 func LocalAddress(host string) bool {
 	ip, err := netip.ParseAddr(host)
 	if err != nil {
 		return false
 	}
 	ip = ip.Unmap()
-	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast()
+	return ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() ||
+		isCGNAT(ip) || isBroadcast(ip)
 }
 
 // decide is where a connection to host goes.

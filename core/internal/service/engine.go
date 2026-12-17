@@ -41,6 +41,16 @@ func (d *Daemon) effectiveSocksAuth(cfg config.Config) (user, password string) {
 	return cfg.Proxy.Username, cfg.Proxy.Password
 }
 
+// denyLocalListener reports whether the SOCKS listener's opener
+// must deny local destinations: whenever the listener requires
+// no login (socksUser "" — "set" mode's waiver, an explicit
+// proxy.no_auth, or none configured), except the phone's
+// private-dashboard mode, whose boundary is Android's per-app
+// VPN routing. See startEngine.
+func denyLocalListener(socksUser string, privateDashboard bool) bool {
+	return socksUser == "" && !privateDashboard
+}
+
 // proxyEngine is one running instance of the proxy: the SOCKS5/HTTP
 // listener, the upstream controller, and the location it was started for.
 // Settings changes stop it and start a new one.
@@ -153,20 +163,26 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 	routed.SetRouter(d.currentRouter())
 	engine.routed = routed
 	socksUser, socksPassword := d.effectiveSocksAuth(cfg)
-	// REPAIR 2091 (Medium 11): system-proxy "set" mode cannot
-	// present credentials, so the generated login is waived
-	// there and every local program may use the listener.
-	// That waiver no longer includes a direct bridge into
+	// REPAIR 2091 (Medium 11), round 2: whenever the listener
+	// requires no login — system-proxy "set" mode waiving the
+	// generated pair, an explicit proxy.no_auth opt-out in any
+	// mode, or no login configured — every local program may
+	// use it, so it must not also be a direct bridge into
 	// loopback/LAN: the listener's opener denies local
 	// destinations (proxy.DenyLocalOpener), and the bind
 	// check below still refuses a non-loopback listen without
-	// a login. The TUN listener keeps the plain routed opener:
-	// its clients are the authenticated TUN service carrying
-	// the whole system's traffic, LAN included.
+	// a login. (Round 1 applied this only in "set" mode; an
+	// explicit no_auth in other modes kept the bridge.) The
+	// one exception is the phone's private-dashboard mode,
+	// where Android's per-app VPN routing is the boundary and
+	// the forwarder's clients are the routed apps themselves.
+	// The TUN listener keeps the plain routed opener: its
+	// clients are the authenticated TUN service carrying the
+	// whole system's traffic, LAN included.
 	var listenerOpener interface {
 		OpenTunnel(string) (net.Conn, error)
 	} = routed
-	if socksUser == "" && cfg.SystemProxy.Mode == config.SystemProxySet {
+	if denyLocalListener(socksUser, d.privateDashboard) {
 		listenerOpener = proxy.DenyLocalOpener(routed)
 	}
 	socks := proxy.NewSOCKSServer(listenerOpener, config.HandshakeTimeout, config.IdleTimeout, cfg.Proxy.MaxConnections)

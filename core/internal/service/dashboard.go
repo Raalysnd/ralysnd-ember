@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,7 +127,9 @@ const maxSignedOut = 1024
 
 // pruneSignedOut drops expired revocations and, past the cap,
 // the earliest-expiring ones. It reports whether it changed
-// the set.
+// the set. REPAIR 2091 round 2 (Low): the eviction was a full
+// scan per evicted entry — O(n²) over a legacy flooded file at
+// load. One sort by expiry makes it O(n log n).
 func pruneSignedOut(set map[string]time.Time, now time.Time) bool {
 	changed := false
 	for value, expiry := range set {
@@ -135,17 +138,24 @@ func pruneSignedOut(set map[string]time.Time, now time.Time) bool {
 			changed = true
 		}
 	}
-	for len(set) > maxSignedOut {
-		oldest, oldestExpiry := "", time.Time{}
-		for value, expiry := range set {
-			if oldest == "" || expiry.Before(oldestExpiry) {
-				oldest, oldestExpiry = value, expiry
-			}
-		}
-		delete(set, oldest)
-		changed = true
+	if len(set) <= maxSignedOut {
+		return changed
 	}
-	return changed
+	type revocation struct {
+		value  string
+		expiry time.Time
+	}
+	entries := make([]revocation, 0, len(set))
+	for value, expiry := range set {
+		entries = append(entries, revocation{value, expiry})
+	}
+	slices.SortFunc(entries, func(a, b revocation) int {
+		return a.expiry.Compare(b.expiry)
+	})
+	for _, e := range entries[:len(entries)-maxSignedOut] {
+		delete(set, e.value)
+	}
+	return true
 }
 
 // verifySessionToken reports the expiry of a cookie value that

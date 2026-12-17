@@ -269,9 +269,15 @@ type Server struct {
 
 	mu       sync.Mutex
 	session  *session
-	closing  bool
-	listener net.Listener
-	conns    map[*tunapi.Conn]struct{}
+	// pendingClose holds sessions whose close did not finish
+	// (adapter or filters still there) until a retry completes
+	// it: the reference is kept, never dropped, so the cleanup
+	// the flags promise can actually happen (REPAIR 2091
+	// round 2). The value counts background retries spent.
+	pendingClose map[*session]int
+	closing      bool
+	listener     net.Listener
+	conns        map[*tunapi.Conn]struct{}
 	// ended is closed once an update or an uninstall asks the process to
 	// end; reason says which.
 	ended  chan struct{}
@@ -305,10 +311,24 @@ func NewServer(cfg Config) *Server {
 func (s *Server) Ended() <-chan struct{} { return s.ended }
 
 // Idle reports whether no session runs and no client is connected.
+// A session still waiting for its close to finish is not idle
+// while its background retries remain: the service stays up to
+// retry removing its adapter/filters, but a close that never
+// succeeds does not keep the service resident forever — past
+// the retry budget the reference is kept for the next open or
+// shutdown, and idle-stop may proceed.
 func (s *Server) Idle() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.session == nil && len(s.conns) == 0
+	if s.session != nil || len(s.conns) != 0 {
+		return false
+	}
+	for _, retries := range s.pendingClose {
+		if retries < sessionCloseRetries {
+			return false
+		}
+	}
+	return true
 }
 
 // Reason is why the server ended: "updated" or "uninstalled".
@@ -358,9 +378,10 @@ func (s *Server) Close() {
 	if ln != nil {
 		ln.Close()
 	}
-	if sess != nil {
-		sess.close()
-	}
+	s.retireSession(sess)
+	// Earlier sessions whose close never finished get another
+	// attempt now, while the process is still here to make it.
+	s.retryPendingClose()
 	for _, c := range conns {
 		c.Close()
 	}
@@ -507,6 +528,9 @@ func (s *Server) open(c *tunapi.Conn, m tunapi.Message, protocol int) tunapi.Mes
 	if err != nil {
 		return tunapi.Errorf(tunapi.CodeOpenFailed, "finding the client's program: %s", err)
 	}
+	// A previous session whose close never finished gets another
+	// attempt before this one starts over its adapter/filters.
+	s.retryPendingClose()
 	s.mu.Lock()
 	if s.session != nil {
 		owner := s.session.owner
@@ -542,7 +566,7 @@ func (s *Server) open(c *tunapi.Conn, m tunapi.Message, protocol int) tunapi.Mes
 	}
 	if !current {
 		// The server closed meanwhile.
-		sess.close()
+		s.retireSession(sess)
 		return tunapi.Errorf(tunapi.CodeOpenFailed, "the service is stopping")
 	}
 	name, index, luid := sess.iface()
@@ -610,7 +634,96 @@ func (s *Server) closeSession(c *tunapi.Conn) {
 	}
 	s.session = nil
 	s.mu.Unlock()
+	s.retireSession(sess)
+}
+
+// sessionCloseRetryDelay spaces the background retries of a
+// session close that keeps failing; sessionCloseRetries bounds
+// them. Past the bound the reference is still kept (pendingClose)
+// and the next open or server Close retries again — the session
+// is never simply forgotten with its filters still installed.
+// Tests shorten the delay.
+var sessionCloseRetryDelay = 5 * time.Second
+
+const sessionCloseRetries = 12
+
+// retireSession closes sess and, when the close did not finish,
+// keeps the reference in pendingClose and retries it in the
+// background. REPAIR 2091 round 2 (Low): the flags stayed clear
+// on failure, promising a later retry, but closeSession dropped
+// the only reference, so no later retry could ever happen.
+func (s *Server) retireSession(sess *session) {
+	if sess == nil {
+		return
+	}
 	sess.close()
+	if sess.closeComplete() {
+		s.mu.Lock()
+		delete(s.pendingClose, sess)
+		s.mu.Unlock()
+		return
+	}
+	s.mu.Lock()
+	if s.pendingClose == nil {
+		s.pendingClose = map[*session]int{}
+	}
+	_, known := s.pendingClose[sess]
+	if !known {
+		s.pendingClose[sess] = 0
+	}
+	s.mu.Unlock()
+	if !known {
+		logx.Warn("the TUN session did not finish closing; keeping it to retry the cleanup")
+		go s.retrySessionClose(sess)
+	}
+}
+
+// retrySessionClose retries one pending session's close with
+// spacing until it completes or the retry budget is spent.
+func (s *Server) retrySessionClose(sess *session) {
+	for range sessionCloseRetries {
+		time.Sleep(sessionCloseRetryDelay)
+		s.mu.Lock()
+		_, pending := s.pendingClose[sess]
+		s.mu.Unlock()
+		if !pending {
+			return // an explicit retry finished it meanwhile
+		}
+		sess.close()
+		if sess.closeComplete() {
+			s.mu.Lock()
+			delete(s.pendingClose, sess)
+			s.mu.Unlock()
+			logx.Info("the TUN session finished closing on retry")
+			return
+		}
+		s.mu.Lock()
+		if _, ok := s.pendingClose[sess]; ok {
+			s.pendingClose[sess]++
+		}
+		s.mu.Unlock()
+	}
+	logx.Warn("the TUN session still has not finished closing after %d retries; it stays pending for the next open or shutdown", sessionCloseRetries)
+}
+
+// retryPendingClose makes one immediate attempt on every pending
+// session (at open, so a new session does not start over the old
+// one's filters when they can now be removed, and at Close).
+func (s *Server) retryPendingClose() {
+	s.mu.Lock()
+	pending := make([]*session, 0, len(s.pendingClose))
+	for sess := range s.pendingClose {
+		pending = append(pending, sess)
+	}
+	s.mu.Unlock()
+	for _, sess := range pending {
+		sess.close()
+		if sess.closeComplete() {
+			s.mu.Lock()
+			delete(s.pendingClose, sess)
+			s.mu.Unlock()
+		}
+	}
 }
 
 // lost ends sess after its adapter went away, telling its core.
@@ -623,7 +736,7 @@ func (s *Server) lost(sess *session) {
 	s.session = nil
 	s.mu.Unlock()
 	logx.Warn("the TUN adapter went away; the TUN is stopped")
-	sess.close()
+	s.retireSession(sess)
 	_ = sess.owner.Send(tunapi.Message{Type: tunapi.TypeFailed, Code: tunapi.CodeAdapterLost, Message: "the TUN adapter was disabled or removed"})
 }
 
@@ -665,9 +778,7 @@ func (s *Server) uninstall(c *tunapi.Conn) tunapi.Message {
 	sess := s.session
 	s.session = nil
 	s.mu.Unlock()
-	if sess != nil {
-		sess.close()
-	}
+	s.retireSession(sess)
 	logx.Info("the service is removed")
 	return tunapi.Message{Type: tunapi.TypeUninstalling}
 }

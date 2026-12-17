@@ -637,8 +637,8 @@ const httpApi = createHttpApi({
   tokenRotateMs: 15 * 60 * 1000,
   tokenGraceMs: 60 * 1000,
   /* REPAIR 2091: idle expiry — 2 h without an authenticated
-   * request kills both tokens; show/focus reloads through
-   * the one-time bootstrap for a fresh one. */
+   * request kills both tokens; show/focus re-mints in place
+   * (round 2; bootstrap reload is the fallback). */
   tokenIdleMs: 2 * 60 * 60 * 1000,
   rendererDir: path.join(__dirname, 'renderer'),
   portFilePath: path.join(path.dirname(hostLog.filePath), 'ember2059-api.json'),
@@ -1507,15 +1507,26 @@ function createWindow() {
    * path is minted per load attempt. Never logged. */
   const apiUrl = () => 'http://127.0.0.1:' + httpApiPort + httpApi.bootstrapPath() + (SHOOT ? '#/home' : '');
   /* REPAIR 2091 (Low): token idle expiry — returning from tray
-   * after the idle window reloads through the one-time
-   * bootstrap (fresh token) instead of a dead 401 renderer. */
+   * after the idle window must not leave a dead 401 renderer.
+   * Round 2: re-mint in place and plant the fresh cookie via
+   * the session (main-only, same trust as the bootstrap
+   * reload) so in-memory unsaved UI state survives; the
+   * bootstrap reload remains the fallback if planting fails. */
   const recoverIdleToken = () => {
     try {
-      if (httpApi.tokenIdleExpired && httpApi.tokenIdleExpired() &&
-          win && !win.isDestroyed()) {
-        hostLog.log('ember-host: api token idle-expired — reloading window through bootstrap');
-        win.loadURL(apiUrl()).catch(() => {});
-      }
+      if (!httpApi.tokenIdleExpired || !httpApi.tokenIdleExpired() ||
+          !win || win.isDestroyed()) return;
+      const fresh = httpApi.refreshIdleToken && httpApi.refreshIdleToken();
+      if (!fresh) return;
+      hostLog.log('ember-host: api token idle-expired — re-minting session cookie in place');
+      win.webContents.session.cookies.set({
+        url: 'http://127.0.0.1:' + httpApiPort + '/',
+        name: fresh.name, value: fresh.value,
+        path: '/', httpOnly: true, sameSite: 'strict',
+      }).catch(() => {
+        hostLog.log('ember-host: idle cookie plant FAILED — reloading window through bootstrap');
+        if (win && !win.isDestroyed()) win.loadURL(apiUrl()).catch(() => {});
+      });
     } catch {}
   };
   win.on('show', recoverIdleToken);
@@ -1632,22 +1643,98 @@ function fetchTextHostClass(hostname) {
   const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
   if (h === 'localhost' || h.endsWith('.localhost')) return 'loopback';
   if (h === 'metadata.google.internal' || h === 'metadata') return 'private';
-  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
-  if (v4) {
-    const a = Number(v4[1]), b = Number(v4[2]);
+  /* REPAIR 2091 round 2 (Medium 1 residue): classify by parsed
+   * address, never by spelling. WHATWG URL normalises
+   * [::ffff:127.0.0.1] to [::ffff:7f00:1] and 0x7f000001 /
+   * 2130706433 / 0177.0.0.1 / 127.1 to 127.0.0.1 (verified in
+   * node), so the dotted-only mapped rule never fired. Parse
+   * every literal form here anyway — embedded-IPv4 IPv6
+   * (mapped, compatible, translated, NAT64, 6to4) classifies
+   * by its embedded IPv4, and loose IPv4 spellings classify
+   * even if a caller bypasses the URL parser. */
+  const classV4 = (a, b, c) => {
     if (a === 127) return 'loopback';
     if (a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) ||
         (a === 192 && b === 168) || (a === 169 && b === 254) ||
-        (a === 100 && b >= 64 && b <= 127) || a >= 224) return 'private';
+        (a === 100 && b >= 64 && b <= 127) || a >= 224 ||
+        (a === 192 && b === 0 && c === 2) || (a === 198 && b === 51 && c === 100) ||
+        (a === 203 && b === 0 && c === 113) || (a === 198 && (b === 18 || b === 19)) ||
+        (a === 192 && b === 88 && c === 99)) return 'private';
+    return 'public';
+  };
+  /* WHATWG IPv4 number: decimal, 0x hex, leading-0 octal. */
+  const v4num = (s) => {
+    if (/^0x[0-9a-f]+$/.test(s)) return parseInt(s, 16);
+    if (/^0[0-7]+$/.test(s)) return parseInt(s, 8);
+    if (/^\d+$/.test(s)) return Number(s);
+    return null;
+  };
+  const looseV4 = (s) => { // [a,b,c,d] | null, loose spellings incl. short forms
+    const parts = s.split('.');
+    if (parts.length > 4) return null;
+    const nums = parts.map(v4num);
+    if (nums.some((n) => n === null)) return null;
+    for (let i = 0; i < nums.length - 1; i++) if (nums[i] > 255) return null;
+    const last = nums[nums.length - 1];
+    if (last >= Math.pow(256, 5 - nums.length)) return null;
+    const out = nums.slice(0, -1);
+    for (let i = nums.length - 1; i < 4; i++) {
+      out.push(Math.floor(last / Math.pow(256, 3 - i)) % 256);
+    }
+    return out;
+  };
+  if (h.includes(':')) { // IPv6 literal: expand to 8 groups
+    const bare = h.replace(/%(25)?[a-z0-9_-]+$/, ''); // zone id
+    let s = bare;
+    const dottedTail = /(\d[\d.]*)$/.exec(s);
+    if (dottedTail && s.includes('.')) {
+      const v4 = looseV4(dottedTail[1]);
+      if (!v4) return 'private'; // malformed embedded IPv4: fail closed
+      s = s.slice(0, -dottedTail[1].length) +
+        ((v4[0] << 8) | v4[1]).toString(16) + ':' + ((v4[2] << 8) | v4[3]).toString(16);
+    }
+    const halves = s.split('::');
+    if (halves.length > 2) return 'private';
+    const parseGroups = (t) => (t === '' ? [] : t.split(':').map((g) =>
+      (/^[0-9a-f]{1,4}$/.test(g) ? parseInt(g, 16) : null)));
+    let g = parseGroups(halves[0]);
+    if (halves.length === 2) {
+      const tail = parseGroups(halves[1]);
+      if (g.length + tail.length > 7) return 'private';
+      g = g.concat(new Array(8 - g.length - tail.length).fill(0), tail);
+    }
+    if (g.length !== 8 || g.some((n) => n === null)) return 'private';
+    const embedded = (hi, lo) => classV4(hi >> 8, hi & 255, lo >> 8);
+    const headZero = (n) => g.slice(0, n).every((x) => x === 0);
+    if (headZero(7) && g[7] === 1) return 'loopback';            // ::1
+    if (headZero(8)) return 'private';                            // ::
+    if (headZero(5) && g[5] === 0xffff) return embedded(g[6], g[7]); // ::ffff:a.b.c.d
+    if (headZero(4) && g[4] === 0xffff && g[5] === 0) return embedded(g[6], g[7]); // translated
+    if (headZero(6)) return embedded(g[6], g[7]);                 // ::a.b.c.d compatible
+    if (g[0] === 0x64 && g[1] === 0xff9b && headZeroFrom(g, 2, 6)) {
+      return embedded(g[6], g[7]);                                // NAT64 64:ff9b::/96
+    }
+    if (g[0] === 0x64 && g[1] === 0xff9b && g[2] === 1) {
+      /* Local-use NAT64 64:ff9b:1::/48 (RFC 6052): the IPv4
+       * straddles the u-octet — a.b in g[3], c in g[4] low,
+       * d in g[5] high. */
+      return classV4(g[3] >> 8, g[3] & 255, g[4] & 255);
+    }
+    if (g[0] === 0x2002) return embedded(g[1], g[2]);             // 6to4
+    if (g[0] === 0x2001 && g[1] === 0) return 'private';          // Teredo
+    if ((g[0] & 0xffc0) === 0xfe80 || (g[0] & 0xffc0) === 0xfec0 ||
+        (g[0] & 0xfe00) === 0xfc00 || (g[0] & 0xff00) === 0xff00 ||
+        (g[0] === 0x2001 && g[1] === 0xdb8) ||
+        (g[0] === 0x100 && g[1] === 0 && g[2] === 0 && g[3] === 0)) return 'private';
     return 'public';
   }
-  if (h.includes(':')) { // IPv6 literal
-    const mapped = /::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(h);
-    if (mapped) return fetchTextHostClass(mapped[1]);
-    if (h === '::1') return 'loopback';
-    if (h === '::' || /^fe[89ab]/.test(h) || /^f[cd]/.test(h) ||
-        h.startsWith('ff') || h.startsWith('2001:db8')) return 'private';
-    return 'public';
+  function headZeroFrom(groups, from, to) {
+    return groups.slice(from, to).every((x) => x === 0);
+  }
+  const v4 = looseV4(h);
+  if (v4) return classV4(v4[0], v4[1], v4[2]);
+  if (/^[0-9a-fx.]+$/.test(h) && /\d/.test(h) && h.includes('.')) {
+    return 'private'; // numeric-looking but unparseable: fail closed
   }
   if (!h.includes('.')) return 'private'; // single-label LAN name
   if (/\.(local|lan|home|internal|intranet|corp)$/.test(h)) return 'private';
