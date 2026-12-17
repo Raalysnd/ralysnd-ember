@@ -63,34 +63,34 @@ func TestHubCapsRingMessage(t *testing.T) {
 // copula shielded the secret. Prose stays readable.
 func TestScrubLogLineSecretKeyForms(t *testing.T) {
 	cases := map[string]string{
-		`secret key is hunter2value`:   `secret key is ****`,
-		`token value is abc123secret`:  `token value is ****`,
-		`secret key: hunter2value`:     `secret key: ****`,
-		`secret key=hunter2value`:      `secret key=****`,
-		`session id is abc123session`:  `session id is ****`,
-		`api key is abc123keyvalue`:    `api key is ****`,
-		`private key is abc123keymat`:  `private key is ****`,
-		`auth token is abc123tok`:      `auth token is ****`,
-		`secretKey: abc123secret`:      `secretKey: ****`,
-		`{"secretKey":"abc123secret"}`: `{"secretKey":****}`,
-		`secret key is: hunter2value`:  `secret key is: ****`,
-		`token value is: abc123secret`: `token value is: ****`,
-		`secret-key is hunter2value`:   `secret-key is ****`,
-		`secret_key is hunter2value`:   `secret_key is ****`,
-		`session-id is abc123session`:  `session-id is ****`,
-		`secretKey is abc123secret`:    `secretKey is ****`,
-		`secretKey value is abc123secret`:   `secretKey value is ****`,
-		`secret is key hunter2value`:   `secret is key ****`,
+		`secret key is hunter2value`:      `secret key is ****`,
+		`token value is abc123secret`:     `token value is ****`,
+		`secret key: hunter2value`:        `secret key: ****`,
+		`secret key=hunter2value`:         `secret key=****`,
+		`session id is abc123session`:     `session id is ****`,
+		`api key is abc123keyvalue`:       `api key is ****`,
+		`private key is abc123keymat`:     `private key is ****`,
+		`auth token is abc123tok`:         `auth token is ****`,
+		`secretKey: abc123secret`:         `secretKey: ****`,
+		`{"secretKey":"abc123secret"}`:    `{"secretKey":****}`,
+		`secret key is: hunter2value`:     `secret key is: ****`,
+		`token value is: abc123secret`:    `token value is: ****`,
+		`secret-key is hunter2value`:      `secret-key is ****`,
+		`secret_key is hunter2value`:      `secret_key is ****`,
+		`session-id is abc123session`:     `session-id is ****`,
+		`secretKey is abc123secret`:       `secretKey is ****`,
+		`secretKey value is abc123secret`: `secretKey value is ****`,
+		`secret is key hunter2value`:      `secret is key ****`,
 		// Explicit-separator values under the bare form's
 		// 8-character floor (CI Locks: abc123s leaked in Go
 		// while the JS disk scrubber redacted it).
-		`secretKey value is abc123s`:      `secretKey value is ****`,
-		`secret key is hunter2`:           `secret key is ****`,
-		`token value is abc123`:           `token value is ****`,
-		`auth token is abc123`:            `auth token is ****`,
-		`secret is key hunter2`:           `secret is key ****`,
-		`secretKey value is "abc123s"`:    `secretKey value is ****`,
-		`secretKey value is 'abc123s'`:    `secretKey value is ****`,
+		`secretKey value is abc123s`:   `secretKey value is ****`,
+		`secret key is hunter2`:        `secret key is ****`,
+		`token value is abc123`:        `token value is ****`,
+		`auth token is abc123`:         `auth token is ****`,
+		`secret is key hunter2`:        `secret is key ****`,
+		`secretKey value is "abc123s"`: `secretKey value is ****`,
+		`secretKey value is 'abc123s'`: `secretKey value is ****`,
 		// Prose and ordinary fields are not credentials.
 		`secret key is missing`:                `secret key is missing`,
 		`secretKey value is missing`:           `secretKey value is missing`,
@@ -102,5 +102,120 @@ func TestScrubLogLineSecretKeyForms(t *testing.T) {
 		if got := scrubLogLine(in); got != want {
 			t.Errorf("scrub %q:\n got %q\nwant %q", in, got, want)
 		}
+	}
+}
+
+// REPAIR 2094 (rescan 2094 L1): compound/camel credential
+// labels leaked in Go — auth_token/authToken/tokenValue/
+// client_secret/db_password (stem not at a word boundary),
+// access_token/refreshToken, cookie/authorization space forms
+// (absent from the space list), purely alphabetic explicit
+// values (digit-or-symbol guard) and short bare values
+// (8-character floor) — while the host disk scrubber redacted
+// them. The label is now the host's grammar (compound prefix +
+// stem + compound/camel suffix) and the prose guard is the
+// host's diagnostic-word set. Every form named in
+// rescan-windows-2094-2026-12-18.md is locked here; the JS
+// side is locked in repair2094-laneA-stub-test.cjs.
+func TestScrubLogLineCompoundCamelForms(t *testing.T) {
+	cases := map[string]string{
+		`auth_token is abc123tok`:         `auth_token is ****`,
+		`authToken is abc123tok`:          `authToken is ****`,
+		`token-value is abc123tok`:        `token-value is ****`,
+		`token_value is abc123tok`:        `token_value is ****`,
+		`session_token is abc123tok`:      `session_token is ****`,
+		`bearer_token is abc123tok`:       `bearer_token is ****`,
+		`csrf_token is abc123tok`:         `csrf_token is ****`,
+		`api_token is abc123tok`:          `api_token is ****`,
+		`auth_cookie is abc123tok`:        `auth_cookie is ****`,
+		`session_cookie is abc123tok`:     `session_cookie is ****`,
+		`tokenValue is abc123tok`:         `tokenValue is ****`,
+		`secretValue is abc123tok`:        `secretValue is ****`,
+		`passwordValue is abc123tok`:      `passwordValue is ****`,
+		`cookieValue is abc123tok`:        `cookieValue is ****`,
+		`authorizationValue is abc123tok`: `authorizationValue is ****`,
+		`client_secret is abc123tok`:      `client_secret is ****`,
+		`clientSecret is abc123tok`:       `clientSecret is ****`,
+		`shared_secret is abc123tok`:      `shared_secret is ****`,
+		`app_secret is abc123tok`:         `app_secret is ****`,
+		`master_password is abc123tok`:    `master_password is ****`,
+		`user_password is abc123tok`:      `user_password is ****`,
+		`db_password is abc123tok`:        `db_password is ****`,
+		`login_password is abc123tok`:     `login_password is ****`,
+		`access_token is abc123tok`:       `access_token is ****`,
+		`refresh_token is abc123tok`:      `refresh_token is ****`,
+		`accessToken is abc123tok`:        `accessToken is ****`,
+		`refreshToken is abc123tok`:       `refreshToken is ****`,
+		`cookie is abc123tok`:             `cookie is ****`,
+		`cookie value is abc123tok`:       `cookie value is ****`,
+		`authorization is abc123tok`:      `authorization is ****`,
+		`secret is hunterx`:               `secret is ****`,
+		`password is hunterx`:             `password is ****`,
+		`secretKey value is hunterx`:      `secretKey value is ****`,
+		`token abc123`:                    `token ****`,
+		`secret hunter2`:                  `secret ****`,
+		`password hunter2`:                `password ****`,
+		// Same grammar, other separators / prefix shapes.
+		`auth_token=abc123tok`:         `auth_token=****`,
+		`clientSecret: abc123tok`:      `clientSecret: ****`,
+		`{"auth_token":"abc123tok"}`:   `{"auth_token":****}`,
+		`client secret is abc123tok`:   `client secret is ****`,
+		`my_custom_token is abc123tok`: `my_custom_token is ****`,
+		`myCustomToken is abc123tok`:   `myCustomToken is ****`,
+		`auth_token abc123tok`:         `auth_token ****`,
+		`tokenValue=abc123tok`:         `tokenValue=****`,
+		`bearer token is abc123tok`:    `bearer token is ****`,
+		`basic auth is abc123tok`:      `basic auth is ****`,
+		// Prose and ordinary fields are not credentials.
+		`secret key is missing`:         `secret key is missing`,
+		`secretKey value is missing`:    `secretKey value is missing`,
+		`token value is invalid`:        `token value is invalid`,
+		`exit code 1`:                   `exit code 1`,
+		`auth_token is missing`:         `auth_token is missing`,
+		`client_secret is missing`:      `client_secret is missing`,
+		`tokenValue is invalid`:         `tokenValue is invalid`,
+		`cookie is missing`:             `cookie is missing`,
+		`password is correct`:           `password is correct`,
+		`token expires`:                 `token expires`,
+		`secret key rotation failed`:    `secret key rotation failed`,
+		`monkey is banana`:              `monkey is banana`,
+		`keyboard is us`:                `keyboard is us`,
+		`author is alice`:               `author is alice`,
+		`token_only=false`:              `token_only=false`,
+		`the access token expires soon`: `the access token expires soon`,
+		`OAuth token refreshed`:         `OAuth token refreshed`,
+		`refresh token is required`:     `refresh token is required`,
+		`session closed`:                `session closed`,
+		`cookie policy is required`:     `cookie policy is required`,
+		`token count is 5`:              `token count is 5`,
+		`auth Basic dXNlcjpwYXNz`:       `auth Basic ****`,
+		`invalid refresh token`:         `invalid refresh token`,
+		`no refresh token available`:    `no refresh token available`,
+	}
+	for in, want := range cases {
+		if got := scrubLogLine(in); got != want {
+			t.Errorf("scrub %q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+	// Perf bound: a stem-dense shaped line at ring-cap size and
+	// a common prose line both stay in single-digit/low-double
+	// milliseconds (grammar runs bounded, RE2 linear, gate
+	// skips stem-free lines). Generous ceiling for CI load.
+	for name, line := range map[string]string{
+		"stem-dense": strings.Repeat("auth token ", 186),
+		"prose":      strings.Repeat("the quick brown fox jumps over ", 66),
+		"underscore": strings.Repeat("a_", 1024),
+		"camel":      strings.Repeat("aA", 1024),
+	} {
+		start := time.Now()
+		for i := 0; i < 20; i++ {
+			scrubLogLine(line)
+		}
+		if ms := time.Since(start).Milliseconds(); ms > 2000 {
+			t.Errorf("scrub perf %s: 20 lines took %dms", name, ms)
+		}
+	}
+	if strings.Contains(scrubLogLine(strings.Repeat("my_custom_auth_token is abc123tok ", 60)), "abc123tok") {
+		t.Errorf("compound repeat leaked secret")
 	}
 }

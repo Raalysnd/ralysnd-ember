@@ -85,6 +85,118 @@ function main() {
       'L3 disk scrub keeps prose: ' + line, scrubChildLineForDisk(line));
   }
 
+  /* ============ L1 (rescan 2094): compound/camel labels ============
+   * The enumerated label list leaked every compound whose stem
+   * was not at a word boundary (auth_token on disk AND export,
+   * authToken/tokenValue/client_secret/… on disk; Go leaked the
+   * same family plus access/refresh/cookie/authorization space
+   * forms, alphabetic explicit values and short bare values —
+   * locked in core/internal/logx/repair2094_test.go). The label
+   * is now a grammar (compound prefix + stem + compound/camel
+   * suffix) shared by disk, export and Go. Every form named in
+   * rescan-windows-2094-2026-12-18.md is locked here on disk,
+   * host export and the renderer mirror, prose included. */
+  {
+    const { scrubLogLineForExport } =
+      require(path.join(hostDir, 'host-log'));
+    const appSrc = fs.readFileSync(
+      path.join(electronDir, 'renderer', 'app.js'), 'utf8');
+    const extractFn = (src, marker) => {
+      const a = src.indexOf(marker);
+      let depth = 0;
+      for (let i = src.indexOf('{', a); i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}') { depth--; if (!depth) return src.slice(a, i + 1); }
+      }
+      throw new Error('extract: ' + marker);
+    };
+    const scrubReportLogLine = new Function(
+      extractFn(appSrc, 'function scrubReportLogLine') +
+      '\n;return scrubReportLogLine;')();
+    const compoundLeaks = [
+      'auth_token is abc123tok', 'authToken is abc123tok',
+      'token-value is abc123tok', 'token_value is abc123tok',
+      'session_token is abc123tok', 'bearer_token is abc123tok',
+      'csrf_token is abc123tok', 'api_token is abc123tok',
+      'auth_cookie is abc123tok', 'session_cookie is abc123tok',
+      'tokenValue is abc123tok', 'secretValue is abc123tok',
+      'passwordValue is abc123tok', 'cookieValue is abc123tok',
+      'authorizationValue is abc123tok', 'client_secret is abc123tok',
+      'clientSecret is abc123tok', 'shared_secret is abc123tok',
+      'app_secret is abc123tok', 'master_password is abc123tok',
+      'user_password is abc123tok', 'db_password is abc123tok',
+      'login_password is abc123tok', 'access_token is abc123tok',
+      'refresh_token is abc123tok', 'accessToken is abc123tok',
+      'refreshToken is abc123tok', 'cookie is abc123tok',
+      'cookie value is abc123tok', 'authorization is abc123tok',
+      'secret is hunterx', 'password is hunterx',
+      'secretKey value is hunterx', 'token abc123',
+      'secret hunter2', 'password hunter2',
+      /* Same grammar, other separators / prefix shapes. */
+      'auth_token=abc123tok', 'clientSecret: abc123tok',
+      '{"auth_token":"abc123tok"}', 'client secret is abc123tok',
+      'my_custom_token is abc123tok', 'myCustomToken is abc123tok',
+      'auth_token abc123tok', 'tokenValue=abc123tok',
+      'secret key=hunter2value', 'token value=abc123tok',
+      'bearer token is abc123tok', 'basic auth is abc123tok',
+    ];
+    for (const line of compoundLeaks) {
+      const secret = line.includes('hunter') ? 'hunter' : 'abc123';
+      const disk = scrubChildLineForDisk(line);
+      const exp = scrubLogLineForExport(line);
+      const rep = scrubReportLogLine(line);
+      ok(!disk.includes(secret) && !exp.includes(secret) &&
+         !rep.includes(secret) && exp === rep,
+        'L1 compound scrub hides: ' + line, disk + ' | ' + exp + ' | ' + rep);
+    }
+    const compoundProse = [
+      'secret key is missing', 'secretKey value is missing',
+      'token value is invalid', 'exit code 1',
+      'auth_token is missing', 'client_secret is missing',
+      'tokenValue is invalid', 'cookie is missing',
+      'auth_cookie is missing', 'master_password is missing',
+      'password is correct', 'token expires',
+      'secret key rotation failed', 'monkey is banana',
+      'keyboard is us',
+      'the access token expires soon', 'OAuth token refreshed',
+      'refresh token is required', 'session closed',
+      'cookie policy is required', 'token count is 5',
+      'secret key=[redacted]',
+    ];
+    /* Disk-only prose: export's older label shape over-redacts
+     * these fail-closed (author, token_only) — no leak, and
+     * widening that shape is out of this lane's scope. */
+    for (const line of ['author is alice', 'token_only=false']) {
+      ok(scrubChildLineForDisk(line) === line,
+        'L1 compound disk keeps prose: ' + line, scrubChildLineForDisk(line));
+    }
+    for (const line of compoundProse) {
+      ok(scrubChildLineForDisk(line) === line &&
+         scrubLogLineForExport(line) === line &&
+         scrubReportLogLine(line) === line,
+        'L1 compound scrub keeps prose: ' + line,
+        scrubChildLineForDisk(line) + ' | ' + scrubLogLineForExport(line));
+    }
+    /* Perf: compound-shaped lines at the disk cap stay bounded
+     * (grammar runs are segment/count bounded; sample capped). */
+    const compoundShapes = [
+      ['underscore-chain', 'a_'.repeat(1024)],
+      ['camel-chain', 'aA'.repeat(1024)],
+      ['spaced-words', 'word '.repeat(410)],
+      ['spaced-stems', 'auth token '.repeat(186)],
+      ['compound-repeat', 'my_custom_auth_token is abc123tok '.repeat(60)],
+    ];
+    for (const [name, line] of compoundShapes) {
+      const t0 = Date.now();
+      for (let i = 0; i < 200; i++) scrubChildLineForDisk(line);
+      const ms = Date.now() - t0;
+      ok(ms < 2000, 'L1 perf 200 compound ' + name + ' lines < 2000ms',
+        ms + 'ms');
+      ok(!scrubChildLineForDisk(line).includes('abc123tok'),
+        'L1 compound shape hides secret: ' + name);
+    }
+  }
+
   /* ================= M1: sample cap before scrub ================= */
   ok(DISK_SCRUB_MAX_CHARS === 2048, 'M1 disk sample cap is 2048 chars');
   const longTail = 'head ok ' + 'x'.repeat(5000) + ' secret key is tailsecret99';

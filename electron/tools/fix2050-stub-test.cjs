@@ -401,7 +401,7 @@ const SYNC_IO_DISPOSITIONS = [
   ['host/uninstall-cleanup.js', 'rmSync', 'scope (#17 analogue)', 'uninstall cleanup only: data-folder deletion when --delete-data was explicitly requested'],
   ['host/uninstall-cleanup.js', 'writeFileSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: the aggregated failure report (one short write, once per failed run, on the explicit uninstall path — the file Inno reads back into its abort message)'],
   ['host/uninstall-cleanup.js', 'unlinkSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: removal of a stale failure report at the start of a run, once per uninstall'],
-  ['host/uninstall-cleanup.js', 'readdirSync', 'scope (#17 analogue, REPAIR 2094 lane C)', 'uninstall cleanup only: naming the surviving top-level entries (capped 12) after the delete-data ACL recovery still fails — failure evidence on the explicit uninstall path, never a connect path or poll'],
+  ['host/uninstall-cleanup.js', 'readdirSync', 'scope (#17 analogue, REPAIR 2094 lane C)', 'uninstall cleanup only: naming the surviving entries (bounded recursive walk, capped 24 paths/depth 4) after the delete-data ACL recovery still fails — failure evidence on the explicit uninstall path, never a connect path or poll'],
   /* host/http-api.js — audit site #22 (BUILD 2059 R-HTTP) */
   ['host/http-api.js', 'statSync', '#22', 'static renderer-file handler: the isFile check before serving a renderer asset — a handful of stats per window open, never per poll'],
   ['host/http-api.js', 'readFileSync', '#22', 'static renderer-file handler: serving the renderer\'s own small local files fresh per window open (an updated renderer must never be served stale from a cache)'],

@@ -36,7 +36,7 @@ const SHOOT = !app.isPackaged &&
  * spawn owner; every manager entry point and child-event
  * callback runs inside a per-manager exception boundary and
  * the last-resort policy is log → sync settle → exit (R-01). */
-const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
+const { HostLog, closeAllHostLogs, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
   exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync,
   scrubChildLineForDisk, isAccessLogLine,
   probeTokenUserSid, isUserSid } = require('./host/host-log');
@@ -936,7 +936,23 @@ function coreDir() { return engineDir('core'); }
  * keep it on uninstall). Must be set before app ready, before any
  * getPath('userData') call — the store and the secret vault both live
  * under userData. Dev runs keep Electron's default userData. */
-if (app.isPackaged && !process.argv.includes('--uninstall-cleanup')) {
+if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
+  /* REPAIR 2094 (CI 50179791783): cleanup mode must never
+   * adopt <installRoot>\user-data as the Chromium profile
+   * — Chromium's async profile init (lockfile / Local
+   * State / Network stores) held the tree for the whole
+   * cleanup and delete-data's rmSync EPERM'd on it, ACL
+   * recovery or not. Point userData at a throwaway temp
+   * profile instead: Chromium, the state store, the
+   * vault and safeStorage then never touch the real
+   * user-data (nor the %APPDATA% profile a running app
+   * instance may hold). The cleanup reads the configured
+   * SOCKS port from <installRoot>\user-data directly. */
+  try {
+    app.setPath('userData', path.join(os.tmpdir(),
+      'ralysnd-ember-uninstall-cleanup-' + process.pid));
+  } catch {}
+} else if (app.isPackaged) {
   try { app.setPath('userData', path.join(appRoot(), 'user-data')); } catch {}
 }
 
@@ -3930,11 +3946,32 @@ const { runMainEntry } = require('./host/main-entry');
 runMainEntry({
   argv: process.argv,
   runCleanup: ({ deleteData }) => {
-    /* REPAIR 2094 CI: module-load hostLog holds service.log
-     * open; delete-data cannot delete an open file. */
-    try { hostLog.close(); } catch {}
+    /* REPAIR 2094 (CI 50179791783): release EVERY handle
+     * this process took at module load before the cleanup
+     * duties run, and again (idempotently, via
+     * releaseHandles) immediately before delete-data's
+     * rmSync: all HostLogs sealed (service.log + .old fd
+     * closed, later log lines go to stderr and can never
+     * reopen the file), the log scrub worker terminated,
+     * the coalesced state-save timer cancelled + async
+     * write generation invalidated (no write can
+     * resurrect a deleted tree; the vault is sync-only
+     * and never read in cleanup mode), and the Mozilla
+     * log poll stopped. Engine/Lantern managers were
+     * constructed but never started in cleanup mode (no
+     * child, no pipe, no FFI load — all lazy), and
+     * userData points at a temp profile (above), so
+     * Chromium holds nothing in the deleted trees. */
+    const releaseHandles = () => {
+      try { closeAllHostLogs(); } catch {}
+      try { stopMozillaLogPoll(); } catch {}
+      if (saveStateTimer2084) { clearTimeout(saveStateTimer2084); saveStateTimer2084 = null; }
+      saveStateDirty2084 = false;
+      saveStateGen2084++;
+    };
+    releaseHandles();
     const { runUninstallCleanup } = require('./host/uninstall-cleanup');
-    return runUninstallCleanup({ deleteData });
+    return runUninstallCleanup({ deleteData, releaseHandles });
   },
   exit: (code) => process.exit(code),
   /* FIX ROUND 2 (W-a): the W-1 job probe is launch-only work

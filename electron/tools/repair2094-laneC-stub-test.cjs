@@ -50,6 +50,163 @@ async function main() {
   ok(calls.some(([f, a]) => f.endsWith('icacls.exe') && a.includes('/T')),
     'icacls re-grants the tree recursively');
   ok(calls.some(([f]) => f === 'logger-close'), 'logger closed before data deletion (service.log handle released)');
+
+  /* REPAIR 2094 (CI 50179791783): full handle audit —
+   * owned-process ownership/exclusion shape. */
+  const owned = UC.selectOwnedProcesses([
+    { pid: 10, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\Ralysnd Ember.exe' }, // self
+    { pid: 11, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\unins000.exe' }, // parent/uninstaller
+    { pid: 12, ppid: 10, exe: 'C:\\Temp\\ember2092-custom-app\\Ralysnd Ember.exe' }, // own Chromium child
+    { pid: 13, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\TunService\\firefox-vpn-tun.exe' },
+    { pid: 14, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\core\\firefox-vpn-tun.exe' },
+    { pid: 15, ppid: 1, exe: 'C:\\Elsewhere\\Ralysnd Ember.exe' }, // foreign same-name
+    { pid: 16, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\xray\\xray.exe' }, // orphan engine
+    { pid: 17, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\lantern\\lanternd.exe' },
+    { pid: 18, ppid: 1, exe: 'C:\\ProgramData\\Ralysnd Ember\\helper.exe' },
+    { pid: 19, ppid: 1, exe: 'C:\\ProgramData\\Lantern\\lanternd.exe' }, // shared Lantern: foreign
+    { pid: 20, ppid: 1, exe: null },
+  ], {
+    installRoot: 'C:\\Temp\\ember2092-custom-app',
+    programDataEmber: 'C:\\ProgramData\\Ralysnd Ember',
+    selfPid: 10, parentPid: 11,
+  });
+  ok(JSON.stringify(owned.map((p) => p.pid)) === '[16,17,18]',
+    'owned sweep: only Ember-owned engines (self/parent/child/unins/TUN/foreign/shared-Lantern survive)',
+    JSON.stringify(owned));
+
+  /* Release order before rm: releaseHandles -> cwd ->
+   * owned sweep kill -> rm; foreign process untouched. */
+  {
+    const order = [];
+    let alive = [
+      { pid: 16, ppid: 1, exe: 'C:\\Temp\\ember2092-custom-app\\xray\\xray.exe' },
+      { pid: 15, ppid: 1, exe: 'C:\\Elsewhere\\Ralysnd Ember.exe' },
+    ];
+    const fsx2 = {
+      statSync() { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; },
+      rmSync(dir) { order.push('rm:' + dir); },
+      readdirSync() { return []; },
+      writeFileSync() {},
+      unlinkSync() {},
+    };
+    const c2 = UC.createCleanup({
+      run, fsx: fsx2,
+      log: { log: () => {}, close: () => order.push('logger-close') },
+      programData: 'C:\\ProgramData',
+      installRoot: 'C:\\Temp\\ember2092-custom-app',
+      scExe: 'C:\\Windows\\System32\\sc.exe',
+      forceWin32DeleteRecovery: true, pollMs: 1, sweepPollMs: 1, sweepTimeoutMs: 100,
+      selfPid: 10, parentPid: 11,
+      releaseHandles: async () => { order.push('releaseHandles'); },
+      cwd: () => 'C:\\Temp\\ember2092-custom-app\\user-data\\Network',
+      chdir: (d) => order.push('chdir:' + d),
+      safeCwd: 'C:\\Windows\\Temp',
+      listProcesses: async () => alive.slice(),
+      killProcess: async (pid) => { order.push('kill:' + pid); alive = alive.filter((p) => p.pid !== pid); },
+    });
+    const r2 = await c2.runCleanup({ deleteData: true });
+    const iRel = order.indexOf('releaseHandles');
+    const iChdir = order.findIndex((s) => s.startsWith('chdir:'));
+    const iKill = order.indexOf('kill:16');
+    const iRm = order.findIndex((s) => s.startsWith('rm:'));
+    ok(r2.ok === true, 'release-order run completes', JSON.stringify(r2.failures));
+    ok(iRel >= 0 && iChdir > iRel && iKill > iChdir && iRm > iKill,
+      'handles released, cwd released, owned engine stopped — all before rm', order.join(' | '));
+    ok(!order.includes('kill:15'), 'foreign same-named process never killed');
+    ok(order[iChdir] === 'chdir:C:\\Windows\\Temp', 'cwd inside user-data released to the safe dir');
+  }
+
+  /* Survivor naming is recursive: the locked file is
+   * named, not just the top-level folder. */
+  {
+    const ud = path.join('C:\\Temp\\ember2092-custom-app', 'user-data');
+    const tree = {
+      [ud]: ['Network', 'lockfile'],
+      [ud + '\\Network']: ['Cookies'],
+      [ud + '\\Network\\Cookies']: null,
+      [ud + '\\lockfile']: null,
+    };
+    const fsx3 = {
+      statSync() { const e = new Error('ENOENT'); e.code = 'ENOENT'; throw e; },
+      rmSync(dir) {
+        if (String(dir).includes('ProgramData')) return;
+        const e = new Error("EPERM, Operation not permitted: '" + dir + "'");
+        e.code = 'EPERM'; throw e;
+      },
+      readdirSync(dir) {
+        const v = tree[String(dir)];
+        if (!v) { const e = new Error('ENOTDIR'); e.code = 'ENOTDIR'; throw e; }
+        return v;
+      },
+      writeFileSync() {},
+      unlinkSync() {},
+    };
+    const c3 = UC.createCleanup({
+      run, fsx: fsx3, log: { log: () => {}, close: () => {} },
+      programData: 'C:\\ProgramData',
+      installRoot: 'C:\\Temp\\ember2092-custom-app',
+      scExe: 'C:\\Windows\\System32\\sc.exe',
+      forceWin32DeleteRecovery: true, pollMs: 1, deleteRetryMs: 1,
+      cwd: () => 'C:\\Windows\\Temp', chdir: () => {},
+      listProcesses: async () => [], killProcess: async () => {},
+    });
+    const r3 = await c3.runCleanup({ deleteData: true });
+    ok(r3.ok === false && r3.failures.some((f) =>
+      f.includes('Network\\Cookies') && f.includes('lockfile')),
+      'final EPERM names the surviving files recursively', JSON.stringify(r3.failures));
+  }
+
+  /* HostLog close seals: a log line after close goes to
+   * stderr and never reopens service.log/.old;
+   * closeAllHostLogs closes every live instance. */
+  {
+    const fs = require('fs');
+    const os = require('os');
+    const { HostLog, RotatingLogWriter, closeAllHostLogs } =
+      require(path.join(hostDir, 'host-log'));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ember2094-log-'));
+    const file = path.join(tmp, 'service.log');
+    const errLines = [];
+    const hl = new HostLog({ filePath: file, stderr: { write: (s) => errLines.push(s) } });
+    hl.log('before close');
+    hl.close();
+    fs.unlinkSync(file);
+    hl.log('after close must not reopen');
+    ok(!fs.existsSync(file), 'sealed HostLog: log after close does not reopen service.log');
+    ok(errLines.join('').includes('after close'), 'sealed HostLog: post-close lines still reach stderr');
+    const wFile = path.join(tmp, 'writer.log');
+    const w = new RotatingLogWriter(wFile, 1024 * 1024);
+    w.write('x\n'); w.close();
+    fs.unlinkSync(wFile);
+    w.write('y\n');
+    ok(!fs.existsSync(wFile), 'sealed RotatingLogWriter: write after close does not reopen');
+    const f1 = path.join(tmp, 'a.log');
+    const f2 = path.join(tmp, 'b.log');
+    const h1 = new HostLog({ filePath: f1, stderr: { write: () => {} } });
+    const h2 = new HostLog({ filePath: f2, stderr: { write: () => {} } });
+    closeAllHostLogs();
+    fs.unlinkSync(f1); fs.unlinkSync(f2);
+    h1.log('post closeAll'); h2.log('post closeAll');
+    ok(!fs.existsSync(f1) && !fs.existsSync(f2),
+      'closeAllHostLogs seals every live HostLog instance');
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+
+  /* Wiring pins: cleanup mode temp profile + handle
+   * release in main.js; Inno Exec WorkingDir {tmp}. */
+  {
+    const fs = require('fs');
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ok(mainSrc.includes("ralysnd-ember-uninstall-cleanup-' + process.pid"),
+      'main.js: cleanup mode userData is a temp profile, never user-data');
+    ok(mainSrc.includes('closeAllHostLogs()') &&
+       mainSrc.includes('runUninstallCleanup({ deleteData, releaseHandles })'),
+      'main.js: runCleanup releases handles and wires releaseHandles into the cleanup');
+    const iss = fs.readFileSync(path.join(__dirname, '..', '..',
+      'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
+    ok(iss.includes("Exec(FileName, Params, ExpandConstant('{tmp}')"),
+      'Inno: cleanup Exec WorkingDir is {tmp}, not the inherited cwd');
+  }
   console.log(count + ' checks, ' + fails + ' fails');
   process.exit(fails ? 1 : 0);
 }

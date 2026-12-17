@@ -1,6 +1,9 @@
 package logx
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // REPAIR 2092 (B-L1): the Go log path scrubbed only the account
 // name in home paths (hideUserName). A secret that reached a log
@@ -34,49 +37,114 @@ import "regexp"
 // by Target/Verbose at the call sites that know them.
 
 // credentialLabelPattern is the shared secret-bearing label
-// list for the space-separated forms below, joined/camel
-// spellings included (secret-key, secret_key, secretKey,
-// session-id). One list, so the explicit and bare forms
-// cannot drift apart.
-const credentialLabelPattern = `password|passwd|private[\s_-]?key|secret[\s_-]?key|session[\s_-]?id|secret|token|api[\s_-]?key|auth|session`
+// GRAMMAR for every form below — the same grammar as the host
+// disk scrubber (DISK_CRED_LABEL in electron/host/host-log.js),
+// so the two cannot drift apart. REPAIR 2094 (rescan 2094 L1):
+// the old enumerated list leaked every compound whose stem was
+// not at a word boundary — auth_token, authToken, token-value,
+// tokenValue, client_secret, db_password, access_token,
+// refreshToken — and cookie/authorization had no space form at
+// all. A label is compound prefix (joined auth_token /
+// my_custom_token, spaced client secret, camel clientSecret /
+// myCustomToken) + stem + compound/camel suffix (token-value,
+// tokenValue, secretKey, auth_cookie). Every run is bounded
+// (segment <=32, <=3 prefix segments joined/spaced, <=3
+// suffixes); RE2 is linear-time regardless. Key alone is not a
+// camel stem (monkey/keyboard stay prose); known key compounds
+// are stems.
+const credentialStemPattern = `pass(?:phrase|word|wd)|auth(?:orization)?|credential|signature|(?:private|public|master|encryption|signing|access|client|app|user|shared|api|secret)[\s_-]?key|session(?:[\s_-]?id)?|token|secret|cookie|csrf|xsrf|pwd|psk|otp|pin`
+const credentialStemCamelPattern = `Passphrase|Password|Passwd|Authorization|Credential|Signature|PrivateKey|PublicKey|MasterKey|EncryptionKey|SigningKey|AccessKey|ClientKey|ApiKey|SecretKey|Token|Secret|Cookie|Auth|Session`
+const credentialSuffixPattern = `(?:[_-]?(?:key|value|id|token|secret|password|passwd|cookie|auth|session|code|hash)){1,3}`
+const credentialLabelPattern = `(?:(?:[A-Za-z0-9]{1,32}[_ -]){1,3}(?:` + credentialStemPattern + `)(?:` + credentialSuffixPattern + `)?|[a-z][A-Za-z0-9]{0,31}?(?:` + credentialStemCamelPattern + `)(?:` + credentialSuffixPattern + `)?|(?:` + credentialStemPattern + `)(?:` + credentialSuffixPattern + `)?)`
 
 var (
-	// credentialLabel matches a secret-bearing label, optionally
+	// credentialRE matches a secret-bearing label, optionally
 	// quoted (JSON), then its separator and value. The value is
-	// a quoted string or a run without whitespace, quotes, or
-	// the delimiters that end a field in log lines and JSON.
-	credentialRE = regexp.MustCompile(`(?i)(["']?(?:password|passwd|pwd|private[_-]?key|secret[_-]?key|secret|token|access[_-]?token|refresh[_-]?token|api[_-]?key|auth|authorization|cookie|session[_-]?id|session)["']?(?:\s+(?:key|value|id))?(?:\s+is)?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s"',;\]}]+)`)
-	// credentialSpaceRE is the space-separated form ("token
-	// abc123short"). REPAIR 2094 (rescan 2093 L3): the
+	// a quoted string (unterminated included, fail-closed like
+	// the host disk scrubber) or a run without whitespace,
+	// quotes, or the delimiters that end a field in log lines
+	// and JSON.
+	credentialRE = regexp.MustCompile(`(?i)(["']?\b(?:` + credentialLabelPattern + `)["']?(?:\s+(?:key|value|id|token|cookie))?(?:\s+is)?\s*[:=]\s*)(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"[^"]*"?|'[^']*'?|[^\s"',;\]}]+)`)
+	// credentialSpaceRE is the bare space-separated form
+	// ("token abc123"). REPAIR 2094 (rescan 2093 L3): the
 	// separator may carry a middle noun and a copula/colon —
 	// "secret key is <value>", "token value is <value>",
 	// "secret key: <value>" leaked verbatim when only the
-	// label+value shape matched. The value must look like a
-	// credential, not prose: at least 8 characters with a
-	// digit or a symbol, so "token expires" and "secret key
-	// is missing" stay readable.
-	credentialSpaceRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
+	// label+value shape matched. REPAIR 2094 (rescan 2094 L1):
+	// the old 8-character floor + digit-or-symbol guard leaked
+	// short and purely alphabetic values the host disk
+	// scrubber redacts (token abc123, secret hunter2, secret
+	// is hunterx); the guard is now the host's diagnostic-word
+	// set (isDiagnosticValue), so "token expires", "secret key
+	// is missing" and "auth_token is missing" stay readable
+	// while any other value after the label redacts, quoted
+	// values outright.
+	credentialSpaceRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)("[^"]*"?|'[^']*'?|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`)
 	// credentialExplicitRE is the explicit-separator form:
 	// the separator itself names the value ("secretKey value
 	// is abc123s", "secret is key hunter2", "token value
-	// abc123", quoted or not). REPAIR 2094 CI Locks: that
-	// form leaked when the value fell under the bare form's
-	// 8-character floor, while the host disk scrubber
-	// (DISK_SCRUB_CRED_SPACE_RE) redacted it — the explicit
-	// separator already says the next token IS the secret,
-	// so only the digit-or-symbol prose guard applies
-	// ("secretKey value is missing" stays readable), with a
-	// 3-character floor against stray fragments. A quoted
-	// value is redacted outright, unterminated included
-	// (fail-closed, JS parity).
-	credentialExplicitRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*))("[^"]*"?|'[^']*'?|[A-Za-z0-9_\-./+=]{3,})`)
-	bearerRE             = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9_\-./+=]+`)
-	urlUserinfoRE        = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
-	uncRE                = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
-	profileWinRE         = regexp.MustCompile(`(?i)([a-z]:\\Users\\)[^\\]+`)
-	profileUnixRE        = regexp.MustCompile(`(/(?:home|Users)/)[^/\s]+`)
-	emailRE              = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
+	// abc123", quoted or not). It runs before the bare form so
+	// a bare match cannot read the middle noun/copula as the
+	// value and keep the line. The diagnostic-word guard is
+	// the only prose protection ("secretKey value is missing"
+	// stays readable; "secret is hunterx" redacts — the old
+	// digit-or-symbol guard leaked purely alphabetic values).
+	// A quoted value is redacted outright, unterminated
+	// included (fail-closed, JS parity).
+	credentialExplicitRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*))("[^"]*"?|'[^']*'?|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`)
+	// credentialGateRE is a cheap superset pre-check: every
+	// label in the grammar contains one of these stem
+	// substrings, so a line without any of them (the common
+	// log line) skips the three credential regexes entirely.
+	credentialGateRE = regexp.MustCompile(`(?i)token|secret|pass|auth|cookie|session|credential|signature|csrf|xsrf|pwd|psk|otp|pin|key`)
+	bearerRE         = regexp.MustCompile(`(?i)\b(Bearer|Basic|Digest)\s+([A-Za-z0-9_\-./+=]+)`)
+	urlUserinfoRE    = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
+	uncRE            = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
+	profileWinRE     = regexp.MustCompile(`(?i)([a-z]:\\Users\\)[^\\]+`)
+	profileUnixRE    = regexp.MustCompile(`(/(?:home|Users)/)[^/\s]+`)
+	emailRE          = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
 )
+
+// scrubCredentialLabels applies the assign, explicit-separator
+// and bare space forms. Explicit before bare: a bare match
+// starting at the same label would otherwise read the middle
+// noun/copula as the value and keep the line.
+func scrubCredentialLabels(s string) string {
+	s = credentialRE.ReplaceAllString(s, "${1}****")
+	s = scrubSpaceForm(credentialExplicitRE, s)
+	s = scrubSpaceForm(credentialSpaceRE, s)
+	return s
+}
+
+// scrubSpaceForm redacts the value group of every match of a
+// space form (label, separator, value) unless the value is a
+// diagnostic word. Index-based: ReplaceAllStringFunc plus a
+// FindStringSubmatch per match re-ran the regex on every match,
+// which a stem-dense shaped line ("auth token " repeated)
+// turned into the scrubber's dominant cost.
+func scrubSpaceForm(re *regexp.Regexp, s string) string {
+	matches := re.FindAllStringSubmatchIndex(s, -1)
+	if matches == nil {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	last := 0
+	for _, m := range matches {
+		// m: [full, label, separator, value] index pairs.
+		b.WriteString(s[last:m[0]])
+		if isDiagnosticValue(s[m[6]:m[7]]) {
+			b.WriteString(s[m[0]:m[1]])
+		} else {
+			b.WriteString(s[m[2]:m[3]])
+			b.WriteString(s[m[4]:m[5]])
+			b.WriteString("****")
+		}
+		last = m[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
 
 // scrubLogLine is s with credentials, UNC servers/shares,
 // profile names, and email local parts replaced by ****.
@@ -84,26 +152,24 @@ func scrubLogLine(s string) string {
 	// Bearer/Basic first: "Authorization: Bearer <token>" would
 	// otherwise lose only the word Bearer to the label rule and
 	// keep the token.
-	s = bearerRE.ReplaceAllString(s, "$1 ****")
-	s = credentialRE.ReplaceAllString(s, "${1}****")
-	// Explicit-separator form first: its short values are
-	// under the bare form's 8-character floor, and a bare
-	// match starting at the same label would otherwise read
-	// the middle noun/copula as the value and keep the line.
-	s = credentialExplicitRE.ReplaceAllStringFunc(s, func(m string) string {
-		parts := credentialExplicitRE.FindStringSubmatch(m)
-		if parts[3][0] != '"' && parts[3][0] != '\'' && !looksLikeCredential(parts[3]) {
+	s = bearerRE.ReplaceAllStringFunc(s, func(m string) string {
+		parts := bearerRE.FindStringSubmatch(m)
+		// Scheme value must not be a label/diagnostic noun:
+		// "bearer token is <value>" leaked when the scheme rule
+		// ate token as the credential and left the real value;
+		// the credential-label rules below own that shape.
+		switch strings.ToLower(parts[2]) {
+		case "token", "auth", "secret", "password", "cookie",
+			"session", "value", "key", "code", "id", "missing",
+			"expired", "expires", "invalid", "required",
+			"failed", "refreshed":
 			return m
 		}
-		return parts[1] + parts[2] + "****"
+		return parts[1] + " ****"
 	})
-	s = credentialSpaceRE.ReplaceAllStringFunc(s, func(m string) string {
-		parts := credentialSpaceRE.FindStringSubmatch(m)
-		if !looksLikeCredential(parts[3]) {
-			return m
-		}
-		return parts[1] + parts[2] + "****"
-	})
+	if credentialGateRE.MatchString(s) {
+		s = scrubCredentialLabels(s)
+	}
 	s = urlUserinfoRE.ReplaceAllString(s, "${1}****@")
 	s = uncRE.ReplaceAllString(s, `\\****\****`)
 	s = profileWinRE.ReplaceAllString(s, "${1}****")
@@ -112,15 +178,30 @@ func scrubLogLine(s string) string {
 	return s
 }
 
-// looksLikeCredential reports whether a space-separated value
-// after a credential label carries a digit or a symbol — a real
-// token/password shape — rather than being the next word of a
-// sentence.
-func looksLikeCredential(value string) bool {
-	for _, r := range value {
-		if (r >= '0' && r <= '9') || r == '_' || r == '-' || r == '.' || r == '/' || r == '+' || r == '=' {
-			return true
-		}
+// diagnosticValues is the host disk scrubber's diagnostic-word
+// set (DISK_SCRUB_DIAG_VALUES in electron/host/host-log.js),
+// verbatim: a value after a credential label that IS one of
+// these words is prose ("token expires", "auth_token is
+// missing"); anything else is treated as the secret it names.
+// Keep the two lists in sync.
+var diagnosticValues = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`expires expired required invalid missing failed failure changed reset strength auth authentication mode check checks policy consent banner started closed opened established locked unlocked enabled disabled accepted denied timeout ok success successful ready available unavailable present absent found set unset empty none null true false is was are the a an not no for to of in on at by with from this that it its new old current valid verified verification login user username account service services file files key keys value values length count type name id code status error errors attempt attempts retry retries limit limits window windows bucket buckets rate rates header headers field fields based using used use uses point points node nodes host hosts server servers endpoint endpoints relay relays list lists total version result results reason reasons path paths interface adapter route routes table tables names ids types address addresses resolved resolving connecting connected disconnected online offline unknown exit exits dial dialing via through without tcp udp http https socks proxy proxies tunnel tunnels link links hop hops peer peers gateway gateways dns ip ipv4 ipv6 port ports latency ping pings ms second seconds minute minutes state states phase phases rotation rotated management generation derivation exchange agreement refresh refreshed renewal renew correct incorrect wrong basic bearer digest`) {
+		m[w] = true
 	}
-	return false
+	return m
+}()
+
+// isDiagnosticValue reports whether a space-separated value
+// after a credential label is a diagnostic word rather than a
+// secret. A quoted value is never diagnostic (fail-closed, JS
+// parity).
+func isDiagnosticValue(value string) bool {
+	if value == "" || value[0] == '"' || value[0] == '\'' {
+		return false
+	}
+	// Trailing = trimmed: the assign rule already redacted
+	// secret key=<value> to secret key=****; re-judging value
+	// key= as a secret mangled it to secret ********.
+	return diagnosticValues[strings.ToLower(strings.TrimRight(value, ".="))]
 }

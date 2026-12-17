@@ -80,6 +80,7 @@
  * for a non-zero exit (sc query of an absent service exits
  * 1060 — that is data, not an exception). */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { execFile } = require('child_process');
 
@@ -228,6 +229,61 @@ function isPathUnderDir(child, root) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/* REPAIR 2094 (CI 50179791783): delete-data still EPERM'd
+ * on <installRoot>\user-data after the cleanup logger and
+ * the module hostLog were closed. The full open-handle
+ * audit of this path, and where each holder is released:
+ *   - Chromium profile: main.js setPath('userData',
+ *     <installRoot>\user-data) adopted the tree as the
+ *     browser profile; Chromium's async profile init
+ *     (lockfile / Local State / Network stores) then held
+ *     it for the whole cleanup. main.js now points
+ *     cleanup mode at a temp profile instead.
+ *   - HostLog writer (service.log / .old generation):
+ *     close() did not seal — a later log line reopened
+ *     the file. host-log.js seals on close;
+ *     closeAllHostLogs() + scrub-worker terminate run via
+ *     deps.releaseHandles before the rm below.
+ *   - State store / vault: sync reads/writes only, never
+ *     called in cleanup mode; main.js cancels the
+ *     coalesced save timer in releaseHandles so no async
+ *     write can resurrect a deleted tree.
+ *   - Lantern / engine / app processes: Inno stops the
+ *     app + Mozilla core, but an orphaned engine (xray
+ *     geo-assets under user-data, lanternd, a detached
+ *     core) holds files in the trees. The owned-process
+ *     sweep below kills Ember-owned processes only
+ *     (executable under the install root or the
+ *     ProgramData Ember tree; foreign same-named
+ *     processes, the Inno uninstaller, the TUN service
+ *     and this process's own children/parent survive).
+ *   - cwd: a process whose cwd sits inside a tree blocks
+ *     its deletion on Windows. releaseCwd chdirs out
+ *     before the rm; Inno also Execs the cleanup with
+ *     WorkingDir {tmp}.
+ * selectOwnedProcesses is pure so the stub suite pins the
+ * ownership/exclusion shape without a machine. */
+function selectOwnedProcesses(procs, opts) {
+  const o = opts || {};
+  const roots = [o.installRoot, o.programDataEmber].filter(Boolean);
+  const tunDir = o.installRoot ? path.win32.join(o.installRoot, 'TunService') : null;
+  const out = [];
+  for (const p of Array.isArray(procs) ? procs : []) {
+    const pid = Number(p && p.pid);
+    const exe = String((p && p.exe) || '');
+    if (!Number.isInteger(pid) || pid <= 0 || !exe) continue;
+    if (pid === o.selfPid || pid === o.parentPid) continue;
+    if (Number(p.ppid) === o.selfPid) continue; // own Chromium/helper children
+    const base = path.win32.basename(exe.replace(/\//g, '\\')).toLowerCase();
+    if (/^unins\d*\.exe$/.test(base)) continue;  // the Inno uninstaller (our parent chain)
+    if (base === 'firefox-vpn-tun.exe') continue; // TUN service: Inno's stop-prove duty
+    if (tunDir && isPathUnderDir(exe, tunDir)) continue;
+    if (!roots.some((r) => isPathUnderDir(exe, r))) continue; // foreign: never touched
+    out.push({ pid, exe });
+  }
+  return out;
+}
+
 /* createCleanup(deps) — the testable core. runUninstallCleanup
  * below is the production entry the integrator wires. */
 function createCleanup(deps) {
@@ -235,9 +291,8 @@ function createCleanup(deps) {
   const run = deps.run || defaultRun;
   const fsx = deps.fsx || fs;
   const logger = deps.log || null; // {log(line)} or fn(line)
-  let logClosed = false;
   const logLine = (line) => {
-    if (!logger || logClosed) return;
+    if (!logger) return;
     try { if (typeof logger === 'function') logger(line); else logger.log(line); } catch {}
   };
   const scExe = deps.scExe || defaultScExe(process.env);
@@ -610,6 +665,131 @@ function createCleanup(deps) {
    * ceiling) and rmSync again. A final failure names the
    * surviving top-level entries so the next diagnosis is
    * evidence, not a bare ENOTEMPTY. */
+  /* REPAIR 2094: default process enumeration — the same
+   * CIM shape Inno's OwnedProcessPids uses (tasklist
+   * cannot report executable paths). JSON out, argv form,
+   * System32 powershell, bounded by run()'s timeout. */
+  async function defaultListProcesses() {
+    const sys32 = path.win32.dirname(scExe);
+    const ps = path.win32.join(sys32, 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+    const script = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,ExecutablePath | ConvertTo-Json -Compress';
+    const r = await run(ps, ['-NoProfile', '-NonInteractive', '-Command', script], { timeoutMs: 15000 });
+    if (r.code !== 0) throw new Error('process enumeration exited ' + r.code);
+    const parsed = JSON.parse(String(r.stdout || '[]'));
+    return (Array.isArray(parsed) ? parsed : [parsed]).map((p) => ({
+      pid: p && p.ProcessId, ppid: p && p.ParentProcessId, exe: p && p.ExecutablePath,
+    }));
+  }
+  async function defaultKillProcess(pid) {
+    const sys32 = path.win32.dirname(scExe);
+    await run(path.win32.join(sys32, 'taskkill.exe'), ['/PID', String(pid), '/F', '/T'], { timeoutMs: 10000 });
+  }
+  /* Kill Ember-owned processes still holding the data
+   * trees, then poll until they are gone (bounded).
+   * Best-effort with named warnings: the rm below (with
+   * survivor naming) remains the verdict, so an
+   * enumeration failure never traps the uninstall by
+   * itself — but it is logged, never silent. */
+  async function sweepOwnedProcesses() {
+    if (process.platform !== 'win32' && !deps.listProcesses) return;
+    const list = deps.listProcesses || defaultListProcesses;
+    const kill = deps.killProcess || defaultKillProcess;
+    const ownedOpts = {
+      installRoot: deps.installRoot,
+      programDataEmber: path.join(programData, 'Ralysnd Ember'),
+      selfPid: deps.selfPid != null ? deps.selfPid : process.pid,
+      parentPid: deps.parentPid != null ? deps.parentPid : process.ppid,
+    };
+    let owned;
+    try { owned = selectOwnedProcesses(await list(), ownedOpts); }
+    catch (e) {
+      logLine('WARNING: could not enumerate processes before data-folder deletion (' +
+        String((e && e.message) || e) + ') — continuing; the delete itself is the verdict');
+      return;
+    }
+    if (!owned.length) { logLine('no Ember-owned process holds the data folders'); return; }
+    for (const p of owned) {
+      logLine('stopping Ember-owned process ' + p.exe + ' (PID ' + p.pid + ') before data-folder deletion');
+    }
+    await Promise.all(owned.map(async (p) => {
+      try { await kill(p.pid); } catch (e) {
+        logLine('WARNING: could not stop PID ' + p.pid + ' (' + String((e && e.message) || e) + ')');
+      }
+    }));
+    const timeoutMs = deps.sweepTimeoutMs != null ? deps.sweepTimeoutMs : 5000;
+    const poll = deps.sweepPollMs != null ? deps.sweepPollMs : 250;
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      let left = [];
+      try {
+        const alive = new Set((await list()).map((p) => Number(p && p.pid)));
+        left = owned.filter((p) => alive.has(p.pid));
+      } catch { return; }
+      if (!left.length) { logLine('Ember-owned processes are gone'); return; }
+      if (Date.now() >= deadline) {
+        logLine('WARNING: Ember-owned process(es) still alive after ' + Math.round(timeoutMs / 1000) +
+          's: ' + left.map((p) => p.exe + ' (PID ' + p.pid + ')').join(', ') +
+          ' — the delete below will name what they hold');
+        return;
+      }
+      await sleep(poll);
+    }
+  }
+  /* A cwd inside a tree blocks its deletion on Windows
+   * (EPERM on the folder itself). Chdir to a safe dir
+   * when the inherited cwd sits in a data tree or the
+   * install root; a cwd that no longer exists (cwd()
+   * throws) is released the same way. */
+  function releaseCwd(dataDirs) {
+    const cwdFn = deps.cwd || (() => process.cwd());
+    const chdirFn = deps.chdir || ((d) => process.chdir(d));
+    const safe = deps.safeCwd || os.tmpdir();
+    let cwd = null;
+    try { cwd = cwdFn(); } catch { cwd = null; }
+    const roots = [...dataDirs, deps.installRoot].filter(Boolean);
+    const inside = cwd && roots.some((r) => isPathUnderDir(cwd, r) ||
+      (() => { const c = path.resolve(String(cwd)); const rr = path.resolve(String(r));
+        return c === rr || c.startsWith(rr + path.sep); })());
+    if (cwd && !inside) return;
+    try {
+      chdirFn(safe);
+      logLine('released working directory ' + (cwd || '(deleted)') + ' -> ' + safe +
+        ' before data-folder deletion');
+    } catch (e) {
+      logLine('WARNING: could not release the working directory (' +
+        String((e && e.message) || e) + ') — continuing; the delete itself is the verdict');
+    }
+  }
+  /* Bounded recursive survivor naming: the locked file
+   * (lockfile, Network\Cookies, geo-assets\current\…)
+   * is the diagnosis, not the top-level folder. Cap 24
+   * paths, depth 4; unreadable dirs name themselves. */
+  function collectSurvivors(dir) {
+    const sep = String(dir).includes('\\') ? '\\' : '/';
+    const out = [];
+    const walk = (cur, rel, depth) => {
+      if (out.length >= 24 || depth > 4) return;
+      let entries;
+      try { entries = fsx.readdirSync(cur); }
+      catch { if (rel) out.push(rel); return; }
+      for (const entry of entries) {
+        if (out.length >= 24) return;
+        const name = typeof entry === 'string' ? entry : String((entry && entry.name) || '');
+        if (!name) continue;
+        const childRel = rel ? rel + sep + name : name;
+        const child = String(cur).replace(/[\\/]+$/, '') + sep + name;
+        const isDir = entry && typeof entry.isDirectory === 'function'
+          ? entry.isDirectory() : null;
+        if (isDir === false) { out.push(childRel); continue; }
+        const before = out.length;
+        walk(child, childRel, depth + 1);
+        if (out.length === before) out.push(childRel); // empty dir / leaf file
+      }
+    };
+    walk(dir, '', 0);
+    return out;
+  }
+
   async function deleteDataTree(dir) {
     try {
       fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -622,18 +802,26 @@ function createCleanup(deps) {
       await run(path.win32.join(sys32, 'takeown.exe'), ['/F', dir, '/R', '/D', 'Y']);
       await run(path.win32.join(sys32, 'icacls.exe'),
         [dir, '/grant', '*S-1-5-32-544:F', '*S-1-5-18:F', '/T', '/C', '/Q']);
+      /* REPAIR 2094: an ACL reset cannot delete an OPEN
+       * file — re-run the handle release + owned-process
+       * sweep once here (a holder that appeared or
+       * respawned during the duties), then retry. */
+      if (typeof deps.releaseHandles === 'function') {
+        try { await deps.releaseHandles(); } catch {}
+      }
+      await sweepOwnedProcesses();
       let lastErr = null;
       for (let i = 0; i < 10; i++) {
         try {
           fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
           return;
-        } catch (e) { lastErr = e; await sleep(500); }
+        } catch (e) { lastErr = e; await sleep(deps.deleteRetryMs != null ? deps.deleteRetryMs : 500); }
       }
       {
         const e = lastErr;
         let survivors = '';
         try {
-          const names = fsx.readdirSync(dir).slice(0, 12);
+          const names = collectSurvivors(dir);
           if (names.length) survivors = ' (surviving entries: ' + names.join(', ') + ')';
         } catch {}
         throw new Error(((e && e.message) || String(e)) + survivors);
@@ -677,10 +865,29 @@ function createCleanup(deps) {
        * the log) carries any verdict after this point. */
       if (logger && typeof logger.close === 'function') {
         try { logger.close(); } catch {}
-        logClosed = true;
+        /* REPAIR 2094: do NOT silence logLine here — a
+         * sealed HostLog falls back to stderr, and the
+         * release/sweep/delete lines below are the
+         * evidence the next diagnosis needs. */
       }
       const dataDirs = [path.join(programData, 'Ralysnd Ember')];
       if (deps.installRoot) dataDirs.push(path.join(deps.installRoot, 'user-data'));
+      /* REPAIR 2094 (CI 50179791783) handle release, in
+       * order, before any rm: (1) the host's own handles
+       * (all HostLogs sealed + scrub worker terminated +
+       * state-save timer cancelled — main.js wires
+       * deps.releaseHandles); (2) cwd out of the trees;
+       * (3) Ember-owned app/engine processes stopped and
+       * proved gone. Only then delete. */
+      if (typeof deps.releaseHandles === 'function') {
+        try { await deps.releaseHandles(); }
+        catch (e) {
+          logLine('WARNING: handle release failed (' + String((e && e.message) || e) +
+            ') — continuing; the delete itself is the verdict');
+        }
+      }
+      releaseCwd(dataDirs);
+      await sweepOwnedProcesses();
       for (const dir of dataDirs) {
         try {
           await deleteDataTree(dir);
@@ -727,7 +934,7 @@ async function runUninstallCleanup(opts) {
 module.exports = {
   runUninstallCleanup, createCleanup, defaultRun,
   parseServiceNames, parseServiceState, isAWGTunnelService,
-  defaultProgramData, isPathUnderDir,
+  defaultProgramData, isPathUnderDir, selectOwnedProcesses,
   AWG_TUNNEL_PREFIX, OVPN_ADAPTER_NAME, FAILURE_REPORT_NAME, SC_ABSENT,
   STOP_POLL_MS, STOP_TIMEOUT_MS, GONE_TIMEOUT_MS,
   DEFAULT_RUN_TIMEOUT_MS, CLEANUP_DEADLINE_MS,

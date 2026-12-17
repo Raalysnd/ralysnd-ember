@@ -3044,7 +3044,11 @@ var
   ResultCode: Integer;
   Msg, Detail: String;
 begin
-  Result := Exec(FileName, Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  // REPAIR 2094 (CI 50179791783): WorkingDir {tmp}, never
+  // the inherited cwd — a cleanup process whose cwd sits
+  // inside {app}\user-data blocks delete-data's folder
+  // deletion on Windows (EPERM on the folder itself).
+  Result := Exec(FileName, Params, ExpandConstant('{tmp}'), SW_HIDE, ewWaitUntilTerminated, ResultCode);
   if not Result then
   begin
     Msg := 'The uninstaller could not start the ' + LabelName + ' uninstaller (' + FileName + '). It is still installed — Ralysnd Ember is NOT being uninstalled, so nothing is left pointing at deleted files.';

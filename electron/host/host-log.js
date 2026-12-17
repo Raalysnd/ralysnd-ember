@@ -131,6 +131,15 @@ class RotatingLogWriter {
     this.fd = null;
     this.written = 0;
     this.onRotate = typeof onRotate === 'function' ? onRotate : null;
+    /* REPAIR 2094 (CI 50179791783): close() SEALS the writer.
+     * The lost-handle retry in write() below reopens the file
+     * after a close, so a log line issued after the
+     * uninstall-cleanup close (boundary/uncaught/manager
+     * lines during the duties) silently re-acquired
+     * service.log — and Windows then refused delete-data's
+     * rmSync with EPERM on the open file, ACL recovery or
+     * not. A sealed writer never reopens. */
+    this.closed = false;
     this._open();
   }
   _open() {
@@ -140,6 +149,7 @@ class RotatingLogWriter {
     } catch { this.fd = null; }
   }
   write(str) {
+    if (this.closed) return;                  // sealed by close(): never reopen
     if (this.fd === null) this._open();       // retry, as Go's Write does
     if (this.written > 0 && this.written + Buffer.byteLength(str) > this.max) {
       this._rotate();
@@ -174,6 +184,7 @@ class RotatingLogWriter {
     }
   }
   close() {
+    this.closed = true;
     if (this.fd !== null) { try { fs.closeSync(this.fd); } catch {} this.fd = null; }
   }
 }
@@ -376,6 +387,25 @@ function scrubDottedToken(token) {
  * match that starts inside it (or to the long-token rule) —
  * only a prefix of an over-long local/label can survive, and
  * real locals/labels never exceed these maxima. */
+/* REPAIR 2094 (rescan 2094 L1): credential labels are a
+ * GRAMMAR, not a list — compound prefix (auth_token,
+ * client_secret, db_password, my_custom_token; spaced
+ * client secret; camel clientSecret, myCustomToken) + stem
+ * + compound/camel suffix (token-value, tokenValue,
+ * secretKey, auth_cookie). The old enumerated list leaked
+ * every compound whose stem was not at a word boundary
+ * (auth_token, authToken, tokenValue, client_secret …) on
+ * disk, and the Go list leaked the same family plus
+ * access/refresh/cookie/authorization space forms. One
+ * grammar, mirrored in core/internal/logx/scrub.go. Every
+ * run is bounded (segment <=32, <=3 joined prefix segments,
+ * <=2 spaced, <=3 suffixes) so a shaped line stays linear
+ * at the 2048-char disk cap. Key alone is not a camel stem
+ * (monkey/keyboard stay prose); known key compounds are. */
+const DISK_CRED_STEM = String.raw`pass(?:phrase|word|wd)|auth(?:orization)?|credential|signature|(?:private|public|master|encryption|signing|access|client|app|user|shared|api|secret)[\s_-]?key|session(?:[\s_-]?id)?|token|secret|cookie|csrf|xsrf|pwd|psk|otp|pin`;
+const DISK_CRED_STEM_CAMEL = String.raw`Passphrase|Password|Passwd|Authorization|Credential|Signature|PrivateKey|PublicKey|MasterKey|EncryptionKey|SigningKey|AccessKey|ClientKey|ApiKey|SecretKey|Token|Secret|Cookie|Auth|Session`;
+const DISK_CRED_SUFFIX = String.raw`(?:[_-]?(?:key|value|id|token|secret|password|passwd|cookie|auth|session|code|hash)){1,3}`;
+const DISK_CRED_LABEL = String.raw`(?:(?:[A-Za-z0-9]{1,32}[_ -]){1,3}(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?|[a-z][A-Za-z0-9]{0,31}?(?:${DISK_CRED_STEM_CAMEL})(?:${DISK_CRED_SUFFIX})?|(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?)`;
 const DISK_SCRUB_RES = [
   [/\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s'")]+/gi, '[url]'],
   /* REPAIR 2091 (Medium 6): fail-closed classes the fast
@@ -405,7 +435,11 @@ const DISK_SCRUB_RES = [
    * address (or a MAC) by shape; diagnostics carry one
    * colon (port:10808), times two (12:34:56). */
   [/\b[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}(?:%[A-Za-z0-9_-]{1,64})?\b/g, '[ip]'],
-  [/\b(?:bearer|basic)\s+[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
+  /* Scheme value must not be a label/diagnostic noun:
+   * bearer token is <value> leaked when the scheme rule ate
+   * token as the credential and left the real value; the
+   * credential-label rule below owns that shape. */
+  [/\b(?:bearer|basic|digest)\s+(?!(?:token|auth|secret|password|cookie|session|value|key|code|id|missing|expired|expires|invalid|required|failed|refreshed)(?![A-Za-z0-9+/=_.-]))[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],
   /* Dotted host: ONE maximal dotted token per match, decided
@@ -434,7 +468,7 @@ const DISK_SCRUB_RES = [
    * failing the match after backtracking every escape — and
    * the secret no longer survives just for missing its
    * closing quote. */
-  [/(["']?\b(?:password|passwd|passphrase|pwd|token|access[-_]?token|refresh[-_]?token|secret[-_]?key|secret|auth|authorization|cookie|session|api[-_]?key|private[-_]?key|public[-_]?key|psk|otp|pin)\b["']?\s*[:=]\s*)("(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s"',;\]}]+)/gi, '$1[redacted]'],
+  [new RegExp(String.raw`(["']?\b(?:${DISK_CRED_LABEL})\b["']?(?:\s+(?:key|value|id|token|cookie))?(?:\s+is)?\s*[:=]\s*)(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s"',;\]}]+)`, 'gi'), '$1[redacted]'],
   /* No trailing \b (2094): a 40+ token run ending in -/_/=
    * backtracked from every word-boundary start inside it. */
   [/\b[A-Za-z0-9+/=_-]{40,}/g, '[token]'],
@@ -475,7 +509,9 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
   'proxies tunnel tunnels link links hop hops peer peers gateway ' +
   'gateways dns ip ipv4 ipv6 port ports latency ping pings ms second ' +
   'seconds minute minutes state states phase phases rotation ' +
-  'rotated management generation derivation exchange agreement reason').split(' '));
+  'rotated management generation derivation exchange agreement reason ' +
+  'refresh refreshed renewal renew correct incorrect wrong ' +
+  'basic bearer digest').split(' '));
 /* REPAIR 2094 (rescan 2093 L3): the separator may carry a
  * middle noun AND a copula/colon — `secret key is <value>`,
  * `token value is <value>`, `secret key: <value>`, `session
@@ -485,11 +521,14 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
  * and the is/[:=] are both part of the separator now, so the
  * value judged against the diagnostic set is the real one:
  * `secret key is missing` still survives byte-identical. */
-/* REPAIR 2095 (rescan 2094 L1): joined/camel labels
+/* REPAIR 2094 (rescan 2094 L1): joined/camel labels
  * (secret-key, secret_key, secretKey, session-id), the
- * `is:` copula-colon, and `secret is key <value>` leaked. */
-const DISK_SCRUB_CRED_SPACE_RE =
-  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|secret[\s_-]?key|session[\s_-]?id|token|secret|auth|authorization|cookie|session|psk|otp|pin)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
+ * `is:` copula-colon, and `secret is key <value>` leaked;
+ * compound-prefix/camel-suffix labels (auth_token,
+ * authToken, tokenValue, client_secret) leaked the same
+ * way — the label grammar above covers the whole family. */
+const DISK_SCRUB_CRED_SPACE_RE = new RegExp(
+  String.raw`\b(${DISK_CRED_LABEL})(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`, 'gi');
 const DISK_SCRUB_DEST_SPACE_RE =
   /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
 /* REPAIR 2094 (rescan 2093 M1): the disk sample is capped
@@ -516,7 +555,11 @@ function scrubChildLineForDisk(text) {
   }
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
   out = out.replace(DISK_SCRUB_CRED_SPACE_RE, (m, label, sep, value) =>
-    DISK_SCRUB_DIAG_VALUES.has(value.replace(/[.]+$/, '').toLowerCase())
+    /* Trailing = trimmed: the assign rule already redacted
+     * secret key=<value> to secret key=[redacted]; re-judging
+     * value key= as a secret mangled it to secret
+     * [redacted][redacted] (idempotence, Go parity). */
+    DISK_SCRUB_DIAG_VALUES.has(value.replace(/[. =]+$/, '').toLowerCase())
       ? m : label + sep + '[redacted]');
   out = out.replace(DISK_SCRUB_DEST_SPACE_RE, (m, label, sep, value, port) =>
     (/^\d+$/.test(value) ||
@@ -633,7 +676,7 @@ function scrubLogLineForExport(text) {
     String.raw`(?:access|security|unlock|reset|verify|product|cd)[\s_-](?:code|key)|` +
     String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
     String.raw`multi[\s_-]factor|[\w\u0001-]*?(?:${CRED_STEMS})[\w\u0001-]*)` +
-    String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}` +
+    String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|value|id|${CRED_STEMS})){0,2}` +
     String.raw`(?:\.+[\w-]+)*\.*`);
   const DEST_WORDS = zwPat('hostname|servername|destination|next[-_]?hop|' +
     'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
@@ -685,7 +728,7 @@ function scrubLogLineForExport(text) {
     String.raw`(?:(?!ember[-_]+host(?![\w-]))[\w\u0001]+(?:[-_\u0001]+[\w\u0001]+)*[-_\u0001]+(?:${DEST_WORDS})|` +
     String.raw`(?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2})?[\w\u0001]*?(?:${DEST_WORDS}))` +
     String.raw`[\w-]*(?:\.+[\w-]+)*\.*`);
-  const DIAG = zwPat('failed|failure|error|expired|invalid|missing|required|' +
+  const DIAG = zwPat('failed|failure|error|expired|expires|invalid|missing|required|' +
     'started|stopped|closed|denied|timeout|ok|success|successfully|' +
     'established|locked|successful|enabled|disabled|mode|check|ready|' +
     'code|status|count|balance|address|point|header|policy|table|version|' +
@@ -696,7 +739,8 @@ function scrubLogLineForExport(text) {
      * (selected config, current version, edge case, vault
      * sealed, password changed/strength, location services). */
     'config|case|sealed|unsealed|resolution|changed|reset|incorrect|' +
-    'wrong|valid|strength|empty|masked|hidden|prompt|rotation|' +
+    'wrong|correct|valid|strength|empty|masked|hidden|prompt|rotation|' +
+    'refresh|refreshed|renewal|renew|' +
     'connections|settings|name|queue|granted|blocked|busy|idle|' +
     'pending|retry|list|state|total|size|service|services|ping|latency|speed|' +
     'connected|connecting|disconnected|election|learning|office|lag|' +
@@ -880,7 +924,8 @@ function scrubLogLineForExport(text) {
     'success|successful|successfully|denied|timeout|started|stopped|' +
     'closed|open|healthy|unhealthy|online|offline|available|' +
     'unavailable|reachable|unreachable|completed|complete|done|' +
-    'verified|sealed|unsealed|changed|reset|incorrect|wrong|valid|' +
+    'verified|sealed|unsealed|changed|reset|incorrect|wrong|correct|valid|' +
+    'refresh|refreshed|renewal|renew|' +
     'empty|masked|hidden|granted|blocked|busy|idle|pending|active|' +
     'inactive|listening|bound|attached|detached|registered|enrolled|' +
     'paired|synced|updated|installed|removed|added|deleted|renamed|' +
@@ -896,6 +941,12 @@ function scrubLogLineForExport(text) {
     (/\.$/.test(label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '')) ||
      /^\s*\.+/.test(tail || '')) &&
     words.some((w) => isDiagWord(w) && !reStrongSeg.test(w));
+  /* REPAIR 2094 (rescan 2094 L1): the copula inside a tail
+   * (secretKey value is missing, token value is invalid,
+   * auth_token is missing) is separator prose, not a
+   * value word — without it those prose lines redacted
+   * in export while disk kept them. */
+  const isCopulaWord = (w) => /^(?:is|was|equals)$/i.test(w);
   const credTailKeep = (label, sep, tail) => {
     const words = tailWords(stripTailComments(tail));
     if (!words.length) return true;
@@ -908,7 +959,7 @@ function scrubLogLineForExport(text) {
      * value — BUILD 2080 (AC-1) so it survives as a diagnostic
      * line under a pending label. */
     if (weakDiagTail(label, words, tail)) return false;
-    const allDiag = words.every((w) => isDiagWord(w) ||
+    const allDiag = words.every((w) => isDiagWord(w) || isCopulaWord(w) ||
       isNumericWord(w) || reLabelWord.test(w));
     if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\\u0002$!?*^]/.test(sep) ||
         /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;|<!--/i.test(sep) ||
@@ -917,7 +968,7 @@ function scrubLogLineForExport(text) {
         (/^["'`\u2018\u201c\u00ab\u2039]/.test(tail) && !allDiag)) return false;
     let diagSeen = false;
     for (const w of words) {
-      if (isDiagWord(w)) { diagSeen = true; continue; }
+      if (isDiagWord(w) || isCopulaWord(w)) { diagSeen = true; continue; }
       if (isNumericWord(w) || reLabelWord.test(w)) continue;
       return false;
     }
@@ -934,7 +985,7 @@ function scrubLogLineForExport(text) {
         /^[-_]$/.test(sep) &&
         /^[A-Za-z]{2}$/.test(tail.trim())) return true;
     if (weakDiagTail(label, words, tail)) return false;
-    return words.every((w) => isDiagWord(w) || isNumericWord(w) ||
+    return words.every((w) => isDiagWord(w) || isCopulaWord(w) || isNumericWord(w) ||
       reDiagDest.test(w) || reLabelWord.test(w));
   };
   /* BUILD 2077 (Z-1): underscore/hyphen compounds — a known
@@ -968,6 +1019,8 @@ function scrubLogLineForExport(text) {
   const reKnownPart = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
     '|phrase|words?|key|name|pair|factor|id|hash|fingerprint|cert|' +
     'token|secret|password|auth|code|time|public|private|' +
+    'cookie|value|authorization|session|passwd|passphrase|' +
+    'credential|signature|csrf|xsrf|bearer|otp|pin|psk|pwd|' +
     'file|tab|chain|ring)$'), 'i');
   const compoundScrub = (m, first0, sep, suffix0, tail) => {
     const first = first0.replace(/\u0001/g, '');
@@ -990,13 +1043,24 @@ function scrubLogLineForExport(text) {
     }
     if (tail && tail.trim()) {
       const words = tailWords(tail);
-      const keepTail = words.every((w) => isDiagWord(w) ||
+      const keepTail = words.every((w) => isDiagWord(w) || isCopulaWord(w) ||
         isNumericWord(w) || reDiagDest.test(w) || reLabelWord.test(w));
       if (!keepTail) {
-        const destFirst = new RegExp('^(?:[\\w]+(?:[-_]+[\\w]+)*[-_]+(?:' +
+        /* REPAIR 2094 (rescan 2094 L1): compound credential
+         * label + copula (auth_token is <value>, client_secret
+         * is <value>) — the copula is separator, not value:
+         * prose (auth_token is missing) survives above, the
+         * secret redacts behind the preserved copula, and a
+         * credential suffix makes it [redacted] even when the
+         * first segment is a destination word (client_secret
+         * was [host], auth_cookie lost its suffix). */
+        const credSuffix = parts.some((part) =>
+          /^(?:token|secret|password|passwd|passphrase|cookie|auth|authorization|session|credential|signature|csrf|xsrf|key|value|hash)$/i.test(part));
+        const destFirst = !credSuffix && new RegExp('^(?:[\\w]+(?:[-_]+[\\w]+)*[-_]+(?:' +
           DEST_WORDS + ')|' + DEST_WORDS + ')$', 'i').test(first) &&
           !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i').test(first);
-        return first + sep + suffix + ' ' +
+        const copula = /^([ \t]+(?:is|was|equals)[ \t]+)/i.exec(tail);
+        return first + sep + suffix + (copula ? copula[1] : ' ') +
           (destFirst ? '[host]' : '[redacted]');
       }
     }
@@ -1987,6 +2051,20 @@ function scrubWorkerCall(msg, timeoutMs) {
     if (scrubWorkerIdleTimer.unref) scrubWorkerIdleTimer.unref();
   });
 }
+/* REPAIR 2094 (CI 50179791783): the uninstall-cleanup
+ * release. A live scrub worker holds no fd between calls
+ * (its reads are sync + transient), but an in-flight export
+ * read of service.log/.old racing delete-data's rmSync is
+ * exactly the open-handle class that EPERMs on Windows —
+ * terminate it and fail its pending calls (callers fall
+ * back to the main-thread scrub) before any tree delete. */
+function terminateScrubWorker() {
+  if (scrubWorkerIdleTimer) { clearTimeout(scrubWorkerIdleTimer); scrubWorkerIdleTimer = null; }
+  const w = scrubWorker;
+  scrubWorker = null;
+  scrubWorkerFailAll(new Error('scrub worker terminated for uninstall cleanup'));
+  if (w) { try { w.terminate(); } catch {} }
+}
 async function scrubLogTextAsync(text) {
   const t = String(text == null ? '' : text);
   if (!t) return t;
@@ -2070,6 +2148,19 @@ function flushHostLogFor(filePath) {
   const set = liveHostLogs.get(filePath);
   if (set) for (const hl of [...set]) { try { hl.flush(); } catch {} }
 }
+/* REPAIR 2094 (CI 50179791783): close EVERY live HostLog
+ * (module hostLog in main.js, the cleanup's own logger,
+ * any second instance) and terminate the scrub worker —
+ * the one release the delete-data path runs before rmSync,
+ * so no instance's service.log/service.log.old fd (the
+ * writer's single fd may sit on either generation) and no
+ * worker read can hold the trees open. Idempotent. */
+function closeAllHostLogs() {
+  for (const set of [...liveHostLogs.values()]) {
+    for (const hl of [...set]) { try { hl.close(); } catch {} }
+  }
+  terminateScrubWorker();
+}
 
 class HostLog {
   /* opts: { filePath, stderr, protector, platform, koffi } —
@@ -2106,6 +2197,7 @@ class HostLog {
     this._pending = [];
     this._pendingBytes = 0;
     this._flushScheduled = false;
+    this._closed = false; // REPAIR 2094: sealed by close(), see RotatingLogWriter
     this._stderrDropped = 0;
     if (!liveHostLogs.has(this.filePath)) liveHostLogs.set(this.filePath, new Set());
     liveHostLogs.get(this.filePath).add(this);
@@ -2155,6 +2247,13 @@ class HostLog {
    * buffering unbounded in memory. */
   write(line) {
     const rec = new Date().toISOString() + ' ' + line + '\n';
+    /* REPAIR 2094: after close() the file leg is sealed —
+     * records go to stderr only and can never reopen
+     * service.log under delete-data's rmSync. */
+    if (this._closed) {
+      try { this.stderr.write(rec); } catch {}
+      return;
+    }
     if (!this._pending) { this._pending = []; this._pendingBytes = 0; }
     this._pending.push(rec);
     this._pendingBytes += rec.length;
@@ -2186,14 +2285,16 @@ class HostLog {
         this._stderrDropped = (this._stderrDropped || 0) + 1;
       } else this.stderr.write(chunk);
     } catch {}
-    if (this.writer) { try { this.writer.write(chunk); } catch {} }
+    if (this.writer && !this._closed) { try { this.writer.write(chunk); } catch {} }
   }
   log(line) { this.write(String(line)); }
   /* R-32: the renderer's shell.log successor — a direct host-log
    * write with the service verb's sanitisation and prefix. */
   shell(line) { this.write('ember-service: shell: ' + sanitizeShellLine(line)); }
   close() {
-    this.flush();
+    if (this._closed) return;
+    this.flush(); // pending records land BEFORE the seal
+    this._closed = true;
     const set = liveHostLogs.get(this.filePath);
     if (set) { set.delete(this); if (!set.size) liveHostLogs.delete(this.filePath); }
     if (this.writer) this.writer.close();
@@ -2263,7 +2364,7 @@ try {
   }
 } catch { /* worker_threads unavailable: main-thread fallback stands */ }
 
-module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath, clearServiceLog, LOG_CLEAR_RULE, flushHostLogFor, EXPORT_MAX_LINES,
+module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath, clearServiceLog, LOG_CLEAR_RULE, flushHostLogFor, closeAllHostLogs, terminateScrubWorker, EXPORT_MAX_LINES,
   STARTUP_ROLL_BYTES, MIDLIFE_ROLL_BYTES, SHELL_LINE_CAP, SDDL_LOG_DIR, SDDL_LOG_FILE,
   /* BUILD 2056 (WS-C): the shell.logTail reader + its split. */
   readServiceLogTail, splitLogLines, isProblemLogLine, isAccessLogLine,

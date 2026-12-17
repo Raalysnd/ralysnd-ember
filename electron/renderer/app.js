@@ -8700,7 +8700,7 @@ function scrubReportLogLine(text) {
       String.raw`(?:access|security|unlock|reset|verify|product|cd)[\s_-](?:code|key)|` +
       String.raw`basic[\s_-]auth|(?:two|2)[\s_-]factor|one[\s_-]time[\s_-]code|` +
       String.raw`multi[\s_-]factor|[\w\u0001-]*?(?:${CRED_STEMS})[\w\u0001-]*)` +
-      String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|${CRED_STEMS})){0,2}` +
+      String.raw`(?:[\s_-](?:phrase|code|words?|key|name|pair|factor|value|id|${CRED_STEMS})){0,2}` +
       String.raw`(?:\.+[\w-]+)*\.*`);
     const DEST_WORDS = zwPat('hostname|servername|destination|next[-_]?hop|' +
       'host|sni|server|peer|endpoint|dest|upstream|gateway|dns|connect|' +
@@ -8752,7 +8752,7 @@ function scrubReportLogLine(text) {
       String.raw`(?:(?!ember[-_]+host(?![\w-]))[\w\u0001]+(?:[-_\u0001]+[\w\u0001]+)*[-_\u0001]+(?:${DEST_WORDS})|` +
       String.raw`(?:(?:${DEST_COMPOUND_PREFIX})[-_]{1,2})?[\w\u0001]*?(?:${DEST_WORDS}))` +
       String.raw`[\w-]*(?:\.+[\w-]+)*\.*`);
-    const DIAG = zwPat('failed|failure|error|expired|invalid|missing|required|' +
+    const DIAG = zwPat('failed|failure|error|expired|expires|invalid|missing|required|' +
       'started|stopped|closed|denied|timeout|ok|success|successfully|' +
       'established|locked|successful|enabled|disabled|mode|check|ready|' +
       'code|status|count|balance|address|point|header|policy|table|version|' +
@@ -8763,7 +8763,8 @@ function scrubReportLogLine(text) {
        * (selected config, current version, edge case, vault
        * sealed, password changed/strength, location services). */
       'config|case|sealed|unsealed|resolution|changed|reset|incorrect|' +
-      'wrong|valid|strength|empty|masked|hidden|prompt|rotation|' +
+      'wrong|correct|valid|strength|empty|masked|hidden|prompt|rotation|' +
+    'refresh|refreshed|renewal|renew|' +
       'connections|settings|name|queue|granted|blocked|busy|idle|' +
       'pending|retry|list|state|total|size|service|services|ping|latency|speed|' +
       'connected|connecting|disconnected|election|learning|office|lag|' +
@@ -8947,7 +8948,8 @@ function scrubReportLogLine(text) {
       'success|successful|successfully|denied|timeout|started|stopped|' +
       'closed|open|healthy|unhealthy|online|offline|available|' +
       'unavailable|reachable|unreachable|completed|complete|done|' +
-      'verified|sealed|unsealed|changed|reset|incorrect|wrong|valid|' +
+      'verified|sealed|unsealed|changed|reset|incorrect|wrong|correct|valid|' +
+    'refresh|refreshed|renewal|renew|' +
       'empty|masked|hidden|granted|blocked|busy|idle|pending|active|' +
       'inactive|listening|bound|attached|detached|registered|enrolled|' +
       'paired|synced|updated|installed|removed|added|deleted|renamed|' +
@@ -8963,6 +8965,12 @@ function scrubReportLogLine(text) {
       (/\.$/.test(label.replace(/[\[({\]})"'`\u2018\u2019\u201c\u201d\u00ab\u00bb\u2039\u203a*\u0001]/g, '')) ||
        /^\s*\.+/.test(tail || '')) &&
       words.some((w) => isDiagWord(w) && !reStrongSeg.test(w));
+    /* REPAIR 2094 (rescan 2094 L1): the copula inside a tail
+     * (secretKey value is missing, token value is invalid,
+     * auth_token is missing) is separator prose, not a
+     * value word — without it those prose lines redacted
+     * in export while disk kept them. */
+    const isCopulaWord = (w) => /^(?:is|was|equals)$/i.test(w);
     const credTailKeep = (label, sep, tail) => {
       const words = tailWords(stripTailComments(tail));
       if (!words.length) return true;
@@ -8975,7 +8983,7 @@ function scrubReportLogLine(text) {
        * value — BUILD 2080 (AC-1) so it survives as a diagnostic
        * line under a pending label. */
       if (weakDiagTail(label, words, tail)) return false;
-      const allDiag = words.every((w) => isDiagWord(w) ||
+      const allDiag = words.every((w) => isDiagWord(w) || isCopulaWord(w) ||
         isNumericWord(w) || reLabelWord.test(w));
       if (/[:=|\uFF1A\uFF1D\uFE55\u2236\uFE66\u205A~+&%\\\u0002$!?*^]/.test(sep) ||
           /equals|%3[da]|&#(?:61|58);|&#x3[da];|&equals;|&colon;|<!--/i.test(sep) ||
@@ -8984,7 +8992,7 @@ function scrubReportLogLine(text) {
           (/^["'`\u2018\u201c\u00ab\u2039]/.test(tail) && !allDiag)) return false;
       let diagSeen = false;
       for (const w of words) {
-        if (isDiagWord(w)) { diagSeen = true; continue; }
+        if (isDiagWord(w) || isCopulaWord(w)) { diagSeen = true; continue; }
         if (isNumericWord(w) || reLabelWord.test(w)) continue;
         return false;
       }
@@ -9001,7 +9009,7 @@ function scrubReportLogLine(text) {
           /^[-_]$/.test(sep) &&
           /^[A-Za-z]{2}$/.test(tail.trim())) return true;
       if (weakDiagTail(label, words, tail)) return false;
-      return words.every((w) => isDiagWord(w) || isNumericWord(w) ||
+      return words.every((w) => isDiagWord(w) || isCopulaWord(w) || isNumericWord(w) ||
         reDiagDest.test(w) || reLabelWord.test(w));
     };
     /* BUILD 2077 (Z-1): underscore/hyphen compounds — a known
@@ -9035,6 +9043,8 @@ function scrubReportLogLine(text) {
     const reKnownPart = new RegExp(zwPat('^(?:' + DIAG + '|' + DEST_WORDS +
       '|phrase|words?|key|name|pair|factor|id|hash|fingerprint|cert|' +
       'token|secret|password|auth|code|time|public|private|' +
+    'cookie|value|authorization|session|passwd|passphrase|' +
+    'credential|signature|csrf|xsrf|bearer|otp|pin|psk|pwd|' +
       'file|tab|chain|ring)$'), 'i');
     const compoundScrub = (m, first0, sep, suffix0, tail) => {
       const first = first0.replace(/\u0001/g, '');
@@ -9057,13 +9067,24 @@ function scrubReportLogLine(text) {
       }
       if (tail && tail.trim()) {
         const words = tailWords(tail);
-        const keepTail = words.every((w) => isDiagWord(w) ||
+        const keepTail = words.every((w) => isDiagWord(w) || isCopulaWord(w) ||
           isNumericWord(w) || reDiagDest.test(w) || reLabelWord.test(w));
         if (!keepTail) {
-          const destFirst = new RegExp('^(?:[\\w]+(?:[-_]+[\\w]+)*[-_]+(?:' +
+          /* REPAIR 2094 (rescan 2094 L1): compound credential
+           * label + copula (auth_token is <value>, client_secret
+           * is <value>) — the copula is separator, not value:
+           * prose (auth_token is missing) survives above, the
+           * secret redacts behind the preserved copula, and a
+           * credential suffix makes it [redacted] even when the
+           * first segment is a destination word (client_secret
+           * was [host], auth_cookie lost its suffix). */
+          const credSuffix = parts.some((part) =>
+            /^(?:token|secret|password|passwd|passphrase|cookie|auth|authorization|session|credential|signature|csrf|xsrf|key|value|hash)$/i.test(part));
+          const destFirst = !credSuffix && new RegExp('^(?:[\\w]+(?:[-_]+[\\w]+)*[-_]+(?:' +
             DEST_WORDS + ')|' + DEST_WORDS + ')$', 'i').test(first) &&
             !new RegExp('^(?:' + COMPOUND_FIRST + ')$', 'i').test(first);
-          return first + sep + suffix + ' ' +
+          const copula = /^([ \t]+(?:is|was|equals)[ \t]+)/i.exec(tail);
+          return first + sep + suffix + (copula ? copula[1] : ' ') +
             (destFirst ? '[host]' : '[redacted]');
         }
       }
