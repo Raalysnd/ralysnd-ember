@@ -81,8 +81,19 @@ func TestScrubLogLineSecretKeyForms(t *testing.T) {
 		`secretKey is abc123secret`:    `secretKey is ****`,
 		`secretKey value is abc123secret`:   `secretKey value is ****`,
 		`secret is key hunter2value`:   `secret is key ****`,
+		// Explicit-separator values under the bare form's
+		// 8-character floor (CI Locks: abc123s leaked in Go
+		// while the JS disk scrubber redacted it).
+		`secretKey value is abc123s`:      `secretKey value is ****`,
+		`secret key is hunter2`:           `secret key is ****`,
+		`token value is abc123`:           `token value is ****`,
+		`auth token is abc123`:            `auth token is ****`,
+		`secret is key hunter2`:           `secret is key ****`,
+		`secretKey value is "abc123s"`:    `secretKey value is ****`,
+		`secretKey value is 'abc123s'`:    `secretKey value is ****`,
 		// Prose and ordinary fields are not credentials.
 		`secret key is missing`:                `secret key is missing`,
+		`secretKey value is missing`:           `secretKey value is missing`,
 		`token value is invalid`:               `token value is invalid`,
 		`secret key rotation failed`:           `secret key rotation failed`,
 		`dashboard listening token_only=false`: `dashboard listening token_only=false`,

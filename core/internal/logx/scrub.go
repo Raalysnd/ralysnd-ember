@@ -33,6 +33,13 @@ import "regexp"
 // shape is ordinary prose, and destinations are already gated
 // by Target/Verbose at the call sites that know them.
 
+// credentialLabelPattern is the shared secret-bearing label
+// list for the space-separated forms below, joined/camel
+// spellings included (secret-key, secret_key, secretKey,
+// session-id). One list, so the explicit and bare forms
+// cannot drift apart.
+const credentialLabelPattern = `password|passwd|private[\s_-]?key|secret[\s_-]?key|session[\s_-]?id|secret|token|api[\s_-]?key|auth|session`
+
 var (
 	// credentialLabel matches a secret-bearing label, optionally
 	// quoted (JSON), then its separator and value. The value is
@@ -48,13 +55,27 @@ var (
 	// credential, not prose: at least 8 characters with a
 	// digit or a symbol, so "token expires" and "secret key
 	// is missing" stay readable.
-	credentialSpaceRE = regexp.MustCompile(`(?i)\b(password|passwd|private[\s_-]?key|secret[\s_-]?key|session[\s_-]?id|secret|token|api[\s_-]?key|auth|session)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
-	bearerRE          = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9_\-./+=]+`)
-	urlUserinfoRE     = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
-	uncRE             = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
-	profileWinRE      = regexp.MustCompile(`(?i)([a-z]:\\Users\\)[^\\]+`)
-	profileUnixRE     = regexp.MustCompile(`(/(?:home|Users)/)[^/\s]+`)
-	emailRE           = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
+	credentialSpaceRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*)?)([A-Za-z0-9_\-./+=]{8,})`)
+	// credentialExplicitRE is the explicit-separator form:
+	// the separator itself names the value ("secretKey value
+	// is abc123s", "secret is key hunter2", "token value
+	// abc123", quoted or not). REPAIR 2094 CI Locks: that
+	// form leaked when the value fell under the bare form's
+	// 8-character floor, while the host disk scrubber
+	// (DISK_SCRUB_CRED_SPACE_RE) redacted it — the explicit
+	// separator already says the next token IS the secret,
+	// so only the digit-or-symbol prose guard applies
+	// ("secretKey value is missing" stays readable), with a
+	// 3-character floor against stray fragments. A quoted
+	// value is redacted outright, unterminated included
+	// (fail-closed, JS parity).
+	credentialExplicitRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:is\s+(?:key|value|id)\s+|(?:key|value|id|token|cookie)(?:\s+is\s*[:=]?\s+|\s*[:=]\s*|\s+)|is\s*[:=]?\s+|[:=]\s*))("[^"]*"?|'[^']*'?|[A-Za-z0-9_\-./+=]{3,})`)
+	bearerRE             = regexp.MustCompile(`(?i)\b(Bearer|Basic)\s+[A-Za-z0-9_\-./+=]+`)
+	urlUserinfoRE        = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)[^\s/@:]+(?::[^\s/@]*)?@`)
+	uncRE                = regexp.MustCompile(`\\\\[^\\\s]+\\[^\\\s]+`)
+	profileWinRE         = regexp.MustCompile(`(?i)([a-z]:\\Users\\)[^\\]+`)
+	profileUnixRE        = regexp.MustCompile(`(/(?:home|Users)/)[^/\s]+`)
+	emailRE              = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
 )
 
 // scrubLogLine is s with credentials, UNC servers/shares,
@@ -65,6 +86,17 @@ func scrubLogLine(s string) string {
 	// keep the token.
 	s = bearerRE.ReplaceAllString(s, "$1 ****")
 	s = credentialRE.ReplaceAllString(s, "${1}****")
+	// Explicit-separator form first: its short values are
+	// under the bare form's 8-character floor, and a bare
+	// match starting at the same label would otherwise read
+	// the middle noun/copula as the value and keep the line.
+	s = credentialExplicitRE.ReplaceAllStringFunc(s, func(m string) string {
+		parts := credentialExplicitRE.FindStringSubmatch(m)
+		if parts[3][0] != '"' && parts[3][0] != '\'' && !looksLikeCredential(parts[3]) {
+			return m
+		}
+		return parts[1] + parts[2] + "****"
+	})
 	s = credentialSpaceRE.ReplaceAllStringFunc(s, func(m string) string {
 		parts := credentialSpaceRE.FindStringSubmatch(m)
 		if !looksLikeCredential(parts[3]) {

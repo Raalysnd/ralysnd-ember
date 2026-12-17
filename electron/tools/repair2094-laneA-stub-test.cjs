@@ -51,6 +51,16 @@ function main() {
     ['secretKey is', 'secretKey is abc123secret', 'abc123secret'],
     ['secretKey value is', 'secretKey value is abc123secret', 'abc123secret'],
     ['secret is key', 'secret is key hunter2value', 'hunter2value'],
+    /* Short explicit-separator values: Go leaked these under
+     * its bare-form 8-char floor (CI Locks) while this
+     * scrubber redacted them — same cases locked in
+     * core/internal/logx/repair2094_test.go. */
+    ['secretKey value is short', 'secretKey value is abc123s', 'abc123s'],
+    ['secret key is short', 'secret key is hunter2', 'hunter2'],
+    ['token value is short', 'token value is abc123', 'abc123'],
+    ['auth token is short', 'auth token is abc123', 'abc123'],
+    ['secret is key short', 'secret is key hunter2', 'hunter2'],
+    ['secretKey value is quoted short', 'secretKey value is "abc123s"', 'abc123s'],
     ['unterminated JSON password', '"password":"hunter2secret', 'hunter2secret'],
   ];
   for (const [name, line, secret] of leaks) {
@@ -59,6 +69,7 @@ function main() {
   }
   const prose = [
     'secret key is missing',
+    'secretKey value is missing',
     'token value is invalid',
     'secret key rotation failed',
     'password policy is required',
