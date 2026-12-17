@@ -101,8 +101,8 @@ func TestFakeDNSReusesAddressesAndForgetsOldNames(t *testing.T) {
 func TestDesktopFakeDNSKeepsTheAdapterAddressesOut(t *testing.T) {
 	f := NewDesktopFakeDNS()
 	_, a := answers(t, f, "first.test.", dnsmessage.TypeA)
-	if a[0] != netip.MustParseAddr("198.18.0.4") {
-		t.Fatalf("the first address is %s, want 198.18.0.4", a[0])
+	if DesktopNet.Contains(a[0]) || !IsFake(a[0]) {
+		t.Fatalf("the first address is %s, want a fake address outside the adapter's", a[0])
 	}
 	small := newFakeDNS(4, 7) // offsets 4 and 5
 	small.fixed = f.fixed

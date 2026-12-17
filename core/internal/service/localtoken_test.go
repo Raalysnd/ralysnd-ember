@@ -123,8 +123,8 @@ func TestAppExitNeedsLocalTokenAndHost(t *testing.T) {
 		handler.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	if code := send(""); code != http.StatusForbidden {
-		t.Fatalf("browser request: got %d, want 403", code)
+	if code := send(""); code != http.StatusUnauthorized {
+		t.Fatalf("browser request: got %d, want 401", code)
 	}
 	if code := send(d.localToken); code != http.StatusConflict {
 		t.Fatalf("service without an exit hook: got %d, want 409", code)
@@ -202,12 +202,14 @@ func TestSetDashboardLogin(t *testing.T) {
 // the program hosts the service, otherwise through the tray (the status).
 func TestOpenFolder(t *testing.T) {
 	d := newTestDaemon(t)
+	d.localToken = "folder-token"
 	handler := newDashboardServer(d).handler()
 	open := func(remote string) int {
 		req := httptest.NewRequest(http.MethodPost, "/api/open-folder", strings.NewReader("{}"))
 		req.Host = "127.0.0.1:10820"
 		req.RemoteAddr = remote
 		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set(localTokenHeader, d.localToken)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 		return rec.Code

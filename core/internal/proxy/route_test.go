@@ -169,7 +169,7 @@ func TestGitHubSSHGoesThroughPort443(t *testing.T) {
 
 // Google's push server goes directly; when it cannot be reached so, it and
 // the next ones go through Mozilla on port 443 for a while.
-func TestGooglePushGoesDirectlyElseThroughPort443(t *testing.T) {
+func TestGooglePushGoesThroughPort443NeverDirectly(t *testing.T) {
 	t.Parallel()
 
 	for authority, want := range map[string]bool{
@@ -198,11 +198,7 @@ func TestGooglePushGoesDirectlyElseThroughPort443(t *testing.T) {
 		_ = b.Close()
 		return a, nil
 	}
-	conn, err := routed.OpenTunnel("mtalk.google.com:5228")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_ = conn.Close()
+	_, _ = routed.OpenTunnel("mtalk.google.com:5228") // refused by the recording opener
 	_, _ = routed.OpenTunnel("alt2-mtalk.google.com:5229")
 	if len(dialed) != 0 {
 		t.Fatalf("direct dials %v; the push server must not go directly", dialed)

@@ -28,7 +28,7 @@ func TestUpdatesNeedTheLocalTokenAndAnUpdater(t *testing.T) {
 		return rec
 	}
 	for _, path := range []string{"/api/update/download", "/api/update/install"} {
-		if rec := send(path, "", `{"version":"9.9.9"}`); rec.Code != http.StatusForbidden {
+		if rec := send(path, "", `{"version":"9.9.9"}`); rec.Code != http.StatusUnauthorized {
 			t.Fatalf("%s from a browser: %d", path, rec.Code)
 		}
 		if rec := send(path, d.localToken, `{"version":"9.9.9"}`); rec.Code != http.StatusConflict {

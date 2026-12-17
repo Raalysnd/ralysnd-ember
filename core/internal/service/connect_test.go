@@ -45,6 +45,9 @@ func TestConnectGivesUpWhenNoAttemptCompletes(t *testing.T) {
 
 // One connection to Mozilla is enough; the proxy stays on after.
 func TestConnectThatReachedMozillaStaysOn(t *testing.T) {
+	oldProof := connectProof
+	connectProof = func(*Daemon, *proxyEngine) bool { return true }
+	t.Cleanup(func() { connectProof = oldProof })
 	d, f := runLazyDaemon(t)
 	d.SetOn(false)
 	waitMessage(t, d, PhaseOff, "Proxy off")

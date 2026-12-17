@@ -92,7 +92,7 @@ func (d *Daemon) retryConnect(attempt *connectAttempt) {
 				// only when a request through the actual client path
 				// (TUN listener when open, else the SOCKS listener)
 				// answers whole.
-				if d.proveConnected(engine) {
+				if connectProof(d, engine) {
 					d.markConnected(engine, attempt)
 					return
 				}
@@ -228,6 +228,9 @@ func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
 	}
 	return socksOpener{dial: dial}
 }
+
+// connectProof is proveConnected; tests replace it (no network there).
+var connectProof = (*Daemon).proveConnected
 
 // proveConnected runs one strict test through the actual client path.
 func (d *Daemon) proveConnected(engine *proxyEngine) bool {

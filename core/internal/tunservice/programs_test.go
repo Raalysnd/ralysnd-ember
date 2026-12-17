@@ -429,8 +429,8 @@ func TestTheProgramsChangeWhileTheTUNRuns(t *testing.T) {
 }
 
 // BUILD 2063 (O-2): per-app only mode inverts the list — listed
-// programs use the VPN, unlisted and unidentified programs go
-// direct (TCP and UDP, every port).
+// programs use the VPN, identified unlisted programs go direct
+// (TCP and UDP, every port), unidentified fail closed into the VPN.
 func TestPerAppOnlyModeInvertsTheProgramList(t *testing.T) {
 	fakeOwners(t, map[uint16]string{3000: `C:\Apps\Telegram.exe`, 3001: `C:\Tools\curl.exe`})
 	s := testSession(t, "127.0.0.1:1")
@@ -442,8 +442,8 @@ func TestPerAppOnlyModeInvertsTheProgramList(t *testing.T) {
 	if !s.directTCP(port(3001)) {
 		t.Error("unlisted program's TCP did not go direct in only mode")
 	}
-	if !s.directTCP(port(3002)) {
-		t.Error("unidentified program's TCP did not go direct in only mode")
+	if s.directTCP(port(3002)) {
+		t.Error("unidentified program's TCP went direct in only mode")
 	}
 	call := netip.MustParseAddrPort("1.2.3.4:3478")
 	dns := netip.MustParseAddrPort("8.8.8.8:53")
