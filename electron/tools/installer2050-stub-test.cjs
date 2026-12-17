@@ -963,6 +963,21 @@ function sectionPins() {
     'I: 2061 — the smoke asserts the uninstaller closed the running app');
   ok(build.includes("if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2061: the dummy AmneziaWGTunnel$smoke2061 service survived the uninstall"),
     'I: 2061 — the smoke asserts the cleanup removed the dummy AmneziaWG tunnel (sc query 1060)');
+  /* REPAIR 2090 (CI 50015534349) regression lock: H13
+   * ownership removes only Ember-created tunnels (binary
+   * under the install root), so the owned dummy MUST seed
+   * its binary inside $smokeNew — the old svchost.exe
+   * placeholder was foreign and correctly survived — and a
+   * foreign dummy beside it must survive the uninstall. */
+  ok(build.includes('New-Service -Name \'AmneziaWGTunnel$smoke2061\' -BinaryPathName "`"$smokeNew\\Ralysnd Ember.exe`""'),
+    'I: 2090 — the owned smoke dummy seeds its binary under the install root ($smokeNew), the H13 ownership marker');
+  ok(build.includes("New-Service -Name 'AmneziaWGTunnel$smoke2061foreign'") &&
+     build.includes('System32\\svchost.exe'),
+    'I: 2090 — the smoke also seeds a FOREIGN dummy tunnel (svchost.exe binary, outside the install root)');
+  ok(build.includes("if ($LASTEXITCODE -eq 1060) { throw 'SMOKE 2061: the foreign dummy AmneziaWGTunnel$smoke2061foreign service was removed by the uninstall"),
+    'I: 2090 — the smoke asserts the foreign dummy tunnel SURVIVED the uninstall (H13: foreign tunnels are never touched)');
+  ok(build.includes("Remove-Service 'AmneziaWGTunnel$smoke2061foreign'"),
+    'I: 2090 — the smoke finally removes the surviving foreign dummy (runner left clean)');
 
   // FIX 15 (2050 fix round 1) regression lock: CI run 21
   // (46623009831) was GREEN IN SUBSTANCE — every gate passed

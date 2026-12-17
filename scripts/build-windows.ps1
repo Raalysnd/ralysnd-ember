@@ -1210,10 +1210,25 @@ if (-not $elevated2050) {
         # fails here loudly instead of silently skipping the
         # variant. (FIX12 shape: the dummy is registered with
         # New-Service -BinaryPathName, never the native create
-        # call — the same svchost.exe placeholder form the
-        # STOPPED variant uses.)
-        New-Service -Name 'AmneziaWGTunnel$smoke2061' -BinaryPathName "`"$env:SystemRoot\System32\svchost.exe`"" -DisplayName 'AmneziaWG Tunnel (2061 smoke dummy)' -StartupType Manual | Out-Null
+        # call.)
+        # REPAIR 2090 (CI 50015534349): the dummy's binary MUST
+        # sit under the install root. H13 ownership (uninstall-
+        # cleanup isEmberOwned / win-service isEmberOwnedService
+        # / iss IsEmberOwnedTunnel) removes only Ember-created
+        # tunnels, identified by BINARY_PATH_NAME under the
+        # install root — the 2058 wg-manager installed tunnels
+        # from the amneziawg.exe staged in the Ember tree. The
+        # old svchost.exe placeholder is FOREIGN by that rule
+        # (a separately-installed AmneziaWG client's shape), so
+        # the cleanup correctly left it and the smoke failed.
+        # The owned dummy therefore points at an exe inside
+        # $smokeNew (never started; STOPPED + Manual), and a
+        # second FOREIGN dummy (svchost.exe) is seeded beside
+        # it and must SURVIVE the uninstall untouched.
+        New-Service -Name 'AmneziaWGTunnel$smoke2061' -BinaryPathName "`"$smokeNew\Ralysnd Ember.exe`"" -DisplayName 'AmneziaWG Tunnel (2061 smoke dummy, Ember-owned)' -StartupType Manual | Out-Null
         if (-not (Get-Service 'AmneziaWGTunnel$smoke2061' -ErrorAction SilentlyContinue)) { throw 'SMOKE 2061: the dummy AmneziaWGTunnel$smoke2061 service did not register' }
+        New-Service -Name 'AmneziaWGTunnel$smoke2061foreign' -BinaryPathName "`"$env:SystemRoot\System32\svchost.exe`"" -DisplayName 'AmneziaWG Tunnel (2061 smoke dummy, foreign)' -StartupType Manual | Out-Null
+        if (-not (Get-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue)) { throw 'SMOKE 2061: the foreign dummy AmneziaWGTunnel$smoke2061foreign service did not register' }
         # FIX-LEG-HANG: the leg runs BOUNDED (Start-Process, no
         # -Wait) through Wait-SmokeBoundedLeg — the bare `& node`
         # form hung the whole Smoke step on run 48678853995
@@ -1230,7 +1245,7 @@ if (-not $elevated2050) {
         if ($legErrText -and $legErrText.Trim() -ne '') { Write-Host $legErrText }
         if ($smokeLeg.ExitCode -ne 0) { throw 'SMOKE 2061: the uninstall-running leg FAILED — the app did not come up and stay running' }
         if (-not (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue)) { throw 'SMOKE 2061: the app process is not running before the uninstall — the running-app variant did not happen' }
-        Write-Host 'SMOKE 2061: app is running + dummy AmneziaWGTunnel$smoke2061 registered; the silent uninstall must close the app and remove the tunnel itself'
+        Write-Host 'SMOKE 2061: app is running + Ember-owned dummy AmneziaWGTunnel$smoke2061 + foreign dummy AmneziaWGTunnel$smoke2061foreign registered; the silent uninstall must close the app, remove the owned tunnel, and leave the foreign tunnel alone'
         # Silent uninstall, keep semantics (R-42 exit-code gate).
         # TIER-(B) FIX 6 sweep note: unins000.exe is the Inno
         # uninstaller (not Chromium — no '--disable-gpu'); its
@@ -1251,7 +1266,9 @@ if (-not $elevated2050) {
         if (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2061: the app process survived the uninstall (the 2061 app-stop did not close it)' }
         & sc.exe query 'AmneziaWGTunnel$smoke2061' 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2061: the dummy AmneziaWGTunnel$smoke2061 service survived the uninstall (the cleanup did not remove it)' }
-        Write-Host 'SMOKE 2061: uninstall-with-app-running OK (running app closed by the uninstaller; dummy tunnel removed by the cleanup)'
+        & sc.exe query 'AmneziaWGTunnel$smoke2061foreign' 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 1060) { throw 'SMOKE 2061: the foreign dummy AmneziaWGTunnel$smoke2061foreign service was removed by the uninstall (H13 ownership broken — a foreign AmneziaWG tunnel must survive)' }
+        Write-Host 'SMOKE 2061: uninstall-with-app-running OK (running app closed by the uninstaller; Ember-owned dummy tunnel removed by the cleanup; foreign dummy tunnel left alone)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049
         # service from core/cmd/ember-service (go build -tags "ur_sdk")
@@ -1273,6 +1290,10 @@ if (-not $elevated2050) {
         if (Get-Service 'AmneziaWGTunnel$smoke2061' -ErrorAction SilentlyContinue) {
             Stop-Service 'AmneziaWGTunnel$smoke2061' -ErrorAction SilentlyContinue
             Remove-Service 'AmneziaWGTunnel$smoke2061' -ErrorAction SilentlyContinue
+        }
+        if (Get-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue) {
+            Stop-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue
+            Remove-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue
         }
         Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
         if (Get-Service RalysndEmberService -ErrorAction SilentlyContinue) {
