@@ -29,7 +29,11 @@ func SetOutput(w io.Writer) {
 }
 
 func logEvent(level, format string, args ...any) {
-	message := hideUserName(fmt.Sprintf(format, args...))
+	// REPAIR 2092 (B-L1): every emitted line is scrubbed of
+	// credential forms, UNC/profile names, and email local
+	// parts (scrub.go), on top of the account-name mask — the
+	// disk file and the dashboard log view get the same line.
+	message := scrubLogLine(hideUserName(fmt.Sprintf(format, args...)))
 	now := time.Now()
 	logMu.Lock()
 	fmt.Fprintf(logOutput, "%s %-5s %s\n", now.Format(time.RFC3339), level, message)

@@ -61,6 +61,20 @@ type trayApp struct {
 	folderRequest     uint64
 	folderRequestSeen bool
 
+	// REPAIR 2092 (C low8): last values pushed to the tray, so
+	// the 3 s refresh does not re-issue identical Win32 tray
+	// calls (SetIcon/SetTooltip/SetTitle/Check/Enable) every
+	// tick forever. The poll itself stays at 3 s — it drives
+	// system-proxy application and service takeover, where a
+	// slower cadence would be user-visible.
+	lastIconName    string
+	lastTooltip     string
+	lastQuitTitle   string
+	lastRestartOn   bool
+	restartStateSet bool
+	lastModeChecked string
+	modeStateSet    bool
+
 	mOpen, mRestart, mQuit *systray.MenuItem
 	// mModes are the system proxy modes, one checked (Windows).
 	mModes                             map[string]*systray.MenuItem
@@ -232,7 +246,33 @@ func (a *trayApp) setTooltip(text string) {
 	if problem := a.problem(); problem != "" {
 		text += " · " + problem
 	}
-	systray.SetTooltip(capTooltip("Firefox VPN: " + text))
+	full := capTooltip("Firefox VPN: " + text)
+	if full == a.lastTooltip {
+		return
+	}
+	a.lastTooltip = full
+	systray.SetTooltip(full)
+}
+
+// setIcon2092 pushes the tray icon only when it changes.
+func (a *trayApp) setIcon2092(name string, icon []byte) {
+	if name == a.lastIconName {
+		return
+	}
+	a.lastIconName = name
+	systray.SetIcon(icon)
+}
+
+func (a *trayApp) setRestartEnabled2092(on bool) {
+	if a.restartStateSet && a.lastRestartOn == on {
+		return
+	}
+	a.restartStateSet, a.lastRestartOn = true, on
+	if on {
+		a.setRestartEnabled2092(true)
+	} else {
+		a.setRestartEnabled2092(false)
+	}
 }
 
 // maxTooltipUnits is the longest tooltip in UTF-16 units: Windows keeps it
@@ -259,10 +299,13 @@ func capTooltip(s string) string {
 // refresh polls the service and updates the icon, menu, and notifications.
 func (a *trayApp) refresh() {
 	st, err := pollStatus(a.client)
+	quitTitle := "Close icon (the service keeps running)"
 	if a.ownsService() {
-		a.mQuit.SetTitle("Exit Firefox VPN (stops the proxy)")
-	} else {
-		a.mQuit.SetTitle("Close icon (the service keeps running)")
+		quitTitle = "Exit Firefox VPN (stops the proxy)"
+	}
+	if quitTitle != a.lastQuitTitle {
+		a.lastQuitTitle = quitTitle
+		a.mQuit.SetTitle(quitTitle)
 	}
 	newer := a.servedByNewer()
 	if err != nil {
@@ -278,13 +321,13 @@ func (a *trayApp) refresh() {
 		if a.failures >= 2 && newer == "" && !a.ownsService() && time.Since(a.lastOwnStart) > time.Minute {
 			a.startOwn()
 		}
-		systray.SetIcon(a.iconOff)
+		a.setIcon2092("off", a.iconOff)
 		text := "Service not reachable"
 		if a.ownsService() {
 			text = "Starting…"
 		}
 		a.setTooltip(text)
-		a.mRestart.Disable()
+		a.setRestartEnabled2092(false)
 		a.sysproxy.update(nil)
 		return
 	}
@@ -303,7 +346,7 @@ func (a *trayApp) refresh() {
 		a.mu.Unlock()
 		newer = st.Version
 	}
-	a.mRestart.Enable()
+	a.setRestartEnabled2092(true)
 	// A copy that applies the mode itself keeps the setting; this icon only
 	// shows it. For one that does not (the plain log mode), the tray does.
 	hostApplies := !a.ownsService() && st.SystemProxyByHost
@@ -321,11 +364,14 @@ func (a *trayApp) refresh() {
 		}
 	}
 	a.folderRequest, a.folderRequestSeen = st.OpenFolderRequest, true
-	for mode, item := range a.mModes {
-		if mode == st.SystemProxy {
-			item.Check()
-		} else {
-			item.Uncheck()
+	if !a.modeStateSet || a.lastModeChecked != st.SystemProxy {
+		a.modeStateSet, a.lastModeChecked = true, st.SystemProxy
+		for mode, item := range a.mModes {
+			if mode == st.SystemProxy {
+				item.Check()
+			} else {
+				item.Uncheck()
+			}
 		}
 	}
 	_, want := wantedSystemProxy(&st)
@@ -348,20 +394,20 @@ func (a *trayApp) refresh() {
 			// the Connected claim; a running but unproven
 			// engine shows the waiting icon until traffic
 			// proof lands.
-			systray.SetIcon(a.iconWait)
+			a.setIcon2092("wait", a.iconWait)
 		case active && asleep:
-			systray.SetIcon(a.iconSetAsleep)
+			a.setIcon2092("setAsleep", a.iconSetAsleep)
 		case active:
-			systray.SetIcon(a.iconSet)
+			a.setIcon2092("set", a.iconSet)
 		case asleep:
-			systray.SetIcon(a.iconOKAsleep)
+			a.setIcon2092("okAsleep", a.iconOKAsleep)
 		default:
-			systray.SetIcon(a.iconOK)
+			a.setIcon2092("ok", a.iconOK)
 		}
 	case "error":
-		systray.SetIcon(a.iconErr)
+		a.setIcon2092("err", a.iconErr)
 	default:
-		systray.SetIcon(a.iconWait)
+		a.setIcon2092("wait", a.iconWait)
 	}
 	a.notifyChanges(st)
 }

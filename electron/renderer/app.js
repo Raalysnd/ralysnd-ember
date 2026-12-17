@@ -94,7 +94,7 @@ async function adoptVaultFingerprint() {
   vaultFingerprint = null;
   await revalidateVaultCache();
 }
-async function vaultPutMany(entries) {
+async function vaultPutMany(entries, opts) {
   /* BUILD 2062 FIX (review R2-W4 + R3-W4): revalidate before
    * trusting the cache — the host's key inventory must still
    * contain every key we believe is vaulted, and the vault file's
@@ -105,6 +105,14 @@ async function vaultPutMany(entries) {
    * verify-back still guards the write itself). One extra
    * round-trip per persist — the orphan sweep already makes one
    * on every clean persist, so this adds no new order of cost. */
+  /* REPAIR 2092 integration: lane C's skip-revalidate-when-
+   * unchanged was reverted — it broke the R2-W4/R3-W4 locks:
+   * an externally deleted/swapped vault entry stayed broken
+   * (credentials stripped on disk, vault wrong) for up to
+   * 5 min, and a crash in that window lost them. The M3
+   * win that remains is the split cache + Set membership +
+   * orphan-sweep throttle; one loopback inventory round-
+   * trip per persist is the price of the healing lock. */
   await revalidateVaultCache();
   const changed = {};
   for (const [k, v] of Object.entries(entries || {})) {
@@ -301,6 +309,31 @@ function serializePersist(fn) {
   persistChain = run.catch(() => {});
   return run;
 }
+/* REPAIR 2092 (lane C, M3): splitProfileSecrets measured
+ * ~318 ms for 5,215 profiles (deep credential walk) and ran
+ * on EVERY persist — traffic persists every 10 s froze the
+ * renderer ~0.3 s each time with a DarkPX-class store. Cache
+ * the split per profile object, fingerprinted by the
+ * profile's own JSON (5.5 ms for 5,215): any in-place
+ * mutation (ping, traffic counters, edit) changes the
+ * fingerprint and re-splits only that profile. The cached
+ * pub is never mutated by callers except the vault-failure
+ * merge below, which invalidates the entry. */
+const splitCache2092 = new WeakMap();
+let lastOrphanSweep2092 = { at: 0, count: -1 };
+function splitCached2092(p) {
+  let fp = null;
+  try { fp = JSON.stringify(p); } catch { fp = null; }
+  if (fp !== null) {
+    const hit = splitCache2092.get(p);
+    if (hit && hit.fp === fp) return hit;
+  }
+  const { pub, secrets } = EP.splitProfileSecrets(p);
+  const entry = { fp, pub, secrets,
+    secretsJson: Object.keys(secrets).length ? JSON.stringify(secrets) : null };
+  if (fp !== null) splitCache2092.set(p, entry);
+  return entry;
+}
 async function persistProfiles() {
   return serializePersist(async () => {
   const storeAtStart = store;
@@ -308,9 +341,9 @@ async function persistProfiles() {
   const pairs = [];
   const toWrite = {};
   for (const p of list) {
-    const { pub, secrets } = EP.splitProfileSecrets(p);
-    pairs.push({ p, pub, secrets });
-    if (Object.keys(secrets).length) toWrite[pub.credRef] = JSON.stringify(secrets);
+    const entry = splitCached2092(p);
+    pairs.push({ p, pub: entry.pub, secrets: entry.secrets });
+    if (entry.secretsJson !== null) toWrite[entry.pub.credRef] = entry.secretsJson;
   }
   let failedKeys = new Set();
   let vaultError = null;
@@ -330,18 +363,30 @@ async function persistProfiles() {
    * nothing at all. */
   if (store !== storeAtStart) return true;
   const currentProfiles = store.profiles || [];
-  const livePairs = pairs.filter(({ p }) => currentProfiles.includes(p));
+  /* REPAIR 2092 (M3): Set membership — includes() was O(n^2)
+   * (27M comparisons at 5,215 profiles, ~8 ms measured). */
+  const liveSet = new Set(currentProfiles);
+  const livePairs = pairs.filter(({ p }) => liveSet.has(p));
   if (failedKeys.size || vaultError) {
-    for (const { pub, secrets } of livePairs) {
+    for (const { p, pub, secrets } of livePairs) {
       if (secrets && Object.keys(secrets).length && failedKeys.has(pub.credRef)) {
         const merged = EP.mergeProfileSecrets(pub, secrets);
         Object.keys(merged).forEach(k => { pub[k] = merged[k]; });
+        splitCache2092.delete(p); // pub mutated: cache entry invalid
       }
     }
     showSvcError(new Error('The encrypted vault could not be written' + (vaultError ? ' (' + String(vaultError.message || vaultError) + ')' : '') + ' — credentials stay in the local state file until the vault works again.'));
   }
   await storeSet('profiles', livePairs.map(x => x.pub));
-  if (!failedKeys.size && !vaultError) await sweepOrphanVaultCredentials();
+  /* REPAIR 2092 (M3): orphan sweep is a key-list round-trip;
+   * run it when the profile count moved or every 5 min, not
+   * on every traffic persist. */
+  if (!failedKeys.size && !vaultError &&
+      (livePairs.length !== lastOrphanSweep2092.count ||
+       Date.now() - lastOrphanSweep2092.at >= 5 * 60 * 1000)) {
+    lastOrphanSweep2092 = { at: Date.now(), count: livePairs.length };
+    await sweepOrphanVaultCredentials();
+  }
   return !(failedKeys.size || vaultError);
   });
 }
@@ -1873,7 +1918,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2091</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2092</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1884,7 +1929,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2091</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2092</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -2096,9 +2141,20 @@ function render() {
 // 1280x720: the home state bar and the rail ACCOUNT footer.)
 // The .svcbar is position:fixed OUTSIDE the stage, so it is
 // unaffected by the scale and stays visible/clickable.
+let fitStageQueued2092 = false;
+let fitStageLast2092 = '';
 function fitStage() {
+  /* REPAIR 2092 (lane C, low 6): resize-drag fired fitStage
+   * unthrottled from BOTH window and visualViewport — a
+   * transform repaint of the 1440x900 stage per event.
+   * Coalesce resize to one rAF (below) and skip unchanged
+   * sizes; render() calls still apply when size changed or
+   * the stage element is fresh. */
+  const key = window.innerWidth + 'x' + window.innerHeight;
   const stage = document.querySelector('.stage');
   if (!stage) return;
+  if (key === fitStageLast2092 && stage.style.transform) return;
+  fitStageLast2092 = key;
   // FIX-ADV L5: clamp the upscale to 1.5 — beyond that the fixed
   // 1440x900 stage (including the raster map backdrop) just goes
   // soft and compositing gets heavy; the letterbox centring
@@ -2108,8 +2164,13 @@ function fitStage() {
   stage.style.top = ((window.innerHeight - 900 * s) / 2) + 'px';
   stage.style.transform = `scale(${s})`;
 }
-window.addEventListener('resize', fitStage);
-if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStage);
+function fitStageOnResize2092() {
+  if (fitStageQueued2092) return;
+  fitStageQueued2092 = true;
+  requestAnimationFrame(() => { fitStageQueued2092 = false; fitStage(); });
+}
+window.addEventListener('resize', fitStageOnResize2092);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fitStageOnResize2092);
 
 /* BUILD 2044 (F5 fidelity): the rail rows are gone — the same
  * per-engine state now rides the DOCK items: .sel marks the
@@ -6718,30 +6779,30 @@ async function wireAppLockRows() {
   }
   await paint();
 }
-/* Boot gate: when appLock is on AND a PIN exists, block the UI
- * behind a lock overlay until the correct PIN is entered. */
+/* Boot gate (REPAIR 2092, A-M2): the lock state is owned by
+ * MAIN and enforced on the API itself — while locked, every
+ * /api route except meta/app-lock/window answers 423, so the
+ * renderer never holds the PIN hash and cannot be bypassed
+ * by calling the API directly. This gate only paints the PIN
+ * overlay and posts the PIN to main for verification (with
+ * main-side lockout). Runs BEFORE the store/secrets load. */
 async function appLockGate() {
   if (meta.shoot) { appLocked = false; return; } // screenshot mode never locks (dev-only; main guards packaged)
-  if (!settingGet('appLock')) { appLocked = false; return; }
-  appLocked = true; // locked until the gate passes (shortcut included)
-  /* REPAIR 2091 (Low): fail CLOSED on vault error — a thrown
-   * secretsHas/secretsGet is not "no PIN set". The gate stays
-   * locked with a retry until the vault answers; only a clean
-   * "no PIN exists" answer unlocks without a PIN. */
-  let hash = null;
+  appLocked = true; // locked until main says otherwise (shortcut included)
+  let status = null;
   for (;;) {
     try {
-      const has = await secretsHas(APP_LOCK_PIN_KEY);
-      if (!has) { appLocked = false; return; }
-      hash = await secretsGet(APP_LOCK_PIN_KEY);
-      if (hash) break;
-      throw new Error('PIN hash missing from the vault');
+      status = await apiGet('/api/app-lock/status');
+      if (status && !status.error) break;
+      throw new Error((status && status.error) || 'no lock status from the host');
     } catch (e) {
+      /* Fail CLOSED: a status/vault error is not "unlocked".
+       * Stay locked with a retry until the host answers. */
       await new Promise(resolve => {
         const wrap = document.createElement('div');
         wrap.className = 'ember-dialog-wrap';
         wrap.innerHTML = '<div class="ember-dialog">' +
-          '<div class="ember-dialog-msg">Ember is locked — the PIN vault could not be read (' +
+          '<div class="ember-dialog-msg">Ember is locked \u2014 the PIN vault could not be read (' +
           String((e && e.message) || e).replace(/[<>&]/g, '') + ').</div>' +
           '<div class="ember-dialog-row"><button class="ember-dialog-btn ok" id="lock-retry">Retry</button></div></div>';
         document.body.appendChild(wrap);
@@ -6749,11 +6810,12 @@ async function appLockGate() {
       });
     }
   }
+  if (!status.armed || !status.locked) { appLocked = false; return; }
   await new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'ember-dialog-wrap';
     wrap.innerHTML = '<div class="ember-dialog">' +
-      '<div class="ember-dialog-msg">Ember is locked — enter your PIN.</div>' +
+      '<div class="ember-dialog-msg">Ember is locked \u2014 enter your PIN.</div>' +
       '<input class="ember-dialog-input" type="password" id="lock-pin">' +
       '<div class="ember-dialog-msg" id="lock-err" style="min-height:18px"></div>' +
       '<div class="ember-dialog-row"><button class="ember-dialog-btn ok" id="lock-ok">Unlock</button></div></div>';
@@ -6762,31 +6824,22 @@ async function appLockGate() {
     const okBtn = wrap.querySelector('#lock-ok');
     const errEl = wrap.querySelector('#lock-err');
     input.focus();
-    /* REPAIR 2091 (Low): PIN attempt lockout — 5 wrong tries
-     * disable entry for 30 s, doubling per lockout (cap 5 min),
-     * so the gate is not an unlimited PIN oracle. */
-    let wrong = 0;
-    let lockoutMs = 30000;
-    let lockedUntil = 0;
     const tryUnlock = async () => {
-      if (Date.now() < lockedUntil) return;
-      let ok = false;
-      try { ok = await pinVerifyAndUpgrade(input.value); } catch { ok = false; }
-      if (ok) { appLocked = false; wrap.remove(); resolve(); return; }
-      wrong++;
+      if (input.disabled) return;
+      let r = null;
+      try { r = await apiPost('/api/app-lock/unlock', { pin: input.value }); }
+      catch (e) { r = { unlocked: false, error: String((e && e.message) || e) }; }
+      if (r && r.unlocked) { appLocked = false; wrap.remove(); resolve(); return; }
       input.value = '';
-      if (wrong >= 5) {
-        wrong = 0;
-        lockedUntil = Date.now() + lockoutMs;
-        errEl.textContent = 'Too many wrong PINs — wait ' + Math.round(lockoutMs / 1000) + ' s.';
+      errEl.textContent = (r && r.error) || 'Wrong PIN \u2014 try again.';
+      const waitMs = r && Number(r.retryAfterMs) > 0 ? Number(r.retryAfterMs) : 0;
+      if (waitMs > 0) {
         input.disabled = true; okBtn.disabled = true;
         setTimeout(() => {
           input.disabled = false; okBtn.disabled = false;
           errEl.textContent = ''; input.focus();
-        }, lockoutMs);
-        lockoutMs = Math.min(lockoutMs * 2, 300000);
+        }, waitMs);
       } else {
-        errEl.textContent = 'Wrong PIN — try again.';
         input.focus();
       }
     };
@@ -7837,6 +7890,22 @@ function logsHTML() {
 function fillLogs() {
   const view = document.getElementById('logs-view');
   if (!view) return;
+  /* REPAIR 2092 (Low 6): Clear scope is honest per source.
+   * The Lantern view is the daemon's own lantern.log file —
+   * Ember does not clear it, so Clear is disabled there with
+   * the reason on the button, instead of silently wiping the
+   * in-memory buffers + service.log on disk. */
+  const clearBtn = document.querySelector('[data-action="logs-clear"]');
+  if (clearBtn) {
+    const lantern = logsSource === 'lantern';
+    clearBtn.disabled = lantern;
+    clearBtn.title = lantern
+      ? 'The Lantern daemon owns lantern.log — Ember does not clear it'
+      : 'Clear ' + (logsSource === 'all' ? 'all in-memory logs and service.log on disk'
+        : logsSource === 'service.log' ? 'the in-memory logs and service.log on disk'
+        : 'the in-memory ' + logsSource + ' log');
+    clearBtn.textContent = lantern ? 'Clear (daemon-owned)' : 'Clear';
+  }
   const count0 = document.getElementById('logs-count');
   if (logsSource === 'service.log' || logsSource === 'lantern') {
     const c = logsFileCache[logsSource];
@@ -7902,19 +7971,34 @@ function wireLogsPage() {
     } catch (e) { showSvcNote('Copy log failed: ' + (e.message || e)); }
   };
   const clear = document.querySelector('[data-action="logs-clear"]');
-  /* BUILD 2062 (O-6): Clear follows the 2171 clear-all rule — the
-   * in-memory buffers AND the on-disk service.log (+ .old) are
-   * cleared, no archive kept. A host-side failure is reported, not
-   * hidden: the buffers are still cleared, the file failure is
-   * shown in the service note. */
+  /* REPAIR 2092 (Low 6): Clear is scoped to the selected
+   * source and the note names exactly what was cleared.
+   * 'all'/'service.log' clear the in-memory buffers AND the
+   * on-disk service.log (+ .old) (the 2171 clear-all rule);
+   * an engine source clears only its in-memory buffer, no
+   * disk call; 'lantern' is daemon-owned — the button is
+   * disabled (fillLogs) and this guard refuses if invoked.
+   * A host-side failure is reported, not hidden. */
   if (clear) clear.onclick = async () => {
-    LOGS.clear(logsSource === 'all' || logsSource === 'service.log' || logsSource === 'lantern' ? undefined : logsSource);
+    if (logsSource === 'lantern') {
+      showSvcNote('The Lantern daemon owns lantern.log — Ember does not clear it. Nothing was cleared.');
+      return;
+    }
+    if (logsSource !== 'all' && logsSource !== 'service.log') {
+      LOGS.clear(logsSource);
+      showSvcNote('In-memory ' + logsSource + ' log cleared. No log file on disk was touched.');
+      render();
+      return;
+    }
+    LOGS.clear(undefined);
     logsFileCache = {};
     try {
       const r = await apiPost('/api/logs/clear', {});
-      if (r && r.cleared) showSvcNote('Connection log cleared.');
-      else if (r && r.error) showSvcNote('In-memory log cleared; the log file could not be cleared: ' + r.error);
-    } catch (e) { showSvcNote('In-memory log cleared; the log file could not be cleared: ' + (e.message || e)); }
+      if (r && r.cleared) {
+        showSvcNote('All in-memory logs and service.log on disk cleared.' +
+          (logsSource === 'all' ? ' The Lantern daemon log file was not touched.' : ''));
+      } else if (r && r.error) showSvcNote('In-memory logs cleared; service.log on disk could not be cleared: ' + r.error);
+    } catch (e) { showSvcNote('In-memory logs cleared; service.log on disk could not be cleared: ' + (e.message || e)); }
     render();
   };
   fillLogs();
@@ -9664,6 +9748,7 @@ function scrubReportLogLine(text) {
     if (!rawText.includes('\n')) return scrubOnce(rawText);
     const outLines = [];
     let pending = null;
+    let sliceStart2092 = Date.now();
     for (const line of rawText.split(/\r?\n/)) {
       let scrubbed;
       /* BUILD 2080 (AC-1): pending survives blank and diagnostic
@@ -9711,7 +9796,9 @@ function scrubReportLogLine(text) {
         scrubbed = scrubOnce(line);
       }
       outLines.push(scrubbed);
-    if (outLines.length % 10 === 0) yield;
+    /* REPAIR 2092 (lane C, M2): time-budget yield (4 ms), not
+     * every 10 lines (~186 ms cold slices). Mirror of host-log. */
+    if (Date.now() - sliceStart2092 >= 4) { yield; sliceStart2092 = Date.now(); }
       const own = pendingLabelOf(line);
       if (own) pending = own;
       else if (!line.trim() || keptDiagnostic) { /* retain pending */ }
@@ -9748,17 +9835,23 @@ async function pushReportLogSection(lines, title, problems, recent) {
   lines.push('Problems:');
   if (problems.length) {
     let n = 0;
+    let sliceStart = Date.now();
     for (const e of problems) {
       lines.push('  ' + reportLogLineText(e));
-      if (++n % 25 === 0) await new Promise((r) => setTimeout(r, 0));
+      if (++n % 5 === 0 && Date.now() - sliceStart >= 4) {
+        await new Promise((r) => setTimeout(r, 0)); sliceStart = Date.now();
+      }
     }
   } else lines.push('  (none)');
   lines.push('Recent lines:');
   if (recent.length) {
     let n = 0;
+    let sliceStart = Date.now();
     for (const e of recent) {
       lines.push('  ' + reportLogLineText(e));
-      if (++n % 25 === 0) await new Promise((r) => setTimeout(r, 0));
+      if (++n % 5 === 0 && Date.now() - sliceStart >= 4) {
+        await new Promise((r) => setTimeout(r, 0)); sliceStart = Date.now();
+      }
     }
   } else lines.push('  (none)');
   lines.push('');
@@ -9845,7 +9938,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2091');
+  lines.push('Build: 2092');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the
@@ -11017,10 +11110,16 @@ async function onTrafficDelta(d) {
   trafficSession.bytes += (d.up || 0) + (d.down || 0);
   trafficSession.down = (trafficSession.down || 0) + (d.down || 0);
   const now = Date.now();
-  if (now - trafficSession.lastPersist >= 10000) {
+  /* REPAIR 2092 (lane C, M3): 30 s persist cadence (was 10 s)
+   * and NO full V2Ray list repaint per persist — the repaint
+   * rebuilt the whole subscription paint (filters/sorts/200
+   * rows) just to move two counters; counters refresh on the
+   * next natural paint/navigation and session totals ride
+   * the telemetry tick. A crash loses at most 30 s of
+   * traffic counters (disconnect still flushes). */
+  if (now - trafficSession.lastPersist >= 30000) {
     trafficSession.lastPersist = now;
     await persistProfiles().catch(() => {});
-    if (currentScreen === 'v2ray') renderV2rayList();
   }
   const budgetMb = Number(settingGet('sessionBudgetMb') || 0);
   if (budgetMb > 0 && trafficSession.bytes > budgetMb * 1024 * 1024) {
@@ -11175,6 +11274,11 @@ const blockedWatcher = {
   async tick() {
     const eng = this.engine;
     if (!eng || !isConnectedWord(engineState.get(eng))) { this.sync(); return; }
+    /* REPAIR 2092 (lane C, low 1): the alert is UI-only — while
+     * hidden, skip the tick (and its DNS probe through the
+     * tunnel) entirely. Samples resume on return; the window
+     * math tolerates the gap. */
+    if (typeof document !== 'undefined' && document.hidden) return;
     /* ADV10-3: capture the session this tick judges BEFORE
      * the probe await (up to the host's 10 s timeout). A
      * disconnect during the probe stops the watcher and
@@ -12702,7 +12806,11 @@ async function checkUpdate() {
   if (r.available) {
     notifyIfEnabled('Update available', 'Ralysnd Ember ' + r.version + ' is available.');
     if (word) word.textContent = `Version ${r.version} is available (${r.name}).`;
-    if (await emberConfirm(`Ralysnd Ember ${r.version} is available. Open the download page?`)) openExternalUrl(r.url);
+    /* REPAIR 2092 (Low 8): full SHA-256, never truncated —
+     * a 16-hex prefix cannot be verified against the release. */
+    if (await emberConfirm(`Ralysnd Ember ${r.version} is available.` +
+      (r.digest ? ' SHA-256: ' + String(r.digest) : '') +
+      ' Open the download page?')) openExternalUrl(r.url);
   } else if (word) word.textContent = r.reason || 'You are up to date.';
   // The Settings "Check for updates" row shows the outcome too.
   document.querySelectorAll('#app .srow').forEach(row => {
@@ -12715,6 +12823,11 @@ async function checkUpdate() {
 async function boot() {
   templates = await (await fetch('templates.json')).json();
   meta = await apiGet('/api/meta');
+  /* REPAIR 2092 (A-M2): the app-lock gate runs BEFORE any
+   * store/secrets load — main refuses those API routes with
+   * 423 while locked, so nothing sensitive is fetched (or
+   * rehydrated) behind the lock screen. */
+  await appLockGate();
   store = await storeGet();
   /* ADV10-1: heal a persisted selectedEngine poisoned by
    * the old Servers kebab ('singbox' face) — re-persist the
@@ -12925,7 +13038,7 @@ async function boot() {
     notifyIfEnabled('Update available', 'Ralysnd Ember ' + (d.version || '') + ' is available.');
     if (d && d.url && await emberConfirm('Ralysnd Ember ' + (d.version || '') +
       (d.build ? ' build ' + d.build : '') + ' is available.' +
-      (d.digest ? ' SHA-256: ' + String(d.digest).slice(0, 16) + '…' : '') +
+      (d.digest ? ' SHA-256: ' + String(d.digest) : '') +
       ' Open the download page?')) openExternalUrl(d.url);
   });
   // Home corner SESSION clock tick (1 s): repaints only the time
@@ -12961,8 +13074,7 @@ async function boot() {
   // toggle-connects the currently selected engine, same path as
   // the pill.
   subscribePush('app.shortcutToggle', () => { toggleConnect(selectedWordEngine()); });
-  // App lock gate: blocks before the first render when armed.
-  await appLockGate();
+  // App-lock gate already ran at boot top (before store load).
   render();
   // Boot-only background duties (no timers): the daily problem
   // report (task 6) and the on-launch subscription refresh (task 5).

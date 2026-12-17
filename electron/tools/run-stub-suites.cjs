@@ -162,6 +162,9 @@ const SUITES = [
   'build2089-stub-test.cjs', // BUILD 2089 connect-button mapping locks
   'repair2090-stub-test.cjs', // REPAIR 2090 scan repair locks
   'repair2091-laneA-stub-test.cjs', // REPAIR 2091 lane A (Electron) locks
+  'repair2092-laneA-stub-test.cjs', // REPAIR 2092 lane A locks
+  'repair2092-laneC-stub-test.cjs', // REPAIR 2092 lane C locks
+  'repair2092-integration-stub-test.cjs', // REPAIR 2092 integration residuals (B-L5/C-M3/C low1/low8/stamps)
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
 
   // HTTP contract suites (the ps1 runs http-api-contract

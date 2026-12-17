@@ -11,6 +11,7 @@
 //	firefox-vpn-tun install     install or update the service for this user (asks for administrator rights)
 //	firefox-vpn-tun uninstall   remove the service (no prompt while it runs)
 //	firefox-vpn-tun update      make the running service this signed executable
+//	firefox-vpn-tun ownership   print whose the registered service is (Windows, JSON)
 //	firefox-vpn-tun -version    print the version
 //
 // On macOS, install and uninstall take -prompt, the reason the
@@ -54,7 +55,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "Usage: firefox-vpn-tun install | uninstall | update | -version")
+	fmt.Fprintln(os.Stderr, "Usage: firefox-vpn-tun install | uninstall | update | ownership | -version")
 	os.Exit(exitUsage)
 }
 

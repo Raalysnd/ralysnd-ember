@@ -126,9 +126,14 @@ const iLocal = rescueBody.indexOf("{localappdata}\\Programs\\{#AppDir}");
 const iHklm = rescueBody.indexOf("RegQueryStringValue(HKLM, OldUninstallKey, 'InstallLocation', Loc)");
 ok(iKept >= 0 && iLocal > iKept && iHklm > iLocal,
   'W5: candidate order in RescueAccountStore is HKCU KeptDataIn, then the {localappdata} probe, then HKLM InstallLocation LAST (user-specific sources beat the machine-wide one)');
+/* REPAIR 2092 (lane D Low 9): SameDir now delegates to
+ * NormalizeWinPath; the junction limitation is documented
+ * on NormalizeWinPath and SameDir points at it. */
 const sameDirComment = bodyOf('// SameDir tells', 'function SameDir(A, B: String): Boolean;');
-ok(sameDirComment.includes('KNOWN LIMITATION') && sameDirComment.includes('junction'),
-  'W5: SameDir junction blindness is documented in its comment as a known limitation (Inno Pascal cannot resolve junctions portably)');
+const normComment = bodyOf('// NormalizeWinPath folds', 'function NormalizeWinPath(Path: String): String;');
+ok(sameDirComment.includes('junction') && normComment.includes('Junctions/reparse points') &&
+   normComment.includes('cannot be canonicalised in Inno Pascal'),
+  'W5: junction blindness is documented as a known limitation (Inno Pascal cannot resolve junctions portably)');
 
 /* ---------- W6: stage-then-swap ---------- */
 ok(flat.includes('function AccountStoreStagingDir(DstDataDir: String): String') &&

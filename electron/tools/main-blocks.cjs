@@ -65,11 +65,14 @@ function loadMainBlocks(mainSrc, stubs) {
   const prepare = sliceOf(mainSrc, 'function mozillaPortOf', '/* Lantern data-dir path');
   const lantern = sliceOf(mainSrc, 'function prepareLanternData()', '/* BUILD 2048E');
   const view = sliceOf(mainSrc, 'let mozillaSignInWin = null;', 'async function shellOpen(url)');
+  /* REPAIR 2092 (A-M2): startMozillaSignInView calls
+   * guardPackagedDevTools — slice its definition too. */
+  const devtoolsGuard = sliceOf(mainSrc, 'function guardPackagedDevTools(w) {', 'function createWindow() {');
   if (!dashboard || dashboard.length < 200) throw new Error('main-blocks: dashboard block marker moved in main.js');
   if (!prepare || prepare.length < 200) throw new Error('main-blocks: prepare block marker moved in main.js');
   if (!lantern || lantern.length < 100) throw new Error('main-blocks: lantern block marker moved in main.js');
   if (!view || view.length < 200) throw new Error('main-blocks: sign-in view block marker moved in main.js');
-  const code = capped + '\n' + dashboard + '\n' + prepare + '\n' + lantern + '\n' + view +
+  const code = capped + '\n' + devtoolsGuard + '\n' + dashboard + '\n' + prepare + '\n' + lantern + '\n' + view +
     '\nreturn { mozillaDashboard, mozillaDashboardStream, httpLocalValidate, httpLocalTimeoutMs, ' +
     'httpLocalFetchInit, mozillaApiBase, mozillaDashboardPort, mozillaPortOf, mozillaWithPort, ' +
     'mozillaPortIsFree, mozillaChooseListen, mozillaRecordedListen, mozillaProbeListen, ' +

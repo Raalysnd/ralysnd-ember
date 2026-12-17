@@ -164,19 +164,10 @@ func defaultInstallDir() string {
 // Ralysnd-Ember-<version>-Windows-Setup-x64.exe, or — since BUILD
 // 2060, when the primary Setup exe IS the wizard with the payload
 // embedded — as Ralysnd-Ember-<version>-Windows-Setup-x64-inner.exe
-// (the zip bundle's copy). --setup overrides. A missing setup.exe
-// is a startup failure, never a wizard that pretends to install.
-func findSetupExe(exeDir, version, override string) (string, error) {
-	if override != "" {
-		if st, err := os.Stat(override); err == nil && !st.IsDir() {
-			abs, err := filepath.Abs(override)
-			if err == nil {
-				return abs, nil
-			}
-			return override, nil
-		}
-		return "", fmt.Errorf("setup file not found: %s", override)
-	}
+// (the zip bundle's copy). No caller-named override exists
+// (REPAIR 2092 Low 8). A missing setup.exe is a startup
+// failure, never a wizard that pretends to install.
+func findSetupExe(exeDir, version string) (string, error) {
 	// BUILD 2060: two beside-exe names — the plain setup exe
 	// (pre-2060 bundles) and the -inner exe (the 2060 bundle,
 	// whose primary Setup exe is the wizard itself).
@@ -199,11 +190,11 @@ func findSetupExe(exeDir, version, override string) (string, error) {
 		if ver := setupVersionFromName(matches[0]); ver == version {
 			return matches[0], nil
 		}
-		return "", fmt.Errorf("setup file beside the wizard is version %s, not %s — run with --setup <file>",
+		return "", fmt.Errorf("setup file beside the wizard is version %s, not %s — download the matching Setup bundle",
 			setupVersionFromName(matches[0]), version)
 	}
 	if len(matches) > 1 {
-		return "", fmt.Errorf("several setup files beside the wizard (%d) — run with --setup <file>", len(matches))
+		return "", fmt.Errorf("several setup files beside the wizard (%d) — keep only the matching one beside it", len(matches))
 	}
 	return "", fmt.Errorf("no Ralysnd-Ember-*-Windows-Setup-x64*.exe beside the wizard in %s", exeDir)
 }

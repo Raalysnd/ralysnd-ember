@@ -72,6 +72,21 @@ type udpRelay struct {
 	owner      programOwner
 	ownerAt    time.Time
 	ownerKnown bool
+	// REPAIR 2092 (C low8): the program-list lookup for this
+	// flow's owner, cached against the exact programSet
+	// instance it was computed from. lookupPath paid
+	// normalizePath allocations + pin mutex on EVERY packet
+	// (and twice on the refused path); the answer can only
+	// change when the owner identity changes (revalidation)
+	// or the list is replaced (setPrograms stores a fresh
+	// set, pins included — a pin, once taken, never moves
+	// within a set). Carried/port/call are still judged per
+	// packet, so UDP-port changes apply at once.
+	lookupSet     *programSet
+	lookupOwner   programOwner
+	lookupUDPOnly bool
+	lookupOK      bool
+	lookupKnown   bool
 }
 
 // relayUDP carries a flow takeUDP took until it ends.
@@ -376,12 +391,19 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 // ownerTTL. Between revalidations no socket-table scan runs, however
 // many packets the flow carries; at a revalidation a changed pid or
 // path — the port taken over by another program — is judged as the
-// new program from that packet on. The verdict itself is still
-// computed per packet from the identity, so program-list and
-// UDP-port changes apply at once.
+// new program from that packet on. The program-list lookup is
+// cached per (owner, set instance) (C low8, see udpRelay); the
+// rest of the verdict — carried ports, QUIC port, call shape —
+// is still computed per packet, and a replaced program list is
+// a new set instance, so list and UDP-port changes apply at
+// once.
 func (r *udpRelay) route(dst netip.AddrPort) udpVerdict {
 	s := r.sess
-	set := s.programSet()
+	setPtr := s.programs.Load()
+	set := programSet{}
+	if setPtr != nil {
+		set = *setPtr
+	}
 	carried := s.carriesUDP(dst)
 	call := callLike(dst)
 	if set.size() == 0 && !set.only {
@@ -396,11 +418,25 @@ func (r *udpRelay) route(dst netip.AddrPort) udpVerdict {
 		r.owner = s.owners.udpFresh(r.source)
 		r.ownerAt, r.ownerKnown = time.Now(), true
 	}
-	return s.udpRouteFor(set, r.owner.path, dst, carried, call)
+	if !r.lookupKnown || r.lookupSet != setPtr || r.lookupOwner != r.owner {
+		r.lookupUDPOnly, r.lookupOK = set.lookupPath(r.owner.path)
+		r.lookupSet, r.lookupOwner, r.lookupKnown = setPtr, r.owner, true
+	}
+	return s.udpRouteForLookup(set, r.owner.path, dst, carried, call, r.lookupUDPOnly, r.lookupOK)
 }
 
 // udpRouteFor is udpRoute's verdict for the program at path.
+// The list is consulted ONCE (REPAIR 2092, C low8: the refused
+// path used to lookupPath a second time per packet).
 func (s *session) udpRouteFor(set programSet, path string, dst netip.AddrPort, carried, call bool) udpVerdict {
+	udpOnly, ok := set.lookupPath(path)
+	return s.udpRouteForLookup(set, path, dst, carried, call, udpOnly, ok)
+}
+
+// udpRouteForLookup is udpRouteFor with the program-list answer
+// (udpOnly, ok) already computed — the relay's per-flow cache
+// supplies it without re-running lookupPath per packet.
+func (s *session) udpRouteForLookup(set programSet, path string, dst netip.AddrPort, carried, call, udpOnly, ok bool) udpVerdict {
 	if set.only {
 		// BUILD 2063 (O-2): only listed programs use the VPN;
 		// identified unlisted UDP goes direct on every port
@@ -408,25 +444,24 @@ func (s *session) udpRouteFor(set programSet, path string, dst netip.AddrPort, c
 		// it); listed UDP follows the normal carried/refused
 		// rules below. Unidentified UDP fails closed: it is
 		// treated as listed, never sent outside unknown.
-		if path != "" {
-			if _, ok := set.lookupPath(path); !ok {
-				return udpDirect
-			}
+		if path != "" && !ok {
+			return udpDirect
 		}
 		if carried {
 			return udpThroughVPN
 		}
 		return udpRefused
 	}
-	name := programName(path)
-	if udpOnly, ok := set.lookupPath(path); ok && (!udpOnly || dst.Port() != 443) {
+	if ok && (!udpOnly || dst.Port() != 443) {
 		return udpDirect
 	}
 	if carried {
 		return udpThroughVPN
 	}
-	if _, ok := set.lookupPath(path); !ok && call && name != "" && !tunapi.SystemProgram(path) {
-		s.tellRefused(name, path)
+	if !ok && call && !tunapi.SystemProgram(path) {
+		if name := programName(path); name != "" {
+			s.tellRefused(name, path)
+		}
 	}
 	return udpRefused
 }

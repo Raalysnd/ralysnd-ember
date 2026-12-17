@@ -243,15 +243,35 @@ function splitLogLines(lines, problemCap, generalCap, accessCap) {
 }
 function readServiceLogTail(filePath, opts) {
   try {
+    flushHostLogFor(filePath); // REPAIR 2092: batched writes land first
     const scan = opts && opts.scanLines ? opts.scanLines : TAIL_SCAN_LINES;
     let all = [];
     let found = false;
+    /* REPAIR 2092 (lane C, M2): tail-window reads, the
+     * serviceLogViewText shape — the report path used to
+     * sync-read both generations whole (up to 8 MiB, measured
+     * 118 ms on main). The newest `scan` lines live in the
+     * last 2 MiB of each generation for any realistic line
+     * length; older lines beyond the window are outside the
+     * scan window by definition. */
+    const WINDOW = 2 << 20;
     for (const p of [filePath + '.old', filePath]) {
+      let fd = null;
       try {
-        const text = fs.readFileSync(p, 'utf8');
+        fd = fs.openSync(p, 'r');
+        const size = fs.fstatSync(fd).size;
+        const start = Math.max(0, size - WINDOW);
+        const buf = Buffer.alloc(size - start);
+        if (buf.length) fs.readSync(fd, buf, 0, buf.length, start);
         found = true;
+        let text = buf.toString('utf8');
+        if (start > 0) {
+          const nl = text.indexOf('\n');
+          text = nl >= 0 ? text.slice(nl + 1) : '';
+        }
         all = all.concat(text.split(/\r?\n/).filter((l) => l.length));
       } catch { /* a missing generation is not an error */ }
+      finally { if (fd !== null) { try { fs.closeSync(fd); } catch {} } }
     }
     if (!found) {
       return { problems: [], recent: [], error: 'the service log file was not found at ' + filePath };
@@ -1533,6 +1553,12 @@ function scrubLogLineForExport(text) {
   if (!rawText.includes('\n')) return scrubOnce(rawText);
   const outLines = [];
   let pending = null;
+  /* REPAIR 2092 (lane C, M2): yield on a TIME budget, not a
+   * line count — 10 lines measured ~186 ms slices when the
+   * machinery is cold (19 ms/line), so the async path still
+   * froze the window in slices. 4 ms slices keep the message
+   * pump live; Date.now() per line is noise next to scrubOnce. */
+  let sliceStart = Date.now();
   for (const line of rawText.split(/\r?\n/)) {
     let scrubbed;
     /* BUILD 2080 (AC-1): pending survives blank and diagnostic
@@ -1580,7 +1606,7 @@ function scrubLogLineForExport(text) {
       scrubbed = scrubOnce(line);
     }
     outLines.push(scrubbed);
-    if (outLines.length % 10 === 0) yield;
+    if (Date.now() - sliceStart >= 4) { yield; sliceStart = Date.now(); }
     const own = pendingLabelOf(line);
     if (own) pending = own;
     else if (!line.trim() || keptDiagnostic) { /* retain pending */ }
@@ -1717,41 +1743,146 @@ function diagnosticSummaryLines(rawLines) {
   out.push('--- end diagnostic summary ---');
   return out;
 }
-function exportServiceLogText(filePath, opts) {
-  const o = opts || {};
-  const { found, lines } = readServiceLogLines(filePath);
-  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
-  const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
+/* REPAIR 2092 (lane C, M2): the file export was unbounded —
+ * both generations whole (up to ~80k lines) at ~1-19 ms/line
+ * scrub cost. The newest EXPORT_MAX_LINES carry the diagnosis
+ * (the diagnostic summary counts what was exported); the
+ * header names any truncation honestly. Clipboard tail (500)
+ * is far below the cap and unaffected. */
+const EXPORT_MAX_LINES = 20000;
+function exportSelection(lines, o) {
+  const cap = o.tailLines && o.tailLines > 0 ? o.tailLines
+    : (o.maxLines && o.maxLines > 0 ? o.maxLines : EXPORT_MAX_LINES);
+  const all = lines.length > cap ? lines.slice(-cap) : lines;
+  return { all, truncatedFrom: lines.length > cap ? lines.length : 0 };
+}
+function exportHeader(all, truncatedFrom) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
-  const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2091\n' +
+  return 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
+    'Build: 2092\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
+    (truncatedFrom
+      ? 'Truncated: newest ' + all.length + ' of ' + truncatedFrom +
+        ' lines exported (export cap; older lines omitted)\n'
+      : '') +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
-  return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
+}
+function exportServiceLogText(filePath, opts) {
+  const o = opts || {};
+  flushHostLogFor(filePath);
+  const { found, lines } = readServiceLogLines(filePath);
+  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
+  const { all, truncatedFrom } = exportSelection(lines, o);
+  return { ok: true, lines: all.length, truncatedFrom,
+    text: exportHeader(all, truncatedFrom) + scrubLogText(all.join('\n')) + '\n' };
 }
 /* BUILD 2084 (freeze): async twins — same output, but the
  * scrub yields to the event loop every 10 lines so the main
  * process (and the window) never stops responding during an
  * export / copy / Lantern-log read. The sync forms stay for
  * the stub suites and small tails. */
+/* REPAIR 2092 (lane C, M2): the export scrub runs in a worker
+ * thread. The machinery compile alone measured 1.0-2.0 s of
+ * synchronous main-thread work on first use, and the scrub
+ * itself 1-19 ms/line — time-sliced yielding kept the window
+ * alive but still burned the main thread for the whole export.
+ * The worker is this same module (workerData.scrubWorker; the
+ * branch at the bottom of the file), spawned lazily, reused
+ * across exports (compile paid once, off-main), unref'd so it
+ * never holds quit, and idle-terminated after 60 s. ANY worker
+ * failure (asar loading, spawn refusal, crash, timeout) falls
+ * back to the time-sliced in-process async scrub — the export
+ * still completes, just on the main thread in 4 ms slices.
+ * The worker also does the file read/split/summary for the
+ * export path, so the 8 MiB read+split leaves main too. */
+let scrubWorker = null;
+let scrubWorkerSeq = 0;
+let scrubWorkerIdleTimer = null;
+const scrubWorkerPending = new Map();
+function scrubWorkerFailAll(err) {
+  for (const [, p] of scrubWorkerPending) p.reject(err);
+  scrubWorkerPending.clear();
+}
+function getScrubWorker() {
+  if (scrubWorker) return scrubWorker;
+  const { Worker } = require('worker_threads');
+  const w = new Worker(__filename, { workerData: { scrubWorker: true } });
+  w.unref();
+  w.on('message', (m) => {
+    const p = m && scrubWorkerPending.get(m.id);
+    if (!p) return;
+    scrubWorkerPending.delete(m.id);
+    if (m.ok) p.resolve(m.result);
+    else p.reject(new Error(m.error || 'scrub worker failed'));
+  });
+  const die = (err) => {
+    if (scrubWorker === w) scrubWorker = null;
+    scrubWorkerFailAll(err instanceof Error ? err : new Error('scrub worker exited'));
+  };
+  w.on('error', die);
+  w.on('exit', (code) => { if (code !== 0) die(new Error('scrub worker exit ' + code)); });
+  scrubWorker = w;
+  return w;
+}
+function scrubWorkerCall(msg, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    let w;
+    try { w = getScrubWorker(); } catch (e) { reject(e); return; }
+    const id = ++scrubWorkerSeq;
+    const timer = setTimeout(() => {
+      scrubWorkerPending.delete(id);
+      // A wedged worker is terminated; the caller falls back.
+      if (scrubWorker === w) scrubWorker = null;
+      try { w.terminate(); } catch {}
+      reject(new Error('scrub worker timed out'));
+    }, timeoutMs);
+    if (timer.unref) timer.unref();
+    scrubWorkerPending.set(id, {
+      resolve: (v) => { clearTimeout(timer); resolve(v); },
+      reject: (e) => { clearTimeout(timer); reject(e); },
+    });
+    if (scrubWorkerIdleTimer) { clearTimeout(scrubWorkerIdleTimer); scrubWorkerIdleTimer = null; }
+    try { w.postMessage(Object.assign({ id }, msg)); }
+    catch (e) { scrubWorkerPending.delete(id); clearTimeout(timer); reject(e); }
+    scrubWorkerIdleTimer = setTimeout(() => {
+      scrubWorkerIdleTimer = null;
+      if (scrubWorker === w && scrubWorkerPending.size === 0) {
+        scrubWorker = null;
+        try { w.terminate(); } catch {}
+      }
+    }, 60000);
+    if (scrubWorkerIdleTimer.unref) scrubWorkerIdleTimer.unref();
+  });
+}
 async function scrubLogTextAsync(text) {
   const t = String(text == null ? '' : text);
-  scrubLogLineForExport(t.slice(0, 0) + '\n'); // build machinery once
-  return scrubLogLineForExport._runAsync2084(t);
+  if (!t) return t;
+  try {
+    // Generous bound: cold compile + ~20 ms/line worst case.
+    const lines = t.split('\n').length;
+    return await scrubWorkerCall({ type: 'scrub', text: t },
+      30000 + lines * 25);
+  } catch {
+    scrubLogLineForExport(t.slice(0, 0) + '\n'); // build machinery once
+    return scrubLogLineForExport._runAsync2084(t);
+  }
 }
 async function exportServiceLogTextAsync(filePath, opts) {
   const o = opts || {};
-  const { found, lines } = readServiceLogLines(filePath);
-  if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
-  const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
-  /* BUILD 2086: same build stamp as the sync twin above. */
-  const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2091\n' +
-    'Generated: ' + new Date().toISOString() + '\n' +
-    diagnosticSummaryLines(all).join('\n') + '\n\n';
-  return { ok: true, lines: all.length,
-    text: header + (await scrubLogTextAsync(all.join('\n'))) + '\n' };
+  flushHostLogFor(filePath);
+  try {
+    return await scrubWorkerCall(
+      { type: 'export', filePath, tailLines: o.tailLines || 0, maxLines: o.maxLines || 0 },
+      30000 + EXPORT_MAX_LINES * 25);
+  } catch {
+    const { found, lines } = readServiceLogLines(filePath);
+    if (!found) return { ok: false, error: 'the service log file was not found at ' + filePath };
+    const { all, truncatedFrom } = exportSelection(lines, o);
+    return { ok: true, lines: all.length, truncatedFrom,
+      text: exportHeader(all, truncatedFrom) +
+        (await scrubLogTextAsync(all.join('\n'))) + '\n' };
+  }
 }
 /* BUILD 2069 (Worker C, owner PC photos): the Logs page showed
  * only the in-memory event stream (8 mozilla / 10 total lines
@@ -1761,6 +1892,7 @@ async function exportServiceLogTextAsync(filePath, opts) {
  * engine lines the page already showed; anything leaving the
  * app (export/copy) goes through the scrubbed export above. */
 function serviceLogViewText(filePath, opts) {
+  flushHostLogFor(filePath);
   const o = opts || {};
   const cap = o.tailLines || LOG_VIEW_LINES;
   /* BUILD 2084 (freeze): read only the tail bytes of each
@@ -1797,6 +1929,16 @@ function serviceLogViewText(filePath, opts) {
     truncated: byteCut || lines.length > cap };
 }
 
+/* REPAIR 2092 (lane C, low 5): live HostLog registry by file
+ * path, so readers (export / tail / view / clear) can flush
+ * batched writes before reading — a log line written a
+ * millisecond before Export must be in the export. */
+const liveHostLogs = new Map(); // filePath -> Set<HostLog>
+function flushHostLogFor(filePath) {
+  const set = liveHostLogs.get(filePath);
+  if (set) for (const hl of [...set]) { try { hl.flush(); } catch {} }
+}
+
 class HostLog {
   /* opts: { filePath, stderr, protector, platform, koffi } —
    * stderr is any {write(str)} (defaults to process.stderr);
@@ -1829,8 +1971,15 @@ class HostLog {
         () => this._tightenLogAcl());
       if (this.writer.fd === null) this.writer = null;
     } catch { this.writer = null; }
+    this._pending = [];
+    this._pendingBytes = 0;
+    this._flushScheduled = false;
+    this._stderrDropped = 0;
+    if (!liveHostLogs.has(this.filePath)) liveHostLogs.set(this.filePath, new Set());
+    liveHostLogs.get(this.filePath).add(this);
     this._tightenLogAcl();
     if (this.writer) this.log('ember-host: logging to ' + this.filePath);
+    this.flush(); // init records (incl. DACL failures) land immediately
   }
   /* WS4: pin the log DACL once the directory and files exist
    * (after the startup roll + writer open above): the directory
@@ -1861,17 +2010,62 @@ class HostLog {
     }
   }
   /* One record, tee'd: stderr attempted AND file attempted,
-   * independently — neither leg's failure skips the other. */
+   * independently — neither leg's failure skips the other.
+   * REPAIR 2092 (lane C, low 5): records batch within the
+   * event-loop turn (setImmediate flush, 256 KiB force-flush)
+   * instead of a writeSync + stderr.write per record — under
+   * the 200 lines/s/proc cap that was hundreds of AV-visible
+   * sync writes/s into %ProgramData%. Latency to disk stays
+   * sub-turn; flush() is called by every reader path and by
+   * close(), so no evidence is held back from an export.
+   * The stderr tee drops (counted) when stderr is a pipe
+   * nobody drains (writableLength > 1 MiB) instead of
+   * buffering unbounded in memory. */
   write(line) {
     const rec = new Date().toISOString() + ' ' + line + '\n';
-    try { this.stderr.write(rec); } catch {}
-    if (this.writer) { try { this.writer.write(rec); } catch {} }
+    if (!this._pending) { this._pending = []; this._pendingBytes = 0; }
+    this._pending.push(rec);
+    this._pendingBytes += rec.length;
+    /* Crash-evidence lines flush NOW (with everything queued
+     * before them): an uncaught-exception path that logs and
+     * exits in the same turn must not lose the record. The
+     * lantern FFI breadcrumbs are the same class (ffi2050
+     * G4): a native abort inside the next koffi call must
+     * leave the pre-step line on disk — batching them to
+     * setImmediate would lose exactly that evidence. They
+     * are low-rate (per call, not per packet). */
+    if (this._pendingBytes >= 256 * 1024 ||
+        /FAILED|panic|FATAL|uncaught|exception|lantern-(auth|transport|call):/i.test(line)) {
+      this.flush(); return;
+    }
+    if (!this._flushScheduled) {
+      this._flushScheduled = true;
+      setImmediate(() => { this._flushScheduled = false; this.flush(); });
+    }
+  }
+  flush() {
+    if (!this._pending || !this._pending.length) return;
+    const chunk = this._pending.join('');
+    this._pending = [];
+    this._pendingBytes = 0;
+    try {
+      const wl = this.stderr && this.stderr.writableLength;
+      if (typeof wl === 'number' && wl > 1024 * 1024) {
+        this._stderrDropped = (this._stderrDropped || 0) + 1;
+      } else this.stderr.write(chunk);
+    } catch {}
+    if (this.writer) { try { this.writer.write(chunk); } catch {} }
   }
   log(line) { this.write(String(line)); }
   /* R-32: the renderer's shell.log successor — a direct host-log
    * write with the service verb's sanitisation and prefix. */
   shell(line) { this.write('ember-service: shell: ' + sanitizeShellLine(line)); }
-  close() { if (this.writer) this.writer.close(); }
+  close() {
+    this.flush();
+    const set = liveHostLogs.get(this.filePath);
+    if (set) { set.delete(this); if (!set.size) liveHostLogs.delete(this.filePath); }
+    if (this.writer) this.writer.close();
+  }
 }
 
 /* BUILD 2062 (O-6): log clearing follows the CURRENT Android rule
@@ -1885,6 +2079,7 @@ function clearServiceLog(opts) {
   const o = opts || {};
   const rule = o.archive === true ? 'archive' : (o.rule || LOG_CLEAR_RULE);
   const file = defaultLogPath(process.env);
+  flushHostLogFor(file); // batched records land before the clear
   const old = file + '.old';
   const out = { cleared: false, rule, file };
   try {
@@ -1904,7 +2099,39 @@ function clearServiceLog(opts) {
   } catch (e) { out.error = String(e.message || e); return out; }
 }
 
-module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath, clearServiceLog, LOG_CLEAR_RULE,
+/* REPAIR 2092 (lane C, M2): scrub worker entry — this module
+ * re-required inside a worker thread (see scrubWorkerCall).
+ * Only the scrub/export computations run here; no HostLog is
+ * constructed and nothing touches the DACL machinery. */
+try {
+  const wt = require('worker_threads');
+  if (!wt.isMainThread && wt.workerData && wt.workerData.scrubWorker) {
+    wt.parentPort.on('message', (m) => {
+      try {
+        let result;
+        if (m.type === 'scrub') {
+          result = scrubLogText(m.text);
+        } else if (m.type === 'export') {
+          const { found, lines } = readServiceLogLines(m.filePath);
+          if (!found) {
+            result = { ok: false, error: 'the service log file was not found at ' + m.filePath };
+          } else {
+            const { all, truncatedFrom } = exportSelection(lines,
+              { tailLines: m.tailLines || 0, maxLines: m.maxLines || 0 });
+            result = { ok: true, lines: all.length, truncatedFrom,
+              text: exportHeader(all, truncatedFrom) + scrubLogText(all.join('\n')) + '\n' };
+          }
+        } else throw new Error('unknown scrub worker message');
+        wt.parentPort.postMessage({ id: m.id, ok: true, result });
+      } catch (e) {
+        wt.parentPort.postMessage({ id: m.id, ok: false,
+          error: String((e && e.message) || e) });
+      }
+    });
+  }
+} catch { /* worker_threads unavailable: main-thread fallback stands */ }
+
+module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath, clearServiceLog, LOG_CLEAR_RULE, flushHostLogFor, EXPORT_MAX_LINES,
   STARTUP_ROLL_BYTES, MIDLIFE_ROLL_BYTES, SHELL_LINE_CAP, SDDL_LOG_DIR, SDDL_LOG_FILE,
   /* BUILD 2056 (WS-C): the shell.logTail reader + its split. */
   readServiceLogTail, splitLogLines, isProblemLogLine, isAccessLogLine,

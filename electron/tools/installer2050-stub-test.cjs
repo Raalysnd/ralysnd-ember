@@ -1085,7 +1085,7 @@ function sectionPins() {
        flat.includes('is EMPTY (or unreadable)'),
       'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
-  ok(/\[int\]\$BuildNumber = 2091/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2092/.test(build), 'I: BuildNumber default is 2092 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),
@@ -1111,18 +1111,43 @@ function sectionPins() {
    * its own /LOG path; the log-tail helper + tail-on-throw
    * pins hold for those two. The RUNNING variant's Log2
    * paths and seed-pipe disposal order pin died with it. */
-  // REPAIR 2091 (High 2): 4 Inno invocations — STOPPED
-  // Setup + uninstaller, then Setup + uninstaller again
-  // around a foreign FirefoxVPNTun — each /LOG=<path>.
-  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 4,
-    'I: FIX14 — all 4 Inno invocations (STOPPED + foreign-TUN Setup/uninstaller) carry /LOG=<per-variant path> (2091)');
+  // REPAIR 2091 (High 2) + 2092 (lane D Low 11): 6 Inno
+  // invocations — STOPPED Setup + uninstaller, foreign-TUN
+  // Setup + uninstaller, custom-folder Setup + delete-data
+  // uninstaller — each /LOG=<path>.
+  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 6,
+    'I: FIX14 — all 6 Inno invocations carry /LOG=<per-variant path> (2092)');
   ok(build.includes('"/LOG=$smokeSetupLog1"') && build.includes('"/LOG=$smokeUninsLog1"') &&
      !build.includes('smokeSetupLog2') && !build.includes('smokeUninsLog2'),
     'I: FIX14 — the STOPPED variant has its own Setup and uninstaller log paths; no RUNNING-variant Log2 paths remain');
   ok(build.includes('function Get-SmokeInnoLogTail') && build.includes('Get-Content $logPath -Tail 60'),
     'I: FIX14 — the Inno log-tail helper exists and reads the last 60 lines');
-  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 4,
-    'I: FIX14 — the log tail is attached to ALL 4 Setup/uninstaller failure throws (2091)');
+  /* REPAIR 2092 (rescan 2091 lane D): installer/packaged
+   * source pins — HKCU old-install shape validation,
+   * KeptDataIn never an ownership root, proxy
+   * corroboration + shared-backup guard, DONE sentinel,
+   * wizard totalFiles/payload gates, smoke foreign shapes. */
+  {
+    const iss = fs.readFileSync(path.join(winWork, 'app/windows/installer/firefox-vpn.iss'), 'utf8');
+    ok(iss.includes('function LooksLikeEmberInstall') && iss.includes('function IsForbiddenInstallRoot'),
+      'I: 2092 D-H1 — old-install candidates are shape-validated, forbidden roots refused');
+    ok(!/PathUnderAnyEmberRoot[\s\S]{0,900}KeptKey/.test(iss.slice(iss.indexOf('function PathUnderAnyEmberRoot'), iss.indexOf('function TunMarkerPresent'))),
+      'I: 2092 D-H1 — KeptDataIn is not an ownership root');
+    ok(iss.includes('(Override <> EmberProxyBypass) or (Script <>') && iss.includes('if BackupIsOurs then'),
+      'I: 2092 D-M3 — proxy claim corroborated (bypass + no PAC); backup deleted only when Ember-owned');
+    ok(iss.includes('ProfileList') && iss.includes("reg.exe'") && iss.includes('NTUSER.DAT'),
+      'I: 2092 Low5 — logged-off profile hives are loaded for proxy/autostart restore');
+    ok(iss.includes('SawDone') && iss.includes("Trim(Lines[I]) = 'DONE'"),
+      'I: 2092 Low9 — owned-PID enumeration requires the DONE sentinel');
+    ok(iss.includes('function NormalizeWinPath'),
+      'I: 2092 Low9 — ownership paths collapse .. lexically');
+    ok(build.includes('Count + 3') && build.includes('setup_payload.exe') && build.includes('Get-FileHash "$wizardStage2\\setup_payload.exe"'),
+      'I: 2092 Low11/12 — totalFiles includes disarm+unins pair; embedded payload hash-gated == inner');
+    ok(build.includes('ember2092-foreign-old') && build.includes('/DELETEDATA') && build.includes('other-client:socks=127.0.0.1:10808'),
+      'I: 2092 Low11 — smoke covers foreign HKCU folder, delete-data, foreign proxy/backup shapes');
+  }
+  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 6,
+    'I: FIX14 — the log tail is attached to ALL 6 Setup/uninstaller failure throws (2092)');
   /* BUILD 2061 (W-UNINSTALL): the install-over smoke covers
    * uninstall-with-app-running — the v2060 verdict's blocked
    * uninstall. The app is left running by the 2061 leg, a

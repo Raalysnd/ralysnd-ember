@@ -31,8 +31,10 @@ import (
 // webview2_setup_windows.go and the TestNoStockInnoFallback lock).
 // The setup.exe it drives is either embedded in this binary (the
 // primary Setup exe, build tag ember_embed_setup — see
-// payload_embed.go), the --setup override, or the setup exe beside
-// the wizard exe (the zip bundle).
+// payload_embed.go) or the version-matched setup exe beside the
+// wizard exe (the zip bundle). There is deliberately NO --setup
+// override (REPAIR 2092, rescan 2091 lane D Low 8): it ran any
+// exe a caller named through the install click/UAC prompt.
 
 const (
 	winWidth  = 800
@@ -609,12 +611,6 @@ func sweepOldWizardLogs() {
 }
 
 func main() {
-	setupOverride := ""
-	for i, a := range os.Args[1:] {
-		if a == "--setup" && i+1 < len(os.Args[1:]) {
-			setupOverride = os.Args[1:][i+1]
-		}
-	}
 
 	// REPAIR 2091 (Low, Temp logs): sweep wizard/setup logs older
 	// than a week — a failed run keeps its logs for diagnosis
@@ -645,10 +641,9 @@ func main() {
 	// Inno setup.exe embedded (build tag ember_embed_setup — the
 	// payload lives in setup_payload.exe at build time, never in
 	// the tree). Extract it to Temp and drive it; the extracted
-	// file is removed in the post-Run cleanup below. A --setup
-	// override outranks the payload (explicit beats embedded);
-	// without either, the setup exe beside the wizard exe is
-	// used (the zip bundle).
+	// file is removed in the post-Run cleanup below. Without
+	// a payload, the version-matched setup exe beside the
+	// wizard exe is used (the zip bundle).
 	payloadPath := ""
 	payloadDir := ""
 	var payloadSHA256 [32]byte
@@ -693,13 +688,10 @@ func main() {
 
 	exeDir := exeDir()
 	var setupExe string
-	switch {
-	case setupOverride != "":
-		setupExe, err = findSetupExe(exeDir, manifest.Version, setupOverride)
-	case payloadPath != "":
+	if payloadPath != "" {
 		setupExe = payloadPath
-	default:
-		setupExe, err = findSetupExe(exeDir, manifest.Version, "")
+	} else {
+		setupExe, err = findSetupExe(exeDir, manifest.Version)
 	}
 	if err != nil {
 		if payloadDir != "" {

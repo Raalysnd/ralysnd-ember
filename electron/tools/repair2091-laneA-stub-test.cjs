@@ -58,7 +58,7 @@ async function main() {
     !!ssrf.refusal(new URL('http://127.0.0.1:8080/admin'), 'loopback') &&
     !!ssrf.refusal(new URL('http://192.168.1.1/sub'), 'public'));
   check('M1 redirect hop re-validated in fetchTextNet',
-    /fetchTextHopRefusal\(next, originalClass\)/.test(mainSrc) &&
+    /fetchTextHopRefusal\(next, originalClass, originalOrigin\)/.test(mainSrc) &&
     /https to http redirect downgrade/.test(mainSrc));
   /* Round 2: mapped/compatible/NAT64/6to4 embedded IPv4 in
    * the hex spelling WHATWG URL actually yields, plus loose
@@ -154,6 +154,10 @@ async function main() {
     const tm = new TunManager({
       proc: { addLineHook: () => {} }, log: { log: () => {} }, emit: () => {},
       tunService: {
+        /* REPAIR 2092 (A-M1): present + Ember-owned, so the
+         * demand-start ownership gate passes to startService. */
+        query: async () => ({ absent: false, state: 1 }),
+        isEmberOwnedService: async () => true,
         startService: async () => startResult,
         stopService: async () => { calls.push('stop'); return { stopped: true }; },
         stopServiceSync: () => { calls.push('stopSync'); return { stopped: true }; },
@@ -237,7 +241,7 @@ async function main() {
     /stateFileOnDiskGood/.test(mainSrc) &&
     /never overwrite\s*\n?\s*\* the good backup with a corrupt main/.test(mainSrc));
   check('M9 quit: total budget + no TEMP sweep + dirty-only flush',
-    /quitDeadlineMs = Date\.now\(\) \+ 15000/.test(mainSrc) &&
+    /quitDeadlineMs = (?:Date\.now\(\)|quitStartedMs) \+ 15000/.test(mainSrc) &&
     (mainSrc.match(/skipTempSweep: true/g) || []).length >= 4 &&
     /sync state flush took/.test(mainSrc));
 
@@ -249,11 +253,11 @@ async function main() {
     /win\.webContents\.on\('will-redirect', navGuard\)/.test(mainSrc) &&
     !/slice\(0, 120\)/.test(mainSrc));
   check('Low Mozilla log poll pauses while hidden',
-    /!win\.isVisible\(\)\) return;/.test(mainSrc));
+    /!win\.isVisible\(\)\) \{/.test(mainSrc));
   check('Low app-lock fail-closed + lockout + locked-from-boot',
     /let appLocked = true;/.test(appSrc) &&
-    /fail CLOSED on vault error/.test(appSrc) &&
-    /Too many wrong PINs/.test(appSrc));
+    /Fail CLOSED/.test(appSrc) &&
+    /Too many wrong PINs/.test(mainSrc)); /* 2092 A-M2: lockout is main-side */
   const httpApiSrc = read('host/http-api.js');
   check('Low token idle expiry + bootstrap re-mint',
     /TOKEN_IDLE_MS/.test(httpApiSrc) && /tokenIdleExpired\(\)/.test(httpApiSrc) &&

@@ -49,7 +49,23 @@ const (
 	sessionLifetime     = 12 * time.Hour
 	failedLoginDelay    = time.Second
 	maxRequestBodyBytes = 1 << 20
-	minPasswordLength   = 6
+	// REPAIR 2092 (B-L4): a dashboard password guards a login
+	// that may listen on the LAN over plaintext HTTP, so the
+	// minimum is 12, not 6. Existing shorter passwords keep
+	// working (only setting a new one is refused); generated
+	// passwords are 16.
+	minPasswordLength = 12
+	// Login guessing bounds (B-L4): per-address failures lock
+	// the address out with a doubling delay, and only
+	// maxConcurrentLogins bcrypt comparisons run at once, so
+	// parallel requests can neither guess faster nor turn
+	// bcrypt into a CPU denial of service against the core.
+	maxLoginFailures    = 5
+	loginLockBase       = time.Minute
+	loginLockMax        = 30 * time.Minute
+	loginFailureWindow  = 15 * time.Minute
+	maxConcurrentLogins = 4
+	maxLoginTrackedIPs  = 1024
 	// A sign-in link from the app works once, within loginLinkLifetime; at
 	// most maxLoginLinks wait at a time.
 	loginLinkLifetime = 15 * time.Minute
@@ -77,12 +93,135 @@ type dashboardServer struct {
 	signedOut map[string]time.Time
 	// links are the unused sign-in links, by code, with their expiry.
 	links map[string]time.Time
+	// logins bounds password guessing (B-L4).
+	logins *loginLimiter
 }
 
 func newDashboardServer(d *Daemon) *dashboardServer {
-	s := &dashboardServer{d: d, signedOut: make(map[string]time.Time), links: make(map[string]time.Time)}
+	s := &dashboardServer{d: d, signedOut: make(map[string]time.Time), links: make(map[string]time.Time), logins: newLoginLimiter()}
 	s.loadSignedOut()
 	return s
+}
+
+// loginLimiter is the dashboard login's guessing bound: failures
+// per remote address with an exponentially doubling lockout, and
+// a cap on concurrent bcrypt comparisons. In-memory only: a core
+// restart clears lockouts, which the per-address delay plus the
+// 12-character minimum still bound (persisting them would let a
+// LAN attacker lock the owner out across restarts).
+type loginLimiter struct {
+	mu    sync.Mutex
+	byIP  map[string]*loginAttempt
+	slots chan struct{}
+	now   func() time.Time
+}
+
+type loginAttempt struct {
+	failures    int
+	lockedUntil time.Time
+	last        time.Time
+}
+
+func newLoginLimiter() *loginLimiter {
+	return &loginLimiter{
+		byIP:  make(map[string]*loginAttempt),
+		slots: make(chan struct{}, maxConcurrentLogins),
+		now:   time.Now,
+	}
+}
+
+// check reports whether ip may try to log in now, and if not,
+// how long the lockout still runs.
+func (l *loginLimiter) check(ip string) (time.Duration, bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	attempt := l.byIP[ip]
+	if attempt == nil {
+		return 0, true
+	}
+	if retry := attempt.lockedUntil.Sub(l.now()); retry > 0 {
+		return retry, false
+	}
+	return 0, true
+}
+
+// acquire takes one bcrypt slot without waiting; false when
+// maxConcurrentLogins comparisons already run.
+func (l *loginLimiter) acquire() bool {
+	select {
+	case l.slots <- struct{}{}:
+		return true
+	default:
+		return false
+	}
+}
+
+func (l *loginLimiter) release() { <-l.slots }
+
+// recordFailure counts one failed login for ip and locks the
+// address out once failures reach maxLoginFailures, doubling
+// the lock per further failure up to loginLockMax. Failures
+// older than loginFailureWindow (and not locked) are forgotten.
+func (l *loginLimiter) recordFailure(ip string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	attempt := l.byIP[ip]
+	if attempt == nil {
+		l.pruneLocked(now)
+		attempt = &loginAttempt{}
+		l.byIP[ip] = attempt
+	} else if now.Sub(attempt.last) > loginFailureWindow && now.After(attempt.lockedUntil) {
+		attempt.failures = 0
+	}
+	attempt.failures++
+	attempt.last = now
+	if attempt.failures >= maxLoginFailures {
+		shift := min(attempt.failures-maxLoginFailures, 5)
+		lock := loginLockBase << shift
+		if lock > loginLockMax {
+			lock = loginLockMax
+		}
+		attempt.lockedUntil = now.Add(lock)
+	}
+}
+
+// recordSuccess forgets ip's failures.
+func (l *loginLimiter) recordSuccess(ip string) {
+	l.mu.Lock()
+	delete(l.byIP, ip)
+	l.mu.Unlock()
+}
+
+// pruneLocked keeps the tracked-address set bounded: stale,
+// unlocked entries go first, then the oldest. Caller holds mu.
+func (l *loginLimiter) pruneLocked(now time.Time) {
+	if len(l.byIP) < maxLoginTrackedIPs {
+		return
+	}
+	for ip, attempt := range l.byIP {
+		if now.Sub(attempt.last) > loginFailureWindow && now.After(attempt.lockedUntil) {
+			delete(l.byIP, ip)
+		}
+	}
+	for len(l.byIP) >= maxLoginTrackedIPs {
+		oldest, oldestAt := "", time.Time{}
+		for ip, attempt := range l.byIP {
+			if oldest == "" || attempt.last.Before(oldestAt) {
+				oldest, oldestAt = ip, attempt.last
+			}
+		}
+		delete(l.byIP, oldest)
+	}
+}
+
+// loginIP is the remote address a login attempt is counted
+// against: the IP of RemoteAddr, without its port.
+func loginIP(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
+	}
+	return r.RemoteAddr
 }
 
 // signedOutPath is where signed-out cookies are remembered across
@@ -436,6 +575,17 @@ func (s *dashboardServer) handleSessionInfo(w http.ResponseWriter, r *http.Reque
 	})
 }
 
+// loginLimiter is the server's guessing bound, made on first
+// use if the server was not built by newDashboardServer.
+func (s *dashboardServer) loginLimiter() *loginLimiter {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.logins == nil {
+		s.logins = newLoginLimiter()
+	}
+	return s.logins
+}
+
 func (s *dashboardServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Username string `json:"username"`
@@ -450,14 +600,34 @@ func (s *dashboardServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "open the web dashboard from the app")
 		return
 	}
+	// REPAIR 2092 (B-L4): the lockout is checked before bcrypt
+	// runs, and only a bounded number of comparisons run at
+	// once — parallel requests used to guess at full bcrypt
+	// speed per connection, with the 1 s delay after the fact.
+	limiter := s.loginLimiter()
+	ip := loginIP(r)
+	if retry, ok := limiter.check(ip); !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+		logx.Warn("dashboard login refused: too many failures remote=%s", r.RemoteAddr)
+		writeError(w, http.StatusTooManyRequests, "too many failed logins; try again later")
+		return
+	}
+	if !limiter.acquire() {
+		w.Header().Set("Retry-After", "1")
+		writeError(w, http.StatusTooManyRequests, "too many logins at once; try again")
+		return
+	}
 	userOK := subtle.ConstantTimeCompare([]byte(in.Username), []byte(cfg.Dashboard.Username)) == 1
 	passOK := bcrypt.CompareHashAndPassword([]byte(cfg.Dashboard.PasswordHash), []byte(in.Password)) == nil
+	limiter.release()
 	if !userOK || !passOK {
+		limiter.recordFailure(ip)
 		time.Sleep(failedLoginDelay)
 		logx.Warn("dashboard login failed remote=%s", r.RemoteAddr)
 		writeError(w, http.StatusUnauthorized, "wrong username or password")
 		return
 	}
+	limiter.recordSuccess(ip)
 	s.setSession(w, cfg.Dashboard)
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
 }

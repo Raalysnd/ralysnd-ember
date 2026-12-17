@@ -80,7 +80,7 @@
  * firewall rule, no resident service, no auto-connect is
  * added by this coverage. */
 const { findAdapterIndex, defaultAdapterTable, defaultAdapterBytes } = require('./tun-manager');
-const { TUN_SERVICE_NAME, SERVICE_STATE } = require('./win-service');
+const { TUN_SERVICE_NAME, SERVICE_STATE, tunServiceOwnedRoots } = require('./win-service');
 
 const MOZILLA_ADAPTER_NAME = 'Firefox VPN';   // tunservice.AdapterName (adapter_windows.go)
 const KILLSWITCH_NO_HELPER_REASON =
@@ -686,11 +686,20 @@ function buildConvergeDeps(deps) {
    * service that is still running. Requires BOTH seams —
    * without the tunManager the live-session question cannot
    * be answered and the step stays absent (fail closed). */
+  /* REPAIR 2092 (A-M1): step 4 also requires the ownership
+   * seam — a RUNNING FirefoxVPNTun is residue ONLY when its
+   * binary sits under an Ember root (install root / canonical
+   * TunService folder). A foreign service (real Firefox VPN
+   * connected) is never reported, never stopped at launch;
+   * the skip is logged loudly. Without the seam the step
+   * stays absent (fail closed, converge skip-and-log). */
   if (deps.winService && typeof deps.winService.query === 'function'
       && typeof deps.winService.stopService === 'function'
+      && typeof deps.winService.isEmberOwnedService === 'function'
       && deps.tunManager && typeof deps.tunManager.state === 'function') {
     const winService = deps.winService;
     const tunManager = deps.tunManager;
+    const ownedRoots = tunServiceOwnedRoots(deps.corePaths && deps.corePaths.root);
     const liveTunSession = () => {
       try {
         const st = tunManager.state();
@@ -711,14 +720,27 @@ function buildConvergeDeps(deps) {
       if (q.error) throw new Error('FirefoxVPNTun query failed: ' + q.error);
       if (q.absent || q.state !== SERVICE_STATE.RUNNING) return [];
       if (liveTunSession()) return [];
+      if (!(await winService.isEmberOwnedService(TUN_SERVICE_NAME, ownedRoots))) {
+        try {
+          log.log('ember-host: converge step 4: FirefoxVPNTun is RUNNING but foreign ' +
+            '(binary not under an Ember root — another app, e.g. Firefox VPN) — left running, untouched');
+        } catch {}
+        return [];
+      }
       return [{ id: 'firefox-vpn-tun',
-        detail: 'FirefoxVPNTun RUNNING with no live TUN session in this host (stranded session from a previous run)' }];
+        detail: 'Ember-owned FirefoxVPNTun RUNNING with no live TUN session in this host (stranded session from a previous run)' }];
     };
     out.clearTunResidue = async () => {
       if (liveTunSession()) {
         throw new Error('a TUN session went live between the observation and the clear — the stranded service is left alone');
       }
-      const r = await winService.stopService(TUN_SERVICE_NAME);
+      /* Ownership re-proven at clear time (and again inside
+       * stopService): a service that became foreign between
+       * observation and clear is left alone, loudly. */
+      if (!(await winService.isEmberOwnedService(TUN_SERVICE_NAME, ownedRoots))) {
+        throw new Error('FirefoxVPNTun is not Ember-owned (binary path moved or unreadable) — left alone');
+      }
+      const r = await winService.stopService(TUN_SERVICE_NAME, ownedRoots);
       if (!r || !r.stopped) throw new Error('FirefoxVPNTun did not stop: ' + ((r && r.error) || 'unknown'));
     };
   }
@@ -756,7 +778,7 @@ function buildConvergeDeps(deps) {
       if (!(await winService.isEmberOwnedService(name, installRoot))) {
         throw new Error(name + ' is not Ember-owned (binary path moved or unreadable) — left alone');
       }
-      const r = await winService.removeService(name);
+      const r = await winService.removeService(name, installRoot);
       if (!r || !r.removed) throw new Error('could not remove ' + name + ': ' + ((r && r.error) || 'unknown'));
     };
   }

@@ -194,7 +194,7 @@ async function main() {
   /* ---- C. tun-manager on-demand seam (D-02) ---- */
   {
     // C1: STOPPED service is started BEFORE the bridge spawns.
-    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '' } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const logs = [];
@@ -213,7 +213,7 @@ async function main() {
   }
   {
     // C3: a service that will not start is a NAMED refusal — no bridge spawns.
-    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '', neverStart: true } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"', neverStart: true } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const mgr = new TunManager({ proc, log: { log: () => {} }, emit: () => {},
@@ -253,7 +253,7 @@ async function main() {
     // starts STOPPED so this host demand-starts it and owns the
     // stop; a pre-existing RUNNING service is foreign/stranded
     // and is left running (never stopped by this host).
-    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '', neverStop: true } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"', neverStop: true } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const logs = [];
@@ -268,7 +268,7 @@ async function main() {
     // C6b (REPAIR 2091 Medium 5): a service already RUNNING
     // before our session is not ours — tun.stop must leave it
     // running and must not even issue sc stop.
-    const scm = fakeScm({ FirefoxVPNTun: { state: 4, binaryPath: '' } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 4, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const logs = [];
@@ -286,7 +286,7 @@ async function main() {
     // C7 (BUILD 2059 Phase 4 scan F4): a bridge-spawn failure
     // stops the on-demand-started service again — no RUNNING
     // service with no session is left behind.
-    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '' } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     proc.start = async () => { throw new Error('spawn failed: ENOENT'); };
@@ -319,7 +319,7 @@ async function main() {
     };
     // D1: RUNNING TUN service + idle TUN manager → observed + cleared.
     {
-      const { scm, deps } = mkDeps({ FirefoxVPNTun: { state: 4, binaryPath: '' } }, 'idle');
+      const { scm, deps } = mkDeps({ FirefoxVPNTun: { state: 4, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } }, 'idle');
       const conv = new Converge({ ...deps, stateDir: tmp });
       const summary = await conv.runConverge();
       const tun = summary.steps.find((s) => s.step === 'tun-residue');
@@ -328,7 +328,7 @@ async function main() {
     }
     // D2: RUNNING TUN service + LIVE session → untouched.
     {
-      const { scm, deps } = mkDeps({ FirefoxVPNTun: { state: 4, binaryPath: '' } }, 'up');
+      const { scm, deps } = mkDeps({ FirefoxVPNTun: { state: 4, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } }, 'up');
       const conv = new Converge({ ...deps, stateDir: tmp });
       const summary = await conv.runConverge();
       const tun = summary.steps.find((s) => s.step === 'tun-residue');
@@ -471,7 +471,7 @@ async function main() {
       'G2: the migration forces persisted startOnBoot + autoConnect false once, gated on its flag');
     ok(/tunService: winService/.test(mainSrc) && /tunManager, winService/.test(mainSrc),
       'G3: the win-service seam reaches the TunManager and the converge wiring');
-    ok(/process\.platform === 'win32' \? createWinService/.test(mainSrc),
+    ok(/process\.platform === 'win32'\s*\?\s*createWinService/.test(mainSrc),
       'G4: the SCM seam is win32-only — sc.exe is never spawned off Windows');
     const mig = mainSrc.slice(mainSrc.indexOf('function migratePcFix2059Settings()'));
     ok(/try \{\s*saveState\(\);[\s\S]*?flushSaveStateSync2084\(\);\s*\} catch/.test(mig.slice(0, mig.indexOf('\n}\n'))) && /* BUILD 2084: async save + sync flush, same guard */
@@ -524,7 +524,7 @@ async function main() {
     // built the leg way (real createWinService over the fake
     // SCM) starts it on demand, the bridge's UP line lands,
     // and tun.stop() leaves the service STOPPED again.
-    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '' } });
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const mgr = new TunManager({ proc, log: { log: () => {} }, emit: () => {},

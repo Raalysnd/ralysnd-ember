@@ -2180,7 +2180,7 @@ function partC() {
   ok(/new QuitSettle\(\{ proc: procManager, lantern: lanternManager, tun: tunManager, log: hostLog,/.test(mainSrc) // BUILD 2069 F1 tun dep
     && /killswitch: \{ disarm:/.test(mainSrc) && /sysproxy: \{ restore:/.test(mainSrc),
     'L2060-S4a main.js wires the LanternManager into quit-settle (R-27) + the H-3/H-7 killswitch/sysproxy settle deps');
-  ok(/app\.on\('before-quit'/.test(mainSrc) && /await quitSettle\.settleForQuit\(\)/.test(mainSrc),
+  ok(/app\.on\('before-quit'/.test(mainSrc) && /await quitStepBounded\('quit settle', 11000, \(\) => quitSettle\.settleForQuit\(\)\)/.test(mainSrc), /* REPAIR 2092: bounded settle */
     'L2060-S4b main.js holds before-quit while quitSettle.settleForQuit() runs (R-27 wired — the daemon is stopped at quit)');
   const intSrc = read('electron/host/integration.js');
   ok(/case 'lantern\.start'/.test(intSrc) && /case 'lantern\.stop'/.test(intSrc) &&

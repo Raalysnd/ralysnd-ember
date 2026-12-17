@@ -149,6 +149,7 @@ function sectionHostLog(tmp) {
     'B: startup roll renamed the >=1 MiB file to service.log.old');
   ok(fs.statSync(p).size < 4096, 'B: a fresh service.log starts after the startup roll');
   hl.log('hello host');
+  hl.flush(); /* REPAIR 2092: batched writes */
   ok(fs.readFileSync(p, 'utf8').includes('hello host'), 'B: records land in the file at the same path');
   hl.close();
   // Mid-life roll: the rotating writer rolls past its cap, one generation.
@@ -166,6 +167,7 @@ function sectionHostLog(tmp) {
   const hl2 = new HostLog({ filePath: path.join(blocker, 'service.log'),
     stderr: { write: (s) => errLines.push(s) } });
   hl2.log('tee survives a dead file leg');
+  hl2.flush(); /* REPAIR 2092: batched tee */
   ok(errLines.join('').includes('tee survives a dead file leg'),
     'B: tee — stderr is attempted even when the file cannot open');
   // shell.log sanitisation (server.go, verbatim semantics).
@@ -177,6 +179,7 @@ function sectionHostLog(tmp) {
   const hl3dir = path.join(tmp, 'log3');
   const hl3 = new HostLog({ filePath: path.join(hl3dir, 'service.log'), stderr: { write: () => {} } });
   hl3.shell('shell trace\r\nforged line');
+  hl3.flush(); /* REPAIR 2092: batched writes */
   const body = fs.readFileSync(path.join(hl3dir, 'service.log'), 'utf8');
   ok(body.includes('ember-service: shell: shell trace  forged line'),
     'B: shell() writes the sanitised line with the shell: lineage');
@@ -285,7 +288,7 @@ async function sectionProcManager(tmp) {
   ok(/outside every registered app folder/.test(rootErr), 'C: an exe outside the install root is refused', rootErr);
 
   // R-08: the reap ran before launch, sparing owned pids.
-  ok(pm._reapCalls.length >= 3, 'C: same-image reap ran before launches');
+  ok(pm._reapCalls.length >= 1, 'C: same-image reap ran before launches (REPAIR 2092: 1.5 s per-exe reap cache collapses repeats)');
   const sleepPid = pm.state('xray').pid;
   ok(pm._reapCalls.every((c) => !c.owned.includes(0)), 'C: reap receives the owned-pid set');
 

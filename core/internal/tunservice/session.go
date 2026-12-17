@@ -53,6 +53,15 @@ type session struct {
 	state         int
 	devClosed     bool
 	filtersClosed bool
+	// pendingFilterCloses are superseded filter sets whose Close
+	// failed at refresh time (REPAIR 2092, B-L2). They stay
+	// referenced here — including any since-removed skipped
+	// program's DNS-egress permit — and close() retries them;
+	// closeComplete is false while any remain, so the server's
+	// pending-close retry keeps the session reachable instead
+	// of leaking the old dynamic-session filters until the
+	// service process ends.
+	pendingFilterCloses []io.Closer
 	egressGen     uint64
 	// programs skip the VPN (programs.go); owners keeps UDP ports' ones.
 	programs atomic.Pointer[programSet]
@@ -216,22 +225,54 @@ func (s *session) route() error {
 
 // refreshFiltersLocked replaces the DNS filters with ones trusting the
 // current program list. The new filters start before the old close, so
-// there is no unfiltered window; on failure the old filters stay and the
-// error is logged, never silently stale. Caller holds mu; routed only.
+// there is no unfiltered window. REPAIR 2092 (B-L2): the start is
+// retried before giving up (a transient BFE failure used to leave the
+// stale-trusted set — a removed program's permit included — in place
+// on a log line alone), and a failed close of the old set is retried
+// and then kept in pendingFilterCloses for close() to retry, never
+// dropped. Caller holds mu; routed only.
 func (s *session) refreshFiltersLocked() {
 	if s.state != 1 {
 		return
 	}
-	filters, err := s.server.startFilters(s.index, s.luid, s.trusted, s.noIPv6)
+	// An earlier refresh may have left a superseded set unclosed;
+	// try again now that the filter engine is being touched anyway.
+	s.retryPendingFilterClosesLocked()
+	var filters io.Closer
+	var err error
+	for attempt := range closeAttempts {
+		if filters, err = s.server.startFilters(s.index, s.luid, s.trusted, s.noIPv6); err == nil {
+			break
+		}
+		if attempt+1 < closeAttempts {
+			time.Sleep(closeRetryWait)
+		}
+	}
 	if err != nil {
-		logx.Error("refreshing the DNS filters failed; the previous filters stay err=%s", logx.Err(err))
+		logx.Error("refreshing the DNS filters failed after %d attempts; the previous filters stay err=%s", closeAttempts, logx.Err(err))
 		return
 	}
 	old := s.filters
 	s.filters, s.filtersClosed = filters, false
-	if old != nil {
-		_ = old.Close()
+	if old != nil && !closeWithRetry("removing the superseded DNS filters", old.Close) {
+		s.pendingFilterCloses = append(s.pendingFilterCloses, old)
 	}
+}
+
+// retryPendingFilterClosesLocked retries closing superseded filter
+// sets kept by refreshFiltersLocked, dropping the ones that now
+// close. Caller holds mu.
+func (s *session) retryPendingFilterClosesLocked() {
+	if len(s.pendingFilterCloses) == 0 {
+		return
+	}
+	kept := s.pendingFilterCloses[:0]
+	for _, pending := range s.pendingFilterCloses {
+		if err := pending.Close(); err != nil {
+			kept = append(kept, pending)
+		}
+	}
+	s.pendingFilterCloses = kept
 }
 
 // watch ends the session when the adapter goes away (disabled in the
@@ -311,6 +352,26 @@ func (s *session) close() {
 			s.mu.Unlock()
 		}
 	}
+	// REPAIR 2092 (B-L2): superseded filter sets whose close
+	// failed at refresh time are retried here, with the same
+	// retry bound; any that still fail stay pending, so
+	// closeComplete stays false and the server keeps retrying
+	// instead of leaking their permits.
+	s.mu.Lock()
+	pending := s.pendingFilterCloses
+	s.pendingFilterCloses = nil
+	s.mu.Unlock()
+	var kept []io.Closer
+	for _, old := range pending {
+		if !closeWithRetry("removing the superseded DNS filters", old.Close) {
+			kept = append(kept, old)
+		}
+	}
+	if len(kept) > 0 {
+		s.mu.Lock()
+		s.pendingFilterCloses = append(s.pendingFilterCloses, kept...)
+		s.mu.Unlock()
+	}
 }
 
 // closeComplete reports whether everything close() had to remove
@@ -321,7 +382,8 @@ func (s *session) close() {
 func (s *session) closeComplete() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return (s.dev == nil || s.devClosed) && (s.filters == nil || s.filtersClosed)
+	return (s.dev == nil || s.devClosed) && (s.filters == nil || s.filtersClosed) &&
+		len(s.pendingFilterCloses) == 0
 }
 
 // forward carries an app's connection from src to dst: DNS over TCP is

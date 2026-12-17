@@ -129,6 +129,7 @@ function makeWorld(src, opts) {
     console,
     window: { EmberV2raySubs: S },
     store: W.store,
+    vaultedValues: new Map(), /* REPAIR 2092 M3: persistProfiles reads it */
     currentScreen: 'home',
     renderV2rayList: () => {},
     emberConfirm: async () => o.confirm !== false,

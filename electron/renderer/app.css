@@ -399,7 +399,7 @@ input.fieldbox:focus{border-color:var(--orange)}
 .ember-dialog-wrap{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:grid;place-items:center}
 .ember-dialog{background:var(--panel);border:1px solid var(--line2);border-radius:14px;
     padding:18px;width:min(480px,90vw);box-shadow:0 16px 48px rgba(0,0,0,.5)}
-.ember-dialog-msg{font-size:13.5px;color:var(--text);margin-bottom:12px;line-height:1.45}
+.ember-dialog-msg{font-size:13.5px;color:var(--text);margin-bottom:12px;line-height:1.45;word-break:break-all}
 .ember-dialog-input{width:100%;box-sizing:border-box;background:var(--panel2);
     border:1px solid var(--line2);border-radius:8px;color:var(--text);
     font-size:13px;padding:9px 11px;outline:none}

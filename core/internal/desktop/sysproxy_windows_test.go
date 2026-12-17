@@ -129,6 +129,51 @@ func TestSystemProxyPortSwitchPreservesBackup(t *testing.T) {
 	}
 }
 
+// REPAIR 2092 (rescan 2091 lane D Medium 3): a foreign proxy on
+// Ember's exact server (v2rayN's default socks=127.0.0.1:10808)
+// with a foreign bypass list is NOT Ember's — restore must leave
+// it and the shared PreviousProxy key exactly as found. And an
+// Ember-shaped setting with a foreign-owned backup restores to
+// no proxy WITHOUT destroying that backup.
+func TestSystemProxyForeignSameServerNotClaimed(t *testing.T) {
+	k := useTestProxyKeys(t)
+	foreign := proxySetting{enabled: true, server: "socks=127.0.0.1:10808", override: "<local>"}
+	if err := writeProxySetting(k, foreign); err != nil {
+		t.Fatal(err)
+	}
+	backup, _, err := registry.CreateKey(registry.CURRENT_USER, backupKey, registry.ALL_ACCESS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = backup.SetStringValue("Owner", "some-other-client:socks=127.0.0.1:10808")
+	_ = backup.SetStringValue("ProxyServer", "corp.example:8080")
+	backup.Close()
+	if err := restoreSystemProxy("socks=127.0.0.1:10808"); err != nil {
+		t.Fatal(err)
+	}
+	if p := setting(t); p != foreign {
+		t.Fatalf("a foreign same-server proxy was claimed/restored: %+v", p)
+	}
+	if owner := backupOwner(); owner != "some-other-client:socks=127.0.0.1:10808" {
+		t.Fatalf("the foreign PreviousProxy backup was destroyed (owner %q)", owner)
+	}
+	// Ember's exact shape, same foreign backup: the Ember
+	// setting comes off, the foreign backup stays.
+	ours := proxySetting{enabled: true, server: "socks=127.0.0.1:10808", override: systemProxyBypass}
+	if err := writeProxySetting(k, ours); err != nil {
+		t.Fatal(err)
+	}
+	if err := restoreSystemProxy("socks=127.0.0.1:10808"); err != nil {
+		t.Fatal(err)
+	}
+	if p := setting(t); p.enabled || p.server != "" {
+		t.Fatalf("Ember's setting was not switched off: %+v", p)
+	}
+	if owner := backupOwner(); owner != "some-other-client:socks=127.0.0.1:10808" {
+		t.Fatalf("the foreign PreviousProxy backup was destroyed on Ember restore (owner %q)", owner)
+	}
+}
+
 func trayStatus(phase, mode string) *service.TrayStatus {
 	st := &service.TrayStatus{SystemProxy: mode}
 	st.State.Phase = phase

@@ -831,6 +831,21 @@ class MozillaCoreProcess {
      * silently orphaned behind a "stopped" answer. */
     const alive = () => !!child && child.exitCode == null && child.signalCode == null;
     if (child === null || (!this._running && !alive())) {
+      /* REPAIR 2092 (lane B): an ADOPTED core (started by a
+       * previous app instance — no child here) must still be
+       * asked to exit, or stop reports success over a live
+       * core holding the tunnel/proxy. 409 powered_off means
+       * it is already off; unreachable means already gone.
+       * Any other refusal is thrown, never swallowed. */
+      if (api) {
+        try {
+          await withTimeout(api.exitCore(), 3000);
+        } catch (e) {
+          const poweredOff = e && e.statusCode === 409 && /powered_off/.test(String(e.message || ''));
+          const gone = e && e.name === 'MozillaCoreUnavailable';
+          if (!poweredOff && !gone) throw e;
+        }
+      }
       if (this._process === child) this._process = null;
       this._running = false;
       return;

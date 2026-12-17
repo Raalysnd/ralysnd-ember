@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2091, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2092, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -544,6 +544,9 @@ $stubSuites = @(
     # REPAIR 2090: scan-2026-12-17 repair locks (updater/perf/stamps).
     'repair2090-stub-test.cjs',
     'repair2091-laneA-stub-test.cjs',
+    'repair2092-laneA-stub-test.cjs',
+    'repair2092-laneC-stub-test.cjs',
+    'repair2092-integration-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
@@ -935,8 +938,13 @@ try {
     $wizardExe = "$root\dist\Install-Ralysnd-Ember.exe"
     Remove-Item -Recurse -Force $wizardStage -ErrorAction SilentlyContinue
     Copy-Item -Path "$root\app\windows\installer\wizard" -Destination $wizardStage -Recurse
-    $totalFiles = (Get-ChildItem $app -File -Recurse).Count
-    if ($totalFiles -le 0) { throw 'wizard manifest: no files under the staged app — the [Files] count is 0' }
+    # REPAIR 2092 (rescan 2091 lane D Low 12): the progress
+    # denominator is every file Inno lands in {app} — the
+    # staged tree PLUS the installed disarm script and the
+    # uninstaller pair (unins000.exe/.dat), which the old
+    # count excluded and skewed the percent.
+    $totalFiles = (Get-ChildItem $app -File -Recurse).Count + 3
+    if ($totalFiles -le 3) { throw 'wizard manifest: no files under the staged app — the [Files] count is 0' }
     @{ version = $version; totalFiles = $totalFiles } | ConvertTo-Json -Compress |
         Set-Content -Path "$wizardStage\web\manifest.json" -NoNewline
     # --- BUILD 2059 (Phase 5, F8): the wizard exe carries the shield
@@ -1011,6 +1019,15 @@ try {
     @{ version = $version; totalFiles = $totalFiles } | ConvertTo-Json -Compress |
         Set-Content -Path "$wizardStage2\web\manifest.json" -NoNewline
     Copy-Item -Path "$root\dist\$setupInnerName.exe" -Destination "$wizardStage2\setup_payload.exe"
+    # REPAIR 2092 (lane D Low 11): prove the embedded payload
+    # IS the built inner setup exe — hash the staging copy
+    # go:embed will embed verbatim against the inner exe.
+    # The old gates checked only module/size/hash-difference
+    # of the primary exe, never payload == inner.
+    if ((Get-FileHash "$wizardStage2\setup_payload.exe" -Algorithm SHA256).Hash -ne
+        (Get-FileHash "$root\dist\$setupInnerName.exe" -Algorithm SHA256).Hash) {
+        throw 'the wizard staging payload differs from the built inner setup exe — refusing to embed an unproven payload'
+    }
     Copy-Item -Path "$root\app\windows\installer\app_icon.ico" -Destination "$wizardStage2\ember-icon.ico"
     $oldGoos = $env:GOOS; $oldCgo = $env:CGO_ENABLED
     Push-Location $wizardStage2
@@ -1275,6 +1292,11 @@ if (-not $elevated2050) {
         }
         Remove-Item -Recurse -Force $smokeOld -ErrorAction SilentlyContinue
         New-Item -ItemType Directory -Force "$smokeOld\user-data" | Out-Null
+        # REPAIR 2092 (lane D High 1): the seeded old tree
+        # carries the app exe, like a real 2049 install —
+        # Setup now shape-validates the HKCU-named old tree
+        # (exe + user-data) before migrating/deleting it.
+        'seed' | Set-Content "$smokeOld\Ralysnd Ember.exe" -Encoding utf8
         '{"seed":"ember-state-2050-smoke"}' | Set-Content "$smokeOld\user-data\ember-state.json" -Encoding utf8
         '{"seed":"ember-secrets-2050-smoke"}' | Set-Content "$smokeOld\user-data\ember-secrets.json" -Encoding utf8
         'marker' | Set-Content "$smokeOld\user-data\smoke-marker.txt" -Encoding utf8
@@ -1340,6 +1362,15 @@ if (-not $elevated2050) {
         # anything else), and gone after uninstall (asserted
         # in the leaves-behind block below).
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the install — the uninstaller fallback has nothing to copy (CI 50090088776)' }
+        # REPAIR 2092 (lane D Low 7 + Low 11): the TUN
+        # service is demand-start and was not running before
+        # Setup, so Setup must not leave it RUNNING; and the
+        # Start Menu shortcut exists (asserted gone after
+        # the uninstall below).
+        $smokeTunSvc = Get-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+        if ($smokeTunSvc -and $smokeTunSvc.Status -eq 'Running') { throw 'SMOKE 2092: FirefoxVPNTun left RUNNING after Setup (it was not running before; demand-start only)' }
+        $smokeShortcut = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\Ralysnd Ember.lnk'
+        if (-not (Test-Path $smokeShortcut)) { throw 'SMOKE 2092: Start Menu shortcut missing after the install' }
         if ((Get-FileHash "$smokeNew\ember-wfp-disarm.ps1").Hash -ne (Get-FileHash "$root\scripts\ember-wfp-disarm.ps1").Hash) { throw 'SMOKE 2091 CI fix 2: the installed ember-wfp-disarm.ps1 differs from scripts\ember-wfp-disarm.ps1 — the uninstaller hash pins would refuse it' }
         # REPAIR 2091 CI smoke fix 3 (CI 50096102899): the
         # ACL-locked script folder was only asserted gone
@@ -1464,6 +1495,12 @@ if (-not $elevated2050) {
         $smokeLanternDir = Join-Path $env:ProgramData 'Lantern'
         New-Item -ItemType Directory -Force $smokeLanternDir | Out-Null
         'marker' | Set-Content "$smokeLanternDir\ember2091-smoke-marker.txt" -Encoding utf8
+        # REPAIR 2092 (lane D Low 5/11): seed the startOnBoot
+        # Run value for the installed exe; the uninstall must
+        # remove it (asserted below), the shortcut, and note
+        # KeptDataIn for the kept user-data.
+        $smokeRunKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+        Set-ItemProperty -Path $smokeRunKey -Name 'Ralysnd Ember' -Value "`"$smokeNew\Ralysnd Ember.exe`""
         # Silent uninstall, keep semantics (R-42 exit-code gate).
         # TIER-(B) FIX 6 sweep note: unins000.exe is the Inno
         # uninstaller (not Chromium — no '--disable-gpu'); its
@@ -1533,19 +1570,49 @@ if (-not $elevated2050) {
         }
         if (Test-Path $smokeProxyBackupKey) { throw 'SMOKE 2091 leaves-behind: the PreviousProxy backup key survived the restore' }
         if (-not (Test-Path "$smokeLanternDir\ember2091-smoke-marker.txt")) { throw 'SMOKE 2091: %ProgramData%\Lantern was removed by a keep uninstall (shared folder)' }
+        # REPAIR 2092 (lane D Low 5/11): autostart + shortcut
+        # gone, kept data noted.
+        $smokeRunAfter = Get-ItemProperty -Path $smokeRunKey -Name 'Ralysnd Ember' -ErrorAction SilentlyContinue
+        if ($smokeRunAfter) { throw 'SMOKE 2092 leaves-behind: the startOnBoot Run value survived the uninstall' }
+        if (Test-Path $smokeShortcut) { throw 'SMOKE 2092 leaves-behind: the Start Menu shortcut survived the uninstall' }
+        $smokeKept = Get-ItemProperty -Path 'HKCU:\Software\Ralysnd Ember' -Name KeptDataIn -ErrorAction SilentlyContinue
+        if (-not $smokeKept -or $smokeKept.KeptDataIn -ne $smokeNew) { throw "SMOKE 2092: KeptDataIn does not note the kept data folder (got $($smokeKept.KeptDataIn))" }
         Write-Host 'SMOKE 2091: leaves-behind OK (no TUN service, no legacy or TunService folder, no HKLM entry, no legacy adapter, no WFP filters, pre-Ember proxy restored, shared Lantern folder kept)'
-        # REPAIR 2091 (High 2): a FOREIGN FirefoxVPNTun (real
-        # Firefox VPN shape: svchost binary, no Ember
-        # ClientDir) must survive BOTH an install and an
-        # uninstall untouched — Setup must not stop, replace
-        # or remove it, and must still install/uninstall Ember
-        # around it.
-        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$env:SystemRoot\System32\svchost.exe`"" -DisplayName 'Firefox VPN TUN (2091 smoke foreign dummy)' -StartupType Manual | Out-Null
+        # REPAIR 2091 (High 2) + 2092 (lane D Medium 2/3,
+        # High 1, Low 11): a FOREIGN FirefoxVPNTun in the
+        # REAL shape — binary in Program Files\Firefox VPN —
+        # with STALE Ember proofs (Owner registry value +
+        # canonical-folder marker, the Ember-first-then-real-
+        # Firefox-VPN residue) and a forged KeptDataIn
+        # pointing at the legacy folder must survive BOTH an
+        # install and an uninstall untouched. A foreign
+        # v2rayN proxy on Ember's server + a foreign-owned
+        # PreviousProxy backup must likewise survive.
+        $smokeLegacyDir = Join-Path $env:ProgramFiles 'Firefox VPN'
+        New-Item -ItemType Directory -Force $smokeLegacyDir | Out-Null
+        'foreign' | Set-Content "$smokeLegacyDir\firefox-vpn-tun.exe" -Encoding utf8
+        'foreign' | Set-Content "$smokeLegacyDir\wintun.dll" -Encoding utf8
+        New-Item -ItemType Directory -Force "$smokeNew\TunService" | Out-Null
+        'Ralysnd Ember TUN service' | Set-Content "$smokeNew\TunService\ember-owner.marker" -Encoding utf8
+        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$smokeLegacyDir\firefox-vpn-tun.exe`" service" -DisplayName 'Firefox VPN TUN (2092 smoke foreign dummy)' -StartupType Manual | Out-Null
+        $smokeTunParams = 'HKLM:\SYSTEM\CurrentControlSet\Services\FirefoxVPNTun\Parameters'
+        New-Item -Path $smokeTunParams -Force | Out-Null
+        Set-ItemProperty -Path $smokeTunParams -Name Owner -Value 'Ralysnd Ember'
+        Set-ItemProperty -Path $smokeTunParams -Name ClientDir -Value $smokeLegacyDir
+        New-Item -Path 'HKCU:\Software\Ralysnd Ember' -Force | Out-Null
+        Set-ItemProperty -Path 'HKCU:\Software\Ralysnd Ember' -Name KeptDataIn -Value $smokeLegacyDir
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyEnable -Value 1
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyServer -Value 'socks=127.0.0.1:10808'
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyOverride -Value '<local>'
+        Remove-ItemProperty -Path $smokeInetKey -Name AutoConfigURL -ErrorAction SilentlyContinue
+        New-Item -Path $smokeProxyBackupKey -Force | Out-Null
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name Owner -Value 'other-client:socks=127.0.0.1:10808'
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name ProxyServer -Value 'corp.smoke.invalid:8080'
         $smokeSetup2 = Start-Process "$root\dist\$setupName-inner.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeSetupLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeSetup2 -LogPath $smokeSetupLog1 -Label 'Setup (foreign TUN present)'
         if ($smokeSetup2.ExitCode -ne 0) { throw "SMOKE 2091: Setup FAILED with a foreign FirefoxVPNTun present (exit $($smokeSetup2.ExitCode))" + (Get-SmokeInnoLogTail $smokeSetupLog1) }
         $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
-        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — High 2" }
+        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'Firefox VPN\\firefox-vpn-tun\.exe') { throw "SMOKE 2092: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — stale Owner/marker/KeptDataIn claimed it" }
         if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the foreign-TUN install' }
         Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN INSTALL in {app} (DeinitializeSetup cleanup)' -LogPath $smokeSetupLog1 -PollSeconds 0
@@ -1553,7 +1620,11 @@ if (-not $elevated2050) {
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
         if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
         $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
-        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was removed/replaced by the uninstall (PathName=$($foreignTun.PathName)) — High 2" }
+        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'Firefox VPN\\firefox-vpn-tun\.exe') { throw "SMOKE 2092: the foreign FirefoxVPNTun was removed/replaced by the uninstall (PathName=$($foreignTun.PathName)) — stale Owner/marker/KeptDataIn claimed it" }
+        if (-not (Test-Path "$smokeLegacyDir\firefox-vpn-tun.exe") -or -not (Test-Path "$smokeLegacyDir\wintun.dll")) { throw 'SMOKE 2092: foreign legacy-folder TUN files were deleted by the uninstall' }
+        $smokeProxyForeign = Get-ItemProperty -Path $smokeInetKey
+        if ($smokeProxyForeign.ProxyEnable -ne 1 -or $smokeProxyForeign.ProxyServer -ne 'socks=127.0.0.1:10808' -or $smokeProxyForeign.ProxyOverride -ne '<local>') { throw 'SMOKE 2092: the foreign v2rayN-shaped proxy was claimed/restored by the uninstall (Medium 3)' }
+        if (-not (Test-Path $smokeProxyBackupKey)) { throw 'SMOKE 2092: the foreign-owned PreviousProxy backup key was destroyed (Medium 3)' }
         if (Test-Path "$smokeNew\Ralysnd Ember.exe") { throw 'SMOKE 2091: the app exe survived the foreign-TUN uninstall' }
         # REPAIR 2091 round 2 (Medium): the foreign-skip
         # install must not create (and its uninstall must
@@ -1562,6 +1633,54 @@ if (-not $elevated2050) {
         if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the foreign-TUN uninstall' }
         Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60
         Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
+        # REPAIR 2092 (lane D High 1 + Low 11): custom {app}
+        # install + delete-data uninstall. The foreign TUN
+        # dummy is removed first (runner hygiene in the try
+        # body, after its assertions). A foreign folder named
+        # by the HKCU uninstall registration (user-data but
+        # no Ember shape) must NOT be migrated from or
+        # DelTree'd; the kept data from the default folder
+        # migrates to the custom folder instead.
+        Stop-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+        Remove-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force $smokeLegacyDir -ErrorAction SilentlyContinue
+        $smokeForeignOld = Join-Path $env:TEMP 'ember2092-foreign-old'
+        Remove-Item -Recurse -Force $smokeForeignOld -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force "$smokeForeignOld\user-data" | Out-Null
+        'precious' | Set-Content "$smokeForeignOld\user-data\precious.txt" -Encoding utf8
+        New-Item -Path $smokeHkcu -Force | Out-Null
+        Set-ItemProperty -Path $smokeHkcu -Name InstallLocation -Value "$smokeForeignOld\"
+        Set-ItemProperty -Path $smokeHkcu -Name DisplayName -Value 'Ralysnd Ember'
+        $smokeCustom = Join-Path $env:TEMP 'ember2092-custom-app'
+        Remove-Item -Recurse -Force $smokeCustom -ErrorAction SilentlyContinue
+        $smokeSetup3 = Start-Process "$root\dist\$setupName-inner.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "`"/DIR=$smokeCustom`"", "/LOG=$smokeSetupLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeSetup3 -LogPath $smokeSetupLog1 -Label 'Setup (custom folder)'
+        if ($smokeSetup3.ExitCode -ne 0) { throw "SMOKE 2092: custom-folder Setup FAILED (exit $($smokeSetup3.ExitCode))" + (Get-SmokeInnoLogTail $smokeSetupLog1) }
+        if (-not (Test-Path "$smokeForeignOld\user-data\precious.txt")) { throw 'SMOKE 2092: the foreign HKCU-named folder was deleted/migrated (High 1 — HKCU path trusted)' }
+        if (-not (Test-Path "$smokeCustom\Ralysnd Ember.exe")) { throw 'SMOKE 2092: Ember did not install into the custom folder' }
+        if (-not (Get-Service FirefoxVPNTun -ErrorAction SilentlyContinue)) { throw 'SMOKE 2092: FirefoxVPNTun not registered after the custom-folder install' }
+        if (-not (Test-Path (Join-Path $env:ProgramFiles 'Ralysnd Ember\TunService\firefox-vpn-tun.exe'))) { throw 'SMOKE 2092: canonical TunService folder missing after the custom-folder install' }
+        # Delete-data: seed ProgramData Ember data + the
+        # autostart entry, then uninstall with /DELETEDATA.
+        $smokeProgramDataEmber = Join-Path $env:ProgramData 'Ralysnd Ember'
+        New-Item -ItemType Directory -Force $smokeProgramDataEmber | Out-Null
+        'marker' | Set-Content "$smokeProgramDataEmber\ember2092-smoke-marker.txt" -Encoding utf8
+        Set-ItemProperty -Path $smokeRunKey -Name 'Ralysnd Ember' -Value "`"$smokeCustom\Ralysnd Ember.exe`""
+        $smokeUnins3 = Start-Process (Join-Path $smokeCustom 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/DELETEDATA', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeUnins3 -LogPath $smokeUninsLog1 -Label 'uninstall (custom folder, delete-data)'
+        if ($smokeUnins3.ExitCode -ne 0) { throw "SMOKE 2092: delete-data uninstall FAILED (exit $($smokeUnins3.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
+        if (Test-Path "$smokeCustom\user-data") { throw 'SMOKE 2092: delete-data left user-data behind' }
+        if (Test-Path "$smokeProgramDataEmber\ember2092-smoke-marker.txt") { throw 'SMOKE 2092: delete-data left ProgramData\Ralysnd Ember behind' }
+        if (-not (Test-Path "$smokeLanternDir\ember2091-smoke-marker.txt")) { throw 'SMOKE 2092: delete-data removed the shared ProgramData\Lantern folder' }
+        if (Get-ItemProperty -Path $smokeRunKey -Name 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2092 leaves-behind: the Run value survived the delete-data uninstall' }
+        if (Test-Path $smokeShortcut) { throw 'SMOKE 2092 leaves-behind: the shortcut survived the delete-data uninstall' }
+        $smokeKeptAfterDelete = Get-ItemProperty -Path 'HKCU:\Software\Ralysnd Ember' -Name KeptDataIn -ErrorAction SilentlyContinue
+        if ($smokeKeptAfterDelete) { throw 'SMOKE 2092 leaves-behind: KeptDataIn survived a delete-data uninstall' }
+        & sc.exe query FirefoxVPNTun 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2092 leaves-behind: FirefoxVPNTun still registered after the custom-folder uninstall' }
+        if (Test-Path (Join-Path $env:ProgramFiles 'Ralysnd Ember\TunService')) { throw 'SMOKE 2092 leaves-behind: canonical TunService folder survived the custom-folder uninstall' }
+        if (-not (Test-Path "$smokeForeignOld\user-data\precious.txt")) { throw 'SMOKE 2092: the foreign HKCU-named folder was deleted by the custom leg' }
+        Write-Host 'SMOKE 2092: custom-folder install + delete-data uninstall OK (foreign HKCU folder untouched, ProgramData Ember deleted, Lantern kept)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049
         # service from core/cmd/ember-service (go build -tags "ur_sdk")
@@ -1639,8 +1758,12 @@ if (-not $elevated2050) {
         }
         Remove-Item -Recurse -Force $smokeOld -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $smokeNew -ErrorAction SilentlyContinue
+        if ($smokeCustom) { Remove-Item -Recurse -Force $smokeCustom -ErrorAction SilentlyContinue }
+        if ($smokeForeignOld) { Remove-Item -Recurse -Force $smokeForeignOld -ErrorAction SilentlyContinue }
+        if ($smokeLegacyDir) { Remove-Item -Recurse -Force $smokeLegacyDir -ErrorAction SilentlyContinue }
         Remove-Item $smokeHkcu -Recurse -Force -ErrorAction SilentlyContinue
         Remove-Item $smokeHklm -Recurse -Force -ErrorAction SilentlyContinue
+        Remove-Item 'HKCU:\Software\Ralysnd Ember' -Recurse -Force -ErrorAction SilentlyContinue
     }
 }
 } # end STAGE Smoke

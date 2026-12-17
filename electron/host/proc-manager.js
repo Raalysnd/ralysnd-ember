@@ -22,7 +22,16 @@
  *     prepare/repair owns them and runs instead);
  *   - same-image reap before launch, sparing owned PIDs (R-08);
  *   - every child assigned to the kill-on-host-death job (R-09,
- *     job-object.js); assignment failure logged loudly, not fatal;
+ *     job-object.js); REPAIR 2092 (B-L5): assignment failure is
+ *     FAIL-CLOSED — the child is killed and the start refused,
+ *     never run unguaranteed (a host crash would orphan it
+ *     holding proxy/TUN; lanternd was the worst case because
+ *     converge deliberately excludes the adopted daemon from
+ *     its orphan kill, so an unguaranteed lanternd could hold
+ *     the pipe/data dir indefinitely. With fail-closed spawns
+ *     no new unguaranteed lanternd can exist, so converge's
+ *     exclusion stays safe; a pre-2092 orphan is still reaped
+ *     by the same-image reap before the next lantern start);
  *   - supervision: lifecycle log discipline — TUN procs log
  *     every line, other procs log stderr only, mozilla logs
  *     both streams (the 2044 rule) — LastErrorLine recorded
@@ -83,13 +92,27 @@ function ensureSpawnDirs(spec, opts) {
  * longer than MAX_LINE is truncated to MAX_LINE + '…'; a single
  * line beyond SCAN_MAX ends that stream's scanning (the Go
  * scanner's ErrTooLong behaviour). */
-function scanStream(stream, onLine) {
+/* REPAIR 2092 (lane C, H1): onLine may return 'flood' when the
+ * proc's rate cap is already exhausted for this second. The
+ * scanner then drains the REST of this chunk by counting
+ * newlines in the raw buffer — no per-line decode, scrub, hook
+ * or emit — keeping only the chunk's LAST complete line as a
+ * diagnostic sample (delivered normally, so a dying core's
+ * final error line in the same chunk is not lost) and the
+ * trailing partial line for the next chunk. The stream is
+ * never paused: pausing an engine's stdout/stderr would block
+ * the core on a full pipe and stall the tunnel — drain-and-drop
+ * is the only safe backpressure here. onSuppressed(n) counts
+ * the dropped lines into the proc's flood summary. TUN procs
+ * never return 'flood' (their line protocol is state), so no
+ * UP/DOWN/ERROR line can be skipped by this path. */
+function scanStream(stream, onLine, onSuppressed) {
   if (!stream) return;
   let buf = Buffer.alloc(0);
   let dead = false;
   stream.on('data', (chunk) => {
     if (dead) return;
-    buf = Buffer.concat([buf, chunk]);
+    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
     for (;;) {
       const i = buf.indexOf(0x0a);
       if (i < 0) {
@@ -99,7 +122,29 @@ function scanStream(stream, onLine) {
       let line = buf.subarray(0, i);
       buf = buf.subarray(i + 1);
       if (line.length && line[line.length - 1] === 0x0d) line = line.subarray(0, line.length - 1);
-      emitLine(line, onLine);
+      if (emitLine(line, onLine) === 'flood') {
+        // Drain the rest of this chunk raw (see header above).
+        let lastNl = -1, prevNl = -1, dropped = 0;
+        for (let j = 0; j < buf.length; j++) {
+          if (buf[j] === 0x0a) { prevNl = lastNl; lastNl = j; dropped++; }
+        }
+        if (dropped > 0) {
+          let sample = buf.subarray(prevNl + 1, lastNl);
+          if (sample.length && sample[sample.length - 1] === 0x0d) {
+            sample = sample.subarray(0, sample.length - 1);
+          }
+          const rest = buf.subarray(lastNl + 1);
+          // Copy the (small) remainder so the big chunk buffer
+          // is not retained by a subarray view.
+          buf = rest.length ? Buffer.from(rest) : Buffer.alloc(0);
+          if (dropped > 1 && onSuppressed) {
+            try { onSuppressed(dropped - 1); } catch {}
+          }
+          emitLine(sample, onLine); // sample: cap already counted it via dropped-1
+        }
+        if (buf.length > SCAN_MAX) { dead = true; buf = Buffer.alloc(0); }
+        return;
+      }
     }
   });
   stream.on('end', () => {
@@ -113,13 +158,40 @@ function scanStream(stream, onLine) {
 function emitLine(lineBuf, onLine) {
   // Go: line[:maxLine] + "…" — a BYTE truncation.
   if (lineBuf.length > MAX_LINE) {
-    onLine(lineBuf.subarray(0, MAX_LINE).toString('utf8') + '…');
-  } else {
-    onLine(lineBuf.toString('utf8'));
+    return onLine(lineBuf.subarray(0, MAX_LINE).toString('utf8') + '…');
   }
+  return onLine(lineBuf.toString('utf8'));
 }
 
 function isTunProc(name) { return String(name).startsWith('tun-'); }
+
+/* REPAIR 2092 (B-L5): kill a child whose job assignment failed
+ * and wait (bounded) for it to actually die before the start
+ * is refused — SIGKILL/TerminateProcess first (the child just
+ * spawned and owns nothing yet that needs a polite close; a
+ * polite stdin-close could let lanternd finish daemonising
+ * outside the job). Stdio is destroyed so the pipes cannot
+ * keep the host's event loop (or the child) alive. A child
+ * that still has not closed after the bound is left to the
+ * next start's same-image reap; the refusal stands either
+ * way. */
+async function killUnassignedChild2092(child) {
+  let closed = false;
+  const done = new Promise((resolve) => {
+    if (child && typeof child.once === 'function') {
+      child.once('close', () => { closed = true; resolve(); });
+    } else resolve();
+  });
+  try { if (child.stdin) child.stdin.destroy(); } catch {}
+  try { child.kill('SIGKILL'); } catch {
+    try { child.kill(); } catch {}
+  }
+  try { if (child.stdout) child.stdout.destroy(); } catch {}
+  try { if (child.stderr) child.stderr.destroy(); } catch {}
+  if (!closed) {
+    await Promise.race([done, new Promise((r) => setTimeout(r, 1500))]);
+  }
+}
 
 class ProcManager {
   /* deps: { corePaths, log, emit, job, reaper, boundary,
@@ -354,7 +426,23 @@ class ProcManager {
       for (const rec of this.procs.values()) {
         if (rec.state.running && rec.state.pid > 0) owned.add(rec.state.pid);
       }
-      try { this.reaper.reapExePath(resolved.exePath, owned); } catch (e) {
+      /* REPAIR 2092 (lane C, low 4): reapExePath is a synchronous
+       * Toolhelp32 full-process-table snapshot on the main
+       * thread. Converge + connect + hop can reap the same exe
+       * several times within seconds; a 1.5 s per-exe cache
+       * (keyed also on the owned-pid set) collapses those to
+       * one snapshot. A stranger respawning inside the window
+       * is caught by the next start's reap; the spawn in
+       * between fails honestly on its port, never silently. */
+      const reapKey = resolved.exePath + '|' + [...owned].sort((a, b) => a - b).join(',');
+      const nowMs = Date.now();
+      if (this._reapCache && this._reapCache.key === reapKey &&
+          nowMs - this._reapCache.at < 1500) {
+        // cached: same exe, same owned set, snapshot <1.5 s old
+      } else try {
+        this.reaper.reapExePath(resolved.exePath, owned);
+        this._reapCache = { key: reapKey, at: nowMs };
+      } catch (e) {
         /* BUILD 2058 (L-5): log like the other start-path failures — a swallowed reap failure hid stale-engine evidence. */
         this._log('ember-service: proc.start name=' + name + ' reap FAILED: ' + String((e && e.message) || e));
       }
@@ -418,8 +506,28 @@ class ProcManager {
     if (this.job) {
       const jerr = this.job.assign(child);
       if (jerr) {
+        /* REPAIR 2092 (B-L5, fail-closed): a child that could
+         * not be assigned to the kill-on-host-death job must
+         * not run — kill it and refuse the start. The old
+         * log-only shape let xray/sing-box/lanternd/tun-bridge
+         * run unguaranteed; a host crash then orphaned it
+         * holding proxy/TUN, and lanternd (excluded from
+         * converge's orphan kill as the adopted daemon) could
+         * hold the pipe/data dir indefinitely. Backends with
+         * no mechanism to fail ('none'/pdeathsig wrap) return
+         * null here and are unaffected. Wait briefly for the
+         * kill to land so a retry cannot race the dying child
+         * for its port/pipe; the name claim is held across
+         * this (start()), and the next start's same-image
+         * reap is the backstop if the child outlives the
+         * wait. */
         this._log('ember-service: job assignment for ' + name + ' (pid ' + child.pid + ') FAILED: ' +
-          String((jerr && jerr.message) || jerr));
+          String((jerr && jerr.message) || jerr) +
+          ' — killing the child and refusing the start (fail-closed, B-L5)');
+        await killUnassignedChild2092(child);
+        throw new Error('start ' + name + ': job assignment failed (' +
+          String((jerr && jerr.message) || jerr) +
+          '); child killed rather than run without kill-on-host-death');
       }
     }
     const rec = {
@@ -448,11 +556,16 @@ class ProcManager {
    * Wait returns. */
   _pump(rec) {
     const onLine = (stream) => (line) => {
-      if (this.boundary) this.boundary.run('proc-manager', 'handleLine', () => this.handleLine(rec, stream, line));
-      else this.handleLine(rec, stream, line);
+      if (this.boundary) {
+        let r;
+        this.boundary.run('proc-manager', 'handleLine', () => { r = this.handleLine(rec, stream, line); });
+        return r;
+      }
+      return this.handleLine(rec, stream, line);
     };
-    scanStream(rec.child.stdout, onLine('stdout'));
-    scanStream(rec.child.stderr, onLine('stderr'));
+    const onSuppressed = (n) => this._noteFloodSuppressed(rec.state.name, n);
+    scanStream(rec.child.stdout, onLine('stdout'), onSuppressed);
+    scanStream(rec.child.stderr, onLine('stderr'), onSuppressed);
     let spawnError = null;
     rec.child.on('error', (e) => { spawnError = e; });
     rec.child.on('close', (code, signal) => {
@@ -488,40 +601,90 @@ class ProcManager {
     else { try { this.emit(ev); } catch {} }
   }
 
-  /* handleLine is the ONE emit path for a line of child output:
-   * the lifecycle log, the LastErrorLine record, the line hooks
-   * (panic-guarded) and the proc.output event. */
+  /* REPAIR 2092 (lane C, H1): the rate cap is consulted FIRST,
+   * before the disk scrub, the line hooks and the emit — the
+   * 2091 cap gated only disk+WS, so a flooding child still paid
+   * scrub (17 regexes) + hooks per line on the main thread
+   * (measured 50,000 lines = 1,259 ms here, 400 emitted).
+   * Returns 'flood' when this proc's window is exhausted so
+   * scanStream can drain the rest of the chunk raw.
+   * Exemptions (never capped, never skipped): TUN procs — their
+   * stdout is a state protocol (UP/DOWN/ERROR) the tun-manager
+   * hook consumes; the sole hook registrant ignores every
+   * non-TUN name anyway, so non-TUN hooks now see capped lines
+   * only. lastErrorLine keeps the newest scrubbed error line
+   * within the cap and a withheld marker beyond it; the flood
+   * summary (count + scrubbed sample) is logged on window roll
+   * so evidence survives without per-line cost. */
+  _floodWindow(name, nowMs) {
+    let w = this._lineWindows.get(name);
+    if (!w || nowMs - w.start >= 1000) {
+      if (w && w.suppressed > 0) {
+        this._log('ember-service: ' + name + ' log flood: ' + w.suppressed +
+          ' line(s) suppressed in the last second (rate cap)' +
+          (w.sample ? ' sample=' + JSON.stringify(w.sample) : ''));
+      }
+      w = { start: nowMs, sent: 0, suppressed: 0, sample: null };
+      this._lineWindows.set(name, w);
+    }
+    return w;
+  }
+  _noteFloodSuppressed(name, n) {
+    const w = this._floodWindow(name, Date.now());
+    w.suppressed += n;
+  }
   handleLine(rec, stream, line) {
     const name = rec.state.name;
+    const tun = isTunProc(name);
+    const access = isAccessLogLine(line);
+    /* Access-class lines: 20/s sample cap (existing), checked
+     * before hooks/emit. Access lines never reach disk. */
+    if (access && !tun) {
+      const now = Date.now();
+      if (!this._accessWindow || now - this._accessWindow.start >= 1000) {
+        if (this._accessWindow && this._accessWindow.suppressed > 0) {
+          this._emit({ v: 1, event: 'proc.output', data: { name, stream,
+            line: '[access lines suppressed: ' + this._accessWindow.suppressed + ']' } });
+        }
+        this._accessWindow = { start: now, sent: 0, suppressed: 0 };
+      }
+      if (this._accessWindow.sent >= 20) {
+        this._accessWindow.suppressed++;
+        if (stream === 'stderr') rec.state.lastErrorLine = '[access line withheld]';
+        return 'flood';
+      }
+      this._accessWindow.sent++;
+      for (const h of this.hooks.slice()) {
+        if (this.boundary) this.boundary.run('proc-manager', 'lineHook', () => h(name, stream, line));
+        else { try { h(name, stream, line); } catch {} }
+      }
+      this._emit({ v: 1, event: 'proc.output', data: { name, stream, line } });
+      return undefined;
+    }
+    /* Non-access: 200 lines/s per proc, cap BEFORE scrub. */
+    if (!tun) {
+      const w = this._floodWindow(name, Date.now());
+      if (w.sent >= 200) {
+        w.suppressed++;
+        if (!w.sample) {
+          // One scrubbed sample per flood window as evidence.
+          try { w.sample = scrubChildLineForDisk(line).slice(0, 300); } catch {}
+        }
+        if (stream === 'stderr' || line.startsWith('ERROR')) {
+          rec.state.lastErrorLine = '[flood line withheld: rate cap]';
+        }
+        return 'flood';
+      }
+      w.sent++;
+    }
     /* H12 (privacy law): child output never lands raw on disk.
      * Access-class lines (destinations) are dropped from the
      * file log entirely; every other child line is scrubbed
      * with the fast disk scrubber before logging. The renderer
      * still receives the live line in memory (Logs page). */
-    const diskLine = isAccessLogLine(line) ? null : scrubChildLineForDisk(line);
-    /* REPAIR 2091 (Low, lag): non-access lines were disk-logged
-     * and WS-emitted without any rate cap — a flooding child
-     * could saturate the main thread/disk. Cap log+emit at
-     * 200 lines/s per proc with a suppressed-count summary;
-     * hooks (TUN line protocol) and lastErrorLine still see
-     * every line, so no state input is ever dropped. */
-    let floodSuppressed = false;
+    const diskLine = access ? null : scrubChildLineForDisk(line);
     if (diskLine !== null) {
-      const nowMs = Date.now();
-      let w = this._lineWindows.get(name);
-      if (!w || nowMs - w.start >= 1000) {
-        if (w && w.suppressed > 0) {
-          this._log('ember-service: ' + name + ' log flood: ' + w.suppressed +
-            ' line(s) suppressed in the last second (rate cap)');
-        }
-        w = { start: nowMs, sent: 0, suppressed: 0 };
-        this._lineWindows.set(name, w);
-      }
-      if (w.sent >= 200) { w.suppressed++; floodSuppressed = true; }
-      else w.sent++;
-    }
-    if (diskLine !== null && !floodSuppressed) {
-      if (isTunProc(name)) {
+      if (tun) {
         this._log('ember-service: ' + name + ' ' + stream + ': ' + diskLine);
       } else if (stream === 'stderr') {
         this._log('ember-service: ' + name + ' stderr: ' + diskLine);
@@ -538,7 +701,7 @@ class ProcManager {
     const stdoutError = stream === 'stdout' &&
       (/^(Failed to start:|panic:|\[Error\])/.test(line) ||
        / \[Error\] /.test(line));
-    if (stdoutError && !isTunProc(name) && name !== 'mozilla' && diskLine !== null && !floodSuppressed) {
+    if (stdoutError && !tun && name !== 'mozilla' && diskLine !== null) {
       this._log('ember-service: ' + name + ' stdout: ' + diskLine);
     }
     if (stream === 'stderr' || line.startsWith('ERROR') || stdoutError) {
@@ -548,25 +711,9 @@ class ProcManager {
       if (this.boundary) this.boundary.run('proc-manager', 'lineHook', () => h(name, stream, line));
       else { try { h(name, stream, line); } catch {} }
     }
-    /* PERF: access-class lines flood at browsing rates; the
-     * renderer keeps a capped sample (20/s) plus a suppressed
-     * count — never a WS/DOM storm. Other lines pass whole. */
-    if (diskLine === null) {
-      const now = Date.now();
-      if (!this._accessWindow || now - this._accessWindow.start >= 1000) {
-        if (this._accessWindow && this._accessWindow.suppressed > 0) {
-          this._emit({ v: 1, event: 'proc.output', data: { name, stream,
-            line: '[access lines suppressed: ' + this._accessWindow.suppressed + ']' } });
-        }
-        this._accessWindow = { start: now, sent: 0, suppressed: 0 };
-      }
-      if (this._accessWindow.sent >= 20) { this._accessWindow.suppressed++; return; }
-      this._accessWindow.sent++;
-    }
-    if (floodSuppressed) return; // rate cap above: no WS storm either
     this._emit({ v: 1, event: 'proc.output', data: { name, stream, line } });
+    return undefined;
   }
-
   state(name) {
     const rec = this.procs.get(String(name));
     return rec ? Object.assign({}, rec.state) : { name: String(name), running: false, exitCode: -1, exited: false };
@@ -673,5 +820,5 @@ function _waitOrTimeout(promise, ms) {
   });
 }
 
-module.exports = { ProcManager, ensureSpawnDirs, spawnDirs, scanStream,
+module.exports = { ProcManager, ensureSpawnDirs, spawnDirs, scanStream, LINE_CAP_PER_SEC: 200, ACCESS_CAP_PER_SEC: 20,
   MAX_LINE, SCAN_MAX, STOP_GRACE_MS, STOP_KILL_WAIT_MS, NAME_RE };

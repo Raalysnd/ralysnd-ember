@@ -78,10 +78,11 @@ function Get-EmberFilterIds {
 }
 
 $ids = @(Get-EmberFilterIds)
-if ($ids.Count -eq 0) {
-    Write-Output 'DISARMED none-present'
-    exit 0
-}
+# REPAIR 2092 (rescan 2091 lane D Low 7): no filters does
+# not mean nothing is left — an earlier disarm (or a crash
+# between filter and provider deletion) can leave the
+# empty Ember provider/sublayer registered. The delete
+# below therefore runs either way; not-found is fine.
 
 Add-Type -TypeDefinition @'
 using System;
@@ -121,5 +122,9 @@ $left = @(Get-EmberFilterIds)
 if ($left.Count -ne 0) {
     throw "kill-switch filters still present after disarm: $($left -join ',')"
 }
-Write-Output "DISARMED $($ids.Count) filter(s) removed"
+if ($ids.Count -eq 0) {
+    Write-Output 'DISARMED none-present (empty provider/sublayer removed)'
+} else {
+    Write-Output "DISARMED $($ids.Count) filter(s) removed"
+}
 exit 0

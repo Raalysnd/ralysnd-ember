@@ -14,9 +14,16 @@
  * engine can outlive the host as an orphan. Creation success is
  * cached only (a failure is retried on the next launch, never
  * cached forever — the Go ensureChildJob discipline). An
- * assignment failure is reported to the caller, which logs it
- * loudly; it is not fatal (the child is still supervised, and
- * the next start's reap remains as the backstop — Go parity).
+ * assignment failure is reported to the caller, which is
+ * FAIL-CLOSED since REPAIR 2092 (B-L5): proc-manager kills
+ * the child and refuses the start rather than run it
+ * unguaranteed (the old log-only shape could orphan an
+ * engine — worst case lanternd, which converge excludes
+ * from its orphan kill — holding proxy/TUN/pipe). The
+ * v2ray-manager throwaway ping/speed/validate cores got
+ * the same kill-and-refuse discipline in the 2092
+ * residual fix (their assignToJob used to discard the
+ * returned Error).
  *
  * Non-Windows (dev/test hosts only — the shipped app is
  * Windows-only): the same CONTRACT ("a spawned child dies when

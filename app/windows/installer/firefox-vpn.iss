@@ -356,8 +356,8 @@ const
   // script, anything else is a swap and refuses.
   // scripts\build-windows.ps1 recomputes both from the
   // script and fails the build if they drift from these.
-  WfpDisarmSha256Lf = 'd0ab76aa497232166959d72f12c13c8dbd831734d02dc801f21da93097465b5f';
-  WfpDisarmSha256Crlf = '965aded5d50b11244a09fce0f1d3018824f543ecdbffffdcf2354ad1216678bb';
+  WfpDisarmSha256Lf = '2656e28411dab69d98f7bfce78fd2123cdaeb6dfd2d0531094f2f710c4320ea7';
+  WfpDisarmSha256Crlf = 'c4cad311a70a97afd17973da7bd919285e78efe84e36b999c077e097eebe9c03';
   // REPAIR 2091 (Medium 16): the sysproxy helper's backup of
   // the user's pre-Ember proxy setting (core/internal/desktop
   // backupKey) and the bypass list Ember writes with its own
@@ -373,22 +373,125 @@ const
   KillSwitchProviderGuid = '{39d4a7b2-6c1e-4f8a-9b27-51d0843ec619}';
   KillSwitchSublayerGuid = '{51be08d4-93a7-42c5-8f6d-2ab97014e53c}';
 
-// SameDir tells whether two folder spellings name one folder.
-// KNOWN LIMITATION (2053 adversarial review W5, documented,
-// not fixed): this is a lowercase string compare, and Inno
-// Pascal offers no portable way to canonicalise a path
-// through junctions/reparse points, 8.3 short names or UNC
-// spellings — so a spelling of {app} reached through a
-// junction is NOT recognised as the destination, and a
-// candidate behind such a spelling would be treated as a
-// different folder. The consequence is bounded by the
-// guards around it: the destination-store guard still
-// prevents any overwrite of a store already in place, and
-// the worst case is a redundant rescue attempt, never a
-// clobbered store.
+// NormalizeWinPath folds a Windows path to one lexical
+// spelling for ownership compares (REPAIR 2092, rescan 2091
+// lane D Low 9): forward slashes become backslashes, empty
+// and '.' segments drop, '..' pops the previous segment
+// (never above a drive/UNC anchor), and the trailing
+// backslash drops except on a drive root. The old prefix
+// compares had no '..' collapse, so a binary spelled
+// {app}\..\Firefox VPN\firefox-vpn-tun.exe read as
+// Ember-owned. Junctions/reparse points and 8.3 short
+// names still cannot be canonicalised in Inno Pascal
+// (2053 adversarial review W5) — the shape guards around
+// the callers bound that residue.
+function NormalizeWinPath(Path: String): String;
+var
+  S, Seg, Anchor: String;
+  Parts: TArrayOfString;
+  I, P: Integer;
+begin
+  S := Trim(Path);
+  StringChangeEx(S, '/', '\', True);
+  Anchor := '';
+  if Copy(S, 1, 2) = '\\' then
+  begin
+    // UNC: \\server\share is the anchor, '..' never pops it.
+    S := Copy(S, 3, Length(S));
+    P := Pos('\', S);
+    if P > 0 then
+    begin
+      Anchor := '\\' + Copy(S, 1, P - 1);
+      S := Copy(S, P + 1, Length(S));
+      P := Pos('\', S);
+      if P > 0 then
+      begin
+        Anchor := Anchor + '\' + Copy(S, 1, P - 1);
+        S := Copy(S, P + 1, Length(S));
+      end
+      else
+      begin
+        Anchor := Anchor + '\' + S;
+        S := '';
+      end;
+    end
+    else
+    begin
+      Anchor := '\\' + S;
+      S := '';
+    end;
+  end
+  else if (Length(S) >= 2) and (S[2] = ':') then
+  begin
+    Anchor := Copy(S, 1, 2);
+    S := Copy(S, 3, Length(S));
+  end;
+  SetArrayLength(Parts, 0);
+  while S <> '' do
+  begin
+    P := Pos('\', S);
+    if P = 0 then
+    begin
+      Seg := S;
+      S := '';
+    end
+    else
+    begin
+      Seg := Copy(S, 1, P - 1);
+      S := Copy(S, P + 1, Length(S));
+    end;
+    if (Seg = '') or (Seg = '.') then
+      Continue;
+    if Seg = '..' then
+    begin
+      if (GetArrayLength(Parts) > 0) and
+         (Parts[GetArrayLength(Parts) - 1] <> '..') then
+        SetArrayLength(Parts, GetArrayLength(Parts) - 1)
+      else if Anchor = '' then
+      begin
+        // A relative path keeps its leading '..' — it names
+        // a place above the (unknown) base, never the base.
+        SetArrayLength(Parts, GetArrayLength(Parts) + 1);
+        Parts[GetArrayLength(Parts) - 1] := '..';
+      end;
+      Continue;
+    end;
+    SetArrayLength(Parts, GetArrayLength(Parts) + 1);
+    Parts[GetArrayLength(Parts) - 1] := Seg;
+  end;
+  Result := Anchor;
+  for I := 0 to GetArrayLength(Parts) - 1 do
+  begin
+    if (Result <> '') and (Copy(Result, Length(Result), 1) <> '\') then
+      Result := Result + '\';
+    Result := Result + Parts[I];
+  end;
+  if (Length(Anchor) = 2) and (Anchor[2] = ':') and
+     (GetArrayLength(Parts) = 0) then
+    Result := Anchor + '\';
+end;
+
+// SameDir tells whether two folder spellings name one folder
+// (normalized, case-insensitive; see NormalizeWinPath for
+// the junction/8.3 limitation).
 function SameDir(A, B: String): Boolean;
 begin
-  Result := Lowercase(AddBackslash(A)) = Lowercase(AddBackslash(B));
+  Result := Lowercase(NormalizeWinPath(A)) =
+    Lowercase(NormalizeWinPath(B));
+end;
+
+// PathUnderDir tells whether Path is Dir itself or sits
+// below it, on normalized spellings (REPAIR 2092 Low 9 —
+// the '..' collapse in NormalizeWinPath is what stops
+// {app}\..\Firefox VPN\... reading as Ember-owned).
+function PathUnderDir(Path, Dir: String): Boolean;
+var
+  P, D: String;
+begin
+  P := Lowercase(NormalizeWinPath(Path));
+  D := Lowercase(NormalizeWinPath(Dir));
+  Result := (D <> '') and ((P = D) or
+    (Copy(P, 1, Length(D) + 1) = D + '\'));
 end;
 
 // --- REPAIR 2091 round 2 (Low): elevated scripts never run
@@ -674,17 +777,105 @@ end;
 // keep-uninstall left. UsePreviousAppDir is NOT relied on —
 // its behaviour across a per-user/HKCU -> per-machine/HKLM
 // move is exactly what must not be left to Inno defaults.
+//
+// REPAIR 2092 (rescan 2091 lane D High 1): both locators are
+// HKCU values — writable by any same-user process — and the
+// folder they name is later DelTree'd ELEVATED at step 6 and
+// used as an ownership root. DirExists alone trusted a
+// planted/stale value pointing at the user profile or
+// Documents. A candidate is now accepted only when the tree
+// itself looks like Ember (LooksLikeEmberInstall) and is
+// never a system/profile root, a drive root, or an ancestor
+// of {app}. A rejected candidate is logged and ignored —
+// the install proceeds fresh, nothing foreign is deleted,
+// and the account-store rescue (step 5b) still runs under
+// its own shape guard.
+
+// IsForbiddenInstallRoot: roots an old-install candidate
+// must never be, whatever shape it claims — deleting or
+// trusting one of these as "the old Ember tree" is the
+// High-1 shape. Equality only: a real Ember folder BELOW
+// one of these (Programs\Ralysnd Ember under LOCALAPPDATA)
+// is the legitimate per-user shape.
+function IsForbiddenInstallRoot(Dir: String): Boolean;
+var
+  N: String;
+begin
+  N := Lowercase(NormalizeWinPath(Dir));
+  Result := (N = '') or
+    ((Length(N) = 3) and (N[2] = ':') and (N[3] = '\')) or
+    SameDir(Dir, ExpandConstant('{win}')) or
+    SameDir(Dir, ExpandConstant('{sys}')) or
+    SameDir(Dir, ExpandConstant('{autopf}')) or
+    SameDir(Dir, ExpandConstant('{autopf32}')) or
+    SameDir(Dir, ExpandConstant('{commonappdata}')) or
+    SameDir(Dir, ExpandConstant('{localappdata}')) or
+    SameDir(Dir, ExpandConstant('{userappdata}')) or
+    SameDir(Dir, GetEnv('USERPROFILE')) or
+    SameDir(Dir, GetEnv('PUBLIC')) or
+    SameDir(Dir, GetEnv('ProgramData')) or
+    // An ancestor of the destination would take {app} with
+    // it at step 6; {app} itself is the same-dir reinstall,
+    // handled by the caller.
+    (PathUnderDir(ExpandConstant('{app}'), Dir) and
+     not SameDir(Dir, ExpandConstant('{app}')));
+end;
+
+// LooksLikeEmberInstall proves a candidate tree is Ember's
+// own shape before Setup migrates from it, deletes it, or
+// trusts it as an ownership root:
+//   * a live install: the app exe beside a user-data folder;
+//   * a keep-uninstall remnant (exe already deleted): a
+//     user-data folder carrying Ember's state file, in a
+//     folder named Ralysnd Ember or still carrying the
+//     uninstaller data file. A custom-named remnant with
+//     neither is refused (logged) — step 5b still rescues
+//     its account store, and nothing is deleted on a guess.
+function LooksLikeEmberInstall(Dir: String): Boolean;
+var
+  Base: String;
+begin
+  Result := False;
+  if (Dir = '') or IsForbiddenInstallRoot(Dir) or not DirExists(Dir) then
+    Exit;
+  if not DirExists(AddBackslash(Dir) + 'user-data') then
+    Exit;
+  if FileExists(AddBackslash(Dir) + AppExeName) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  Base := Lowercase(ExtractFileName(NormalizeWinPath(Dir)));
+  Result := FileExists(AddBackslash(Dir) +
+      'user-data\ember-state.json') and
+    ((Base = Lowercase('{#AppDir}')) or
+     FileExists(AddBackslash(Dir) + 'unins000.dat'));
+end;
+
 procedure DiscoverOldInstall;
 var
   Loc: String;
 begin
   OldInstallDir := '';
   if RegQueryStringValue(HKCU, OldUninstallKey, 'InstallLocation', Loc) and
-     DirExists(Loc) then
-    OldInstallDir := Loc
-  else if RegQueryStringValue(HKCU, KeptKey, KeptValue, Loc) and
-     DirExists(AddBackslash(Loc) + 'user-data') then
-    OldInstallDir := Loc;
+     (Loc <> '') then
+  begin
+    if LooksLikeEmberInstall(Loc) then
+      OldInstallDir := NormalizeWinPath(Loc)
+    else
+      Log('DiscoverOldInstall: HKCU InstallLocation "' + Loc + '" does not look like a Ralysnd Ember install (no app exe / user-data shape, or a forbidden root) — ignored, never deleted or trusted as an ownership root');
+  end;
+  if OldInstallDir = '' then
+  begin
+    if RegQueryStringValue(HKCU, KeptKey, KeptValue, Loc) and
+       (Loc <> '') then
+    begin
+      if LooksLikeEmberInstall(Loc) then
+        OldInstallDir := NormalizeWinPath(Loc)
+      else
+        Log('DiscoverOldInstall: HKCU KeptDataIn "' + Loc + '" does not look like a Ralysnd Ember install — ignored, never deleted or trusted as an ownership root');
+    end;
+  end;
   // An "old" folder that IS the new one (a same-dir reinstall)
   // needs no migration and must never be removed at step 6.
   if (OldInstallDir <> '') and SameDir(OldInstallDir, ExpandConstant('{app}')) then
@@ -854,14 +1045,17 @@ end;
 
 // ServiceBinaryPath returns the BINARY_PATH_NAME of a service
 // (quotes and trailing arguments stripped), or '' when `sc qc`
-// fails or the output carries no path.
+// fails or the output carries no path. An unquoted path with
+// spaces ends at its first '.exe' (the Go parseServiceBinaryPath
+// rule) — splitting at the first space read Ember's own
+// 'C:\Program Files\...' binary as 'C:\Program'.
 function ServiceBinaryPath(Name: String): String;
 var
   Q: Integer;
   Val: String;
 begin
   Result := '';
-  Val := ServiceQcField(Name, 'BINARY_PATH_NAME');
+  Val := Trim(ServiceQcField(Name, 'BINARY_PATH_NAME'));
   if Val = '' then
     Exit;
   if Copy(Val, 1, 1) = '"' then
@@ -873,24 +1067,18 @@ begin
   end
   else
   begin
-    Q := Pos(' ', Val);
-    if Q = 0 then
-      Result := Val
+    Q := Pos('.exe', Lowercase(Val));
+    if Q > 0 then
+      Result := Copy(Val, 1, Q + 3)
     else
-      Result := Copy(Val, 1, Q - 1);
+    begin
+      Q := Pos(' ', Val);
+      if Q = 0 then
+        Result := Val
+      else
+        Result := Copy(Val, 1, Q - 1);
+    end;
   end;
-end;
-
-// PathUnderDir tells whether Path sits under Dir (same
-// lowercase-prefix rule as win-service.js isEmberOwnedService:
-// the path itself, or anything below the directory).
-function PathUnderDir(Path, Dir: String): Boolean;
-var
-  P, D: String;
-begin
-  P := Lowercase(Path);
-  D := Lowercase(AddBackslash(Dir));
-  Result := (P = Lowercase(Dir)) or (Copy(P, 1, Length(D)) = D);
 end;
 
 // IsEmberOwnedTunnel proves, via `sc qc`, that a tunnel
@@ -920,28 +1108,34 @@ end;
 
 // --- REPAIR 2091 (rescan 2090 High 2): TUN service ownership -
 // Ember's TUN service and a real Firefox VPN / arman client's
-// share the service name (FirefoxVPNTun) AND the install
+// share the service name (FirefoxVPNTun) AND the legacy
 // folder (Program Files\Firefox VPN) — the Go install verb
-// stops whatever service exists, replaces its exe in that
-// folder, and the uninstall verb deletes the service and the
-// folder. Running either against a foreign service destroys
-// the other client's TUN. Ownership is therefore proven
-// before Setup stops, replaces or uninstalls anything:
-//   * the ClientDir the service recorded at install time
-//     (TunParamsKey) sits under an Ember install root, or
-//   * the service binary itself sits under an Ember root.
-// Ember roots: {app}, the discovered old per-user install,
-// the previous per-machine install's HKLM InstallLocation
-// (install-over into a different folder), and the KeptDataIn
-// note. Anything else — a ClientDir under another client's
-// folder, no ClientDir at all (a pre-ClientDir legacy install
-// is indistinguishable from the foreign client), an
-// unreadable config — is FOREIGN: fail closed, never touch
-// it. A legacy Ember service with no ClientDir is left in
-// place and the TUN install is skipped loudly (the user
-// removes it once, or the app's own ensure-service path
-// re-records ClientDir); that is the honest price of not
-// hijacking the foreign client.
+// stops whatever service exists, replaces its exe, and the
+// uninstall verb deletes the service and the folder.
+// Running either against a foreign service destroys the
+// other client's TUN. Ownership is therefore proven before
+// Setup stops, replaces or uninstalls anything, and every
+// proof is BOUND TO THE LIVE BINARY (REPAIR 2092, rescan
+// 2091 lane D Medium 2 — the Go classifyService rule in
+// core/internal/tunservice/ownership.go, which Inno had
+// diverged from):
+//   * the binary itself (firefox-vpn-tun.exe) sits under an
+//     Ember root ({app}, the validated old install, the
+//     validated previous per-machine install, or Ember's
+//     Program Files root — the canonical TunService home);
+//   * or the binary sits in the LEGACY folder AND a proof
+//     tied to that folder/binary survives: the marker IN
+//     the legacy folder, or a recorded ClientDir under an
+//     Ember root. A stale Owner value or a marker in the
+//     CANONICAL folder proves nothing about a legacy-folder
+//     binary: Ember-first-then-real-Firefox-VPN leaves both
+//     behind, and the foreign service must survive.
+// KeptDataIn is NEVER an ownership root (High 1): it is an
+// HKCU note any same-user process can point at
+// C:\Program Files\Firefox VPN or C:\.
+// Anything else — unreadable config, a different exe name,
+// a binary anywhere else — is FOREIGN: fail closed, never
+// touch it, skip the TUN install loudly.
 // Ownership codes: 0 = absent, 1 = Ember-owned, 2 = foreign.
 function PathUnderAnyEmberRoot(Path: String): Boolean;
 var
@@ -960,83 +1154,89 @@ begin
     Result := True;
     Exit;
   end;
+  // The previous per-machine install (install-over into a
+  // different folder): HKLM is admin-written, but the tree
+  // must still look like Ember before it roots ownership.
   if RegQueryStringValue(HKLM, OldUninstallKey, 'InstallLocation', Loc) and
-     (Loc <> '') and PathUnderDir(Path, Loc) then
+     (Loc <> '') and LooksLikeEmberInstall(Loc) and
+     PathUnderDir(Path, Loc) then
+    Result := True;
+end;
+
+function TunMarkerPresent(Dir: String): Boolean;
+var
+  MarkerRaw: AnsiString;
+  Marker: String;
+begin
+  Result := False;
+  if LoadStringFromFile(AddBackslash(Dir) + 'ember-owner.marker', MarkerRaw) then
   begin
-    Result := True;
-    Exit;
+    Marker := MarkerRaw;
+    Result := Pos('Ralysnd Ember TUN service', Marker) > 0;
   end;
-  if RegQueryStringValue(HKCU, KeptKey, KeptValue, Loc) and
-     (Loc <> '') and PathUnderDir(Path, Loc) then
-    Result := True;
 end;
 
 function TunServiceOwnership: Integer;
 var
-  ClientDir, Bin, Owner, Marker: String;
-  MarkerRaw: AnsiString;
+  ClientDir, Bin, BinDir, LegacyDir: String;
 begin
   if ServiceAbsent(TunServiceName) then
   begin
     Result := 0;
     Exit;
   end;
-  // The Go install's own ownership proofs (REPAIR 2091,
-  // core/internal/tunservice/ownership.go — keep in sync):
-  // the Owner registry value and the marker file in the
-  // service folder, both written only by Ember's elevated
-  // install. Either one proves Ember ownership even when
-  // the app folder moved since ClientDir was recorded.
-  if RegQueryStringValue(HKLM, TunParamsKey, 'Owner', Owner) and
-     (Owner = 'Ralysnd Ember') then
-  begin
-    Result := 1;
-    Exit;
-  end;
-  Marker := '';
-  if LoadStringFromFile(ExpandConstant('{autopf}\Firefox VPN\ember-owner.marker'), MarkerRaw) then
-    Marker := MarkerRaw;
-  if Pos('Ralysnd Ember TUN service', Marker) > 0 then
-  begin
-    Result := 1;
-    Exit;
-  end;
-  // REPAIR 2091 round 2 (Medium): the marker in the NEW
-  // service folder proves ownership too — with a custom
-  // {app} the binary sits in Program Files\Ralysnd Ember,
-  // which PathUnderAnyEmberRoot does not cover, so a
-  // markerless check read Ember's own service as foreign.
-  Marker := '';
-  if LoadStringFromFile(ExpandConstant('{autopf}\{#AppDir}\TunService\ember-owner.marker'), MarkerRaw) then
-    Marker := MarkerRaw;
-  if Pos('Ralysnd Ember TUN service', Marker) > 0 then
-  begin
-    Result := 1;
-    Exit;
-  end;
-  if RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
-     PathUnderAnyEmberRoot(ClientDir) then
-  begin
-    Result := 1;
-    Exit;
-  end;
-  Bin := ServiceBinaryPath(TunServiceName);
-  // A binary under Ember's Program Files root is Ember's
-  // (the Go classifyService rule), wherever {app} is.
-  if (Bin <> '') and (PathUnderAnyEmberRoot(Bin) or
-     PathUnderDir(Bin, ExpandConstant('{autopf}\{#AppDir}'))) then
-  begin
-    Result := 1;
-    Exit;
-  end;
   Result := 2;
+  Bin := ServiceBinaryPath(TunServiceName);
+  if Bin = '' then
+  begin
+    Log('TunServiceOwnership: FirefoxVPNTun has no readable binary path — foreign (fail closed)');
+    Exit;
+  end;
+  Bin := NormalizeWinPath(Bin);
+  if Lowercase(ExtractFileName(Bin)) <> 'firefox-vpn-tun.exe' then
+  begin
+    Log('TunServiceOwnership: FirefoxVPNTun binary "' + Bin + '" is not firefox-vpn-tun.exe — foreign');
+    Exit;
+  end;
+  // The binary under an Ember root is Ember's, wherever
+  // {app} is (the canonical folder is under Ember's
+  // Program Files root even for a custom {app}).
+  if PathUnderAnyEmberRoot(Bin) or
+     PathUnderDir(Bin, ExpandConstant('{autopf}\{#AppDir}')) then
+  begin
+    Result := 1;
+    Exit;
+  end;
+  // Legacy folder: only a proof tied to THIS binary's
+  // folder counts (see the section header). The stale
+  // Owner value and the canonical-folder marker are
+  // deliberately not consulted here.
+  LegacyDir := ExpandConstant('{autopf}\Firefox VPN');
+  BinDir := ExtractFileDir(Bin);
+  if SameDir(BinDir, LegacyDir) then
+  begin
+    if TunMarkerPresent(LegacyDir) then
+    begin
+      Result := 1;
+      Exit;
+    end;
+    if RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
+       (PathUnderAnyEmberRoot(ClientDir) or
+        PathUnderDir(ClientDir, ExpandConstant('{autopf}\{#AppDir}'))) then
+    begin
+      Result := 1;
+      Exit;
+    end;
+    Log('TunServiceOwnership: FirefoxVPNTun binary is in the legacy folder with no legacy marker and no Ember ClientDir — foreign (a stale Owner/canonical marker does not claim it)');
+  end;
 end;
 
 // EmberServiceOwnership is the same proof for the retired
-// RalysndEmberService: its binary must sit under an Ember
-// root (the old tree's core\ember-service.exe) before Setup
-// stops or deletes the registration. A same-named service
-// pointing anywhere else is not Setup's to remove.
+// RalysndEmberService: its binary must be ember-service.exe
+// under an Ember root (the old tree's core\ember-service.exe)
+// before Setup stops or deletes the registration. A
+// same-named service pointing anywhere else is not Setup's
+// to remove.
 function EmberServiceOwnership: Integer;
 var
   Bin: String;
@@ -1046,8 +1246,10 @@ begin
     Result := 0;
     Exit;
   end;
-  Bin := ServiceBinaryPath(EmberServiceName);
-  if (Bin <> '') and PathUnderAnyEmberRoot(Bin) then
+  Bin := NormalizeWinPath(ServiceBinaryPath(EmberServiceName));
+  if (Bin <> '') and
+     (Lowercase(ExtractFileName(Bin)) = 'ember-service.exe') and
+     PathUnderAnyEmberRoot(Bin) then
     Result := 1
   else
     Result := 2;
@@ -1086,19 +1288,6 @@ end;
 function TunLegacyDir: String;
 begin
   Result := ExpandConstant('{autopf}\Firefox VPN');
-end;
-
-function TunMarkerPresent(Dir: String): Boolean;
-var
-  MarkerRaw: AnsiString;
-  Marker: String;
-begin
-  Result := False;
-  if LoadStringFromFile(AddBackslash(Dir) + 'ember-owner.marker', MarkerRaw) then
-  begin
-    Marker := MarkerRaw;
-    Result := Pos('Ralysnd Ember TUN service', Marker) > 0;
-  end;
 end;
 
 // DeleteKnownTunFile deletes one known file if present;
@@ -1710,6 +1899,16 @@ begin
   Result := False;
   if (InstallDir = '') or SameDir(InstallDir, ExpandConstant('{app}')) then
     Exit;
+  // REPAIR 2092 (High 1): a rescue candidate named by an
+  // HKCU/HKLM value must still look like Ember before its
+  // account store is imported — a planted
+  // user-data\accounts tree in a foreign folder is not a
+  // previous install.
+  if not LooksLikeEmberInstall(InstallDir) then
+  begin
+    Log('TryRescueFrom: "' + InstallDir + '" does not look like a Ralysnd Ember install — its account store, if any, is not imported');
+    Exit;
+  end;
   SrcDataDir := AddBackslash(InstallDir) + 'user-data';
   if not DirHasAccountStore(SrcDataDir) then
     Exit;
@@ -1784,7 +1983,16 @@ procedure RemoveOldInstall;
 begin
   PointOfNoReturn := True;
   if OldInstallDir <> '' then
-    DelTree(OldInstallDir, True, True, True);
+  begin
+    // REPAIR 2092 (High 1): re-prove the shape immediately
+    // before the elevated recursive delete — discovery's
+    // word alone never authorises a DelTree.
+    if LooksLikeEmberInstall(OldInstallDir) and
+       not SameDir(OldInstallDir, ExpandConstant('{app}')) then
+      DelTree(OldInstallDir, True, True, True)
+    else
+      Log('RemoveOldInstall: "' + OldInstallDir + '" no longer proves itself a Ralysnd Ember install — NOT deleted');
+  end;
   RegDeleteKeyIncludingSubkeys(HKCU, OldUninstallKey);
 end;
 
@@ -2292,9 +2500,9 @@ procedure InstallTunService;
 begin
   // REPAIR 2091 (High 2): re-check ownership at install time
   // (not only PrepareToInstall's word): the Go install verb
-  // stops any existing FirefoxVPNTun, replaces its exe in
-  // Program Files\Firefox VPN and re-registers it — against a
-  // foreign service that is a hijack. Skip loudly instead:
+  // stops any existing FirefoxVPNTun, replaces its exe and
+  // re-registers it — against a foreign service that is a
+  // hijack. Skip loudly instead:
   // the rest of Ember installs, the foreign client keeps its
   // TUN, and Mozilla TUN stays unavailable until the foreign
   // service is removed and Setup runs again.
@@ -2320,6 +2528,26 @@ begin
     if not RollbackTunInstall then
       SuppressibleMsgBox('The TUN service install failed and its previous state could not be fully restored. Restart Windows and run Setup again; if it keeps happening, download Ralysnd Ember again.', mbCriticalError, MB_OK, IDOK);
     RaiseException('The TUN service did not install; Setup is aborting instead of leaving Ralysnd Ember without it.');
+  end;
+  // REPAIR 2092 (rescan 2091 lane D Low 7): the Go install
+  // verb starts the service to prove it, and it used to be
+  // left RUNNING after Setup — a resident SYSTEM service
+  // the user never asked to start (idle-stop was the only
+  // backstop). Restore the pre-install running state: a
+  // service that was running before the upgrade stays
+  // running; a fresh/stopped one is stopped again. It is
+  // demand-start — the app starts it when a TUN session
+  // needs it. A stop failure is named, never silent, but
+  // does not abort a completed install.
+  if not TunServiceWasRunning then
+  begin
+    if StopServiceAndWait(TunServiceName) then
+      Log('InstallTunService: TUN service installed and stopped again (it was not running before Setup; demand-start on first TUN session)')
+    else
+    begin
+      Log('InstallTunService: TUN service installed but did not stop again — left running, idle-stop is the backstop');
+      SuppressibleMsgBox('Ralysnd Ember is installed, but its TUN service did not stop after Setup proved it. It stops itself when idle, and no tunnel is active.', mbInformation, MB_OK, IDOK);
+    end;
   end;
 end;
 
@@ -2465,6 +2693,7 @@ var
   Lines: TArrayOfString;
   I, P: Integer;
   Pid: String;
+  SawDone: Boolean;
 begin
   Result := -1;
   SetArrayLength(Pids, 0);
@@ -2497,9 +2726,20 @@ begin
     Log('OwnedProcessPids: enumeration output for ' + Name + ' could not be read');
     Exit;
   end;
+  // REPAIR 2092 (Low 9): the script's DONE sentinel must
+  // be present — a truncated enumeration (killed
+  // PowerShell, partial redirect) was accepted as a
+  // complete list, so a live owned process could be
+  // missed and the uninstall proceed over it.
+  SawDone := False;
   Result := 0;
   for I := 0 to GetArrayLength(Lines) - 1 do
   begin
+    if Trim(Lines[I]) = 'DONE' then
+    begin
+      SawDone := True;
+      Continue;
+    end;
     P := Pos(' ', Lines[I]);
     if P = 0 then
       Continue;
@@ -2514,6 +2754,12 @@ begin
     end
     else if Copy(Lines[I], 1, P - 1) = 'FOREIGN' then
       Log('OwnedProcessPids: ' + Name + ' PID ' + Pid + ' is not under {app} — foreign, left alone');
+  end;
+  if not SawDone then
+  begin
+    Log('OwnedProcessPids: enumeration of ' + Name + ' has no DONE sentinel (truncated?) — reporting unknown');
+    SetArrayLength(Pids, 0);
+    Result := -1;
   end;
 end;
 
@@ -3208,14 +3454,29 @@ begin
 end;
 
 // RestoreProxyInHive restores one hive's proxy when — and
-// only when — it still points at Ember's own server. Prefix
-// is '' for HKCU, '<SID>\' under HKEY_USERS.
+// only when — it is corroborated as Ember's own setting
+// (REPAIR 2092, rescan 2091 lane D Medium 3): an exact
+// Ember server AND Ember's exact bypass list AND no setup
+// script. The server alone is not proof —
+// socks=127.0.0.1:10808 is v2rayN's default too, and a
+// foreign v2rayN proxy was being "restored" (disabled) by
+// Ember's uninstall. Ember's helper always writes the
+// exact bypass list and removes the script, so the full
+// shape is what Ember leaves; anything else is foreign
+// and is left exactly as found, backup key included.
+// The shared PreviousProxy backup is deleted ONLY when
+// its Owner marker proves Ember's helper took it — a
+// foreign/absent Owner means the key is not Ember's to
+// destroy (it was deleted unconditionally before, even
+// when the backup was not used). Prefix is '' for HKCU,
+// '<SID>\' under HKEY_USERS.
 procedure RestoreProxyInHive(RootKey: Integer; Prefix, HiveLabel: String);
 var
   Enabled, BakEnabled: Cardinal;
-  Server: String;
+  Server, Override, Script: String;
   Owner, BakServer, BakOverride, BakScript: String;
   Key, BakKey: String;
+  BackupIsOurs: Boolean;
 begin
   Key := Prefix + InternetKey;
   BakKey := Prefix + ProxyBackupKey;
@@ -3223,13 +3484,18 @@ begin
     Exit;
   if not RegQueryStringValue(RootKey, Key, 'ProxyServer', Server) then
     Server := '';
-  if (Enabled <> 1) or not IsEmberProxyServer(Server) then
+  if not RegQueryStringValue(RootKey, Key, 'ProxyOverride', Override) then
+    Override := '';
+  if not RegQueryStringValue(RootKey, Key, 'AutoConfigURL', Script) then
+    Script := '';
+  if (Enabled <> 1) or not IsEmberProxyServer(Server) or
+     (Override <> EmberProxyBypass) or (Script <> '') then
   begin
     if (Enabled = 1) and (Server <> '') then
-      Log('RestoreEmberProxy: ' + HiveLabel + ' proxy "' + Server + '" is not Ember''s — left untouched');
+      Log('RestoreEmberProxy: ' + HiveLabel + ' proxy "' + Server + '" is not corroborated as Ember''s (exact server + Ember bypass + no setup script required) — left untouched');
     Exit;
   end;
-  Log('RestoreEmberProxy: ' + HiveLabel + ' proxy points at Ember (' + Server + ') — restoring the pre-Ember setting');
+  Log('RestoreEmberProxy: ' + HiveLabel + ' proxy is Ember''s (' + Server + ') — restoring the pre-Ember setting');
   // The backup, only when its Owner marker proves Ember's
   // helper took it and its shape is sane (the helper's
   // readBackup rules).
@@ -3237,8 +3503,9 @@ begin
   BakServer := '';
   BakOverride := '';
   BakScript := '';
-  if RegQueryStringValue(RootKey, BakKey, 'Owner', Owner) and
-     (Pos('firefox-vpn-core:', Owner) = 1) then
+  BackupIsOurs := RegQueryStringValue(RootKey, BakKey, 'Owner', Owner) and
+    (Pos('firefox-vpn-core:', Owner) = 1);
+  if BackupIsOurs then
   begin
     if not RegQueryDWordValue(RootKey, BakKey, 'ProxyEnable', BakEnabled) then
       BakEnabled := 0;
@@ -3257,10 +3524,14 @@ begin
       BakOverride := '';
       BakScript := '';
     end;
-  end;
+  end
+  else if RegKeyExists(RootKey, BakKey) then
+    Log('RestoreEmberProxy: ' + HiveLabel + ' PreviousProxy backup has no Ember Owner marker — left in place (not Ember''s to delete); the Ember proxy itself is switched off');
   // Disable first, enable last (the helper's write shape): a
   // partial write never leaves an enabled proxy pointing at
-  // a half-written server.
+  // a half-written server. With no proven backup this
+  // clears exactly the values Ember wrote (corroborated
+  // above), nothing foreign.
   RegWriteDWordValue(RootKey, Key, 'ProxyEnable', 0);
   RegWriteStringValue(RootKey, Key, 'ProxyServer', BakServer);
   RegWriteStringValue(RootKey, Key, 'ProxyOverride', BakOverride);
@@ -3269,35 +3540,154 @@ begin
   else
     RegWriteStringValue(RootKey, Key, 'AutoConfigURL', BakScript);
   RegWriteDWordValue(RootKey, Key, 'ProxyEnable', BakEnabled);
-  RegDeleteKeyIncludingSubkeys(RootKey, BakKey);
+  if BackupIsOurs then
+    RegDeleteKeyIncludingSubkeys(RootKey, BakKey);
   Log('RestoreEmberProxy: ' + HiveLabel + ' proxy restored (enabled=' + IntToStr(Integer(BakEnabled)) + ' server="' + BakServer + '")');
 end;
 
-// RestoreEmberProxy checks the uninstalling user's hive and
-// every loaded user hive under HKEY_USERS (the old code saw
-// only the admin's HKCU — another user's Ember proxy stayed
-// pointing at the dead port), then notifies WinINet.
+// RemoveAutostartInHive deletes this hive's startOnBoot Run
+// value when it launches the exe being uninstalled (a value
+// pointing at another copy — portable, another folder — is
+// that copy's and stays). REPAIR 2092 Low 5: this used to
+// run in the admin's HKCU only, so another user's entry
+// launched a deleted exe at every logon.
+procedure RemoveAutostartInHive(RootKey: Integer; Prefix, HiveLabel: String);
+var
+  Val, ExePath: String;
+begin
+  if not RegQueryStringValue(RootKey, Prefix + RunKey, '{#AppName}', Val) then
+    Exit;
+  ExePath := Trim(Val);
+  if Copy(ExePath, 1, 1) = '"' then
+  begin
+    Delete(ExePath, 1, 1);
+    if Pos('"', ExePath) > 0 then
+      ExePath := Copy(ExePath, 1, Pos('"', ExePath) - 1);
+  end
+  else if Pos(' ', ExePath) > 0 then
+    ExePath := Copy(ExePath, 1, Pos(' ', ExePath) - 1);
+  if PathUnderDir(ExePath, ExpandConstant('{app}')) then
+  begin
+    RegDeleteValue(RootKey, Prefix + RunKey, '{#AppName}');
+    Log('RemoveAutostart: ' + HiveLabel + ' autostart entry for the uninstalled exe removed');
+  end
+  else
+    Log('RemoveAutostart: ' + HiveLabel + ' autostart entry points outside {app} ("' + Val + '") — left alone');
+end;
+
+// RestoreProxyAndAutostartInHive is the per-hive duty pair.
+procedure RestoreProxyAndAutostartInHive(RootKey: Integer;
+  Prefix, HiveLabel: String);
+begin
+  RestoreProxyInHive(RootKey, Prefix, HiveLabel);
+  RemoveAutostartInHive(RootKey, Prefix, HiveLabel);
+end;
+
+// RestoreEmberProxy checks the uninstalling user's hive,
+// every loaded user hive under HKEY_USERS, and every
+// LOGGED-OFF user's hive by loading its NTUSER.DAT with
+// reg.exe (REPAIR 2092 Low 5 — a logged-off user's Ember
+// proxy used to stay on the dead port and their autostart
+// entry survived). A hive that cannot be loaded is named
+// in the log and in one summary message, never silently
+// skipped. Then WinINet is notified.
 procedure RestoreEmberProxy;
 var
-  Names: TArrayOfString;
-  I: Integer;
+  Names, Sids: TArrayOfString;
+  I, ResultCode, LoadFailures: Integer;
+  Sid, ProfilePath, HiveFile, TempName: String;
 begin
-  RestoreProxyInHive(HKCU, '', 'HKCU');
+  RestoreProxyAndAutostartInHive(HKCU, '', 'HKCU');
   if RegGetSubkeyNames(HKU, '', Names) then
     for I := 0 to GetArrayLength(Names) - 1 do
       if (Pos('S-1-5-21-', Names[I]) = 1) and
          (Pos('_Classes', Names[I]) = 0) then
-        RestoreProxyInHive(HKU, Names[I] + '\', 'HKEY_USERS\' + Names[I]);
+        RestoreProxyAndAutostartInHive(HKU, Names[I] + '\',
+          'HKEY_USERS\' + Names[I]);
+  // Logged-off profiles: ProfileList names every profile;
+  // one whose SID hive is not loaded gets its NTUSER.DAT
+  // mounted read/write under a temp name, restored, and
+  // unmounted. reg.exe load enables the backup/restore
+  // privileges itself; a failure (locked/corrupt hive) is
+  // counted and reported, and the unload always runs.
+  LoadFailures := 0;
+  if RegGetSubkeyNames(HKLM,
+       'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList',
+       Sids) then
+    for I := 0 to GetArrayLength(Sids) - 1 do
+    begin
+      Sid := Sids[I];
+      if (Pos('S-1-5-21-', Sid) <> 1) or (Pos('.bak', Sid) > 0) then
+        Continue;
+      if RegKeyExists(HKU, Sid) then
+        Continue; // loaded — handled above
+      if not RegQueryStringValue(HKLM,
+           'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\' + Sid,
+           'ProfileImagePath', ProfilePath) then
+        Continue;
+      StringChangeEx(ProfilePath, '%SystemDrive%',
+        GetEnv('SystemDrive'), True);
+      HiveFile := AddBackslash(ProfilePath) + 'NTUSER.DAT';
+      if not FileExists(HiveFile) then
+        Continue;
+      TempName := 'EmberUninstall-' + Sid;
+      if RegKeyExists(HKU, TempName) then
+      begin
+        Log('RestoreEmberProxy: temp hive name ' + TempName + ' already loaded — profile ' + Sid + ' not checked');
+        LoadFailures := LoadFailures + 1;
+        Continue;
+      end;
+      ResultCode := -1;
+      if not Exec(ExpandConstant('{sys}\reg.exe'),
+           'load "HKU\' + TempName + '" "' + HiveFile + '"', '',
+           SW_HIDE, ewWaitUntilTerminated, ResultCode) or
+         (ResultCode <> 0) then
+      begin
+        Log('RestoreEmberProxy: could not load logged-off profile hive ' + HiveFile + ' (reg load exit ' + IntToStr(ResultCode) + ') — that user''s Ember proxy/autostart, if any, was not restored');
+        LoadFailures := LoadFailures + 1;
+        Continue;
+      end;
+      try
+        RestoreProxyAndAutostartInHive(HKU, TempName + '\',
+          'logged-off profile ' + Sid);
+      except
+        Log('RestoreEmberProxy: restoring logged-off profile ' + Sid + ' raised — unloading its hive anyway');
+        LoadFailures := LoadFailures + 1;
+      end;
+      ResultCode := -1;
+      Exec(ExpandConstant('{sys}\reg.exe'),
+        'unload "HKU\' + TempName + '"', '',
+        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      if ResultCode <> 0 then
+      begin
+        Log('RestoreEmberProxy: could not unload temp hive ' + TempName + ' (reg unload exit ' + IntToStr(ResultCode) + ') — it unloads at restart');
+        LoadFailures := LoadFailures + 1;
+      end;
+    end;
+  if LoadFailures > 0 then
+    SuppressibleMsgBox('Ralysnd Ember could not check ' + IntToStr(LoadFailures) + ' logged-off user profile(s) for a leftover Ember system-proxy or autostart entry. If another user of this computer used Ralysnd Ember, sign in as that user once and turn the system proxy off in Windows settings if it still points at 127.0.0.1.', mbInformation, MB_OK, IDOK);
   NotifyProxyChanged;
 end;
 
 // AskDeleteAllData asks the keep/delete question ONCE, at
 // usUninstall (F-14: the answer must exist before the cleanup
 // helper consumes it). Keep is the first and default button;
-// a silent uninstall keeps too.
+// a silent uninstall keeps too — unless the admin who
+// invoked the uninstaller passed /DELETEDATA explicitly
+// (REPAIR 2092 Low 11: the delete path was untestable in CI
+// smoke and unscriptable for admins; the flag only chooses
+// delete-vs-keep in a run already invoked elevated).
 function AskDeleteAllData: Boolean;
+var
+  I: Integer;
 begin
   Result := False;
+  for I := 1 to ParamCount do
+    if Uppercase(ParamStr(I)) = '/DELETEDATA' then
+    begin
+      Result := True;
+      Exit;
+    end;
   if UninstallSilent then
     Exit;
   if not DirExists(ExpandConstant('{app}\user-data')) and
@@ -3321,6 +3711,10 @@ var
 begin
   if CurUninstallStep = usUninstall then
   begin
+    // REPAIR 2092 (High 1): discover (and shape-validate)
+    // the old per-user install so ownership roots work at
+    // uninstall too — KeptDataIn alone never roots anything.
+    DiscoverOldInstall;
     // Round 2 (Medium): capture the TUN ownership proof
     // BEFORE anything can delete the registration (the app
     // cleanup does, in the default install) — it is what
@@ -3359,10 +3753,13 @@ begin
     // always skipped; remove it here when still present.
     RemoveOvpnAdapterIfPresent;
     RemoveTunService;
-    RegDeleteValue(HKCU, RunKey, '{#AppName}');
-    // REPAIR 2091 (Medium 16): only Ember's own proxy server
-    // is restored (backup + notify, every user hive) — a
-    // foreign 127.0.0.1:* proxy is never switched off.
+    // REPAIR 2092 (Medium 3 + Low 5): only a corroborated
+    // Ember proxy is restored (exact server + Ember bypass
+    // + no setup script; a foreign v2rayN proxy on the same
+    // server is never switched off), the shared backup key
+    // is deleted only with Ember's Owner marker, and the
+    // proxy + autostart duties run in every user hive —
+    // loaded and logged-off alike.
     RestoreEmberProxy;
   end;
   if CurUninstallStep = usPostUninstall then

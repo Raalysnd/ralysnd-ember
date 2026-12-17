@@ -38,6 +38,7 @@ const SHOOT = !app.isPackaged &&
  * the last-resort policy is log → sync settle → exit (R-01). */
 const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
   exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync,
+  scrubChildLineForDisk, isAccessLogLine,
   probeTokenUserSid, isUserSid } = require('./host/host-log');
 const { createProtector } = require('./host/protected-store');
 /* BUILD 2062 (O-6): thin local binding for the dep-wiring lock (T18/H3
@@ -133,7 +134,7 @@ function probeJobBackend() {
       ? jobBackend.probe(() => _spawnProbe(process.execPath, ['-e', 'setTimeout(()=>{},5000)'], { windowsHide: true, stdio: 'ignore' }))
       : jobBackend.available;
     hostLog.log('ember-host: kill-on-host-death backend: ' + jobBackend.name + ' (' + jobBackend.detail + ')' +
-      (proven ? '' : ' — NOT PROVEN on this host; assignment failures will be logged per spawn'));
+      (proven ? '' : ' — NOT PROVEN on this host; engines will refuse to start if assignment fails (fail-closed, B-L5)'));
   } catch (e) {
     hostLog.log('ember-host: kill-on-host-death backend probe FAILED: ' + String((e && e.message) || e));
   }
@@ -194,7 +195,14 @@ const processSeam = createProcessSeam({ log: hostLog });
  * TUN service + vendor-tunnel sweep — win32 only; on any
  * other platform the managers run without it (skip-and-log),
  * so sc.exe is never spawned off Windows. */
-const winService = process.platform === 'win32' ? createWinService({ log: hostLog }) : null;
+/* REPAIR 2092 (lane B): wire the Go ownership CLI
+ * (core\firefox-vpn-tun.exe ownership) as the FirefoxVPNTun
+ * ownership authority — converge/ensure/stop consult it
+ * before touching the service, fail closed on foreign. */
+const winService = process.platform === 'win32'
+  ? createWinService({ log: hostLog,
+      tunOwnershipExe: path.join(corePaths.root, 'core', 'firefox-vpn-tun.exe') })
+  : null;
 /* BUILD 2086: corePaths lets the TUN manager resolve a skip
  * name that is a known core binary to its absolute path for
  * the bridge's -trust arg (the TUN service trusts that core's
@@ -478,33 +486,124 @@ async function mozillaStopDriverCore() {
  * restarts it) — a dead core never spins the timer. */
 let mozillaLogPollTimer = null;
 let mozillaLogAfter = 0;
+let mozillaLogPollGen = 0;
+let mozillaLogPollApi = null;
+let mozillaLogPollSeeded = false;
+let mozillaLogTickInFlight = false;
+/* REPAIR 2092 (lane C, M1 + lane A low 7): the poller used to
+ * reset its cursor to 0 on every start (replaying the core's
+ * whole 2,000-entry ring as duplicate live lines), emit every
+ * entry synchronously with no cap (bypassing proc-manager's
+ * 200/s flood cap — a return-from-tray burst was 2,000 WS
+ * frames in one tick), and never disk-log despite the comment
+ * above claiming service.log saw the lines. Now: the first
+ * tick SEEDS the cursor at the ring head (last 50 entries
+ * emitted as context, the rest counted in one host-log line),
+ * every tick emits/disk-logs at most the newest 200 entries
+ * (excess counted, cursor still advances — dropped, never
+ * queued), emits chunk 50/setImmediate, disk lines are
+ * scrubbed with access-class lines withheld (H12 shape), a
+ * slow poll cannot overlap itself, and the interval pauses
+ * while the window is hidden instead of waking every 2 s. */
+const MOZILLA_LOG_TICK_CAP = 200;
+const MOZILLA_LOG_SEED_EMIT = 50;
+function mozillaLogEmitChunked(lines, gen) {
+  let i = 0;
+  const step = () => {
+    if (gen !== mozillaLogPollGen) return;
+    const end = Math.min(lines.length, i + 50);
+    for (; i < end; i++) {
+      emitSvcEvent({ event: 'proc.output', data: { name: 'mozilla', line: lines[i] } });
+    }
+    if (i < lines.length) setImmediate(step);
+  };
+  step();
+}
 function startMozillaLogPoll(api) {
   if (mozillaLogPollTimer) return;
+  mozillaLogPollApi = api;
   mozillaLogAfter = 0;
+  mozillaLogPollSeeded = false;
+  const gen = ++mozillaLogPollGen;
   const tick = async () => {
-    /* REPAIR 2091 (Low, lag/battery): no polling while the
-     * window is hidden/in tray — the core's ring buffer holds
-     * entries and the cursor resumes where it left off. */
-    if (!win || win.isDestroyed() || !win.isVisible()) return;
+    if (gen !== mozillaLogPollGen || mozillaLogTickInFlight) return;
+    /* REPAIR 2091 (Low, lag/battery) + 2092: no polling while
+     * hidden/in tray — the interval itself pauses and resumes
+     * on show; the capped tick bounds the return burst. */
+    if (!win || win.isDestroyed() || !win.isVisible()) {
+      if (mozillaLogPollTimer) { clearInterval(mozillaLogPollTimer); mozillaLogPollTimer = null; }
+      if (win && !win.isDestroyed()) {
+        win.once('show', () => {
+          if (gen === mozillaLogPollGen && mozillaLogPollApi && !mozillaLogPollTimer) {
+            mozillaLogPollTimer = setInterval(() => { tick().catch(() => {}); }, 2000);
+            if (mozillaLogPollTimer.unref) mozillaLogPollTimer.unref();
+            tick().catch(() => {});
+          }
+        });
+      }
+      return;
+    }
+    mozillaLogTickInFlight = true;
     try {
       const entries = await api.logs(mozillaLogAfter);
+      if (gen !== mozillaLogPollGen) return;
+      const msgs = [];
       for (const e of entries || []) {
         if (e && typeof e.id === 'number' && e.id > mozillaLogAfter) mozillaLogAfter = e.id;
-        if (e && typeof e.message === 'string') {
-          emitSvcEvent({ event: 'proc.output', data: { name: 'mozilla', line: e.message } });
+        if (e && typeof e.message === 'string') msgs.push(e.message);
+      }
+      if (!mozillaLogPollSeeded) {
+        mozillaLogPollSeeded = true;
+        const emit = msgs.slice(-MOZILLA_LOG_SEED_EMIT);
+        const skipped = msgs.length - emit.length;
+        try {
+          hostLog.log('ember-service: mozilla log poll seeded at id ' + mozillaLogAfter +
+            ' (' + msgs.length + ' ring entries, ' + skipped +
+            ' older not replayed, newest ' + emit.length + ' shown)');
+        } catch {}
+        for (const m of emit) {
+          if (!isAccessLogLine(m)) {
+            try { hostLog.log('ember-service: mozilla core: ' + scrubChildLineForDisk(m)); } catch {}
+          }
+        }
+        mozillaLogEmitChunked(emit, gen);
+        return;
+      }
+      let dropped = 0;
+      let kept = msgs;
+      if (msgs.length > MOZILLA_LOG_TICK_CAP) {
+        dropped = msgs.length - MOZILLA_LOG_TICK_CAP;
+        kept = msgs.slice(-MOZILLA_LOG_TICK_CAP);
+      }
+      for (const m of kept) {
+        if (!isAccessLogLine(m)) {
+          try { hostLog.log('ember-service: mozilla core: ' + scrubChildLineForDisk(m)); } catch {}
         }
       }
+      if (dropped > 0) {
+        try {
+          hostLog.log('ember-service: mozilla log flood: ' + dropped +
+            ' entr' + (dropped === 1 ? 'y' : 'ies') +
+            ' dropped this tick (cap ' + MOZILLA_LOG_TICK_CAP + '/2s)');
+        } catch {}
+        kept = kept.concat('[mozilla log lines dropped: ' + dropped + ']');
+      }
+      mozillaLogEmitChunked(kept, gen);
     } catch {
       stopMozillaLogPoll();
+    } finally {
+      mozillaLogTickInFlight = false;
     }
   };
   mozillaLogPollTimer = setInterval(() => { tick().catch(() => {}); }, 2000);
+  if (mozillaLogPollTimer.unref) mozillaLogPollTimer.unref();
   tick().catch(() => {});
 }
 function stopMozillaLogPoll() {
+  mozillaLogPollGen++;
+  mozillaLogPollApi = null;
   if (mozillaLogPollTimer) { clearInterval(mozillaLogPollTimer); mozillaLogPollTimer = null; }
 }
-
 /* The transport edge (R-33, completed by WS-E): svc:call
  * routes proc.* to proc-manager and every other family to its
  * manager, in-process; shell.log (R-32) is a direct host-log
@@ -643,6 +742,9 @@ const httpApi = createHttpApi({
    * request kills both tokens; show/focus re-mints in place
    * (round 2; bootstrap reload is the fallback). */
   tokenIdleMs: 2 * 60 * 60 * 1000,
+  /* REPAIR 2092 (Low 5): WS re-auth sweep cadence (explicit
+   * production value; http-api defaults the same). */
+  wsAuthSweepMs: 30000,
   rendererDir: path.join(__dirname, 'renderer'),
   portFilePath: path.join(path.dirname(hostLog.filePath), 'ember2059-api.json'),
   hostCall,
@@ -669,6 +771,10 @@ const httpApi = createHttpApi({
   waitSignInResult: waitMozillaSignInResult,
   windowMinimize, windowMaximizeToggle, windowClose, windowIsMaximized,
   windowStateSnapshot: () => (win && !win.isDestroyed() ? { maximized: win.isMaximized() } : null),
+  /* REPAIR 2092 (A-M2): app-lock API state — main verifies
+   * the PIN and gates sensitive routes while locked
+   * (host/http-api.js APP_LOCK_ALLOW). */
+  appLock: { isLocked: appLockIsLocked, status: appLockStatus, unlock: appLockUnlock },
 });
 
 /* ---------- paths ----------
@@ -908,6 +1014,53 @@ function saveState() {
   }, 150);
   if (saveStateTimer2084.unref) saveStateTimer2084.unref();
 }
+/* REPAIR 2092 (C-M3): rotate tmp into place by RENAME, not
+ * copy. The 2091 shape paid, on EVERY coalesced save (the
+ * 10 s traffic persist while V2Ray is connected, big store):
+ * pretty stringify of the whole store + read-back of the
+ * whole state file + JSON.parse of it + a full copyFile to
+ * .bak — the store written ~3x per save. Now: compact
+ * stringify, async tmp write, and the .bak rotation is one
+ * rename of the previous main (which this process wrote and
+ * stateFileOnDiskGood vouches for — set only by a successful
+ * load parse or a successful write here). The flag gate is
+ * the Medium-7 rule kept: rotate ONLY a known-good main —
+ * never overwrite
+ * the good backup with a corrupt main. (The read-back parse
+ * additionally caught EXTERNAL corruption of the main file
+ * between saves; that window is accepted — the next load
+ * quarantines a corrupt main and restores .bak, and an
+ * external writer racing our own saves is outside the
+ * store's ownership.) Crash between the two renames leaves
+ * main absent + .bak = previous good + tmp = uncommitted
+ * new: loadState restores .bak, one save behind, never a
+ * torn store. Rotation failure (AV lock) never blocks the
+ * save: the stale .bak stays and tmp still lands. */
+function rotateStateTmp2092(f, tmp) {
+  let rotated = false;
+  if (stateFileOnDiskGood) {
+    try { fs.renameSync(f, f + '.bak'); rotated = true; }
+    catch (e) {
+      if (!e || e.code !== 'ENOENT') {
+        try {
+          hostLog.log('ember-host: state .bak rotation FAILED (' +
+            String((e && e.message) || e) + ') — saving without rotating');
+        } catch {}
+      } /* ENOENT: first write, nothing to rotate */
+    }
+  }
+  try {
+    fs.renameSync(tmp, f);
+  } catch (e) {
+    if (rotated) {
+      /* Put the previous good main back rather than leave
+       * the store main-less until the next save. */
+      try { fs.renameSync(f + '.bak', f); } catch {}
+    }
+    throw e;
+  }
+  stateFileOnDiskGood = true;
+}
 async function flushSaveStateAsync2084() {
   if (saveStateInFlight2084) return;
   saveStateInFlight2084 = true;
@@ -916,28 +1069,23 @@ async function flushSaveStateAsync2084() {
       saveStateDirty2084 = false;
       const gen = saveStateGen2084;
       const f = stateFile(), tmp = f + '.tmp-async';
-      const text = JSON.stringify(stateCache, null, 1);
+      /* REPAIR 2092 (C-M3): compact — the pretty form cost
+       * main-thread stringify time and ~30% more bytes on
+       * every save for a file only JSON.parse reads. */
+      const text = JSON.stringify(stateCache);
       await fs.promises.mkdir(path.dirname(f), { recursive: true });
       await fs.promises.writeFile(tmp, text);
+      /* REPAIR 2092 (Low 3 + C-M3): the generation check and
+       * the rotation renames are one synchronous tick with no
+       * awaits between them (the old read-back/copy awaits
+       * were the interleave window) — a sync flush (quit
+       * path) cannot land between check and rename, and a
+       * stale tmp never renames over newer state. */
       if (gen !== saveStateGen2084) {
-        /* A sync flush landed newer state while we wrote —
-         * never rename the stale copy over it. */
         try { await fs.promises.unlink(tmp); } catch {}
         continue;
       }
-      /* REPAIR 2091 (Medium 7): rotate to .bak ONLY a main file
-       * that still parses as a state object — never overwrite
-       * the good backup with a corrupt main. */
-      if (stateFileOnDiskGood) {
-        try {
-          const cur = JSON.parse(await fs.promises.readFile(f, 'utf8'));
-          if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
-            await fs.promises.copyFile(f, f + '.bak');
-          } else stateFileOnDiskGood = false;
-        } catch { stateFileOnDiskGood = false; }
-      }
-      await fs.promises.rename(tmp, f);
-      stateFileOnDiskGood = true;
+      rotateStateTmp2092(f, tmp);
     }
   } catch (e) {
     saveStateDirty2084 = true; // next saveState retries whole store
@@ -964,14 +1112,11 @@ function flushSaveStateSync2084() {
   const startedMs = Date.now();
   const f = stateFile(), tmp = f + '.tmp-sync';
   fs.mkdirSync(path.dirname(f), { recursive: true });
-  fs.writeFileSync(tmp, JSON.stringify(stateCache, null, 1));
-  /* REPAIR 2091 (Medium 7): flag-gated .bak rotation (see
-   * loadState) — a corrupt main never overwrites the backup. */
-  if (stateFileOnDiskGood) {
-    try { fs.copyFileSync(f, f + '.bak'); } catch { /* first write */ }
-  }
-  fs.renameSync(tmp, f);
-  stateFileOnDiskGood = true;
+  /* REPAIR 2092 (C-M3): compact stringify + rename rotation
+   * (rotateStateTmp2092) — no pretty form, no .bak copy on
+   * the quit tail either. */
+  fs.writeFileSync(tmp, JSON.stringify(stateCache));
+  rotateStateTmp2092(f, tmp);
   const tookMs = Date.now() - startedMs;
   if (tookMs > 500) {
     try { hostLog.log('ember-host: sync state flush took ' + tookMs + ' ms (quit tail)'); } catch {}
@@ -1252,7 +1397,7 @@ function isNewerVersion(tag, current) {
  * matched the real -b<build> name and every channel update was
  * invisible. The build number in the name is the comparison
  * that matters (version stays 2.2.0 across builds). */
-const CURRENT_BUILD = 2091; // re-pinned per build (stamps)
+const CURRENT_BUILD = 2092; // re-pinned per build (stamps)
 function windowsAssetVersion(assetName) {
   const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;
@@ -1283,8 +1428,10 @@ function checkUpdates() {
      * release (and the latest release is usually Android's), so
      * the old latest-only check made every Windows update
      * invisible whenever Android shipped last. Read the releases LIST
-     * (newest first) and let the first release carrying a
-     * Windows Setup installer decide. A plain version tag is
+     * and let the NEWEST Windows Setup asset decide (REPAIR
+     * 2092 lane D Low 10: first-in-list decided before, so a
+     * re-published older build after a newer one reported
+     * "up to date"). A plain version tag is
      * judged by the pinned guard (isNewerVersion on the tag);
      * a windows channel tag is judged by the version its Setup
      * asset carries — the tag itself is never treated as a
@@ -1302,16 +1449,30 @@ function checkUpdates() {
           try {
             const parsed = JSON.parse(body);
             const list = Array.isArray(parsed) ? parsed : [parsed];
+            /* REPAIR 2092 (Low 10): scan the WHOLE list and
+             * keep the newest Windows asset by (version,
+             * build) — list order is publication order, and a
+             * re-published older build must not shadow a newer
+             * one. Drafts/prereleases never count (2091). */
+            let best = null;
             for (const rel of list) {
               if (!rel || !Array.isArray(rel.assets)) continue;
-              /* REPAIR 2091 (Medium 18): drafts/prereleases are
-               * never offered as updates — skip them and let the
-               * newest stable Windows release decide. */
               if (rel.draft || rel.prerelease) continue;
               const asset = rel.assets.find(a => windowsAssetVersion(a.name));
               if (!asset) continue;
               const assetVer = windowsAssetVersion(asset.name);
               const assetBuild = windowsAssetBuild(asset.name);
+              const cand = { rel, asset, assetVer, assetBuild };
+              if (!best) { best = cand; continue; }
+              const a = parseSemver('v' + assetVer) || [0, 0, 0];
+              const b = parseSemver('v' + best.assetVer) || [0, 0, 0];
+              let cmp = 0;
+              for (let i = 0; i < 3; i++) { if (a[i] !== b[i]) { cmp = a[i] - b[i]; break; } }
+              if (cmp === 0) cmp = (assetBuild || 0) - (best.assetBuild || 0);
+              if (cmp > 0) best = cand;
+            }
+            if (best) {
+              const { rel, asset, assetVer, assetBuild } = best;
               const newer = isNewerVersion(rel.tag_name, app.getVersion()) ||
                 (assetVer ? isNewerVersion('v' + assetVer, app.getVersion()) : false) ||
                 (assetBuild !== null && assetBuild > CURRENT_BUILD &&
@@ -1450,6 +1611,26 @@ function clampWindowToItsDisplay() {
     }
   } catch { /* headless — no display to clamp against */ }
 }
+/* REPAIR 2092 (A-M2): packaged builds ship NO DevTools — the
+ * default accelerator (Ctrl+Shift+I / F12) on the app's own
+ * loopback origin was an app-lock bypass into the elevated
+ * API. devTools:false is the gate; the input guard +
+ * devtools-opened close are belt-and-braces if a future
+ * Electron/menu change re-adds an accelerator. Dev builds
+ * keep DevTools for diagnosis. */
+function guardPackagedDevTools(w) {
+  if (!app.isPackaged || !w || !w.webContents) return;
+  w.webContents.on('before-input-event', (e, input) => {
+    const key = String((input && input.key) || '').toLowerCase();
+    if (key === 'f12' ||
+        ((input.control || input.meta) && input.shift && ['i', 'j', 'c'].includes(key))) {
+      e.preventDefault();
+    }
+  });
+  w.webContents.on('devtools-opened', () => {
+    try { w.webContents.closeDevTools(); } catch {}
+  });
+}
 function createWindow() {
   /* Clamp to the work area of the display the window opens on
    * (audit B-4 + BUILD 2044 F0): never create a window larger
@@ -1472,8 +1653,11 @@ function createWindow() {
     /* BUILD 2059 Phase 5 (icon): the mobile shield mark — the
      * same .ico the installer and the tray use. */
     icon: path.join(__dirname, 'assets', 'ember-icon-shield.ico'),
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true },
+    /* REPAIR 2092 (A-M2): no DevTools in packaged builds. */
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true,
+      devTools: !app.isPackaged },
   });
+  guardPackagedDevTools(win);
   win.center();
   /* Maximized-state changes for the renderer's maximize/restore
    * glyph swap: 'win:maximized' carries the new boolean state. */
@@ -1747,7 +1931,7 @@ function fetchTextHostClass(hostname) {
  * Loopback is allowed ONLY for the metrics/clash paths AND only
  * when the ORIGINAL url was that same loopback surface — a
  * public subscription redirecting into 127.0.0.1 is SSRF. */
-function fetchTextHopRefusal(parsed, originalClass) {
+function fetchTextHopRefusal(parsed, originalClass, originalOrigin) {
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
     return 'net:fetchText needs an http(s) URL.';
   }
@@ -1758,6 +1942,13 @@ function fetchTextHopRefusal(parsed, originalClass) {
   if (cls === 'loopback') {
     if (originalClass !== 'loopback') {
       return 'net:fetchText refuses a redirect into a loopback endpoint.';
+    }
+    /* REPAIR 2092 (Low 4): loopback stays on the ORIGINAL
+     * origin (scheme+host+port) — a metrics endpoint must not
+     * redirect the fetch (with its authorization) to another
+     * loopback port serving /connections or /debug/vars. */
+    if (originalOrigin && parsed.origin !== originalOrigin) {
+      return 'net:fetchText refuses a loopback redirect to a different origin.';
     }
     if (!['/connections', '/debug/vars'].includes(parsed.pathname)) {
       return 'net:fetchText refuses loopback paths other than the metrics/clash surfaces.';
@@ -1791,7 +1982,8 @@ async function fetchTextNet(opts) {
      * private/LAN/metadata refused, loopback only Ember's own
      * metrics/clash surfaces and never via redirect. */
     const originalClass = fetchTextHostClass(parsedUrl.hostname);
-    const firstRefusal = fetchTextHopRefusal(parsedUrl, originalClass);
+    const originalOrigin = parsedUrl.origin;
+    const firstRefusal = fetchTextHopRefusal(parsedUrl, originalClass, originalOrigin);
     if (firstRefusal) { clearTimeout(timer); return { ok: false, error: firstRefusal }; }
     const isLoopback = originalClass === 'loopback';
     const headers = { 'user-agent': 'RalysndEmber/2.2' };
@@ -1803,7 +1995,9 @@ async function fetchTextNet(opts) {
       }
     }
     /* Manual redirects (max 5): caller headers (x-hwid,
-     * authorization) never ride to a different host. */
+     * authorization) never ride to a different ORIGIN
+     * (REPAIR 2092 Low 4 — same host, different port/scheme
+     * is a different service and gets no credentials). */
     let res = null;
     let currentUrl = url;
     for (let hop = 0; hop <= 5; hop++) {
@@ -1813,7 +2007,7 @@ async function fetchTextNet(opts) {
       if (!loc) break;
       if (hop === 5) { clearTimeout(timer); return { ok: false, error: 'too many redirects' }; }
       const next = new URL(loc, currentUrl);
-      if (next.hostname.toLowerCase() !== new URL(currentUrl).hostname.toLowerCase()) {
+      if (next.origin !== new URL(currentUrl).origin) {
         delete headers['x-hwid'];
         delete headers.authorization;
       }
@@ -1822,7 +2016,7 @@ async function fetchTextNet(opts) {
        * must not bounce the fetch into 127.0.0.1/LAN/metadata
        * and hand the body to the renderer. An https→http
        * downgrade is refused for the same reason. */
-      const hopRefusal = fetchTextHopRefusal(next, originalClass);
+      const hopRefusal = fetchTextHopRefusal(next, originalClass, originalOrigin);
       if (hopRefusal) { clearTimeout(timer); return { ok: false, error: hopRefusal }; }
       if (new URL(currentUrl).protocol === 'https:' && next.protocol === 'http:') {
         clearTimeout(timer);
@@ -2152,6 +2346,176 @@ function mozillaSocksAuthForPort(port) {
     return v && v.port === port ? v.auth : null;
   } catch { return null; }
 }
+/* REPAIR 2092 (Low 2): incremental HTTP/1.1 response
+ * accumulator for socksHttpsGet. The old shape did
+ * Buffer.concat([raw, chunk]) per TLS chunk under a 128 MiB
+ * cap — quadratic copying on the main thread for a multi-MB
+ * speed-test download. This counts decoded body bytes with a
+ * length counter, parses the head once, decodes chunked
+ * framing incrementally, and retains only the text head the
+ * callers can use (capBytes, else 64 KiB — speed/proof
+ * callers read bytes/ms/status, not the body). Hard cap:
+ * capBytes+64 KiB when capped, else 32 MiB (the speed-test
+ * URL asks 2 MB; 128 MiB retained was pure lag/memory).
+ * push(chunk)/end() → null (incomplete) or a result
+ * {status, bytes, text, truncated?, error?}. Pure (Buffer
+ * only) so the stub suite drives it directly. */
+function createSocksHttpAccumulator(capBytes) {
+  const hardCap = capBytes ? capBytes + 65536 : 32 * 1024 * 1024;
+  const retainLimit = capBytes || 65536;
+  let headChunks = [], headLen = 0, headDone = false;
+  let status = 0, mode = 'close', contentLength = -1;
+  let rawTotal = 0, bodyLen = 0;
+  let retained = [], retainedLen = 0;
+  let chunkPending = Buffer.alloc(0), chunkRemaining = -1, chunkTrailer = false;
+  let finished = null;
+  function retain(buf) {
+    if (retainedLen >= retainLimit || !buf.length) return;
+    const take = buf.subarray(0, retainLimit - retainedLen);
+    retained.push(Buffer.from(take));
+    retainedLen += take.length;
+  }
+  function result(error, truncated) {
+    return { status, bytes: bodyLen,
+      text: truncated ? '' : Buffer.concat(retained, retainedLen).toString('utf8'),
+      truncated: !!truncated || bodyLen > retainedLen,
+      error: error || undefined };
+  }
+  function complete() { finished = result(null, false); return finished; }
+  function feedDecoded(buf) {
+    if (!buf.length) return null;
+    if (mode === 'cl') {
+      const room = contentLength - bodyLen;
+      if (room <= 0) return complete();
+      const take = buf.subarray(0, room);
+      bodyLen += take.length;
+      retain(take);
+      if (bodyLen >= contentLength) return complete();
+      return null;
+    }
+    bodyLen += buf.length;
+    retain(buf);
+    return null;
+  }
+  function feedChunked(buf) {
+    let data = chunkPending.length ? Buffer.concat([chunkPending, buf]) : buf;
+    chunkPending = Buffer.alloc(0);
+    for (;;) {
+      if (chunkTrailer) {
+        /* Terminal 0-chunk seen; trailers end at a blank line,
+         * but the body is already complete (2088 semantics). */
+        return complete();
+      }
+      if (chunkRemaining < 0) {
+        const eol = data.indexOf('\r\n');
+        if (eol < 0) {
+          if (data.length > 8192) { finished = result('truncated HTTP body (bad chunk size line)'); return finished; }
+          chunkPending = Buffer.from(data);
+          return null;
+        }
+        const size = parseInt(data.subarray(0, eol).toString('latin1').split(';')[0], 16);
+        if (!Number.isFinite(size) || size < 0) {
+          finished = result('truncated HTTP body (bad chunk size)');
+          return finished;
+        }
+        data = data.subarray(eol + 2);
+        if (size === 0) { chunkTrailer = true; return complete(); }
+        chunkRemaining = size;
+        continue;
+      }
+      if (chunkRemaining > 0) {
+        if (!data.length) return null;
+        const take = data.subarray(0, chunkRemaining);
+        chunkRemaining -= take.length;
+        data = data.subarray(take.length);
+        const r = feedDecoded(take);
+        if (r) return r;
+        if (chunkRemaining > 0) return null;
+        continue;
+      }
+      /* chunkRemaining === 0: expect the chunk's trailing CRLF. */
+      if (data.length < 2) { chunkPending = Buffer.from(data); return null; }
+      if (data[0] !== 13 || data[1] !== 10) {
+        finished = result('truncated HTTP body (bad chunk terminator)');
+        return finished;
+      }
+      data = data.subarray(2);
+      chunkRemaining = -1;
+    }
+  }
+  function feedBody(buf) {
+    if (!buf.length) return null;
+    if (mode === 'chunked') return feedChunked(buf);
+    return feedDecoded(buf);
+  }
+  return {
+    push(chunk) {
+      if (finished) return finished;
+      rawTotal += chunk.length;
+      let data = chunk;
+      if (!headDone) {
+        headChunks.push(chunk);
+        headLen += chunk.length;
+        const joined = Buffer.concat(headChunks, headLen);
+        const headEnd = joined.indexOf('\r\n\r\n');
+        if (headEnd < 0) {
+          if (headLen > 65536) {
+            finished = { status: 0, bytes: 0, text: '', error: 'No HTTP response through SOCKS.' };
+            return finished;
+          }
+          headChunks = [joined];
+          return null;
+        }
+        const head = joined.subarray(0, headEnd).toString('latin1');
+        const m = /^HTTP\/1\.[01] (\d{3})/.exec(head);
+        status = m ? Number(m[1]) : 0;
+        if (!status) {
+          finished = { status: 0, bytes: 0, text: '', error: 'No HTTP response through SOCKS.' };
+          return finished;
+        }
+        headDone = true;
+        headChunks = [];
+        if (/transfer-encoding:\s*chunked/i.test(head)) mode = 'chunked';
+        else {
+          const cl = /content-length:\s*(\d+)/i.exec(head);
+          if (cl) { mode = 'cl'; contentLength = Number(cl[1]); }
+        }
+        if (status === 204 || status === 304) return complete();
+        if (mode === 'cl' && contentLength === 0) return complete();
+        data = joined.subarray(headEnd + 4);
+        if (!data.length) return null;
+      }
+      const r = feedBody(data);
+      if (r) return r;
+      if (rawTotal > hardCap) {
+        /* Over-cap: success ONLY for a real 2xx/3xx — a large
+         * ERROR body is a failure, never a fabricated 200. */
+        if (status >= 200 && status < 400) { finished = result(null, true); return finished; }
+        finished = result(status ? 'HTTP ' + status : 'oversized response with no HTTP status', true);
+        return finished;
+      }
+      return null;
+    },
+    end() {
+      if (finished) return finished;
+      if (!headDone) {
+        finished = { status: 0, bytes: 0, text: '', error: 'No HTTP response through SOCKS.' };
+        return finished;
+      }
+      if (mode === 'cl' && bodyLen < contentLength) {
+        /* Truncated body: a short read is a FAILURE, never a
+         * proof success. */
+        finished = result('truncated HTTP body (' + bodyLen + ' of ' + contentLength + ' bytes)');
+        return finished;
+      }
+      if (mode === 'chunked' && !chunkTrailer) {
+        finished = result('truncated HTTP body (incomplete chunked stream)');
+        return finished;
+      }
+      return complete();
+    },
+  };
+}
 function socksHttpsGet(opts) {
   return new Promise((resolve) => {
     const port = Number(opts && opts.socksPort);
@@ -2235,78 +2599,23 @@ function socksHttpsGet(opts) {
          * reply (rest) are TLS stream bytes: unshift them back
          * instead of discarding them from the handshake. */
         if (rest.length) sock.unshift(rest);
-        let raw = Buffer.alloc(0);
-        const tryFinish = (ended) => {
-          const headEnd = raw.indexOf('\r\n\r\n');
-          if (headEnd < 0) {
-            if (ended) finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
+        /* REPAIR 2092 (Low 2): chunk-list/counter accumulator
+         * (createSocksHttpAccumulator) — no per-chunk concat. */
+        const acc = createSocksHttpAccumulator(capBytes);
+        const settleAcc = (r) => {
+          if (!r) return;
+          if (r.error) {
+            finishT({ ok: false, status: r.status, error: r.error });
             return;
           }
-          const head = raw.slice(0, headEnd).toString('latin1');
-          const m = /^HTTP\/1\.[01] (\d{3})/.exec(head);
-          const status = m ? Number(m[1]) : 0;
-          if (!status) return finishT({ ok: false, error: 'No HTTP response through SOCKS.' });
-          let body = raw.slice(headEnd + 4);
-          let complete = status === 204 || status === 304;
-          if (/transfer-encoding:\s*chunked/i.test(head)) {
-            const parts = []; let off = 0; complete = false;
-            while (off < body.length) {
-              const eol = body.indexOf('\r\n', off); if (eol < 0) break;
-              const size = parseInt(body.slice(off, eol).toString('latin1'), 16);
-              if (!Number.isFinite(size) || size < 0) break;
-              if (size === 0) { complete = true; break; }
-              if (body.length < eol + 2 + size) break;
-              parts.push(body.slice(eol + 2, eol + 2 + size));
-              off = eol + 2 + size + 2;
-            }
-            body = Buffer.concat(parts);
-          } else {
-            const cl = /content-length:\s*(\d+)/i.exec(head);
-            if (cl) {
-              if (body.length >= Number(cl[1])) {
-                body = body.slice(0, Number(cl[1])); complete = true;
-              } else if (ended) {
-                /* Truncated body: a short read is a FAILURE,
-                 * never a proof success. */
-                return finishT({ ok: false, status, error: 'truncated HTTP body (' +
-                  body.length + ' of ' + cl[1] + ' bytes)' });
-              }
-            } else if (ended) {
-              complete = true; // close-delimited body
-            }
-          }
-          if (!complete) {
-            if (ended) {
-              return finishT({ ok: false, status, error: 'truncated HTTP body (incomplete chunked stream)' });
-            }
-            return;
-          }
-          finishT({ ok: status >= 200 && status < 400, status, bytes: body.length,
-            text: body.toString('utf8'), ms: Date.now() - started,
-            error: status >= 200 && status < 400 ? undefined : 'HTTP ' + status });
+          finishT({ ok: r.status >= 200 && r.status < 400, status: r.status,
+            bytes: r.bytes, text: r.text, ms: Date.now() - started,
+            truncated: !!r.truncated,
+            error: r.status >= 200 && r.status < 400 ? undefined : 'HTTP ' + r.status });
         };
-        tlsSock.on('data', (chunk) => {
-          raw = Buffer.concat([raw, chunk]);
-          const hardCap = capBytes ? capBytes + 65536 : 128 * 1024 * 1024;
-          if (raw.length > hardCap) {
-            /* Over-cap: success ONLY when the status line is a
-             * real 2xx/3xx — a large ERROR body is a failure,
-             * never a fabricated 200. */
-            const headEnd = raw.indexOf('\r\n\r\n');
-            const m2 = headEnd >= 0
-              ? /^HTTP\/1\.[01] (\d{3})/.exec(raw.slice(0, headEnd).toString('latin1')) : null;
-            const st = m2 ? Number(m2[1]) : 0;
-            if (st >= 200 && st < 400) {
-              finishT({ ok: true, status: st, bytes: raw.length, text: '', ms: Date.now() - started, truncated: true });
-            } else {
-              finishT({ ok: false, status: st, error: st ? 'HTTP ' + st : 'oversized response with no HTTP status' });
-            }
-            return;
-          }
-          tryFinish(false);
-        });
-        tlsSock.once('end', () => tryFinish(true));
-        tlsSock.once('close', () => tryFinish(true));
+        tlsSock.on('data', (chunk) => settleAcc(acc.push(chunk)));
+        tlsSock.once('end', () => settleAcc(acc.end()));
+        tlsSock.once('close', () => settleAcc(acc.end()));
       }
     });
   });
@@ -2328,7 +2637,7 @@ async function fetchTextViaSocksNet(opts) {
   if (!/^https:\/\//i.test(url)) return { ok: false, error: 'net:fetchTextViaSocks needs an https URL.' };
   const r = await socksHttpsGet({ socksPort: port, url, timeoutMs: 15000, capBytes: 4096 });
   if (!r.ok) return { ok: false, error: r.error || 'Fetch failed.' };
-  if (r.text.length > 4096) return { ok: false, error: 'Fetch body exceeds the 4 KB cap.' };
+  if (r.bytes > 4096 || r.text.length > 4096) return { ok: false, error: 'Fetch body exceeds the 4 KB cap.' };
   return { ok: true, text: r.text };
 }
 /* Through-proxy DNS probe (UI-S-B2 task 3c): manual SOCKS5 TCP
@@ -2337,10 +2646,22 @@ async function fetchTextViaSocksNet(opts) {
  * with ms = time to the first response byte, after validating the
  * response transaction id; anything else is an honest error. */
 function dnsProbeNet(opts) { return new Promise((resolve) => {
-  const socksHost = String((opts && opts.socksHost) || '127.0.0.1');
+  /* REPAIR 2092 (Low 1): socksHost is confined to loopback
+   * (like socksHttpsGet's hard-coded 127.0.0.1) — the Mozilla
+   * SOCKS login is presented by PORT match, so an arbitrary
+   * socksHost let a token holder aim the probe at an attacker
+   * server on that port and harvest the generated SOCKS
+   * user/pass in cleartext SOCKS5 auth. */
+  const socksHostRaw = String((opts && opts.socksHost) || '127.0.0.1').toLowerCase();
+  if (!['127.0.0.1', 'localhost', '::1', '[::1]'].includes(socksHostRaw)) {
+    return resolve({ ok: false, error: 'net:dnsProbe SOCKS host must be loopback.' });
+  }
+  const socksHost = '127.0.0.1';
   const socksPort = Number(opts && opts.socksPort);
   const dnsServer = String((opts && opts.dnsServer) || '');
-  if (!Number.isInteger(socksPort) || socksPort < 1 || socksPort > 65535 || !/^\d{1,3}(\.\d{1,3}){3}$/.test(dnsServer)) {
+  if (!Number.isInteger(socksPort) || socksPort < 1 || socksPort > 65535 ||
+      !/^\d{1,3}(\.\d{1,3}){3}$/.test(dnsServer) ||
+      dnsServer.split('.').some((o) => Number(o) > 255)) {
     return resolve({ ok: false, error: 'net:dnsProbe needs a SOCKS port and an IPv4 DNS server.' });
   }
   const id = Math.floor(Math.random() * 65536);
@@ -2525,6 +2846,112 @@ function storeSet(key, value) {
 function secretHas(key) {
   const all = readSecrets();
   return typeof all[key] === 'string' && all[key].length > 0;
+}
+/* ---------- app lock API state (REPAIR 2092, A-M2) ----------
+ * The PIN gate used to be renderer-only: a DevTools console
+ * on the app's own loopback origin could call the API with
+ * the session cookie while the gate was up. Main now owns
+ * the lock state: armed = settings.appLock on AND a PIN hash
+ * in the vault (shoot mode never arms — dev-only, packaged-
+ * guarded); locked until appLockUnlock verifies the PIN
+ * HERE (PBKDF2, same v2 format the renderer writes; legacy
+ * unsalted hashes verify once and upgrade). host/http-api.js
+ * refuses every non-allowlisted route + the WS upgrade while
+ * locked. Lockout mirrors the renderer's: 5 wrong tries,
+ * 30 s doubling to 5 min — enforced server-side now, so a
+ * console cannot oracle the PIN either. Enabling the lock
+ * mid-session does not re-lock (gate is a boot gate, as
+ * before): a status/unlock pass marks the session unlocked. */
+const APP_LOCK_PIN_KEY = 'appLockPinHash';
+let appLockSessionUnlocked = false;
+let appLockWrong = 0;
+let appLockLockoutMs = 30000;
+let appLockLockedUntil = 0;
+function appLockArmed() {
+  if (SHOOT) return { armed: false };
+  let settings = {};
+  try { settings = loadState().settings || {}; } catch { return { armed: true, error: 'settings unreadable' }; }
+  if (!settings.appLock) return { armed: false };
+  const all = readSecrets();
+  if (secretsCorrupt) return { armed: true, error: 'the PIN vault could not be read' };
+  if (!(typeof all[APP_LOCK_PIN_KEY] === 'string' && all[APP_LOCK_PIN_KEY])) return { armed: false };
+  return { armed: true };
+}
+function appLockIsLocked() {
+  const a = appLockArmed();
+  if (!a.armed) { appLockSessionUnlocked = true; return false; }
+  return !appLockSessionUnlocked;
+}
+function appLockStatus() {
+  const a = appLockArmed();
+  if (!a.armed) appLockSessionUnlocked = true;
+  return { armed: a.armed, locked: a.armed && !appLockSessionUnlocked,
+    error: a.error || null,
+    retryAfterMs: Math.max(0, appLockLockedUntil - Date.now()) };
+}
+function appLockPinVerify(pin, stored) {
+  return new Promise((resolve) => {
+    if (!stored) return resolve(false);
+    if (String(stored).startsWith('v2:')) {
+      const parts = String(stored).split(':');
+      if (parts.length !== 4) return resolve(false);
+      const iterations = Number(parts[2]);
+      if (!Number.isInteger(iterations) || iterations < 10000 || iterations > 2000000) return resolve(false);
+      crypto.pbkdf2(String(pin), Buffer.from(parts[1], 'hex'), iterations, 32, 'sha256',
+        (err, bits) => {
+          if (err) return resolve(false);
+          const want = Buffer.from(parts[3], 'hex');
+          resolve(want.length === bits.length && crypto.timingSafeEqual(want, bits));
+        });
+      return;
+    }
+    const digest = crypto.createHash('sha256').update(String(pin)).digest('hex');
+    const a = Buffer.from(digest), b = Buffer.from(String(stored));
+    resolve(a.length === b.length && crypto.timingSafeEqual(a, b));
+  });
+}
+async function appLockUnlock(pin) {
+  const a = appLockArmed();
+  if (!a.armed) { appLockSessionUnlocked = true; return { unlocked: true, armed: false }; }
+  if (appLockSessionUnlocked) return { unlocked: true, armed: true };
+  if (a.error) return { unlocked: false, armed: true, error: 'Ember is locked — ' + a.error + '.' };
+  const wait = appLockLockedUntil - Date.now();
+  if (wait > 0) {
+    return { unlocked: false, armed: true, retryAfterMs: wait,
+      error: 'Too many wrong PINs — wait ' + Math.ceil(wait / 1000) + ' s.' };
+  }
+  let stored = null;
+  try { stored = secretGet(APP_LOCK_PIN_KEY); } catch {
+    return { unlocked: false, armed: true, error: 'Ember is locked — the PIN vault could not be read.' };
+  }
+  const ok = await appLockPinVerify(pin == null ? '' : pin, stored);
+  if (!ok) {
+    appLockWrong++;
+    if (appLockWrong >= 5) {
+      appLockWrong = 0;
+      appLockLockedUntil = Date.now() + appLockLockoutMs;
+      const waitMs = appLockLockoutMs;
+      appLockLockoutMs = Math.min(appLockLockoutMs * 2, 300000);
+      try { hostLog.log('ember-host: app-lock: 5 wrong PINs — unlock locked out for ' + Math.round(waitMs / 1000) + ' s'); } catch {}
+      return { unlocked: false, armed: true, retryAfterMs: waitMs,
+        error: 'Too many wrong PINs — wait ' + Math.round(waitMs / 1000) + ' s.' };
+    }
+    return { unlocked: false, armed: true, error: 'Wrong PIN — try again.' };
+  }
+  appLockWrong = 0;
+  appLockLockoutMs = 30000;
+  appLockSessionUnlocked = true;
+  if (stored && !String(stored).startsWith('v2:')) {
+    /* Legacy unsalted hash: upgrade in place (renderer shape). */
+    try {
+      const salt = crypto.randomBytes(16);
+      const bits = crypto.pbkdf2Sync(String(pin), salt, 210000, 32, 'sha256');
+      secretSet(APP_LOCK_PIN_KEY,
+        'v2:' + salt.toString('hex') + ':210000:' + bits.toString('hex'));
+    } catch {}
+  }
+  try { hostLog.log('ember-host: app-lock: unlocked'); } catch {}
+  return { unlocked: true, armed: true };
 }
 /* ---------- window controls (owner requirement C) ----------
  * The frameless window's minimize / maximize / close, driven by the
@@ -3227,8 +3654,12 @@ function startMozillaSignInView(url) {
      * mix with the app window's default session. The verified
      * properties are unchanged: sandboxed, isolated, no Node,
      * nothing injected. */
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, partition: 'ember-mozilla-signin' },
+    /* REPAIR 2092 (A-M2): no DevTools in packaged builds —
+     * this is a credential window. */
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true,
+      partition: 'ember-mozilla-signin', devTools: !app.isPackaged },
   });
+  guardPackagedDevTools(w);
   mozillaSignInWin = w;
   mozillaSignInSettle = settleResult;
   mozillaSignInViewId = viewId;
@@ -3395,15 +3826,30 @@ else {
     if (quitSettled) return;
     if (NO_SYSTEM) { logNoSystem('the quit settle (before-quit held settle)'); return; }
     e.preventDefault();
-    /* REPAIR 2091 (Medium 9): one named total quit budget —
-     * 15 s for settle + post-settle steps, inside the
-     * uninstaller's 20 s WM_CLOSE grace with the bounded sync
-     * tail (helpers ≤1 s each, no TEMP sweep, dirty-only state
-     * flush) after it. Each post-settle step gets the smaller
-     * of its own cap and what remains. */
-    const quitDeadlineMs = Date.now() + 15000;
-    const quitRemaining = (cap) => Math.max(0, Math.min(cap, quitDeadlineMs - Date.now()));
-    await quitSettle.settleForQuit();
+    /* REPAIR 2091 (Medium 9) + REPAIR 2092 (lane C, M4): one
+     * HARD total quit budget — 15 s wall clock for settle +
+     * post-settle steps + sync tail, inside the uninstaller's
+     * 20 s WM_CLOSE grace. The 2091 shape named 15 s but
+     * awaited settleForQuit unbounded by it: settle's own 8 s
+     * deadline runs syncSettle AFTER the 8 s (TUN sync stop
+     * ≤1.5 s + killswitch disarmSync ≤1 s + sysproxy sync
+     * ≤1.5 s of blocking spawnSync), then the post steps took
+     * up to 3.5+2.5 s more — worst case 18-20 s. Now: settle
+     * is raced at 11 s (its 8 s deadline + sync-helper
+     * allowance; a sync block itself cannot be preempted —
+     * that residue is named, not hidden), post-settle async
+     * steps get only what remains MINUS a 1.5 s reserve for
+     * the sync tail (engine-config sweep + dirty state flush
+     * + log flush), and are skipped by name when the reserve
+     * is all that is left (backstops: stdin leash / converge
+     * / uninstall cleanup). Worst case: 8 s settle + ~4 s
+     * sync helpers + 1.5 s reserve + tail ≈ 15 s. */
+    const quitStartedMs = Date.now();
+    const quitDeadlineMs = quitStartedMs + 15000;
+    const QUIT_SYNC_TAIL_RESERVE_MS = 1500;
+    const quitRemaining = (cap) => Math.max(0, Math.min(cap,
+      quitDeadlineMs - QUIT_SYNC_TAIL_RESERVE_MS - Date.now()));
+    await quitStepBounded('quit settle', 11000, () => quitSettle.settleForQuit());
     /* BUILD 2060: the driver-owned Mozilla core is stopped
      * politely here (exit POST + close stdin, ≤3 s) — the
      * proc-manager stopAll above never sees it. A session-end
@@ -3411,20 +3857,36 @@ else {
      * leash ends the core when this process dies. REPAIR 2090:
      * bounded (quitStepBounded) so the whole WM_CLOSE quit
      * stays inside the uninstaller's 20 s grace. */
-    await quitStepBounded('mozilla core stop', quitRemaining(3500), () => mozillaStopDriverCore());
+    if (quitRemaining(3500) > 0) {
+      await quitStepBounded('mozilla core stop', quitRemaining(3500), () => mozillaStopDriverCore());
+    } else {
+      try { hostLog.log('ember-host: quit budget: mozilla core stop skipped (sync-tail reserve) — stdin leash ends the core'); } catch {}
+      try { stopMozillaLogPoll(); } catch {}
+    }
     /* BUILD 2069 (adversarial F1): the core held the TUN session
      * until the polite stop above; stop the demand-started
      * FirefoxVPNTun service after it too (idempotent with the
      * settle's own stop) so quit leaves no resident service.
      * REPAIR 2090: bounded for the same WM_CLOSE budget — its
      * SCM stop-prove alone allows 30 s. */
-    await quitStepBounded('TUN service stop', quitRemaining(2500), () => tunManager.serviceStop());
+    if (quitRemaining(2500) > 0) {
+      await quitStepBounded('TUN service stop', quitRemaining(2500), () => tunManager.serviceStop());
+    } else {
+      try { hostLog.log('ember-host: quit budget: TUN service stop skipped (sync-tail reserve) — converge/uninstall cleanup backstop'); } catch {}
+    }
     /* BUILD 2062 (appearance/H-4): Clear connection log on exit —
      * the setting's consumer. Best-effort, sync, last: the log is
-     * truncated only after the settle + driver stop above. */
-    try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
+     * truncated only after the settle + driver stop above.
+     * REPAIR 2092: optional sync work is skipped past the hard
+     * deadline; the security/state tail below always runs. */
+    try {
+      if (Date.now() < quitDeadlineMs &&
+          stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({});
+    } catch {}
     try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {} // plaintext engine configs never outlive quit
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084: no state loss on quit
+    try { hostLog.log('ember-host: quit settle complete in ' + (Date.now() - quitStartedMs) + ' ms (hard budget 15000 ms)'); } catch {}
+    try { hostLog.flush(); } catch {} // REPAIR 2092: batched log writes land before exit
     quitSettled = true;
     app.quit();
   });
@@ -3442,6 +3904,7 @@ else {
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
     try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {}
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084
+    try { hostLog.flush(); } catch {} // REPAIR 2092: batched log writes
   });
   app.whenReady().then(async () => {
     loadState(); migratePcFix2059Settings(); applySettingsSideEffects();

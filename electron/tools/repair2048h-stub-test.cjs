@@ -315,6 +315,13 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
       return { ok: true };
     };
     async function apiGet(url) {
+      /* REPAIR 2092 (A-M2): main-owned lock status — armed when
+       * appLock is on and a PIN hash exists; locked until the
+       * driver unlock stub (below) flips R.lockUnlocked. */
+      if (url === '/api/app-lock/status') {
+        const armed = !!(store.settings && store.settings.appLock && secretsMap.get('appLockPinHash'));
+        return { armed, locked: armed && !R.lockUnlocked, error: null, retryAfterMs: 0 };
+      }
       if (url === '/api/store') return store;
       if (url.startsWith('/api/store/')) return store[decodeURIComponent(url.slice('/api/store/'.length))];
       if (url.endsWith('/exists')) return { exists: secretsMap.has(decodeURIComponent(url.slice('/api/secrets/'.length, -'/exists'.length))) };
@@ -352,6 +359,14 @@ const HY2 = 'hysteria2://passw0rd@hy.example.net:443?sni=hy.example.net#Fixture%
        * dpiScanCancelRequested between strategies. */
       const origApiPost = apiPost;
       apiPost = async (url, body) => {
+        /* REPAIR 2092 (A-M2): unlock verifies in "main" (here:
+         * the extracted pinVerifyAndUpgrade) — the gate itself
+         * never sees the hash. */
+        if (url === '/api/app-lock/unlock') {
+          const okPin = await pinVerifyAndUpgrade(body && body.pin);
+          if (okPin) R.lockUnlocked = true;
+          return okPin ? { unlocked: true } : { unlocked: false, error: 'Wrong PIN — try again.' };
+        }
         if (url === '/api/net/speed-test') {
           R.scanFetches = R.scanFetches || []; R.scanFetches.push(body);
           if (R.cancelOnFetch) dpiScanCancelRequested = true;

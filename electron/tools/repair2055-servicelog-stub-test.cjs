@@ -190,6 +190,7 @@ function sectionAclFailure(tmp) {
   ok(errText.includes('service.log DACL tightening FAILED') && errText.includes('pin refused (stub)'),
     'C: the failure is logged loudly, naming the failure', errText.trim().split('\n')[0]);
   hl.log('logging continues after the DACL failure');
+  hl.flush(); // REPAIR 2092: HostLog batches within the turn
   ok(fs.readFileSync(filePath, 'utf8').includes('logging continues after the DACL failure'),
     'C: init continued — records still land in service.log after the failure');
   hl.close();
@@ -202,6 +203,7 @@ function sectionAclFailure(tmp) {
     hl2 = new HostLog({ filePath: path.join(tmp, 'logfail2', 'service.log'),
       stderr: { write: (s) => errLines2.push(s) }, protector: throwing });
   } catch (e) { threw2 = e; }
+  if (hl2) hl2.flush(); // REPAIR 2092: batched writes
   ok(!threw2 && !!hl2 && errLines2.join('').includes('service.log DACL tightening FAILED'),
     'C: a throwing applier is also logged by name and swallowed');
   if (hl2) hl2.close();

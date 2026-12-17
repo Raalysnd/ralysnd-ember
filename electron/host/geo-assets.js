@@ -224,6 +224,11 @@ function createGeoAssets(deps) {
         if (hashCache.size > 8) hashCache.clear();
         hashCache.set(key, digest);
       }
+      /* REPAIR 2092 (lane C, low 4): prewarm also validates
+       * once (hash-cache hits) and seeds the assetDir TTL
+       * cache, so a connect racing boot does no sync
+       * meta-read/parse/stat either. */
+      try { assetDir(); } catch {}
     })().catch(() => {});
     prewarmInFlight = run;
     run.then(() => { if (prewarmInFlight === run) prewarmInFlight = null; });
@@ -291,16 +296,44 @@ function createGeoAssets(deps) {
   }
 
   /* The validated updated asset dir, or null for bundled. This is
-   * the ONLY gate every spawn path consults. */
+   * the ONLY gate every spawn path consults.
+   * REPAIR 2092 (lane C, low 4 + low 9): every xray spawn —
+   * 16-concurrent ping cores included — sync-read meta.json,
+   * JSON.parsed it and stat'd both .dat files even on a hash
+   * cache hit. The validated result is now cached against a
+   * stat fingerprint (ino+ctime+mtime+size of meta + both
+   * .dat): a spawn burst pays 3 statSync and no read/parse,
+   * while ANY change to the pair (corruption, tamper, update,
+   * reset) moves the fingerprint and forces full
+   * revalidation on the very next spawn — no TTL window.
+   * status() stays uncached (Settings sees fresh state). */
+  let assetDirCache = null; // { fingerprint, dir }
+  function generationFingerprint(dir) {
+    if (!dir) return null;
+    try {
+      const parts = [];
+      for (const f of ['meta.json', ...GEO_FILES]) {
+        const st = fsImpl.statSync(pathImpl.join(dir, f));
+        parts.push(f + ':' + (st.ino || 0) + ':' + (st.ctimeMs || 0) +
+          ':' + st.mtimeMs + ':' + st.size);
+      }
+      return parts.join('|');
+    } catch { return null; }
+  }
   function assetDir() {
     /* Never throws into a spawn path: any filesystem surprise
      * means bundled, not a failed connect. */
     try {
       const dir = currentDir();
-      return readGeneration(dir).ok ? dir : null;
+      const fp = generationFingerprint(dir);
+      if (fp !== null && assetDirCache && assetDirCache.fingerprint === fp) {
+        return assetDirCache.dir;
+      }
+      const ok = readGeneration(dir).ok ? dir : null;
+      assetDirCache = fp !== null ? { fingerprint: fp, dir: ok } : null;
+      return ok;
     } catch { return null; }
   }
-
   /* xrayEnv(baseEnv) -> env for an Xray child: the validated
    * updated dir when present, the variable stripped otherwise. */
   function xrayEnv(baseEnv) {
@@ -499,6 +532,7 @@ function createGeoAssets(deps) {
         try { fsImpl.renameSync(swapOld, prev); } catch { removeTree(swapOld); }
       }
       hashCache.clear();
+      assetDirCache = null;
       const st = status();
       if (st.source !== 'updated') {
         throw new Error('geo update: the activated geo data did not validate (' + st.detail + ')');
@@ -524,6 +558,7 @@ function createGeoAssets(deps) {
       sweepStaging(base);
     }
     hashCache.clear();
+    assetDirCache = null;
     return status();
   }
 

@@ -13,7 +13,7 @@
  * Shape (MLM's Express-in-main shape, in Node http):
  *   - binds 127.0.0.1 ONLY, never localhost; preferred port
  *     35281 (the fixed-port block, converge.js
- *     EMBER_HTTP_API_PORT); PORT env overrides; EADDRINUSE
+ *     EMBER_HTTP_API_PORT); no env override; EADDRINUSE
  *     on the preferred port retries with port 0 (random);
  *     the actual port is written to the port file beside the
  *     host log; a 15 s listen watchdog fails loudly.
@@ -184,8 +184,16 @@ function createHttpApi(deps) {
   let server = null;
   let port = 0;
   const clients = new Set(); // { socket, buf, fragments }
+  /* REPAIR 2092 (lane C, low 2 + M1): head-index ring instead
+   * of splice-at-cap (measured 158 ms/50k pushes at cap), and
+   * chunked flushing (below) instead of 4,000 frames in one
+   * synchronous loop. */
   let outputQueue = [];
+  let outputHead = 0;
   let outputTimer = null;
+  let outputFlushing = false;
+  const outputPending = () => outputQueue.length - outputHead;
+  const staticCache = new Map(); // file -> { mtimeMs, size, data } (low 7)
 
   function _log(line) { try { log.log(line); } catch {} }
 
@@ -266,6 +274,29 @@ function createHttpApi(deps) {
     }
     return null;
   }
+  /* REPAIR 2092 (A-M2): app-lock API state. deps.appLock =
+   * { isLocked(), status(), unlock(pin) } wired by main,
+   * which owns the PIN verification (the renderer gate alone
+   * was bypassable from a DevTools console riding the session
+   * cookie). While locked, only the allowlisted routes below
+   * answer (meta, lock status/unlock, window controls — the
+   * gate UI itself); every sensitive route (secrets, store,
+   * proc, engines, net, backup, …) and the WS upgrade refuse.
+   * No appLock dep (contract suite) = no gate. A throwing
+   * isLocked fails CLOSED. */
+  function appLockLocked() {
+    if (!deps.appLock || typeof deps.appLock.isLocked !== 'function') return false;
+    try { return !!deps.appLock.isLocked(); } catch { return true; }
+  }
+  const APP_LOCK_ALLOW = new Set([
+    'GET /api/meta',
+    'GET /api/app-lock/status',
+    'POST /api/app-lock/unlock',
+    'POST /api/window/minimize',
+    'POST /api/window/maximize-toggle',
+    'POST /api/window/close',
+    'GET /api/window/maximized',
+  ]);
   function contentTypeIsJson(req) {
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
     return ct === 'application/json';
@@ -285,10 +316,35 @@ function createHttpApi(deps) {
   }
 
   /* ---------- WS push channel ---------- */
+  /* REPAIR 2092 (Low 5): an established WS client is
+   * re-authenticated — token rotation (past the grace window)
+   * or idle expiry closes it, so a stolen-cookie socket stops
+   * receiving proc.output events when its token dies. The
+   * legitimate renderer reconnects with its fresh cookie and
+   * re-reads state (its designed drop path). The app lock
+   * (A-M2) closes clients too. Checked on every send and on
+   * a periodic sweep (deps.wsAuthSweepMs is the test seam). */
+  function closeWsClient(c) {
+    c.closed = true; clients.delete(c);
+    try { sendFrame(c.socket, 8, Buffer.alloc(0)); } catch {}
+    try { c.socket.destroy(); } catch {}
+  }
+  function wsClientAuthValid(c) {
+    if (appLockLocked()) return false;
+    return !!c.token && tokenMatches(c.token);
+  }
+  function sweepWsClients() {
+    for (const c of [...clients]) {
+      if (c.closed) { clients.delete(c); continue; }
+      if (!wsClientAuthValid(c)) closeWsClient(c);
+    }
+  }
+  let wsSweepTimer = null;
   function sendToAll(ev) {
     const payload = Buffer.from(JSON.stringify(ev), 'utf8');
     for (const c of [...clients]) {
       if (c.closed) { clients.delete(c); continue; }
+      if (!wsClientAuthValid(c)) { closeWsClient(c); continue; }
       /* Backpressure: a renderer that stopped reading must not
        * grow host memory without bound — drop the slow client
        * (it reconnects and re-reads state). */
@@ -300,11 +356,48 @@ function createHttpApi(deps) {
       sendFrame(c.socket, 1, payload);
     }
   }
+  /* REPAIR 2092 (lane C, M1): flush at most 250 frames per
+   * event-loop turn (corked into coalesced socket writes),
+   * continuing via setImmediate — a 4,000-line burst no longer
+   * monopolises the main thread in one JSON+write loop.
+   * Ordering is preserved: non-output events join the same
+   * FIFO whenever output is pending, so a proc.exit can never
+   * overtake its own output. */
   function flushOutput() {
     outputTimer = null;
-    const q = outputQueue;
-    outputQueue = [];
-    for (const ev of q) sendToAll(ev);
+    if (outputFlushing) return;
+    outputFlushing = true;
+    const step = () => {
+      for (const c of clients) { try { c.socket.cork(); } catch {} }
+      let n = 0;
+      while (outputHead < outputQueue.length && n < 250) {
+        sendToAll(outputQueue[outputHead]);
+        outputQueue[outputHead++] = null;
+        n++;
+      }
+      for (const c of clients) { try { c.socket.uncork(); } catch {} }
+      if (outputHead < outputQueue.length) {
+        setImmediate(step);
+        return;
+      }
+      outputQueue = [];
+      outputHead = 0;
+      outputFlushing = false;
+    };
+    step();
+  }
+  function enqueueOutput(ev) {
+    /* Bounded queue: a flooding child can never grow host
+     * memory or deliver a multi-second stale burst. At cap
+     * the OLDEST line drops in O(1) (head advance). */
+    if (outputPending() >= 4000) {
+      outputQueue[outputHead++] = null;
+      if (outputHead > 1024 && outputHead * 2 > outputQueue.length) {
+        outputQueue = outputQueue.slice(outputHead);
+        outputHead = 0;
+      }
+    }
+    outputQueue.push(ev);
   }
   /* broadcast(ev) — the ONE svc:event sink (main.js's
    * emitSvcEvent delegates here). proc.output lines batch
@@ -312,17 +405,19 @@ function createHttpApi(deps) {
    * so ordering (lines before their proc.exit) is kept. */
   function broadcast(ev) {
     if (ev && ev.event === 'proc.output') {
-      /* Bounded queue: a flooding child can never grow host
-       * memory or deliver a multi-second stale burst. */
-      if (outputQueue.length >= 4000) outputQueue.splice(0, outputQueue.length - 3999);
-      outputQueue.push(ev);
-      if (!outputTimer) {
+      enqueueOutput(ev);
+      if (!outputTimer && !outputFlushing) {
         outputTimer = setTimeout(flushOutput, OUTPUT_BATCH_MS);
         if (typeof outputTimer.unref === 'function') outputTimer.unref();
       }
       return;
     }
-    if (outputQueue.length) flushOutput();
+    if (outputPending() > 0 || outputFlushing) {
+      enqueueOutput(ev);
+      if (outputTimer) { clearTimeout(outputTimer); outputTimer = null; }
+      flushOutput();
+      return;
+    }
     sendToAll(ev);
   }
   function handleWsFrame(client, fin, op, payload) {
@@ -400,6 +495,9 @@ function createHttpApi(deps) {
     const origin = req.headers.origin;
     if (origin !== undefined && !originAllowed(req)) { socket.destroy(); return; }
     if (!requestAuthed(req)) { socket.destroy(); return; }
+    /* REPAIR 2092 (A-M2): no event stream while app-locked —
+     * the renderer reconnects (backoff) after unlock. */
+    if (appLockLocked()) { socket.destroy(); return; }
     if (clients.size >= WS_MAX_CLIENTS) { socket.destroy(); return; }
     const key = req.headers['sec-websocket-key'];
     if (!key || String(req.headers.upgrade || '').toLowerCase() !== 'websocket') { socket.destroy(); return; }
@@ -407,7 +505,10 @@ function createHttpApi(deps) {
     socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n' +
       'Sec-WebSocket-Accept: ' + wsAccept(String(key)) + '\r\n' +
       (rotatedCookie ? 'Set-Cookie: ' + rotatedCookie + '\r\n' : '') + '\r\n');
-    const client = { socket, buf: Buffer.alloc(0), fragments: [], closed: false };
+    /* REPAIR 2092 (Low 5): remember the presented token so
+     * rotation/idle expiry can close this socket later. */
+    const client = { socket, buf: Buffer.alloc(0), fragments: [], closed: false,
+      token: cookieToken(req) || String(req.headers[TOKEN_HEADER] || '') };
     clients.add(client);
     socket.on('data', (chunk) => {
       if (client.closed) return;
@@ -448,20 +549,35 @@ function createHttpApi(deps) {
   const okResult = (result) => ({ ok: true, result: result === undefined ? null : result });
   const failResult = (e) => ({ ok: false, error: String((e && e.message) || e) });
 
+  /* REPAIR 2092 (Low 5): the cap is in BYTES (string length
+   * was ~3x looser for multi-byte text) and chunks are
+   * decoded once at the end (per-chunk string concat
+   * corrupted UTF-8 split across chunk boundaries). */
   function readBody(req) {
     return new Promise((resolve, reject) => {
-      let raw = '';
+      const chunks = [];
+      let total = 0;
       let tooBig = false;
+      const declared = Number(req.headers && req.headers['content-length']);
+      if (Number.isFinite(declared) && declared > BODY_LIMIT_BYTES) {
+        try { req.destroy(); } catch {}
+        reject(new Error('request body exceeds the 8 MiB cap'));
+        return;
+      }
       req.on('data', (c) => {
         if (tooBig) return;
-        raw += c;
-        if (raw.length > BODY_LIMIT_BYTES) {
+        const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+        total += buf.length;
+        if (total > BODY_LIMIT_BYTES) {
           tooBig = true;
+          chunks.length = 0;
           try { req.destroy(); } catch {}
           reject(new Error('request body exceeds the 8 MiB cap'));
+          return;
         }
+        chunks.push(buf);
       });
-      req.on('end', () => { if (!tooBig) resolve(raw); });
+      req.on('end', () => { if (!tooBig) resolve(Buffer.concat(chunks, total).toString('utf8')); });
       req.on('error', reject);
     });
   }
@@ -519,11 +635,35 @@ function createHttpApi(deps) {
       return sendJson(res, 404, { ok: false, error: 'not found' });
     }
     let data;
+    let etag = null;
     try {
       const st = fs.statSync(file);
       if (!st.isFile()) return sendJson(res, 404, { ok: false, error: 'not found' });
-      data = fs.readFileSync(file);
+      /* REPAIR 2092 (lane C, low 7): in-memory static cache
+       * keyed by (mtime,size) — renderer assets (~1.45 MB JS)
+       * were sync-read from disk on every reload. The stat
+       * still runs per request so an updated file is never
+       * served stale; only the read is cached. ETag lets the
+       * renderer revalidate to a bodyless 304 on reload
+       * (cache-control stays no-cache: an app update must
+       * never be masked by a fresh-cache hit). */
+      etag = '"' + st.size + '-' + Math.round(st.mtimeMs) + '"';
+      const hit = staticCache.get(file);
+      if (hit && hit.mtimeMs === st.mtimeMs && hit.size === st.size) {
+        data = hit.data;
+      } else {
+        data = fs.readFileSync(file);
+        if (staticCache.size >= 64) staticCache.clear();
+        staticCache.set(file, { mtimeMs: st.mtimeMs, size: st.size, data });
+      }
     } catch { return sendJson(res, 404, { ok: false, error: 'not found' }); }
+    if (!isIndex && etag && req.headers['if-none-match'] === etag) {
+      const h304 = { etag, 'cache-control': 'no-cache' };
+      if (setCookie) h304['set-cookie'] = setCookie;
+      res.writeHead(304, h304);
+      res.end();
+      return;
+    }
     const ext = path.extname(file).toLowerCase();
     const headers = {
       'content-type': MIME[ext] || 'application/octet-stream',
@@ -534,6 +674,7 @@ function createHttpApi(deps) {
       'content-length': 0, // set below (injection changes the length)
     };
     if (setCookie) headers['set-cookie'] = setCookie;
+    if (etag && !isIndex) headers.etag = etag;
     if (isIndex) headers['cache-control'] = 'no-store';
     headers['content-length'] = data.length;
     res.writeHead(200, headers);
@@ -796,6 +937,21 @@ function createHttpApi(deps) {
      * was the only un-awaited async handler in the table. */
     { method: 'POST', pattern: ['api', 'shell', 'open'], run: async (c) => ({ opened: await needFn('shellOpen')(c.body.url) }) },
     { method: 'GET', pattern: ['api', 'meta'], run: () => needFn('meta')() },
+    /* REPAIR 2092 (A-M2): app-lock status/unlock — main owns
+     * the PIN verification + lockout; the renderer gate is
+     * only the face. Unlock answers as a RESULT
+     * ({unlocked, error?, retryAfterMs?}), never an envelope
+     * error, so a wrong PIN is data, not a transport failure. */
+    { method: 'GET', pattern: ['api', 'app-lock', 'status'],
+      run: () => (deps.appLock && typeof deps.appLock.status === 'function'
+        ? deps.appLock.status() : { armed: false, locked: false }) },
+    { method: 'POST', pattern: ['api', 'app-lock', 'unlock'],
+      run: async (c) => {
+        if (!deps.appLock || typeof deps.appLock.unlock !== 'function') {
+          return { unlocked: true, armed: false };
+        }
+        return deps.appLock.unlock(c.body && c.body.pin);
+      } },
     { method: 'POST', pattern: ['api', 'protection'], run: (c) => needFn('setProtection')(c.body.word) },
     { method: 'POST', pattern: ['api', 'reports', 'save-text'], run: (c) => needFn('saveTextFile')(c.body) },
     { method: 'POST', pattern: ['api', 'reports', 'daily'], run: (c) => needFn('saveDailyReport')(c.body) },
@@ -988,6 +1144,12 @@ function createHttpApi(deps) {
     const matched = matchRoute(req.method, pathname);
     if (matched && matched.badPath) return sendJson(res, 400, { ok: false, error: 'bad path' });
     if (!matched) return sendJson(res, 404, { ok: false, error: 'not found' });
+    /* REPAIR 2092 (A-M2): while app-locked, only the gate's
+     * own routes answer — a console riding the session cookie
+     * gets 423, not secrets/proc/store. */
+    if (appLockLocked() && !APP_LOCK_ALLOW.has(req.method + ' ' + pathname)) {
+      return sendJson(res, 423, { ok: false, error: 'app is locked — enter the PIN to unlock' });
+    }
     if (!isGet && hasBody(req) && !contentTypeIsJson(req)) {
       return sendJson(res, 415, { ok: false, error: 'content-type must be application/json' });
     }
@@ -1017,10 +1179,11 @@ function createHttpApi(deps) {
   }
 
   /* ---------- start / stop ---------- */
-  function forcedPort() {
-    const p = Number(process.env.PORT);
-    return Number.isInteger(p) && p >= 1 && p <= 65535 ? p : 0;
-  }
+  /* REPAIR 2092 (rescan 2091 lane D Low 8): no PORT env
+   * override — it forced the packaged build's HTTP-API
+   * port from inherited environment. Nothing in the tree
+   * sets PORT; the preferred port + EADDRINUSE fallback
+   * below is the whole policy. */
   function writePortFile() {
     try {
       fs.mkdirSync(path.dirname(portFilePath), { recursive: true });
@@ -1032,7 +1195,7 @@ function createHttpApi(deps) {
   }
   async function start() {
     if (server) return { port, portFile: portFilePath };
-    const preferred = forcedPort() || PREFERRED_PORT;
+    const preferred = PREFERRED_PORT;
     server = http.createServer(onRequest);
     /* keepAliveTimeout/headersTimeout discipline (D-07):
      * headersTimeout stays above keepAliveTimeout; the
@@ -1045,6 +1208,12 @@ function createHttpApi(deps) {
     server.headersTimeout = HEADERS_TIMEOUT_MS;
     server.requestTimeout = 0;
     server.on('upgrade', onUpgrade);
+    /* REPAIR 2092 (Low 5): periodic WS re-auth sweep. */
+    if (!wsSweepTimer) {
+      wsSweepTimer = setInterval(sweepWsClients,
+        deps.wsAuthSweepMs > 0 ? deps.wsAuthSweepMs : 30000);
+      if (typeof wsSweepTimer.unref === 'function') wsSweepTimer.unref();
+    }
     server.on('clientError', (_err, socket) => {
       try { socket.end('HTTP/1.1 400 Bad Request\r\n\r\n'); } catch {}
       try { socket.destroy(); } catch {}
@@ -1087,8 +1256,11 @@ function createHttpApi(deps) {
     return { port, portFile: portFilePath };
   }
   async function stop() {
+    if (wsSweepTimer) { clearInterval(wsSweepTimer); wsSweepTimer = null; }
     if (outputTimer) { clearTimeout(outputTimer); outputTimer = null; }
     outputQueue = [];
+    outputHead = 0;
+    outputFlushing = false;
     for (const c of [...clients]) {
       clients.delete(c);
       try { c.socket.destroy(); } catch {}

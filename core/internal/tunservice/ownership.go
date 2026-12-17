@@ -1,6 +1,9 @@
 package tunservice
 
-import "strings"
+import (
+	"bytes"
+	"strings"
+)
 
 // REPAIR 2091 (High 2): the TUN service used to install into
 // "Program Files\Firefox VPN" under the name FirefoxVPNTun and
@@ -25,6 +28,20 @@ import "strings"
 // administrator could forge them — they distinguish Ember's
 // install from another product's, which is the collision this
 // fixes. The unsigned-binary residual is owner-held.
+//
+// REPAIR 2092 (D-M2): those proofs are stale-able. In the
+// Ember-first-then-real-Firefox-VPN sequence the marker file and
+// the registry Owner/ClientDir values survive the foreign
+// install (it does not know to remove them), so proof alone
+// classified the foreign service in the legacy folder as
+// Ember's and the next Ember install/uninstall stopped and
+// replaced it. Legacy proof therefore also has to be bound to
+// the live binary: the executable actually registered (or
+// actually in the folder being cleaned) must carry Ember's
+// branding (binaryBranded). A real Firefox VPN binary does not;
+// every Ember build that ever installed into the legacy folder
+// does (the WFP provider name). The same binding gates legacy
+// folder cleanup, which used to run on the marker alone.
 
 // ownerMarkerName is the ownership marker file in the service
 // folder; ownerMarkerContent what Ember writes in it.
@@ -61,6 +78,29 @@ type ownershipProof struct {
 	// ClientDirRecorded: a ClientDir is recorded (only Ember's
 	// install writes one).
 	ClientDirRecorded bool
+	// BinaryBound: the live binary at BinaryPath carries
+	// Ember's branding (binaryBranded). Required for a legacy
+	// classification (D-M2): marker/registry proof without it
+	// may be stale leftovers beside a foreign binary.
+	BinaryBound bool
+}
+
+// binaryBranded reports whether an executable's bytes carry
+// Ember's name. This binds stale ownership proof to the live
+// binary (D-M2); it is not a signature — an administrator could
+// embed the string — the same class as the marker itself.
+func binaryBranded(data []byte) bool {
+	return bytes.Contains(data, []byte("Ralysnd Ember"))
+}
+
+// legacyCleanupAllowed decides whether the legacy folder may be
+// cleaned of Ember's known files: the service that lived there
+// was proven Ember's (live binary bound, classifyService), or
+// the folder carries the marker AND the executable in it is
+// Ember-branded. A stale marker beside a foreign executable
+// (D-M2) is never enough.
+func legacyCleanupAllowed(provenLegacy, marker, exeBound bool) bool {
+	return provenLegacy || (marker && exeBound)
 }
 
 // classifyService decides ownership of a service whose binary
@@ -76,7 +116,7 @@ func classifyService(proof ownershipProof, serviceDir, emberRoot, legacyDir stri
 	if dir == normalizePath(serviceDir) || underDir(binary, emberRoot) {
 		return ownershipEmber
 	}
-	if dir == normalizePath(legacyDir) &&
+	if dir == normalizePath(legacyDir) && proof.BinaryBound &&
 		(proof.Marker || proof.RegistryOwner || proof.ClientDirRecorded) {
 		return ownershipLegacyEmber
 	}

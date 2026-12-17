@@ -279,14 +279,49 @@ function createV2rayManager(deps) {
     return { removed };
   }
   sweepStaleTempConfigs(); // RR-4: crash leftovers die at manager birth (single-instance app)
+  /* REPAIR 2092 residual (B-L5 sibling, fail-closed): the
+   * throwaway ping/speed/validate cores get the SAME
+   * discipline proc-manager got in 2092. job.assign()
+   * reports failure by RETURNING an Error (job-object.js),
+   * which this used to discard — up to 16 credential-
+   * holding cores could run with no kill-on-host-death
+   * guarantee and orphan on a host crash. Now a returned
+   * or thrown failure kills the child (SIGKILL + stdio
+   * destroy, the killUnassignedChild2092 shape) and throws,
+   * refusing the verb before the core is fed or measured
+   * through. Backends with no mechanism to fail
+   * ('none'/pdeathsig) return null and are unaffected; no
+   * job wired at all stays a no-op (unwired/test shape).
+   * The kill is synchronous-fire-and-refuse (spawnThrowaway
+   * is sync); the child stays in allChildren until its
+   * exit lands, so quit-cancel still sees it, and a temp
+   * config the dying child still holds stays tracked in
+   * tempFiles for the quit/boot sweep. */
   function assignToJob(child) {
     allChildren.add(child);
     if (child && typeof child.once === 'function') {
       child.once('exit', () => allChildren.delete(child));
     }
-    if (job && typeof job.assign === 'function') {
-      try { job.assign(child); } catch { /* logged by job backend; quit cancel is the backstop */ }
+    if (!job) return;
+    let jerr = null;
+    try {
+      if (typeof job.assign !== 'function') throw new Error('job backend has no assign()');
+      jerr = job.assign(child);
+    } catch (e) { jerr = e; }
+    if (!jerr) return;
+    /* Refused child: swallow a late spawn 'error' (no other
+     * handler may be attached yet) so the refusal, not a
+     * host crash, is what the caller sees. */
+    if (child && typeof child.once === 'function') child.once('error', () => {});
+    try { if (child.stdin) child.stdin.destroy(); } catch {}
+    try { child.kill('SIGKILL'); } catch {
+      try { child.kill(); } catch {}
     }
+    try { if (child.stdout) child.stdout.destroy(); } catch {}
+    try { if (child.stderr) child.stderr.destroy(); } catch {}
+    throw new Error('job assignment failed (' +
+      String((jerr && jerr.message) || jerr) +
+      '); throwaway core killed rather than run without kill-on-host-death (fail-closed, B-L5)');
   }
 
   function xrayPath() {
@@ -389,7 +424,15 @@ function createV2rayManager(deps) {
       throw e;
     }
     if (tmp) childTemp.set(child, tmp);
-    assignToJob(child);
+    try {
+      assignToJob(child); // REPAIR 2092 residual: fail-closed (kills + throws)
+    } catch (e) {
+      /* Refused before the config is fed / port is awaited.
+       * Unlink now; if the dying child still holds the file
+       * it stays tracked in tempFiles for quit/boot sweep. */
+      if (tmp) { unlinkTemp(tmp); childTemp.delete(child); }
+      throw e;
+    }
     /* BUILD 2085: stdout too — xray errors are stdout-only. */
     let stderr = '';
     let stdout = '';
@@ -525,7 +568,7 @@ function createV2rayManager(deps) {
     const fallbackPin = normalizePin(p && p.fallbackPin);
     if (p && p.fallbackPin && !/^[0-9a-f]{64}$/.test(fallbackPin)) throw new Error('subscription fallback certificate pin is not a SHA-256 fingerprint (64 hex chars)');
     const hwid = String((p && p.hwid) || '');
-    const headers = { 'User-Agent': 'Ralysnd-Ember/2091' }; // BUILD 2083: build stamp
+    const headers = { 'User-Agent': 'Ralysnd-Ember/2092' }; // BUILD 2083: build stamp
     if (hwid) headers['x-hwid'] = hwid;
     /* BUILD 2062 FIX (review W-3): one pin for BOTH URLs was
      * wrong — the fallback is a different host with a different
@@ -895,7 +938,6 @@ function createV2rayManager(deps) {
       const out = await new Promise((resolve, reject) => {
         const child = spawnImpl(exe, engine === 'singbox' ? ['check', '-c', tmp] : ['run', '-test', '-config', tmp], { windowsHide: true, env: xraySpawnEnv(engine), cwd: require('path').dirname(exe) } /* BUILD 2069: engine-folder cwd, never inherited (packaged layout) */);
         childTemp.set(child, tmp);
-        assignToJob(child); // H-R3
         /* BUILD 2085: xray reports config rejections on STDOUT
          * ("Failed to start: ...", stderr empty — proven on
          * v26.12.8 firsthand). Reading stderr only made every
@@ -913,6 +955,13 @@ function createV2rayManager(deps) {
           clearTimeout(timer);
           resolve({ code, detail: coreErrorDetail(stdout, stderr) });
         });
+        /* H-R3 + REPAIR 2092 residual (fail-closed): assign
+         * AFTER the error/close handlers exist, so a refused
+         * (killed) child rejects cleanly instead of leaving
+         * an unhandled 'error' — and never validates
+         * unguaranteed. The finally below unlinks the temp
+         * config (tracked retry if the dying child holds it). */
+        try { assignToJob(child); } catch (e) { clearTimeout(timer); reject(e); }
       });
       if (out.code !== 0) throw new Error((engine === 'singbox' ? 'sing-box' : 'xray') + ' rejected the config (exit ' + out.code + '): ' + (out.detail || 'no detail'));
       return { valid: true };

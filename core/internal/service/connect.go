@@ -210,9 +210,13 @@ func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
 	ln := d.tun.listener
 	d.tun.mu.Unlock()
 	if ln != nil {
-		user, password := d.tunCredentials()
-		if dial, err := tun.SOCKS5Dialer(ln.Addr().String(), user, password); err == nil {
-			return socksOpener{dial: dial}
+		// A login that cannot be made (B-L3) means no TUN proof
+		// path; fall through to the engine listener rather than
+		// proving through a guessed login.
+		if user, password, err := d.tunCredentials(); err == nil {
+			if dial, err := tun.SOCKS5Dialer(ln.Addr().String(), user, password); err == nil {
+				return socksOpener{dial: dial}
+			}
 		}
 	}
 	if engine == nil || engine.listener == nil {

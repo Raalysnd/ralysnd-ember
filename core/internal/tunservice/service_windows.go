@@ -458,7 +458,61 @@ func classifyExisting(s *mgr.Service) (ownershipProof, serviceOwnership, error) 
 	if err != nil {
 		return proof, ownershipForeign, err
 	}
+	// REPAIR 2092 (D-M2): legacy proof counts only bound to the
+	// live binary — stale marker/registry values beside a real
+	// Firefox VPN binary in the legacy folder classify foreign.
+	if proof.BinaryPath != "" &&
+		strings.EqualFold(filepath.Clean(filepath.Dir(proof.BinaryPath)), filepath.Clean(legacy)) {
+		proof.BinaryBound = binaryBoundToEmber(proof.BinaryPath)
+	}
 	return proof, classifyService(proof, dir, root, legacy), nil
+}
+
+// binaryBoundToEmber reports whether the executable at path
+// carries Ember's branding (binaryBranded). An unreadable or
+// missing file is not bound: proof fails closed.
+func binaryBoundToEmber(path string) bool {
+	data, err := os.ReadFile(path)
+	return err == nil && binaryBranded(data)
+}
+
+// ServiceOwnership classifies the registered TUN service for
+// the host (REPAIR 2092, B-M1): the Electron converge and
+// ensure-running paths used to stop/start whatever service
+// carried the name, with no ownership check — merely launching
+// Ember stopped a real Firefox VPN's TUN service. The host now
+// asks here, where the classification lives (Ember folder /
+// legacy with live-binary-bound proof / foreign), and must
+// fail closed (touch nothing) on an error or "foreign".
+// It returns "absent", "ember", "legacy-ember", or "foreign",
+// and the registered binary path ("" when absent). Read-only:
+// nothing is stopped, started, or changed.
+func ServiceOwnership() (string, string, error) {
+	m, err := mgr.Connect()
+	if err != nil {
+		return "", "", fmt.Errorf("connecting to the service manager: %w", err)
+	}
+	defer m.Disconnect()
+	s, err := m.OpenService(tunapi.ServiceName)
+	if err != nil {
+		if errors.Is(err, windows.ERROR_SERVICE_DOES_NOT_EXIST) {
+			return "absent", "", nil
+		}
+		return "", "", fmt.Errorf("opening the %s service: %w", tunapi.ServiceName, err)
+	}
+	defer s.Close()
+	proof, ownership, err := classifyExisting(s)
+	if err != nil {
+		return "", proof.BinaryPath, err
+	}
+	switch ownership {
+	case ownershipEmber:
+		return "ember", proof.BinaryPath, nil
+	case ownershipLegacyEmber:
+		return "legacy-ember", proof.BinaryPath, nil
+	default:
+		return "foreign", proof.BinaryPath, nil
+	}
 }
 
 // removeOwnedFolder removes Ember's known files from a folder
@@ -717,13 +771,17 @@ func Install(user string) (err error) {
 	}
 	// Migrated: clean the legacy folder of Ember's known files
 	// only. Also clean a marked legacy folder left by an
-	// earlier migration. A legacy folder without Ember's
-	// marker that was not this service's home is another
-	// product's and is never touched.
-	if wasLegacy || markerPresent(legacyDir) {
+	// earlier migration — but only with the marker bound to
+	// the live executable in it (REPAIR 2092, D-M2): a stale
+	// marker beside a real Firefox VPN's files is that
+	// product's folder and is never touched.
+	if legacyCleanupAllowed(wasLegacy, markerPresent(legacyDir),
+		binaryBoundToEmber(filepath.Join(legacyDir, tunapi.ExeName))) {
 		if err := removeOwnedFolder(legacyDir); err != nil {
 			logx.Warn("cleaning the legacy TUN service folder %s failed err=%s", legacyDir, logx.Err(err))
 		}
+	} else if markerPresent(legacyDir) {
+		logx.Warn("leaving %s in place: its Ember marker is not bound to the executable there", legacyDir)
 	}
 	return nil
 }
@@ -816,10 +874,17 @@ func Uninstall() error {
 	if err != nil {
 		return err
 	}
-	if legacyProven || markerPresent(legacyDir) {
+	// REPAIR 2092 (D-M2): as in Install, the legacy folder is
+	// cleaned only proven, or marker + live Ember executable;
+	// a stale marker alone never deletes a foreign product's
+	// known-named files.
+	if legacyCleanupAllowed(legacyProven, markerPresent(legacyDir),
+		binaryBoundToEmber(filepath.Join(legacyDir, tunapi.ExeName))) {
 		if err := removeOwnedFolder(legacyDir); err != nil {
 			return err
 		}
+	} else if markerPresent(legacyDir) {
+		logx.Warn("leaving %s in place: its Ember marker is not bound to the executable there", legacyDir)
 	}
 	return nil
 }
@@ -890,12 +955,22 @@ func removeFolder(dir string) error {
 		!strings.EqualFold(filepath.Clean(dir), filepath.Clean(legacy)) {
 		return fmt.Errorf("refusing to remove %s", dir)
 	}
-	// The legacy folder is another product's home too: only
-	// Ember's marker (written by install migration or by
-	// removeSelf before deletion) proves it. The Ember folder
-	// may also be proven by the registry values.
+	// The legacy folder is another product's home too: Ember's
+	// marker (written by install migration or by removeSelf
+	// before deletion) proves it only bound to the live
+	// executable in the folder (REPAIR 2092, D-M2) — a stale
+	// marker beside a foreign binary proves nothing. The Ember
+	// folder may also be proven by the registry values.
 	isLegacy := strings.EqualFold(filepath.Clean(dir), filepath.Clean(legacy))
-	if !markerPresent(dir) && (isLegacy || (!registryOwner() && clientDir() == "")) {
+	if isLegacy {
+		if !legacyCleanupAllowed(false, markerPresent(dir),
+			binaryBoundToEmber(filepath.Join(dir, tunapi.ExeName))) {
+			logx.Warn("leaving %s in place: no live-binary-bound Ember ownership proof", dir)
+			return nil
+		}
+		return removeOwnedFolder(dir)
+	}
+	if !markerPresent(dir) && !registryOwner() && clientDir() == "" {
 		logx.Warn("leaving %s in place: no Ember ownership proof", dir)
 		return nil
 	}

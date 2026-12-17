@@ -8,7 +8,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/config"
@@ -140,16 +139,32 @@ func (t *tunSync) run(ctx context.Context) {
 	if t.refresh {
 		t.refreshService(ctx)
 	}
+	// REPAIR 2092 (C low8): the 1 s tick stays (it is how a
+	// mode/proxy change is noticed), but its steady-state
+	// work is now ~zero: the off status is reported on the
+	// transition into not-wanted, not re-reported (mutex +
+	// allocation in the daemon) every second forever. Any
+	// wanted period or live connection re-arms the report,
+	// so start/fail/lost statuses are always followed by an
+	// off report when the TUN stops being wanted.
+	offReported := true // reported just above
 	for {
 		wanted := t.host.TunWanted()
 		switch {
 		case wanted && t.conn == nil && !time.Now().Before(t.retryAt):
+			offReported = false
 			t.start(ctx)
 		case !wanted && t.conn != nil:
 			t.stop()
+			offReported = true // stop() reports TunOff
 		case !wanted:
 			t.failures, t.retryAt = 0, time.Time{}
-			t.host.SetTunStatus(service.TunStatus{State: service.TunOff})
+			if !offReported {
+				offReported = true
+				t.host.SetTunStatus(service.TunStatus{State: service.TunOff})
+			}
+		default:
+			offReported = false
 		}
 		t.syncPrograms()
 		t.syncUDPPorts()
@@ -193,10 +208,15 @@ func (t *tunSync) syncPrograms() {
 	if t.conn == nil || t.protocol < 2 {
 		return
 	}
-	programs := tunPrograms(t.host.TunPrograms())
-	if slices.Equal(programs, t.programs) {
+	// REPAIR 2092 (C low8): compare in place — converting to
+	// a fresh []tunapi.Program every 1 s tick allocated even
+	// when nothing changed. Conversion happens only on a
+	// real change.
+	host := t.host.TunPrograms()
+	if tunProgramsEqual2092(host, t.programs) {
 		return
 	}
+	programs := tunPrograms(host)
 	// A failed send ends the connection, and the events say so.
 	if t.conn.Send(tunapi.Message{Type: tunapi.TypePrograms, Programs: programs}) == nil {
 		t.programs = programs
@@ -213,6 +233,34 @@ func tunUDPPorts(ports []proxy.PortRange) []tunapi.PortRange {
 	return out
 }
 
+// tunProgramsEqual2092 / tunPortsEqual2092 compare the host's
+// lists with the converted lists last sent, without allocating
+// a conversion (C low8). Nil and empty compare equal, as
+// slices.Equal did.
+func tunProgramsEqual2092(host []config.TunProgram, sent []tunapi.Program) bool {
+	if len(host) != len(sent) {
+		return false
+	}
+	for i, p := range host {
+		if sent[i].Name != p.Name || sent[i].Path != p.Path || sent[i].UDPOnly != p.UDPOnly {
+			return false
+		}
+	}
+	return true
+}
+
+func tunPortsEqual2092(host []proxy.PortRange, sent []tunapi.PortRange) bool {
+	if len(host) != len(sent) {
+		return false
+	}
+	for i, r := range host {
+		if sent[i].From != r.From || sent[i].To != r.To {
+			return false
+		}
+	}
+	return true
+}
+
 // syncUDPPorts gives a running TUN the UDP ports the core takes again when
 // they changed (protocol 4). An older service keeps the
 // ports it opened with.
@@ -220,10 +268,11 @@ func (t *tunSync) syncUDPPorts() {
 	if t.conn == nil || t.protocol < 4 {
 		return
 	}
-	ports := tunUDPPorts(t.host.TunUDPPorts())
-	if slices.Equal(ports, t.udpPorts) {
+	host := t.host.TunUDPPorts()
+	if tunPortsEqual2092(host, t.udpPorts) {
 		return
 	}
+	ports := tunUDPPorts(host)
 	if t.conn.Send(tunapi.Message{Type: tunapi.TypeUDPPorts, UDPPorts: ports}) == nil {
 		t.udpPorts = ports
 		logx.Info("TUN: UDP ports through the VPN updated ranges=%d", len(ports))

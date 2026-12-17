@@ -138,17 +138,17 @@ function extractFn(src, marker) {
 }
 /* stamps + registration parity */
 {
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2091'),
-    'stamps: rail/footer 2091');
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2092'),
+    'stamps: rail/footer 2092');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2087') && tpl.includes('v2091') && tpl.includes('BUILD 2091'),
-    'stamps: templates 2091');
+  ok(!tpl.includes('v2091') && tpl.includes('v2092') && tpl.includes('BUILD 2092'),
+    'stamps: templates 2092');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const runner = fs.readFileSync(path.join(__dirname, 'run-stub-suites.cjs'), 'utf8');
   ok(ps1.includes("'build2084-stub-test.cjs'") &&
      runner.includes("'build2084-stub-test.cjs'") &&
-     /BuildNumber = 2091/.test(ps1),
-    'stamps: suite registered ps1+runner, BuildNumber 2091');
+     /BuildNumber = 2092/.test(ps1),
+    'stamps: suite registered ps1+runner, BuildNumber 2092');
   ok(appSrc.includes('armanlife'), 'laws: armanlife credited');
 }
 console.log('build2084: ' + (count - fails) + '/' + count);

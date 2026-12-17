@@ -3025,7 +3025,7 @@ test('T24 phase-4 PC fixes — TUN demand-start seam + converge steps 4/5 over a
   const { Converge } = require('../host/converge');
   const word = (s) => ({ 1: 'STOPPED', 2: 'START_PENDING', 3: 'STOP_PENDING', 4: 'RUNNING' }[s] || 'UNKNOWN');
   const services = new Map(Object.entries({
-    FirefoxVPNTun: { state: 1, binaryPath: '' },
+    FirefoxVPNTun: { state: 1, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\TunService\\firefox-vpn-tun.exe"' },
     'AmneziaWGTunnel$warp': { state: 4, binaryPath: '"C:\\Program Files\\Ralysnd Ember\\vendor\\amneziawg.exe"' },
     'AmneziaWGTunnel$mine': { state: 4, binaryPath: 'C:\\Program Files\\AmneziaWG\\amneziawg.exe' },
   }));

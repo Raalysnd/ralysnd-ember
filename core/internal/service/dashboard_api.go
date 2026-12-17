@@ -1005,16 +1005,32 @@ func (d *Daemon) testPassRepeats(place string, now time.Time) bool {
 // handleAppExit stops the proxy and ends the process hosting it (the tray).
 // Only local clients holding the local token may call it, so a browser on
 // another device cannot shut down a dashboard it would then lose.
+//
+// REPAIR 2092 (B-M2): the power-off happens first and
+// unconditionally. An adopted core — one the host found already
+// answering on the dashboard port and then drove (connect/power
+// through this API) — may have no ExitApp hook (started by hand,
+// from a terminal, or by an older build), and the old shape
+// answered 409 with the tunnel/system proxy still up and nobody
+// left owning them after the host quit. Now the proxy is turned
+// off and the TUN listener closed before the answer either way;
+// only the process itself may remain, named in the 409.
 func (s *dashboardServer) handleAppExit(w http.ResponseWriter, r *http.Request) {
 	if !s.d.hasLocalToken(r) {
 		writeError(w, http.StatusForbidden, "only the program on this computer can exit it")
 		return
 	}
+	s.d.SetOn(false)
+	s.d.CloseTunListener()
 	if s.d.ExitApp == nil {
-		writeError(w, http.StatusConflict, "this copy is not hosted by the tray or the desktop app; stop it where it runs (its terminal, or systemd)")
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"exiting":     false,
+			"powered_off": true,
+			"error":       "the proxy is off, but this copy is not hosted by the tray or the desktop app; stop it where it runs (its terminal, or systemd)",
+		})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]bool{"exiting": true})
+	writeJSON(w, http.StatusOK, map[string]bool{"exiting": true, "powered_off": true})
 	go s.d.ExitApp()
 }
 

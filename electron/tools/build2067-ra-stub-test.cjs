@@ -94,6 +94,7 @@ function makeWorld(src, opts) {
     console,
     window: { EmberV2raySubs: S },
     store: W.store,
+    vaultedValues: new Map(), /* REPAIR 2092 M3: persistProfiles reads it */
     currentScreen: 'home',
     renderV2rayList: () => {},
     settingGet: () => '',
@@ -177,7 +178,7 @@ function makeWorld(src, opts) {
       .length === 2 &&
      appSrc.includes('const stillMember = (store.subscriptions || []).includes(rec);'),
     'RA-0a import post-fetch + post-delete-loop rechecks, registry recheck present');
-  ok(appSrc.includes('const livePairs = pairs.filter(({ p }) => currentProfiles.includes(p));') &&
+  ok(appSrc.includes('const livePairs = pairs.filter(({ p }) => liveSet.has(p));') /* REPAIR 2092 M3: Set membership */ &&
      appSrc.includes('const livePairs = pairs.filter(({ sub }) => currentSubs.includes(sub));') &&
      appSrc.includes('store.subscriptions = [...livePairs.map(x => x.sub), ...extras];'),
     'RA-0b both persists filter snapshot to current identity; live-record assign');
@@ -529,7 +530,7 @@ function makeWorld(src, opts) {
    * removed: RA-10 disk revival returns. */
   {
     const mutated = appSrc.replace(
-      'const livePairs = pairs.filter(({ p }) => currentProfiles.includes(p));',
+      'const livePairs = pairs.filter(({ p }) => liveSet.has(p));', /* REPAIR 2092 M3 shape */
       'const livePairs = pairs;');
     ok(mutated !== appSrc, 'RA-18a harness: profiles filter mutation applied');
     const W = makeWorld(mutated, { holdVault: true });

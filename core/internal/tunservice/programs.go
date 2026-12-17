@@ -54,7 +54,10 @@ type programSet struct {
 }
 
 type programPins struct {
-	mu        sync.Mutex
+	// RWMutex (REPAIR 2092, C low8): pins are write-once per
+	// name/pattern, so the steady-state check is a read lock;
+	// the write lock is taken only on first sight.
+	mu        sync.RWMutex
 	byName    map[string]string // lower-case name -> normalized full path
 	byPattern map[string]string // pattern -> normalized folder
 }
@@ -131,12 +134,19 @@ func (s programSet) lookupPath(path string) (udpOnly, ok bool) {
 	if path == "" {
 		return false, false
 	}
-	if udpOnly, ok := s.paths[normalizePath(path)]; ok {
-		return udpOnly, true
+	// REPAIR 2092 (C low8): normalizePath allocates (separator
+	// rewrites + Clean + ToLower); skip it entirely when no
+	// path entries exist — the common name/pattern-only list
+	// paid it on every UDP packet.
+	if len(s.paths) > 0 {
+		if udpOnly, ok := s.paths[normalizePath(path)]; ok {
+			return udpOnly, true
+		}
 	}
 	name := programName(path)
-	if udpOnly, ok := s.names[strings.ToLower(name)]; ok {
-		if s.only || s.pinName(strings.ToLower(name), path) {
+	lower := strings.ToLower(name)
+	if udpOnly, ok := s.names[lower]; ok {
+		if s.only || s.pinName(lower, path) {
 			return udpOnly, true
 		}
 		return false, false
@@ -161,6 +171,12 @@ func (s programSet) pinName(name, path string) bool {
 		return true
 	}
 	normalized := normalizePath(path)
+	s.pins.mu.RLock()
+	pinned, ok := s.pins.byName[name]
+	s.pins.mu.RUnlock()
+	if ok {
+		return pinned == normalized
+	}
 	s.pins.mu.Lock()
 	defer s.pins.mu.Unlock()
 	if pinned, ok := s.pins.byName[name]; ok {
@@ -178,10 +194,19 @@ func (s programSet) pinPattern(pattern, path string) bool {
 		return true
 	}
 	dir := normalizePath(dirOf(path))
+	match := func(pinned string) bool {
+		return dir == pinned || strings.HasPrefix(dir, pinned+`\`)
+	}
+	s.pins.mu.RLock()
+	pinned, ok := s.pins.byPattern[pattern]
+	s.pins.mu.RUnlock()
+	if ok {
+		return match(pinned)
+	}
 	s.pins.mu.Lock()
 	defer s.pins.mu.Unlock()
 	if pinned, ok := s.pins.byPattern[pattern]; ok {
-		return dir == pinned || strings.HasPrefix(dir, pinned+`\`)
+		return match(pinned)
 	}
 	s.pins.byPattern[pattern] = dir
 	return true

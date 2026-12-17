@@ -164,11 +164,11 @@ function extractFn(src, marker) {
   ok(resets >= 4, 'V-4: latency reset on switch x2/reconnect/disconnect', String(resets));
   ok(/if \(ms == null\) \{\s*lanternLiveLatencyMs = null;/.test(appSrc),
     'V-4: selected server with no ms clears stale latency');
-  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2091'),
-    'stamps: rail/footer 2091 (2088 re-pin)');
+  ok(appSrc.includes('BUILD 2086') && appSrc.includes('v2092'),
+    'stamps: rail/footer 2092 (2088 re-pin)');
   const tpl = fs.readFileSync(path.join(electronDir, 'renderer', 'templates.json'), 'utf8');
-  ok(!tpl.includes('v2087') && tpl.includes('v2091') && tpl.includes('BUILD 2091'),
-    'stamps: templates 2091 (2088 re-pin)');
+  ok(!tpl.includes('v2091') && tpl.includes('v2092') && tpl.includes('BUILD 2092'),
+    'stamps: templates 2092 (2088 re-pin)');
   const ps1 = fs.readFileSync(path.join(electronDir, '..', 'scripts', 'build-windows.ps1'), 'utf8');
   const ps1List = [...ps1.match(/\$stubSuites = @\(([\s\S]*?)\n\)/)[1]
     .matchAll(/'([\w.-]+\.cjs)'/g)].map((m) => m[1]);

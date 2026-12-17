@@ -64,10 +64,14 @@ ok(blockedAlertDue(null) === false, 'due: null input -> no alert');
 
 // ---- fitStage math (incl. the FIX-ADV L5 1.5 clamp) ----
 const fitSrc = appSrc.match(/function fitStage\(\) \{[\s\S]*?\n\}/)[0];
+/* REPAIR 2092 (lane C): fitStage memoises on fitStageLast2092. */
+const fitDecl = appSrc.match(/let fitStageLast2092 = '';/);
+ok(!!fitDecl, 'fitStage memo declaration present (REPAIR 2092)');
+/* one eval below: let + function share scope */
 const stage = { style: {} };
 global.document = { querySelector: () => stage };
 global.window = { innerWidth: 0, innerHeight: 0 };
-eval(fitSrc);
+eval(fitDecl[0] + '\n' + fitSrc);
 const run = (w, h) => {
   window.innerWidth = w; window.innerHeight = h;
   stage.style = {};

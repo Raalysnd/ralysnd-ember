@@ -101,22 +101,37 @@ const (
 // tunMaxConnections bounds the TUN listener's connections: every app's.
 const tunMaxConnections = 4096
 
-// tunCredentials is the login of the TUN listener, made once per process.
-func (d *Daemon) tunCredentials() (user, password string) {
+// tunRand is crypto/rand.Read; tests replace it to prove the TUN
+// listener login fails closed when randomness fails (REPAIR 2092,
+// B-L3), as ensureProxyAuth already did for the proxy login.
+var tunRand = rand.Read
+
+// tunCredentials is the login of the TUN listener, made once per
+// process. A randomness failure is an error, never a known login:
+// the old shape ignored it and left "tun" / base64(24 zero bytes),
+// which any local program could use to reach the TUN listener
+// (full LAN access, no deny-local). Nothing is cached on failure,
+// so a later call retries instead of keeping a weak login.
+func (d *Daemon) tunCredentials() (user, password string, err error) {
 	d.tun.mu.Lock()
 	defer d.tun.mu.Unlock()
 	if d.tun.password == "" {
 		b := make([]byte, 24)
-		_, _ = rand.Read(b)
+		if _, err := tunRand(b); err != nil {
+			return "", "", fmt.Errorf("making the TUN listener login: %w", err)
+		}
 		d.tun.user, d.tun.password = "tun", base64.RawURLEncoding.EncodeToString(b)
 	}
-	return d.tun.user, d.tun.password
+	return d.tun.user, d.tun.password, nil
 }
 
 // OpenTunListener opens the TUN service's listener and returns its address
 // and login; CloseTunListener closes it.
 func (d *Daemon) OpenTunListener() (addr, user, password string, err error) {
-	user, password = d.tunCredentials()
+	user, password, err = d.tunCredentials()
+	if err != nil {
+		return "", "", "", err
+	}
 	d.tun.mu.Lock()
 	defer d.tun.mu.Unlock()
 	if d.tun.listener != nil {

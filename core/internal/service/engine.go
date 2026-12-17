@@ -140,6 +140,15 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 		_ = ln.Close()
 		return nil, err
 	}
+	// REPAIR 2092 (B-L3): the TUN listener's login is made here,
+	// before anything serves, and a randomness failure fails the
+	// engine start — a TUN SOCKS server with an empty or known
+	// login must never serve.
+	tunUser, tunPassword, err := d.tunCredentials()
+	if err != nil {
+		_ = ln.Close()
+		return nil, err
+	}
 
 	engine := &proxyEngine{
 		cfg: cfg,
@@ -199,7 +208,6 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 		return nil, errors.New("the SOCKS5 proxy is reachable from other devices without a password; set proxy.username and proxy.password")
 	}
 	go proxy.ServeSOCKS(ln, socks)
-	tunUser, tunPassword := d.tunCredentials()
 	tunSOCKS := proxy.NewSOCKSServer(routed, config.HandshakeTimeout, config.IdleTimeout, tunMaxConnections)
 	tunSOCKS.Auth = proxy.SOCKSCredentials(tunUser, tunPassword)
 	tunSOCKS.Notices = d.notices

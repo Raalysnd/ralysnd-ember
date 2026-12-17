@@ -192,6 +192,37 @@ function isAWGTunnelService(name) {
   return String(name).startsWith(AWG_TUNNEL_PREFIX);
 }
 
+/* REPAIR 2092 (rescan 2091 lane D Low 6 + Low 9):
+ * defaultProgramData validates the env value the way
+ * defaultScExe validates SystemRoot — the delete-data duty
+ * rmSync's <ProgramData>\Ralysnd Ember elevated, and a
+ * poisoned per-user ProgramData env redirected that delete.
+ * Only the real shape (<drive>:\ProgramData) is honoured;
+ * anything else falls back to C:\ProgramData. An explicit
+ * deps.programData (the stub suite) is the caller's word
+ * and is not second-guessed. */
+function defaultProgramData(env) {
+  const v = env && env.ProgramData;
+  return /^[A-Za-z]:\\ProgramData$/i.test(v || '') ? v : 'C:\\ProgramData';
+}
+
+/* isPathUnderDir(child, root) — lexical ownership prefix
+ * test with '.'/'..' collapsed (win32 normalize): a binary
+ * spelled <installRoot>\..\Firefox VPN\… must not read as
+ * Ember-owned. Both sides must be absolute Windows paths;
+ * anything else is foreign (fail closed). */
+function isPathUnderDir(child, root) {
+  const norm = (p) => {
+    const s = String(p || '').trim().replace(/\//g, '\\');
+    if (!path.win32.isAbsolute(s)) return null;
+    return path.win32.normalize(s).replace(/\\+$/, '').toLowerCase();
+  };
+  const c = norm(child);
+  const r = norm(root);
+  if (!c || !r) return false;
+  return c === r || c.startsWith(r + '\\');
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* createCleanup(deps) — the testable core. runUninstallCleanup
@@ -206,8 +237,7 @@ function createCleanup(deps) {
     try { if (typeof logger === 'function') logger(line); else logger.log(line); } catch {}
   };
   const scExe = deps.scExe || defaultScExe(process.env);
-  const programData = deps.programData ||
-    (process.env.ProgramData || 'C:\\ProgramData');
+  const programData = deps.programData || defaultProgramData(process.env);
   /* BUILD 2057 (L-14): a stat probe distinguishes "missing"
    * from "could not stat". Only a NOT_FOUND-class error
    * (ENOENT / ENOTDIR — the code on a real fs error, or the
@@ -316,9 +346,18 @@ function createCleanup(deps) {
     if (qc.code !== 0) return false;
     const raw = parseBinaryPathName(qc.stdout);
     if (!raw) return false;
-    const bin = raw.replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
-    const root2 = String(deps.installRoot).replace(/\//g, '\\').toLowerCase().replace(/\\+$/, '');
-    return bin === root2 || bin.startsWith(root2 + '\\');
+    /* Quoted path: the exe is the quoted segment (args
+     * follow). Unquoted: the path ends at its first .exe.
+     * Then the '..'-collapsing prefix test (Low 9). */
+    let bin = raw.trim();
+    if (bin.startsWith('"')) {
+      const close = bin.indexOf('"', 1);
+      if (close > 0) bin = bin.slice(1, close);
+    } else {
+      const i = bin.toLowerCase().indexOf('.exe');
+      if (i >= 0) bin = bin.slice(0, i + 4);
+    }
+    return isPathUnderDir(bin, deps.installRoot);
   }
 
   async function removeAWGTunnels(failures) {
@@ -630,6 +669,7 @@ async function runUninstallCleanup(opts) {
 module.exports = {
   runUninstallCleanup, createCleanup, defaultRun,
   parseServiceNames, parseServiceState, isAWGTunnelService,
+  defaultProgramData, isPathUnderDir,
   AWG_TUNNEL_PREFIX, OVPN_ADAPTER_NAME, FAILURE_REPORT_NAME, SC_ABSENT,
   STOP_POLL_MS, STOP_TIMEOUT_MS, GONE_TIMEOUT_MS,
   DEFAULT_RUN_TIMEOUT_MS, CLEANUP_DEADLINE_MS,

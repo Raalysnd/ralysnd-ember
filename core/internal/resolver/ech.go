@@ -119,7 +119,12 @@ func httpsQuery(host string) ([]byte, error) {
 		return nil, err
 	}
 	var id [2]byte
-	_, _ = rand.Read(id[:])
+	// REPAIR 2092 (B-L3 class): a failed randomness draw would
+	// leave a predictable DNS transaction ID (0); fail the query
+	// instead of sending it.
+	if _, err := rand.Read(id[:]); err != nil {
+		return nil, fmt.Errorf("making the DNS query id: %w", err)
+	}
 	var opt dnsmessage.ResourceHeader
 	if err := opt.SetEDNS0(1232, dnsmessage.RCodeSuccess, false); err != nil {
 		return nil, err

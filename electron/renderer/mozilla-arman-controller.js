@@ -177,6 +177,8 @@ class MozillaArmanController {
     this.unavailable = null;
     this._statusTimer = null;
     this._quickTimer = null;
+    this._pollWanted = false; // REPAIR 2092 (C low1): polling requested, timer may be hidden-paused
+    this._visibilityHandler = null;
     this._polling = false;
     this._tick = 0;
     this._failures = 0;
@@ -228,20 +230,55 @@ class MozillaArmanController {
   // Reads the status, and the accounts every third tick (the core reads them
   // from disk). One failed read while the core answered is retried at once.
   startStatusPolling() {
-    if (this._statusTimer) return;
-    this._statusTimer = setInterval(() => {
-      /* REPAIR 2090 perf: no status/accounts HTTP into a hidden
-       * window; the next visible tick (<=2 s) catches up.
-       * Explicit refresh() calls (connect etc.) are untouched. */
-      if (typeof document !== 'undefined' && document.hidden) return;
-      this.refresh().catch(() => {});
-    }, STATUS_POLL_MS);
+    if (this._pollWanted) return;
+    this._pollWanted = true;
+    /* REPAIR 2092 (C low1): PAUSE while hidden instead of
+     * waking every 2 s to check document.hidden (the 2090
+     * shape — no work hidden, but a timer wakeup forever in
+     * the tray). The interval is cleared on hide and
+     * recreated on show with an immediate catch-up refresh,
+     * so visible behaviour (2 s cadence, accounts every 3rd
+     * tick) is unchanged and return-from-tray is fresher
+     * than the old <=2 s wait. Explicit refresh() calls
+     * (connect etc.) are untouched. Where there is no
+     * document (stub suites) polling runs as before. */
+    if (typeof document !== 'undefined' &&
+        typeof document.addEventListener === 'function' && !this._visibilityHandler) {
+      this._visibilityHandler = () => {
+        if (!this._pollWanted || this._disposed) return;
+        if (document.hidden) this._pauseStatusTimer2092();
+        else { this._armStatusTimer2092(); this.refresh().catch(() => {}); }
+      };
+      document.addEventListener('visibilitychange', this._visibilityHandler);
+    }
+    if (typeof document !== 'undefined' && document.hidden) return; // armed on show
+    this._armStatusTimer2092();
     this.refresh().catch(() => {});
   }
 
-  stopStatusPolling() {
+  _armStatusTimer2092() {
+    if (this._statusTimer) return;
+    this._statusTimer = setInterval(() => {
+      /* Belt for a hide that raced the visibility handler:
+       * no status/accounts HTTP into a hidden window. */
+      if (typeof document !== 'undefined' && document.hidden) return;
+      this.refresh().catch(() => {});
+    }, STATUS_POLL_MS);
+  }
+
+  _pauseStatusTimer2092() {
     if (this._statusTimer) { clearInterval(this._statusTimer); this._statusTimer = null; }
     if (this._quickTimer) { clearTimeout(this._quickTimer); this._quickTimer = null; }
+  }
+
+  stopStatusPolling() {
+    this._pollWanted = false;
+    this._pauseStatusTimer2092();
+    if (this._visibilityHandler && typeof document !== 'undefined' &&
+        typeof document.removeEventListener === 'function') {
+      document.removeEventListener('visibilitychange', this._visibilityHandler);
+    }
+    this._visibilityHandler = null;
   }
 
   async refresh({ accountsToo = false } = {}) {
@@ -273,7 +310,14 @@ class MozillaArmanController {
         if (typeof this.deps.onStatus === 'function') {
           try { this.deps.onStatus(this.status, this.accounts); } catch { /* page paint must not break the poll */ }
         }
-        if ((this.unavailable && this.unavailable.problem === 'starting') || this._failures > 0) {
+        if (((this.unavailable && this.unavailable.problem === 'starting') || this._failures > 0) &&
+            this._pollWanted &&
+            !(typeof document !== 'undefined' && document.hidden)) {
+          /* REPAIR 2092 (C low1): no 250 ms retry wakeups
+           * while hidden either — the visibility handler's
+           * catch-up refresh on show covers it. _pollWanted
+           * also stops a refresh that was in flight across
+           * stopStatusPolling from re-arming a timer. */
           if (this._quickTimer) clearTimeout(this._quickTimer);
           this._quickTimer = setTimeout(() => { this.refresh().catch(() => {}); }, 250);
         }

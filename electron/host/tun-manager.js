@@ -39,7 +39,7 @@
  * proof, named in the workstream record — the suite drives
  * the seam with fixtures in the GetIfEntry2 result shape. */
 const NAME_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;   // manager.go nameRe (tun.go uses it too)
-const { TUN_SERVICE_NAME } = require('./win-service');
+const { TUN_SERVICE_NAME, tunServiceOwnedRoots } = require('./win-service');
 
 function bridgeFailureMessage(ps, lastErrorLine) {
   const detail = lastErrorLine || ps.lastErrorLine || ps.lastError || '';
@@ -584,26 +584,68 @@ class TunManager {
     if (!this.tunService || !this._serviceOurs) return { ok: true, skipped: 'not-ours' };
     if (typeof this.tunService.stopServiceSync !== 'function') return { ok: false, skipped: 'no-sync-seam' };
     try {
-      const r = this.tunService.stopServiceSync(TUN_SERVICE_NAME, 1500);
+      const r = this.tunService.stopServiceSync(TUN_SERVICE_NAME, 1500, this._ownedRoots());
       if (r && r.stopped) this._serviceOurs = false;
-      return { ok: !!(r && r.stopped) };
+      if (r && r.foreign) this._serviceOurs = false; // never ours — do not retry the stop
+      return { ok: !!(r && r.stopped), skipped: r && r.foreign ? 'foreign' : undefined };
     } catch { return { ok: false }; }
   }
 
+  /* REPAIR 2092 (A-M1): the Ember roots a FirefoxVPNTun
+   * binary may sit under (install root + canonical
+   * TunService folder — win-service.tunServiceOwnedRoots). */
+  _ownedRoots() {
+    return tunServiceOwnedRoots(this.corePaths && this.corePaths.root);
+  }
+
   async _ensureTunServiceRunning() {
+    /* REPAIR 2092 (A-M1): ownership is proven BEFORE any
+     * start — a present FirefoxVPNTun whose binary is not
+     * under an Ember root belongs to another app (real
+     * Firefox VPN) and is never started, stopped, or claimed
+     * as ours; the session refuses by name instead of
+     * start/stop-cycling a foreign SYSTEM service. An absent
+     * service is the bridge-install leg (ownership re-proven
+     * at stop time, so a foreign registration racing the
+     * install is still never stopped). No ownership seam =
+     * cannot prove = refuse a present service (fail closed). */
+    const svc = this.tunService;
+    if (typeof svc.query === 'function') {
+      let q;
+      try { q = await svc.query(TUN_SERVICE_NAME); }
+      catch (e) {
+        return { error: 'the TUN service (FirefoxVPNTun) could not be queried: ' + String((e && e.message) || e) };
+      }
+      if (q && q.error) return { error: 'the TUN service (FirefoxVPNTun) query failed: ' + q.error };
+      if (q && !q.absent) {
+        if (typeof svc.isEmberOwnedService !== 'function' ||
+            !(await svc.isEmberOwnedService(TUN_SERVICE_NAME, this._ownedRoots()))) {
+          this._serviceOurs = false;
+          this._log('ember-service: tun: FirefoxVPNTun is registered by another app (binary not under an Ember root) — left untouched; TUN session refused');
+          return { error: 'FirefoxVPNTun is registered by another app (for example Firefox VPN) — Ember will not start or stop it, so the TUN session cannot run. Remove the other app\u2019s TUN service or use system-proxy mode.' };
+        }
+      }
+    } else if (typeof svc.isEmberOwnedService !== 'function') {
+      return { error: 'the TUN service (FirefoxVPNTun) ownership cannot be proven in this build — refusing to start it' };
+    }
     let r;
     try {
-      r = await this.tunService.startService(TUN_SERVICE_NAME);
+      r = await svc.startService(TUN_SERVICE_NAME, this._ownedRoots());
     } catch (e) {
       return { error: 'the TUN service (FirefoxVPNTun) could not be started: ' + String((e && e.message) || e) };
     }
     if (!r) return { error: 'the TUN service (FirefoxVPNTun) start returned no result' };
     if (r.absent) {
       /* Absent now = our bridge/core installs and starts it
-       * for this session, so stopping it after is ours. */
+       * for this session, so stopping it after is ours —
+       * subject to the stop-time ownership re-proof. */
       this._serviceOurs = true;
       this._log('ember-service: tun: FirefoxVPNTun is not installed — the bridge will install it from the copy beside the helper');
       return {};
+    }
+    if (r.foreign) {
+      this._serviceOurs = false;
+      return { error: r.error || 'FirefoxVPNTun is registered by another app — Ember will not start or stop it' };
     }
     if (r.error) {
       return { error: 'the TUN service (FirefoxVPNTun) did not start: ' + r.error };
@@ -631,8 +673,12 @@ class TunManager {
       return;
     }
     try {
-      const r = await this.tunService.stopService(TUN_SERVICE_NAME);
-      if (r && r.stopped) this._serviceOurs = false;
+      /* REPAIR 2092 (A-M1): ownership re-proven inside
+       * stopService at stop time — the absent-then-installed
+       * leg can no longer stop a foreign service that
+       * registered in the race window. */
+      const r = await this.tunService.stopService(TUN_SERVICE_NAME, this._ownedRoots());
+      if (r && (r.stopped || r.foreign)) this._serviceOurs = false;
       if (r && r.error) {
         this._log('ember-service: tun.stop: FirefoxVPNTun did not stop (' + r.error + ') — left running; converge step 4 will observe it at the next launch');
       } else if (r && r.stopped && !r.alreadyStopped) {

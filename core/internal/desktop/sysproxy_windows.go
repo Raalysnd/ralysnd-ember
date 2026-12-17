@@ -156,9 +156,17 @@ func readBackup(server string) proxySetting {
 }
 
 // isOurs reports whether p is the setting this program makes for the
-// proxy at server.
+// proxy at server. REPAIR 2092 (rescan 2091 lane D Medium 3): the
+// server alone is not proof — socks=127.0.0.1:10808 is v2rayN's
+// default too, and a foreign v2rayN system proxy was claimed (and
+// restored away) by Ember. This program always writes its exact
+// bypass list and removes the setup script, so the claim requires
+// the full shape: exact server + exact bypass + no script. A
+// same-server foreign setting is taken over only by an explicit
+// set (which backs it up first), never by a restore.
 func (p proxySetting) isOurs(server string) bool {
-	return server != "" && p.enabled && p.server == server
+	return server != "" && p.enabled && p.server == server &&
+		p.override == systemProxyBypass && p.script == ""
 }
 
 // setSystemProxy points the user's proxy at server, keeping the previous
@@ -285,7 +293,15 @@ func clearSystemProxy() error {
 	return nil
 }
 
+// deleteBackup removes the PreviousProxy backup only when its Owner
+// marker proves this program family took it (REPAIR 2092 Medium 3):
+// the key is shared, and a foreign/absent Owner means it is not
+// Ember's to destroy — restore used to delete it unconditionally,
+// even when the backup was not used.
 func deleteBackup() {
+	if !strings.HasPrefix(backupOwner(), backupOwnerPrefix) {
+		return
+	}
 	_ = registry.DeleteKey(registry.CURRENT_USER, backupKey)
 	if parent := backupKey[:strings.LastIndex(backupKey, `\`)]; parent != "Software" {
 		_ = registry.DeleteKey(registry.CURRENT_USER, parent) // only when empty

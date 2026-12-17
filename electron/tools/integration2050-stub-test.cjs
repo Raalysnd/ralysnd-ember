@@ -205,7 +205,7 @@ function sectionMainPins() {
      ready.includes('processSeam, corePaths, procManager, proxySeam: wininetProxySeam'),
     'D: BUILD 2059 — main wires buildConvergeDeps with the live seams (lanternManager, processSeam, corePaths, procManager, wininetProxySeam); no deleted-engine seam survives');
   ok(main.includes("app.on('before-quit', async (e)") && main.includes('e.preventDefault()')
-    && main.includes('await quitSettle.settleForQuit()') && main.includes('quitSettled = true'),
+    && main.includes("await quitStepBounded('quit settle', 11000, () => quitSettle.settleForQuit())") && main.includes('quitSettled = true'), /* REPAIR 2092: bounded settle */
     'D: before-quit is HELD (preventDefault) while settleForQuit runs, then the quit proceeds');
   ok(main.includes("app.on('session-end'") && main.includes('quitSettle.syncSettle()'),
     'D: session-end runs the synchronous settle');
