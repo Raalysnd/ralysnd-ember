@@ -61,7 +61,7 @@ void main() {
         'same bridge-death teardown', () {
       expect(watch, contains('"psiphon-bridge-watch"'));
       expect(watch, contains('isDaemon = true'));
-      expect(watch, contains('Thread.sleep(5000)'));
+      expect(watch, contains('Thread.sleep(if (screenOn) 5000 else 30000)'));
       expect(
         watch,
         contains('bridgeStarted && !Tun2SocksManager.isRunning'),
@@ -76,7 +76,7 @@ void main() {
     test('startTunnel still arms the watcher after the core starts', () {
       final start = _region(
         svc,
-        'private fun startTunnel()',
+        'private fun startTunnel(gen: Long = 0)',
         'private fun beginSession()',
       );
       expect(
@@ -91,7 +91,7 @@ void main() {
 
     test('start, quality gate and escalation still queue on the worker',
         () {
-      expect(svc, contains('worker.execute { startTunnel() }'));
+      expect(svc, contains('worker.execute { startTunnel(gen) }'));
       expect(svc, contains('worker.execute { psiphonQualityCheck('));
       expect(svc, contains('escalateLadder("no tunnel in'));
     });

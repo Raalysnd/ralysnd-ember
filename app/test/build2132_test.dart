@@ -82,11 +82,11 @@ void main() {
       expect(branch, contains('break'));
       expect(
         branch,
-        contains('"error|\$tag|Your server could not be added: "'),
+        contains('"error|\${verdictTag(tag)}|Your server could not be added: "'),
       );
       expect(
         branch.indexOf('isAlreadyRegistered(event.removePrefix'),
-        lessThan(branch.indexOf('"error|\$tag|Your server could not be added: "')),
+        lessThan(branch.indexOf('"error|\${verdictTag(tag)}|Your server could not be added: "')),
       );
     });
   });
@@ -95,12 +95,12 @@ void main() {
     test('the ACTION_ADD_PRIVATE catch still surfaces real throws', () {
       expect(
         kt,
-        contains('"error|\$tag|Adding your private server failed: "'),
+        contains('"error|\${verdictTag(tag)}|Adding your private server failed: "'),
       );
     });
 
     test('registerPrivate still publishes ok|<tag> on success', () {
-      expect(regBody, contains('"ok|\$tag|\${System.currentTimeMillis()}"'));
+      expect(regBody, contains('"ok|\${verdictTag(tag)}|\${System.currentTimeMillis()}"'));
     });
 
     test('the idempotency rationale is recorded in a comment', () {

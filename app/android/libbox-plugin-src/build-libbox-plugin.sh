@@ -46,6 +46,15 @@ STDLIB_JAR="$(dirname "$KOTLIN_JAR")/kotlin-stdlib-${KOTLIN_VER:-2.2.21}.jar"
 for f in "$D8" "$ANDROID_JAR" "$KOTLIN_JAR" "$STDLIB_JAR" "$LIBS_DIR/libbox.aar"; do
   [ -f "$f" ] || { echo "MISSING: $f" >&2; exit 1; }
 done
+# Name the toolchain in the log: D8/ANDROID_JAR are "newest
+# installed" picks, so local and CI legitimately differ
+# (local build-tools 36 vs CI 37 on run 50003389558 — d8 9.2
+# there emits a LambdaMethod synthetic annotation class the
+# 36 build does not). Without this line that failure is a
+# blind hunt; with it, the delta is in the log.
+echo "d8: $D8 ($("$D8" --version 2>/dev/null | head -1))"
+echo "android.jar: $ANDROID_JAR"
+echo "kotlin compiler: $KOTLIN_JAR"
 
 CHECK_ONLY=0
 [ "${1:-}" = "--check-only" ] && CHECK_ONLY=1
@@ -98,6 +107,55 @@ echo "libbox-bridge.dex: bridgeplugin=$BRIDGE_PKG go=$BRIDGE_GO libbox=$BRIDGE_B
 if ls "$WORK/bridge/classes"/go "$WORK/bridge/classes"/io 2>/dev/null | grep -q .; then
   echo "bridge classes contain go.* or io.* definitions" >&2; exit 1
 fi
+# Defined-class split, checked HERE (seconds) and not only
+# by check-2182-gomobile.sh on the packaged APK (minutes
+# later): the strings counts above cannot see a foreign
+# DEFINED class — d8 9.2's LambdaMethod synthetic (build-
+# tools 37, run 50003389558) sailed through them and failed
+# the APK gate unnamed. Same rule as the gate: plugin =
+# go.* + libbox.* only; bridge = bridgeplugin only, plus at
+# most the one exact d8 LambdaMethod annotation class.
+python3 - "$WORK/libbox-plugin.dex" "$WORK/libbox-bridge.dex" <<'PYEOF'
+import struct, sys
+
+def defined(path):
+    data = open(path, 'rb').read()
+    (s_sz, s_off, t_sz, t_off, _pr_sz, _pr_off, _f_sz, _f_off,
+     _m_sz, _m_off, c_sz, c_off) = struct.unpack_from('<12I', data, 56)
+    def uleb(off):
+        v, s = 0, 0
+        while True:
+            b = data[off]; off += 1
+            v |= (b & 0x7F) << s
+            if not (b & 0x80):
+                return v, off
+            s += 7
+    strings = []
+    for i in range(s_sz):
+        (off,) = struct.unpack_from('<I', data, s_off + 4 * i)
+        _n, p = uleb(off)
+        strings.append(data[p:data.index(b'\x00', p)].decode('utf-8', 'replace'))
+    types = [strings[struct.unpack_from('<I', data, t_off + 4 * i)[0]]
+             for i in range(t_sz)]
+    return [types[struct.unpack_from('<I', data, c_off + 32 * i)[0]]
+            for i in range(c_sz)]
+
+plugin, bridge = defined(sys.argv[1]), defined(sys.argv[2])
+foreign = [c for c in plugin
+           if not c.startswith(('Lgo/', 'Lio/nekohasekai/libbox/'))]
+if foreign:
+    sys.exit(f"libbox-plugin.dex defines foreign classes: {sorted(foreign)}")
+ALLOWED = {'Lcom/android/tools/r8/annotations/LambdaMethod;'}
+foreign = [c for c in bridge
+           if not c.startswith('Lcom/ralysnd/ember/bridgeplugin/')
+           and c not in ALLOWED]
+synthetics = [c for c in bridge if c in ALLOWED]
+if foreign or len(synthetics) > 1:
+    sys.exit(f"libbox-bridge.dex defines foreign classes: {sorted(foreign)}"
+             + (f" (duplicate synthetic {synthetics})" if len(synthetics) > 1 else ""))
+print(f"defined-class split OK: plugin={len(plugin)} bridge={len(bridge)}"
+      f" (d8 synthetics={len(synthetics)})")
+PYEOF
 
 # -- 4. Ship (or compare) ----------------------------------------------------
 sha256sum "$WORK/libbox-plugin.dex" "$WORK/libbox-bridge.dex"

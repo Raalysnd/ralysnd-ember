@@ -374,9 +374,12 @@ void main() {
       // unique per-invocation config startInstance returns.
       expect(fn, contains('kill(instance.proc)'));
       expect(fn, contains('deleteQuietly(instance.configFile)'));
-      // Test cores are noauth: any LAN-sharing credentials
-      // left by a live-tunnel probe are cleared first.
-      expect(fn, contains('setSocksAuth("", "", port)'));
+      // Build 2205 round 3 (R2-1): the test core's inbound
+      // carries the loopback login and startInstance
+      // registers its account — serviceCheck must NOT clear
+      // it (that would leave the probe unauthenticated
+      // against its own core).
+      expect(fn, isNot(contains('setSocksAuth("", "", port)')));
     });
 
     test('the probes run four at a time with a bounded join', () {

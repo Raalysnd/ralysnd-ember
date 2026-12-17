@@ -151,6 +151,16 @@ const _dispositions = <String, (String, List<String>)>{
   // root (the dir excludes do not cover root files).
   'smart_iran.json': ('file', []),
   'battery-log.json': ('file', []),
+  // 2205r4 (R3-4): PowerTaintWatch's plug-in history
+  // marker, its lock, and the report-enabled flag —
+  // activity timestamps, never backup material. The
+  // scan sees the lock in interpolated form; that
+  // spelling is allowlisted because the literal
+  // battery-power.json.lock exclusion covers it.
+  'battery-power.json': ('file', []),
+  'battery-power.json.lock': ('file', []),
+  'battery-report-enabled': ('file', []),
+  '\$MARKER_FILE.lock': ('allow', []),
   'lantern_options.json': ('file', []),
   'aether_cfwarp_options.json': ('file', []),
   'aether_masque_options.json': ('file', []),

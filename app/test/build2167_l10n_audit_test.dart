@@ -153,7 +153,7 @@ void main() {
         onModeChanged: (_) {},
         onOpenServers: () {},
         onOpenAccounts: () {},
-        stopOtherEngine: () async {},
+        stopOtherEngine: () async => true,
       ),
     );
     _assertFaClean(tester, 'home');

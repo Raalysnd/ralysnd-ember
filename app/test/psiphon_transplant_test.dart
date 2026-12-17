@@ -227,7 +227,7 @@ void main() {
     final svc = kotlinSrc('PsiphonVpnService.kt');
 
     test('the TUN is raised before the core starts', () {
-      final startTunnel = svc.indexOf('private fun startTunnel()');
+      final startTunnel = svc.indexOf('private fun startTunnel(gen: Long = 0)');
       final establish = svc.indexOf('.establish()', startTunnel);
       final startCore = svc.indexOf('startPsiphonTunnel()', startTunnel);
       expect(establish, greaterThan(startTunnel));

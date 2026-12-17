@@ -438,7 +438,7 @@ void main() {
       // owner ended himself.
       final disconnect = _region(
         controller,
-        'Future<void> disconnect()',
+        'Future<bool> disconnect()',
         'Future<String> readLogs()',
       );
       expect(disconnect, contains('_watchdog.disarm()'));

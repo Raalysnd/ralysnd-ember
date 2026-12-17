@@ -178,7 +178,7 @@ void main() {
       expect(stop, isNot(contains("switchNotice = '';")));
       final disconnect = region(
         ctrl,
-        'Future<void> disconnect({\n    bool consumeChainExit = true,\n    Object? labInternalStopToken,\n    bool labAutomatic = false,\n  }) async {',
+        'Future<bool> disconnect({\n    bool consumeChainExit = true,\n    Object? labInternalStopToken,\n    bool labAutomatic = false,\n  }) async {',
         '\n  }\n',
       );
       expect(disconnect, contains("switchFailureReason = '';"));

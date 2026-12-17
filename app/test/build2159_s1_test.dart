@@ -444,12 +444,14 @@ void main() {
       final c = await loadedController();
       seedSentinels(c);
       await c.save();
-      // Build 2205 (scan 44): previous document stays; no
-      // sentinel is written plaintext as a fallback.
-      final disk = await stateFile().readAsString();
-      for (final s in _allSentinels) {
-        expect(disk.contains(s), isFalse, reason: 'vault failure leaked $s');
-      }
+      // Build 2205 (scan 44): fail closed — with no prior
+      // document, no file is created at all; no sentinel
+      // is written plaintext as a fallback.
+      expect(
+        await stateFile().exists(),
+        isFalse,
+        reason: 'vault failure must not create a plaintext document',
+      );
       expect(vault, isEmpty);
       expect(c.vaultWriteFailed, isTrue);
       expect(

@@ -253,7 +253,7 @@ void main() {
       final wait = region(
         dart,
         'Future<bool> _awaitWarpReady(',
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
       );
       // The old respawn-on-running-but-not-ready condition is
       // gone; spawning happens only when nothing runs.
@@ -295,7 +295,7 @@ void main() {
       final connect = region(
         dart,
         'Future<void> _connectSelected({Profile? profileOverride}) async {',
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
       );
       final provisionAt = connect.indexOf('_provisionWarpIdentityForChain();');
       expect(provisionAt, greaterThan(0));

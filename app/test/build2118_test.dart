@@ -106,7 +106,7 @@ void main() {
     expect(cell, isNot(contains('BoxFit.scaleDown')));
     expect(cell, contains('overflow: TextOverflow.ellipsis'));
     expect(cell, contains('Tooltip('));
-    expect(cell, contains('maxLines: 1'));
+    expect(cell, contains('maxLines: 2'));
   });
 
   test('shell header: 2118 no-Spacer split superseded by 2121', () {

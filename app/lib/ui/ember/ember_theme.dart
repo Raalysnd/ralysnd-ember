@@ -1191,39 +1191,55 @@ class EmberButton extends StatelessWidget {
           color: onTap == null ? Ember.cardSoft : null,
           borderRadius: BorderRadius.circular(999),
         ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (icon != null) ...[
-              Icon(
-                icon,
-                size: 19,
-                // Build 2050 (audit A-H2): a disabled button
-                // drops the gradient for a dark fill — the
-                // label/icon switch to the dim tone with it,
-                // instead of staying near-black on dark grey.
-                color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
-              ),
-              const SizedBox(width: 8),
-            ],
-            // Round-2 (scan 62): no shrink-to-fit — a long
-            // label wraps at full size and the pill grows.
-            // Flexible (loose) so the text takes its natural
-            // width when there is room and wraps when
-            // squeezed; every call site bounds the button
-            // (column stretch, Expanded, dialog actions).
-            Flexible(
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontSize: Ember.fontTitle,
-                  fontWeight: FontWeight.w800,
+        // Round-2 (scan 62): no shrink-to-fit — a long
+        // label wraps at full size and the pill grows.
+        // Flexible (loose) so the text takes its natural
+        // width when there is room and wraps when
+        // squeezed. mainAxisSize.min keeps the flex child
+        // legal under an unbounded width (a plain Row
+        // child — the AutoConnect Add button), where a
+        // max-size Row with a flex child is a layout
+        // error.
+        // The Align centres the content when the pill is
+        // stretched tight, and its width/height factors
+        // shrink-wrap the pill to the label's natural size
+        // under loose constraints (a dialog action, a
+        // plain Row child) instead of expanding to fill.
+        child: Align(
+          alignment: Alignment.center,
+          widthFactor: 1,
+          heightFactor: 1,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 19,
+                  // Build 2050 (audit A-H2): a disabled button
+                  // drops the gradient for a dark fill — the
+                  // label/icon switch to the dim tone with it,
+                  // instead of staying near-black on dark grey.
                   color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
                 ),
-                textAlign: TextAlign.center,
+                const SizedBox(width: 8),
+              ],
+              Flexible(
+                child: Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: Ember.fontTitle,
+                    fontWeight: FontWeight.w800,
+                    color: onTap == null
+                        ? Ember.dim
+                        : const Color(0xFF1A1206),
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     ),

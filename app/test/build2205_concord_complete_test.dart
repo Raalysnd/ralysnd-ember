@@ -590,7 +590,11 @@ void main() {
     test('shell names CONCORD and gates the proven word', () {
       final s = read('lib/ui/ember/ember_shell.dart');
       expect(s, contains("' • CONCORD'"));
-      expect(s, contains("sessionSidecarKind != 'concord'"));
+      // 2205r6 (F-1): the proven word gates on the shared
+      // predicate; the Concord-WG exclusion lives there.
+      expect(s, contains('xraySessionProven(_xray)'));
+      final wg = read('lib/ui/ember/wireguard_pages.dart');
+      expect(wg, contains("sessionSidecarKind == 'concord'"));
     });
 
     test('native stop waits out an in-flight start; sweep', () {

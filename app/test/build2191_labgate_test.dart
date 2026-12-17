@@ -1326,7 +1326,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) {} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (run end).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (run end): \$e', "
+          'ok: false, ); } } '
           'await AndroidCore.setDpiLabRunning(false); }',
         ),
       );
@@ -1719,7 +1723,7 @@ void main() {
         'await _xray.cancelDpiLabRunForUserAction('
             'stopOrigin: true);',
       );
-      expect(disconnectMode, contains('return true; }'));
+      expect(disconnectMode, contains('return stopped; }'));
     });
 
     test('only the two enqueue-gated timers carry '
@@ -2101,11 +2105,12 @@ void main() {
       // list.
       final native = _nativeTree();
       const ember = 'android/app/src/main/kotlin/com/ralysnd/ember/';
-      expect(_treeRegexCount(native, r'\baddAction\('), 13);
+      expect(_treeRegexCount(native, r'\baddAction\('), 15); // +2 IntentFilter power actions (MainActivity, battery taint)
       expect(_treeRegexFiles(native, r'\baddAction\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
         '${ember}LanternVpnService.kt',
+        '${ember}MainActivity.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
         '${ember}UrVpnService.kt',
@@ -2264,8 +2269,10 @@ void main() {
         androidCore,
         contains(
           'static Future<bool?> mozillaOnState() async { '
-          'try { return await _channel.invokeMethod<bool>('
-          "'mozillaOnState'); } catch (_) { return null; } }",
+          'try { return await _channel '
+          ".invokeMethod<bool>('mozillaOnState') "
+          '.timeout(const Duration(seconds: 10)); '
+          '} catch (_) { return null; } }',
         ),
       );
       // Declaration + the two run-start reads in the
@@ -2814,8 +2821,11 @@ void main() {
           'if (!_labRealPhaseOpen) return; '
           'if (_sessionZapretStrategy.isEmpty && '
           '!connecting) { '
-          'try { await ZapretPlatform.stop(); } '
-          'catch (_) { } } '
+          'try { await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -3014,8 +3024,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { '
-          'try { await ZapretPlatform.stop(); } '
-          'catch (_) { } } '
+          'try { await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -3027,7 +3040,8 @@ void main() {
       expect(end, isNot(contains('_labStateSample()')));
       expect(end, isNot(contains('_labExternalOn()')));
       expect(end, isNot(contains('_labRestoreDial = true')));
-      expect(end, isNot(contains('diagnostics.add(')));
+      // 2205r3: zapret stop outcome is journaled in end.
+      expect(end, contains('diagnostics.add('));
       final check = _region(
         controller,
         'Future<RealPathOutcome?> realPathCheck(',
@@ -3116,7 +3130,8 @@ void main() {
           '} finally { if (zapStarted && '
           '_sessionZapretStrategy.isEmpty && '
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); }',
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (release).');",
         ),
       );
       expect(check, isNot(contains('setOn(')));
@@ -3257,7 +3272,7 @@ void main() {
         kt('CoreService.kt'),
         contains(
           'ConnectWidget.noteLabRevokeStop(this) '
-          'turnOff(this) } override fun onDestroy()',
+          'turnOff(this) } override fun onCreate()',
         ),
       );
       expect(
@@ -3334,7 +3349,7 @@ void main() {
       expect(_treeRegexCount(native, r'\bsetClassName\s*\('), 0);
       expect(_treeRegexCount(native, r'\bsetClass\s*\('), 0);
       expect(_treeRegexCount(native, r'\.component\s*='), 0);
-      expect(_treeCount(native, 'Intent()'), 0);
+      expect(_treeRegexCount(native, r'\bIntent\(\)'), 0); // noteStopIntent() is not a bare Intent
       expect(
         _treeRegexCount(
           native,
@@ -3365,7 +3380,7 @@ void main() {
       // addAction in ANY form (legacy apply { }
       // included), exact — same 13 as the dotted
       // census in the round-2 group.
-      expect(_treeRegexCount(native, r'\baddAction\s*\('), 13);
+      expect(_treeRegexCount(native, r'\baddAction\s*\('), 15); // +2 IntentFilter power actions
     });
 
     test('census: exact manifest set, no service-alias, '
@@ -3467,7 +3482,7 @@ void main() {
       // as singbox/sudoku; plain literal names).
       expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 32); // +1 Concord
       expect(_treeCount(dartTree, "'app/android'"), 27);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 121);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 122); // +setBatteryReportEnabled (2205)
     });
   });
 
@@ -3709,8 +3724,10 @@ void main() {
       // PIN UPDATED by build 2193: 169 -> 172 total,
       // 116 -> 118 invokeMethod, 50 -> 51 map —
       // TrustTunnelBoxPlatform start/stop/state.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 176);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 121);
+      // 2205: +setBatteryReportEnabled invokeMethod,
+      // +_stateStrict invokeMapMethod(method) helper.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 178);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 122);
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3724,7 +3741,7 @@ void main() {
         'lib/core/android_core.dart',
         'lib/warp_country/warp_country.dart',
       ]);
-      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 52);
+      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 53);
       expect(_treeRegexCount(dartTree, r'\binvokeSetMethod\b'), 0);
       expect(
         _treeRegexCount(
@@ -4302,20 +4319,26 @@ void main() {
       // PIN UPDATED by build 2193: 169 -> 172 —
       // TrustTunnelBoxPlatform start/stop/state, all
       // plain literal first arguments.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 176);
+      // 2205: 178 total; 177 plain-literal first
+      // arguments + the _stateStrict(method) helper,
+      // whose callers all pass plain literals
+      // (singboxState/sudokuBoxState/concordState/
+      // zapretState/mieruState/dnscryptState + the
+      // trustTunnel wrapper).
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 178);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        176,
+        177,
       );
       expect(
         _treeRegexCount(
           dartTree,
           r'invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*[A-Za-z_$]',
         ),
-        0,
+        1, // _stateStrict's method parameter only
       );
       expect(
         _treeRegexCount(
@@ -4817,7 +4840,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        176,
+        177, // 2205: +setBatteryReportEnabled; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5184,7 +5207,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        176,
+        177, // 2205: +setBatteryReportEnabled; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -6544,10 +6567,12 @@ void main() {
       // re-pins the hash in the same commit, review-
       // visible. Lengths pinned beside the hashes.
       const pinned = <String, (int, String)>{
+        // 2205 scan 74/76/98: R8 + keepDebugSymbols for
+        // every vendored .so + legacy-packaging decision.
         'android/app/build.gradle.kts': (
-          18967,
-          'efca857efa79444708f5b5f21b4e790c5da1fdce'
-              'a1a001591da99e7cf67f95ea',
+          19116,
+          '40885fc750d71030e4e50398d8fe7406d45b1cf5'
+              'c2460b674d43f55b45973e13',
         ),
         'android/build.gradle.kts': (
           2621,

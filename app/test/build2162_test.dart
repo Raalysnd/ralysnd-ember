@@ -440,14 +440,19 @@ void main() {
         reason: 'recording before the connect poisons the cache on failure',
       );
       expect(raceBody.contains('dpiLabMemory.record'), isFalse);
-      // The adoption site records it, inside _connectSelected
-      // after the connected id is set.
-      expect(c.contains('_recordMethodRaceWin2162(p, racedWin2162);'), isTrue);
-      final adoption = c.indexOf('_connectedProfileId = p.id;');
-      final recordCall = c.indexOf(
-        '_recordMethodRaceWin2162(p, racedWin2162);',
+      // 2205 (scan 12): learning is deferred past adoption
+      // until the session's data proof passes — the win is
+      // parked as pending at adoption (after the connected
+      // id is set) and only flushed by a proof site.
+      expect(c.contains('_pendingRaceWin = racedWin2162;'), isTrue);
+      final adoption = c.lastIndexOf('_connectedProfileId = p.id;');
+      final parkCall = c.indexOf('_pendingRaceWin = racedWin2162;');
+      expect(parkCall, greaterThan(adoption));
+      expect(
+        c.contains('_recordMethodRaceWin2162(profile, race);'),
+        isTrue,
+        reason: 'the flush site records the parked win',
       );
-      expect(recordCall, greaterThan(adoption));
     });
   });
 

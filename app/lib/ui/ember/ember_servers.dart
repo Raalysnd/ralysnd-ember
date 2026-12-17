@@ -27,6 +27,7 @@ import 'profile_row.dart';
 import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'recycle_bin_page.dart';
+import 'wireguard_pages.dart';
 
 class EmberServers extends StatelessWidget {
   const EmberServers({
@@ -1289,13 +1290,10 @@ class _V2rayServersState extends State<_V2rayServers> {
         // The pushed page's top row state (pageLead mode):
         // derived exactly like _StatusStrip below.
         final stripOn = xray.state.running && !xray.warpSession;
-        final stripProfile = xray.sessionProfile ?? xray.selected;
-        // Round-3 (R2-1): Concord-dialed WireGuard needs
-        // the data proof, like the shell bar.
-        final stripProven =
-            xray.state.verified ||
-            (stripProfile?.protocol == Protocol.wireguard &&
-                xray.sessionSidecarKind != 'concord');
+        // 2205r6 (F-1): the shared proof predicate
+        // (verified / R3-3 WireGuard liveness), like the
+        // shell bar — running alone proves nothing.
+        final stripProven = xraySessionProven(xray);
         final stripWord = stripOn
             ? (stripProven
                   ? AppLocalizations.of(context).emberHomeConnected
@@ -2233,10 +2231,8 @@ class _StatusStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = xray.state.running && !xray.warpSession;
     final p = xray.sessionProfile ?? xray.selected;
-    final proven =
-        xray.state.verified ||
-        (p?.protocol == Protocol.wireguard &&
-            xray.sessionSidecarKind != 'concord');
+    // 2205r6 (F-1): shared proof predicate, as above.
+    final proven = xraySessionProven(xray);
     final word = on
         ? (proven
               ? AppLocalizations.of(context).emberHomeConnected

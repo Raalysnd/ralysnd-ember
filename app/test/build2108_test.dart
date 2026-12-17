@@ -314,7 +314,7 @@ void main() {
           'Drops every UDP packet to port 443, QUIC or not, so '
           'apps fall back to TCP. V2Ray sessions only — it '
           'does not cover DNS-over-QUIC, which resolves on '
-          'the local endpoint (build 2125, audit A25-35).',
+          'the local endpoint.',
         ),
         findsOneWidget,
       );

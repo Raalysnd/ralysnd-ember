@@ -295,7 +295,7 @@ void main() {
       final k = _read(
         'android/app/src/main/kotlin/com/ralysnd/ember/SubprocessCore.kt',
       );
-      expect(k, contains('fun stop(): Boolean'));
+      expect(k, contains('fun stop(stopGen: Long = -1): Boolean'));
       expect(k, contains('did not stop'));
       expect(k, contains('bytesWritten'));
     });

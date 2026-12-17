@@ -177,7 +177,10 @@ void main() {
       );
       final c = buildBridgeConfig(p);
       expect(c.containsKey('outbounds'), isFalse);
+      // 2205r2 (N10): captured IPv6 is rejected first
+      // when ipv6Route is off — never leaked direct.
       expect((c['route'] as Map)['rules'], [
+        {'action': 'reject', 'ip_version': 6},
         {'action': 'route', 'outbound': 'wg-ep'},
       ]);
     });
@@ -193,12 +196,15 @@ void main() {
           ((c['route'] as Map)['rules'] as List)
               .map((e) => (e as Map).cast<String, dynamic>())
               .toList();
-      expect(rules.length, 2);
-      expect(rules[0]['action'], 'route');
-      expect(rules[0]['domain_suffix'], ['ir']);
-      expect(rules[0]['outbound'], 'direct');
+      // 2205r2 (N10): the IPv6 reject rides first, then
+      // the .ir direct rule, then the catch-all.
+      expect(rules.length, 3);
+      expect(rules[0], {'action': 'reject', 'ip_version': 6});
+      expect(rules[1]['action'], 'route');
+      expect(rules[1]['domain_suffix'], ['ir']);
+      expect(rules[1]['outbound'], 'direct');
       // The catch-all still sends the rest to the endpoint.
-      expect(rules[1], {'action': 'route', 'outbound': 'wg-ep'});
+      expect(rules[2], {'action': 'route', 'outbound': 'wg-ep'});
       // The direct outbound the rule names exists.
       expect(c['outbounds'], [
         {'type': 'direct', 'tag': 'direct'},

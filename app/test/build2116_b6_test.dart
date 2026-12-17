@@ -217,9 +217,24 @@ void main() {
       final tmp = await Directory.systemTemp.createTemp('ember2129b6');
       addTearDown(() => tmp.delete(recursive: true));
       final coreDir = await Directory('${tmp.path}/core').create();
+      // 2205 scan 44: options persist fail-closed without
+      // a working vault (the private key rides it, never
+      // the document) — mock an in-memory vault.
+      final vault = <String, String>{};
       _mockAndroidChannel({
         'dataDir': (_) => coreDir.path,
         'lanternState': (_) => null,
+        'secretStore': (call) {
+          final args = call.arguments as Map;
+          vault[args['key'] as String] = args['value'] as String;
+          return true;
+        },
+        'secretLoad': (call) =>
+            vault[(call.arguments as Map)['key'] as String],
+        'secretDelete': (call) {
+          vault.remove((call.arguments as Map)['key'] as String);
+          return null;
+        },
       });
       final optionsFile = File('${tmp.path}/lantern_options.json');
       await optionsFile.writeAsString(
@@ -238,7 +253,7 @@ void main() {
               as Map<String, dynamic>;
       expect(doc['smartRouting'], isTrue);
       expect(doc['privateMode'], isFalse);
-      expect(doc['privateKey'], 'lantern://k');
+      expect(doc['privateKey'], isNull, reason: 'the key rides the vault, never the document (scan 44)');
       final second = LanternController();
       addTearDown(second.dispose);
       await second.load();

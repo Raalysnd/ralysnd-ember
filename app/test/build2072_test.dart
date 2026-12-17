@@ -336,8 +336,8 @@ void main() {
       expect(c, contains('_startWstunnel'));
       expect(c, contains('dnsttUnderlay: dnsttChained'));
       expect(c, contains('wgWstunnelPort: _sessionWgWstunnelPort'));
-      expect(c, contains('unawaited(DnsttPlatform.stop())'));
-      expect(c, contains('unawaited(WstunnelPlatform.stop())'));
+      expect(c, contains("reap('dnstt', DnsttPlatform.stop)"));
+      expect(c, contains("reap('wstunnel', WstunnelPlatform.stop)"));
       // Seamless switch refuses a wstunnel session.
       expect(c, contains('wstunnelSession: _sessionWgWstunnelPort != 0'));
       // The helper logs are in the viewer + Clear.

@@ -329,7 +329,7 @@ void main() {
       // key emberPsiphonPagesShiroBootstrap (en preserved).
       expect(
         pages.contains(
-            'label: AppLocalizations.of(context).emberPsiphonPagesShiroBootstrap'),
+            '.emberPsiphonPagesShiroBootstrap,'),
         isTrue,
       );
       // PIN UPDATED by build 2167 (WS4): 'Strong mode' is
@@ -337,7 +337,7 @@ void main() {
       // (en text preserved).
       expect(
         pages.contains(
-            'label: AppLocalizations.of(context).emberPsiphonPagesStrongMode'),
+            '.emberPsiphonPagesStrongMode,'),
         isTrue,
       );
       expect(pages.contains('s.shiroBootstrap = v'), isTrue);

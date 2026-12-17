@@ -136,10 +136,7 @@ void main() {
       // answering'.
       expect(
         servers,
-        contains(
-          'final proven = xray.state.verified || '
-          'p?.protocol == Protocol.wireguard;',
-        ),
+contains('final proven = xraySessionProven(xray);'),
       );
       // PIN UPDATED by build 2167 (WS4): 'Connected — not
       // answering' is localized now — ARB key

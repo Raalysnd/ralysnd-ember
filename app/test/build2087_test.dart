@@ -325,7 +325,7 @@ void main() {
       final connect = _region(
         dart,
         'Future<void> connect({\n    bool groupWalk = false,\n    bool labRestoreDial = false,\n    Object? labInternalStopToken,\n  }) async {',
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
       );
       expect(connect, contains('_warpProvisionFailed = false;'));
       final wg = _region(
@@ -427,7 +427,7 @@ void main() {
         // only the XRAY controller's disconnect gained the
         // {consumeChainExit} parameter (see the pin repair
         // note in the episode-flag test above).
-        'Future<void> disconnect() async',
+        'Future<bool> disconnect() async',
       );
       // PIN UPDATED by build 2096 (post-2095 audit M22):
       // the proof waits take the connect generation.
@@ -682,7 +682,7 @@ void main() {
       // keeps only the ladder moves it serializes.
       expect(svc.contains('"psiphon-start"'), isFalse);
       expect(svc.contains('"psiphon-stop"'), isTrue);
-      expect(svc.contains('worker.execute { startTunnel() }'), isTrue);
+      expect(svc.contains('worker.execute { startTunnel(gen) }'), isTrue);
       final watch = _region(
         svc,
         'private fun watchBridge()',
@@ -690,7 +690,7 @@ void main() {
       );
       expect(watch, isNot(contains('worker.execute')));
       expect(watch, contains('"psiphon-bridge-watch"'));
-      expect(watch, contains('Thread.sleep(5000)'));
+      expect(watch, contains('Thread.sleep(if (screenOn) 5000 else 30000)'));
     });
 
     test('F3: the process is NOT single-use any more — a '

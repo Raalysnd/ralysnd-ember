@@ -553,7 +553,7 @@ void main() {
 
     test('the prep confirm lists planned UPDATEs', () {
       final arena = _dartSrc('ui/ember/arena_page.dart');
-      expect(arena.contains("Text('\${p.name} — Update'"), isTrue);
+      expect(arena.contains('arenaUpdateSuffix(p.name)'), isTrue);
       expect(arena.contains('_confirmPrep(missing, updates)'), isTrue);
       expect(arena.contains('if (missing.isNotEmpty || updates.isNotEmpty)'), isTrue);
     });

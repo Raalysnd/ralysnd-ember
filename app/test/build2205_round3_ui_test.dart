@@ -19,6 +19,22 @@ import 'package:flutter_test/flutter_test.dart';
 
 String read(String path) => File(path).readAsStringSync();
 
+/// Build 2185 lock: every golden capture waits for the
+/// image decode first (batch4 shape).
+Future<void> _waitForImagesDecoded(WidgetTester tester) async {
+  final providers = <ImageProvider<Object>, BuildContext>{};
+  for (final element in find.byType(Image).evaluate()) {
+    final image = element.widget as Image;
+    providers.putIfAbsent(image.image, () => element);
+  }
+  await tester.runAsync(
+    () => Future.wait([
+      for (final entry in providers.entries)
+        precacheImage(entry.key, entry.value),
+    ]),
+  );
+}
+
 void main() {
   group('28 native power marker taint', () {
     test('marker inside the window taints, outside does not', () {
@@ -232,7 +248,15 @@ void main() {
           ),
           reason: f,
         );
-        expect(src, contains("sessionSidecarKind != 'concord'"), reason: f);
+        // 2205r6 (F-1): the Concord-WG exclusion moved
+        // into the one shared proof predicate; every
+        // surface reads it instead of a protocol leg.
+        expect(src, contains('xraySessionProven('), reason: f);
+        expect(
+          src,
+          isNot(contains("sessionSidecarKind != 'concord'")),
+          reason: f,
+        );
       }
       final aether = read('lib/ui/ember/aether_pages.dart');
       expect(aether, contains('!controller.exitUnverified'));
@@ -415,6 +439,7 @@ void main() {
     // so CI never fails on a missing golden file.
     const golden = 'test/screenshots/round3-bar-fa-unproven.png';
     if (File(golden).existsSync()) {
+      await _waitForImagesDecoded(tester);
       await expectLater(
         find.byType(MobileMapBar),
         matchesGoldenFile('screenshots/round3-bar-fa-unproven.png'),

@@ -26,7 +26,17 @@
 #       Java_mobile_Mobile__1init
 # Plus asset checks: both plugin dexes are present, the
 # plugin dex defines go.* + libbox.* (222 classes), and the
-# bridge dex defines bridgeplugin classes only.
+# bridge dex defines bridgeplugin classes only — plus, since
+# build-tools 37 (d8 9.2, CI run 50003389558), the ONE
+# synthetic annotation class d8 itself emits when it
+# desugars the bridge lambdas in debug mode:
+# Lcom/android/tools/r8/annotations/LambdaMethod;. That exact
+# class, at most once, is allowed; any other foreign class
+# still fails, and the failure now NAMES the offenders (the
+# 50003389558 hunt cost a full toolchain reproduction because
+# the old message only counted). compileSdk is 37, so
+# build-tools 37 is the intended toolchain — pinning d8 back
+# to 36 to dodge its own annotation would be the wrong fix.
 # Plus (e), build 2183 (L4): the recorded gomobile AARs are
 # pinned by sha256 (see EXPECTED_AARS below) — the counts
 # above pin the shape, not the provenance: a different AAR
@@ -243,15 +253,39 @@ else:
         ok(f"asset libbox-plugin.dex defines 222 classes (go={n_go}, libbox={n_lb}, other={n_other})")
     else:
         fail(f"asset libbox-plugin.dex defines {len(d)} classes (go={n_go}, libbox={n_lb}, other={n_other}; want 222/12/210/0)")
+        foreign = sorted(x for x in d
+                         if not x.startswith(('Lgo/', 'Lio/nekohasekai/libbox/')))
+        for c in foreign[:20]:
+            print(f"      foreign: {c}")
+        if len(foreign) > 20:
+            print(f"      ... and {len(foreign) - 20} more foreign classes")
 if bridge is None:
     fail("asset assets/libbox-bridge.dex missing")
 else:
     d, _ = read_dex(bridge)
+    # The only non-bridgeplugin class a correct rebuild may
+    # define: d8 >= 9.2 (build-tools 37) stamps its lambda
+    # synthetics with this annotation class in debug mode.
+    # Exact name, at most once — not a package allowance.
+    ALLOWED_SYNTHETICS = {'Lcom/android/tools/r8/annotations/LambdaMethod;'}
     n_bp = sum(1 for c in d if c.startswith('Lcom/ralysnd/ember/bridgeplugin/'))
-    if n_bp == len(d) and len(d) >= 3:
-        ok(f"asset libbox-bridge.dex defines {len(d)} classes, all bridgeplugin")
+    synthetics = [c for c in d if c in ALLOWED_SYNTHETICS]
+    foreign = [c for c in d
+               if not c.startswith('Lcom/ralysnd/ember/bridgeplugin/')
+               and c not in ALLOWED_SYNTHETICS]
+    if n_bp >= 3 and not foreign and len(synthetics) <= 1:
+        extra = f" + {len(synthetics)} d8 synthetic annotation" if synthetics else ""
+        ok(f"asset libbox-bridge.dex defines {len(d)} classes, {n_bp} bridgeplugin{extra}")
     else:
-        fail(f"asset libbox-bridge.dex defines {len(d)} classes, {n_bp} bridgeplugin (want all bridgeplugin, >=3)")
+        fail(f"asset libbox-bridge.dex defines {len(d)} classes, {n_bp} bridgeplugin "
+             f"(want >=3 bridgeplugin and no foreign classes beyond the one "
+             f"d8 LambdaMethod synthetic)")
+        for c in sorted(foreign)[:20]:
+            print(f"      foreign: {c}")
+        if len(foreign) > 20:
+            print(f"      ... and {len(foreign) - 20} more foreign classes")
+        if len(synthetics) > 1:
+            print(f"      duplicate synthetic: {synthetics}")
 
 libbox_so = load_lib('lib/arm64-v8a/libbox.so')
 if libbox_so is None:

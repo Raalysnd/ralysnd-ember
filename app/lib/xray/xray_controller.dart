@@ -14259,12 +14259,25 @@ class XrayController extends ChangeNotifier {
     await _connectWithFallbackGroup(allowGroupWalk: groupWalk);
   }
 
-  /// Per-network winner memory (build 2065, item 4): record the
-  /// selected profile as the winner for [networkKey] — called by
-  /// the shell only after the tunnel is up AND carried traffic.
-  Future<void> rememberWinnerForNetwork(String networkKey) async {
-    final p = selected;
-    if (p == null || networkKey.isEmpty) return;
+  /// Per-network winner memory (build 2065, item 4): record a
+  /// profile as the winner for [networkKey] — called by the
+  /// shell only after the tunnel is up AND carried traffic.
+  /// 2205r6 (F-2): [profileId] is the identity captured at
+  /// connect (the session's connected profile); when given,
+  /// THAT profile is learned, never the current selection —
+  /// a tap inside the learn window moves `selected` at once
+  /// while its switch is still in flight or failing, and the
+  /// proven session must not teach the memory the tapped,
+  /// unproven profile. An id that no longer names a profile
+  /// (deleted inside the window) learns nothing. Without
+  /// [profileId] the selection is learned (legacy callers).
+  Future<void> rememberWinnerForNetwork(
+    String networkKey, {
+    String? profileId,
+  }) async {
+    if (networkKey.isEmpty) return;
+    final p = profileId == null ? selected : _profileById(profileId);
+    if (p == null) return;
     if (settings.lastProfileByNetwork[networkKey] == p.id) return;
     settings.lastProfileByNetwork[networkKey] = p.id;
     await _save();

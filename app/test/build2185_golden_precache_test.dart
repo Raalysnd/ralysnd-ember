@@ -106,6 +106,7 @@ void main() {
       'test/home_r3_render_test.dart': (2, 1, 0),
       'test/build2196_render_test.dart': (3, 3, 0),
       'test/build2197_render_test.dart': (1, 1, 0),
+      'test/build2205_round3_ui_test.dart': (1, 1, 0),
     };
 
     test('all 13 golden files precache the tree providers', () {

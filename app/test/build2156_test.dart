@@ -492,7 +492,8 @@ void main() {
       // 2205r2 (N2): cascades AND the confirmations.
       expect('await _stopUr() && ok'.allMatches(shell).length,
           greaterThanOrEqualTo(7));
-      expect(shell, contains("case 8:\n          await _stopUr();"));
+      // 2205r3: confirmed-stop form.
+      expect(shell, contains("case 8:\n          stopped = await _stopUr();"));
     });
 
     test('the claim family maps the native name to mode 8', () {

@@ -211,9 +211,9 @@ void main() {
         // profiles and records on settings, through the
         // same build()-computed record closure.
         // PIN UPDATED by build 2195 (M4): the Manual card.
-        final at = servers.indexOf('members: _shown(_looseCache),');
+        final at = servers.indexOf('final members = _shown(_looseCache);');
         expect(at, greaterThanOrEqualTo(0));
-        final body = servers.substring(at, at + 900);
+        final body = servers.substring(at, at + 1400);
         expect(body, contains('xray.settings.looseLastPingMs ='));
         expect(body, contains('xray.settings.looseBestPingName = name;'));
         expect(body, contains('xray.settings.looseBestPingMs = ms;'));

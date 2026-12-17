@@ -438,7 +438,7 @@ void main() {
       final src = File('lib/xray/xray_controller.dart').readAsStringSync();
       final start = src.indexOf('Future<void> _connectSelected({Profile? profileOverride}) async {');
       final end = src.indexOf(
-        'Future<void> disconnect({\n    bool consumeChainExit = true,\n    Object? labInternalStopToken,\n    bool labAutomatic = false,\n  }) async {',
+        'Future<bool> disconnect({\n    bool consumeChainExit = true,\n    Object? labInternalStopToken,\n    bool labAutomatic = false,\n  }) async {',
       );
       expect(start, greaterThanOrEqualTo(0));
       expect(end, greaterThan(start));

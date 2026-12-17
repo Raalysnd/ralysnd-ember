@@ -540,7 +540,13 @@ void main() {
         throwsStateError,
       );
       expect(c.urAccounts, isEmpty);
-      expect(vault, isEmpty);
+      // The vault may hold the generated local-proxy
+      // password (load mints it); no URnetwork key may
+      // have been stored for the refused empty key.
+      expect(
+        vault.keys.where((k) => k.startsWith('urnetwork_api_key_')),
+        isEmpty,
+      );
       await Future<void>.delayed(const Duration(milliseconds: 100));
       c.dispose();
     });

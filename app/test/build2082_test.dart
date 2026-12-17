@@ -72,7 +72,8 @@ void main() {
       // localized now — the sheet reads it from the ARB key
       // emberOpenvpnPagesRemoveSaved (en text preserved:
       // 'Remove saved').
-      expect(dart, contains('label: AppLocalizations.of(context).emberOpenvpnPagesRemoveSaved'));
+      expect(dart, contains('.emberOpenvpnPagesRemoveSaved,'));
+      expect(dart, contains('MapActionPill('));
       expect(dart, contains('Icons.delete_outline_rounded'));
       expect(dart, contains('deleteCredentials(profile.credKey)'));
     });

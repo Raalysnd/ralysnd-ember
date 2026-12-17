@@ -2760,8 +2760,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// Build 2195 (analysis L5): whether the running
   /// engine's traffic is PROVEN, per the same evidence
   /// the bottom bar's state word uses — Mozilla's
-  /// confirmation, Xray's verified flag (WireGuard's
-  /// handshake is its proof), the other engines'
+  /// confirmation, the Xray session's shared proof
+  /// predicate (2205r6 F-1: verified / R3-3 WireGuard
+  /// liveness, never running alone), the other engines'
   /// connected state. The header must not claim
   /// PROTECTED for a session the bar calls
   /// "Connected — not answering".
@@ -2774,11 +2775,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             status.confirmedBy(core.lastTest);
       case 1:
       case 5:
-        final p = _xray.sessionProfile ?? _xray.selected;
-        return _xray.state.running &&
-            (_xray.state.verified ||
-                (p?.protocol == Protocol.wireguard &&
-                    _xray.sessionSidecarKind != 'concord'));
+        return xraySessionProven(_xray);
       // Build 2205 (scans 24/25): the engine's own
       // connected word is NOT proof. Lantern carries a
       // real proven flag; OpenVPN reports connected only
@@ -3455,16 +3452,35 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// 2205r5: learning takes the full proof bar
   /// ([xrayWinnerProofMet] — data proof, or settle + 128 KiB
   /// down + 8 KiB up), not any byte movement.
+  /// 2205r6 (F-2): the identity learned is captured HERE, at
+  /// connect — the session's connected profile, the network
+  /// key, and the session start — never read back after the
+  /// delay. Up to 2205r5 the learn read `selected` on the
+  /// then-current network 10 s later, so tapping another
+  /// server (selection moves at once, the switch runs async)
+  /// or changing network inside the window taught the winner
+  /// memory an unproven profile, or keyed the proven session
+  /// to the wrong network. After the delay the captured
+  /// session must still be the live one (same connected
+  /// profile, same session start) before its proof counts.
   Future<void> _recordXrayWinnerDelayed() async {
+    final profileId = _xray.connectedProfileId;
+    final networkKey = _currentNetworkKey;
+    final sinceMs = _xray.state.sinceMs;
+    if (profileId.isEmpty || networkKey.isEmpty) return;
     await Future<void>.delayed(const Duration(seconds: 10));
     if (!mounted) return;
+    if (_xray.connectedProfileId != profileId) return;
     final st = _xray.state;
-    if (_currentNetworkKey.isNotEmpty &&
-        xrayWinnerProofMet(
-          st,
-          nowMs: DateTime.now().millisecondsSinceEpoch,
-        )) {
-      await _xray.rememberWinnerForNetwork(_currentNetworkKey);
+    if (sinceMs != 0 && st.sinceMs != sinceMs) return;
+    if (xrayWinnerProofMet(
+      st,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    )) {
+      await _xray.rememberWinnerForNetwork(
+        networkKey,
+        profileId: profileId,
+      );
     }
   }
 
@@ -4759,17 +4775,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // proven in this process reads "Connected"; one
         // adopted after an app restart reads the honest
         // "Connected — not answering" until the adoption
-        // proof passes (the 2116 Mozilla word). The
-        // WireGuard protocol leg keeps "Connected": its
-        // proof is the handshake, not this flag.
-        // Build 2205 (Concord audit): WireGuard dialed by
-        // Concord is not handshake-proven by the tunnel
-        // being up — it reads Connected only on the data
-        // proof, like every other Concord dial.
-        final proven =
-            _xray.state.verified ||
-            (p?.protocol == Protocol.wireguard &&
-                _xray.sessionSidecarKind != 'concord');
+        // proof passes (the 2116 Mozilla word).
+        // 2205r6 (F-1): the shared proof predicate — a
+        // WireGuard session (this bar can carry one)
+        // proves by verified / R3-3 liveness, never by
+        // the protocol on running alone; Concord-dialed
+        // WireGuard by the data proof only.
+        final proven = xraySessionProven(_xray);
         return (
           on: on,
           busy: _xray.connecting,
@@ -4963,17 +4975,15 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         final wg = p != null && p.protocol == Protocol.wireguard ? p : null;
         final exit = _xray.exitInfo;
         // Build 2119 (audit F-02): same verified
-        // consumption as the V2Ray bar — a non-WireGuard
-        // session adopted unproven in this process does
-        // not read bare "Connected" here either.
-        // Build 2205 (Concord audit): WireGuard dialed by
-        // Concord is not handshake-proven by the tunnel
-        // being up — it reads Connected only on the data
-        // proof, like every other Concord dial.
-        final proven =
-            _xray.state.verified ||
-            (p?.protocol == Protocol.wireguard &&
-                _xray.sessionSidecarKind != 'concord');
+        // consumption as the V2Ray bar — a session adopted
+        // unproven in this process does not read bare
+        // "Connected" here either. 2205r6 (F-1): the
+        // shared proof predicate — plain WireGuard proves
+        // by verified / R3-3 liveness (handshake age,
+        // verified exit, counter bar), never by running
+        // alone; Concord-dialed WireGuard by the data
+        // proof only.
+        final proven = xraySessionProven(_xray);
         return (
           on: on,
           busy: _xray.connecting,

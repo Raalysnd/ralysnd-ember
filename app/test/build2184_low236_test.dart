@@ -388,12 +388,15 @@ void main() {
           .readAsStringSync();
       expect(accounts, contains('profiles: profiles,'));
       // Build 2205 (scan 90): summary derives from the
-      // shown (filtered) rows.
+      // shown (filtered) rows. Round-3 (R2-3): members
+      // derived once per card, shared by card + summary.
       expect(
         servers,
-        contains('profiles: _shown(_bySubCache[sub.id] ?? const []),'),
+        contains('final members = _shown(\n                              _bySubCache[sub.id] ?? const [],'),
       );
-      expect(servers, contains('profiles: _shown(_looseCache),'));
+      expect(servers, contains('final members = _shown(_looseCache);'));
+      expect('members: members,'.allMatches(servers).length,
+          greaterThanOrEqualTo(2));
     });
 
     testWidgets('Accounts band: summary matches tested rows '

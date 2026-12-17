@@ -30,6 +30,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/arena/arena_clean_ip.dart';
 import 'package:firefox_vpn/arena/arena_engine.dart';
 import 'package:firefox_vpn/arena/arena_models.dart';
@@ -84,6 +85,8 @@ class _FakeRaceClient extends ArenaRaceClient {
     String? sampleTestConfig,
     required List<String> archive,
     required int socksPort,
+    String socksUser = '',
+    String socksPass = '',
   }) async {
     startCalled = true;
     startArchive = archive;
@@ -99,6 +102,8 @@ class _FakeRaceClient extends ArenaRaceClient {
     CloudAccount account,
     String panel, {
     required int socksPort,
+    String socksUser = '',
+    String socksPass = '',
   }) async {
     deployCalls++;
     return (error: null, account: account);
@@ -476,6 +481,8 @@ void main() {
       final fake = _FakeRaceClient(doneState: _both500State());
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: ArenaPage(
             accounts: _FakeAccounts([both500Account()]),
             fetcher: PanelCandidatesFetcher(http: both500Http()),
@@ -534,6 +541,8 @@ void main() {
       final fake = _FakeRaceClient(doneState: _both500State());
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: ArenaPage(
             accounts: _FakeAccounts([both500Account()]),
             fetcher: PanelCandidatesFetcher(http: both500Http()),
@@ -618,6 +627,8 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: ArenaPage(
             accounts: _FakeAccounts([account]),
             fetcher: PanelCandidatesFetcher(http: http),

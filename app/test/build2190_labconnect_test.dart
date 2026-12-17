@@ -754,8 +754,11 @@ void main() {
           'if (!_labRealPhaseOpen) return; '
           'if (_sessionZapretStrategy.isEmpty && '
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1006,13 +1009,13 @@ void main() {
         'the controller hook vetoes and waits out restore', () {
       final stopXray = _region(
         shell,
-        'Future<void> stopXray()',
+        'Future<bool> stopXray()',
         'bool _showVpnDenied(',
       );
       _before(
         stopXray,
         'await _xray.cancelDpiLabRunForUserAction();',
-        'await _xray.disconnect();',
+        'ok = await _xray.disconnect() && ok;',
       );
       final disconnectMode = _region(
         shell,
@@ -1101,7 +1104,12 @@ void main() {
       expect(
         attempt,
         contains(
-          'if (state.running) await _stopTunnel(); '
+          // 2205: unconfirmed stop throws before the
+          // Lab re-check; deferral stays un-charged.
+          'if (state.running && !await _stopTunnel()) { '
+          "throw StateError( 'The previous engine did not stop, so the new ' "
+          "'connection was not started. Disconnect it first, ' "
+          "'then connect again.', ); } "
           'if (_dpiLabRunning) { _reconnectAttempts--; '
           '_deferReconnectForLabRun(); return; }',
         ),
@@ -1254,7 +1262,7 @@ void main() {
         'and zap release ownership', () {
       final disconnect = _region(
         controller,
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
         'void _consumePendingChainExit()',
       );
       // LC2-2: origin token, not the global flags.
@@ -1342,8 +1350,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } }',
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (release).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (release): \$e', "
+          'ok: false, ); } } }',
         ),
       );
       expect(check, isNot(contains('_stopTunnel')));
@@ -1462,7 +1473,11 @@ void main() {
           // ownership AND not-connecting guarded.
           'if (_sessionZapretStrategy.isEmpty && '
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) {} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (run end).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (run end): \$e', "
+          'ok: false, ); } } '
           'await AndroidCore.setDpiLabRunning(false); }',
         ),
       );
@@ -1485,8 +1500,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1641,7 +1659,7 @@ void main() {
         'await _bootstrap.prepareIfNeeded(',
         'if (_labRunStartedAfterAction) {',
       );
-      _before(mozilla, 'if (_labRunStartedAfterAction) {', 'await stopXray();');
+      _before(mozilla, 'if (_labRunStartedAfterAction) {', 'if (!await stopXray()) {');
       final backup = _region(
         shell,
         'Future<void> _toggleMozillaWithWarpBackup(',
@@ -1718,8 +1736,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false;',
         ),
@@ -1979,8 +2000,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false; '
           "_labProgressCandidateId = ''; "
@@ -1994,7 +2018,7 @@ void main() {
       // Disconnect waits the restore dial out, then stops.
       final disconnect = _region(
         controller,
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
         'void _consumePendingChainExit()',
       );
       expect(
@@ -2011,7 +2035,7 @@ void main() {
           'final after = await _labStateSample(); '
           'if (_tunnelGen == genAtSample && '
           '(after.running || _labSampleFailed(after))) { '
-          'await _stopTunnel(); }',
+          'if (!await _stopTunnel()) return false; }',
         ),
       );
       // Native seq: only notification stops advance it.
@@ -2120,7 +2144,7 @@ void main() {
       // Controller: automatic disconnect exemption.
       final disconnect = _region(
         controller,
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
         'void _consumePendingChainExit()',
       );
       expect(
@@ -2346,7 +2370,7 @@ void main() {
       expect(_count(mozilla, 'if (_labRunStartedAfterAction)'), 3);
       _before(
         mozilla,
-        'await stopXray();',
+        'if (!await stopXray()) {',
         "'started while the previous session was '",
       );
       _before(
@@ -3088,8 +3112,11 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false;',
         ),
@@ -3676,7 +3703,8 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); }',
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (release).');",
         ),
       );
       for (final banned in [
@@ -3706,15 +3734,18 @@ void main() {
           // guarded by session-empty + !connecting
           // (the controller field).
           '!connecting) { try { '
-          'await ZapretPlatform.stop(); } catch (_) { '
-          '} } '
+          'await ZapretPlatform.stop(); '
+          "diagnostics.add('zapret', 'Lab Zapret proxy stopped (phase close).'); "
+          '} catch (e) { diagnostics.add( '
+          "'zapret', 'Lab Zapret stop failed (phase close): \$e', "
+          'ok: false, ); } } '
           '_labRealPhaseOpen = false; '
           '_labRealCheckActive = false;',
         ),
       );
       final disconnect = _region(
         controller,
-        'Future<void> disconnect({',
+        'Future<bool> disconnect({',
         'void _consumePendingChainExit()',
       );
       expect(
@@ -3724,7 +3755,7 @@ void main() {
           'final after = await _labStateSample(); '
           'if (_tunnelGen == genAtSample && '
           '(after.running || _labSampleFailed(after))) { '
-          'await _stopTunnel(); }',
+          'if (!await _stopTunnel()) return false; }',
         ),
       );
     });
@@ -3744,7 +3775,7 @@ void main() {
       // wait loop is deleted with the TUN borrow, so
       // the check region drops to zero raw reads and
       // the controller total drops by one.
-      expect(_count(flat, 'XrayPlatform.state()'), 17); // +1 coreProblemSeq baseline
+      expect(_count(flat, 'XrayPlatform.state()'), 16); // 2205: one raw read converted to strict/fresh
       final regions = <String, (String, String, int)>{
         'per-probe': (
           'Future<void> _checkLabNativeStopSeq()',
@@ -3772,7 +3803,7 @@ void main() {
           0,
         ),
         'disconnect': (
-          'Future<void> disconnect({',
+          'Future<bool> disconnect({',
           'void _consumePendingChainExit()',
           0,
         ),

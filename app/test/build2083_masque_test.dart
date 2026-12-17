@@ -95,7 +95,7 @@ void main() {
       final at = kt.indexOf('private fun bringUp(');
       expect(at, greaterThan(0));
       final body = kt.substring(at, kt.indexOf('private fun awaitConnected', at));
-      expect(body.contains('awaitConnected(opts.scan)'), isTrue);
+      expect(body.contains('awaitConnected(opts.scan, deadlineMs)'), isTrue);
       // Build 2116 (B5-1, DELIBERATE RE-POINT): the proof
       // ORDER reversed — the data proof now runs FIRST and
       // the trace is the tri-state warpProofOutcome()
@@ -104,11 +104,11 @@ void main() {
       // The pin's intent is unchanged: both proofs gate
       // the rung before any TUN. awaitWarpProof() is gone
       // by design.
-      expect(body.contains('warpProofOutcome()'), isTrue);
+      expect(body.contains('warpProofOutcome(proofDeadline)'), isTrue);
       expect(body.contains('dataProbe()'), isTrue);
       expect(
         body.indexOf('dataProbe()'),
-        lessThan(body.indexOf('warpProofOutcome()')),
+        lessThan(body.indexOf('warpProofOutcome(proofDeadline)')),
         reason: 'the data proof runs before the trace verdict (2116)',
       );
       // Every failure path stops the engine.

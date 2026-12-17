@@ -229,7 +229,7 @@ void main() {
         contains(
           'val ipv6Route = '
           'call.argument<Boolean>("ipv6Route") ?: false '
-          'inControl(result) { '
+          'inProof(result) { '
           'XrayTester.realPathFetch( '
           'this, url, minBytes, timeoutMs, '
           'socksPort, socksUser, socksPass, '

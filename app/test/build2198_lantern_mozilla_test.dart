@@ -99,7 +99,7 @@ void main() {
   group('mediums', () {
     test('private registration: stale verdict cleared, unique stamp', () {
       expect(lanternKt, contains('LanternStateStore.privateResult = ""'));
-      expect(lanternKt, contains('"ok|\$tag|\${System.currentTimeMillis()}"'));
+      expect(lanternKt, contains('"ok|\${verdictTag(tag)}|\${System.currentTimeMillis()}"'));
       // Owner guard: silence still registers (working path).
       expect(lanternKt, contains('silence still reads'));
     });

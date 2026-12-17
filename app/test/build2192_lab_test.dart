@@ -600,12 +600,12 @@ void main() {
       // Lab-orphaned proxy is stopped at connect entry
       // while no session owns it, before the other
       // engine is stopped / the tunnel funnel runs.
+      // 2205: reap failures are journaled, not swallowed.
       const reap =
           'if (_sessionZapretStrategy.isEmpty) {\n'
           '      try {\n'
           '        await ZapretPlatform.stop();\n'
-          '      } catch (_) {}\n'
-          '    }';
+          '        if (ZapretPlatform.lastStopError.isNotEmpty) {';
       final warp = region(
         'Future<void> connectWarp(',
         'Future<bool> renewWarpIdentity()',
@@ -613,7 +613,7 @@ void main() {
       expect(warp, contains('connecting = true;\n    $reap'));
       expect(
         warp.indexOf(reap),
-        lessThan(warp.indexOf('await stopOtherEngine?.call();')),
+        lessThan(warp.indexOf('await stopOtherEngine?.call() == false')),
       );
       final bridge = region(
         'Future<bool> _connectBridge(Profile p)',
@@ -625,7 +625,7 @@ void main() {
       );
       expect(
         bridge.indexOf(reap),
-        lessThan(bridge.indexOf('await stopOtherEngine?.call();')),
+        lessThan(bridge.indexOf('await stopOtherEngine?.call() == false')),
       );
       final awg = region(
         'Future<bool> _connectAwg(Profile p)',
@@ -634,7 +634,7 @@ void main() {
       expect(awg, contains('connecting = true;\n    $reap'));
       expect(
         awg.indexOf(reap),
-        lessThan(awg.indexOf('await stopOtherEngine?.call();')),
+        lessThan(awg.indexOf('await stopOtherEngine?.call() == false')),
       );
     });
 

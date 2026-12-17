@@ -739,7 +739,10 @@ void main() {
             '?: return mapOf( '
             '"ok" to 0, "ms" to -1, "bytes" to 0, '
             '"status" to -1, "error" to "core", ) '
-            'try { setSocksAuth("", "", port) '
+            // 2205r3 (R2-1): startInstance registers the
+            // test core's account; clearing it here would
+            // break the fetch's own auth.
+            'try { '
             'return fetchViaSocks(port, url, minBytes, timeoutMs) '
             '} finally { try { kill(instance.proc) } '
             'finally { deleteQuietly(instance.configFile) } }',

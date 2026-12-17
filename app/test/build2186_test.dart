@@ -111,10 +111,22 @@ void main() {
     });
 
     test('connecting forced true: override does not survive retry', () async {
+      // 2205 (scan 4): the retry proceeds only on a
+      // CONFIRMED stop — the mock state read must report
+      // the tunnel down, or retryWithLoweredMtu rightly
+      // refuses before connect() is ever reached.
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
             const MethodChannel('app/android'),
-            (_) async => null,
+            (call) async => call.method == 'xrayState'
+                ? <String, Object?>{
+                    'running': false,
+                    'name': '',
+                    'sinceMs': 0,
+                    'up': 0,
+                    'down': 0,
+                  }
+                : null,
           );
       final controller = XrayController();
       addTearDown(controller.dispose);

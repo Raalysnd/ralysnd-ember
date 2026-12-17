@@ -152,7 +152,7 @@ void main() {
     test('the shell bars show the unverified word until proven', () {
       final src = File('lib/ui/ember/ember_shell.dart').readAsStringSync();
       expect(src, contains('Connected — not answering'));
-      expect(src, contains('_xray.state.verified'));
+      expect(src, contains('xraySessionProven(_xray)'));
     });
   });
 

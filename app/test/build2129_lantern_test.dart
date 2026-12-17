@@ -173,7 +173,7 @@ void main() {
       // And the Kotlin side hands the port as a string of the
       // parsed int.
       expect(kt.contains('port.toString()'), isTrue);
-      expect(kt.contains('"error|\$tag|Your server could not be added: "'), isTrue);
+      expect(kt.contains('"error|\${verdictTag(tag)}|Your server could not be added: "'), isTrue);
     });
 
     test('the kill-switch TUN duplicate survives in the bridge', () {

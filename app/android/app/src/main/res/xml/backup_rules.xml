@@ -108,6 +108,9 @@
     <exclude domain="file" path="warp/" />
     <exclude domain="file" path="smart_iran.json" />
     <exclude domain="file" path="battery-log.json" />
+    <exclude domain="file" path="battery-power.json" />
+    <exclude domain="file" path="battery-power.json.lock" />
+    <exclude domain="file" path="battery-report-enabled" />
     <exclude domain="file" path="lantern_options.json" />
     <exclude domain="file" path="aether_cfwarp_options.json" />
     <exclude domain="file" path="aether_masque_options.json" />

@@ -329,8 +329,10 @@ void main() {
         await c.save();
         // Build 2205 (scan 44): the document is NOT written
         // with the plaintext secret as a fallback.
-        final diskText = await stateFile().readAsString();
-        expect(diskText.contains('panel-pw'), isFalse);
+        // No prior document existed, so fail-closed means
+        // no file is created at all (and certainly none
+        // carrying the plaintext secret).
+        expect(await stateFile().exists(), isFalse);
         expect(vault, isEmpty);
         expect(c.vaultWriteFailed, isTrue);
         expect(c.settings.regionHopPanelPassword, 'panel-pw');
@@ -406,6 +408,7 @@ void main() {
             call,
           ) async {
             if (call.method == 'dataDir') return '${tempDir.path}/core';
+            if (call.method == 'secretStore') return true;
             return null;
           });
     });
@@ -610,6 +613,7 @@ void main() {
         call,
       ) async {
         if (call.method == 'dataDir') return '${tmp.path}/core';
+        if (call.method == 'secretStore') return true;
         return null;
       });
       addTearDown(
@@ -699,6 +703,7 @@ void main() {
         call,
       ) async {
         if (call.method == 'dataDir') return '${tmp.path}/core';
+        if (call.method == 'secretStore') return true;
         return null;
       });
       addTearDown(
@@ -738,11 +743,15 @@ void main() {
       // stands (problem_report.dart above, timer-free);
       // the page may carry exactly that one periodic timer
       // and no other.
-      expect('Timer.periodic'.allMatches(page).length, 1);
+      // Round-2 (scan 93): the 1 s countdown rides the
+      // shared VisiblePagePoll (foreground+visible only),
+      // not a page-owned Timer.periodic.
+      expect('Timer.periodic'.allMatches(page).length, 0);
       expect(
         page,
-        contains('Timer.periodic(const Duration(seconds: 1)'),
+        contains('Duration get pollPeriod => const Duration(seconds: 1)'),
       );
+      expect(page, contains('bool get pollWanted => widget.xray.detailedLogActive'));
       expect(page, isNot(contains('HttpClient')));
     });
   });
@@ -1107,6 +1116,7 @@ void main() {
         call,
       ) async {
         if (call.method == 'dataDir') return '${tmp.path}/core';
+        if (call.method == 'secretStore') return true;
         return null;
       });
       addTearDown(

@@ -216,7 +216,8 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): 'Saved credentials'
       // is localized now — ARB key
       // emberOpenvpnPagesSavedCredentials (en preserved).
-      expect(pages, contains('tooltip: AppLocalizations.of(context).emberOpenvpnPagesSavedCredentials'));
+      expect(pages, contains('.emberOpenvpnPagesSavedCredentials,'));
+      expect(pages, contains('Icons.key_rounded'));
       // PIN UPDATED by build 2167 (WS4): the rename action
       // is localized now — ARB key
       // emberOpenvpnPagesRenameProfile (en preserved:

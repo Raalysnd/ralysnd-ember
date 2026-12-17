@@ -187,9 +187,10 @@ void main() {
       final home = _read('lib/ui/ember/ember_home.dart');
       expect(home, contains('emberHomeFitGap(h, 12 + ladderNat + 16 + 12)'));
       expect(home, contains('emberHomeFitGap(h, 12 + heroNat + 18 + blockBudget)'));
-      // The hero's scale-down ride and the connected drop's
-      // fit cap are part of the construction.
-      expect(home, contains('BoxFit.scaleDown'));
+      // 2205 scan 62: no shrink-to-fit — the hero keeps
+      // natural size and the page scrolls. The connected
+      // drop's fit cap is part of the construction.
+      expect(home, isNot(contains('BoxFit.scaleDown')));
       expect(home, contains('SizedBox(height: connectDrop)'));
     });
 
@@ -199,7 +200,7 @@ void main() {
       expect(
         o,
         contains(
-          'emberOpenvpnPagesOpenvpn, style: Ember.microLabelOrange',
+          'emberOpenvpnPagesOpenvpn,\n                  style: Ember.microLabelOrange',
         ),
       );
     });

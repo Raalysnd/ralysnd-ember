@@ -494,7 +494,13 @@ proxies:
           }
         }
       });
-      _mockAndroidChannel({'dataDir': (_) => '${tmp.path}/core'});
+      _mockAndroidChannel({
+        'dataDir': (_) => '${tmp.path}/core',
+        // 2205 scan 44: saves fail closed without a working
+        // vault (load generates the local-proxy password);
+        // this group tests store protection, so the vault works.
+        'secretStore': (_) => true,
+      });
     });
 
     Future<File> seedStore(String text) async {
@@ -724,10 +730,10 @@ proxies:
 
     test('the poller stops when its claim is stolen (iteration 2)', () {
       final src = File('lib/aether/aether_controller.dart').readAsStringSync();
-      final dc = src.indexOf('Future<void> disconnect()');
+      final dc = src.indexOf('Future<bool> disconnect()');
       expect(dc, greaterThan(0));
       final body = src.substring(dc, dc + 4500);
-      expect(body, contains('if (!identical(_busyToken, busyToken)) return;'));
+      expect(body, contains('if (!identical(_busyToken, busyToken)) return false;'));
       expect(body, contains('tunName == displayName'));
     });
   });
@@ -1073,7 +1079,7 @@ proxies:
       expect(bootstrap, contains('_startingDonor = false;'));
       final shell = read('lib/ui/ember/ember_shell.dart');
       final start = shell.indexOf(
-        'Future<void> _stopMozilla({String? cascadeFrom})',
+        'Future<bool> _stopMozilla({String? cascadeFrom})',
       );
       expect(start, greaterThan(0));
       final body = shell.substring(start, shell.indexOf('\n  }', start));
@@ -1125,7 +1131,7 @@ proxies:
       // session (and the deferral) alive, and internal stops
       // pass consumeChainExit: false.
       expect('_consumePendingChainExit();'.allMatches(xray).length, 4);
-      final dc = xray.indexOf('Future<void> disconnect(');
+      final dc = xray.indexOf('Future<bool> disconnect(');
       expect(dc, greaterThan(0));
       final window = xray.substring(dc, dc + 6000);
       expect(window, contains('_consumePendingChainExit();'));

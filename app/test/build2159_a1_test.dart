@@ -80,16 +80,17 @@ void main() {
       final region = _switcherRegion(_shellSrc());
       final arm = _disconnectedArm(region);
       // Two explicit rows built by looping the split.
+      // 2205 scan 62: each row is a Wrap at full size —
+      // no shrink-to-fit FittedBox.
       expect(arm, contains('for (var r = 0; r < rows.length; r++)'));
-      expect(arm, contains('Row('));
+      expect(arm, contains('Wrap('));
       // The 5 / 4 split of the nine-engine order list.
       expect(arm, contains('_homeEngineOrder.sublist(0, 5)'));
       expect(arm, contains('_homeEngineOrder.sublist(5)'));
       // Row gap from the 2149 Wrap's runSpacing.
       expect(arm, contains('const SizedBox(height: 6)'));
-      // Scale-down backstop per row (kept from the 2150 arm).
-      expect(arm, contains('FittedBox('));
-      expect(arm, contains('BoxFit.scaleDown'));
+      expect(arm, isNot(contains('FittedBox(')));
+      expect(arm, isNot(contains('BoxFit.scaleDown')));
       // The 2150 one-row flexed arm is gone.
       expect(arm, isNot(contains('Expanded(')));
       expect(arm, isNot(contains('flex:')));
@@ -105,7 +106,7 @@ void main() {
       expect(
           arm,
           contains(
-              'padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7)'));
+              'padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7)'));
       expect(arm, contains('fontSize: Ember.fontSmall'));
       // Selected = orange rim and orange text; unselected
       // wears the hairline and dim text.

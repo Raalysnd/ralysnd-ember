@@ -90,7 +90,7 @@ void main() {
       final attemptAt = src.indexOf('Future<void> _attemptReconnect(');
       expect(attemptAt, greaterThanOrEqualTo(0));
       final stopAt = src.indexOf(
-        'if (state.running) await _stopTunnel();',
+        'if (state.running && !await _stopTunnel()) {',
         attemptAt,
       );
       expect(stopAt, greaterThan(attemptAt));

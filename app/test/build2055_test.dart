@@ -81,7 +81,7 @@ void main() {
       // in-process badvpn bridge every 5 s and tears the
       // session down when the bridge is gone.
       expect(kt, contains('private fun watchBridge()'));
-      expect(kt, contains('Thread.sleep(5000)'));
+      expect(kt, contains('Thread.sleep(if (screenOn) 5000 else 30000)'));
       expect(kt,
           contains('bridgeStarted && !Tun2SocksManager.isRunning'));
     });
@@ -201,7 +201,7 @@ void main() {
       // the last private fun in the file; the next function after
       // it is the public stop().
       final start = kt.indexOf('private fun watchLog');
-      final end = kt.indexOf('fun stop()', start);
+      final end = kt.indexOf('fun stop(stopGen', start);
       final watchLog = kt.substring(start, end);
       expect(watchLog, isNot(contains('file.readText()')));
       expect(watchLog, isNot(contains('readText()')));

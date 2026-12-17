@@ -505,14 +505,11 @@ class _V2rayHome extends StatelessWidget {
             // Build 2195 (L5): measure the word actually
             // rendered — the not-answering headline wraps
             // to two lines and the drop must pay for both.
-            // Round-3 (R2-1): Concord-dialed WireGuard is
-            // not handshake-proven (the bar's rule) — the
-            // hero measure must use the word actually
-            // rendered below.
-            final heroWord =
-                (xray.state.verified ||
-                    (p.protocol == Protocol.wireguard &&
-                        xray.sessionSidecarKind != 'concord'))
+            // 2205r6 (F-1): the hero measure must use the
+            // word actually rendered below — the shared
+            // proof predicate (verified / R3-3 liveness),
+            // never the protocol alone.
+            final heroWord = xraySessionProven(xray)
                 ? l.emberHomeConnected
                 : xray.connecting
                 ? l.emberShellConnecting
@@ -1836,13 +1833,14 @@ class _ConnectedHero extends StatelessWidget {
       children: [
         // Build 2195 (analysis L5): the headline follows
         // the bar's proof rule — bare "Connected" only
-        // when traffic is proven (verified, or WireGuard's
-        // handshake); otherwise the honest not-answering
-        // word, never a claim the bar contradicts.
+        // when traffic is proven; otherwise the honest
+        // not-answering word, never a claim the bar
+        // contradicts. 2205r6 (F-1): one shared predicate
+        // (verified / R3-3 WireGuard liveness) — a plain
+        // WireGuard session no longer auto-proves on
+        // running alone.
         Text(
-          (xray.state.verified ||
-                  (profile.protocol == Protocol.wireguard &&
-                      xray.sessionSidecarKind != 'concord'))
+          xraySessionProven(xray)
               ? AppLocalizations.of(context).emberHomeConnected
               : xray.connecting
               ? AppLocalizations.of(context).emberShellConnecting

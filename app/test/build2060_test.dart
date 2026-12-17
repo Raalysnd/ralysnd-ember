@@ -175,7 +175,7 @@ void main() {
     test('OpenVpnService.stopTunnel guards the null session', () {
       expect(
         ktSrc('OpenVpnService.kt'),
-        contains('val s = session ?: return'),
+        contains('val s = session ?: run {'),
       );
     });
 

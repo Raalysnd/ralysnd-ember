@@ -115,7 +115,7 @@ void main() {
         src.indexOf('private enum class WarpProof'),
       );
       final dataAt = bringUp.indexOf('dataProbe()');
-      final traceAt = bringUp.indexOf('warpProofOutcome()');
+      final traceAt = bringUp.indexOf('warpProofOutcome(proofDeadline)');
       expect(dataAt, greaterThan(0));
       expect(traceAt, greaterThan(dataAt));
       // The three honest outcomes exist and OFF stays fatal.

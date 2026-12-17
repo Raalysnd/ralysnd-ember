@@ -328,9 +328,47 @@ void _expectInside(Rect inner, Rect outer, String what) {
   );
 }
 
+/// 2205 scan 62 superseded the 2170 fit-by-shrink
+/// construction: text honours the system scale without a
+/// cap and surfaces wrap/scroll at full size instead of
+/// scaling the composition down. The strict offset-0 fit
+/// therefore remains the gate ONLY on the owner's device
+/// class at font scale 1.0 (411x914), where the natural
+/// composition fits; on the small surface / large scale
+/// the gate is that every essential element is reachable
+/// by scrolling and lands fully inside the viewport —
+/// never clipped, never missing. [_combos] sets this per
+/// combination.
+bool _strictFit = true;
+
+Future<void> _expectFinderInside(
+  WidgetTester tester,
+  Finder f,
+  Rect viewport,
+  String what,
+) async {
+  if (!_strictFit) {
+    final scrollable = find.descendant(
+      of: find.byType(EmberHome),
+      matching: find.byType(Scrollable),
+    );
+    if (scrollable.evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        f,
+        160,
+        scrollable: scrollable.first,
+        maxScrolls: 30,
+      );
+      await tester.pump();
+    }
+    viewport = _viewport(tester);
+  }
+  _expectInside(tester.getRect(f), viewport, what);
+}
+
 /// Every hero-tier word on the face's home, fully inked
 /// inside the viewport.
-void _expectHeroesInside(WidgetTester tester, Rect viewport) {
+Future<void> _expectHeroesInside(WidgetTester tester, Rect viewport) async {
   final heroes = find.descendant(
     of: find.byType(EmberHome),
     matching: find.byWidgetPredicate(
@@ -342,40 +380,55 @@ void _expectHeroesInside(WidgetTester tester, Rect viewport) {
     findsWidgets,
     reason: 'the face home carries at least one hero word',
   );
-  for (final e in heroes.evaluate()) {
+  for (final e in heroes.evaluate().toList()) {
     final t = e.widget as Text;
-    _expectInside(
-      tester.getRect(find.byWidget(t)),
+    await _expectFinderInside(
+      tester,
+      find.byWidget(t),
       viewport,
       'hero word "${t.data}"',
     );
   }
 }
 
-void _expectTextInside(WidgetTester tester, String text, Rect viewport) {
+Future<void> _expectTextInside(
+  WidgetTester tester,
+  String text,
+  Rect viewport,
+) async {
   final f = find.descendant(
     of: find.byType(EmberHome),
     matching: find.text(text),
   );
+  if (_strictFit) {
+    expect(f, findsOneWidget, reason: 'essential text "$text" is rendered');
+  }
+  await _expectFinderInside(tester, f, viewport, '"$text"');
   expect(f, findsOneWidget, reason: 'essential text "$text" is rendered');
-  _expectInside(tester.getRect(f), viewport, '"$text"');
 }
 
-void _expectTextContainingInside(
+Future<void> _expectTextContainingInside(
   WidgetTester tester,
   String part,
   Rect viewport,
-) {
+) async {
   final f = find.descendant(
     of: find.byType(EmberHome),
     matching: find.textContaining(part),
   );
+  if (_strictFit) {
+    expect(
+      f,
+      findsWidgets,
+      reason: 'essential text containing "$part" is rendered',
+    );
+  }
+  await _expectFinderInside(tester, f.first, viewport, '"$part…"');
   expect(
     f,
     findsWidgets,
     reason: 'essential text containing "$part" is rendered',
   );
-  _expectInside(tester.getRect(f.first), viewport, '"$part…"');
 }
 
 /// Runs [body] over the four surface/scale combinations,
@@ -386,7 +439,7 @@ Future<void> _combos(
   required Map<String, dynamic> store,
   bool running = false,
   Future<void> Function(WidgetTester, EmberHome)? arrange,
-  required void Function(WidgetTester, Rect) check,
+  required Future<void> Function(WidgetTester, Rect) check,
 }) async {
   const surfaces = [
     (Size(822, 1828), '411x914'),
@@ -412,7 +465,8 @@ Future<void> _combos(
           isNull,
           reason: 'no overflow/exception at $sname fs $scale',
         );
-        check(tester, _viewport(tester));
+        _strictFit = sname == '411x914' && scale == 1.0;
+        await check(tester, _viewport(tester));
       } finally {
         await _teardownShell(tester, shell);
       }
@@ -430,11 +484,11 @@ void main() {
       tester,
       mode: 1,
       store: _storeWithConfig(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
-        _expectTextInside(tester, 'Germany · Frankfurt Reality', vp);
-        _expectTextContainingInside(tester, 'Down ', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
+        await _expectTextInside(tester, 'Germany · Frankfurt Reality', vp);
+        await _expectTextContainingInside(tester, 'Down ', vp);
       },
     );
   });
@@ -446,9 +500,9 @@ void main() {
       tester,
       mode: 1,
       store: _storeEmpty(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextInside(tester, 'Choose a config first', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextInside(tester, 'Choose a config first', vp);
       },
     );
   });
@@ -462,10 +516,10 @@ void main() {
       tester,
       mode: 1,
       store: _storeWithPlugin(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
-        _expectTextContainingInside(tester, 'Down ', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
+        await _expectTextContainingInside(tester, 'Down ', vp);
       },
     );
   });
@@ -485,10 +539,10 @@ void main() {
             'one stopped answering.';
         home.xray.notifyListeners();
       },
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
-        _expectTextContainingInside(tester, 'Down ', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextInside(tester, 'V2RAY · SELECTED CONFIG', vp);
+        await _expectTextContainingInside(tester, 'Down ', vp);
       },
     );
   });
@@ -504,11 +558,11 @@ void main() {
         home.xray.connecting = true;
         home.xray.notifyListeners();
       },
-      check: (tester, vp) {
-        _expectTextInside(tester, 'CONNECTING', vp);
-        _expectTextInside(tester, 'Tunnel up', vp);
-        _expectTextInside(tester, 'Exit answering', vp);
-        _expectTextInside(tester, 'Proving traffic', vp);
+      check: (tester, vp) async {
+        await _expectTextInside(tester, 'CONNECTING', vp);
+        await _expectTextInside(tester, 'Tunnel up', vp);
+        await _expectTextInside(tester, 'Exit answering', vp);
+        await _expectTextInside(tester, 'Proving traffic', vp);
       },
     );
   });
@@ -521,8 +575,8 @@ void main() {
       mode: 1,
       store: _storeWithConfig(),
       running: true,
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
       },
     );
   });
@@ -539,15 +593,18 @@ void main() {
         home.psiphon.settings.region = home.psiphon.regionChoices.last;
         home.psiphon.notifyListeners();
       },
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
         final check = find.descendant(
           of: find.byType(EmberHome),
           matching: find.byIcon(Icons.check_rounded),
         );
-        expect(check, findsOneWidget, reason: 'the selected row is checked');
-        _expectInside(
-          tester.getRect(check),
+        if (_strictFit) {
+          expect(check, findsOneWidget, reason: 'the selected row is checked');
+        }
+        await _expectFinderInside(
+          tester,
+          check,
           vp,
           'the selected region row check',
         );
@@ -574,9 +631,9 @@ void main() {
         home.openvpn.selectedId = 'ov1';
         home.openvpn.notifyListeners();
       },
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextInside(tester, 'Profile: Test NL', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextInside(tester, 'Profile: Test NL', vp);
       },
     );
   });
@@ -588,9 +645,9 @@ void main() {
       tester,
       mode: 5,
       store: _storeWireGuard(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
-        _expectTextContainingInside(tester, 'wg1.example.net', vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
+        await _expectTextContainingInside(tester, 'wg1.example.net', vp);
       },
     );
   });
@@ -602,8 +659,8 @@ void main() {
       tester,
       mode: 3,
       store: _storeEmpty(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
       },
     );
   });
@@ -615,8 +672,8 @@ void main() {
       tester,
       mode: 8,
       store: _storeEmpty(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
       },
     );
   });
@@ -627,8 +684,8 @@ void main() {
       tester,
       mode: 6,
       store: _storeEmpty(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
       },
     );
   });
@@ -639,8 +696,8 @@ void main() {
       tester,
       mode: 7,
       store: _storeEmpty(),
-      check: (tester, vp) {
-        _expectHeroesInside(tester, vp);
+      check: (tester, vp) async {
+        await _expectHeroesInside(tester, vp);
       },
     );
   });
@@ -650,7 +707,7 @@ void main() {
       tester,
       mode: 0,
       store: _storeEmpty(),
-      check: (tester, vp) {
+      check: (tester, vp) async {
         // The Mozilla home carries no hero word in the
         // signed-out state; its contract here is a clean
         // render inside the viewport.

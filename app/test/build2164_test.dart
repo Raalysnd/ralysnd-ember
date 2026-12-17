@@ -172,10 +172,13 @@ void main() {
         reason: 'proof already fired for this session',
       );
       expect(due(profileFound: false), isFalse, reason: 'no profile');
+      // 2205r2 (12): WireGuard proves by data too — a
+      // handshake alone no longer stamps verified, so the
+      // adoption proof IS due for the WG leg.
       expect(
         due(protocolIsWireguard: true),
-        isFalse,
-        reason: 'WireGuard protocol leg is exempt',
+        isTrue,
+        reason: 'WireGuard protocol leg proves by data',
       );
     });
   });

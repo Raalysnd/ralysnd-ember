@@ -310,12 +310,14 @@ const wgProofUpBytes = 8192;
 
 /// Peer liveness for the live WireGuard session (build
 /// 2075, feature item 18): "the core is running" is NOT
-/// proof the peer answered. An AmneziaWG session proves it
+/// proof the peer answered. The controller's data-plane
+/// proof ([XrayState.verified]) proves it for every
+/// WireGuard flavour; an AmneziaWG session also proves it
 /// with the UAPI handshake age; a plain WireGuard session
-/// proves it with a verified exit or with traffic past
-/// the counter bar above. Anything else is "no response
-/// yet" — never a green Connected. [nowMs] is the test
-/// seam for the settle window.
+/// also proves it with a verified exit or with traffic
+/// past the counter bar above. Anything else is "no
+/// response yet" — never a green Connected. [nowMs] is
+/// the test seam for the settle window.
 ({bool proven, String line}) wgPeerLiveness(
   XrayController xray, [
   AppLocalizations? l,
@@ -323,6 +325,16 @@ const wgProofUpBytes = 8192;
 ]) {
   final s = xray.state;
   if (!s.running) return (proven: false, line: '');
+  // 2205r6 (F-1): the data-plane proof is liveness too —
+  // without this leg a verified session whose exit lookup
+  // had not landed read Connected on home/shell and "no
+  // response yet" here.
+  if (s.verified) {
+    return (
+      proven: true,
+      line: l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing',
+    );
+  }
   if (xray.awgSession) {
     return s.awgHandshakeAgeSec >= 0
         ? (
@@ -372,6 +384,34 @@ const wgProofUpBytes = 8192;
     proven: false,
     line: l?.emberWireguardPagesTunnelIsUpBut ?? 'Tunnel is up, but the peer has not answered yet — no traffic has flowed and the exit is unverified.',
   );
+}
+
+/// 2205r6 (F-1): THE proof predicate for an Xray-engine
+/// session, shared by every surface that words it
+/// Connected / PROTECTED (home hero, shell bar + header,
+/// servers strip) so no surface can contradict the
+/// WireGuard page. A session is proven by the
+/// controller's data-plane proof ([XrayState.verified]),
+/// or — plain WireGuard / AmneziaWG only — by the R3-3
+/// peer liveness above (handshake age, verified exit, or
+/// settle + 128 KiB down + 8 KiB up). Running alone
+/// proves nothing: up to 2205r5 the protocol leg
+/// auto-proved a plain WireGuard session on
+/// `state.running`, so a silent peer read Connected /
+/// PROTECTED everywhere except the WireGuard page.
+/// WireGuard dialed by Concord keeps the round-3
+/// exclusion — it proves by the data proof only, like
+/// every other Concord dial. A standalone EmberWarp
+/// session belongs to neither Xray section and never
+/// proves here. [nowMs] is the test seam.
+bool xraySessionProven(XrayController xray, {int? nowMs}) {
+  final s = xray.state;
+  if (!s.running || xray.warpSession) return false;
+  if (s.verified) return true;
+  final p = xray.sessionProfile;
+  if (p == null || p.protocol != Protocol.wireguard) return false;
+  if (xray.sessionSidecarKind == 'concord') return false;
+  return wgPeerLiveness(xray, null, nowMs).proven;
 }
 
 /// Build 2145 (composition rebuild, pro6-wireguard): one row

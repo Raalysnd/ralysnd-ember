@@ -183,7 +183,7 @@ Widget _home() {
     onModeChanged: (_) {},
     onOpenServers: () {},
     onOpenAccounts: () {},
-    stopOtherEngine: () async {},
+    stopOtherEngine: () async => true,
   );
 }
 
