@@ -524,7 +524,9 @@ class _PairingImportPageState extends State<PairingImportPage> {
                                 )
                           : '')
                       .toString(),
-                  (result.notes.isNotEmpty ? ' ${result.notes.join(' ')}' : '')
+                  (result.notes.isNotEmpty
+                          ? ' ${localizeEngineMessages(AppLocalizations.of(context), result.notes, ' ')}'
+                          : '')
                       .toString(),
                   (engineFailures.isEmpty
                           ? ''

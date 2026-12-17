@@ -2673,7 +2673,10 @@ class _DnsResultRow extends StatelessWidget {
                           )
                         : AppLocalizations.of(context).emberSettingsPageText2(
                             (l.dnsAnswer).toString(),
-                            (r.error).toString(),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              r.error,
+                            ),
                           )),
                   ),
                   style: theme.textTheme.bodySmall?.copyWith(

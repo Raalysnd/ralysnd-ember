@@ -500,6 +500,16 @@ class BridgeVpnService : VpnService() {
         running = true
         ready = false
         trafficProven = false
+        // 2208r4 (rescan r3 lane A H2): a new session's
+        // counters start at zero — these fields live in
+        // the :bridge process across sessions, so without
+        // this the starting snapshot published the
+        // PREVIOUS session's final totals until libbox's
+        // first totals event overwrote them, and an
+        // adopted starting session folded them into the
+        // transfer row / session data-cap verdict.
+        upBytes = 0
+        downBytes = 0
         error = ""
         stage = "starting"
         killSwitchHeld = false

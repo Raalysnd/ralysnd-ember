@@ -625,7 +625,10 @@ class EmberSettings extends StatelessWidget {
                     .emberSettingsChangesCouldNotBe,
                 subtitle: AppLocalizations.of(context)
                     .emberSettingsSettingsAreKeptOnly(
-                      (settings.saveError).toString(),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (settings.saveError).toString(),
+                      ),
                     ),
                 trailing: const SizedBox.shrink(),
                 divider: false,
@@ -1651,8 +1654,11 @@ class _MozillaSectionState extends State<_MozillaSection> {
           SnackBar(
             content: Text(
               AppLocalizations.of(context).emberSettingsTheCoreDidNot(
-                (text.length > 140 ? '${text.substring(0, 140)}\u2026' : text)
-                    .toString(),
+                localizeEngineMessageTruncated(
+                  AppLocalizations.of(context),
+                  text,
+                  140,
+                ),
               ),
             ),
             duration: const Duration(seconds: 5),
@@ -1675,8 +1681,11 @@ class _MozillaSectionState extends State<_MozillaSection> {
           SnackBar(
             content: Text(
               AppLocalizations.of(context).emberSettingsTheConnectionModeDid(
-                (text.length > 140 ? '${text.substring(0, 140)}\u2026' : text)
-                    .toString(),
+                localizeEngineMessageTruncated(
+                  AppLocalizations.of(context),
+                  text,
+                  140,
+                ),
               ),
             ),
             duration: const Duration(seconds: 5),
@@ -2368,7 +2377,10 @@ class _XraySection extends StatelessWidget {
           ),
           content: Text(
             AppLocalizations.of(context).emberSettingsTheRuleSetCould(
-              (e is FormatException ? e.message : e).toString(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e is FormatException ? e.message : e).toString(),
+              ),
             ),
             style: Ember.dimStyle,
           ),
@@ -2405,7 +2417,12 @@ class _XraySection extends StatelessWidget {
                     ? ''
                     : AppLocalizations.of(context).emberSettingsSkippedRules(
                         (result.skipped.length).toString(),
-                        result.skipped.map((sk) => '• $sk').join('\n'),
+                        result.skipped
+                            .map(
+                              (sk) =>
+                                  '• ${localizeEngineMessage(AppLocalizations.of(context), sk.toString())}',
+                            )
+                            .join('\n'),
                       ))
                 .toString(),
           ),
@@ -5329,7 +5346,7 @@ class _XraySection extends StatelessWidget {
                                         // transform notes ride along.
                                         (result.notes.isEmpty
                                                 ? ''
-                                                : ' ${result.notes.join(' ')}')
+                                                : ' ${localizeEngineMessages(AppLocalizations.of(context), result.notes, ' ')}')
                                             .toString(),
                                         // Build 2125 (A25-07):
                                         // unapplied engine
@@ -5344,7 +5361,11 @@ class _XraySection extends StatelessWidget {
                                         context,
                                       ).emberSettingsText(
                                         (l.restoreOk).toString(),
-                                        (result.notes.join(' ')).toString(),
+                                        localizeEngineMessages(
+                                          AppLocalizations.of(context),
+                                          result.notes,
+                                          ' ',
+                                        ),
                                         (engineFailures.isEmpty
                                                 ? ''
                                                 : ' ${AppLocalizations.of(context).emberSettingsSectionsNotApplied(engineFailures.join(', '))}')

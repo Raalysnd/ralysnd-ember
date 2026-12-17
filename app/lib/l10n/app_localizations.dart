@@ -24855,6 +24855,102 @@ abstract class AppLocalizations {
   /// **'DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.'**
   String get engineText0972;
 
+  /// No description provided for @engineText0973.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal Conduit needs a pairing — paste a psiphon://pair/ link in Psiphon settings first.'**
+  String get engineText0973;
+
+  /// No description provided for @engineText0974.
+  ///
+  /// In en, this message translates to:
+  /// **'Country could not be re-applied: {a}'**
+  String engineText0974(String a);
+
+  /// No description provided for @engineText0975.
+  ///
+  /// In en, this message translates to:
+  /// **'The winner config did not parse.'**
+  String get engineText0975;
+
+  /// No description provided for @engineText0976.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp country list and per-country ping'**
+  String get engineText0976;
+
+  /// No description provided for @engineText0977.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.'**
+  String get engineText0977;
+
+  /// No description provided for @engineText0978.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare components (Warp relay, deployers, CFNet/Doctor)'**
+  String get engineText0978;
+
+  /// No description provided for @engineText0979.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.'**
+  String get engineText0979;
+
+  /// No description provided for @engineText0980.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord core (concord-net)'**
+  String get engineText0980;
+
+  /// No description provided for @engineText0981.
+  ///
+  /// In en, this message translates to:
+  /// **'The optional Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It dials V2Ray profiles only while its Settings switch is on.'**
+  String get engineText0981;
+
+  /// No description provided for @engineText0982.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: concord-net/concord'**
+  String get engineText0982;
+
+  /// No description provided for @engineText0983.
+  ///
+  /// In en, this message translates to:
+  /// **'Unrated'**
+  String get engineText0983;
+
+  /// No description provided for @engineText0984.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean'**
+  String get engineText0984;
+
+  /// No description provided for @engineText0985.
+  ///
+  /// In en, this message translates to:
+  /// **'Datacenter'**
+  String get engineText0985;
+
+  /// No description provided for @engineText0986.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged'**
+  String get engineText0986;
+
+  /// No description provided for @engineText0987.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown error'**
+  String get engineText0987;
+
+  /// No description provided for @engineText0988.
+  ///
+  /// In en, this message translates to:
+  /// **'socket error'**
+  String get engineText0988;
+
   /// No description provided for @cfDoctorStepIdle.
   ///
   /// In en, this message translates to:

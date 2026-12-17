@@ -64,7 +64,7 @@ void _showImportResult(
   // could not be read) reach the user — they used to be
   // dropped whenever anything at all imported, so a paste
   // with dead lines looked like a clean import.
-  final errorNote = result.errors.join(' ');
+  final errorNote = localizeEngineMessages(l, result.errors, ' ');
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(

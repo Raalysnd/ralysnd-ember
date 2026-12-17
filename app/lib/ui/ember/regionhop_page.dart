@@ -601,7 +601,10 @@ class RegionHopListEmpty extends StatelessWidget {
     if (state == RegionHopListState.loadFailed) {
       return regionHopErrorLine(
         AppLocalizations.of(context).emberRegionhopPageCouldNotLoadThe(
-          (error ?? 'unknown error').toString(),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            error ?? 'unknown error',
+          ),
         ),
       );
     }

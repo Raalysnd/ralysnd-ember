@@ -15277,6 +15277,61 @@ class AppLocalizationsZh extends AppLocalizations {
       'DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.';
 
   @override
+  String get engineText0973 =>
+      'Personal Conduit needs a pairing — paste a psiphon://pair/ link in Psiphon settings first.';
+
+  @override
+  String engineText0974(String a) {
+    return 'Country could not be re-applied: $a';
+  }
+
+  @override
+  String get engineText0975 => 'The winner config did not parse.';
+
+  @override
+  String get engineText0976 => 'Warp country list and per-country ping';
+
+  @override
+  String get engineText0977 =>
+      'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.';
+
+  @override
+  String get engineText0978 =>
+      'Cloudflare components (Warp relay, deployers, CFNet/Doctor)';
+
+  @override
+  String get engineText0979 =>
+      'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.';
+
+  @override
+  String get engineText0980 => 'Concord core (concord-net)';
+
+  @override
+  String get engineText0981 =>
+      'The optional Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It dials V2Ray profiles only while its Settings switch is on.';
+
+  @override
+  String get engineText0982 => 'Source: concord-net/concord';
+
+  @override
+  String get engineText0983 => 'Unrated';
+
+  @override
+  String get engineText0984 => 'Clean';
+
+  @override
+  String get engineText0985 => 'Datacenter';
+
+  @override
+  String get engineText0986 => 'Flagged';
+
+  @override
+  String get engineText0987 => 'unknown error';
+
+  @override
+  String get engineText0988 => 'socket error';
+
+  @override
   String get cfDoctorStepIdle => 'idle';
 
   @override

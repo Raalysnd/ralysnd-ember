@@ -380,7 +380,10 @@ class DenseProfileRow extends StatelessWidget {
                       AppLocalizations.of(context),
                       (AppLocalizations.of(context)
                           .emberProfileRowNotSecureThisIs(
-                            (profile.insecureProxyReason).toString(),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              profile.insecureProxyReason ?? '',
+                            ),
                           )),
                     ),
                     child: Row(

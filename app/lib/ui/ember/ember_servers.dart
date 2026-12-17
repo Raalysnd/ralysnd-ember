@@ -200,8 +200,11 @@ class _MozillaServersState extends State<_MozillaServers> {
           SnackBar(
             content: Text(
               AppLocalizations.of(context).emberServersTheLocationDidNot(
-                (text.length > 140 ? '${text.substring(0, 140)}\u2026' : text)
-                    .toString(),
+                localizeEngineMessageTruncated(
+                  AppLocalizations.of(context),
+                  text,
+                  140,
+                ),
               ),
             ),
             duration: const Duration(seconds: 5),

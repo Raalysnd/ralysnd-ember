@@ -303,10 +303,7 @@ void _accountActionFailed(BuildContext context, Object e) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        localizeEngineMessage(
-          AppLocalizations.of(context),
-          (text.length > 160 ? '${text.substring(0, 160)}\u2026' : text),
-        ),
+        localizeEngineMessageTruncated(AppLocalizations.of(context), text, 160),
       ),
       duration: const Duration(seconds: 5),
     ),

@@ -148,8 +148,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       setState(
         () => _dnsVerdict = r.ok
             ? AppLocalizations.of(context).emberProfileEditorARequestByName
-            : AppLocalizations.of(context)
-                  .emberProfileEditorTheCheckDidNot((r.error).toString()),
+            : AppLocalizations.of(context).emberProfileEditorTheCheckDidNot(
+                localizeEngineMessage(AppLocalizations.of(context), r.error),
+              ),
       );
     } finally {
       if (mounted) setState(() => _dnsChecking = false);

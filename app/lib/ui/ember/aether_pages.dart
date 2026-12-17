@@ -316,7 +316,10 @@ class _AetherStatusCard extends StatelessWidget {
           const SizedBox(height: 4),
           Text(
             AppLocalizations.of(context).emberAetherPagesMostProbesFailedWith(
-              (state.probeTopReason).toString(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                state.probeTopReason,
+              ),
             ),
             style: Ember.caption,
           ),
@@ -538,8 +541,9 @@ class _AetherUnverifiedExitCard extends StatelessWidget {
             Text(
               localizeEngineMessage(
                 AppLocalizations.of(context),
-                (AppLocalizations.of(context)
-                    .emberAetherPagesLastCheck((error).toString())),
+                (AppLocalizations.of(context).emberAetherPagesLastCheck(
+                  localizeEngineMessage(AppLocalizations.of(context), error),
+                )),
               ),
               style: Ember.caption,
             ),
@@ -750,7 +754,11 @@ class _WarpQuickStartButtonState extends State<_WarpQuickStartButton> {
                                 (notes.isEmpty
                                     ? AppLocalizations.of(context)
                                           .emberAetherPagesQuickStartFinished
-                                    : notes.join(' · ')),
+                                    : localizeEngineMessages(
+                                        AppLocalizations.of(context),
+                                        notes,
+                                        ' · ',
+                                      )),
                               ),
                             ),
                           ),

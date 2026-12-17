@@ -717,7 +717,18 @@ Future<HttpClientResponse> openRedirectCheckedGet(
 /// Method handling is the donor OkHttp shape: 307/308
 /// preserve method + body; 303 converts to GET (HEAD
 /// stays HEAD); 301/302 convert a non-GET/HEAD method
-/// to GET and drop the body. A caller whose call must
+/// to GET and drop the body. Build 2208 round 4
+/// (rescan LB8R3-1): a body-bearing 307/308 hop to a
+/// DIFFERENT origin is refused — the bodies on these
+/// transports are credentials (panel login passwords,
+/// Cloudflare/deployer JSON, the multipart worker
+/// upload, the DoH query), and dart:io's automatic
+/// following never re-sent a body at all, so re-sending
+/// one to a host the caller did not name would be a new
+/// disclosure path the header stripping below does not
+/// cover. Same-origin 307/308 re-send keeps the donor
+/// shape; a cross-origin 307/308 with no body is
+/// unaffected. A caller whose call must
 /// never silently become a GET (a Cloudflare API create,
 /// a worker upload, a DoH query whose body IS the
 /// question) passes [allowMethodChange] false and a
@@ -848,6 +859,28 @@ Future<HttpClientResponse> openRedirectCheckedRequest(
       currentMethod = 'GET';
       currentBody = null;
     }
+    // Build 2208 round 4 (rescan LB8R3-1): 307/308 would
+    // re-send the body whole. That is only ever done to
+    // the origin the body was already sent to — a hop to
+    // another origin (scheme/host/port, compared against
+    // the CURRENT hop, so a same-origin hop followed by
+    // a cross-origin one is caught too) is refused
+    // before any socket to it opens, so the password /
+    // upload / query body never rides to a host the
+    // caller did not name.
+    if ((status == 307 || status == 308) &&
+        currentBody != null &&
+        currentBody.isNotEmpty &&
+        !_sameOrigin(current, next)) {
+      throw CheckedRedirectRefusal(
+        'The server answered a redirect (HTTP $status) to '
+        'a different address (${next.host}) that would '
+        're-send this request\'s body there — that was '
+        'refused rather than handing the body to a host '
+        'that was not named.',
+        statusCode: status,
+      );
+    }
     current = next;
   }
   throw const CheckedRedirectRefusal(
@@ -873,11 +906,7 @@ void setCheckedRedirectHeaders(
   required int hop,
 }) {
   if (headers == null) return;
-  final sameOrigin =
-      hop == 0 ||
-      (original.scheme == uri.scheme &&
-          original.host.toLowerCase() == uri.host.toLowerCase() &&
-          original.port == uri.port);
+  final sameOrigin = hop == 0 || _sameOrigin(original, uri);
   headers.forEach((name, value) {
     final lower = name.toLowerCase();
     if (sameOrigin || lower == 'accept' || lower == 'content-type') {

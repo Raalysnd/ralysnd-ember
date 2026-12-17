@@ -1429,8 +1429,12 @@ class _UnderlayCard extends StatelessWidget {
                   child: Text(
                     localizeEngineMessage(
                       AppLocalizations.of(context),
-                      (AppLocalizations.of(context)
-                          .emberHomeLeakWarning((xray.leakWarning).toString())),
+                      (AppLocalizations.of(context).emberHomeLeakWarning(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          xray.leakWarning,
+                        ),
+                      )),
                     ),
                     style: const TextStyle(
                       fontSize: Ember.fontSmall,
@@ -2371,7 +2375,10 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
                     AppLocalizations.of(context),
                     (_quality!.flagsKnown
                         ? AppLocalizations.of(context).emberHome100(
-                            (_quality!.label).toString(),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              _quality!.label,
+                            ),
                             (latDigits(_quality!.score)).toString(),
                           )
                         : _quality!.label),

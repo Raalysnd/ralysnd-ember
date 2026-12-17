@@ -176,7 +176,10 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         firstByteMs: -1,
         note: e is SocketException
             ? AppLocalizations.of(context).emberIranPages2147NoAnswer(
-                (e.osError?.message ?? 'socket error').toString(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  e.osError?.message ?? 'socket error',
+                ),
               )
             : AppLocalizations.of(context).emberIranPages2147HandshakeFailed,
       );
@@ -541,9 +544,12 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
                     Text(
                       localizeEngineMessage(
                         AppLocalizations.of(context),
-                        (AppLocalizations.of(
-                          context,
-                        ).emberIranPages2147Remedy((rung.remedy).toString())),
+                        (AppLocalizations.of(context).emberIranPages2147Remedy(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            rung.remedy,
+                          ),
+                        )),
                       ),
                       style: Ember.caption.copyWith(color: Ember.orange),
                     ),

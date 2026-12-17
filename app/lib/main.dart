@@ -14,6 +14,7 @@ import 'core/core_process.dart';
 import 'core/ports.dart';
 import 'core/tun_service.dart';
 import 'desktop/desktop_integration.dart';
+import 'net/legacy_ssid_scrub.dart';
 import 'ui/app.dart';
 import 'ui/ember/ember_updater.dart';
 import 'ui/logs_page.dart';
@@ -150,6 +151,17 @@ Future<void> _runAndroidBody() async {
   // filesDir, the controller's workDir shape).
   _androidErrorJournalPath =
       '${File(dataDir).parent.path}/xray/diagnostics.log';
+  // Build 2208 round 4 (rescan LB8R3-2): scrub legacy
+  // raw-SSID network keys from every per-network store
+  // and its .bak/.corrupt/.tmp siblings NOW, awaited
+  // before settings/controllers/features load — the
+  // WARP-learning, cfnet and WG-memory stores load
+  // lazily, so their round-3 load-path migration alone
+  // left the plaintext on disk indefinitely for a user
+  // who never used the feature again. Best-effort and
+  // never throws; a clean store costs one byte precheck
+  // and no rewrite.
+  await scrubLegacySsidStoresAtStartup(dataDir);
   final settings = await AppSettings.load(dataDir);
   await AndroidCore.loadMode();
   final core = CoreController(

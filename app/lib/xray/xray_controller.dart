@@ -151,6 +151,23 @@ const int helperRestartMaxInWindow = 3;
 const int helperRestartWindowMs = 10 * 60 * 1000;
 const int helperSustainedReadyMs = 2 * 60 * 1000;
 
+/// Build 2208 round 4 (rescan r3 lane D H2): at most
+/// this many helper read-failure journal lines per
+/// [helperRestartWindowMs] per helper, however the
+/// fail/ready pattern alternates (see
+/// [_HelperReadErrorJournal] use in _superviseHelper).
+const int helperReadErrorJournalMaxInWindow = 2;
+
+/// One helper's read-failure journal budget state (H2).
+class _HelperReadErrorJournal {
+  _HelperReadErrorJournal(this.epoch, this.windowStartMs);
+  final int epoch;
+  int windowStartMs;
+  int journaled = 0;
+  int suppressed = 0;
+  String? lastSignature;
+}
+
 /// The restart timestamps still inside the rolling
 /// window at [nowMs]. Pure (F1).
 List<int> helperRestartsInWindow(List<int> restartTimesMs, int nowMs) => [
@@ -1110,11 +1127,21 @@ class XrayController extends ChangeNotifier {
   /// the rate baseline measures upRate/downRate and
   /// the stats baseline feeds profile totals through
   /// [_pollStats] (the AWG shape). Both are keyed to
-  /// [_bridgeSessionEpoch]: a baseline from a dead or
-  /// replaced session never measures (or double-counts)
-  /// the next one, and an adopted session baselines on
-  /// its first poll instead of accruing bytes a prior
-  /// process may already have counted. -1 = no sample.
+  /// a counters epoch of their own: a baseline from a
+  /// dead or replaced session never measures (or
+  /// double-counts) the next one, and an adopted
+  /// session baselines on its first poll instead of
+  /// accruing bytes a prior process may already have
+  /// counted. -1 = no sample. 2208r4 (rescan r3 lane A
+  /// H1): the counters epoch is NOT the session epoch
+  /// — teardown bumps the session epoch to supersede a
+  /// poll read in flight, and keying baselines to it
+  /// made the forced tail accrual re-baseline and
+  /// accrue zero (and an unconfirmed-stop keep drop
+  /// the same delta). The counters epoch advances only
+  /// when the baselines themselves reset (adopt of a
+  /// not-already-active session, death, clear, own
+  /// connect, confirmed stop).
   int _lastBridgeUp = -1;
   int _lastBridgeDown = -1;
   DateTime? _lastBridgeSampleAt;
@@ -1122,8 +1149,10 @@ class XrayController extends ChangeNotifier {
   int _lastBridgeStatsUp = -1;
   int _lastBridgeStatsDown = -1;
   int _lastBridgeStatsEpoch = -1;
+  int _bridgeCountersEpoch = 0;
 
   void _resetBridgeCounters() {
+    _bridgeCountersEpoch++;
     _lastBridgeUp = -1;
     _lastBridgeDown = -1;
     _lastBridgeSampleAt = null;
@@ -3505,13 +3534,21 @@ class XrayController extends ChangeNotifier {
     required String name,
     required bool proven,
   }) {
+    // 2208r4 (H1): the shell re-adopts on every
+    // foreground claim re-arbitration; re-adopting the
+    // session already active here is the SAME session,
+    // so its baselines stand — resetting discarded the
+    // unaccrued delta and zeroed the rates on every
+    // resume. Only a not-already-active session is new
+    // to this process.
+    final alreadyActive = bridgeSessionActive;
     bridgeSessionActive = true;
     if (kind.isNotEmpty) bridgeSessionKind = kind;
     bridgeSessionProven = proven;
     // 2208r3 (G1): adopted counters baseline on the
     // first poll — pre-adoption bytes are not accrued
     // a second time.
-    _resetBridgeCounters();
+    if (!alreadyActive) _resetBridgeCounters();
     if (_connectedProfileId.isEmpty && name.isNotEmpty) {
       final sel = selected;
       final want = bridgeSessionKind == 'wireguard'
@@ -3583,8 +3620,18 @@ class XrayController extends ChangeNotifier {
         // tail into the profile totals before the claim
         // ends (forced past the stats cadence gate; the
         // epoch key must still name this session).
-        if (st.upBytes != state.upBytes || st.downBytes != state.downBytes) {
-          state = state.withCounters(st.upBytes, st.downBytes);
+        // 2208r4 (H1): never stamp regressing counters —
+        // a missing/corrupt snapshot reads 0/0 while
+        // positively dead, and stamping it overwrote the
+        // folded counters, losing the tail state already
+        // knew. Per-counter max: a stale snapshot's
+        // higher final counters still land.
+        final deadUp = st.upBytes > state.upBytes ? st.upBytes : state.upBytes;
+        final deadDown = st.downBytes > state.downBytes
+            ? st.downBytes
+            : state.downBytes;
+        if (deadUp != state.upBytes || deadDown != state.downBytes) {
+          state = state.withCounters(deadUp, deadDown);
         }
         await _pollStats(force: true);
         if (_disposed || epoch != _bridgeSessionEpoch || !bridgeSessionActive) {
@@ -3639,11 +3686,11 @@ class XrayController extends ChangeNotifier {
       // them, so they sat frozen at the connect stamp.
       if (st.running) {
         final now = DateTime.now();
-        if (_lastBridgeRateEpoch != epoch) {
+        if (_lastBridgeRateEpoch != _bridgeCountersEpoch) {
           _lastBridgeUp = -1;
           _lastBridgeDown = -1;
           _lastBridgeSampleAt = null;
-          _lastBridgeRateEpoch = epoch;
+          _lastBridgeRateEpoch = _bridgeCountersEpoch;
         }
         final lastAt = _lastBridgeSampleAt;
         if (_lastBridgeUp >= 0 && lastAt != null) {
@@ -3947,6 +3994,24 @@ class XrayController extends ChangeNotifier {
   final Map<String, int> _helperRestartEpoch = {};
   final Map<String, int> _helperReadySinceMs = {};
   final Map<String, int> _helperBudgetJournaledOldest = {};
+
+  /// 2208r4 (rescan r3 lane D H2): read-failure journal
+  /// budget per helper. G1D bounded the persistently
+  /// wedged read by streak, but a read alternating
+  /// fail/ready reset the streak on every ready read and
+  /// journaled every failing check forever (~3 lines +
+  /// diagnostics.log appends/min, screen-off included).
+  /// The budget is therefore keyed to a rolling window
+  /// (the F1 window), not the streak: at most
+  /// [helperReadErrorJournalMaxInWindow] read-failure
+  /// lines per window per helper, an identical repeat
+  /// never re-journals inside the window, and suppressed
+  /// failures are counted into the next line that does
+  /// journal. A launched restart, a sustained-ready
+  /// streak, or a new session epoch clears it — a
+  /// genuinely new incident journals promptly, the
+  /// alternating shape cannot.
+  final Map<String, _HelperReadErrorJournal> _helperReadErrorJournal = {};
 
   /// Clock for the F1 rolling window (test seam, the
   /// nowForUi shape).
@@ -9882,10 +9947,10 @@ class XrayController extends ChangeNotifier {
         // 2208r3 (G1): Bridge deltas come from the
         // folded snapshot counters in state (the AWG
         // shape below) — no stats API exists to ask.
-        if (_lastBridgeStatsEpoch != _bridgeSessionEpoch) {
+        if (_lastBridgeStatsEpoch != _bridgeCountersEpoch) {
           _lastBridgeStatsUp = -1;
           _lastBridgeStatsDown = -1;
-          _lastBridgeStatsEpoch = _bridgeSessionEpoch;
+          _lastBridgeStatsEpoch = _bridgeCountersEpoch;
         }
         if (_lastBridgeStatsUp < 0 || _lastBridgeStatsDown < 0) {
           _lastBridgeStatsUp = state.upBytes;
@@ -11262,6 +11327,9 @@ class XrayController extends ChangeNotifier {
           _helperRestartEpoch.remove(tag);
           _helperReadySinceMs.remove(tag);
           _helperBudgetJournaledOldest.remove(tag);
+          // H2: a genuinely recovered helper's next read
+          // failure is a new incident, not the old flap.
+          _helperReadErrorJournal.remove(tag);
         }
         return 0;
       }
@@ -11279,12 +11347,41 @@ class XrayController extends ChangeNotifier {
         // already journals the give-up once per window,
         // and each restart cycle (budget-bounded) earns
         // its own first-two lines when ticks reset.
-        diagnostics.add(
-          tag,
-          'The $label state read failed ($readError); '
-          'unready check $next of 2.',
-          ok: false,
-        );
+        // 2208r4 (rescan r3 lane D H2): the streak bound
+        // alone is bypassed by a read alternating
+        // fail/ready (every ready read resets the streak,
+        // so every failing check is "check 1" again).
+        // The window budget below bounds the journal
+        // rate however the checks alternate; a launched
+        // restart or a sustained-ready streak clears it.
+        final signature = '$readError';
+        var budget = _helperReadErrorJournal[tag];
+        if (budget == null || budget.epoch != epoch) {
+          budget = _HelperReadErrorJournal(epoch, nowMs);
+          _helperReadErrorJournal[tag] = budget;
+        } else if (nowMs - budget.windowStartMs >= helperRestartWindowMs) {
+          budget.windowStartMs = nowMs;
+          budget.journaled = 0;
+          budget.lastSignature = null;
+        }
+        if (signature == budget.lastSignature ||
+            budget.journaled >= helperReadErrorJournalMaxInWindow) {
+          budget.suppressed++;
+        } else {
+          budget.journaled++;
+          budget.lastSignature = signature;
+          final suppressed = budget.suppressed;
+          budget.suppressed = 0;
+          diagnostics.add(
+            tag,
+            'The $label state read failed ($readError); '
+            'unready check $next of 2.'
+            '${suppressed > 0 ? ' $suppressed further read '
+                      'failure(s) were not journaled since the '
+                      'last line.' : ''}',
+            ok: false,
+          );
+        }
       }
       if (next < 2) return next;
       if (_helperRestartEpoch[tag] != epoch) {
@@ -11320,6 +11417,11 @@ class XrayController extends ChangeNotifier {
       }
       _helperRestartTimesMs[tag] = [...inWindow, nowMs];
       _helperBudgetJournaledOldest.remove(tag);
+      // H2: the restart is a new incident boundary — the
+      // next cycle's read failure journals again (the
+      // G1D shape), while the alternating shape, which
+      // never reaches a restart, stays window-bounded.
+      _helperReadErrorJournal.remove(tag);
       _helperUnreadyTicks[tag] = 0;
       diagnostics.add(
         tag,
@@ -13810,10 +13912,10 @@ class XrayController extends ChangeNotifier {
       _lastBridgeUp = upBytes;
       _lastBridgeDown = downBytes;
       _lastBridgeSampleAt = DateTime.now();
-      _lastBridgeRateEpoch = _bridgeSessionEpoch;
+      _lastBridgeRateEpoch = _bridgeCountersEpoch;
       _lastBridgeStatsUp = upBytes;
       _lastBridgeStatsDown = downBytes;
-      _lastBridgeStatsEpoch = _bridgeSessionEpoch;
+      _lastBridgeStatsEpoch = _bridgeCountersEpoch;
       state = XrayState(
         running: true,
         name: p.name,
@@ -21021,6 +21123,10 @@ class XrayController extends ChangeNotifier {
                 bridgeSessionActive = false;
                 bridgeSessionKind = '';
                 bridgeSessionProven = false;
+                // 2208r4 (H1): confirmed stop ends the
+                // counters epoch — the next session never
+                // measures from this one's baselines.
+                _resetBridgeCounters();
               }
             }(),
         ]);
@@ -21065,6 +21171,7 @@ class XrayController extends ChangeNotifier {
         bridgeSessionActive = false;
         bridgeSessionKind = '';
         bridgeSessionProven = false;
+        _resetBridgeCounters(); // 2208r4 (H1): see above
       }
     }
     // Build 2208 (L2): captured so an UNCONFIRMED Bridge

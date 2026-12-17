@@ -1646,11 +1646,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            localizeEngineMessage(
+            localizeEngineMessageTruncated(
               AppLocalizations.of(context),
-              (message.length > 160
-                  ? '${message.substring(0, 160)}…'
-                  : message),
+              message,
+              160,
             ),
           ),
         ),
@@ -1689,11 +1688,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            localizeEngineMessage(
+            localizeEngineMessageTruncated(
               AppLocalizations.of(context),
-              (message.length > 160
-                  ? '${message.substring(0, 160)}…'
-                  : message),
+              message,
+              160,
             ),
           ),
         ),
@@ -1725,11 +1723,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            localizeEngineMessage(
+            localizeEngineMessageTruncated(
               AppLocalizations.of(context),
-              (message.length > 160
-                  ? '${message.substring(0, 160)}…'
-                  : message),
+              message,
+              160,
             ),
           ),
         ),
@@ -1854,11 +1851,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            localizeEngineMessage(
+            localizeEngineMessageTruncated(
               AppLocalizations.of(context),
-              (message.length > 160
-                  ? '${message.substring(0, 160)}…'
-                  : message),
+              message,
+              160,
             ),
           ),
         ),
@@ -1900,11 +1896,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              localizeEngineMessage(
+              localizeEngineMessageTruncated(
                 AppLocalizations.of(context),
-                (message.length > 160
-                    ? '${message.substring(0, 160)}…'
-                    : message),
+                message,
+                160,
               ),
             ),
           ),

@@ -15300,6 +15300,61 @@ class AppLocalizationsFa extends AppLocalizations {
       'اجرای آزمایشگاه DPI لغو شد: نشستی که هنگام شروع اجرا وصل بود رفته است یا خوانده نشد، پس شبکه زیر اجرا عوض شد.';
 
   @override
+  String get engineText0973 =>
+      'Personal Conduit به جفت‌سازی نیاز دارد — اول یک لینک psiphon://pair/ در تنظیمات سایفون بچسبانید.';
+
+  @override
+  String engineText0974(String a) {
+    return 'کشور دوباره اعمال نشد: $a';
+  }
+
+  @override
+  String get engineText0975 => 'کانفیگ برنده خوانده نشد.';
+
+  @override
+  String get engineText0976 => 'فهرست کشورهای Warp و پینگ هر کشور';
+
+  @override
+  String get engineText0977 =>
+      'فهرست کشورهای Warp و پینگ هر کشور، منتقل‌شده از Ralysnd (MLM)، GPL-3.0.';
+
+  @override
+  String get engineText0978 =>
+      'مؤلفه‌های Cloudflare (رلهٔ Warp، مستقرکننده‌ها، CFNet/Doctor)';
+
+  @override
+  String get engineText0979 =>
+      'رلهٔ هویت Warp، نردبان Warp، مستقرکننده‌های پنل/Worker کلادفلر، رلهٔ GST، ‏CFNet + CFDoctor (فقط تشخیص)، دریافت کانفیگ پنل، گروه‌های ابری، ترکیب IP تمیز، مسابقهٔ پنل Arena، کلاینت Config Studio، تفکیک خرابی‌های مصرف، نمایش خطای پنل + استقرار دوباره، استخر IP تمیز IPv6، شمارش رجیستری + نصب به‌عنوان آماده‌سازی، منتقل‌شده از Ralysnd (MLM)، GPL-3.0.';
+
+  @override
+  String get engineText0980 => 'هستهٔ Concord (concord-net)';
+
+  @override
+  String get engineText0981 =>
+      'موتور اختیاری Concord هستهٔ Rust از concord-net است که از منبع ساخته شده و از راه C ABI آن رانده می‌شود. فقط وقتی کلیدش در تنظیمات روشن است به پروفایل‌های V2Ray وصل می‌شود.';
+
+  @override
+  String get engineText0982 => 'منبع: concord-net/concord';
+
+  @override
+  String get engineText0983 => 'بدون رتبه';
+
+  @override
+  String get engineText0984 => 'تمیز';
+
+  @override
+  String get engineText0985 => 'مرکز داده';
+
+  @override
+  String get engineText0986 => 'علامت‌خورده';
+
+  @override
+  String get engineText0987 => 'خطای نامشخص';
+
+  @override
+  String get engineText0988 => 'خطای سوکت';
+
+  @override
   String get cfDoctorStepIdle => 'بیکار';
 
   @override

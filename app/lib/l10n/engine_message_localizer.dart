@@ -19,6 +19,8 @@
 // messages are rendered segment by segment. A message with
 // no template (user content, server text, raw OS errors)
 // passes through unchanged in every locale.
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'app_localizations.dart';
 
 typedef _Render = String Function(AppLocalizations l, List<String> args);
@@ -29,16 +31,94 @@ class _Pattern {
   final _Render render;
 }
 
+/// Build 2208 round 4 (rescan r3 lane D H1): this runs in
+/// `build` at ~1,195 sites, so the same unchanged string
+/// was re-scanned (55–103 regexes) on every rebuild. The
+/// fa rendering of a message is deterministic (the fa
+/// table is static), so results are memoized in a bounded
+/// LRU keyed by the message itself. Bounded both ways —
+/// entry count and key length — so unique log lines
+/// scrolling past cannot grow it without limit or retain
+/// huge dumps; eviction is least-recently-used (a hit
+/// refreshes recency, so the strings Home re-renders
+/// every 2 s stay resident while one-off rows age out).
+const int _cacheMaxEntries = 512;
+const int _cacheMaxKeyLength = 1024;
+final Map<String, String> _faCache = {};
+
+@visibleForTesting
+int get debugLocalizerCacheSize => _faCache.length;
+
+@visibleForTesting
+void debugClearLocalizerCache() => _faCache.clear();
+
+/// Every exact key and every pattern literal contains an
+/// ASCII letter (verified over the tables), so a message
+/// with none — already-localized Persian, a fa city name,
+/// digits/punctuation — cannot match anything and must
+/// not pay the pattern scan (H1's double-scan shape was
+/// exactly these strings).
+bool _hasAsciiLetter(String s) {
+  for (var i = 0; i < s.length; i++) {
+    final c = s.codeUnitAt(i);
+    if ((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A)) return true;
+  }
+  return false;
+}
+
 /// Localizes one canonical engine message for display.
 String localizeEngineMessage(AppLocalizations l, String message) {
   if (l.localeName != 'fa' || message.isEmpty) return message;
-  return _localize(l, message, 0);
+  if (!_hasAsciiLetter(message)) return message;
+  final hit = _faCache.remove(message);
+  if (hit != null) {
+    _faCache[message] = hit; // refresh LRU recency
+    return hit;
+  }
+  final rendered = _localize(l, message, 0);
+  if (message.length <= _cacheMaxKeyLength) {
+    _faCache[message] = rendered;
+    if (_faCache.length > _cacheMaxEntries) {
+      _faCache.remove(_faCache.keys.first);
+    }
+  }
+  return rendered;
 }
 
 /// Nullable variant for `errorText:`/`helperText:`-style slots:
 /// null stays null (no error shown), never an empty string.
 String? localizeEngineMessageOrNull(AppLocalizations l, String? message) =>
     message == null ? null : localizeEngineMessage(l, message);
+
+/// Build 2208 round 4 (rescan r3 lane C LF-1): a LIST of
+/// canonical messages (restore notes, import errors,
+/// quick-start notes) renders item by item BEFORE joining.
+/// Joining first and localizing the joined string cannot
+/// match any template once a localized headline or a
+/// non-sentence separator (' · ') is in the string, so the
+/// English items rode through inside the Persian surface.
+String localizeEngineMessages(
+  AppLocalizations l,
+  Iterable<String> messages,
+  String separator,
+) => messages.map((m) => localizeEngineMessage(l, m)).join(separator);
+
+/// Build 2208 round 4 (LF-1): localize FIRST, truncate the
+/// rendered text. Truncating the canonical English first
+/// (the old SnackBar shape) cut long messages mid-template
+/// so no pattern could match and the Persian UI showed the
+/// English head. English is byte-identical to the old
+/// truncate-then-render shape (rendering is identity).
+String localizeEngineMessageTruncated(
+  AppLocalizations l,
+  String message,
+  int maxLength,
+) {
+  final rendered = localizeEngineMessage(l, message);
+  return rendered.length > maxLength
+      ? '${rendered.substring(0, maxLength)}…'
+      : rendered;
+}
 
 String _localize(AppLocalizations l, String message, int depth) {
   // Code prefixes that must never reach the Persian UI raw.
@@ -53,10 +133,11 @@ String _localize(AppLocalizations l, String message, int depth) {
       return _localize(l, message.substring(prefix.length), depth);
     }
   }
-  final cf = RegExp(r'^CloudflareApiException\(([^)]*)\): ')
-      .firstMatch(message);
-  if (cf != null) {
-    return _localize(l, message.substring(cf.end), depth);
+  if (message.startsWith('CloudflareApiException(')) {
+    final cf = _cfPrefix.firstMatch(message);
+    if (cf != null) {
+      return _localize(l, message.substring(cf.end), depth);
+    }
   }
   final whole = _match(l, message, depth);
   if (whole != null) return whole;
@@ -105,13 +186,104 @@ String _localize(AppLocalizations l, String message, int depth) {
   return message;
 }
 
+final RegExp _cfPrefix = RegExp(r'^CloudflareApiException\(([^)]*)\): ');
+
+/// A pattern plus the longest literal run its regex
+/// REQUIRES, used as a cheap `contains` prefilter before
+/// the dotAll regex scan (H1: first-seen strings — log
+/// rows especially — paid 55–103 regex scans; a substring
+/// check rejects almost every pattern). Null when no run
+/// is provably required, in which case the regex always
+/// runs, exactly as before.
+class _IndexedPattern {
+  const _IndexedPattern(this.pattern, this.requiredLiteral);
+  final _Pattern pattern;
+  final String? requiredLiteral;
+}
+
+/// Buckets are indexed lazily on first use, so the
+/// first fa frame does not also pay to index all 311
+/// patterns on top of compiling them.
+final Map<String, List<_IndexedPattern>> _indexedBuckets = {};
+
+List<_IndexedPattern> _bucket(String key) =>
+    _indexedBuckets.putIfAbsent(key, () {
+      final bucket = _patterns[key];
+      if (bucket == null) return const [];
+      return [
+        for (final p in bucket)
+          _IndexedPattern(p, requiredLiteralOf(p.regex.pattern)),
+      ];
+    });
+
+/// The longest literal substring [source] provably
+/// requires, or null. Conservative by construction: the
+/// template shapes here are `^literal(.+?)literal…$`
+/// with escaped punctuation; any other regex construct
+/// (alternation, class, quantifier, wildcard outside a
+/// capture) returns null and the caller falls back to
+/// the plain regex scan. A run is only used at length
+/// ≥ 4, where `contains` beats the regex it replaces.
+@visibleForTesting
+String? requiredLiteralOf(String source) {
+  var best = '';
+  var run = StringBuffer();
+  void flush() {
+    if (run.length > best.length) best = run.toString();
+    run = StringBuffer();
+  }
+
+  var i = 0;
+  while (i < source.length) {
+    final c = source[i];
+    if (c == r'\') {
+      if (i + 1 >= source.length) return null;
+      final next = source[i + 1];
+      // \d \w \s \b … are classes/boundaries, not literals.
+      if (_hasAsciiLetter(next)) return null;
+      run.write(next);
+      i += 2;
+    } else if (c == '(') {
+      // Only the lazy capture shape is a known template part.
+      if (!source.startsWith('(.+?)', i)) return null;
+      flush();
+      i += 5;
+    } else if (c == '^' || c == r'$') {
+      flush();
+      i++;
+    } else if ('|[]*+?{}.'.contains(c)) {
+      return null;
+    } else {
+      run.write(c);
+      i++;
+    }
+  }
+  flush();
+  return best.length >= 4 ? best : null;
+}
+
 String? _match(AppLocalizations l, String message, int depth) {
   final exact = _exact[message];
   if (exact != null) return exact(l, const []);
-  final firstWord = RegExp(r'^[A-Za-z]+').firstMatch(message)?.group(0) ?? '';
-  for (final bucket in [_patterns[firstWord], _patterns['']]) {
-    if (bucket == null) continue;
-    for (final p in bucket) {
+  // First ASCII-letter run (the bucket key), scanned
+  // directly instead of allocating a RegExp per call.
+  var end = 0;
+  while (end < message.length) {
+    final c = message.codeUnitAt(end);
+    if (!((c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A))) break;
+    end++;
+  }
+  final firstWord = end == 0 ? '' : message.substring(0, end);
+  // H1: a non-ASCII-letter start has firstWord '' — the
+  // catch-all bucket must be scanned ONCE, not twice.
+  final buckets = firstWord.isEmpty
+      ? [_bucket('')]
+      : [_bucket(firstWord), _bucket('')];
+  for (final bucket in buckets) {
+    for (final indexed in bucket) {
+      final literal = indexed.requiredLiteral;
+      if (literal != null && !message.contains(literal)) continue;
+      final p = indexed.pattern;
       final m = p.regex.firstMatch(message);
       if (m == null) continue;
       final args = [
@@ -1167,6 +1339,30 @@ final Map<String, _Render> _exact = {
       (l, _) => l.engineText0971,
   'DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.':
       (l, _) => l.engineText0972,
+  // Build 2208 round 4 (rescan r3 lane C LF-2): producers
+  // with no template at all — Psiphon Personal Conduit,
+  // Arena winner parse, the three literal Licences
+  // entries (+ its Source link), exit-quality labels.
+  'Personal Conduit needs a pairing — paste a psiphon://pair/ link in Psiphon settings first.':
+      (l, _) => l.engineText0973,
+  'The winner config did not parse.': (l, _) => l.engineText0975,
+  'Warp country list and per-country ping': (l, _) => l.engineText0976,
+  'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.':
+      (l, _) => l.engineText0977,
+  'Cloudflare components (Warp relay, deployers, CFNet/Doctor)': (l, _) =>
+      l.engineText0978,
+  'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.':
+      (l, _) => l.engineText0979,
+  'Concord core (concord-net)': (l, _) => l.engineText0980,
+  'The optional Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It dials V2Ray profiles only while its Settings switch is on.':
+      (l, _) => l.engineText0981,
+  'Source: concord-net/concord': (l, _) => l.engineText0982,
+  'Unrated': (l, _) => l.engineText0983,
+  'Clean': (l, _) => l.engineText0984,
+  'Datacenter': (l, _) => l.engineText0985,
+  'Flagged': (l, _) => l.engineText0986,
+  'unknown error': (l, _) => l.engineText0987,
+  'socket error': (l, _) => l.engineText0988,
 };
 
 final Map<String, List<_Pattern>> _patterns = {
@@ -1864,6 +2060,15 @@ final Map<String, List<_Pattern>> _patterns = {
     _Pattern(
       RegExp('^Could\\ not\\ reach\\ (.+?):\\ (.+?)\$', dotAll: true),
       (l, a) => l.engineText0725(a[0], a[1]),
+    ),
+  ],
+  'Country': [
+    _Pattern(
+      RegExp(
+        '^Country\\ could\\ not\\ be\\ re\\-applied\\:\\ (.+?)\$',
+        dotAll: true,
+      ),
+      (l, a) => l.engineText0974(a[0]),
     ),
   ],
   'Failed': [

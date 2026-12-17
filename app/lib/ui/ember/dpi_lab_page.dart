@@ -720,10 +720,12 @@ class _DpiLabPageState extends State<DpiLabPage> {
           SnackBar(
             content: Text(
               AppLocalizations.of(context).emberDpiLabPageConnectFailed(
-                (xray.lastError ??
-                        AppLocalizations.of(context)
-                            .emberDpiLabPageSeeDiagnostics)
-                    .toString(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  xray.lastError ??
+                      AppLocalizations.of(context)
+                          .emberDpiLabPageSeeDiagnostics,
+                ),
               ),
             ),
           ),
@@ -1791,11 +1793,13 @@ class _LabPageView extends StatelessWidget {
                                   (winner.candidate.id == 's0'
                                       ? AppLocalizations.of(context)
                                             .emberDpiLabPageNoEvasionNeededHere
-                                      : AppLocalizations.of(
-                                          context,
-                                        ).emberDpiLabPageWhatWorksHere(
-                                          (winner.candidate.label).toString(),
-                                        )),
+                                      : AppLocalizations.of(context)
+                                            .emberDpiLabPageWhatWorksHere(
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                winner.candidate.label,
+                                              ),
+                                            )),
                                 ),
                                 style: Ember.heading,
                               ),
@@ -1805,7 +1809,10 @@ class _LabPageView extends StatelessWidget {
                                   AppLocalizations.of(context),
                                   (AppLocalizations.of(context)
                                       .emberDpiLabPageConfirmedWithAReal(
-                                        (winner.candidate.detail).toString(),
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          winner.candidate.detail,
+                                        ),
                                         (winner.realMs).toString(),
                                         (winner.exitCountry.isEmpty
                                                 ? ''
@@ -2015,11 +2022,13 @@ class _LabPageView extends StatelessWidget {
                                             (AppLocalizations.of(
                                               context,
                                             ).emberDpiLabPageCandidateLine(
-                                              (dpiLabCandidateById(
-                                                        e.value.candidateId,
-                                                      )?.label ??
-                                                      e.value.candidateId)
-                                                  .toString(),
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                dpiLabCandidateById(
+                                                      e.value.candidateId,
+                                                    )?.label ??
+                                                    e.value.candidateId,
+                                              ),
                                               (e.value.ms).toString(),
                                               (e.value.profileName).toString(),
                                               (ageLabel(e.value.verifiedMs))
@@ -2249,7 +2258,9 @@ String _verdictLine(
     DpiLabVerdict.realFailed =>
       realError.isEmpty
           ? l.emberDpiLabPageFailedTheRealCheck
-          : l.emberDpiLabPageRealFailedStage(realError),
+          : l.emberDpiLabPageRealFailedStage(
+              localizeEngineMessage(l, realError),
+            ),
     DpiLabVerdict.unverified => l.emberDpiLabPageAnsweredTheRealCheck,
     DpiLabVerdict.freezes => l.emberDpiLabPageAnswersThenTheSession,
     DpiLabVerdict.unconfirmed => l.emberDpiLabPageAnswersConfirmationCouldNot,
