@@ -47,8 +47,12 @@ import sys
 # with gomobile (-trimpath, android/arm64, api 24) from this
 # source tree — log scrub (86) + bootstrap credentials (47)
 # inside; matches EXPECTED_AARS in check-2182-gomobile.sh.
+# Build 2206 (rescan B3): source pin re-pointed for the
+# Mozilla LAN-proxy fail-closed guard; CI rebuilds core.aar
+# from this pinned source (source-only gate), committed
+# AAR byte pin unchanged until next local gomobile rebuild.
 RECORDED = {
-    "core_src_sha256": "4e8ace6912f1b11d13e14642b96ac9b2b5a0369bd7cae5b2401b72b8f5c9466c",
+    "core_src_sha256": "833d2a8daeff32d95e1f5346efe6830fc5d636150e5d19a7b0ca5af8bbfaec5c",
     "core_aar_sha256": "0d9e8a0d2e869751f7abd73057180a62138f5b78426b01ff19a1d5881f07e14f",
 }
 
