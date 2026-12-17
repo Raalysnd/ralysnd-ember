@@ -1281,6 +1281,14 @@ if (-not $elevated2050) {
         # in the leaves-behind block below).
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the install — the uninstaller fallback has nothing to copy (CI 50090088776)' }
         if ((Get-FileHash "$smokeNew\ember-wfp-disarm.ps1").Hash -ne (Get-FileHash "$root\scripts\ember-wfp-disarm.ps1").Hash) { throw 'SMOKE 2091 CI fix 2: the installed ember-wfp-disarm.ps1 differs from scripts\ember-wfp-disarm.ps1 — the uninstaller hash pins would refuse it' }
+        # REPAIR 2091 CI smoke fix 3 (CI 50096102899): the
+        # ACL-locked script folder was only asserted gone
+        # after the UNINSTALL, so an install-phase leftover
+        # (DeinitializeSetup's unchecked DelTree) and an
+        # uninstall-phase leftover were indistinguishable.
+        # Assert after the install too, so the next failure
+        # names its phase.
+        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3: an ACL-locked script folder survived the INSTALL in {app} (DeinitializeSetup cleanup)' }
         Write-Host 'SMOKE: install-over-2049 OK (S2.8: discovery, service stop-proved + registration deleted, user-data migrated + verified, old tree + HKCU entry gone, one HKLM registration, TUN registered)'
         # REPAIR 2091 (Medium 18): prove the static WFP disarm
         # script (scripts\ember-wfp-disarm.ps1 — the
@@ -1476,6 +1484,7 @@ if (-not $elevated2050) {
         if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — High 2" }
         if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the foreign-TUN install' }
+        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3: an ACL-locked script folder survived the foreign-TUN INSTALL in {app} (DeinitializeSetup cleanup)' }
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
         if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
@@ -1487,6 +1496,7 @@ if (-not $elevated2050) {
         # not orphan) an Ember TunService folder either.
         if (Test-Path "$smokeNew\TunService") { throw 'SMOKE 2091 round 2 leaves-behind: the {app}\TunService folder survived the foreign-TUN uninstall' }
         if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the foreign-TUN uninstall' }
+        if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 CI fix 3 leaves-behind: an ACL-locked script folder survived the foreign-TUN uninstall in {app}' }
         Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049

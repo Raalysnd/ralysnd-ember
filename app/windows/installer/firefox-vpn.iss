@@ -479,23 +479,137 @@ begin
     Result := AddBackslash(Dir) + Name;
 end;
 
+// RemoveSecureTree deletes one ACL-locked script folder
+// and PROVES it gone (DirExists), retrying while a
+// just-exited PowerShell/cmd child or an antivirus scan
+// of the just-written .ps1/output files still holds a
+// handle — the same retry shape RemoveKnownTunFiles
+// uses for the just-stopped TUN service's exe. CI smoke
+// fix 3 (CI 50096102899): the old cleanup was ONE
+// unchecked DelTree whose result was discarded — no
+// retry, no verification, no log — so a single
+// transient lock (or a folder left by the install
+// phase, which nothing ever swept) survived the
+// uninstall silently and only the smoke's leaves-behind
+// assert named it. The ACL itself is not the blocker:
+// SYSTEM + Administrators full does not stop the
+// elevated Setup/uninstaller deleting (the same run
+// deletes Program Files files and services), and it is
+// never widened here — the icacls fallback re-asserts
+// owner + grant for those same two principals only,
+// at deletion time, after every script has finished,
+// so a drifted owner/DACL cannot strand the folder and
+// no third principal ever gains access during use.
+function RemoveSecureTree(Dir: String): Boolean;
+var
+  Tries, ResultCode: Integer;
+begin
+  Result := not DirExists(Dir);
+  if Result then
+    Exit;
+  for Tries := 0 to 19 do
+  begin
+    DelTree(Dir, True, True, True);
+    if not DirExists(Dir) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if Tries < 19 then
+      Sleep(500);
+  end;
+  Log('RemoveSecureTree: ' + Dir + ' survived 20 DelTree attempts (locked file?) — re-asserting SYSTEM + Administrators ownership/grant for deletion, no other principal');
+  ResultCode := -1;
+  Exec(ExpandConstant('{sys}\icacls.exe'),
+    '"' + Dir + '" /setowner *S-1-5-32-544 /T /C /Q',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  ResultCode := -1;
+  Exec(ExpandConstant('{sys}\icacls.exe'),
+    '"' + Dir + '" /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F /T /C /Q',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  for Tries := 0 to 9 do
+  begin
+    DelTree(Dir, True, True, True);
+    if not DirExists(Dir) then
+    begin
+      Result := True;
+      Exit;
+    end;
+    if Tries < 9 then
+      Sleep(500);
+  end;
+  ResultCode := -1;
+  Exec(ExpandConstant('{cmd}'), '/C rmdir /S /Q "' + Dir + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Result := not DirExists(Dir);
+  if not Result then
+    Log('RemoveSecureTree: ' + Dir + ' STILL EXISTS after DelTree retries, icacls re-assert and rmdir (exit ' + IntToStr(ResultCode) + ') — an ACL-locked script folder is being left behind, named here instead of silently');
+end;
+
+// SweepStaleSecureDirs removes is-*.tmp script folders
+// an earlier Setup/uninstall run left in the Program
+// Files\Ralysnd Ember parent (a crash, or the install
+// phase's folder surviving its own DeinitializeSetup —
+// CI 50096102899's leftover was only ever checked after
+// the uninstall, so either phase could have left it).
+// Only GenerateUniqueName's own is-*.tmp shape in
+// Ember's own parent is touched, never this run's live
+// folder; names are collected before any deletion so
+// the enumeration is never mutated under FindNext.
+procedure SweepStaleSecureDirs;
+var
+  Parent: String;
+  FindRec: TFindRec;
+  Stale: TArrayOfString;
+  I: Integer;
+begin
+  Parent := ExpandConstant('{autopf}\{#AppDir}');
+  SetArrayLength(Stale, 0);
+  if FindFirst(AddBackslash(Parent) + 'is-*.tmp', FindRec) then
+  begin
+    try
+      repeat
+        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+           (FindRec.Name <> '.') and (FindRec.Name <> '..') and
+           not SameDir(AddBackslash(Parent) + FindRec.Name, SecureScriptDir) then
+        begin
+          SetArrayLength(Stale, GetArrayLength(Stale) + 1);
+          Stale[GetArrayLength(Stale) - 1] := AddBackslash(Parent) + FindRec.Name;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  for I := 0 to GetArrayLength(Stale) - 1 do
+  begin
+    Log('CleanupSecureDir: sweeping stale ACL-locked script folder ' + Stale[I] + ' left by an earlier Setup/uninstall run');
+    RemoveSecureTree(Stale[I]);
+  end;
+end;
+
 // CleanupSecureDir removes the locked folder and
-// everything in it (scripts, outputs, snapshots), then
-// the Program Files\Ralysnd Ember parent when this run
-// created it and it is now empty (RemoveDir only succeeds
+// everything in it (scripts, outputs, snapshots) with
+// RemoveSecureTree's verified retry, sweeps any stale
+// is-*.tmp folder an earlier run left in the same
+// parent, then removes the Program Files\Ralysnd Ember
+// parent when it is now empty (RemoveDir only succeeds
 // empty — the default {app} with its files/user-data is
 // never touched). Called from
-// DeinitializeSetup/DeinitializeUninstall; a crash leaves
-// the ACL-locked folder behind for the next run's
-// uninstall sweep to name, never a runnable {tmp} script.
+// DeinitializeSetup/DeinitializeUninstall, so install
+// abort and uninstall both end with no script folder
+// left behind; a crash leaves the ACL-locked folder
+// for the next run's sweep above, never a runnable
+// {tmp} script.
 procedure CleanupSecureDir;
 begin
   if SecureScriptDir <> '' then
   begin
-    DelTree(SecureScriptDir, True, True, True);
+    RemoveSecureTree(SecureScriptDir);
     SecureScriptDir := '';
-    RemoveDir(ExpandConstant('{autopf}\{#AppDir}'));
   end;
+  SweepStaleSecureDirs;
+  RemoveDir(ExpandConstant('{autopf}\{#AppDir}'));
 end;
 
 // --- §2.8 step 1: discover the old per-user install ----------

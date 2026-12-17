@@ -982,6 +982,62 @@ function sectionPins() {
     ok((build.match(/ember-wfp-disarm\.ps1 survived/g) || []).length === 2,
       'I: 2091 CI fix 2 — smoke asserts {app}\\ember-wfp-disarm.ps1 gone after BOTH uninstalls (leaves-behind)');
   }
+  /* REPAIR 2091 CI smoke fix 3 (CI 50096102899) regression
+   * lock: the Smoke leaves-behind assert found an
+   * ACL-locked is-*.tmp script folder still in {app} after
+   * a successful uninstall. CleanupSecureDir was ONE
+   * unchecked DelTree — result discarded, no retry, no
+   * verification, no log, and no sweep of a folder an
+   * earlier phase/run left in the same parent — so a
+   * transient lock (just-exited PowerShell/cmd child, AV
+   * scan of the just-written .ps1/outputs) or an
+   * install-phase leftover survived silently. Removal is
+   * now RemoveSecureTree: DelTree retry loop with
+   * DirExists proof, an icacls owner/grant re-assert for
+   * SYSTEM + Administrators ONLY (the ACL is never
+   * widened, during use or at deletion), an rmdir
+   * fallback, and a loud log if it still exists;
+   * CleanupSecureDir also sweeps stale is-*.tmp folders
+   * from earlier runs. The smoke asserts *.tmp absence
+   * after BOTH installs as well as both uninstalls, so a
+   * failure names its phase. */
+  {
+    const iRemove = flat.indexOf('function RemoveSecureTree(Dir: String): Boolean;');
+    const iSweep = flat.indexOf('procedure SweepStaleSecureDirs;');
+    const iCleanup = flat.indexOf('procedure CleanupSecureDir;');
+    const iEnd = flat.indexOf('// --- §2.8 step 1', iCleanup);
+    const removeTree = flat.slice(iRemove, iSweep);
+    const sweep = flat.slice(iSweep, iCleanup);
+    const cleanup = flat.slice(iCleanup, iEnd);
+    ok(iRemove >= 0 && iSweep > iRemove && iCleanup > iSweep && iEnd > iCleanup,
+      'U: 2091 CI fix 3 — RemoveSecureTree + SweepStaleSecureDirs + CleanupSecureDir exist in order');
+    ok(!flat.includes('DelTree(SecureScriptDir'),
+      'U: 2091 CI fix 3 — the old single unchecked DelTree(SecureScriptDir, ...) cleanup is gone');
+    ok(removeTree.includes('for Tries := 0 to 19 do') &&
+       removeTree.includes('DelTree(Dir, True, True, True)') &&
+       removeTree.includes('if not DirExists(Dir) then') &&
+       removeTree.includes('Sleep(500)'),
+      'U: 2091 CI fix 3 — RemoveSecureTree retries DelTree with DirExists proof (transient locks cannot strand the folder silently)');
+    ok(removeTree.includes('/setowner *S-1-5-32-544 /T /C /Q') &&
+       removeTree.includes('/grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F /T /C /Q') &&
+       !/S-1-1-0|S-1-5-32-545|S-1-5-11/.test(removeTree),
+      'U: 2091 CI fix 3 — icacls fallback re-asserts SYSTEM + Administrators only (no Everyone/Users/Authenticated Users — ACL never widened)');
+    ok(removeTree.includes("'/C rmdir /S /Q \"' + Dir + '\"'") &&
+       removeTree.includes('STILL EXISTS after DelTree retries'),
+      'U: 2091 CI fix 3 — rmdir fallback, and a still-existing folder is logged loudly by path');
+    ok(sweep.includes("'is-*.tmp'") &&
+       sweep.includes('not SameDir(AddBackslash(Parent) + FindRec.Name, SecureScriptDir)') &&
+       sweep.includes('RemoveSecureTree(Stale[I])'),
+      'U: 2091 CI fix 3 — stale is-*.tmp folders from earlier runs are swept (never this run\'s live folder)');
+    ok(cleanup.includes('RemoveSecureTree(SecureScriptDir)') &&
+       cleanup.includes('SweepStaleSecureDirs;'),
+      'U: 2091 CI fix 3 — CleanupSecureDir removes its own folder verified, then sweeps stale ones (install abort + uninstall both)');
+    ok((build.match(/Filter '\*\.tmp'/g) || []).length === 4 &&
+       build.includes('survived the INSTALL in {app}') &&
+       build.includes('survived the foreign-TUN INSTALL in {app}') &&
+       build.includes('survived the foreign-TUN uninstall in {app}'),
+      'I: 2091 CI fix 3 — smoke asserts no ACL-locked *.tmp folder after BOTH installs and BOTH uninstalls (phase-localizing)');
+  }
   ok(/\[int\]\$BuildNumber = 2091/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
