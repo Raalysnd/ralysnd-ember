@@ -1185,6 +1185,20 @@ if (-not $elevated2050) {
     # and the uninstaller log tail (whose RemoveSecureTree
     # lines name the surviving path + contents product-
     # side) all land in the failure.
+    # REPAIR 2093 CI fix (L5): reg unload fails while the
+    # PowerShell registry provider still holds handles into
+    # the loaded hive. Force a GC/finalizer pass and retry
+    # bounded; returns the final reg.exe exit code.
+    function Unload-SmokeHive {
+        for ($i = 0; $i -lt 20; $i++) {
+            [GC]::Collect()
+            [GC]::WaitForPendingFinalizers()
+            & reg.exe unload 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) { return 0 }
+            Start-Sleep -Milliseconds 500
+        }
+        return $LASTEXITCODE
+    }
     function Assert-SmokeNoSecureTmp([string]$Dir, [string]$Label, [string]$LogPath, [int]$PollSeconds) {
         $started = Get-Date
         $deadline = $started.AddSeconds($PollSeconds)
@@ -1754,9 +1768,9 @@ public static class EmberSmokeProfile {
             New-Item -Path $smokeHiveRun -Force | Out-Null
             Set-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -Value "`"$smokeNew\Ralysnd Ember.exe`""
         } finally {
-            & reg.exe unload 'HKU\Ember2093SmokeHive' | Out-Null
+            $smokeHiveUnload = Unload-SmokeHive
         }
-        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg unload of the seeded logged-off hive FAILED (exit $LASTEXITCODE) (L5)" }
+        if ($smokeHiveUnload -ne 0) { throw "SMOKE 2093: reg unload of the seeded logged-off hive FAILED (exit $smokeHiveUnload) (L5)" }
         Write-Host "SMOKE 2093: logged-off profile seeded (SID $smokeHiveSid, hive not loaded) — the uninstall must restore its proxy/autostart from NTUSER.DAT (L5)"
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
@@ -1778,7 +1792,8 @@ public static class EmberSmokeProfile {
             if (Test-Path $smokeHiveBackup) { throw 'SMOKE 2093: the logged-off PreviousProxy backup survived the restore (L5)' }
             if (Get-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2093: the logged-off autostart Run value survived the uninstall (L5)' }
         } finally {
-            & reg.exe unload 'HKU\Ember2093SmokeHive' | Out-Null
+            $smokeHiveUnload2 = Unload-SmokeHive
+            if ($smokeHiveUnload2 -ne 0) { throw "SMOKE 2093: reg unload of the logged-off hive after read-back FAILED (exit $smokeHiveUnload2) (L5)" }
         }
         Get-CimInstance Win32_UserProfile -Filter "SID='$smokeHiveSid'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
         Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
