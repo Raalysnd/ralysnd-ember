@@ -2,6 +2,8 @@
 package securefile
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -27,6 +29,16 @@ func WritePrivate(path string, data []byte) error {
 	defer os.Remove(tmpPath)
 
 	if err := tmp.Chmod(0600); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	// REPAIR 2091 (Low, WritePrivate ACL window): the protected
+	// DACL goes on the EMPTY temporary file, before any secret
+	// byte is written. CreateTemp inherits the folder's ACL, so
+	// restricting only after the rename (the old shape) left a
+	// window where the secret sat in a file every reader of the
+	// folder could open. The rename carries this DACL to path.
+	if err := restrictACL(tmpPath, false); err != nil {
 		_ = tmp.Close()
 		return err
 	}
@@ -91,15 +103,53 @@ func syncDir(dir string) {
 }
 
 // EnsurePrivateDir creates dir and its parents with owner-only permissions
-// (0700 on POSIX; a protected, inheriting DACL on Windows).
+// (0700 on POSIX; a protected, inheriting DACL on Windows). Every
+// folder this call creates is restricted, not only the leaf: a
+// created parent left with the inherited ACL would let other
+// users list (and, with write on the parent, replace) the private
+// leaf. Folders that already existed are not re-ACL'd except the
+// leaf itself, which is the data folder this program owns.
 func EnsurePrivateDir(dir string) error {
+	var created []string
+	for d := dir; ; {
+		if _, err := os.Stat(d); !errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		created = append(created, d)
+		parent := filepath.Dir(d)
+		if parent == d {
+			break
+		}
+		d = parent
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
+	}
+	// Topmost created folder first, so no created folder stays
+	// reachable through a still-open parent longer than needed.
+	for i := len(created) - 1; i >= 0; i-- {
+		if err := os.Chmod(created[i], 0o700); err != nil {
+			return err
+		}
+		if err := restrictACL(created[i], true); err != nil {
+			return err
+		}
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return err
 	}
 	return restrictACL(dir, true)
+}
+
+// Restrict tightens an existing private file's permissions in
+// place (0600 and the protected DACL on Windows), for a file an
+// older build may have left with a looser ACL. It does not
+// rewrite the contents.
+func Restrict(path string) error {
+	if err := os.Chmod(path, 0o600); err != nil {
+		return err
+	}
+	return restrictACL(path, false)
 }
 
 // RemoveStale removes the temporary files a write left in dir when the

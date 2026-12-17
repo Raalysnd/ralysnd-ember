@@ -196,8 +196,13 @@ func (s *session) route() error {
 	}
 	s.filters, s.filtersClosed = filters, false
 	if err := s.dev.Start(); err != nil {
-		_ = filters.Close()
-		s.filters, s.filtersClosed = nil, true
+		if closeWithRetry("removing the DNS filters", filters.Close) {
+			s.filters, s.filtersClosed = nil, true
+		} else {
+			// Kept, so close() retries the removal instead of
+			// leaking the filters.
+			s.filters, s.filtersClosed = filters, false
+		}
 		return err
 	}
 	s.state = 1
@@ -243,6 +248,32 @@ func (s *session) watch() {
 	}
 }
 
+// closeAttempts bounds the retries of a failing adapter or
+// filter close (REPAIR 2091, Low): a transient close error —
+// a driver still releasing the adapter, BFE momentarily busy —
+// used to be logged once and forgotten, leaving routes or WFP
+// filters behind. Each close is retried a few times; a close
+// that still fails keeps its flag clear, so a later close()
+// (the server's teardown calls it again) retries instead of
+// believing the cleanup happened.
+const closeAttempts = 3
+
+var closeRetryWait = 200 * time.Millisecond
+
+func closeWithRetry(what string, closeFn func() error) bool {
+	var err error
+	for attempt := range closeAttempts {
+		if err = closeFn(); err == nil {
+			return true
+		}
+		if attempt+1 < closeAttempts {
+			time.Sleep(closeRetryWait)
+		}
+	}
+	logx.Warn("%s failed after %d attempts err=%s", what, closeAttempts, logx.Err(err))
+	return false
+}
+
 // close removes the routes and the adapter first, then the filters, so
 // DNS never leaves while the adapter still carries the traffic. It is
 // repeatable: a placeholder closed before its device existed does not
@@ -253,25 +284,26 @@ func (s *session) close() {
 	dev, filters := s.dev, s.filters
 	closeDev := dev != nil && !s.devClosed
 	closeFilters := filters != nil && !s.filtersClosed
-	s.devClosed, s.filtersClosed = true, true
 	gen := s.egressGen
 	s.mu.Unlock()
 	if s.cancel != nil {
 		s.cancel()
 	}
 	if closeDev {
-		if err := dev.Close(); err != nil {
-			logx.Warn("closing the TUN adapter failed err=%s", logx.Err(err))
+		if closeWithRetry("closing the TUN adapter", dev.Close) {
+			s.mu.Lock()
+			s.devClosed = true
+			s.mu.Unlock()
+			clearEgress(gen)
+			logx.Info("TUN stopped")
 		}
-		clearEgress(gen)
 	}
 	if closeFilters {
-		if err := filters.Close(); err != nil {
-			logx.Warn("removing the DNS filters failed err=%s", logx.Err(err))
+		if closeWithRetry("removing the DNS filters", filters.Close) {
+			s.mu.Lock()
+			s.filtersClosed = true
+			s.mu.Unlock()
 		}
-	}
-	if closeDev {
-		logx.Info("TUN stopped")
 	}
 }
 

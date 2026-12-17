@@ -28,25 +28,66 @@ import (
 // may write: it runs with the system's rights, so nobody else may replace
 // its file or put a library beside it. The app carries the same
 // executable in its core folder, and installs it from there.
+//
+// REPAIR 2091 (High 2): the folder is Ember's own —
+// "Program Files\Ralysnd Ember\TunService", under the app's
+// install root, so the host's ownership check (binary under
+// the Ember root) and this package agree — not the legacy
+// "Program Files\Firefox VPN", which is where a real Firefox
+// VPN lives and which Ember's install/uninstall used to stop,
+// replace, and delete. Install and uninstall prove ownership
+// before touching anything (ownership.go): a foreign service
+// or folder is refused/skipped untouched, and a legacy Ember
+// install (proven by marker/registry/ClientDir) is migrated
+// to the new folder and its old folder cleaned of Ember's
+// known files only.
 const (
-	installFolder = "Firefox VPN"
-	displayName   = "Firefox VPN TUN"
-	description   = "Runs the TUN mode of Firefox VPN."
-	newExeName    = "firefox-vpn-tun.new.exe"
-	oldExeName    = "firefox-vpn-tun.old.exe"
+	emberRootFolder = "Ralysnd Ember"
+	installFolder   = "TunService"
+	legacyFolder    = "Firefox VPN"
+	displayName     = "Ralysnd Ember TUN"
+	description     = "Runs the TUN mode of Ralysnd Ember (Mozilla engine)."
+	newExeName      = "firefox-vpn-tun.new.exe"
+	oldExeName      = "firefox-vpn-tun.old.exe"
 )
 
 // usersKey holds the SIDs of the users who installed the service, the
 // only ones (with the system and administrators) who may open its pipe.
 const usersKey = `SYSTEM\CurrentControlSet\Services\` + tunapi.ServiceName + `\Parameters`
 
-// InstallDir is the installed service's folder.
+func programFiles() (string, error) {
+	return windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+}
+
+// InstallDir is the installed service's folder:
+// Program Files\Ralysnd Ember\TunService.
 func InstallDir() (string, error) {
-	pf, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
+	pf, err := programFiles()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(pf, installFolder), nil
+	return filepath.Join(pf, emberRootFolder, installFolder), nil
+}
+
+// emberRootDir is the Ember root in Program Files, the folder
+// the service folder sits under.
+func emberRootDir() (string, error) {
+	pf, err := programFiles()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(pf, emberRootFolder), nil
+}
+
+// legacyInstallDir is where pre-2091 builds installed the
+// service. It is only ever read for ownership proof and, for a
+// proven legacy Ember install, cleaned of Ember's known files.
+func legacyInstallDir() (string, error) {
+	pf, err := programFiles()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(pf, legacyFolder), nil
 }
 
 // RunService runs this executable as the service until the service
@@ -80,6 +121,17 @@ func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 	} else if recordedClientDir == "" {
 		logx.Error("no app folder is recorded for the TUN service (legacy install); refusing all clients until the app reinstalls it")
 	}
+	// REPAIR 2091 (High 4): a wintun.dll beside the service
+	// that is not properly signed is never loaded by a SYSTEM
+	// process — refuse every client (the adapter would load
+	// it) until a proper install replaces it. Absence is the
+	// adapter open's named failure, as before.
+	if dll := filepath.Join(filepath.Dir(h.self), "wintun.dll"); fileExists(dll) {
+		if err := verifyAuthenticode(dll); err != nil {
+			logx.Error("wintun.dll beside the TUN service is not properly signed err=%s; refusing all clients until it is reinstalled", logx.Err(err))
+			recordedClientDir = ""
+		}
+	}
 	server := NewServer(Config{
 		Version:               version.Current,
 		Self:                  h.self,
@@ -88,6 +140,7 @@ func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 		RequireClientIdentity: true,
 		ClientDir:             recordedClientDir,
 		InstallDir:            installDir,
+		ClientHashes:          clientHashes(),
 	})
 	served := make(chan struct{})
 	ready := make(chan struct{})
@@ -286,15 +339,181 @@ func verifyAuthenticode(path string) error {
 	return verifyErr
 }
 
+
+// markerPresent reports whether dir carries Ember's ownership
+// marker with Ember's content.
+func markerPresent(dir string) bool {
+	data, err := os.ReadFile(filepath.Join(dir, ownerMarkerName))
+	return err == nil && strings.TrimSpace(string(data)) == strings.TrimSpace(ownerMarkerContent)
+}
+
+func writeMarker(dir string) error {
+	return os.WriteFile(filepath.Join(dir, ownerMarkerName), []byte(ownerMarkerContent), 0o644)
+}
+
+// registryOwner reports whether the Owner value names Ember.
+func registryOwner() bool {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE)
+	if err != nil {
+		return false
+	}
+	defer k.Close()
+	owner, _, _ := k.GetStringValue(ownerRegistryValue)
+	return strings.EqualFold(strings.TrimSpace(owner), ownerRegistryData)
+}
+
+func recordOwner() error {
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringValue(ownerRegistryValue, ownerRegistryData)
+}
+
+// clientHashes is the recorded SHA-256 pin per client
+// executable (REPAIR 2091, High 4; see Config.ClientHashes).
+func clientHashes() map[string]string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE)
+	if err != nil {
+		return nil
+	}
+	defer k.Close()
+	entries, _, _ := k.GetStringsValue("ClientHashes")
+	hashes := map[string]string{}
+	for _, entry := range entries {
+		name, hash, ok := strings.Cut(entry, "=")
+		name = strings.ToLower(strings.TrimSpace(name))
+		hash = strings.ToLower(strings.TrimSpace(hash))
+		if ok && clientExecutables[name] && len(hash) == 64 {
+			hashes[name] = hash
+		}
+	}
+	return hashes
+}
+
+// recordClientHashes pins the client executables found in
+// appDir, merging with pins already recorded (an install run
+// from the service folder must not erase the app executables'
+// pins). A client that cannot be pinned stays unpinned and is
+// refused by the pipe until an install from the app folder
+// pins it — fail closed, never silently trusted.
+func recordClientHashes(appDir string) error {
+	hashes := clientHashes()
+	if hashes == nil {
+		hashes = map[string]string{}
+	}
+	for name := range clientExecutables {
+		path := filepath.Join(appDir, name)
+		if !fileExists(path) {
+			continue
+		}
+		hash, err := hashClientFile(path)
+		if err != nil {
+			return fmt.Errorf("hashing %s for its client pin: %w", name, err)
+		}
+		hashes[name] = hash
+	}
+	if len(hashes) == 0 {
+		logx.Warn("no client executables found in %s to pin; the TUN service will refuse clients until the app reinstalls it", appDir)
+		return nil
+	}
+	entries := make([]string, 0, len(hashes))
+	for name, hash := range hashes {
+		entries = append(entries, name+"="+hash)
+	}
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringsValue("ClientHashes", entries)
+}
+
+// classifyExisting gathers the ownership proof for a registered
+// service and classifies it (ownership.go). Nothing is stopped
+// or changed here; callers refuse/skip a foreign service.
+func classifyExisting(s *mgr.Service) (ownershipProof, serviceOwnership, error) {
+	cfg, err := s.Config()
+	if err != nil {
+		return ownershipProof{}, ownershipForeign, fmt.Errorf("reading the existing %s service: %w", tunapi.ServiceName, err)
+	}
+	proof := ownershipProof{
+		BinaryPath:        parseServiceBinaryPath(cfg.BinaryPathName),
+		RegistryOwner:     registryOwner(),
+		ClientDirRecorded: clientDir() != "",
+	}
+	if proof.BinaryPath != "" {
+		proof.Marker = markerPresent(filepath.Dir(proof.BinaryPath))
+	}
+	dir, err := InstallDir()
+	if err != nil {
+		return proof, ownershipForeign, err
+	}
+	root, err := emberRootDir()
+	if err != nil {
+		return proof, ownershipForeign, err
+	}
+	legacy, err := legacyInstallDir()
+	if err != nil {
+		return proof, ownershipForeign, err
+	}
+	return proof, classifyService(proof, dir, root, legacy), nil
+}
+
+// removeOwnedFolder removes Ember's known files from a folder
+// already proven Ember's, then the folder itself if it is now
+// empty. Unknown files are left (and the folder with them):
+// they are not Ember's to delete. Locked known files are
+// retried, as the old RemoveAll loop did.
+func removeOwnedFolder(dir string) error {
+	var last error
+	for range 20 {
+		last = nil
+		for _, name := range knownServiceFiles {
+			if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+				last = err
+			}
+		}
+		if err := os.RemoveAll(filepath.Join(dir, "logs")); err != nil {
+			last = err
+		}
+		if last == nil {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if last != nil {
+		return last
+	}
+	if err := os.Remove(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// Not empty: unknown files remain. Leave them and the
+		// folder; uninstalling Ember must not delete another
+		// product's files that share the folder.
+		logx.Warn("leaving %s in place: it still holds files that are not Ember's", dir)
+	}
+	return nil
+}
+
 // Install installs this executable as the service, or replaces the one
 // installed, lets the user with SID user use it, and starts it. It needs
 // administrator rights.
+//
+// REPAIR 2091 (High 2): ownership is proven before anything is
+// stopped. A foreign service carrying the name (a real Firefox
+// VPN) is refused untouched; a proven legacy Ember install is
+// migrated to Ember's folder and its legacy folder cleaned of
+// Ember's known files only.
 func Install(user string) (err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	dir, err := InstallDir()
+	if err != nil {
+		return err
+	}
+	legacyDir, err := legacyInstallDir()
 	if err != nil {
 		return err
 	}
@@ -306,8 +525,17 @@ func Install(user string) (err error) {
 	defer m.Disconnect()
 	s, err := m.OpenService(tunapi.ServiceName)
 	exists := err == nil
+	wasLegacy := false
 	if exists {
 		defer s.Close()
+		proof, ownership, err := classifyExisting(s)
+		if err != nil {
+			return err
+		}
+		if ownership == ownershipForeign {
+			return fmt.Errorf("a service named %s already exists and does not belong to Ralysnd Ember (its program is %s); refusing to replace it — remove that product's service first if Ember's TUN mode is wanted", tunapi.ServiceName, proof.BinaryPath)
+		}
+		wasLegacy = ownership == ownershipLegacyEmber
 		if err := stopService(s); err != nil {
 			return err
 		}
@@ -315,10 +543,17 @@ func Install(user string) (err error) {
 	if err := os.MkdirAll(filepath.Join(dir, "logs"), 0o755); err != nil {
 		return err
 	}
+	// Lock the folder before anything is copied into it, so the
+	// service executable and wintun.dll never sit, even
+	// briefly, in a folder ordinary users can write.
+	if err := restrictInstallDirACL(dir); err != nil {
+		return fmt.Errorf("locking the service install folder: %w", err)
+	}
 	// Snapshot what is installed now, so a failure later in Install
 	// rolls back instead of leaving a half-replaced service.
 	oldExe, _ := os.ReadFile(target)
 	oldDLL, _ := os.ReadFile(filepath.Join(dir, "wintun.dll"))
+	hadMarker := markerPresent(dir)
 	replaced := false
 	defer func() {
 		if err == nil || !replaced {
@@ -334,6 +569,9 @@ func Install(user string) (err error) {
 		} else {
 			_ = os.Remove(filepath.Join(dir, "wintun.dll"))
 		}
+		if !hadMarker {
+			_ = os.Remove(filepath.Join(dir, ownerMarkerName))
+		}
 	}()
 	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(target)) {
 		data, err := os.ReadFile(self)
@@ -345,27 +583,50 @@ func Install(user string) (err error) {
 		}
 		replaced = true
 	}
-	// BUILD 2069 packaged-layout: wintun.dll must sit beside the
-	// INSTALLED service too. The bundle carries it in the app's
-	// core folder (fetch-windows-sidecars), but Install copied
-	// only the exe into Program Files\Firefox VPN, leaving DLL
-	// resolution to whatever else on the machine provides one.
-	// Copy it from beside this executable when present; absence
-	// is not fatal here (the adapter open names that failure).
-	if dllPath := filepath.Join(filepath.Dir(self), "wintun.dll"); fileExists(dllPath) {
-		// Only a properly signed wintun.dll goes beside the SYSTEM
-		// service; an unsigned/tampered one refuses the install.
-		if err := verifyAuthenticode(dllPath); err != nil {
-			return fmt.Errorf("wintun.dll beside the app is not properly signed: %w", err)
+	// wintun.dll must sit beside the INSTALLED service. Copy it
+	// from beside this executable when present (or, migrating,
+	// from the proven legacy folder); absence is not fatal
+	// here (the adapter open names that failure), but an
+	// unsigned/tampered copy refuses the install, and an
+	// existing installed copy is verified too — an unverified
+	// DLL must never be left beside a SYSTEM service.
+	//
+	// REPAIR 2091 (High 4, TOCTOU): the old shape verified the
+	// source path and then read it again, so the file could be
+	// swapped between the check and the copy (or swapped in
+	// for the check and back). Now the bytes are read once,
+	// written to a private file inside the ACL-locked install
+	// folder, verified THERE, and those exact in-memory bytes
+	// are installed. What was verified is what runs.
+	dllSource := ""
+	for _, candidate := range []string{filepath.Join(filepath.Dir(self), "wintun.dll"), filepath.Join(legacyDir, "wintun.dll")} {
+		if fileExists(candidate) && (candidate == filepath.Join(filepath.Dir(self), "wintun.dll") || wasLegacy) {
+			dllSource = candidate
+			break
 		}
-		dll, err := os.ReadFile(dllPath)
+	}
+	if dllSource != "" && !strings.EqualFold(filepath.Clean(dllSource), filepath.Clean(filepath.Join(dir, "wintun.dll"))) {
+		dll, err := os.ReadFile(dllSource)
 		if err != nil {
 			return err
+		}
+		probe := filepath.Join(dir, "wintun.dll.tmp")
+		if err := os.WriteFile(probe, dll, 0o600); err != nil {
+			return err
+		}
+		verifyErr := verifyAuthenticode(probe)
+		_ = os.Remove(probe)
+		if verifyErr != nil {
+			return fmt.Errorf("wintun.dll beside the app is not properly signed: %w", verifyErr)
 		}
 		if err := replaceFile(filepath.Join(dir, "wintun.dll"), dll, 0o755); err != nil {
 			return fmt.Errorf("copying wintun.dll to %s: %w", dir, err)
 		}
 		replaced = true
+	} else if installed := filepath.Join(dir, "wintun.dll"); fileExists(installed) {
+		if err := verifyAuthenticode(installed); err != nil {
+			return fmt.Errorf("the installed wintun.dll is not properly signed: %w", err)
+		}
 	}
 	// BUILD 2059 Phase 4 (D-02, owner decision DEMAND-START):
 	// the service is demand-start, NOT automatic. Arman
@@ -417,10 +678,29 @@ func Install(user string) (err error) {
 		return err
 	}
 	// Record where the app lives, for the pipe's client identity
-	// check, unless installing from the service folder itself.
-	if !strings.EqualFold(filepath.Clean(filepath.Dir(self)), filepath.Clean(dir)) {
-		if err := recordClientDir(filepath.Dir(self)); err != nil {
-			return fmt.Errorf("recording the app folder: %w", err)
+	// check, unless installing from the service folder itself
+	// (or the legacy folder, which is not the app).
+	selfDir := filepath.Dir(self)
+	appDir := selfDir
+	if strings.EqualFold(filepath.Clean(selfDir), filepath.Clean(dir)) ||
+		strings.EqualFold(filepath.Clean(selfDir), filepath.Clean(legacyDir)) {
+		appDir = clientDir()
+	} else if err := recordClientDir(selfDir); err != nil {
+		return fmt.Errorf("recording the app folder: %w", err)
+	}
+	if err := recordOwner(); err != nil {
+		return fmt.Errorf("recording the service owner: %w", err)
+	}
+	if err := writeMarker(dir); err != nil {
+		return fmt.Errorf("writing the service ownership marker: %w", err)
+	}
+	replaced = true
+	// Pin the client executables' hashes (High 4). From the
+	// service folder itself there is nothing new to pin; the
+	// recorded pins merge and stand.
+	if appDir != "" {
+		if err := recordClientHashes(appDir); err != nil {
+			return err
 		}
 	}
 	if err := restrictInstallDirACL(dir); err != nil {
@@ -432,7 +712,20 @@ func Install(user string) (err error) {
 	if err := s.Start(); err != nil {
 		return fmt.Errorf("starting the service: %w", err)
 	}
-	return waitForService(15 * time.Second)
+	if err := waitForService(15 * time.Second); err != nil {
+		return err
+	}
+	// Migrated: clean the legacy folder of Ember's known files
+	// only. Also clean a marked legacy folder left by an
+	// earlier migration. A legacy folder without Ember's
+	// marker that was not this service's home is another
+	// product's and is never touched.
+	if wasLegacy || markerPresent(legacyDir) {
+		if err := removeOwnedFolder(legacyDir); err != nil {
+			logx.Warn("cleaning the legacy TUN service folder %s failed err=%s", legacyDir, logx.Err(err))
+		}
+	}
+	return nil
 }
 
 func stopService(s *mgr.Service) error {
@@ -464,36 +757,77 @@ func stopService(s *mgr.Service) error {
 	}
 }
 
-// Uninstall stops and removes the service and its folder. It needs
+// Uninstall stops and removes Ember's service and its folder. It needs
 // administrator rights; a running service removes itself (removeSelf)
 // when asked through its pipe.
+//
+// REPAIR 2091 (High 2): a foreign service carrying the name is
+// skipped untouched — uninstalling Ember must never stop or
+// delete a real Firefox VPN — and folders are cleaned of
+// Ember's known files only, never RemoveAll'd. A proven legacy
+// Ember install is removed from its legacy folder too.
 func Uninstall() error {
 	m, err := mgr.Connect()
 	if err != nil {
 		return fmt.Errorf("connecting to the service manager: %w", err)
 	}
 	defer m.Disconnect()
+	legacyProven := false
+	// Registry proof is read before deleting the service takes
+	// its Parameters key with it.
+	registryProof := registryOwner() || clientDir() != ""
 	if s, err := m.OpenService(tunapi.ServiceName); err == nil {
-		stopErr := stopService(s)
-		delErr := s.Delete()
-		s.Close()
-		if delErr != nil && !errors.Is(delErr, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {
-			return fmt.Errorf("removing the service: %w", delErr)
+		proof, ownership, err := classifyExisting(s)
+		if err != nil {
+			s.Close()
+			return err
 		}
-		if stopErr != nil {
-			return stopErr
+		if ownership == ownershipForeign {
+			logx.Warn("the %s service (%s) does not belong to Ralysnd Ember; leaving it and its folder untouched", tunapi.ServiceName, proof.BinaryPath)
+			s.Close()
+		} else {
+			legacyProven = ownership == ownershipLegacyEmber
+			stopErr := stopService(s)
+			delErr := s.Delete()
+			s.Close()
+			if delErr != nil && !errors.Is(delErr, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {
+				return fmt.Errorf("removing the service: %w", delErr)
+			}
+			if stopErr != nil {
+				return stopErr
+			}
 		}
 	}
 	dir, err := InstallDir()
 	if err != nil {
 		return err
 	}
-	return removeFolder(dir)
+	// The Ember folder is cleaned only with ownership proof:
+	// its marker, or the registry values Ember's install
+	// wrote. A folder with neither is left.
+	if markerPresent(dir) || registryProof {
+		if err := removeOwnedFolder(dir); err != nil {
+			return err
+		}
+	} else if fileExists(dir) {
+		logx.Warn("leaving %s in place: no Ember ownership marker", dir)
+	}
+	legacyDir, err := legacyInstallDir()
+	if err != nil {
+		return err
+	}
+	if legacyProven || markerPresent(legacyDir) {
+		if err := removeOwnedFolder(legacyDir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // removeSelf removes the service from inside it: the service manager
 // deletes it once it stops, and a copy of this executable outside the
-// folder removes the folder once this process has ended.
+// folder removes the folder once this process has ended. Only a
+// service proven Ember's removes itself (High 2).
 func removeSelf(self string) error {
 	m, err := mgr.Connect()
 	if err != nil {
@@ -504,6 +838,19 @@ func removeSelf(self string) error {
 	if err != nil {
 		return err
 	}
+	proof, ownership, err := classifyExisting(s)
+	if err != nil {
+		s.Close()
+		return err
+	}
+	if ownership == ownershipForeign {
+		s.Close()
+		return fmt.Errorf("the %s service (%s) does not belong to Ralysnd Ember; refusing to remove it", tunapi.ServiceName, proof.BinaryPath)
+	}
+	// Leave the marker behind so the cleanup copy can prove
+	// the folder is Ember's after the registry key is gone
+	// with the service (a legacy install has no marker yet).
+	_ = writeMarker(filepath.Dir(self))
 	err = s.Delete()
 	s.Close()
 	if err != nil && !errors.Is(err, windows.ERROR_SERVICE_MARKED_FOR_DELETE) {
@@ -514,6 +861,9 @@ func removeSelf(self string) error {
 
 // Cleanup waits for process pid to end, then removes the service's folder
 // dir and schedules this executable, a temporary copy, for deletion.
+// The folder is removed only with Ember ownership proof (High 2):
+// this command takes a folder argument, so it must never become a
+// general folder deleter.
 func Cleanup(pid int, dir string) error {
 	waitForProcess(pid, 30*time.Second)
 	err := removeFolder(dir)
@@ -524,24 +874,32 @@ func Cleanup(pid int, dir string) error {
 	return err
 }
 
-// removeFolder removes the service's folder, never another: only the
-// Firefox VPN folder in Program Files.
+// removeFolder removes Ember's service folder (the current or
+// the legacy one), only with ownership proof, and only Ember's
+// known files within it.
 func removeFolder(dir string) error {
 	want, err := InstallDir()
 	if err != nil {
 		return err
 	}
-	if !strings.EqualFold(filepath.Clean(dir), filepath.Clean(want)) {
+	legacy, err := legacyInstallDir()
+	if err != nil {
+		return err
+	}
+	if !strings.EqualFold(filepath.Clean(dir), filepath.Clean(want)) &&
+		!strings.EqualFold(filepath.Clean(dir), filepath.Clean(legacy)) {
 		return fmt.Errorf("refusing to remove %s", dir)
 	}
-	var last error
-	for range 20 {
-		if last = os.RemoveAll(dir); last == nil {
-			return nil
-		}
-		time.Sleep(500 * time.Millisecond)
+	// The legacy folder is another product's home too: only
+	// Ember's marker (written by install migration or by
+	// removeSelf before deletion) proves it. The Ember folder
+	// may also be proven by the registry values.
+	isLegacy := strings.EqualFold(filepath.Clean(dir), filepath.Clean(legacy))
+	if !markerPresent(dir) && (isLegacy || (!registryOwner() && clientDir() == "")) {
+		logx.Warn("leaving %s in place: no Ember ownership proof", dir)
+		return nil
 	}
-	return last
+	return removeOwnedFolder(dir)
 }
 
 // applyUpdate makes the signed executable at path the service's: it is
@@ -602,6 +960,13 @@ func RestartService(pid int) error {
 		return err
 	}
 	defer s.Close()
+	// REPAIR 2091 (High 2): never start a foreign service
+	// carrying the name.
+	if proof, ownership, err := classifyExisting(s); err != nil {
+		return err
+	} else if ownership == ownershipForeign {
+		return fmt.Errorf("the %s service (%s) does not belong to Ralysnd Ember; refusing to start it", tunapi.ServiceName, proof.BinaryPath)
+	}
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		err := s.Start()

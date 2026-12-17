@@ -61,13 +61,22 @@ type closerFunc func() error
 
 func (f closerFunc) Close() error { return f() }
 
-// B5: client identity — known exe in the recorded app folder only.
+// B5: client identity — known exe in the recorded app folder only,
+// matching its install-time hash pin (REPAIR 2091, High 4).
 func TestClientIdentity(t *testing.T) {
+	oldHash := hashClientFile
+	hashClientFile = func(string) (string, error) { return "aa", nil }
+	defer func() { hashClientFile = oldHash }()
 	s := NewServer(Config{
 		Self:                  `C:\Program Files\Firefox VPN\firefox-vpn-tun.exe`,
 		RequireClientIdentity: true,
 		ClientDir:             `C:\Apps\Ember\core`,
 		InstallDir:            `C:\Program Files\Firefox VPN`,
+		ClientHashes: map[string]string{
+			"firefox-vpn-core.exe": "aa",
+			"ember-tun-bridge.exe": "aa",
+			"firefox-vpn-tun.exe":  "aa",
+		},
 	})
 	for path, want := range map[string]bool{
 		`C:\Apps\Ember\core\firefox-vpn-core.exe`:          true,
@@ -147,11 +156,15 @@ func TestClientIdentityFailsClosedWithoutRecordedDir(t *testing.T) {
 	}
 	// Service copy in a user-writable folder: its neighbours are
 	// not trusted even with a recorded ClientDir elsewhere.
+	oldHash := hashClientFile
+	hashClientFile = func(string) (string, error) { return "aa", nil }
+	defer func() { hashClientFile = oldHash }()
 	moved := NewServer(Config{
 		Self:                  `C:\Users\x\Downloads\firefox-vpn-tun.exe`,
 		RequireClientIdentity: true,
 		ClientDir:             `C:\Apps\Ember\core`,
 		InstallDir:            `C:\Program Files\Firefox VPN`,
+		ClientHashes:          map[string]string{"ember-tun-bridge.exe": "aa"},
 	})
 	if moved.clientIdentityOK(`C:\Users\x\Downloads\firefox-vpn-tun.exe`) {
 		t.Error("a client beside a moved service copy was trusted")

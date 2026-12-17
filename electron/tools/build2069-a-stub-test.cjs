@@ -115,7 +115,12 @@ const svcGo = fs.readFileSync(path.join(REPO,
   'core/internal/tunservice/service_windows.go'), 'utf8');
 check('Install copies wintun.dll beside installed service',
   svcGo.includes('filepath.Join(dir, "wintun.dll")') &&
-  svcGo.includes('BUILD 2069 packaged-layout'));
+  svcGo.includes('wintun.dll must sit beside the INSTALLED service') &&
+  // REPAIR 2091: the exact bytes verified are the bytes
+  // installed (probe inside the ACL-locked folder), and an
+  // already-installed copy is verified too.
+  svcGo.includes('verifyAuthenticode(probe)') &&
+  svcGo.includes('the installed wintun.dll is not properly signed'));
 
 check('variant-analysis: geo-assets + mozilla driver spawns carry engine-folder cwd',
   src('host/geo-assets.js').includes('cwd: pathImpl.dirname(exe)') &&

@@ -142,6 +142,12 @@ class ProcManager {
      * XRAY_LOCATION_ASSET is set/stripped). */
     this.geoAssets = deps.geoAssets || null;
     this.configDir = deps.configDir || null; // H6: config-file arg confinement
+    /* REPAIR 2091 (Medium 2): exact data-dir confinement for
+     * mozillaCore/lanternd argv (wired by main.js; see
+     * _validateSpec). */
+    this.appDataDir = deps.appDataDir || null;
+    this.lanternDataDir = deps.lanternDataDir || null;
+    this._lineWindows = new Map(); // REPAIR 2091: per-proc log-flood windows
     this.procs = new Map();      // name → record
     this.starting = new Set();   // names with a start in flight (R-06)
     this.hooks = [];
@@ -226,7 +232,23 @@ class ProcManager {
         if (!(args.length === 5 && args[0] === 'run' && args[1] === '--data-path' &&
               args[3] === '--log-path')) return bad('arguments are not an allowed lanternd shape');
         const data = canonical(args[2]);
-        if (!data.endsWith('/lantern')) return bad('lanternd data path must be the Lantern data dir');
+        /* REPAIR 2091 (Medium 2): the data path must be EXACTLY
+         * the bundled Lantern data dir main wires
+         * (%ProgramData%\Lantern) — the old endsWith('/lantern')
+         * accepted any attacker-planted <dir>/lantern through a
+         * direct POST /api/proc/start. The legacy shape survives
+         * only when no exact dir is wired (stub harnesses that
+         * construct ProcManager directly); the shipped host
+         * always wires it. */
+        const exact = typeof this.lanternDataDir === 'function'
+          ? this.lanternDataDir() : this.lanternDataDir;
+        if (exact) {
+          if (data !== canonical(String(exact))) {
+            return bad('lanternd data path must be exactly the bundled Lantern data dir');
+          }
+        } else if (!data.endsWith('/lantern')) {
+          return bad('lanternd data path must be the Lantern data dir');
+        }
         if (canonical(args[4]) !== data + '/logs') return bad('lanternd log path must be <data>/logs');
         return;
       }
@@ -245,10 +267,26 @@ class ProcManager {
         }
         return;
       }
-      case 'mozillaCore':
-        if (args.length === 3 && args[0] === '-app' && args[1] === '-data-dir' &&
-            typeof args[2] === 'string' && args[2].length > 0) return;
-        return bad('arguments are not an allowed Mozilla core shape');
+      case 'mozillaCore': {
+        if (!(args.length === 3 && args[0] === '-app' && args[1] === '-data-dir' &&
+            typeof args[2] === 'string' && args[2].length > 0)) {
+          return bad('arguments are not an allowed Mozilla core shape');
+        }
+        /* REPAIR 2091 (Medium 2): -data-dir must be the app's
+         * own data dir or under it — any other directory would
+         * let a direct proc/start aim the elevated core at an
+         * attacker-chosen config/token store. Fail closed when
+         * no app data dir is wired. */
+        const root = typeof this.appDataDir === 'function'
+          ? this.appDataDir() : this.appDataDir;
+        if (!root) return bad('mozillaCore data dir confinement is not wired');
+        const data = canonical(args[2]);
+        const base = canonical(String(root));
+        if (data !== base && !data.startsWith(base + '/')) {
+          return bad('mozillaCore -data-dir must be under the app data dir');
+        }
+        return;
+      }
       default:
         return bad('no argument allowlist for this engine');
     }
@@ -461,7 +499,28 @@ class ProcManager {
      * with the fast disk scrubber before logging. The renderer
      * still receives the live line in memory (Logs page). */
     const diskLine = isAccessLogLine(line) ? null : scrubChildLineForDisk(line);
+    /* REPAIR 2091 (Low, lag): non-access lines were disk-logged
+     * and WS-emitted without any rate cap — a flooding child
+     * could saturate the main thread/disk. Cap log+emit at
+     * 200 lines/s per proc with a suppressed-count summary;
+     * hooks (TUN line protocol) and lastErrorLine still see
+     * every line, so no state input is ever dropped. */
+    let floodSuppressed = false;
     if (diskLine !== null) {
+      const nowMs = Date.now();
+      let w = this._lineWindows.get(name);
+      if (!w || nowMs - w.start >= 1000) {
+        if (w && w.suppressed > 0) {
+          this._log('ember-service: ' + name + ' log flood: ' + w.suppressed +
+            ' line(s) suppressed in the last second (rate cap)');
+        }
+        w = { start: nowMs, sent: 0, suppressed: 0 };
+        this._lineWindows.set(name, w);
+      }
+      if (w.sent >= 200) { w.suppressed++; floodSuppressed = true; }
+      else w.sent++;
+    }
+    if (diskLine !== null && !floodSuppressed) {
       if (isTunProc(name)) {
         this._log('ember-service: ' + name + ' ' + stream + ': ' + diskLine);
       } else if (stream === 'stderr') {
@@ -479,7 +538,7 @@ class ProcManager {
     const stdoutError = stream === 'stdout' &&
       (/^(Failed to start:|panic:|\[Error\])/.test(line) ||
        / \[Error\] /.test(line));
-    if (stdoutError && !isTunProc(name) && name !== 'mozilla' && diskLine !== null) {
+    if (stdoutError && !isTunProc(name) && name !== 'mozilla' && diskLine !== null && !floodSuppressed) {
       this._log('ember-service: ' + name + ' stdout: ' + diskLine);
     }
     if (stream === 'stderr' || line.startsWith('ERROR') || stdoutError) {
@@ -504,6 +563,7 @@ class ProcManager {
       if (this._accessWindow.sent >= 20) { this._accessWindow.suppressed++; return; }
       this._accessWindow.sent++;
     }
+    if (floodSuppressed) return; // rate cap above: no WS storm either
     this._emit({ v: 1, event: 'proc.output', data: { name, stream, line } });
   }
 

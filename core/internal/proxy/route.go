@@ -118,6 +118,22 @@ func LocalAddress(host string) bool {
 
 // decide is where a connection to host goes.
 func (o *RoutedOpener) decide(host string) routing.Action {
+	return o.decideFor(host, false)
+}
+
+// decideFor is decide for a client that may not reach the local
+// network directly (denyLocal: the unauthenticated system-proxy
+// listener, DenyLocalOpener). A local address is refused
+// outright there, whatever the routing rules say: without a
+// login, every local program could otherwise use the proxy as
+// a direct bridge into loopback and the LAN. Names that merely
+// resolve local are refused at dial time (dialRemote's
+// refuseThisMachine), so a rebinding name cannot slip past.
+func (o *RoutedOpener) decideFor(host string, denyLocal bool) routing.Action {
+	if denyLocal && (LocalAddress(host) || unspecifiedOrMulticast(host) ||
+		strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost")) {
+		return routing.Block
+	}
 	action := routing.Proxy
 	if r := o.router.Load(); r != nil {
 		action = r.Decide(context.Background(), host, o.lookup)
@@ -126,6 +142,77 @@ func (o *RoutedOpener) decide(host string) routing.Action {
 		return routing.Direct
 	}
 	return action
+}
+
+// unspecifiedOrMulticast: 0.0.0.0 / :: connect to this machine
+// on Windows, and a multicast group is the local network;
+// neither is a Mozilla destination, and a deny-local client
+// gets neither.
+func unspecifiedOrMulticast(host string) bool {
+	ip, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	ip = ip.Unmap()
+	return ip.IsUnspecified() || ip.IsMulticast()
+}
+
+// denyLocalSuffix marks a client key as deny-local (see
+// DenyLocalOpener). It is stripped before the key reaches the
+// upstream pool's affinity, so affinity still sees the plain
+// client address.
+const denyLocalSuffix = "\x00deny-local"
+
+// DenyLocalOpener wraps next so its clients cannot reach
+// loopback, private, or link-local destinations directly:
+// local IP literals are blocked, and a direct route to a name
+// is dialed with the resolved-address guard a remote client's
+// direct route gets (refuseThisMachine). REPAIR 2091 (Medium
+// 11): the Windows system proxy cannot present SOCKS
+// credentials, so in system-proxy "set" mode the generated
+// login is waived and every local program may use the
+// listener; this keeps that waiver from also handing every
+// local program a direct LAN/loopback bridge. Internet
+// destinations, through Mozilla or by a direct routing rule,
+// work exactly as before. The TUN listener and authenticated
+// clients do not use this wrapper and keep local access.
+func DenyLocalOpener(next tunnelOpener) tunnelOpener {
+	return denyLocalOpener{next: next}
+}
+
+type denyLocalOpener struct{ next tunnelOpener }
+
+func (o denyLocalOpener) OpenTunnel(authority string) (net.Conn, error) {
+	return o.OpenTunnelForClient(authority, "")
+}
+
+func (o denyLocalOpener) OpenTunnelForClient(authority, clientKey string) (net.Conn, error) {
+	if affinity, ok := o.next.(clientAffinityTunnelOpener); ok {
+		return affinity.OpenTunnelForClient(authority, clientKey+denyLocalSuffix)
+	}
+	// A next without client keys cannot carry the mark; the
+	// literal check still applies here.
+	if host, _, err := net.SplitHostPort(authority); err == nil &&
+		(LocalAddress(host) || unspecifiedOrMulticast(host) ||
+			strings.EqualFold(host, "localhost") || strings.HasSuffix(strings.ToLower(host), ".localhost")) {
+		return nil, ErrThisMachine
+	}
+	return o.next.OpenTunnel(authority)
+}
+
+func (o denyLocalOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
+	if udp, ok := o.next.(udpTunnelOpener); ok {
+		return udp.OpenUDP(authority, clientKey+denyLocalSuffix)
+	}
+	return nil, ErrUDPPort
+}
+
+// splitDenyLocal separates the deny-local mark from a client key.
+func splitDenyLocal(clientKey string) (string, bool) {
+	if key, ok := strings.CutSuffix(clientKey, denyLocalSuffix); ok {
+		return key, true
+	}
+	return clientKey, false
 }
 
 // remoteClient reports whether a client key (the client's IP, see
@@ -251,15 +338,16 @@ func Carried(host, port string) bool {
 
 // OpenTunnelForClient keeps the client affinity of the upstream pool.
 func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Conn, error) {
+	clientKey, denyLocal := splitDenyLocal(clientKey)
 	if host, _, err := net.SplitHostPort(authority); err == nil {
-		switch o.decide(host) {
+		switch o.decideFor(host, denyLocal) {
 		case routing.Direct:
 			o.direct.Add(1)
 			logx.Debug("route direct target=%s", logx.Target(authority))
 			ctx, cancel := context.WithTimeout(context.Background(), directDialTimeout)
 			defer cancel()
 			dial := o.dial
-			if remoteClient(clientKey) && o.dialRemote != nil {
+			if (denyLocal || remoteClient(clientKey)) && o.dialRemote != nil {
 				dial = o.dialRemote
 			}
 			conn, err := dial(ctx, "tcp", authority)

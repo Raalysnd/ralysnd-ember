@@ -503,22 +503,31 @@ var Warn func(string)
 // in config.json (owner-only, like the rest of the file) so the
 // app's own proof fetch and a manually configured client can use
 // it across restarts.
-func ensureProxyAuth(cfg *Config) bool {
+// proxyAuthRand is crypto/rand.Read; tests replace it to prove
+// the fail-closed path.
+var proxyAuthRand = rand.Read
+
+// ensureProxyAuth reports whether it changed cfg. REPAIR 2091
+// (Low): a crypto/rand failure is an ERROR, never a quiet
+// no-login config — the old shape returned "unchanged" and the
+// listener then ran unauthenticated for every local program
+// (fail-open). Load refuses to start instead.
+func ensureProxyAuth(cfg *Config) (bool, error) {
 	if cfg.Proxy.Username != "" || cfg.Proxy.Password != "" || cfg.Proxy.NoAuth {
-		return false
+		return false, nil
 	}
 	user := make([]byte, 4)
 	pass := make([]byte, 18)
-	if _, err := rand.Read(user); err != nil {
-		return false
+	if _, err := proxyAuthRand(user); err != nil {
+		return false, fmt.Errorf("generating the SOCKS login: %w", err)
 	}
-	if _, err := rand.Read(pass); err != nil {
-		return false
+	if _, err := proxyAuthRand(pass); err != nil {
+		return false, fmt.Errorf("generating the SOCKS login: %w", err)
 	}
 	cfg.Proxy.Username = "ember" + hex.EncodeToString(user)
 	cfg.Proxy.Password = base64.RawURLEncoding.EncodeToString(pass)
 	cfg.Proxy.AutoAuth = true
-	return true
+	return true, nil
 }
 
 // recoverCorrupt handles a config.json that is not JSON at all (empty or
@@ -535,7 +544,9 @@ func recoverCorrupt(path string, data []byte, parseErr error) (Config, bool, err
 		kept = "; the old file is kept as " + filepath.Base(path) + ".corrupt"
 	}
 	cfg := Default()
-	ensureProxyAuth(&cfg)
+	if _, err := ensureProxyAuth(&cfg); err != nil {
+		return Config{}, false, err
+	}
 	if err := Save(path, cfg); err != nil {
 		return Config{}, false, fmt.Errorf("parsing %s: %w (replacing it failed: %v)", path, parseErr, err)
 	}
@@ -550,7 +561,9 @@ func Load(path string) (cfg Config, created bool, err error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
 		cfg = Default()
-		ensureProxyAuth(&cfg)
+		if _, err := ensureProxyAuth(&cfg); err != nil {
+			return Config{}, false, err
+		}
 		if err := Save(path, cfg); err != nil {
 			return Config{}, false, err
 		}
@@ -625,13 +638,25 @@ func Load(path string) (cfg Config, created bool, err error) {
 	// A config from before SOCKS authentication was the
 	// default gains a random login here, once, and the file is
 	// rewritten with it.
-	if ensureProxyAuth(&cfg) {
+	changed, err := ensureProxyAuth(&cfg)
+	if err != nil {
+		return Config{}, false, err
+	}
+	if changed {
 		rewrite = true
 	}
 	if rewrite {
 		if err := Save(path, cfg); err != nil {
 			return Config{}, false, err
 		}
+	} else {
+		// REPAIR 2091 (Low, secret ACL): config.json holds the
+		// SOCKS login and relay keys in plaintext inside the
+		// private data folder; an older build may have left it
+		// with a looser ACL, and a load that rewrites nothing
+		// would keep it. Tighten in place, best effort — a
+		// transient lock must not refuse the config.
+		_ = securefile.Restrict(path)
 	}
 	return cfg, false, nil
 }

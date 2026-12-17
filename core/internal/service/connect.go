@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/logx"
@@ -233,11 +234,71 @@ func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
 // connectProof is proveConnected; tests replace it (no network there).
 var connectProof = (*Daemon).proveConnected
 
-// proveConnected runs one strict test through the actual client path.
+// markProven records engine's traffic as proven (see
+// Daemon.provenEngine); clearProven withdraws it for engine.
+func (d *Daemon) markProven(engine *proxyEngine) {
+	d.mu.Lock()
+	if d.engine == engine && !d.off {
+		d.provenEngine, d.provenAt = engine, time.Now()
+	}
+	d.mu.Unlock()
+}
+
+func (d *Daemon) clearProven(engine *proxyEngine) {
+	d.mu.Lock()
+	if d.provenEngine == engine {
+		d.provenEngine, d.provenAt = nil, time.Time{}
+	}
+	d.mu.Unlock()
+}
+
+// trafficProven reports whether engine is the proven one.
+func (d *Daemon) trafficProven(engine *proxyEngine) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return engine != nil && d.provenEngine == engine && !d.off
+}
+
+// proveConnected proves the connection in two halves (REPAIR
+// 2091, Medium 14 — the old proof was one request through the
+// client path with exit verification OFF, so it passed on a
+// direct route: routing rules, or a split route, could carry
+// the test outside Mozilla and still read "connected"):
+//   - a whole request through the actual client path (TUN or
+//     SOCKS listener, authentication, routing), and
+//   - the exit verified through the controller itself —
+//     bypassing the router, so a direct routing rule cannot
+//     fake it — with an exit address actually reported, in
+//     the selected country when one was chosen (a direct exit
+//     in the user's own country is not the selected VPN exit).
 func (d *Daemon) proveConnected(engine *proxyEngine) bool {
 	opener := d.proofOpener(engine)
 	if opener.dial == nil {
 		return false
 	}
-	return proxy.RunConnectionTest(opener, proxy.ConnectionTestURL, 0, proxy.ConnectionTestTimeout).OK
+	if !proxy.RunConnectionTest(opener, proxy.ConnectionTestURL, 0, proxy.ConnectionTestTimeout).OK {
+		return false
+	}
+	controller := engine.reserve()
+	if controller == nil {
+		return false
+	}
+	defer engine.releaseFunc()()
+	timeout := exitCheckTimeout
+	if timeout <= 0 {
+		timeout = proxy.ConnectionTestTimeout
+	}
+	exit, err := proxy.VerifyExit(controller, timeout)
+	if err != nil || exit.IP() == "" {
+		logx.Warn("connect proof: the exit could not be verified err=%v", err)
+		return false
+	}
+	if selected, _ := engine.selection(); chosenCountry(engine.cfg.Proxy) &&
+		!selected.IsRecommended() && len(selected.CountryCode) == 2 &&
+		exit.CountryCode != "" && !strings.EqualFold(selected.CountryCode, exit.CountryCode) {
+		logx.Warn("connect proof: exit country %s is not the selected %s; not connected", exit.CountryCode, selected.CountryCode)
+		return false
+	}
+	d.markProven(engine)
+	return true
 }

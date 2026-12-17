@@ -3,6 +3,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -110,6 +111,21 @@ type wizard struct {
 	// per-process temp dir holding the rendered page files, removed
 	// in main() after the message loop ends.
 	pageDir string
+	// REPAIR 2091 (High 3): the embedded payload's extracted path
+	// and the SHA-256 of the embedded bytes. startInstall
+	// re-verifies the file against this hash immediately before
+	// executing it; payloadDir is the ACL-locked random temp dir
+	// holding it, removed in main(). Empty in the zip-bundle
+	// shape (setup exe beside the wizard, nothing extracted).
+	payloadPath   string
+	payloadDir    string
+	payloadSHA256 [32]byte
+	// REPAIR 2091 (Low, Temp logs): Inno's /LOG path and whether
+	// the install finished exit-0 — the wizard + setup logs are
+	// deleted on success and kept (named in the failure state)
+	// on failure.
+	setupLogPath string
+	installOK    bool
 	// BUILD 2061 — ready watchdog state: the timer armed by
 	// showPage and cancelled by the page's ready callback.
 	// readySeen is set by the ready callback under the same mutex
@@ -431,6 +447,22 @@ func (wz *wizard) startInstall() {
 	dir := wz.dir
 	shortcut := wz.shortcut
 	logPath := filepath.Join(os.TempDir(), fmt.Sprintf("ember-setup-%d.log", os.Getpid()))
+	wz.mu.Lock()
+	wz.setupLogPath = logPath
+	wz.mu.Unlock()
+	// REPAIR 2091 (High 3): the extracted payload is re-verified
+	// against the embedded bytes' SHA-256 immediately before it
+	// is executed — the extraction-time check alone leaves the
+	// whole user-interaction window for a swap. A mismatch is a
+	// hard refusal, never a run-anyway.
+	if wz.payloadPath != "" && wz.setupExe == wz.payloadPath {
+		if err := verifyFileHash(wz.payloadPath, wz.payloadSHA256); err != nil {
+			wz.logf("payload verification before exec failed: %v", err)
+			wz.failInstall("Setup could not verify its own setup file, so it was not run. " +
+				"Download Ralysnd Ember Setup again and run the fresh copy.")
+			return
+		}
+	}
 	args := SetupArgs(lang, dir, shortcut, logPath)
 	wz.logf("install start: %s %v", wz.setupExe, args)
 	// F2: snapshot the destination BEFORE setup.exe starts. On a
@@ -493,6 +525,9 @@ func (wz *wizard) progressLoop(ph *procHandle) {
 			wz.mu.Unlock()
 			switch {
 			case code == 0:
+				wz.mu.Lock()
+				wz.installOK = true
+				wz.mu.Unlock()
 				wz.logf("install done: exit 0")
 				wz.wv.Dispatch(func() { wz.showPage("finished", pageFinished) })
 			case forced:
@@ -557,6 +592,22 @@ func (wz *wizard) failInstall(reason string) {
 	wz.eval("window.__ember && window.__ember.setFailed(" + jsString(reason) + ")")
 }
 
+// sweepOldWizardLogs removes wizard/setup Temp logs older than
+// a week (REPAIR 2091, Low). Best-effort and age-gated: a fresh
+// log — this run's, a concurrent wizard's, or a just-failed
+// install's diagnosis — is never touched.
+func sweepOldWizardLogs() {
+	cutoff := time.Now().Add(-7 * 24 * time.Hour)
+	for _, pattern := range []string{"ember-wizard-*.log", "ember-setup-*.log"} {
+		matches, _ := filepath.Glob(filepath.Join(os.TempDir(), pattern))
+		for _, m := range matches {
+			if st, err := os.Stat(m); err == nil && st.ModTime().Before(cutoff) {
+				_ = os.Remove(m)
+			}
+		}
+	}
+}
+
 func main() {
 	setupOverride := ""
 	for i, a := range os.Args[1:] {
@@ -564,6 +615,13 @@ func main() {
 			setupOverride = os.Args[1:][i+1]
 		}
 	}
+
+	// REPAIR 2091 (Low, Temp logs): sweep wizard/setup logs older
+	// than a week — a failed run keeps its logs for diagnosis
+	// (the failure state names the setup log), but they must not
+	// accumulate in Temp forever. Age-gated, so a concurrently
+	// running wizard's fresh logs are never touched.
+	sweepOldWizardLogs()
 
 	// Diagnostics log (local Temp file only, lifecycle + exit codes;
 	// never a user-data record, never uploaded anywhere).
@@ -592,6 +650,8 @@ func main() {
 	// without either, the setup exe beside the wizard exe is
 	// used (the zip bundle).
 	payloadPath := ""
+	payloadDir := ""
+	var payloadSHA256 [32]byte
 	if payload := embeddedSetupPayload(); len(payload) > 0 {
 		// BUILD 2060 (GLM second opinion): a ~180 MB payload
 		// needs room — refuse with an explicit error instead of
@@ -603,12 +663,32 @@ func main() {
 			msgBox("There is not enough free disk space to run Setup (the installer needs room for its setup file in the Temp folder). Free some space and run Setup again.", "Ralysnd Ember Setup")
 			os.Exit(1)
 		}
-		payloadPath = filepath.Join(os.TempDir(), fmt.Sprintf("ember-setup-payload-%d.exe", os.Getpid()))
-		if err := os.WriteFile(payloadPath, payload, 0o600); err != nil {
+		// REPAIR 2091 (High 3): extract into a crypto-random,
+		// exclusively-created, ACL-locked temp directory (never
+		// the old predictable ember-setup-payload-<pid>.exe in
+		// Temp root), create the file O_EXCL, and verify the
+		// written bytes hash to the embedded payload before
+		// anything can execute it. startInstall re-verifies
+		// immediately before exec. See securetemp_windows.go.
+		dir, err := secureTempDir("ember-setup-")
+		if err != nil {
 			msgBox("The installer wizard could not prepare its setup file: "+err.Error(), "Ralysnd Ember Setup")
 			os.Exit(1)
 		}
-		log.Printf("embedded setup payload extracted: %s (%d bytes)", payloadPath, len(payload))
+		payloadDir = dir
+		payloadPath = filepath.Join(dir, "setup.exe")
+		payloadSHA256 = sha256.Sum256(payload)
+		if err := writeFileExclusive(payloadPath, payload); err != nil {
+			_ = os.RemoveAll(payloadDir)
+			msgBox("The installer wizard could not prepare its setup file: "+err.Error(), "Ralysnd Ember Setup")
+			os.Exit(1)
+		}
+		if err := verifyFileHash(payloadPath, payloadSHA256); err != nil {
+			_ = os.RemoveAll(payloadDir)
+			msgBox("The installer wizard could not verify its setup file: "+err.Error(), "Ralysnd Ember Setup")
+			os.Exit(1)
+		}
+		log.Printf("embedded setup payload extracted: %s (%d bytes, SHA-256 verified)", payloadPath, len(payload))
 	}
 
 	exeDir := exeDir()
@@ -622,8 +702,8 @@ func main() {
 		setupExe, err = findSetupExe(exeDir, manifest.Version, "")
 	}
 	if err != nil {
-		if payloadPath != "" {
-			_ = os.Remove(payloadPath)
+		if payloadDir != "" {
+			_ = os.RemoveAll(payloadDir)
 		}
 		msgBox("The installer wizard cannot find its setup file:\n"+err.Error(), "Ralysnd Ember Setup")
 		os.Exit(1)
@@ -638,11 +718,14 @@ func main() {
 	ensureDPIAware()
 
 	wz := &wizard{
-		manifest: manifest,
-		setupExe: setupExe,
-		lang:     lang,
-		dir:      dir,
-		shortcut: false, // unchecked by default, in the wizard and in the .iss
+		manifest:      manifest,
+		setupExe:      setupExe,
+		lang:          lang,
+		dir:           dir,
+		shortcut:      false, // unchecked by default, in the wizard and in the .iss
+		payloadPath:   payloadPath,
+		payloadDir:    payloadDir,
+		payloadSHA256: payloadSHA256,
 	}
 	wz.mapURI = dataURI(assetMap)
 	wz.shieldURI = dataURI(assetShield)
@@ -669,8 +752,8 @@ func main() {
 		// the owner's "wizard same as before" verdict, and a
 		// wizard that silently becomes the old wizard is worse
 		// than a wizard that says it cannot run.
-		if payloadPath != "" {
-			_ = os.Remove(payloadPath)
+		if payloadDir != "" {
+			_ = os.RemoveAll(payloadDir)
 		}
 		var detail string
 		switch failStage {
@@ -761,8 +844,25 @@ func main() {
 	// The embedded setup payload (primary Setup exe only) is
 	// removed best-effort now that no setup.exe is running: it
 	// is a ~180 MB temp file and must not linger in Temp.
-	if payloadPath != "" {
-		_ = os.Remove(payloadPath)
+	if payloadDir != "" {
+		_ = os.RemoveAll(payloadDir)
+	}
+	// REPAIR 2091 (Low, Temp logs): a successful install deletes
+	// its wizard + Inno setup logs; a failed/cancelled one keeps
+	// them for diagnosis (the failure state names the setup log)
+	// and the next run's age sweep removes them after a week.
+	wz.mu.Lock()
+	installOK := wz.installOK
+	setupLogPath := wz.setupLogPath
+	wz.mu.Unlock()
+	if installOK {
+		if setupLogPath != "" {
+			_ = os.Remove(setupLogPath)
+		}
+		if lf != nil {
+			_ = lf.Close()
+		}
+		_ = os.Remove(logPath)
 	}
 	os.Exit(0)
 }

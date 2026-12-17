@@ -20,7 +20,12 @@ const tls = require('tls');
  * Chromium sandbox from the environment. */
 if (process.env.EMBER_NO_SANDBOX === '1' && !app.isPackaged) app.commandLine.appendSwitch('no-sandbox');
 
-const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1';
+/* REPAIR 2091 (High 1): shoot mode skips the app-lock gate and
+ * seeds demo state — a tampered shortcut (--shoot / EMBER_SHOOT=1)
+ * must never unlock a PACKAGED build. Dev-only, like the
+ * no-sandbox hatch above. */
+const SHOOT = !app.isPackaged &&
+  (process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1');
 
 /* ---------- BUILD 2050 host foundation (Workstream A) ----------
  * The elevated host: main-process manager modules own engine
@@ -88,7 +93,10 @@ const { isMozillaSignInUrl, mozillaSignInSuccessResult } = require('./signin-vie
 /* R-36 tier (a): under EMBER2050_NO_SYSTEM=1 the host performs
  * no system-touching startup/shutdown work — converge-on-start
  * is not run and the quit settle wiring is skipped. */
-const NO_SYSTEM = process.env.EMBER2050_NO_SYSTEM === '1';
+/* REPAIR 2091 (Low): NO_SYSTEM skips converge + the quit settle
+ * (tunnel/proxy/kill-switch left behind) — dev/test only, never
+ * honoured by a packaged build. */
+const NO_SYSTEM = !app.isPackaged && process.env.EMBER2050_NO_SYSTEM === '1';
 
 const hostLog = new HostLog({});
 /* SCAN 2050 F-02: whenever EMBER2050_NO_SYSTEM=1 takes effect,
@@ -150,6 +158,13 @@ const procManager = new ProcManager({
   corePaths, log: hostLog, boundary: hostBoundary, geoAssets, // BUILD 2064 (L-1)
   /* H6: the only directory a config-file arg may name. */
   configDir: () => path.join(app.getPath('userData'), 'engine-configs'),
+  /* REPAIR 2091 (Medium 2): mozillaCore -data-dir must be the
+   * app's own data dir (userData) or under it; lanternd
+   * --data-path must be EXACTLY %ProgramData%\Lantern (the one
+   * path prepareLanternData hands out), never any path that
+   * merely ends in a lantern folder. */
+  appDataDir: () => app.getPath('userData'),
+  lanternDataDir: () => path.join(process.env.ProgramData || 'C:\\ProgramData', 'Lantern'),
   job: jobBackend, reaper: createReaper({ log: hostLog }),
   emit: emitSvcEvent,
   /* R-07 exception + WS-B §5 item 1: Lantern paths are NEVER
@@ -300,9 +315,9 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
    * + renderer fallback ping configs) clear in the same sync
    * breath, so no credential file survives quit/session-end. */
   ping: { cancel: () => svcRouter('v2ray.cancelPingRun', {}).catch(() => {})
-      .then(() => { try { clearStaleEngineConfigs(); } catch {} }),
+      .then(() => { try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {} }),
     cancelSync: () => { try { svcRouter('v2ray.cancelPingRunSync', {}); } catch {}
-      try { clearStaleEngineConfigs(); } catch {} } },
+      try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {} } },
   /* REPAIR 2090 (CI 50005781924 WM_CLOSE): the sync helpers run
    * AFTER the settle deadline (or at session-end), so
    * their 5 s defaults stacked past 20 s before the
@@ -311,7 +326,7 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
    * the whole quit inside that grace; a helper that cannot
    * finish in 1.5 s is the converge/uninstall-cleanup backstop's
    * job, not a hung quit's. */
-  killswitch: { disarm: () => killswitchRun('disarm'), disarmSync: () => killswitchDisarmSync(killswitchExe, { timeoutMs: 1500 }) },
+  killswitch: { disarm: () => killswitchRun('disarm'), disarmSync: () => killswitchDisarmSync(killswitchExe, { timeoutMs: 1000 }) },
   sysproxy: { restore: () => { sysproxySealed = true; return sysproxyServer ? sysproxyRun('restore', { server: sysproxyServer }) : Promise.resolve({ restored: true, ours: false }); },
     /* BUILD 2067 fix ADV8-3 (adversarial round-8 Low): the
      * deadline/session-end sync path was unsealed against
@@ -336,7 +351,7 @@ const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, 
       sysproxySealed = true;
       try { sysproxyRunRaw.terminateInFlightSync(500); } catch {}
       if (!sysproxyServer) return true;
-      const ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer, { timeoutMs: 1500 });
+      const ok = sysproxyRestoreSync(sysproxyExe, sysproxyServer, { timeoutMs: 1000 });
       if (ok) sysproxyServer = null;
       return ok;
     } } });
@@ -467,6 +482,10 @@ function startMozillaLogPoll(api) {
   if (mozillaLogPollTimer) return;
   mozillaLogAfter = 0;
   const tick = async () => {
+    /* REPAIR 2091 (Low, lag/battery): no polling while the
+     * window is hidden/in tray — the core's ring buffer holds
+     * entries and the cursor resumes where it left off. */
+    if (!win || win.isDestroyed() || !win.isVisible()) return;
     try {
       const entries = await api.logs(mozillaLogAfter);
       for (const e of entries || []) {
@@ -588,7 +607,10 @@ const wininetProxySeam = process.platform === 'win32' ? {
  * is never called, and no listener or token file exists. The
  * start itself happens in whenReady (below). */
 const testControl = createTestControl({
-  log: hostLog, hostLogPath: hostLog.filePath, env: process.env,
+  /* REPAIR 2091 (Low): EMBER2050_TEST is dev/test only — a
+   * packaged build never opens the test-control surface, even
+   * with the flag inherited into its environment. */
+  log: hostLog, hostLogPath: hostLog.filePath, env: app.isPackaged ? {} : process.env,
   call: hostCall,
   /* FIX ROUND 2 (W-e): the observable state read behind
    * test.stateValue — the host's own loadState() (the same
@@ -614,6 +636,10 @@ const httpApi = createHttpApi({
    * previous honoured 60 s for in-flight requests. */
   tokenRotateMs: 15 * 60 * 1000,
   tokenGraceMs: 60 * 1000,
+  /* REPAIR 2091: idle expiry — 2 h without an authenticated
+   * request kills both tokens; show/focus reloads through
+   * the one-time bootstrap for a fresh one. */
+  tokenIdleMs: 2 * 60 * 60 * 1000,
   rendererDir: path.join(__dirname, 'renderer'),
   portFilePath: path.join(path.dirname(hostLog.filePath), 'ember2059-api.json'),
   hostCall,
@@ -754,6 +780,12 @@ const DEFAULT_STATE = {
 };
 let stateCache = null;
 let stateRecoveryNote = null; // H7: surfaced via appMeta, never silent
+/* REPAIR 2091 (Medium 7): whether the state file currently ON
+ * DISK is known-good. The .bak rotation must never copy a
+ * corrupt main over the good backup (recovery path: quarantine
+ * rename failed, first save then destroyed the only good
+ * copy). Set by loadState + every successful write. */
+let stateFileOnDiskGood = false;
 function stateFile() { return path.join(app.getPath('userData'), 'ember-state.json'); }
 function loadState() {
   if (stateCache) return stateCache;
@@ -770,6 +802,7 @@ function loadState() {
     try {
       parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('state is not an object');
+      stateFileOnDiskGood = true;
     } catch (e) {
       /* H7: a corrupt state file is NEVER silently reset and
        * overwritten — quarantine it, restore the last-good
@@ -889,8 +922,19 @@ async function flushSaveStateAsync2084() {
         try { await fs.promises.unlink(tmp); } catch {}
         continue;
       }
-      try { await fs.promises.copyFile(f, f + '.bak'); } catch { /* first write */ }
+      /* REPAIR 2091 (Medium 7): rotate to .bak ONLY a main file
+       * that still parses as a state object — never overwrite
+       * the good backup with a corrupt main. */
+      if (stateFileOnDiskGood) {
+        try {
+          const cur = JSON.parse(await fs.promises.readFile(f, 'utf8'));
+          if (cur && typeof cur === 'object' && !Array.isArray(cur)) {
+            await fs.promises.copyFile(f, f + '.bak');
+          } else stateFileOnDiskGood = false;
+        } catch { stateFileOnDiskGood = false; }
+      }
       await fs.promises.rename(tmp, f);
+      stateFileOnDiskGood = true;
     }
   } catch (e) {
     saveStateDirty2084 = true; // next saveState retries whole store
@@ -910,11 +954,25 @@ function flushSaveStateSync2084() {
   if (!saveStateDirty2084 && !saveStateInFlight2084) return;
   saveStateDirty2084 = false;
   saveStateGen2084++; // invalidate any in-flight async write
+  /* REPAIR 2091 (Medium 9): this sync stringify+write is the
+   * quit tail's one unavoidable cost, and only when state is
+   * actually dirty (the coalesced async flush normally leaves
+   * it clean). Time it so a slow quit is diagnosable. */
+  const startedMs = Date.now();
   const f = stateFile(), tmp = f + '.tmp-sync';
   fs.mkdirSync(path.dirname(f), { recursive: true });
   fs.writeFileSync(tmp, JSON.stringify(stateCache, null, 1));
-  try { fs.copyFileSync(f, f + '.bak'); } catch { /* first write */ }
+  /* REPAIR 2091 (Medium 7): flag-gated .bak rotation (see
+   * loadState) — a corrupt main never overwrites the backup. */
+  if (stateFileOnDiskGood) {
+    try { fs.copyFileSync(f, f + '.bak'); } catch { /* first write */ }
+  }
   fs.renameSync(tmp, f);
+  stateFileOnDiskGood = true;
+  const tookMs = Date.now() - startedMs;
+  if (tookMs > 500) {
+    try { hostLog.log('ember-host: sync state flush took ' + tookMs + ' ms (quit tail)'); } catch {}
+  }
 }
 
 /* ---------- secrets (safeStorage) ---------- */
@@ -1191,7 +1249,7 @@ function isNewerVersion(tag, current) {
  * matched the real -b<build> name and every channel update was
  * invisible. The build number in the name is the comparison
  * that matters (version stays 2.2.0 across builds). */
-const CURRENT_BUILD = 2090; // re-pinned per build (stamps)
+const CURRENT_BUILD = 2091; // re-pinned per build (stamps)
 function windowsAssetVersion(assetName) {
   const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;
@@ -1231,9 +1289,11 @@ function checkUpdates() {
     const req = https.get('https://api.github.com/repos/Mojdee12/ralysnd-ember/releases?per_page=30',
       { headers: { 'User-Agent': 'RalysndEmber/2.2.0', Accept: 'application/vnd.github+json' } }, res => {
         let body = '';
+        let bodyTooBig = false;
         res.on('data', c => {
+          if (bodyTooBig) return; // capped accumulation: stop buffering
           body += c;
-          if (body.length > 2 * 1024 * 1024) { req.destroy(); resolve({ available: false, reason: 'Update check failed: response too large.' }); }
+          if (body.length > 2 * 1024 * 1024) { bodyTooBig = true; body = ''; req.destroy(); resolve({ available: false, reason: 'Update check failed: response too large.' }); }
         });
         res.on('end', () => {
           try {
@@ -1241,6 +1301,10 @@ function checkUpdates() {
             const list = Array.isArray(parsed) ? parsed : [parsed];
             for (const rel of list) {
               if (!rel || !Array.isArray(rel.assets)) continue;
+              /* REPAIR 2091 (Medium 18): drafts/prereleases are
+               * never offered as updates — skip them and let the
+               * newest stable Windows release decide. */
+              if (rel.draft || rel.prerelease) continue;
               const asset = rel.assets.find(a => windowsAssetVersion(a.name));
               if (!asset) continue;
               const assetVer = windowsAssetVersion(asset.name);
@@ -1442,18 +1506,36 @@ function createWindow() {
    * for the HttpOnly session cookie and rotates it. A fresh
    * path is minted per load attempt. Never logged. */
   const apiUrl = () => 'http://127.0.0.1:' + httpApiPort + httpApi.bootstrapPath() + (SHOOT ? '#/home' : '');
+  /* REPAIR 2091 (Low): token idle expiry — returning from tray
+   * after the idle window reloads through the one-time
+   * bootstrap (fresh token) instead of a dead 401 renderer. */
+  const recoverIdleToken = () => {
+    try {
+      if (httpApi.tokenIdleExpired && httpApi.tokenIdleExpired() &&
+          win && !win.isDestroyed()) {
+        hostLog.log('ember-host: api token idle-expired — reloading window through bootstrap');
+        win.loadURL(apiUrl()).catch(() => {});
+      }
+    } catch {}
+  };
+  win.on('show', recoverIdleToken);
+  win.on('focus', recoverIdleToken);
   /* Navigation guard: the main window may only ever show
    * its own loopback origin; external links go through the
    * shell-open route, never by navigating the app window. */
   const ownOrigin = 'http://127.0.0.1:' + httpApiPort;
-  win.webContents.on('will-navigate', (e, navUrl) => {
+  const navGuard = (e, navUrl) => {
     let ok = false;
     try { ok = new URL(navUrl).origin === ownOrigin; } catch {}
     if (!ok) {
       e.preventDefault();
       hostLog.log('ember-host: main window navigation refused (non-app origin)');
     }
-  });
+  };
+  win.webContents.on('will-navigate', navGuard);
+  /* REPAIR 2091 (Low): redirects get the same confinement —
+   * will-navigate alone does not fire for a server redirect. */
+  win.webContents.on('will-redirect', navGuard);
   if (typeof win.webContents.setWindowOpenHandler === 'function') {
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   }
@@ -1537,6 +1619,62 @@ async function readBodyCapped(res, capBytes, ctl) {
   }
   return Buffer.concat(chunks).toString('utf8');
 }
+/* REPAIR 2091 (Medium 1, SSRF): classify a fetchText target host.
+ * 'loopback' = Ember's own metrics/clash surfaces only;
+ * 'private' = LAN/link-local/reserved/metadata — never a
+ * subscription target, and a redirect into one is refused;
+ * 'public' = everything else. Literal IPs are classified by
+ * range (incl. IPv4-mapped IPv6); names are classified by shape
+ * only (a public name resolving private is DNS rebinding —
+ * fetch() gives no resolver pin, so that residue is named, not
+ * faked). */
+function fetchTextHostClass(hostname) {
+  const h = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  if (h === 'localhost' || h.endsWith('.localhost')) return 'loopback';
+  if (h === 'metadata.google.internal' || h === 'metadata') return 'private';
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (v4) {
+    const a = Number(v4[1]), b = Number(v4[2]);
+    if (a === 127) return 'loopback';
+    if (a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 169 && b === 254) ||
+        (a === 100 && b >= 64 && b <= 127) || a >= 224) return 'private';
+    return 'public';
+  }
+  if (h.includes(':')) { // IPv6 literal
+    const mapped = /::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/.exec(h);
+    if (mapped) return fetchTextHostClass(mapped[1]);
+    if (h === '::1') return 'loopback';
+    if (h === '::' || /^fe[89ab]/.test(h) || /^f[cd]/.test(h) ||
+        h.startsWith('ff') || h.startsWith('2001:db8')) return 'private';
+    return 'public';
+  }
+  if (!h.includes('.')) return 'private'; // single-label LAN name
+  if (/\.(local|lan|home|internal|intranet|corp)$/.test(h)) return 'private';
+  return 'public';
+}
+/* One fetchText hop's verdict: null = allowed, else the refusal.
+ * Loopback is allowed ONLY for the metrics/clash paths AND only
+ * when the ORIGINAL url was that same loopback surface — a
+ * public subscription redirecting into 127.0.0.1 is SSRF. */
+function fetchTextHopRefusal(parsed, originalClass) {
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return 'net:fetchText needs an http(s) URL.';
+  }
+  const cls = fetchTextHostClass(parsed.hostname);
+  if (cls === 'private') {
+    return 'net:fetchText refuses private/LAN/metadata endpoints.';
+  }
+  if (cls === 'loopback') {
+    if (originalClass !== 'loopback') {
+      return 'net:fetchText refuses a redirect into a loopback endpoint.';
+    }
+    if (!['/connections', '/debug/vars'].includes(parsed.pathname)) {
+      return 'net:fetchText refuses loopback paths other than the metrics/clash surfaces.';
+    }
+  }
+  return null;
+}
 async function fetchTextNet(opts) {
   const url = String((opts && opts.url) || '');
   if (!/^https?:\/\//i.test(url)) return { ok: false, error: 'net:fetchText needs an http(s) URL.' };
@@ -1558,17 +1696,14 @@ async function fetchTextNet(opts) {
     // guarantee stands for every URL that leaves the machine.
     let parsedUrl = null;
     try { parsedUrl = new URL(url); } catch { return { ok: false, error: 'net:fetchText needs a valid http(s) URL.' }; }
-    const hostLower = parsedUrl.hostname.toLowerCase();
-    if (hostLower === '169.254.169.254' || hostLower === 'metadata.google.internal' ||
-        hostLower === 'metadata') {
-      return { ok: false, error: 'net:fetchText refuses cloud metadata endpoints.' };
-    }
-    const isLoopback = ['127.0.0.1', 'localhost', '::1'].includes(hostLower);
-    /* Loopback is only Ember's own metrics/clash surfaces —
-     * never an arbitrary local service. */
-    if (isLoopback && !['/connections', '/debug/vars'].includes(parsedUrl.pathname)) {
-      return { ok: false, error: 'net:fetchText refuses loopback paths other than the metrics/clash surfaces.' };
-    }
+    /* REPAIR 2091 (Medium 1): the first hop AND every redirect
+     * hop pass the same SSRF verdict (fetchTextHopRefusal) —
+     * private/LAN/metadata refused, loopback only Ember's own
+     * metrics/clash surfaces and never via redirect. */
+    const originalClass = fetchTextHostClass(parsedUrl.hostname);
+    const firstRefusal = fetchTextHopRefusal(parsedUrl, originalClass);
+    if (firstRefusal) { clearTimeout(timer); return { ok: false, error: firstRefusal }; }
+    const isLoopback = originalClass === 'loopback';
     const headers = { 'user-agent': 'RalysndEmber/2.2' };
     if (opts && opts.headers && typeof opts.headers === 'object') {
       for (const [k, v] of Object.entries(opts.headers)) {
@@ -1592,9 +1727,16 @@ async function fetchTextNet(opts) {
         delete headers['x-hwid'];
         delete headers.authorization;
       }
-      if (['169.254.169.254', 'metadata.google.internal', 'metadata'].includes(next.hostname.toLowerCase())) {
+      /* REPAIR 2091 (Medium 1): re-validate the redirect target
+       * with the full first-hop policy — a public subscription
+       * must not bounce the fetch into 127.0.0.1/LAN/metadata
+       * and hand the body to the renderer. An https→http
+       * downgrade is refused for the same reason. */
+      const hopRefusal = fetchTextHopRefusal(next, originalClass);
+      if (hopRefusal) { clearTimeout(timer); return { ok: false, error: hopRefusal }; }
+      if (new URL(currentUrl).protocol === 'https:' && next.protocol === 'http:') {
         clearTimeout(timer);
-        return { ok: false, error: 'net:fetchText refuses cloud metadata endpoints.' };
+        return { ok: false, error: 'net:fetchText refuses an https to http redirect downgrade.' };
       }
       currentUrl = next.toString();
       try { if (res.body) await res.body.cancel(); } catch {}
@@ -2493,12 +2635,14 @@ function deleteEngineConfig(opts) {
  * Best effort, never throws, never delays boot (a tiny dir,
  * one readdir); only regular files inside that one directory
  * are removed — subdirectories are left alone. */
-function clearStaleEngineConfigs() {
+function clearStaleEngineConfigs(opts) {
   let removed = 0;
   try {
     const dir = path.join(app.getPath('userData'), 'engine-configs');
     if (fs.existsSync(dir)) {
-      for (const name of fs.readdirSync(dir)) {
+      /* REPAIR 2091 (Medium 9): bounded sweep — the quit tail
+       * never walks an unbounded directory synchronously. */
+      for (const name of fs.readdirSync(dir).slice(0, 512)) {
         try {
           const file = path.join(dir, name);
           if (fs.statSync(file).isFile()) { fs.unlinkSync(file); removed++; }
@@ -2508,7 +2652,15 @@ function clearStaleEngineConfigs() {
   } catch { /* best effort */ }
   /* RR-4: crash leftovers of the manager's credential temp
    * files in os.tmpdir() — boot sweep (single-instance app,
-   * so no live peer owns them) + quit clear share this. */
+   * so no live peer owns them). REPAIR 2091 (Medium 9): the
+   * whole-TEMP readdir is BOOT-ONLY — quit paths pass
+   * skipTempSweep (tracked temps are already unlinked by the
+   * ping cancel; a crash leftover is next boot's sweep), so
+   * the quit tail never enumerates all of TEMP. */
+  if (opts && opts.skipTempSweep) {
+    if (removed) hostLog.log('ember-host: removed ' + removed + ' stale engine config(s) left by a previous run');
+    return { removed };
+  }
   try {
     for (const name of fs.readdirSync(os.tmpdir())) {
       if (!/^ember-(singbox-ping|v2ray-test)-.+\.json$/.test(name)) continue;
@@ -2940,14 +3092,20 @@ function closeMozillaSignInViewById(viewId) {
  * the supersede semantics are unchanged — only the settle
  * transport moved (the old ipcMain.handle resolved a
  * long-lived promise). */
+/* REPAIR 2091 (Low): sign-in URLs can carry OAuth codes/state —
+ * logs get the HOST only, never path/query. */
+function urlHostOnly(u) {
+  try { return new URL(String(u || '')).hostname || 'unparseable'; }
+  catch { return 'unparseable'; }
+}
 function startMozillaSignInView(url) {
   /* BUILD 2053 (M1): the gate is the shared predicate —
    * https + accounts.firefox.com, no path condition (the core
    * issues /authorization?…; the pre-2053 /oauth/authorize
    * regex rejected it and no window ever opened). */
   if (!isMozillaSignInUrl(url)) {
-    hostLog.log('ember-host: mozilla sign-in view refused a non-FxA URL: ' +
-      String(url || '').slice(0, 120));
+    hostLog.log('ember-host: mozilla sign-in view refused a non-FxA URL (host: ' +
+      urlHostOnly(url) + ')');
     throw new Error('mozilla sign-in view refused a non-FxA URL');
   }
   /* G5 (N1): a second call while a window exists SUPERSEDES
@@ -3037,8 +3195,8 @@ function startMozillaSignInView(url) {
    * silent denial is a diagnosability gap. */
   if (typeof w.webContents.setWindowOpenHandler === 'function') {
     w.webContents.setWindowOpenHandler(({ url: popupUrl }) => {
-      hostLog.log('ember-host: mozilla sign-in view denied a new-window request: ' +
-        String(popupUrl || '').slice(0, 120));
+      hostLog.log('ember-host: mozilla sign-in view denied a new-window request (host: ' +
+        urlHostOnly(popupUrl) + ')');
       return { action: 'deny' };
     });
   }
@@ -3066,7 +3224,9 @@ function startMozillaSignInView(url) {
    * pre-2053 it was silent, so a failed load was
    * indistinguishable from a user close in the log. */
   w.loadURL(url).catch((e) => {
-    hostLog.log('ember-host: mozilla sign-in view loadURL failed: ' + String((e && e.message) || e));
+    /* Error text can embed the URL (OAuth params) — strip it. */
+    hostLog.log('ember-host: mozilla sign-in view loadURL failed: ' +
+      String((e && e.message) || e).replace(/https?:\/\/\S+/gi, '[url]'));
     settleWith(null);
   });
   return { viewId };
@@ -3145,6 +3305,14 @@ else {
     if (quitSettled) return;
     if (NO_SYSTEM) { logNoSystem('the quit settle (before-quit held settle)'); return; }
     e.preventDefault();
+    /* REPAIR 2091 (Medium 9): one named total quit budget —
+     * 15 s for settle + post-settle steps, inside the
+     * uninstaller's 20 s WM_CLOSE grace with the bounded sync
+     * tail (helpers ≤1 s each, no TEMP sweep, dirty-only state
+     * flush) after it. Each post-settle step gets the smaller
+     * of its own cap and what remains. */
+    const quitDeadlineMs = Date.now() + 15000;
+    const quitRemaining = (cap) => Math.max(0, Math.min(cap, quitDeadlineMs - Date.now()));
     await quitSettle.settleForQuit();
     /* BUILD 2060: the driver-owned Mozilla core is stopped
      * politely here (exit POST + close stdin, ≤3 s) — the
@@ -3153,19 +3321,19 @@ else {
      * leash ends the core when this process dies. REPAIR 2090:
      * bounded (quitStepBounded) so the whole WM_CLOSE quit
      * stays inside the uninstaller's 20 s grace. */
-    await quitStepBounded('mozilla core stop', 3500, () => mozillaStopDriverCore());
+    await quitStepBounded('mozilla core stop', quitRemaining(3500), () => mozillaStopDriverCore());
     /* BUILD 2069 (adversarial F1): the core held the TUN session
      * until the polite stop above; stop the demand-started
      * FirefoxVPNTun service after it too (idempotent with the
      * settle's own stop) so quit leaves no resident service.
      * REPAIR 2090: bounded for the same WM_CLOSE budget — its
      * SCM stop-prove alone allows 30 s. */
-    await quitStepBounded('TUN service stop', 2500, () => tunManager.serviceStop());
+    await quitStepBounded('TUN service stop', quitRemaining(2500), () => tunManager.serviceStop());
     /* BUILD 2062 (appearance/H-4): Clear connection log on exit —
      * the setting's consumer. Best-effort, sync, last: the log is
      * truncated only after the settle + driver stop above. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
-    try { clearStaleEngineConfigs(); } catch {} // plaintext engine configs never outlive quit
+    try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {} // plaintext engine configs never outlive quit
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084: no state loss on quit
     quitSettled = true;
     app.quit();
@@ -3182,11 +3350,14 @@ else {
     /* BUILD 2062 (appearance/H-4): same clear-on-exit consumer as
      * before-quit — session-end never fires before-quit. */
     try { if (stateCache.settings && stateCache.settings.clearLogOnExit) clearServiceLog({}); } catch {}
-    try { clearStaleEngineConfigs(); } catch {}
+    try { clearStaleEngineConfigs({ skipTempSweep: true }); } catch {}
     try { flushSaveStateSync2084(); } catch {} // BUILD 2084
   });
   app.whenReady().then(async () => {
     loadState(); migratePcFix2059Settings(); applySettingsSideEffects();
+    /* REPAIR 2091 (Low, lag): warm the geo hash cache async at
+     * boot so the first xray spawn never sync-hashes MBs. */
+    try { if (typeof geoAssets.prewarm === 'function') geoAssets.prewarm(); } catch {}
     clearStaleEngineConfigs(); // BUILD 2062 FIX (review W-5): a crashed run's plaintext engine configs never survive a restart
     try { screen.on('display-metrics-changed', clampWindowToItsDisplay); } catch {}
     /* BUILD 2059 Phase 2: the HTTP API server starts on the

@@ -51,7 +51,7 @@
  *        parameter ValidateSet collides case-insensitively
  *        with the pre-existing $stage staging-dir variable,
  *        so the path assignment was re-validated and failed).
- *        Source pin: exactly four $stageDir uses (assign +
+ *        Source pin: exactly five $stageDir uses (assign +
  *        $app + two Remove-Item), no bare $stage assignment,
  *        every remaining $stage-prefixed token is the $Stage
  *        parameter itself, and the ValidateSet is intact.
@@ -273,10 +273,13 @@ function lockL4() {
 function lockL5() {
   console.log('--- L5 Package staging-dir is $stageDir, never $stage (ValidateSet collision) ---');
   const ps = fs.readFileSync(path.join(__dirname, '..', '..', 'scripts', 'build-windows.ps1'), 'utf8');
-  /* (a) Exactly four $stageDir uses: the assignment, the $app
-   * path, and the two Remove-Item cleanups (before + finally). */
+  /* (a) Exactly five $stageDir uses: the assignment, the $app
+   * path, the REPAIR 2091 portable-zip warning path, and the
+   * two Remove-Item cleanups (before + finally). */
   const dirUses = ps.match(/\$stageDir/g) || [];
-  check(dirUses.length === 4, '$stageDir occurs exactly 4 times (assign + $app + 2 cleanups; got ' + dirUses.length + ')');
+  check(dirUses.length === 5, '$stageDir occurs exactly 5 times (assign + $app + portable warning + 2 cleanups; got ' + dirUses.length + ')');
+  check(ps.includes('$portableWarning = "$stageDir\\PORTABLE-WARNING.txt"'),
+    'the fifth $stageDir use is the portable-zip warning at the zip root (REPAIR 2091)');
   check(/^\$stageDir = "\$root\\dist\\\.stage-\$version"$/m.test(ps),
     '$stageDir assignment is the staging path ($root\\dist\\.stage-$version)');
   /* (b) No bare $stage assignment anywhere — PowerShell

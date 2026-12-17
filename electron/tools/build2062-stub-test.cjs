@@ -146,9 +146,9 @@ check('APP-A footer Home shows session counters', appSrc.includes("Session ' + f
 check('APP-A footer Servers shows config count', appSrc.includes("No tunnel. ' + n + ' configs ready.'"));
 check('APP-A footer Settings counts optional features', appSrc.includes('All optional features off.'));
 check('APP-A footer Mozilla/Account use the signed-in tri-state', appSrc.includes('mozillaAccountState'));
-check('APP-A version stamps are 2090 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2090/.test(src('renderer/templates.json')) && /BUILD 2090</.test(src('renderer/templates.json')) && /2090 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2090/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
-  check('SCAN M-1 the build stamp is 2090 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
-    /\$BuildNumber = 2090/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')));
+check('APP-A version stamps are 2091 (templates + app.js) [re-pinned BUILD 2086; history comments in app.js are not stamps]', !/v20(6[123456789]|7[0123456789])|>20(6[123456789]|7[0123456789]) &middot;|BUILD 20(6[123456789]|7[0123456789])<|20(6[123456789]|7[0123456789]) · Windows/.test(src('renderer/templates.json')) && !/v20(6[123456789]|7[0123456789])|BUILD 20(6[123456789]|7[0123456789])<\/div>|>20(6[123456789]|7[0123456789]) &middot;/.test(appSrc) && /v2091/.test(src('renderer/templates.json')) && /BUILD 2091</.test(src('renderer/templates.json')) && /2091 · Windows/.test(src('renderer/templates.json')) && /WINDOWS &middot; v2091/.test(appSrc) && !/v2085|BUILD 2085</.test(src('renderer/templates.json')));
+  check('SCAN M-1 the build stamp is 2091 in both places (ps1 default + CI Build stage passes it explicitly) [re-pinned BUILD 2086]',
+    /\$BuildNumber = 2091/.test(src('../scripts/build-windows.ps1')) && /-Stage Build -BuildNumber 2091/.test(src('../.github/workflows/windows.yml')));
   check('SCAN M-2 paintV2raySubs reuses profileFlag (no second flag regex — ab1/go9 never stamp a fabricated flag)',
     /const flag = profileFlag\(r\);/.test(appSrc) && (appSrc.match(/\[a-z\]\{2\}/g) || []).length === 1);
   check('SCAN L-7 dist artifact filenames carry the build number (setup + portable zip + bundle zip)',
@@ -171,8 +171,8 @@ check('APP-A version stamps are 2090 (templates + app.js) [re-pinned BUILD 2086;
     /\$missingArtifacts = @\(\$builtArtifacts \| Where-Object \{ -not \(Test-Path \$_\) \}\)/.test(src('../scripts/build-windows.ps1')) &&
     /throw \("Package did not produce expected artifact\(s\): "/.test(src('../scripts/build-windows.ps1')));
   check('CI-REPAIR CI passes -BuildNumber explicitly to Package and Smoke (filenames carry it; no default dependence) [2063 W-F]',
-    /-Stage Package -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')) &&
-    /-Stage Smoke -BuildNumber 2090/.test(src('../.github/workflows/windows.yml')));
+    /-Stage Package -BuildNumber 2091/.test(src('../.github/workflows/windows.yml')) &&
+    /-Stage Smoke -BuildNumber 2091/.test(src('../.github/workflows/windows.yml')));
   // ---------- BUILD 2062 CI hardening (run 48749221583, twice): flutter-action unzip exit 127 ----------
   // The windows-latest runner image lost `unzip` from the
   // flutter-action bash PATH, so setup.sh died extracting the
@@ -2319,7 +2319,7 @@ function loadSubs(stub) {
     fsMod.writeFileSync(pathMod.join(engDir, 'singbox-config.json'), JSON.stringify({ uuid: 'secret-uuid', clashSecret: 'abc' }));
     fsMod.writeFileSync(pathMod.join(engDir, 'stale.tmp'), 'x');
     fsMod.mkdirSync(pathMod.join(engDir, 'keepme'));
-    const w5Start = mainSrc.indexOf('function clearStaleEngineConfigs()');
+    const w5Start = mainSrc.indexOf('function clearStaleEngineConfigs(opts)'); // REPAIR 2091: opts.skipTempSweep on quit paths
     const w5Open = mainSrc.indexOf('{', w5Start);
     let depth = 0, w5End = -1;
     for (let k = w5Open; k < mainSrc.length; k++) {

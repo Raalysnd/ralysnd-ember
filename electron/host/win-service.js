@@ -46,7 +46,7 @@
  * services that already exist. */
 
 const path = require('path');
-const { execFile } = require('child_process');
+const { execFile, spawnSync } = require('child_process');
 const { parseServiceState, isAWGTunnelService, SC_ABSENT } = require('./uninstall-cleanup');
 
 const TUN_SERVICE_NAME = 'FirefoxVPNTun';
@@ -118,6 +118,14 @@ function stripBinaryPathQuotes(p) {
     if (close > 0) s = s.slice(1, close);
   }
   return s;
+}
+
+/* REPAIR 2091 (M18): the one sync spawn in this module —
+ * dispositioned sync-settle helper (fix2050 audit #25 shape,
+ * like killswitchDisarmSync/sysproxyRestoreSync). */
+function stopServiceSyncRun(file, args, ms) {
+  const r = spawnSync(file, args, { windowsHide: true, timeout: ms || 1500 });
+  return { code: typeof r.status === 'number' ? r.status : -1 };
 }
 
 function createWinService(deps) {
@@ -235,6 +243,25 @@ function createWinService(deps) {
     }
   }
 
+  /* REPAIR 2091 (Medium 18): synchronous bounded stop for the
+   * quit sync settle (session-end/deadline), where the async
+   * stop-prove cannot run. One sc.exe stop with a hard timeout;
+   * no poll — the SCM accepts the stop and finishes it after
+   * we exit, and converge observes any residue next launch.
+   * deps.runSync is the test seam. */
+  function stopServiceSync(name, timeoutMs) {
+    const runSync = deps.runSync || stopServiceSyncRun;
+    try {
+      const r = runSync(scExe, ['stop', name], timeoutMs || 1500);
+      /* sc stop exits 1062 when the service is not started —
+       * that is already-stopped, a proven stop. 1060 = absent. */
+      const stopped = !!r && (r.code === 0 || r.code === 1062 || r.code === SC_ABSENT);
+      return { stopped, code: r ? r.code : -1 };
+    } catch (e) {
+      return { stopped: false, error: String((e && e.message) || e) };
+    }
+  }
+
   async function waitGone(name) {
     const deadline = Date.now() + goneTimeoutMs;
     for (;;) {
@@ -262,7 +289,7 @@ function createWinService(deps) {
   }
 
   return { query, listServiceEntries, listAmneziaWGTunnels, serviceBinaryPath,
-    isEmberOwnedService, startService, stopService, removeService,
+    isEmberOwnedService, startService, stopService, stopServiceSync, removeService,
     scExe };
 }
 

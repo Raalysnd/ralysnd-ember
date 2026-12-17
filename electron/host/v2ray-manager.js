@@ -525,7 +525,7 @@ function createV2rayManager(deps) {
     const fallbackPin = normalizePin(p && p.fallbackPin);
     if (p && p.fallbackPin && !/^[0-9a-f]{64}$/.test(fallbackPin)) throw new Error('subscription fallback certificate pin is not a SHA-256 fingerprint (64 hex chars)');
     const hwid = String((p && p.hwid) || '');
-    const headers = { 'User-Agent': 'Ralysnd-Ember/2090' }; // BUILD 2083: build stamp
+    const headers = { 'User-Agent': 'Ralysnd-Ember/2091' }; // BUILD 2083: build stamp
     if (hwid) headers['x-hwid'] = hwid;
     /* BUILD 2062 FIX (review W-3): one pin for BOTH URLs was
      * wrong — the fallback is a different host with a different
@@ -904,7 +904,9 @@ function createV2rayManager(deps) {
         let stdout = '';
         let stderr = '';
         if (child.stdout) child.stdout.on('data', (d) => { stdout = (stdout + String(d)).slice(-4000); });
-        if (child.stderr) child.stderr.on('data', (d) => { stderr += String(d); });
+        /* REPAIR 2091 (Low): capped accumulator, like stdout —
+         * a chatty core must not grow host memory unbounded. */
+        if (child.stderr) child.stderr.on('data', (d) => { stderr = (stderr + String(d)).slice(-4000); });
         const timer = setTimeout(() => { try { child.kill(); } catch { /* gone */ } reject(new Error('xray config test timed out')); }, 15000);
         child.once('error', (e) => { clearTimeout(timer); reject(new Error('could not start xray: ' + e.message)); });
         child.once('close', (code) => {
@@ -925,7 +927,17 @@ function createV2rayManager(deps) {
       const req = httpImpl.get({ host: '127.0.0.1', port, path: '/debug/vars', timeout: 3000 }, (res) => {
         if (res.statusCode !== 200) { res.resume(); return reject(new Error('metrics endpoint answered HTTP ' + res.statusCode)); }
         const chunks = [];
-        res.on('data', (d) => chunks.push(d));
+        /* REPAIR 2091 (Low): capped metrics accumulation. */
+        let metricsBytes = 0;
+        res.on('data', (d) => {
+          metricsBytes += d.length;
+          if (metricsBytes > 4 * 1024 * 1024) {
+            try { req.destroy(); } catch {}
+            reject(new Error('metrics endpoint response exceeds the 4 MiB cap'));
+            return;
+          }
+          chunks.push(d);
+        });
         res.once('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
         res.once('error', reject);
       });

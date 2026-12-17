@@ -343,6 +343,12 @@ func (a *trayApp) refresh() {
 	case "running":
 		asleep := st.Proxy != nil && !st.Proxy.SleepingSince.IsZero()
 		switch {
+		case !asleep && !st.TrafficProven:
+			// REPAIR 2091 (Medium 14): the OK/set icons are
+			// the Connected claim; a running but unproven
+			// engine shows the waiting icon until traffic
+			// proof lands.
+			systray.SetIcon(a.iconWait)
 		case active && asleep:
 			systray.SetIcon(a.iconSetAsleep)
 		case active:

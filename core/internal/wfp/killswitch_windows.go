@@ -102,15 +102,15 @@ func ArmKillSwitch(r KillSwitchRules) error {
 	commit = true
 	// Read back: a partial ruleset must not stand as "armed". Remove
 	// it and fail, rather than leave a guard with a hole (or a brick).
-	st, err := KillSwitchState()
+	// REPAIR 2091 (Low): the read-back verifies the exact
+	// program permits, actions, and weights on all four layers
+	// (killSwitchReadbackOK), not only that some guard-shaped
+	// names exist.
+	obs, err := killSwitchObservations()
 	if err != nil {
 		return fmt.Errorf("reading the kill switch back: %w", err)
 	}
-	complete := st.Armed && st.InterfaceLUID == r.InterfaceLUID
-	if r.Pending {
-		complete = st.Pending && !st.Armed
-	}
-	if !complete {
+	if !killSwitchReadbackOK(obs, r) {
 		_ = DisarmKillSwitch()
 		return errors.New("killswitch: the installed ruleset does not read back complete; it was removed")
 	}
@@ -160,29 +160,14 @@ func DisarmKillSwitch() error {
 // restart (they survive until BFE stops — a reboot clears
 // them, D-01), with the tunnel interface index read back from the
 // interface permit's own condition. Armed is NOT "any of our
-// filters exists": killSwitchStatusFromNames requires BOTH
-// the block-all filter and the tunnel-interface permit, so a
-// partial ruleset (a filter deleted out-of-band) honestly
-// reports Armed:false.
+// filters exists": killSwitchStatusFromObservations requires the
+// complete guard on all four ALE auth layers, so a partial
+// ruleset (a filter deleted out-of-band, or a pre-2091
+// connect-only ruleset) honestly reports Armed:false.
 func KillSwitchState() (KillSwitchStatus, error) {
-	engine, err := openKillSwitchEngine()
+	obs, err := killSwitchObservations()
 	if err != nil {
 		return KillSwitchStatus{}, err
-	}
-	defer func() { _ = call(procFwpmEngineClose0, uintptr(engine)) }()
-	found, err := listKillSwitchFilters(engine)
-	if err != nil {
-		return KillSwitchStatus{}, err
-	}
-	obs := make([]killSwitchObservation, 0, len(found))
-	for _, f := range found {
-		o := killSwitchObservation{Name: f.name, V6: f.layer == fwpmLayerALEAuthConnectV6}
-		if f.name == killSwitchInterfacePermitName {
-			if luid, ok := f.interfaceLUID(); ok {
-				o.InterfaceLUID = luid
-			}
-		}
-		obs = append(obs, o)
 	}
 	st := killSwitchStatusFromObservations(obs)
 	if st.InterfaceLUID != 0 {
@@ -191,6 +176,55 @@ func KillSwitchState() (KillSwitchStatus, error) {
 		}
 	}
 	return st, nil
+}
+
+// killSwitchObservations enumerates our filters fresh and
+// translates each to an observation: layer, action, weight,
+// the permitted program or interface LUID.
+func killSwitchObservations() ([]killSwitchObservation, error) {
+	engine, err := openKillSwitchEngine()
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = call(procFwpmEngineClose0, uintptr(engine)) }()
+	found, err := listKillSwitchFilters(engine)
+	if err != nil {
+		return nil, err
+	}
+	obs := make([]killSwitchObservation, 0, len(found))
+	for _, f := range found {
+		o := killSwitchObservation{
+			Name:   f.name,
+			Layer:  killSwitchLayerOf(f.layer),
+			Action: f.action,
+			Weight: f.weight,
+		}
+		if f.name == killSwitchInterfacePermitName {
+			if luid, ok := f.interfaceLUID(); ok {
+				o.InterfaceLUID = luid
+			}
+		}
+		if program, ok := strings.CutPrefix(f.name, KillSwitchNamePrefix+": permit program "); ok {
+			o.Program = program
+		}
+		obs = append(obs, o)
+	}
+	return obs, nil
+}
+
+// killSwitchLayerOf maps a layer GUID to its observation layer.
+func killSwitchLayerOf(layer windows.GUID) KillSwitchLayer {
+	switch layer {
+	case fwpmLayerALEAuthConnectV4:
+		return KillSwitchLayerConnectV4
+	case fwpmLayerALEAuthConnectV6:
+		return KillSwitchLayerConnectV6
+	case fwpmLayerALEAuthRecvAcceptV4:
+		return KillSwitchLayerRecvAcceptV4
+	case fwpmLayerALEAuthRecvAcceptV6:
+		return KillSwitchLayerRecvAcceptV6
+	}
+	return KillSwitchLayerUnknown
 }
 
 // interfaceLUID resolves an interface index to its LUID
@@ -295,7 +329,14 @@ func addKillSwitchSublayer(engine windows.Handle) error {
 }
 
 func addKillSwitchFilters(engine windows.Handle, r KillSwitchRules) error {
-	both := []windows.GUID{fwpmLayerALEAuthConnectV4, fwpmLayerALEAuthConnectV6}
+	// REPAIR 2091 (Medium 10): connect AND recv/accept, both
+	// families — inbound is filtered, and established flows
+	// on either auth layer reauthorize against this ruleset
+	// on their next packet.
+	both := []windows.GUID{
+		fwpmLayerALEAuthConnectV4, fwpmLayerALEAuthConnectV6,
+		fwpmLayerALEAuthRecvAcceptV4, fwpmLayerALEAuthRecvAcceptV6,
+	}
 	for _, rule := range KillSwitchRuleSet(r) {
 		var conditions []fwpmFilterCondition0
 		switch rule.Condition {
@@ -398,6 +439,8 @@ type killSwitchFilter struct {
 	id         uint64
 	name       string
 	layer      windows.GUID
+	action     uint32
+	weight     uint8
 	conditions []fwpmFilterCondition0
 	luidBox    *uint64
 }
@@ -468,7 +511,15 @@ func listKillSwitchFilters(engine windows.Handle) ([]killSwitchFilter, error) {
 			if !strings.HasPrefix(name, KillSwitchNamePrefix) {
 				continue
 			}
-			kf := killSwitchFilter{id: f.filterID, name: name, layer: f.layerKey}
+			kf := killSwitchFilter{
+				id: f.filterID, name: name, layer: f.layerKey,
+				// The action without its terminating flag, and
+				// the composed (uint8) weight: the read-back
+				// verifies both, so a flipped permit/block or
+				// a reweighted filter cannot stand as armed.
+				action: f.action.typ &^ fwpActionFlagTerminating,
+				weight: uint8(f.weight.value),
+			}
 			if f.numFilterConditions > 0 && f.filterCondition != nil {
 				conds := unsafe.Slice(f.filterCondition, int(f.numFilterConditions))
 				for _, c := range conds {

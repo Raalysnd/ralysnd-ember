@@ -152,8 +152,24 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 	routed := proxy.NewRoutedOpener(&engineUpstream{d: d, engine: engine})
 	routed.SetRouter(d.currentRouter())
 	engine.routed = routed
-	socks := proxy.NewSOCKSServer(routed, config.HandshakeTimeout, config.IdleTimeout, cfg.Proxy.MaxConnections)
 	socksUser, socksPassword := d.effectiveSocksAuth(cfg)
+	// REPAIR 2091 (Medium 11): system-proxy "set" mode cannot
+	// present credentials, so the generated login is waived
+	// there and every local program may use the listener.
+	// That waiver no longer includes a direct bridge into
+	// loopback/LAN: the listener's opener denies local
+	// destinations (proxy.DenyLocalOpener), and the bind
+	// check below still refuses a non-loopback listen without
+	// a login. The TUN listener keeps the plain routed opener:
+	// its clients are the authenticated TUN service carrying
+	// the whole system's traffic, LAN included.
+	var listenerOpener interface {
+		OpenTunnel(string) (net.Conn, error)
+	} = routed
+	if socksUser == "" && cfg.SystemProxy.Mode == config.SystemProxySet {
+		listenerOpener = proxy.DenyLocalOpener(routed)
+	}
+	socks := proxy.NewSOCKSServer(listenerOpener, config.HandshakeTimeout, config.IdleTimeout, cfg.Proxy.MaxConnections)
 	socks.Auth = proxy.SOCKSCredentials(socksUser, socksPassword)
 	if socks.Auth == nil && cfg.Proxy.Username != "" {
 		logx.Warn("the SOCKS5 proxy requires no login in this mode; every local program can use it while that mode is on")

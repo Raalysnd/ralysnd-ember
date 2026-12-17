@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -241,7 +240,16 @@ func (pw *progressWindow) close() {
 }
 
 // downloadWebView2Bootstrapper fetches the Evergreen bootstrapper
-// to a temp file. It returns the path, or "" with the reason logged.
+// into a secure temp directory. It returns the path, or "" with
+// the reason logged. The caller removes the whole directory.
+//
+// REPAIR 2091 (High 3): the bootstrapper elevates itself for the
+// machine-wide runtime install, so MZ + size sanity is not
+// enough. It now lands in a crypto-random, exclusively-created,
+// ACL-locked temp dir (never the old predictable
+// ember-webview2-bootstrapper-<pid>.exe), is created O_EXCL, and
+// must pass Authenticode verification with a Microsoft signer
+// (verifyMicrosoftBootstrapper) before it is ever executed.
 func downloadWebView2Bootstrapper() string {
 	client := &http.Client{Timeout: webView2DownloadTimeout}
 	resp, err := client.Get(webView2BootstrapperURL)
@@ -254,40 +262,53 @@ func downloadWebView2Bootstrapper() string {
 		log.Printf("WebView2 recovery: bootstrapper download HTTP %s", resp.Status)
 		return ""
 	}
-	path := filepath.Join(os.TempDir(), fmt.Sprintf("ember-webview2-bootstrapper-%d.exe", os.Getpid()))
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	dir, err := secureTempDir("ember-webview2-")
+	if err != nil {
+		log.Printf("WebView2 recovery: cannot create secure temp dir: %v", err)
+		return ""
+	}
+	path := filepath.Join(dir, "bootstrapper.exe")
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err != nil {
 		log.Printf("WebView2 recovery: cannot write bootstrapper: %v", err)
+		_ = os.RemoveAll(dir)
 		return ""
 	}
 	n, err := io.CopyN(f, io.LimitReader(resp.Body, webView2DownloadMaxBytes+1), webView2DownloadMaxBytes+1)
 	_ = f.Close()
 	if err != nil && err != io.EOF {
 		log.Printf("WebView2 recovery: bootstrapper download interrupted: %v", err)
-		_ = os.Remove(path)
+		_ = os.RemoveAll(dir)
 		return ""
 	}
 	if n > webView2DownloadMaxBytes {
 		log.Printf("WebView2 recovery: bootstrapper larger than the %d-byte cap — refusing it", webView2DownloadMaxBytes)
-		_ = os.Remove(path)
+		_ = os.RemoveAll(dir)
 		return ""
 	}
 	// Sanity: a Windows executable starts with MZ. Anything else
-	// is not the bootstrapper (captive portal, error page).
+	// is not the bootstrapper (captive portal, error page). This
+	// is only the cheap first gate — the Authenticode check
+	// below is the verdict.
 	head := make([]byte, 2)
 	rf, err := os.Open(path)
 	if err != nil {
-		_ = os.Remove(path)
+		_ = os.RemoveAll(dir)
 		return ""
 	}
 	if _, err := io.ReadFull(rf, head); err != nil || head[0] != 'M' || head[1] != 'Z' {
 		log.Printf("WebView2 recovery: downloaded file is not a Windows executable — refusing it")
 		_ = rf.Close()
-		_ = os.Remove(path)
+		_ = os.RemoveAll(dir)
 		return ""
 	}
 	_ = rf.Close()
-	log.Printf("WebView2 recovery: bootstrapper downloaded (%d bytes)", n)
+	if err := verifyMicrosoftBootstrapper(path); err != nil {
+		log.Printf("WebView2 recovery: bootstrapper failed verification — refusing to run it: %v", err)
+		_ = os.RemoveAll(dir)
+		return ""
+	}
+	log.Printf("WebView2 recovery: bootstrapper downloaded and Authenticode-verified (Microsoft signer, %d bytes)", n)
 	return path
 }
 
@@ -313,7 +334,8 @@ func installWebView2Runtime() (bool, string) {
 	if bootstrapper == "" {
 		return false, "download"
 	}
-	defer os.Remove(bootstrapper)
+	// The whole secure temp dir goes, not just the exe.
+	defer os.RemoveAll(filepath.Dir(bootstrapper))
 	if pw != nil {
 		pw.setStatus("Installing the WebView2 runtime…")
 	}

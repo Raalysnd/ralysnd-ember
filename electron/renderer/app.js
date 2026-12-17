@@ -1873,7 +1873,7 @@ function railHTML(active) {
     '<span class="ic">' + icon + '</span><span class="lb">' + label + '</span><span class="tag"></span>' +
     (eng ? '<span class="ddot"></span>' : '') + '</div>';
   return '<div class="rail"><div class="brand">' + shield + '<div><div class="name">EMBER</div>' +
-    '<div class="sub">WINDOWS &middot; v2090</div></div></div>' +
+    '<div class="sub">WINDOWS &middot; v2091</div></div></div>' +
     '<div class="nav"><div class="sec">Engines</div>' + item('home', 'Home', homeIc, null) +
     /* The rail's visual order is the approved sample's: Mozilla,
      * Lantern, V2Ray — NOT DOCK_ORDER (the engine-logic order,
@@ -1884,7 +1884,7 @@ function railHTML(active) {
     item('account', 'Account', tabIc.account, null) + '</div>' +
     '<div class="railfoot"><div class="st" id="rail-status-word" style="color:#8E8E94">DISCONNECTED</div>' +
     '<div class="d" id="rail-status-sub">No tunnel.</div>' +
-    '<div class="ver">RALYSND EMBER &middot; BUILD 2090</div></div></div>';
+    '<div class="ver">RALYSND EMBER &middot; BUILD 2091</div></div></div>';
 }
 function shellHTML(active, mainHTML) {
   return '<div class="stage"><div class="app">' + railHTML(active) +
@@ -6579,8 +6579,12 @@ function wireEngineSection() {
  * (the vault). settings.appLock (bool) arms the lock. */
 const APP_LOCK_PIN_KEY = 'appLockPinHash';
 /* H15: true from boot until the PIN gate passes — connect
- * paths (shortcut included) refuse while locked. */
-let appLocked = false;
+ * paths (shortcut included) refuse while locked. REPAIR 2091
+ * (Low): locked from the FIRST tick — the global shortcut is
+ * registered by main before the renderer gate runs, so an
+ * initially-false flag left it live pre-gate. appLockGate
+ * clears it only when the lock is off/absent/passed. */
+let appLocked = true;
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
   return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -6717,13 +6721,34 @@ async function wireAppLockRows() {
 /* Boot gate: when appLock is on AND a PIN exists, block the UI
  * behind a lock overlay until the correct PIN is entered. */
 async function appLockGate() {
-  if (meta.shoot) return; // screenshot mode never locks
-  if (!settingGet('appLock')) return;
+  if (meta.shoot) { appLocked = false; return; } // screenshot mode never locks (dev-only; main guards packaged)
+  if (!settingGet('appLock')) { appLocked = false; return; }
   appLocked = true; // locked until the gate passes (shortcut included)
-  const has = await secretsHas(APP_LOCK_PIN_KEY).catch(() => false);
-  if (!has) { appLocked = false; return; }
-  const hash = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
-  if (!hash) { appLocked = false; return; }
+  /* REPAIR 2091 (Low): fail CLOSED on vault error — a thrown
+   * secretsHas/secretsGet is not "no PIN set". The gate stays
+   * locked with a retry until the vault answers; only a clean
+   * "no PIN exists" answer unlocks without a PIN. */
+  let hash = null;
+  for (;;) {
+    try {
+      const has = await secretsHas(APP_LOCK_PIN_KEY);
+      if (!has) { appLocked = false; return; }
+      hash = await secretsGet(APP_LOCK_PIN_KEY);
+      if (hash) break;
+      throw new Error('PIN hash missing from the vault');
+    } catch (e) {
+      await new Promise(resolve => {
+        const wrap = document.createElement('div');
+        wrap.className = 'ember-dialog-wrap';
+        wrap.innerHTML = '<div class="ember-dialog">' +
+          '<div class="ember-dialog-msg">Ember is locked — the PIN vault could not be read (' +
+          String((e && e.message) || e).replace(/[<>&]/g, '') + ').</div>' +
+          '<div class="ember-dialog-row"><button class="ember-dialog-btn ok" id="lock-retry">Retry</button></div></div>';
+        document.body.appendChild(wrap);
+        wrap.querySelector('#lock-retry').onclick = () => { wrap.remove(); resolve(); };
+      });
+    }
+  }
   await new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'ember-dialog-wrap';
@@ -6734,12 +6759,38 @@ async function appLockGate() {
       '<div class="ember-dialog-row"><button class="ember-dialog-btn ok" id="lock-ok">Unlock</button></div></div>';
     document.body.appendChild(wrap);
     const input = wrap.querySelector('#lock-pin');
+    const okBtn = wrap.querySelector('#lock-ok');
+    const errEl = wrap.querySelector('#lock-err');
     input.focus();
+    /* REPAIR 2091 (Low): PIN attempt lockout — 5 wrong tries
+     * disable entry for 30 s, doubling per lockout (cap 5 min),
+     * so the gate is not an unlimited PIN oracle. */
+    let wrong = 0;
+    let lockoutMs = 30000;
+    let lockedUntil = 0;
     const tryUnlock = async () => {
-      if (await pinVerifyAndUpgrade(input.value)) { appLocked = false; wrap.remove(); resolve(); }
-      else { wrap.querySelector('#lock-err').textContent = 'Wrong PIN — try again.'; input.select(); }
+      if (Date.now() < lockedUntil) return;
+      let ok = false;
+      try { ok = await pinVerifyAndUpgrade(input.value); } catch { ok = false; }
+      if (ok) { appLocked = false; wrap.remove(); resolve(); return; }
+      wrong++;
+      input.value = '';
+      if (wrong >= 5) {
+        wrong = 0;
+        lockedUntil = Date.now() + lockoutMs;
+        errEl.textContent = 'Too many wrong PINs — wait ' + Math.round(lockoutMs / 1000) + ' s.';
+        input.disabled = true; okBtn.disabled = true;
+        setTimeout(() => {
+          input.disabled = false; okBtn.disabled = false;
+          errEl.textContent = ''; input.focus();
+        }, lockoutMs);
+        lockoutMs = Math.min(lockoutMs * 2, 300000);
+      } else {
+        errEl.textContent = 'Wrong PIN — try again.';
+        input.focus();
+      }
     };
-    wrap.querySelector('#lock-ok').onclick = tryUnlock;
+    okBtn.onclick = tryUnlock;
     input.addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
   });
 }
@@ -9794,7 +9845,7 @@ async function buildProblemReport() {
   lines.push('App version: ' + (meta.version || 'unknown') + ' · platform: ' + (meta.platform || 'unknown'));
   /* BUILD 2086: name the build in every report — the app
    * version alone did not identify which build produced it. */
-  lines.push('Build: 2090');
+  lines.push('Build: 2091');
   lines.push('');
   /* BUILD 2050 SCAN R2-02: there is no service whose state this
    * could report — in 2049 a service.state event fed the

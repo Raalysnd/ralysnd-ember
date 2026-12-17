@@ -769,14 +769,20 @@ class MozillaCoreProcess {
     if (child.stdin && typeof child.stdin.on === 'function') {
       child.stdin.on('error', () => { /* core died; exit handler records it */ });
     }
+    /* REPAIR 2091 (Medium 8): the stderr buffer was unbounded
+     * and re-sliced per line (O(n²) on a flooding core, main-
+     * thread lag). Cap the pending partial line and scan with
+     * an offset, compacting once per chunk. */
     let stderrBuffer = '';
+    const STDERR_PENDING_CAP = 64 * 1024;
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk) => {
       stderrBuffer += chunk;
-      let newline = stderrBuffer.indexOf('\n');
+      let start = 0;
+      let newline = stderrBuffer.indexOf('\n', start);
       while (newline >= 0) {
-        const line = stderrBuffer.slice(0, newline).replace(/\r$/, '');
-        stderrBuffer = stderrBuffer.slice(newline + 1);
+        const line = stderrBuffer.slice(start, newline).replace(/\r$/, '');
+        start = newline + 1;
         if (line.startsWith('app-error: ')) {
           const rest = line.slice('app-error: '.length);
           const space = rest.indexOf(' ');
@@ -787,13 +793,21 @@ class MozillaCoreProcess {
         // The first lines carry a crash's reason; the last carry what it
         // was doing when it stopped. The middle of a stack is the part
         // nobody needs.
+        const kept = line.length > 2000 ? line.slice(0, 2000) + '…' : line;
         if (this._stderrFirst.length < 6) {
-          this._stderrFirst.push(line);
+          this._stderrFirst.push(kept);
         } else {
-          this._stderrLast.push(line);
+          this._stderrLast.push(kept);
           if (this._stderrLast.length > 4) this._stderrLast.shift();
         }
-        newline = stderrBuffer.indexOf('\n');
+        newline = stderrBuffer.indexOf('\n', start);
+      }
+      stderrBuffer = stderrBuffer.slice(start);
+      if (stderrBuffer.length > STDERR_PENDING_CAP) {
+        /* A newline-free flood: keep only the tail (the
+         * app-error prefix check needs a line start; a partial
+         * line this long is not one). */
+        stderrBuffer = stderrBuffer.slice(-STDERR_PENDING_CAP);
       }
     });
     child.on('exit', () => {
@@ -811,7 +825,16 @@ class MozillaCoreProcess {
      * spawn and orphan the detached core. */
     if (this._connectFlight) { try { await this._connectFlight; } catch {} }
     const child = this._process;
-    if (child === null || !this._running) return;
+    /* REPAIR 2091 (Medium 4): _running alone is not proof of
+     * death (an 'error' event clears it) — a child with no exit
+     * code/signal is treated as alive and stopped, never
+     * silently orphaned behind a "stopped" answer. */
+    const alive = () => !!child && child.exitCode == null && child.signalCode == null;
+    if (child === null || (!this._running && !alive())) {
+      if (this._process === child) this._process = null;
+      this._running = false;
+      return;
+    }
     try {
       await withTimeout(api ? api.exitCore() : Promise.resolve(), 3000);
     } catch {
@@ -829,16 +852,30 @@ class MozillaCoreProcess {
       // Already gone.
     }
     // Give it a moment to restore the system proxy before the app exits.
-    for (let i = 0; i < 30 && this._running; i += 1) {
+    for (let i = 0; i < 30 && alive(); i += 1) {
       await sleep(100); // eslint-disable-line no-await-in-loop
     }
-    if (this._running) {
+    if (alive()) {
       /* H14: still alive — kill it rather than orphaning a
        * detached core holding the tunnel/proxy. */
       try { child.kill(); } catch {}
-      for (let i = 0; i < 20 && this._running; i += 1) {
+      for (let i = 0; i < 20 && alive(); i += 1) {
         await sleep(100); // eslint-disable-line no-await-in-loop
       }
+    }
+    if (alive()) {
+      /* REPAIR 2091 (Medium 4): escalate to SIGKILL and, if the
+       * core STILL lives, keep ownership recorded and fail
+       * loudly — never report stopped over a live detached
+       * core (the old code cleared _process/_running here). */
+      try { child.kill('SIGKILL'); } catch {}
+      for (let i = 0; i < 20 && alive(); i += 1) {
+        await sleep(100); // eslint-disable-line no-await-in-loop
+      }
+    }
+    if (alive()) {
+      this._running = true;
+      throw new Error('Mozilla core (pid ' + child.pid + ') did not stop — it is still running');
     }
     if (this._process === child) this._process = null;
     this._running = false;

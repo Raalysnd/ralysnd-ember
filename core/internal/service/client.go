@@ -60,6 +60,10 @@ type TrayStatus struct {
 	SystemProxyRetake uint64 `json:"system_proxy_retake"`
 	// AutoConnecting: the system proxy waits for auto-connect's test.
 	AutoConnecting bool `json:"auto_connecting"`
+	// TrafficProven: the engine's traffic was proven end to
+	// end; without it the tray says Connecting, never
+	// Connected (REPAIR 2091, Medium 14).
+	TrafficProven bool `json:"traffic_proven"`
 	// OpenFolderRequest rises when the dashboard asks to open the data
 	// folder.
 	OpenFolderRequest uint64 `json:"open_folder_request"`
@@ -198,7 +202,14 @@ type TrayProxy struct {
 func (st TrayStatus) Summary() string {
 	switch st.State.Phase {
 	case PhaseRunning:
-		status := "Connected"
+		// Connected only after traffic proof; a running but
+		// unproven engine (asleep at start, waking, or its
+		// proof failed) is Connecting, and a sleeping one
+		// says so. PhaseRunning alone proved nothing.
+		status := "Connecting…"
+		if st.TrafficProven {
+			status = "Connected"
+		}
 		if st.Proxy != nil && !st.Proxy.SleepingSince.IsZero() {
 			status = "Sleeping (wakes on the next connection)"
 		}

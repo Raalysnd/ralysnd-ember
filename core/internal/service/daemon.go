@@ -218,6 +218,14 @@ type Daemon struct {
 	locationsMu  sync.Mutex
 	exit           *proxy.ExitProbeResult
 	lastTest       *proxy.ConnectionTestResult
+	// provenEngine is the engine whose traffic was last proven
+	// end to end (client-path request plus exit verification,
+	// connect.go); provenAt when. The tray may say Connected
+	// only for this engine — PhaseRunning alone means the
+	// listener is up and the engine may still be asleep or
+	// unproven (REPAIR 2091, Medium 14).
+	provenEngine *proxyEngine
+	provenAt     time.Time
 	dashboard      *dashboardServer
 	pings          []proxy.LocationPing
 	pingedAt       time.Time
@@ -419,6 +427,7 @@ func (d *Daemon) superviseEngine() {
 			d.engine = engine
 			// The public IP is found again once the new engine connects.
 			d.exit = nil
+			d.provenEngine, d.provenAt = nil, time.Time{}
 			d.mu.Unlock()
 			d.setState(PhaseRunning, "Proxy running", time.Time{})
 			engineStopped := make(chan struct{})

@@ -342,14 +342,39 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 	set := s.programSet()
 	carried := s.carriesUDP(dst)
 	call := callLike(dst)
+	if set.size() == 0 && !set.only {
+		if carried {
+			return udpThroughVPN
+		}
+		if !call {
+			return udpRefused
+		}
+	}
+	path, cached := s.owners.udp(source)
+	verdict := s.udpRouteFor(set, path, dst, carried, call)
+	if verdict == udpDirect && cached {
+		// REPAIR 2091 (Medium 15): a direct verdict is the
+		// leak direction, so it is never taken from the owner
+		// cache — the port may have been reused by another
+		// program since the cache entry was written. Look the
+		// owner up fresh and judge again; the cached answer
+		// only ever spares the scan for through-VPN and
+		// refused verdicts, which fail closed.
+		path = s.owners.udpFresh(source)
+		verdict = s.udpRouteFor(set, path, dst, carried, call)
+	}
+	return verdict
+}
+
+// udpRouteFor is udpRoute's verdict for the program at path.
+func (s *session) udpRouteFor(set programSet, path string, dst netip.AddrPort, carried, call bool) udpVerdict {
 	if set.only {
-		// BUILD 2063 (O-2): only listed programs use the VPN.
-		// Identified unlisted UDP goes direct on every port
+		// BUILD 2063 (O-2): only listed programs use the VPN;
+		// identified unlisted UDP goes direct on every port
 		// (including DNS and QUIC — the app chose direct for
 		// it); listed UDP follows the normal carried/refused
 		// rules below. Unidentified UDP fails closed: it is
 		// treated as listed, never sent outside unknown.
-		path := s.owners.udp(source)
 		if path != "" {
 			if _, ok := set.lookupPath(path); !ok {
 				return udpDirect
@@ -360,15 +385,6 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 		}
 		return udpRefused
 	}
-	if set.size() == 0 {
-		if carried {
-			return udpThroughVPN
-		}
-		if !call {
-			return udpRefused
-		}
-	}
-	path := s.owners.udp(source)
 	name := programName(path)
 	if udpOnly, ok := set.lookupPath(path); ok && (!udpOnly || dst.Port() != 443) {
 		return udpDirect

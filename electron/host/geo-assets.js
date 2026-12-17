@@ -196,6 +196,39 @@ function createGeoAssets(deps) {
     hashCache.set(key, digest);
     return digest;
   }
+  /* REPAIR 2091 (Low, lag): async hash prewarm — stream-hash
+   * the current pair into hashCache off the spawn path, so the
+   * first xray spawn's assetDir() is a cache hit instead of a
+   * sync multi-MB hash on the main thread. Best-effort: any
+   * failure leaves the sync validation as the fallback. */
+  let prewarmInFlight = null;
+  function prewarm() {
+    if (prewarmInFlight) return prewarmInFlight;
+    const run = (async () => {
+      const dir = currentDir();
+      if (!dir || !fsImpl.promises || typeof fsImpl.createReadStream !== 'function') return;
+      for (const f of GEO_FILES) {
+        const file = pathImpl.join(dir, f);
+        let st;
+        try { st = await fsImpl.promises.stat(file); } catch { return; }
+        const key = file + '|' + (st.ino || 0) + '|' + (st.ctimeMs || 0) +
+          '|' + st.mtimeMs + '|' + st.size;
+        if (hashCache.has(key)) continue;
+        const digest = await new Promise((resolve, reject) => {
+          const h = nodeCrypto.createHash('sha256');
+          const rs = fsImpl.createReadStream(file);
+          rs.on('data', (d) => h.update(d));
+          rs.once('end', () => resolve(h.digest('hex')));
+          rs.once('error', reject);
+        });
+        if (hashCache.size > 8) hashCache.clear();
+        hashCache.set(key, digest);
+      }
+    })().catch(() => {});
+    prewarmInFlight = run;
+    run.then(() => { if (prewarmInFlight === run) prewarmInFlight = null; });
+    return run;
+  }
   function readGeneration(dir) {
     if (!dir) return { ok: false, reason: 'no user data directory is wired' };
     let meta = null;
@@ -494,7 +527,7 @@ function createGeoAssets(deps) {
     return status();
   }
 
-  return { status, update, reset, assetDir, xrayEnv };
+  return { status, update, reset, assetDir, xrayEnv, prewarm };
 }
 
 module.exports = {

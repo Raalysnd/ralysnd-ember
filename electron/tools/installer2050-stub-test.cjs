@@ -309,8 +309,10 @@ async function sectionCleanup() {
     ok(keep.ok && fs.existsSync(path.join(emberDir, 'ember-state.json')) && fs.existsSync(lanternDir),
       'F: keep removes nothing outside the install dir (ember-state.json + Lantern survive)');
     const del = await UC.createCleanup(base).runCleanup({ deleteData: true });
-    ok(del.ok && !fs.existsSync(emberDir) && !fs.existsSync(lanternDir),
-      'F: delete-data removes %ProgramData%\\Ralysnd Ember and %ProgramData%\\Lantern');
+    /* REPAIR 2091 (cross-lane): %ProgramData%\Lantern is shared
+     * with real Lantern — kept wholesale either way. */
+    ok(del.ok && !fs.existsSync(emberDir) && fs.existsSync(lanternDir),
+      'F: delete-data removes %ProgramData%\\Ralysnd Ember, keeps shared %ProgramData%\\Lantern');
     fs.rmSync(pd, { recursive: true, force: true });
   }
 
@@ -801,13 +803,29 @@ function sectionPins() {
     'U: usUninstall stops the running app before the cleanup gates run');
   ok(unins.indexOf('RunUninstallCleanup;') < unins.indexOf('RemoveTunService;'),
     'U: cleanup still runs before the TUN service removal');
-  ok(flat.includes('taskkill /IM') && flat.includes('taskkill /F /IM'),
-    'U: the app stop tries a graceful close (WM_CLOSE) first, then taskkill /F');
+  // REPAIR 2091 (Medium 17): owned-PID kills only — graceful
+  // taskkill /PID (WM_CLOSE) first, then /F /T /PID; NO
+  // image-name kill anywhere in code (comments may name the
+  // banned shape, so strip // lines before the ban check).
+  const issCode = flat.split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  ok(flat.includes("'/C taskkill /PID ' + Pids[I]") &&
+     flat.includes("'/C taskkill /F /T /PID ' + Pids[I]") &&
+     !/taskkill[^\n]*\/IM/.test(issCode),
+    'U: the app stop tries a graceful close (WM_CLOSE) first, then taskkill /F — by owned PID only, never /IM (2091)');
   ok(flat.includes("'The running ' + What + ' did not stop") && flat.includes("AbortStillRunning('Ralysnd Ember process')"),
     'U: a process that will not stop aborts the uninstall loudly instead of deleting under a live tunnel');
-  const rmTun = flat.slice(flat.indexOf('procedure RemoveTunService'), flat.indexOf('procedure RemoveTunService') + 2500);
-  ok(rmTun.indexOf('StopServiceAndWait(TunServiceName)') >= 0 && rmTun.indexOf('StopServiceAndWait(TunServiceName)') < rmTun.indexOf('RunServiceUninstall'),
-    'U: the TUN service is stop-proved before its uninstall verb runs');
+  // REPAIR 2091 (High 2): ownership gates precede any stop —
+  // absent (0) and foreign (2) exit untouched before the
+  // stop-prove; only an Ember-owned service is stop-proved
+  // before its uninstall verb.
+  const rmTunStart = flat.indexOf('procedure RemoveTunService;');
+  const rmTun = flat.slice(rmTunStart, flat.indexOf('// --- REPAIR 2091 (rescan 2090 Medium 18)', rmTunStart));
+  ok(rmTun.indexOf('TunServiceOwnership = 0') >= 0 &&
+     rmTun.indexOf('TunServiceOwnership = 2') > rmTun.indexOf('TunServiceOwnership = 0') &&
+     rmTun.indexOf('TunServiceOwnership = 2') < rmTun.indexOf('StopServiceAndWait(TunServiceName)') &&
+     rmTun.lastIndexOf('StopServiceAndWait(TunServiceName)') >= 0 &&
+     rmTun.lastIndexOf('StopServiceAndWait(TunServiceName)') < rmTun.indexOf("RunServiceUninstall(ExpandConstant('{app}\\core\\firefox-vpn-tun.exe'), 'TUN service', 'uninstall'"),
+    'U: TUN removal is ownership-gated (absent/foreign untouched), owned service stop-proved before its uninstall verb (2091)');
   ok(flat.includes('uninstall-cleanup-failures.txt') && flat.includes('function ReadCleanupFailureReport'),
     'U: the cleanup failure list is read back into the abort message (not only an exit code)');
   ok(flat.includes("RunServiceUninstall(ExpandConstant('{app}\\{#AppExe}'), 'uninstall cleanup'"),
@@ -817,11 +835,11 @@ function sectionPins() {
   // and the detached Mozilla core is killed explicitly and
   // proved gone — a live core holds a live Mozilla tunnel over
   // files the uninstall is about to delete (R-41).
-  ok(flat.includes('/C taskkill /F /T /IM "\' + AppExeName + \'"'),
-    'U (GATE B1): the forced app kill is taskkill /F /T (tree kill includes the detached Mozilla core)');
+  ok(flat.includes("'/C taskkill /F /T /PID ' + Pids[I]") && flat.includes('KillOwnedPids(Pids, True)'),
+    'U (GATE B1): the forced app kill is taskkill /F /T by owned PID (tree kill includes the detached Mozilla core; 2091)');
   ok(flat.includes("CoreExeName = 'firefox-vpn-core.exe'") && flat.includes('WaitForCoreGone(10)') &&
-    flat.includes('/C taskkill /F /IM "\' + CoreExeName + \'"'),
-    'U (GATE B1): StopRunningApp explicitly kills firefox-vpn-core.exe and proves it gone before the gates run');
+    flat.includes('OwnedProcessPids(CoreExeName, Pids)') && flat.includes('KillOwnedPids(Pids, True)'),
+    'U (GATE B1): StopRunningApp explicitly kills the Ember-owned firefox-vpn-core.exe by PID and proves it gone before the gates run (2091)');
   ok(flat.includes("AbortStillRunning('Mozilla core (firefox-vpn-core.exe)')") && flat.includes("'The running ' + What + ' did not stop"),
     'U (GATE B1): a Mozilla core that will not stop aborts the uninstall loudly instead of deleting under a live tunnel');
   // BUILD 2061 (GATE, M3): the app + core are re-checked in
@@ -879,8 +897,19 @@ function sectionPins() {
   // no deleted-engine wording is reintroduced into the script.
   // Run 16's `tapctl list` failure was therefore NOT an
   // installer gap.
-  ok(!/pnputil|devcon|tapinstall|\.inf\b|tap-windows/i.test(flat),
-    'H: FIX10 — the .iss installs NO TAP-Windows6/wintun driver package (2049 parity: none existed there either)');
+  // REPAIR 2091 (Medium 18): the ONE pnputil use is
+  // /remove-device for the legacy 'Ralysnd Ember OpenVPN'
+  // adapter only, ownership-proved by exact name + a
+  // TAP/OpenVPN interface description. Still NO driver
+  // package install: no devcon/tapinstall/.inf, no
+  // pnputil /add-driver, exactly one pnputil.exe invocation.
+  ok(!/devcon|tapinstall|\.inf\b|tap-windows/i.test(flat) &&
+     (flat.match(/pnputil\.exe/g) || []).length === 1 &&
+     flat.includes('& pnputil.exe /remove-device $ad.PnPDeviceID') &&
+     !/pnputil[^\n]*\/(add-driver|install)/i.test(flat) &&
+     flat.includes("OvpnAdapterName = 'Ralysnd Ember OpenVPN'") &&
+     flat.includes("InterfaceDescription -notmatch ''TAP|OpenVPN''"),
+    'H: FIX10 — the .iss installs NO TAP-Windows6/wintun driver package; sole pnputil is /remove-device for the legacy OpenVPN adapter (2091)');
   const fetchScript = fs.readFileSync(path.join(winWork, 'scripts/fetch-windows-sidecars.ps1'), 'utf8');
   ok(fetchScript.includes('the Microsoft-signed driver') && !/TAP-Windows6|ovpn-dco|tap-windows|pnputil/i.test(fetchScript),
     'H: FIX10 — driver provenance pinned at the fetch script: wintun travels as the signed driver DLL; no TAP-Windows6/dco driver packages are fetched');
@@ -908,7 +937,7 @@ function sectionPins() {
     'H: D-24 — the fetch script defines no $radianceSrcDir variable anymore');
 
   const build = fs.readFileSync(path.join(winWork, 'scripts/build-windows.ps1'), 'utf8');
-  ok(/\[int\]\$BuildNumber = 2090/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2091/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),
@@ -934,15 +963,18 @@ function sectionPins() {
    * its own /LOG path; the log-tail helper + tail-on-throw
    * pins hold for those two. The RUNNING variant's Log2
    * paths and seed-pipe disposal order pin died with it. */
-  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 2,
-    'I: FIX14 — both remaining Inno invocations (STOPPED Setup + uninstaller) carry /LOG=<per-variant path>');
+  // REPAIR 2091 (High 2): 4 Inno invocations — STOPPED
+  // Setup + uninstaller, then Setup + uninstaller again
+  // around a foreign FirefoxVPNTun — each /LOG=<path>.
+  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 4,
+    'I: FIX14 — all 4 Inno invocations (STOPPED + foreign-TUN Setup/uninstaller) carry /LOG=<per-variant path> (2091)');
   ok(build.includes('"/LOG=$smokeSetupLog1"') && build.includes('"/LOG=$smokeUninsLog1"') &&
      !build.includes('smokeSetupLog2') && !build.includes('smokeUninsLog2'),
     'I: FIX14 — the STOPPED variant has its own Setup and uninstaller log paths; no RUNNING-variant Log2 paths remain');
   ok(build.includes('function Get-SmokeInnoLogTail') && build.includes('Get-Content $logPath -Tail 60'),
     'I: FIX14 — the Inno log-tail helper exists and reads the last 60 lines');
-  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 2,
-    'I: FIX14 — the log tail is attached to BOTH Setup/uninstaller failure throws');
+  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 4,
+    'I: FIX14 — the log tail is attached to ALL 4 Setup/uninstaller failure throws (2091)');
   /* BUILD 2061 (W-UNINSTALL): the install-over smoke covers
    * uninstall-with-app-running — the v2060 verdict's blocked
    * uninstall. The app is left running by the 2061 leg, a
@@ -959,8 +991,13 @@ function sectionPins() {
     'I: 2061 — the smoke registers a dummy AmneziaWGTunnel$smoke2061 service (New-Service form, FIX12)');
   ok(build.includes("if (-not (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue)) { throw 'SMOKE 2061: the app process is not running before the uninstall"),
     'I: 2061 — the smoke asserts the app IS running before the uninstall (coverage proof, never a silent skip)');
-  ok(build.includes("if (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2061: the app process survived the uninstall"),
-    'I: 2061 — the smoke asserts the uninstaller closed the running app');
+  // REPAIR 2091 (Medium 17): app-closed is asserted by owned
+  // path (foreign same-named processes must survive), not by
+  // image name.
+  ok(build.includes('$smokeOwnedLeft = Get-CimInstance Win32_Process') &&
+     build.includes('an Ember-owned process survived the uninstall') &&
+     build.includes('the FOREIGN Ralysnd Ember.exe process was killed by the uninstall'),
+    'I: 2061/2091 — the smoke asserts the uninstaller closed the owned app and left foreign same-named processes alive');
   ok(build.includes("if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2061: the dummy AmneziaWGTunnel$smoke2061 service survived the uninstall"),
     'I: 2061 — the smoke asserts the cleanup removed the dummy AmneziaWG tunnel (sc query 1060)');
   /* REPAIR 2090 (CI 50015534349) regression lock: H13

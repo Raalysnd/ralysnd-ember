@@ -2245,12 +2245,24 @@ test('T17 static serving + boot — zero window.ember in renderer/', async () =>
   eq(missing.status, 404, 'GET /nonexistent.js is 404');
   const trav = await apiRaw({ method: 'GET', path: '/../main.js', headers: authH });
   eq(trav.status, 404, 'GET /../main.js traversal is 404');
-  /* Bootstrap secret rotates: replaying a used path fails. */
+  /* Bootstrap secret rotates: replaying a used path fails.
+   * REPAIR 2091: a bootstrap exchange also mints a FRESH
+   * session token (the old one may be idle-expired/stolen) —
+   * like a real window reload, adopt the new cookie; the old
+   * cookie/token must be dead from that moment. */
   const bp = httpApi.bootstrapPath();
+  const oldCookie = COOKIE, oldToken = TOKEN;
   const first = await apiRaw({ method: 'GET', path: bp, headers: { host: '127.0.0.1:' + apiPort } });
   eq(first.status, 200, 'bootstrap path exchanges once');
   const replay = await apiRaw({ method: 'GET', path: bp, headers: { host: '127.0.0.1:' + apiPort } });
   eq(replay.status, 401, 'bootstrap replay is refused (rotated)');
+  const freshCookie = String((first.headers['set-cookie'] || [''])[0]).split(';')[0];
+  ok(/^ember_api=[0-9a-f]{48}$/.test(freshCookie) && freshCookie !== oldCookie,
+    'bootstrap exchange mints a fresh session token (REPAIR 2091)');
+  const stale = await apiRaw({ method: 'GET', path: '/', headers: { host: '127.0.0.1:' + apiPort, cookie: oldCookie } });
+  eq(stale.status, 401, 'the pre-bootstrap cookie is dead after the fresh mint');
+  COOKIE = freshCookie; TOKEN = COOKIE.split('=')[1];
+  ok(TOKEN !== oldToken, 'adopted token differs from the pre-bootstrap token');
   /* Blocker 2: sysproxy routes exist and validate the server. */
   const spBad = await api('POST', '/api/sysproxy/set', { server: 'socks=evil.example:1080' });
   ok(spBad.json && spBad.json.ok === false, 'sysproxy.set refuses a non-loopback server: ' + JSON.stringify(spBad.json));

@@ -90,7 +90,12 @@ func (s *Session) Close() error {
 		return nil
 	}
 	err := call(procFwpmEngineClose0, uintptr(s.engine))
-	s.engine = 0
+	if err == nil {
+		s.engine = 0
+	}
+	// REPAIR 2091 (Low): on error the handle is kept, so a
+	// retry can actually remove the filters instead of
+	// reporting success over filters still in the engine.
 	return err
 }
 
@@ -202,6 +207,30 @@ func addFilters(engine windows.Handle, r Rules) error {
 		}); err != nil {
 			return err
 		}
+	}
+	// REPAIR 2091 (Medium 12): the IPv6 DoH resolvers too. The
+	// old list was IPv4-only, so a browser's DoH over IPv6 left
+	// outside the TUN whenever the v6 route was split or wrong
+	// — the exact case these filters exist for. The condition
+	// value is a pointer to the 16 address bytes
+	// (FWP_BYTE_ARRAY16), kept alive across the add.
+	for _, addr := range dohResolverIPv6 {
+		ip := netip.MustParseAddr(addr).As16()
+		if err := addTo([]windows.GUID{fwpmLayerALEAuthConnectV6}, "block DoH resolver "+addr+" outside the TUN adapter", weightBlockDNS, fwpActionBlock, 0, []fwpmFilterCondition0{
+			{
+				fieldKey:       fwpmConditionIPRemoteAddress,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpValue0{typ: fwpByteArray16Type, value: uintptr(unsafe.Pointer(&ip))},
+			},
+			{
+				fieldKey:       fwpmConditionIPRemotePort,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpValue0{typ: fwpUint16, value: 443},
+			},
+		}); err != nil {
+			return err
+		}
+		runtime.KeepAlive(ip)
 	}
 	if r.BlockIPv6 {
 		return addTo([]windows.GUID{fwpmLayerALEAuthConnectV6}, "block IPv6 outside the TUN adapter", weightBlockIPv6, fwpActionBlock, 0, nil)
@@ -330,13 +359,17 @@ type fwpmFilter0 struct {
 	effectiveWeight fwpValue0
 }
 
-// dohResolverIPv4 are the well-known public DoH resolver addresses
-// blocked on port 443 outside the TUN.
-var dohResolverIPv4 = []string{
-	"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9",
-	"149.112.112.112", "94.140.14.14", "94.140.15.15",
-	"208.67.222.222", "208.67.220.220",
-}
+// dohResolverIPv4 and dohResolverIPv6 are the well-known public
+// DoH resolver addresses blocked on port 443 outside the TUN
+// (REPAIR 2091, Medium 12: broadened, and IPv6 added — the old
+// ten IPv4 addresses left every v6 resolver and most v4 ones
+// reachable outside a split route). This is a denylist and
+// cannot be complete — an unknown DoH server on 443 is
+// indistinguishable from HTTPS — so it is the fail-closed
+// backstop for the known resolvers browsers actually default
+// to, under the TUN route and the 53/853 blocks, not a claim
+// that DoH is impossible. The lists live in doh.go so they
+// are testable off Windows.
 
 const (
 	rpcCAuthnWinNT                 = 10
@@ -351,6 +384,7 @@ const (
 	fwpUint16                      = 2
 	fwpUint32                      = 3
 	fwpUint64                      = 4
+	fwpByteArray16Type             = 11
 	fwpByteBlobType                = 12
 	fwpConditionFlagIsLoopback     = 0x1
 )
@@ -358,6 +392,10 @@ const (
 var (
 	fwpmLayerALEAuthConnectV4        = windows.GUID{Data1: 0xc38d57d1, Data2: 0x05a7, Data3: 0x4c33, Data4: [8]byte{0x90, 0x4f, 0x7f, 0xbc, 0xee, 0xe6, 0x0e, 0x82}}
 	fwpmLayerALEAuthConnectV6        = windows.GUID{Data1: 0x4a72393b, Data2: 0x319f, Data3: 0x44bc, Data4: [8]byte{0x84, 0xc3, 0xba, 0x54, 0xdc, 0xb3, 0xb6, 0xb4}}
+	// FWPM_LAYER_ALE_AUTH_RECV_ACCEPT_V4/V6 (fwpmu.h): inbound
+	// TCP accept and the first inbound UDP packet of a flow.
+	fwpmLayerALEAuthRecvAcceptV4 = windows.GUID{Data1: 0xe1cd9fe7, Data2: 0xf4b5, Data3: 0x4273, Data4: [8]byte{0x96, 0xc0, 0x59, 0x2e, 0x48, 0x7b, 0x86, 0x50}}
+	fwpmLayerALEAuthRecvAcceptV6 = windows.GUID{Data1: 0xa3b42c97, Data2: 0x9f04, Data3: 0x4672, Data4: [8]byte{0xb8, 0x7e, 0xce, 0xe9, 0xc4, 0x83, 0x25, 0x7f}}
 	fwpmConditionALEAppID            = windows.GUID{Data1: 0xd78e1e87, Data2: 0x8644, Data3: 0x4ea5, Data4: [8]byte{0x94, 0x37, 0xd8, 0x09, 0xec, 0xef, 0xc9, 0x71}}
 	fwpmConditionIPRemotePort        = windows.GUID{Data1: 0xc35a604d, Data2: 0xd22b, Data3: 0x4e1a, Data4: [8]byte{0x91, 0xb4, 0x68, 0xf6, 0x74, 0xee, 0x67, 0x4b}}
 	fwpmConditionLocalInterfaceIndex = windows.GUID{Data1: 0x667fd755, Data2: 0xd695, Data3: 0x434a, Data4: [8]byte{0x8a, 0xf5, 0xd3, 0x83, 0x5a, 0x12, 0x59, 0xbc}}

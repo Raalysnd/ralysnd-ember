@@ -316,14 +316,15 @@ func (o *RoutedOpener) OpenUDP(authority, clientKey string) (UDPTunnel, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch o.decide(host) {
+	clientKey, denyLocal := splitDenyLocal(clientKey)
+	switch o.decideFor(host, denyLocal) {
 	case routing.Direct:
 		o.direct.Add(1)
 		logx.Debug("route direct target=%s udp", logx.Target(authority))
 		ctx, cancel := context.WithTimeout(context.Background(), directDialTimeout)
 		defer cancel()
 		dial := o.dial
-		if remoteClient(clientKey) && o.dialRemote != nil {
+		if (denyLocal || remoteClient(clientKey)) && o.dialRemote != nil {
 			dial = o.dialRemote
 		}
 		conn, err := dial(ctx, "udp", authority)

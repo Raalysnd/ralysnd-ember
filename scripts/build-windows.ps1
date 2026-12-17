@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2090, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2091, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -514,6 +514,7 @@ $stubSuites = @(
     'build2089-stub-test.cjs',
     # REPAIR 2090: scan-2026-12-17 repair locks (updater/perf/stamps).
     'repair2090-stub-test.cjs',
+    'repair2091-laneA-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
@@ -755,6 +756,18 @@ foreach ($sc in @(
 & node "$root\electron\tools\depaudit2052.cjs" $out
 if ($LASTEXITCODE -ne 0) { throw 'BUILD 2052 dep-audit FAILED: a shipped binary imports a DLL that is neither a Windows system DLL nor shipped beside it (see violations above)' }
 Write-Host 'BUILD 2052 dep-audit OK (every shipped binary starts on a clean machine)'
+# REPAIR 2091 (rescan 2090 Medium 18): the one-shot helpers the
+# uninstaller and host depend on must be IN the staged tree —
+# a missing helper used to ship green and then silent-skip its
+# uninstall duty (static WFP left armed, proxy left pointing
+# at a dead port, TUN service left registered). Fail loudly
+# here, at build time, naming the missing helper.
+foreach ($helper in 'firefox-vpn-core.exe', 'firefox-vpn-tun.exe', 'ember-tun-bridge.exe', 'ember-killswitch.exe', 'ember-sysproxy.exe') {
+    if (-not (Test-Path "$out\core\$helper")) {
+        throw "REPAIR 2091 helper gate: core\$helper is missing from the staged tree $out — refusing to ship a package whose uninstall duties would silent-skip"
+    }
+}
+Write-Host 'REPAIR 2091 helper gate OK (core helpers all staged)'
 } # end STAGE Build
 
 # --- STAGE: ContractSuite (section 9: HTTP-API contract suite T1-T24) ---
@@ -832,8 +845,40 @@ $app = "$stageDir\Ralysnd Ember"
 Remove-Item -Recurse -Force $stageDir -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force $app | Out-Null
 Get-ChildItem $out -Force | Where-Object { $_.Name -notin 'user-data', 'portable' } | Copy-Item -Destination $app -Recurse
+# REPAIR 2091 (Medium 18): re-prove the helpers in the exact
+# tree the zip and the installer are built from (the Build
+# stage gate proves $out; files can vanish between stages).
+foreach ($helper in 'firefox-vpn-core.exe', 'firefox-vpn-tun.exe', 'ember-tun-bridge.exe', 'ember-killswitch.exe', 'ember-sysproxy.exe') {
+    if (-not (Test-Path "$app\core\$helper")) {
+        throw "REPAIR 2091 helper gate: core\$helper is missing from the package tree $app — refusing to zip/install a package whose uninstall duties would silent-skip"
+    }
+}
+# REPAIR 2091 (Low, portable zip): the portable zip is a
+# user-writable install shape — anyone who can write the
+# folder can replace the executables the elevated host and
+# the SYSTEM TUN service trust by path (rescan High 4 / B5).
+# The Setup exe (Program Files, admin-only writes) is the
+# safe shape; the zip now carries that warning at its root
+# and the build log says it too. Mitigation beyond the
+# warning (signature checks) is the signing gap, owner-held.
+$portableWarning = "$stageDir\PORTABLE-WARNING.txt"
+@"
+Ralysnd Ember — portable zip warning
+
+This zip is the PORTABLE shape: the whole app lives in a folder
+you can write to. That also means any program running as you can
+replace the executables in this folder — including the ones the
+elevated app and the SYSTEM TUN service trust by path.
+
+For everyday use, install with the Setup exe instead: it
+installs into Program Files, where only administrators can
+replace files. Use this portable copy only where you cannot
+install, keep it in a folder only you can write to, and do not
+run it from a shared or downloaded-to folder you do not control.
+"@ | Set-Content $portableWarning -Encoding utf8
+Write-Warning 'REPAIR 2091: portable zip is a user-writable install shape (B5) — PORTABLE-WARNING.txt added at the zip root; the Setup exe is the safe shape'
 try {
-    Compress-Archive -Path $app -DestinationPath $zip -CompressionLevel Optimal -Force
+    Compress-Archive -Path $app, $portableWarning -DestinationPath $zip -CompressionLevel Optimal -Force
 
     & $iscc /Q "/DAppVersion=$version" "/DSourceDir=$app" "/DOutputDir=$root\dist" "/DOutputName=$setupName" "$root\app\windows\installer\firefox-vpn.iss"
     if ($LASTEXITCODE -ne 0) { throw 'the installer did not build' }
@@ -1149,7 +1194,15 @@ if (-not $elevated2050) {
         Set-ItemProperty -Path $smokeHkcu -Name DisplayName -Value 'Ralysnd Ember'
         # The seeded service is registered STOPPED: step 3's
         # stop-prove accepts STOPPED-or-absent, step 4 deletes.
-        New-Service -Name RalysndEmberService -BinaryPathName "`"$env:SystemRoot\System32\svchost.exe`"" `
+        # REPAIR 2091 (High 2): its binary sits under the old
+        # install tree (core\ember-service.exe, the real legacy
+        # shape) — Setup now proves ownership by binary path
+        # before stopping/deleting, and a svchost.exe binary is
+        # FOREIGN by that rule and must survive (the AWG dummy
+        # lesson of REPAIR 2090, same shape).
+        New-Item -ItemType Directory -Force "$smokeOld\core" | Out-Null
+        'seed' | Set-Content "$smokeOld\core\ember-service.exe" -Encoding utf8
+        New-Service -Name RalysndEmberService -BinaryPathName "`"$smokeOld\core\ember-service.exe`"" `
             -DisplayName 'Ralysnd Ember Service' -StartupType Manual | Out-Null
         Write-Host 'SMOKE: seeded 2049 per-user install + RalysndEmberService registration'
         # The silent per-machine upgrade (S2.8 steps 1-7).
@@ -1183,6 +1236,21 @@ if (-not $elevated2050) {
         if (Test-Path "$smokeNew\core\ember-service.exe") { throw 'SMOKE: ember-service.exe shipped in the 2050 tree' }
         if (-not (Get-Service FirefoxVPNTun -ErrorAction SilentlyContinue)) { throw 'SMOKE: FirefoxVPNTun is not registered after the install (S2.8 step 7)' }
         Write-Host 'SMOKE: install-over-2049 OK (S2.8: discovery, service stop-proved + registration deleted, user-data migrated + verified, old tree + HKCU entry gone, one HKLM registration, TUN registered)'
+        # REPAIR 2091 (Medium 18): prove the static WFP disarm
+        # script (scripts\ember-wfp-disarm.ps1 — the
+        # uninstaller's fallback when ember-killswitch.exe is
+        # missing) against a REALLY armed kill switch: arm
+        # pending, disarm via the script alone, and read the
+        # state back through the helper. A script that cannot
+        # disarm fails here, not on the owner's blocked PC.
+        $ksHelper = "$smokeNew\core\ember-killswitch.exe"
+        $ksArm = & $ksHelper arm-pending --program "$smokeNew\Ralysnd Ember.exe" | ConvertFrom-Json
+        if ($LASTEXITCODE -ne 0 -or -not $ksArm.pending) { throw "SMOKE 2091: arm-pending did not report pending (exit $LASTEXITCODE)" }
+        $ksDisarmOut = & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\scripts\ember-wfp-disarm.ps1"
+        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2091: ember-wfp-disarm.ps1 FAILED against an armed kill switch (exit $LASTEXITCODE): $ksDisarmOut" }
+        $ksState = & $ksHelper state | ConvertFrom-Json
+        if ($ksState.armed -or $ksState.pending) { throw "SMOKE 2091: kill switch still armed/pending after the static disarm script: $($ksState | ConvertTo-Json -Compress)" }
+        Write-Host "SMOKE 2091: static WFP disarm script OK ($ksDisarmOut; helper state disarmed)"
         # FIX ROUND 1 (B-6d): first-launch-reads-migrated-data —
         # launch the packaged host from the NEW tree over the
         # migrated store and prove it reads it (leg ownership:
@@ -1246,6 +1314,42 @@ if (-not $elevated2050) {
         if ($smokeLeg.ExitCode -ne 0) { throw 'SMOKE 2061: the uninstall-running leg FAILED — the app did not come up and stay running' }
         if (-not (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue)) { throw 'SMOKE 2061: the app process is not running before the uninstall — the running-app variant did not happen' }
         Write-Host 'SMOKE 2061: app is running + Ember-owned dummy AmneziaWGTunnel$smoke2061 + foreign dummy AmneziaWGTunnel$smoke2061foreign registered; the silent uninstall must close the app, remove the owned tunnel, and leave the foreign tunnel alone'
+        # REPAIR 2091 (Medium 17): foreign same-named processes
+        # (a real Firefox VPN core / another session's app, in
+        # shape) must SURVIVE the uninstall — the old
+        # taskkill /IM killed them by image name. Copies of
+        # cmd.exe under the two image names, outside {app}.
+        $smokeForeignDir = Join-Path $env:TEMP 'ember2091-foreign-procs'
+        New-Item -ItemType Directory -Force $smokeForeignDir | Out-Null
+        Copy-Item "$env:SystemRoot\System32\cmd.exe" "$smokeForeignDir\Ralysnd Ember.exe" -Force
+        Copy-Item "$env:SystemRoot\System32\cmd.exe" "$smokeForeignDir\firefox-vpn-core.exe" -Force
+        $smokeForeignApp = Start-Process "$smokeForeignDir\Ralysnd Ember.exe" -ArgumentList '/c', 'ping -n 240 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+        $smokeForeignCore = Start-Process "$smokeForeignDir\firefox-vpn-core.exe" -ArgumentList '/c', 'ping -n 240 127.0.0.1 >nul' -PassThru -WindowStyle Hidden
+        Write-Host "SMOKE 2091: foreign same-named processes running (app PID $($smokeForeignApp.Id), core PID $($smokeForeignCore.Id)) — the uninstall must leave both alive"
+        # REPAIR 2091 (Medium 16): seed Ember's own system
+        # proxy + its pre-Ember backup; the uninstall must
+        # restore the previous setting (not just disable, and
+        # never touch a foreign proxy — the foreign shape is
+        # asserted by the restore landing exactly on the seed).
+        # The runner's original setting is saved for finally.
+        $smokeInetKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+        $smokeProxyOrig = Get-ItemProperty -Path $smokeInetKey -ErrorAction SilentlyContinue
+        $smokeProxyBackupKey = 'HKCU:\Software\FirefoxVPN\PreviousProxy'
+        New-Item -Path $smokeProxyBackupKey -Force | Out-Null
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name Owner -Value 'firefox-vpn-core:socks=127.0.0.1:10808'
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name ProxyEnable -Value 1
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name ProxyServer -Value 'http://proxy.smoke.invalid:8080'
+        Set-ItemProperty -Path $smokeProxyBackupKey -Name ProxyOverride -Value '<local>'
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyEnable -Value 1
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyServer -Value 'socks=127.0.0.1:10808'
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyOverride -Value 'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>'
+        Remove-ItemProperty -Path $smokeInetKey -Name AutoConfigURL -ErrorAction SilentlyContinue
+        # REPAIR 2091 (Low): %ProgramData%\Lantern is shared
+        # with a real Lantern — a keep uninstall must not
+        # remove it (marker proves the folder survived).
+        $smokeLanternDir = Join-Path $env:ProgramData 'Lantern'
+        New-Item -ItemType Directory -Force $smokeLanternDir | Out-Null
+        'marker' | Set-Content "$smokeLanternDir\ember2091-smoke-marker.txt" -Encoding utf8
         # Silent uninstall, keep semantics (R-42 exit-code gate).
         # TIER-(B) FIX 6 sweep note: unins000.exe is the Inno
         # uninstaller (not Chromium — no '--disable-gpu'); its
@@ -1263,12 +1367,59 @@ if (-not $elevated2050) {
         # own assertions — the uninstaller itself must have
         # closed the running app, and the cleanup must have
         # removed the dummy AmneziaWG tunnel it enumerated.
-        if (Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2061: the app process survived the uninstall (the 2061 app-stop did not close it)' }
+        # REPAIR 2091 (Medium 17): the surviving-process check
+        # is by owned path now — the foreign same-named
+        # processes seeded above are EXPECTED to still run.
+        $smokeOwnedLeft = Get-CimInstance Win32_Process -Filter "Name='Ralysnd Ember.exe' OR Name='firefox-vpn-core.exe'" |
+            Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($smokeNew, [StringComparison]::OrdinalIgnoreCase) }
+        if ($smokeOwnedLeft) { throw "SMOKE 2061/2091: an Ember-owned process survived the uninstall (PID $($smokeOwnedLeft.ProcessId), $($smokeOwnedLeft.ExecutablePath))" }
+        if (-not (Get-Process -Id $smokeForeignApp.Id -ErrorAction SilentlyContinue)) { throw 'SMOKE 2091: the FOREIGN Ralysnd Ember.exe process was killed by the uninstall (Medium 17 — image-name kill is back)' }
+        if (-not (Get-Process -Id $smokeForeignCore.Id -ErrorAction SilentlyContinue)) { throw 'SMOKE 2091: the FOREIGN firefox-vpn-core.exe process was killed by the uninstall (Medium 17 — image-name kill is back)' }
+        Write-Host 'SMOKE 2091: foreign same-named processes survived; no Ember-owned process remains'
         & sc.exe query 'AmneziaWGTunnel$smoke2061' 2>&1 | Out-Null
         if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2061: the dummy AmneziaWGTunnel$smoke2061 service survived the uninstall (the cleanup did not remove it)' }
         & sc.exe query 'AmneziaWGTunnel$smoke2061foreign' 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 1060) { throw 'SMOKE 2061: the foreign dummy AmneziaWGTunnel$smoke2061foreign service was removed by the uninstall (H13 ownership broken — a foreign AmneziaWG tunnel must survive)' }
         Write-Host 'SMOKE 2061: uninstall-with-app-running OK (running app closed by the uninstaller; Ember-owned dummy tunnel removed by the cleanup; foreign dummy tunnel left alone)'
+        # REPAIR 2091 (Medium 18): leaves-behind assertions —
+        # asserted HERE, in the try body, so a failure fails
+        # the build. The finally below only cleans the runner;
+        # it must never be what makes a leftover disappear
+        # (the old finally-uninstall masked exactly that).
+        & sc.exe query FirefoxVPNTun 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2091 leaves-behind: FirefoxVPNTun is still registered after the uninstall' }
+        if (Test-Path (Join-Path $env:ProgramFiles 'Firefox VPN')) { throw 'SMOKE 2091 leaves-behind: the Program Files\Firefox VPN service folder survived the uninstall' }
+        if (Test-Path $smokeHklm) { throw 'SMOKE 2091 leaves-behind: the HKLM uninstall registration survived the uninstall' }
+        if (Get-NetAdapter -Name 'Ralysnd Ember OpenVPN' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 leaves-behind: the legacy Ralysnd Ember OpenVPN adapter survived the uninstall' }
+        $ksLeft = & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\scripts\ember-wfp-disarm.ps1"
+        if ($LASTEXITCODE -ne 0 -or "$ksLeft" -notmatch 'none-present') { throw "SMOKE 2091 leaves-behind: Ember kill-switch WFP filters remained after the uninstall ($ksLeft)" }
+        $smokeProxyAfter = Get-ItemProperty -Path $smokeInetKey
+        if ($smokeProxyAfter.ProxyEnable -ne 1 -or $smokeProxyAfter.ProxyServer -ne 'http://proxy.smoke.invalid:8080') {
+            throw "SMOKE 2091: the pre-Ember proxy was not restored (ProxyEnable=$($smokeProxyAfter.ProxyEnable) ProxyServer=$($smokeProxyAfter.ProxyServer)) — Medium 16"
+        }
+        if (Test-Path $smokeProxyBackupKey) { throw 'SMOKE 2091 leaves-behind: the PreviousProxy backup key survived the restore' }
+        if (-not (Test-Path "$smokeLanternDir\ember2091-smoke-marker.txt")) { throw 'SMOKE 2091: %ProgramData%\Lantern was removed by a keep uninstall (shared folder)' }
+        Write-Host 'SMOKE 2091: leaves-behind OK (no TUN service/folder, no HKLM entry, no legacy adapter, no WFP filters, pre-Ember proxy restored, shared Lantern folder kept)'
+        # REPAIR 2091 (High 2): a FOREIGN FirefoxVPNTun (real
+        # Firefox VPN shape: svchost binary, no Ember
+        # ClientDir) must survive BOTH an install and an
+        # uninstall untouched — Setup must not stop, replace
+        # or remove it, and must still install/uninstall Ember
+        # around it.
+        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$env:SystemRoot\System32\svchost.exe`"" -DisplayName 'Firefox VPN TUN (2091 smoke foreign dummy)' -StartupType Manual | Out-Null
+        $smokeSetup2 = Start-Process "$root\dist\$setupName-inner.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeSetupLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeSetup2 -LogPath $smokeSetupLog1 -Label 'Setup (foreign TUN present)'
+        if ($smokeSetup2.ExitCode -ne 0) { throw "SMOKE 2091: Setup FAILED with a foreign FirefoxVPNTun present (exit $($smokeSetup2.ExitCode))" + (Get-SmokeInnoLogTail $smokeSetupLog1) }
+        $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
+        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — High 2" }
+        if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
+        $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
+        if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
+        $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
+        if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was removed/replaced by the uninstall (PathName=$($foreignTun.PathName)) — High 2" }
+        if (Test-Path "$smokeNew\Ralysnd Ember.exe") { throw 'SMOKE 2091: the app exe survived the foreign-TUN uninstall' }
+        Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049
         # service from core/cmd/ember-service (go build -tags "ur_sdk")
@@ -1295,13 +1446,54 @@ if (-not $elevated2050) {
             Stop-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue
             Remove-Service 'AmneziaWGTunnel$smoke2061foreign' -ErrorAction SilentlyContinue
         }
-        Get-Process 'Ralysnd Ember' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+        # REPAIR 2091: only Ember-owned app processes are
+        # force-stopped here; the foreign same-named seeds are
+        # stopped by their recorded PIDs below.
+        Get-CimInstance Win32_Process -Filter "Name='Ralysnd Ember.exe'" -ErrorAction SilentlyContinue |
+            Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($smokeNew, [StringComparison]::OrdinalIgnoreCase) } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+        foreach ($foreignPid in @($smokeForeignApp.Id, $smokeForeignCore.Id)) {
+            if ($foreignPid) { Stop-Process -Id $foreignPid -Force -ErrorAction SilentlyContinue }
+        }
+        if ($smokeForeignDir) { Remove-Item -Recurse -Force $smokeForeignDir -ErrorAction SilentlyContinue }
+        if ($smokeLanternDir) { Remove-Item "$smokeLanternDir\ember2091-smoke-marker.txt" -Force -ErrorAction SilentlyContinue }
+        # Restore the runner's original proxy setting (the
+        # seeded Ember proxy + backup are smoke fixtures).
+        if ($smokeInetKey) {
+            foreach ($prop in 'ProxyEnable', 'ProxyServer', 'ProxyOverride', 'AutoConfigURL') {
+                if ($smokeProxyOrig -and $null -ne $smokeProxyOrig.$prop) {
+                    Set-ItemProperty -Path $smokeInetKey -Name $prop -Value $smokeProxyOrig.$prop -ErrorAction SilentlyContinue
+                } else {
+                    Remove-ItemProperty -Path $smokeInetKey -Name $prop -ErrorAction SilentlyContinue
+                }
+            }
+            Remove-Item $smokeProxyBackupKey -Recurse -Force -ErrorAction SilentlyContinue
+        }
+        # If an assertion above failed with the kill switch
+        # armed, disarm so diagnostics/upload keep network —
+        # loudly, and only after the failure already threw.
+        if (Test-Path "$smokeNew\core\ember-killswitch.exe") {
+            & "$smokeNew\core\ember-killswitch.exe" disarm 2>$null | Out-Null
+        }
         if (Get-Service RalysndEmberService -ErrorAction SilentlyContinue) {
             Stop-Service RalysndEmberService -ErrorAction SilentlyContinue
             Remove-Service RalysndEmberService -ErrorAction SilentlyContinue
         }
         if (Get-Service FirefoxVPNTun -ErrorAction SilentlyContinue) {
-            & "$smokeNew\core\firefox-vpn-tun.exe" uninstall 2>$null | Out-Null
+            # REPAIR 2091 (Medium 18): runner hygiene only —
+            # the leaves-behind assertion in the try body is
+            # the verdict; reaching here with the service still
+            # registered means that assertion (or an earlier
+            # step) already failed the build. Say so, then
+            # clean up so the runner is not left blocked.
+            Write-Host 'SMOKE 2091 finally: FirefoxVPNTun still registered at cleanup — a leaves-behind assertion above already failed (or this is the foreign dummy); removing for runner hygiene only'
+            if (Test-Path "$smokeNew\core\firefox-vpn-tun.exe") {
+                & "$smokeNew\core\firefox-vpn-tun.exe" uninstall 2>$null | Out-Null
+            }
+            if (Get-Service FirefoxVPNTun -ErrorAction SilentlyContinue) {
+                Stop-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+                Remove-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+            }
         }
         Remove-Item -Recurse -Force $smokeOld -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $smokeNew -ErrorAction SilentlyContinue

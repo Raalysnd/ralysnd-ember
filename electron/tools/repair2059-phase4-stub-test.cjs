@@ -249,7 +249,11 @@ async function main() {
   }
   {
     // C6: a failing service stop never fails tun.stop (best effort).
-    const scm = fakeScm({ FirefoxVPNTun: { state: 4, binaryPath: '', neverStop: true } });
+    // REPAIR 2091 (Medium 5): ownership-gated stop — the service
+    // starts STOPPED so this host demand-starts it and owns the
+    // stop; a pre-existing RUNNING service is foreign/stranded
+    // and is left running (never stopped by this host).
+    const scm = fakeScm({ FirefoxVPNTun: { state: 1, binaryPath: '', neverStop: true } });
     const svc = fastWinService(scm);
     const proc = fakeProc();
     const logs = [];
@@ -259,6 +263,24 @@ async function main() {
     const st = await mgr.stop();
     ok(st.state === 'idle', 'C6: tun.stop succeeds even when the service will not stop');
     ok(logs.some((l) => /did not stop.*converge step 4/.test(l)), 'C6: the failed service stop is logged for converge step 4');
+  }
+  {
+    // C6b (REPAIR 2091 Medium 5): a service already RUNNING
+    // before our session is not ours — tun.stop must leave it
+    // running and must not even issue sc stop.
+    const scm = fakeScm({ FirefoxVPNTun: { state: 4, binaryPath: '' } });
+    const svc = fastWinService(scm);
+    const proc = fakeProc();
+    const logs = [];
+    const mgr = new TunManager({ proc, log: { log: (l) => logs.push(l) }, emit: () => {},
+      adapterBytes: () => ({ up: 0, down: 0, ok: false }), tunService: svc });
+    await mgr.start({ name: 'mozilla', socksPort: 10808 });
+    const st = await mgr.stop();
+    ok(st.state === 'idle', 'C6b: tun.stop succeeds with a pre-existing RUNNING service');
+    ok(scm.services.get('FirefoxVPNTun').state === 4 && !scm.calls.includes('stop FirefoxVPNTun'),
+      'C6b: the pre-existing service is left running — no sc stop issued (ownership gate)');
+    ok(logs.some((l) => /left running — it was not started by this host/.test(l)),
+      'C6b: leaving the foreign/stranded service running is logged, never silent');
   }
   {
     // C7 (BUILD 2059 Phase 4 scan F4): a bridge-spawn failure

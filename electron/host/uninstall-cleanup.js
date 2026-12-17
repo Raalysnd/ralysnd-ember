@@ -38,7 +38,10 @@
  *      bundled tapctl.exe — log-but-continue, as in 2049 (F-12):
  *      a missing tapctl or a failed delete never fails cleanup.
  *   3. Data: with deleteData, remove %ProgramData%\Ralysnd Ember
- *      and %ProgramData%\Lantern wholesale (2048 F-14/F-16b).
+ *      wholesale. %ProgramData%\Lantern is SHARED with a real
+ *      Lantern install and has no Ember-owned subpath split, so
+ *      it is kept either way (REPAIR 2091, installer text
+ *      promises exactly that).
  *      On keep, remove NOTHING outside the install dir — and
  *      this module never touches the install dir at all (Inno
  *      owns it): warp.json, the wireguard confs, the host log
@@ -224,6 +227,16 @@ function createCleanup(deps) {
       return { exists: false, missing, error: e };
     }
   }
+  /* REPAIR 2091 (cross-lane): a helper that vanishes between
+   * the stat probe and the spawn (AV quarantine, partial
+   * install) is a MISSING helper, not a failed duty — it must
+   * not trap the uninstall (exit 1 abort) after the kill
+   * switch was already disarmed. Spawn-failure shape from
+   * defaultRun: code -1 with ENOENT in the output. */
+  function isMissingHelperRun(r) {
+    return !!r && r.code === -1 &&
+      /ENOENT|no such file|not found|cannot find/i.test(String(r.stdout || '') + ' ' + String(r.stderr || ''));
+  }
   const pollMs = deps.pollMs != null ? deps.pollMs : STOP_POLL_MS;
   const stopTimeoutMs = deps.stopTimeoutMs != null ? deps.stopTimeoutMs : STOP_TIMEOUT_MS;
   const goneTimeoutMs = deps.goneTimeoutMs != null ? deps.goneTimeoutMs : GONE_TIMEOUT_MS;
@@ -392,6 +405,10 @@ function createCleanup(deps) {
     if (configured && !servers.includes(configured)) servers.push(configured);
     for (const server of servers) {
       const r = await run(helper, ['restore', '--server', server]);
+      if (isMissingHelperRun(r)) {
+        logLine('ember-sysproxy.exe vanished before it could run — system proxy restore skipped (missing helper never traps the uninstall)');
+        return;
+      }
       if (r.code !== 0) {
         failures.push('restore the system proxy (' + server + '): ember-sysproxy exited ' + r.code +
           ' (output: ' + truncHelperOutput(r.stdout + ' ' + r.stderr) + ')');
@@ -456,6 +473,10 @@ function createCleanup(deps) {
         ') — attempting the kill switch disarm anyway (a silent skip could leave static WFP rules armed)');
     }
     const r = await run(helper, ['disarm']);
+    if (isMissingHelperRun(r)) {
+      logLine('ember-killswitch.exe vanished before it could run — kill switch disarm skipped (missing helper never traps the uninstall)');
+      return;
+    }
     if (r.code !== 0) {
       failures.push('disarm the kill switch: ember-killswitch disarm exited ' + r.code +
         ' (output: ' + truncHelperOutput(r.stdout + ' ' + r.stderr) + ')');
@@ -556,7 +577,12 @@ function createCleanup(deps) {
     await removeOvpnAdapter();
     if (deleteData) {
       logLine('running data-folder deletion …');
-      const dataDirs = [path.join(programData, 'Ralysnd Ember'), path.join(programData, 'Lantern')];
+      /* REPAIR 2091 (cross-lane): %ProgramData%\Lantern is
+       * shared with real Lantern — kept wholesale either way,
+       * never rmSync'd. Only Ember's own folders go. */
+      logLine('keeping the shared Lantern folder ' + path.join(programData, 'Lantern') +
+        ' (shared with Lantern itself; kept either way)');
+      const dataDirs = [path.join(programData, 'Ralysnd Ember')];
       if (deps.installRoot) dataDirs.push(path.join(deps.installRoot, 'user-data'));
       for (const dir of dataDirs) {
         try {

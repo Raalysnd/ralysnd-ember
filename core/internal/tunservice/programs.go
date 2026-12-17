@@ -33,10 +33,47 @@ type programSet struct {
 	// only (BUILD 2063, O-2): the list is inverted — only these
 	// programs use the VPN; every other program goes direct.
 	only bool
+	// pins bind name/pattern entries to the first full path (or
+	// folder) seen this session, in skip mode (REPAIR 2091,
+	// Low: basename matching). A name-only entry is how the
+	// app lists programs whose folder it does not know, and
+	// the engine cores the bridge skips by name; matching the
+	// basename anywhere let any same-named program in any
+	// folder skip the VPN. Now the first program of that name
+	// to connect pins its exact path, and a same-named program
+	// elsewhere no longer matches. The residual is the race
+	// itself: a lookalike that connects before the real
+	// program pins itself — naming the path (which the app
+	// does for chosen programs and trusted cores) removes it.
+	// Only mode does NOT pin: there a match keeps traffic IN
+	// the VPN and a non-match sends it direct, so pinning
+	// could push the real program (or its updated folder)
+	// outside — the leak direction. Basename matching there
+	// fails safe.
+	pins *programPins
+}
+
+type programPins struct {
+	mu        sync.Mutex
+	byName    map[string]string // lower-case name -> normalized full path
+	byPattern map[string]string // pattern -> normalized folder
 }
 
 func newProgramSet(programs []tunapi.Program, mode string) programSet {
-	set := programSet{names: map[string]bool{}, paths: map[string]bool{}, only: mode == tunapi.ProgramsOnly}
+	set := programSet{
+		names: map[string]bool{}, paths: map[string]bool{},
+		only: mode == tunapi.ProgramsOnly,
+		pins: &programPins{byName: map[string]string{}, byPattern: map[string]string{}},
+	}
+	// A name the client also named by path is decided by the
+	// path alone: a same-named entry must not reopen basename
+	// matching for it.
+	pathNames := map[string]bool{}
+	for _, p := range programs {
+		if strings.TrimSpace(p.Path) != "" {
+			pathNames[strings.ToLower(programName(strings.TrimSpace(p.Path)))] = true
+		}
+	}
 	for _, p := range programs {
 		switch name := strings.TrimSpace(p.Name); {
 		case name == "" && strings.TrimSpace(p.Path) == "":
@@ -44,6 +81,8 @@ func newProgramSet(programs []tunapi.Program, mode string) programSet {
 			set.paths[normalizePath(p.Path)] = p.UDPOnly
 		case strings.ContainsAny(name, "*?"):
 			set.patterns = append(set.patterns, tunapi.Program{Name: name, UDPOnly: p.UDPOnly})
+		case pathNames[strings.ToLower(name)]:
+			// Decided by its path entry, above.
 		default:
 			set.names[strings.ToLower(name)] = p.UDPOnly
 		}
@@ -84,8 +123,10 @@ func normalizePath(p string) string {
 }
 
 // lookupPath reports whether the program at path is listed: an exact
-// path entry, or a name/pattern entry (chosen by name, so it holds
-// wherever the program lives).
+// path entry, or a name/pattern entry. In skip mode a
+// name/pattern entry is pinned to the first full path/folder
+// seen (see programSet.pins); in only mode it matches by name
+// wherever the program lives, failing safe into the VPN.
 func (s programSet) lookupPath(path string) (udpOnly, ok bool) {
 	if path == "" {
 		return false, false
@@ -93,7 +134,57 @@ func (s programSet) lookupPath(path string) (udpOnly, ok bool) {
 	if udpOnly, ok := s.paths[normalizePath(path)]; ok {
 		return udpOnly, true
 	}
-	return s.lookup(programName(path))
+	name := programName(path)
+	if udpOnly, ok := s.names[strings.ToLower(name)]; ok {
+		if s.only || s.pinName(strings.ToLower(name), path) {
+			return udpOnly, true
+		}
+		return false, false
+	}
+	for _, p := range s.patterns {
+		if tunapi.MatchProgram(p.Name, name) {
+			if s.only || s.pinPattern(p.Name, path) {
+				return p.UDPOnly, true
+			}
+			return false, false
+		}
+	}
+	return false, false
+}
+
+// pinName binds a name entry to path's exact normalized form on
+// first sight and reports whether path is that program. A bare
+// name (no folder) cannot pin and matches as before; the
+// service's owner lookup always returns a full path.
+func (s programSet) pinName(name, path string) bool {
+	if s.pins == nil || !strings.ContainsAny(path, `/\`) {
+		return true
+	}
+	normalized := normalizePath(path)
+	s.pins.mu.Lock()
+	defer s.pins.mu.Unlock()
+	if pinned, ok := s.pins.byName[name]; ok {
+		return pinned == normalized
+	}
+	s.pins.byName[name] = normalized
+	return true
+}
+
+// pinPattern binds a pattern entry to the folder of its first
+// match; later matches must live in that folder or below it
+// (a program's helpers), never in an unrelated folder.
+func (s programSet) pinPattern(pattern, path string) bool {
+	if s.pins == nil || !strings.ContainsAny(path, `/\`) {
+		return true
+	}
+	dir := normalizePath(dirOf(path))
+	s.pins.mu.Lock()
+	defer s.pins.mu.Unlock()
+	if pinned, ok := s.pins.byPattern[pattern]; ok {
+		return dir == pinned || strings.HasPrefix(dir, pinned+`\`)
+	}
+	s.pins.byPattern[pattern] = dir
+	return true
 }
 
 // programName is the file name of an executable's path.
@@ -123,26 +214,42 @@ type owner struct {
 
 const (
 	// ownerTTL is how long a UDP port's program is kept.
-	ownerTTL = 5 * time.Second
+	// REPAIR 2091 (Medium 15): 5s was a port-reuse leak — a
+	// program that exited and whose port another program took
+	// inherited the first program's direct verdict. The cache
+	// now only spares the socket-table scan for verdicts that
+	// fail closed (through the VPN, or refused); a DIRECT
+	// verdict is always revalidated fresh (udpRoute), and the
+	// TTL is short for the rest.
+	ownerTTL = time.Second
 	// maxOwners bounds owners.
 	maxOwners = 4096
 )
 
-// udp is the program of the UDP port source.
-func (o *owners) udp(source netip.AddrPort) string {
+// udp is the program of the UDP port source, and whether the
+// answer came from the cache (a direct verdict on a cached
+// answer must be revalidated with udpFresh before it is used).
+func (o *owners) udp(source netip.AddrPort) (string, bool) {
 	now := time.Now()
 	o.mu.Lock()
 	if e, ok := o.seen[source]; ok && now.Sub(e.at) < ownerTTL {
 		o.mu.Unlock()
-		return e.path
+		return e.path, true
 	}
 	o.mu.Unlock()
+	return o.udpFresh(source), false
+}
+
+// udpFresh looks the port's program up now, ignoring and
+// refreshing the cache: the owner at this moment, so a reused
+// port is judged by its new program, never its old one.
+func (o *owners) udpFresh(source netip.AddrPort) string {
 	path := lookProgram(true, source)
 	o.mu.Lock()
 	if o.seen == nil || len(o.seen) >= maxOwners {
 		o.seen = map[netip.AddrPort]owner{}
 	}
-	o.seen[source] = owner{path: path, at: now}
+	o.seen[source] = owner{path: path, at: time.Now()}
 	o.mu.Unlock()
 	return path
 }

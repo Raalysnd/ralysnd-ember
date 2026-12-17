@@ -122,11 +122,11 @@ Name: "bn"; MessagesFile: "languages\Bengali.islu"
 ; Uninstalling asks about the data, keeping it unless the user chooses
 ; otherwise.
 DataQuestion=Keep your accounts and settings?
-DataText=They stay in the user-data folder, so installing the app again brings them back. The service data in ProgramData (the Ralysnd Ember folder and the Lantern folder) is kept too. Delete them only if you will not use Ralysnd Ember again: deleting also removes that service data and its private keys.
+DataText=They stay in the user-data folder, so installing the app again brings them back. The Ralysnd Ember service data in ProgramData is kept too. Delete them only if you will not use Ralysnd Ember again: deleting also removes that service data and its private keys. The Lantern folder in ProgramData is shared with the Lantern app itself, so it is kept either way.
 DataKeep=Keep them (recommended)
 DataDelete=Delete them
 fa.DataQuestion=حساب‌ها و تنظیمات شما نگه داشته شوند؟
-fa.DataText=در پوشه user-data می‌مانند و با نصب دوباره برنامه برمی‌گردند. داده‌های سرویس در ProgramData (پوشه Ralysnd Ember و پوشه Lantern) هم نگه داشته می‌شوند. فقط اگر دیگر از Ralysnd Ember استفاده نمی‌کنید پاکشان کنید: پاک کردن، آن داده‌های سرویس و کلیدهای خصوصی آن‌ها را هم حذف می‌کند.
+fa.DataText=در پوشه user-data می‌مانند و با نصب دوباره برنامه برمی‌گردند. داده‌های سرویس Ralysnd Ember در ProgramData هم نگه داشته می‌شوند. فقط اگر دیگر از Ralysnd Ember استفاده نمی‌کنید پاکشان کنید: پاک کردن، آن داده‌های سرویس و کلیدهای خصوصی آن‌ها را هم حذف می‌کند. پوشه Lantern در ProgramData با خود اپ Lantern مشترک است و در هر حال نگه داشته می‌شود.
 fa.DataKeep=نگه داشته شوند (پیشنهادی)
 fa.DataDelete=پاک شوند
 ar.DataQuestion=هل تريد الاحتفاظ بحساباتك وإعداداتك؟
@@ -184,6 +184,11 @@ Type: files; Name: "{app}\firefox-vpn-core.exe"
 [Files]
 ; Never an existing data folder, if one was in the source.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "user-data,portable"; Flags: ignoreversion recursesubdirs createallsubdirs
+; REPAIR 2091 (Medium 18): the static WFP disarm script,
+; extracted to {tmp} by the uninstaller only when
+; ember-killswitch.exe is missing from the tree — never
+; installed. Path is relative to this .iss (repo scripts\).
+Source: "..\..\..\scripts\ember-wfp-disarm.ps1"; DestDir: "{tmp}"; Flags: dontcopy
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -222,6 +227,22 @@ var
   // --delete-data flag — and used again at usPostUninstall for
   // the user-data folder. Default (and silent) is Keep.
   DeleteAllData: Boolean;
+  // REPAIR 2091 (rescan 2090 High 2): a FirefoxVPNTun service
+  // that is NOT Ember's (a real Firefox VPN / arman client on
+  // the same PC) must never be stopped, replaced or
+  // uninstalled by Setup. Set in PrepareToInstall when the
+  // ownership check says foreign; InstallTunService then
+  // skips the TUN install loudly instead of hijacking it.
+  ForeignTunService: Boolean;
+  // Set only when Setup itself stopped an Ember-owned service
+  // for file replacement: the abort paths restart exactly
+  // those, never a foreign service Setup did not touch.
+  TunServiceStoppedByUs: Boolean;
+  EmberServiceStoppedByUs: Boolean;
+  // REPAIR 2091 (Medium 18): helpers missing from the install
+  // tree at uninstall time, named for the loud message/log —
+  // a missing helper is never a silent skip.
+  MissingHelpers: String;
 
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -244,6 +265,27 @@ const
   // only, so the app stop must kill it explicitly or a live
   // Mozilla tunnel can survive the uninstall.
   CoreExeName = 'firefox-vpn-core.exe';
+  // REPAIR 2091 (High 2): where the TUN service records the
+  // app folder it was installed from (core/internal/tunservice
+  // recordClientDir: HKLM ...\FirefoxVPNTun\Parameters\ClientDir
+  // = the installing exe's folder, {app}\core for Ember). This
+  // — not the service name, not the Program Files\Firefox VPN
+  // folder both clients share — is the ownership proof.
+  TunParamsKey = 'SYSTEM\CurrentControlSet\Services\FirefoxVPNTun\Parameters';
+  // REPAIR 2091 (Medium 16): the sysproxy helper's backup of
+  // the user's pre-Ember proxy setting (core/internal/desktop
+  // backupKey) and the bypass list Ember writes with its own
+  // setting (systemProxyBypass there — keep in sync).
+  ProxyBackupKey = 'Software\FirefoxVPN\PreviousProxy';
+  EmberProxyBypass = 'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>';
+  // REPAIR 2091 (Medium 18): the legacy OpenVPN TAP adapter
+  // (uninstall-cleanup OVPN_ADAPTER_NAME) and the kill
+  // switch's fixed WFP provider/sublayer GUIDs
+  // (core/internal/wfp killSwitchProviderKey /
+  // killSwitchSublayerKey — keep in sync).
+  OvpnAdapterName = 'Ralysnd Ember OpenVPN';
+  KillSwitchProviderGuid = '{39d4a7b2-6c1e-4f8a-9b27-51d0843ec619}';
+  KillSwitchSublayerGuid = '{51be08d4-93a7-42c5-8f6d-2ab97014e53c}';
 
 // SameDir tells whether two folder spellings name one folder.
 // KNOWN LIMITATION (2053 adversarial review W5, documented,
@@ -479,6 +521,125 @@ begin
   end;
   if PathUnderDir(Bin, ExpandConstant('{app}')) then
     Result := True;
+end;
+
+// --- REPAIR 2091 (rescan 2090 High 2): TUN service ownership -
+// Ember's TUN service and a real Firefox VPN / arman client's
+// share the service name (FirefoxVPNTun) AND the install
+// folder (Program Files\Firefox VPN) — the Go install verb
+// stops whatever service exists, replaces its exe in that
+// folder, and the uninstall verb deletes the service and the
+// folder. Running either against a foreign service destroys
+// the other client's TUN. Ownership is therefore proven
+// before Setup stops, replaces or uninstalls anything:
+//   * the ClientDir the service recorded at install time
+//     (TunParamsKey) sits under an Ember install root, or
+//   * the service binary itself sits under an Ember root.
+// Ember roots: {app}, the discovered old per-user install,
+// the previous per-machine install's HKLM InstallLocation
+// (install-over into a different folder), and the KeptDataIn
+// note. Anything else — a ClientDir under another client's
+// folder, no ClientDir at all (a pre-ClientDir legacy install
+// is indistinguishable from the foreign client), an
+// unreadable config — is FOREIGN: fail closed, never touch
+// it. A legacy Ember service with no ClientDir is left in
+// place and the TUN install is skipped loudly (the user
+// removes it once, or the app's own ensure-service path
+// re-records ClientDir); that is the honest price of not
+// hijacking the foreign client.
+// Ownership codes: 0 = absent, 1 = Ember-owned, 2 = foreign.
+function PathUnderAnyEmberRoot(Path: String): Boolean;
+var
+  Loc: String;
+begin
+  Result := False;
+  if Path = '' then
+    Exit;
+  if PathUnderDir(Path, ExpandConstant('{app}')) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if (OldInstallDir <> '') and PathUnderDir(Path, OldInstallDir) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if RegQueryStringValue(HKLM, OldUninstallKey, 'InstallLocation', Loc) and
+     (Loc <> '') and PathUnderDir(Path, Loc) then
+  begin
+    Result := True;
+    Exit;
+  end;
+  if RegQueryStringValue(HKCU, KeptKey, KeptValue, Loc) and
+     (Loc <> '') and PathUnderDir(Path, Loc) then
+    Result := True;
+end;
+
+function TunServiceOwnership: Integer;
+var
+  ClientDir, Bin, Owner, Marker: String;
+  MarkerRaw: AnsiString;
+begin
+  if ServiceAbsent(TunServiceName) then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  // The Go install's own ownership proofs (REPAIR 2091,
+  // core/internal/tunservice/ownership.go — keep in sync):
+  // the Owner registry value and the marker file in the
+  // service folder, both written only by Ember's elevated
+  // install. Either one proves Ember ownership even when
+  // the app folder moved since ClientDir was recorded.
+  if RegQueryStringValue(HKLM, TunParamsKey, 'Owner', Owner) and
+     (Owner = 'Ralysnd Ember') then
+  begin
+    Result := 1;
+    Exit;
+  end;
+  Marker := '';
+  if LoadStringFromFile(ExpandConstant('{autopf}\Firefox VPN\ember-owner.marker'), MarkerRaw) then
+    Marker := MarkerRaw;
+  if Pos('Ralysnd Ember TUN service', Marker) > 0 then
+  begin
+    Result := 1;
+    Exit;
+  end;
+  if RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
+     PathUnderAnyEmberRoot(ClientDir) then
+  begin
+    Result := 1;
+    Exit;
+  end;
+  Bin := ServiceBinaryPath(TunServiceName);
+  if (Bin <> '') and PathUnderAnyEmberRoot(Bin) then
+  begin
+    Result := 1;
+    Exit;
+  end;
+  Result := 2;
+end;
+
+// EmberServiceOwnership is the same proof for the retired
+// RalysndEmberService: its binary must sit under an Ember
+// root (the old tree's core\ember-service.exe) before Setup
+// stops or deletes the registration. A same-named service
+// pointing anywhere else is not Setup's to remove.
+function EmberServiceOwnership: Integer;
+var
+  Bin: String;
+begin
+  if ServiceAbsent(EmberServiceName) then
+  begin
+    Result := 0;
+    Exit;
+  end;
+  Bin := ServiceBinaryPath(EmberServiceName);
+  if (Bin <> '') and PathUnderAnyEmberRoot(Bin) then
+    Result := 1
+  else
+    Result := 2;
 end;
 
 function SweepAmneziaWGTunnels: Boolean;
@@ -1050,15 +1211,24 @@ procedure RestartStoppedBundledServices;
 var
   ResultCode: Integer;
 begin
-  try
-    Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + EmberServiceName + '"', '',
-      SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  except
+  // REPAIR 2091 (High 2): restart only what Setup itself
+  // stopped — a foreign service Setup never touched must not
+  // be started by an abort either.
+  if EmberServiceStoppedByUs then
+  begin
+    try
+      Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + EmberServiceName + '"', '',
+        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    except
+    end;
   end;
-  try
-    Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
-      SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  except
+  if TunServiceStoppedByUs then
+  begin
+    try
+      Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
+        SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    except
+    end;
   end;
 end;
 
@@ -1074,6 +1244,10 @@ procedure RestartTunService;
 var
   ResultCode: Integer;
 begin
+  // REPAIR 2091 (High 2): only a TUN service Setup itself
+  // stopped (Ember-owned) is restarted on abort.
+  if not TunServiceStoppedByUs then
+    Exit;
   try
     Exec(ExpandConstant('{sys}\sc.exe'), 'start "' + TunServiceName + '"', '',
       SW_HIDE, ewWaitUntilTerminated, ResultCode);
@@ -1115,26 +1289,50 @@ begin
   // Step 3: stop-prove the Ember service via SCM while it
   // still lives, so its own stop path kills its engine
   // children with SYSTEM's reach.
-  if not StopServiceAndWait(EmberServiceName) then
+  // REPAIR 2091 (High 2): ownership first — a same-named
+  // service whose binary is not under an Ember root is not
+  // Setup's to stop or delete; it is left strictly alone.
+  if EmberServiceOwnership = 2 then
   begin
-    Result := 'The Ralysnd Ember service did not stop, so its files cannot be replaced safely. Close Ralysnd Ember, wait a few seconds, and run Setup again.';
-    Exit;
+    Log('PrepareToInstall: a RalysndEmberService exists but its binary is not under an Ember install root — foreign, left alone (not stopped, not deleted)');
+  end
+  else
+  begin
+    if not StopServiceAndWait(EmberServiceName) then
+    begin
+      Result := 'The Ralysnd Ember service did not stop, so its files cannot be replaced safely. Close Ralysnd Ember, wait a few seconds, and run Setup again.';
+      Exit;
+    end;
+    EmberServiceStoppedByUs := EmberServiceOwnership = 1;
+    // Step 4: delete the Ember service registration only.
+    if not DeleteServiceRegistration(EmberServiceName) then
+    begin
+      Result := 'Setup could not remove the old Ralysnd Ember service registration. Nothing was changed — run Setup again.';
+      Exit;
+    end;
+    OldServiceDeleted := EmberServiceStoppedByUs;
   end;
-  StoppedBundledServices := True;
   // FirefoxVPNTun is stopped for file replacement only — its
   // registration is untouched by the 2050 sequence (R-15).
-  if not StopServiceAndWait(TunServiceName) then
+  // REPAIR 2091 (High 2): only when Ember-owned. A foreign
+  // FirefoxVPNTun (real Firefox VPN / arman client) is never
+  // stopped here and never replaced at ssPostInstall —
+  // InstallTunService skips loudly instead.
+  if TunServiceOwnership = 2 then
   begin
-    Result := 'The Ralysnd Ember TUN service (FirefoxVPNTun) did not stop, so its files cannot be replaced safely. Close Ralysnd Ember, wait a few seconds, and run Setup again.';
-    Exit;
-  end;
-  // Step 4: delete the Ember service registration only.
-  if not DeleteServiceRegistration(EmberServiceName) then
+    ForeignTunService := True;
+    Log('PrepareToInstall: FirefoxVPNTun exists but is not Ember-owned (no Ember ClientDir/binary) — foreign service left running and untouched; the TUN service install will be skipped');
+  end
+  else
   begin
-    Result := 'Setup could not remove the old Ralysnd Ember service registration. Nothing was changed — run Setup again.';
-    Exit;
+    if not StopServiceAndWait(TunServiceName) then
+    begin
+      Result := 'The Ralysnd Ember TUN service (FirefoxVPNTun) did not stop, so its files cannot be replaced safely. Close Ralysnd Ember, wait a few seconds, and run Setup again.';
+      Exit;
+    end;
+    TunServiceStoppedByUs := TunServiceOwnership = 1;
   end;
-  OldServiceDeleted := True;
+  StoppedBundledServices := EmberServiceStoppedByUs or TunServiceStoppedByUs;
   // Step 4b (BUILD 2059 Phase 4): sweep orphaned AmneziaWG tunnel services.
   if not SweepAmneziaWGTunnels then
   begin
@@ -1198,6 +1396,27 @@ end;
 // "success" with a dead capture path.
 procedure InstallTunService;
 begin
+  // REPAIR 2091 (High 2): re-check ownership at install time
+  // (not only PrepareToInstall's word): the Go install verb
+  // stops any existing FirefoxVPNTun, replaces its exe in
+  // Program Files\Firefox VPN and re-registers it — against a
+  // foreign service that is a hijack. Skip loudly instead:
+  // the rest of Ember installs, the foreign client keeps its
+  // TUN, and Mozilla TUN stays unavailable until the foreign
+  // service is removed and Setup runs again.
+  if ForeignTunService or (TunServiceOwnership = 2) then
+  begin
+    Log('InstallTunService: FirefoxVPNTun is not Ember-owned — TUN service install SKIPPED, foreign service untouched');
+    SuppressibleMsgBox('Another Firefox VPN TUN service is already installed on this computer, so Ralysnd Ember did not replace it. Ralysnd Ember is installed, but its Mozilla TUN mode will not work until that other service is removed and Setup is run again. The other service was left untouched.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  // REPAIR 2091 (Medium 18): a missing helper is a loud
+  // failure, never a silent skip.
+  if not FileExists(ExpandConstant('{app}\core\firefox-vpn-tun.exe')) then
+  begin
+    SuppressibleMsgBox('Setup could not find the TUN service program (core\firefox-vpn-tun.exe) in the installed files, so the TUN service was not installed. Run Setup again; if it keeps happening, download Ralysnd Ember again.', mbCriticalError, MB_OK, IDOK);
+    RaiseException('The TUN service program is missing from the installed files; Setup is aborting instead of leaving Ralysnd Ember without it.');
+  end;
   if not RunServiceInstall(ExpandConstant('{app}\core\firefox-vpn-tun.exe'), 'TUN service') then
     RaiseException('The TUN service did not install; Setup is aborting instead of leaving Ralysnd Ember without it.');
 end;
@@ -1226,13 +1445,16 @@ end;
 // against a LIVE app — a live app holds its engines, its
 // AmneziaWG tunnels and the kill switch armed, and every one
 // of those gates then fails and aborts the whole uninstall.
-// The uninstaller now closes the app FIRST:
-//   1. taskkill (no /F): WM_CLOSE — the app's own quit path
-//      (main.js before-quit settleForQuit: engines stopped,
-//      kill switch disarmed by the app itself), 20 s to go.
-//   2. taskkill /F /T: the hung-app fallback, 10 s to go —
-//      /T rides the same invocation so the tree kill includes
-//      the detached Mozilla core (GATE B1).
+// The uninstaller now closes the app FIRST (REPAIR 2091
+// Medium 17: by Ember-owned PID only — executable under
+// {app} — never taskkill /IM by image name):
+//   1. taskkill /PID (no /F): WM_CLOSE — the app's own quit
+//      path (main.js before-quit settleForQuit: engines
+//      stopped, kill switch disarmed by the app itself),
+//      20 s to go.
+//   2. taskkill /F /T /PID: the hung-app fallback, 10 s to
+//      go — /T rides the same invocation so the tree kill
+//      includes the detached Mozilla core (GATE B1).
 //   3. Still there: ABORT LOUDLY (RaiseException) — the
 //      uninstall does NOT proceed to deletion while a tunnel
 //      may be live (R-41: never leave a live tunnel or
@@ -1256,11 +1478,116 @@ end;
 // it). The stop runs in silent uninstalls too (no UI there:
 // the abort surfaces as the uninstaller's exit code).
 
-// AppProcessRunningByName: tasklist filtered by image name,
-// piped to find — find exits 0 only when the name is present.
-// (tasklist alone exits 0 even with no match, so the find
-// is the verdict.)
-function AppProcessRunningByName(Name: String): Boolean;
+// REPAIR 2091 (rescan 2090 Medium 17): processes are stopped
+// by OWNED PID, never by image name. taskkill /IM killed
+// every same-named process on the machine — a real Firefox
+// VPN core, another user's Ember session. A process is
+// Ember's only when its ExecutablePath sits under {app};
+// enumeration is a PowerShell/CIM query (tasklist cannot
+// report paths), written to {tmp} once. Foreign same-named
+// processes are logged and left alone. Enumeration failure
+// is "unknown" (-1), never "none": the stop path then checks
+// by name and aborts for a manual close rather than killing
+// blind or proceeding over a possibly-live tunnel.
+
+function OwnedPidScriptPath: String;
+begin
+  Result := ExpandConstant('{tmp}\ember-owned-pids.ps1');
+end;
+
+function EnsureOwnedPidScript: Boolean;
+var
+  Script: String;
+begin
+  Result := FileExists(OwnedPidScriptPath);
+  if Result then
+    Exit;
+  Script :=
+    'param([string]$Name,[string]$Root)' + #13#10 +
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    '$rootFull = [IO.Path]::GetFullPath($Root).TrimEnd(''\'') + ''\''' + #13#10 +
+    'Get-CimInstance Win32_Process -Filter "Name=''$Name''" | ForEach-Object {' + #13#10 +
+    '  $p = $_.ExecutablePath' + #13#10 +
+    '  $owned = $false' + #13#10 +
+    '  if ($p) { try { $owned = [IO.Path]::GetFullPath($p).StartsWith($rootFull, [StringComparison]::OrdinalIgnoreCase) } catch {} }' + #13#10 +
+    '  if ($owned) { "PID $($_.ProcessId)" } else { "FOREIGN $($_.ProcessId)" }' + #13#10 +
+    '}' + #13#10 +
+    Chr(39) + 'DONE' + Chr(39) + #13#10;
+  Result := SaveStringToFile(OwnedPidScriptPath, Script, False);
+end;
+
+// IsAllDigits guards every PID before it is embedded in a
+// taskkill command line.
+function IsAllDigits(S: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := Length(S) > 0;
+  for I := 1 to Length(S) do
+    if (S[I] < '0') or (S[I] > '9') then
+      Result := False;
+end;
+
+// OwnedProcessPids fills Pids with the PIDs of Name processes
+// whose executable sits under {app} and returns their count,
+// or -1 when enumeration itself failed (unknown — the caller
+// must not read that as "none running").
+function OwnedProcessPids(Name: String; var Pids: TArrayOfString): Integer;
+var
+  ResultCode: Integer;
+  OutFile: String;
+  Lines: TArrayOfString;
+  I, P: Integer;
+  Pid: String;
+begin
+  Result := -1;
+  SetArrayLength(Pids, 0);
+  if not EnsureOwnedPidScript then
+  begin
+    Log('OwnedProcessPids: could not write the enumeration script');
+    Exit;
+  end;
+  OutFile := ExpandConstant('{tmp}\ember-owned-pids.txt');
+  DeleteFile(OutFile);
+  ResultCode := -1;
+  if not Exec(ExpandConstant('{cmd}'),
+    '/C powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    OwnedPidScriptPath + '" -Name "' + Name + '" -Root "' +
+    ExpandConstant('{app}') + '" > "' + OutFile + '" 2>nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+  begin
+    Log('OwnedProcessPids: enumeration of ' + Name + ' failed (exit ' + IntToStr(ResultCode) + ')');
+    Exit;
+  end;
+  if not LoadStringsFromFile(OutFile, Lines) then
+  begin
+    Log('OwnedProcessPids: enumeration output for ' + Name + ' could not be read');
+    Exit;
+  end;
+  Result := 0;
+  for I := 0 to GetArrayLength(Lines) - 1 do
+  begin
+    P := Pos(' ', Lines[I]);
+    if P = 0 then
+      Continue;
+    Pid := Trim(Copy(Lines[I], P + 1, Length(Lines[I])));
+    if not IsAllDigits(Pid) then
+      Continue;
+    if Copy(Lines[I], 1, P - 1) = 'PID' then
+    begin
+      SetArrayLength(Pids, GetArrayLength(Pids) + 1);
+      Pids[GetArrayLength(Pids) - 1] := Pid;
+      Result := Result + 1;
+    end
+    else if Copy(Lines[I], 1, P - 1) = 'FOREIGN' then
+      Log('OwnedProcessPids: ' + Name + ' PID ' + Pid + ' is not under {app} — foreign, left alone');
+  end;
+end;
+
+// ProcessRunningByName is ONLY the enumeration-failure
+// fallback verdict (is anything same-named running at all);
+// it never selects a kill target.
+function ProcessRunningByName(Name: String): Boolean;
 var
   ResultCode: Integer;
 begin
@@ -1269,48 +1596,54 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, ResultCode) and (ResultCode = 0);
 end;
 
-// AppProcessRunning: the app exe (by its image name).
+// AppProcessRunning: an Ember-owned app process exists.
+// Unknown enumeration counts as running (fail closed — the
+// recheck before the gates must not wave a live app through).
 function AppProcessRunning: Boolean;
+var
+  Pids: TArrayOfString;
 begin
-  Result := AppProcessRunningByName(AppExeName);
+  Result := OwnedProcessPids(AppExeName, Pids) <> 0;
 end;
 
-// CoreProcessRunning: the detached Mozilla core (BUILD 2061
-// GATE, B1) — same tasklist|find shape, its own image name.
+// CoreProcessRunning: an Ember-owned Mozilla core exists
+// (same fail-closed unknown rule).
 function CoreProcessRunning: Boolean;
+var
+  Pids: TArrayOfString;
 begin
-  Result := AppProcessRunningByName(CoreExeName);
+  Result := OwnedProcessPids(CoreExeName, Pids) <> 0;
 end;
 
-// WaitForProcessGoneByName polls AppProcessRunningByName
-// (500 ms, Seconds budget). True = the process is gone (or was
-// never there).
-function WaitForProcessGoneByName(Name: String; Seconds: Integer): Boolean;
+// WaitForOwnedProcessGone polls owned-PID enumeration (1 s,
+// Seconds budget — each poll spawns PowerShell, so 500 ms
+// polling would churn). True only on a proven zero.
+function WaitForOwnedProcessGone(Name: String; Seconds: Integer): Boolean;
 var
   Tries: Integer;
+  Pids: TArrayOfString;
 begin
-  Result := True;
-  for Tries := 0 to Seconds * 2 - 1 do
+  Result := False;
+  for Tries := 0 to Seconds - 1 do
   begin
-    if not AppProcessRunningByName(Name) then
+    if OwnedProcessPids(Name, Pids) = 0 then
+    begin
+      Result := True;
       Exit;
-    Sleep(500);
+    end;
+    Sleep(1000);
   end;
-  Result := not AppProcessRunningByName(Name);
+  Result := OwnedProcessPids(Name, Pids) = 0;
 end;
 
-// WaitForAppGone polls AppProcessRunning (500 ms, Seconds
-// budget). True = the process is gone (or was never there).
 function WaitForAppGone(Seconds: Integer): Boolean;
 begin
-  Result := WaitForProcessGoneByName(AppExeName, Seconds);
+  Result := WaitForOwnedProcessGone(AppExeName, Seconds);
 end;
 
-// WaitForCoreGone polls CoreProcessRunning (BUILD 2061 GATE,
-// B1). True = the Mozilla core is gone (or was never there).
 function WaitForCoreGone(Seconds: Integer): Boolean;
 begin
-  Result := WaitForProcessGoneByName(CoreExeName, Seconds);
+  Result := WaitForOwnedProcessGone(CoreExeName, Seconds);
 end;
 
 // AbortStillRunning aborts the uninstall with nothing deleted:
@@ -1325,29 +1658,62 @@ begin
   RaiseException('The running ' + What + ' did not stop; the uninstall is aborting with Ralysnd Ember still installed.');
 end;
 
-procedure StopRunningApp;
+// KillOwnedPids taskkills exactly the given PIDs. Force=False
+// is the graceful WM_CLOSE; Force=True adds /F /T (tree, for
+// the app's engine children).
+procedure KillOwnedPids(Pids: TArrayOfString; Force: Boolean);
 var
   ResultCode: Integer;
+  I: Integer;
+  Params: String;
 begin
-  if AppProcessRunning then
+  for I := 0 to GetArrayLength(Pids) - 1 do
   begin
-    Log('StopRunningApp: closing the running app (graceful taskkill first — WM_CLOSE, the app''s own quit path)');
-    Exec(ExpandConstant('{cmd}'), '/C taskkill /IM "' + AppExeName + '" >nul 2>&1',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if not IsAllDigits(Pids[I]) then
+      Continue;
+    if Force then
+      Params := '/C taskkill /F /T /PID ' + Pids[I] + ' >nul 2>&1'
+    else
+      Params := '/C taskkill /PID ' + Pids[I] + ' >nul 2>&1';
+    Exec(ExpandConstant('{cmd}'), Params, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  end;
+end;
+
+procedure StopRunningApp;
+var
+  Pids: TArrayOfString;
+  Count: Integer;
+begin
+  Count := OwnedProcessPids(AppExeName, Pids);
+  if Count < 0 then
+  begin
+    // Enumeration failed: never kill by name, never proceed
+    // blind. If nothing same-named runs, there is nothing to
+    // stop; otherwise the user closes it and retries.
+    if ProcessRunningByName(AppExeName) or ProcessRunningByName(CoreExeName) then
+    begin
+      SuppressibleMsgBox('The uninstaller could not check which Ralysnd Ember processes belong to this install, and a process with that name is running. Close Ralysnd Ember yourself, then run the uninstall again. Nothing was deleted.', mbCriticalError, MB_OK, IDOK);
+      RaiseException('Process ownership could not be enumerated; the uninstall is aborting with Ralysnd Ember still installed.');
+    end;
+    Log('StopRunningApp: enumeration unavailable but no same-named process runs — nothing to stop');
+    Exit;
+  end;
+  if Count > 0 then
+  begin
+    Log('StopRunningApp: closing the running app by owned PID (graceful taskkill first — WM_CLOSE, the app''s own quit path)');
+    KillOwnedPids(Pids, False);
     if WaitForAppGone(20) then
     begin
       Log('StopRunningApp: the app closed gracefully');
     end
     else
     begin
-      // BUILD 2061 (GATE, B1): the /F kill takes /T on the SAME
-      // invocation — a later /T after the parent is dead has no
-      // tree left to walk. The tree kill covers the detached
-      // Mozilla core (the driver's spawn bypasses the job
-      // object); the explicit core kill below is the second net.
-      Log('StopRunningApp: the app did not close on WM_CLOSE — forcing it (taskkill /F /T)');
-      Exec(ExpandConstant('{cmd}'), '/C taskkill /F /T /IM "' + AppExeName + '" >nul 2>&1',
-        '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      // The /F kill takes /T on the SAME invocation — a later
+      // /T after the parent is dead has no tree left to walk.
+      // Re-enumerate first: PIDs may have changed (respawn).
+      Log('StopRunningApp: the app did not close on WM_CLOSE — forcing it (taskkill /F /T by owned PID)');
+      if OwnedProcessPids(AppExeName, Pids) > 0 then
+        KillOwnedPids(Pids, True);
       if WaitForAppGone(10) then
       begin
         Log('StopRunningApp: the app is gone after taskkill /F /T');
@@ -1360,22 +1726,30 @@ begin
   end
   else
   begin
-    Log('StopRunningApp: no running Ralysnd Ember process — nothing to stop');
+    Log('StopRunningApp: no running Ember-owned Ralysnd Ember process — nothing to stop');
   end;
   // BUILD 2061 (GATE, B1): the Mozilla core outlives the app by
   // design when the app is killed — detached spawn, cooperative
   // stop only. A graceful close can also leave it behind when
-  // the driver's stop fails silently. Kill it explicitly and
-  // prove it gone before any gate runs: a live core holds a
-  // live Mozilla tunnel over files the uninstall is about to
-  // delete (R-41). This sweep runs even when the app was never
-  // running — an orphaned core from an earlier crashed run is
-  // still a live tunnel.
-  if CoreProcessRunning then
+  // the driver's stop fails silently. Kill the Ember-owned
+  // core explicitly (by PID, REPAIR 2091 Medium 17 — a foreign
+  // firefox-vpn-core.exe is another client's and survives) and
+  // prove it gone before any gate runs. This sweep runs even
+  // when the app was never running — an orphaned core from an
+  // earlier crashed run is still a live tunnel.
+  Count := OwnedProcessPids(CoreExeName, Pids);
+  if Count < 0 then
   begin
-    Log('StopRunningApp: stopping the orphaned Mozilla core (firefox-vpn-core.exe)');
-    Exec(ExpandConstant('{cmd}'), '/C taskkill /F /IM "' + CoreExeName + '" >nul 2>&1',
-      '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if ProcessRunningByName(CoreExeName) then
+    begin
+      SuppressibleMsgBox('The uninstaller could not check which Mozilla core processes belong to this install, and a process with that name is running. Close Ralysnd Ember yourself, then run the uninstall again. Nothing was deleted.', mbCriticalError, MB_OK, IDOK);
+      RaiseException('Core process ownership could not be enumerated; the uninstall is aborting with Ralysnd Ember still installed.');
+    end;
+  end
+  else if Count > 0 then
+  begin
+    Log('StopRunningApp: stopping the orphaned Ember-owned Mozilla core (firefox-vpn-core.exe) by PID');
+    KillOwnedPids(Pids, True);
     if not WaitForCoreGone(10) then
     begin
       AbortStillRunning('Mozilla core (firefox-vpn-core.exe)');
@@ -1521,6 +1895,44 @@ end;
 // live tunnel (R-41).
 procedure RemoveTunService;
 begin
+  // REPAIR 2091 (High 2): ownership before stop/uninstall.
+  // Absent: do NOT run the uninstall verb — the verb deletes
+  // the Program Files\Firefox VPN folder even with no service
+  // registered, which may be the foreign client's folder.
+  // Foreign: leave it running and untouched; Ember's
+  // uninstall is not blocked by another client's service.
+  if TunServiceOwnership = 0 then
+  begin
+    Log('RemoveTunService: no FirefoxVPNTun service registered — nothing to remove (uninstall verb not run)');
+    Exit;
+  end;
+  if TunServiceOwnership = 2 then
+  begin
+    Log('RemoveTunService: FirefoxVPNTun is not Ember-owned — left running and untouched');
+    SuppressibleMsgBox('The Firefox VPN TUN service on this computer does not belong to Ralysnd Ember, so it was left installed and untouched.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  if not FileExists(ExpandConstant('{app}\core\firefox-vpn-tun.exe')) then
+  begin
+    // REPAIR 2091 (Medium 18): missing helper, loud — but the
+    // registration is Ember-owned (proven above), so remove
+    // it directly instead of trapping the uninstall: stop,
+    // delete the registration, and say plainly that the
+    // service folder could not be cleaned by its own verb.
+    Log('RemoveTunService: core\firefox-vpn-tun.exe is MISSING — removing the Ember-owned registration directly');
+    if not StopServiceAndWait(TunServiceName) then
+    begin
+      SuppressibleMsgBox('The Ralysnd Ember TUN service (FirefoxVPNTun) did not stop, so the uninstall is stopping before anything is deleted. Close Ralysnd Ember, wait a few seconds, and run the uninstall again.', mbCriticalError, MB_OK, IDOK);
+      RaiseException('The TUN service did not stop; the uninstall is aborting with Ralysnd Ember still installed.');
+    end;
+    if not DeleteServiceRegistration(TunServiceName) then
+    begin
+      SuppressibleMsgBox('The Ralysnd Ember TUN service registration could not be removed because its program file is missing. Reinstall Ralysnd Ember, then run the uninstall again.', mbCriticalError, MB_OK, IDOK);
+      RaiseException('The TUN service registration could not be removed; the uninstall is aborting with Ralysnd Ember still installed.');
+    end;
+    SuppressibleMsgBox('The TUN service program file was missing, so its registration was removed directly. Its folder under Program Files\Firefox VPN may still be present; it is safe to delete that folder if no other Firefox VPN client uses it.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
   if not StopServiceAndWait(TunServiceName) then
   begin
     SuppressibleMsgBox('The Ralysnd Ember TUN service (FirefoxVPNTun) did not stop, so the uninstall is stopping before anything is deleted. Close Ralysnd Ember, wait a few seconds, and run the uninstall again.', mbCriticalError, MB_OK, IDOK);
@@ -1528,6 +1940,347 @@ begin
   end;
   if not RunServiceUninstall(ExpandConstant('{app}\core\firefox-vpn-tun.exe'), 'TUN service', 'uninstall', '') then
     RaiseException('The TUN service did not uninstall; the uninstall is aborting with Ralysnd Ember still installed.');
+end;
+
+// --- REPAIR 2091 (rescan 2090 Medium 18): helpers, static
+// WFP disarm, legacy adapter — fail loudly, never silent-skip
+// The cleanup duties used to skip silently when their helper
+// was missing from the tree: tapctl is not even in the
+// artifact, so the legacy OpenVPN adapter was never removed,
+// and a missing killswitch/sysproxy helper left static WFP
+// rules armed / the proxy pointing at a dead port after the
+// files were deleted. The uninstaller now checks the helpers
+// itself, disarms the static kill switch even with the
+// helper gone (scripts\ember-wfp-disarm.ps1, extracted from
+// [Files] dontcopy), removes the legacy adapter via pnputil
+// when tapctl could not, and restores the proxy itself
+// (RestoreEmberProxy below). A duty that cannot complete
+// says so — message + log — instead of skipping in silence.
+
+// CheckUninstallHelpers records which helpers are missing
+// from the install tree (MissingHelpers) and logs each one.
+procedure CheckUninstallHelpers;
+begin
+  MissingHelpers := '';
+  if not FileExists(ExpandConstant('{app}\core\ember-killswitch.exe')) then
+    MissingHelpers := MissingHelpers + ' ember-killswitch.exe';
+  if not FileExists(ExpandConstant('{app}\core\ember-sysproxy.exe')) then
+    MissingHelpers := MissingHelpers + ' ember-sysproxy.exe';
+  if not FileExists(ExpandConstant('{app}\core\firefox-vpn-tun.exe')) then
+    MissingHelpers := MissingHelpers + ' firefox-vpn-tun.exe';
+  if MissingHelpers <> '' then
+    Log('CheckUninstallHelpers: MISSING helper(s) in the install tree:' + MissingHelpers + ' — their duties run through the uninstaller fallbacks, loudly');
+end;
+
+// KillSwitchArmedByHelper asks the helper for its state:
+// 1 = armed/pending, 0 = disarmed, -1 = unknown (helper
+// missing or its answer unreadable).
+function KillSwitchArmedByHelper: Integer;
+var
+  ResultCode: Integer;
+  OutFile: String;
+  Lines: TArrayOfString;
+  I: Integer;
+  Text: String;
+begin
+  Result := -1;
+  if not FileExists(ExpandConstant('{app}\core\ember-killswitch.exe')) then
+    Exit;
+  OutFile := ExpandConstant('{tmp}\ember-killswitch-state.txt');
+  DeleteFile(OutFile);
+  ResultCode := -1;
+  if not Exec(ExpandConstant('{cmd}'),
+    '/C "' + ExpandConstant('{app}\core\ember-killswitch.exe') + '" state > "' + OutFile + '" 2>nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    Exit;
+  if not LoadStringsFromFile(OutFile, Lines) then
+    Exit;
+  Text := '';
+  for I := 0 to GetArrayLength(Lines) - 1 do
+    Text := Text + Lines[I];
+  if (Pos('"armed":true', Text) > 0) or (Pos('"pending":true', Text) > 0) then
+    Result := 1
+  else if Pos('"armed":false', Text) > 0 then
+    Result := 0;
+end;
+
+// AbortKillSwitchArmed: the static rules are still armed and
+// nothing could disarm them — abort before any file is
+// deleted, naming the reboot that clears static WFP objects
+// (D-01) and the reinstall that restores the helper.
+procedure AbortKillSwitchArmed(Detail: String);
+begin
+  SuppressibleMsgBox('The Ralysnd Ember kill switch is still armed and could not be disarmed (' + Detail + '), so the uninstall is stopping before anything is deleted — deleting the files now could leave this computer blocked. Restart Windows (that clears the kill switch), then run the uninstall again. If it still fails, reinstall Ralysnd Ember first, then uninstall.', mbCriticalError, MB_OK, IDOK);
+  RaiseException('The kill switch could not be disarmed; the uninstall is aborting with Ralysnd Ember still installed.');
+end;
+
+// DisarmKillSwitchOrAbort proves the static kill switch is
+// disarmed before the uninstall proceeds, helper or no
+// helper. Helper present: its state is the verdict, and an
+// armed switch is disarmed through it and re-proved. Helper
+// missing: the extracted PowerShell disarm
+// (scripts\ember-wfp-disarm.ps1) removes Ember's WFP filters
+// by provider GUID and verifies. Runs BEFORE the cleanup so
+// a cleanup failure can never strand an armed switch behind
+// deleted files.
+procedure DisarmKillSwitchOrAbort;
+var
+  ResultCode: Integer;
+  State: Integer;
+begin
+  ResultCode := -1;
+  State := KillSwitchArmedByHelper;
+  if State = 0 then
+  begin
+    Log('DisarmKillSwitchOrAbort: kill switch already disarmed (helper state)');
+    Exit;
+  end;
+  if State = 1 then
+  begin
+    Log('DisarmKillSwitchOrAbort: kill switch armed — disarming through the helper');
+    if not Exec(ExpandConstant('{app}\core\ember-killswitch.exe'), 'disarm', '',
+      SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+      AbortKillSwitchArmed('ember-killswitch disarm exited ' + IntToStr(ResultCode));
+    if KillSwitchArmedByHelper <> 0 then
+      AbortKillSwitchArmed('the helper still reports the kill switch armed after disarm');
+    Log('DisarmKillSwitchOrAbort: kill switch disarmed and re-proved');
+    Exit;
+  end;
+  // Helper missing or unreadable: the static disarm script.
+  Log('DisarmKillSwitchOrAbort: helper state unknown (missing helper?) — running the static WFP disarm script');
+  ExtractTemporaryFile('ember-wfp-disarm.ps1');
+  if not Exec(ExpandConstant('{cmd}'),
+    '/C powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\ember-wfp-disarm.ps1') + '"',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode) or (ResultCode <> 0) then
+    AbortKillSwitchArmed('the static WFP disarm script exited ' + IntToStr(ResultCode));
+  Log('DisarmKillSwitchOrAbort: static WFP disarm script verified no Ember filters remain');
+end;
+
+// RemoveOvpnAdapterIfPresent removes the legacy OpenVPN TAP
+// adapter when it is still there after the cleanup (tapctl
+// is not in the artifact, so the cleanup's tapctl duty
+// always skipped — REPAIR 2091 Medium 18). Exact adapter
+// name + a TAP/OpenVPN interface description is the
+// ownership proof; a same-named adapter of another kind is
+// foreign and left alone. Failure is loud (message + log)
+// but does not trap the uninstall: a leftover adapter blocks
+// nothing, and the message names the manual removal.
+procedure RemoveOvpnAdapterIfPresent;
+var
+  ResultCode: Integer;
+  Script, OutFile: String;
+  Lines: TArrayOfString;
+  I: Integer;
+begin
+  Script :=
+    '$ErrorActionPreference = ''Stop''' + #13#10 +
+    '$a = Get-NetAdapter -Name ''' + OvpnAdapterName + ''' -ErrorAction SilentlyContinue' + #13#10 +
+    'if (-not $a) { ''ABSENT''; exit 0 }' + #13#10 +
+    'foreach ($ad in $a) {' + #13#10 +
+    '  if ($ad.InterfaceDescription -notmatch ''TAP|OpenVPN'') { "FOREIGN $($ad.InterfaceDescription)"; continue }' + #13#10 +
+    '  & pnputil.exe /remove-device $ad.PnPDeviceID | Out-Null' + #13#10 +
+    '  if ($LASTEXITCODE -ne 0) { "FAILED $($ad.PnPDeviceID) $LASTEXITCODE"; exit 1 }' + #13#10 +
+    '  "REMOVED $($ad.PnPDeviceID)"' + #13#10 +
+    '}' + #13#10;
+  if not SaveStringToFile(ExpandConstant('{tmp}\ember-ovpn-adapter.ps1'), Script, False) then
+  begin
+    Log('RemoveOvpnAdapterIfPresent: could not write the adapter script — adapter check skipped loudly');
+    SuppressibleMsgBox('The uninstaller could not check for the old Ralysnd Ember OpenVPN network adapter. If it is still present, remove "' + OvpnAdapterName + '" in Device Manager.', mbInformation, MB_OK, IDOK);
+    Exit;
+  end;
+  OutFile := ExpandConstant('{tmp}\ember-ovpn-adapter.txt');
+  DeleteFile(OutFile);
+  ResultCode := -1;
+  Exec(ExpandConstant('{cmd}'),
+    '/C powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' +
+    ExpandConstant('{tmp}\ember-ovpn-adapter.ps1') + '" > "' + OutFile + '" 2>nul',
+    '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if LoadStringsFromFile(OutFile, Lines) then
+    for I := 0 to GetArrayLength(Lines) - 1 do
+      if Lines[I] <> '' then
+        Log('RemoveOvpnAdapterIfPresent: ' + Lines[I]);
+  if ResultCode <> 0 then
+  begin
+    Log('RemoveOvpnAdapterIfPresent: adapter removal FAILED (exit ' + IntToStr(ResultCode) + ')');
+    SuppressibleMsgBox('The old Ralysnd Ember OpenVPN network adapter could not be removed automatically. The uninstall will continue; remove "' + OvpnAdapterName + '" in Device Manager if it is still present.', mbInformation, MB_OK, IDOK);
+  end;
+end;
+
+// --- REPAIR 2091 (rescan 2090 Medium 16): system proxy ------
+// The uninstaller used to disable ANY 127.0.0.1:* system
+// proxy in the uninstalling admin's HKCU — a foreign local
+// proxy (another VPN, a dev proxy) was switched off with no
+// backup restore and no notice. Now: only Ember's own exact
+// servers are touched (the two known SOCKS ports, the
+// Mozilla core's port, and the user's configured socksPort),
+// the pre-Ember backup is restored when its Owner marker
+// proves Ember took it, every user hive is checked (not
+// only the admin's), and WinINet is notified so running
+// apps drop the dead proxy immediately.
+function InternetSetOptionW(hInternet: THandle; dwOption: DWORD;
+  lpBuffer: Pointer; dwBufferLength: DWORD): BOOL;
+  external 'InternetSetOptionW@wininet.dll stdcall';
+
+procedure NotifyProxyChanged;
+begin
+  try
+    // INTERNET_OPTION_SETTINGS_CHANGED (39) + REFRESH (37),
+    // the same pair the sysproxy helper announces with.
+    InternetSetOptionW(0, 39, nil, 0);
+    InternetSetOptionW(0, 37, nil, 0);
+  except
+  end;
+end;
+
+// ConfiguredSocksPort reads settings.socksPort from the
+// app's state file ('' when absent/unreadable/out of range).
+function ConfiguredSocksPort: String;
+var
+  Raw: AnsiString;
+  Text, Digits: String;
+  P, I, Port: Integer;
+begin
+  Result := '';
+  if not LoadStringFromFile(ExpandConstant('{app}\user-data\ember-state.json'), Raw) then
+    Exit;
+  Text := Raw;
+  P := Pos('"socksPort"', Text);
+  if P = 0 then
+    Exit;
+  Text := Copy(Text, P + Length('"socksPort"'), Length(Text));
+  P := Pos(':', Text);
+  if P = 0 then
+    Exit;
+  Text := Trim(Copy(Text, P + 1, Length(Text)));
+  Digits := '';
+  for I := 1 to Length(Text) do
+  begin
+    if (Text[I] >= '0') and (Text[I] <= '9') then
+      Digits := Digits + Text[I]
+    else
+      Break;
+  end;
+  Port := StrToIntDef(Digits, 0);
+  if (Port >= 1024) and (Port <= 65535) then
+    Result := IntToStr(Port);
+end;
+
+// IsEmberProxyServer: exact-match against the servers Ember
+// sets — socks=127.0.0.1:10808 (Xray), socks=127.0.0.1:20862
+// (sing-box), 127.0.0.1:10810 (Mozilla core), and the
+// configured socksPort in either spelling. Any other
+// 127.0.0.1:* is foreign and never touched.
+function IsEmberProxyServer(Server: String): Boolean;
+var
+  Port: String;
+begin
+  Result := (Server = 'socks=127.0.0.1:10808') or
+    (Server = 'socks=127.0.0.1:20862') or
+    (Server = '127.0.0.1:10810') or
+    (Server = 'socks=127.0.0.1:10810');
+  if Result then
+    Exit;
+  Port := ConfiguredSocksPort;
+  if Port <> '' then
+    Result := (Server = 'socks=127.0.0.1:' + Port) or
+      (Server = '127.0.0.1:' + Port);
+end;
+
+// IsEmberFamilyProxyShape mirrors the helper's isOurFamily:
+// enabled loopback server + Ember's exact bypass list + no
+// setup script. Used only to refuse restoring a backup that
+// is itself an Ember setting (a legacy overwritten backup),
+// never to claim a foreign proxy.
+function IsEmberFamilyProxyShape(Enabled: Cardinal; Server, Override, Script: String): Boolean;
+begin
+  Result := (Enabled = 1) and (Script = '') and
+    (Override = EmberProxyBypass) and
+    ((Pos('127.0.0.1:', Server) = 1) or (Pos('socks=127.0.0.1:', Server) = 1));
+end;
+
+// RestoreProxyInHive restores one hive's proxy when — and
+// only when — it still points at Ember's own server. Prefix
+// is '' for HKCU, '<SID>\' under HKEY_USERS.
+procedure RestoreProxyInHive(RootKey: Integer; Prefix, HiveLabel: String);
+var
+  Enabled, BakEnabled: Cardinal;
+  Server: String;
+  Owner, BakServer, BakOverride, BakScript: String;
+  Key, BakKey: String;
+begin
+  Key := Prefix + InternetKey;
+  BakKey := Prefix + ProxyBackupKey;
+  if not RegQueryDWordValue(RootKey, Key, 'ProxyEnable', Enabled) then
+    Exit;
+  if not RegQueryStringValue(RootKey, Key, 'ProxyServer', Server) then
+    Server := '';
+  if (Enabled <> 1) or not IsEmberProxyServer(Server) then
+  begin
+    if (Enabled = 1) and (Server <> '') then
+      Log('RestoreEmberProxy: ' + HiveLabel + ' proxy "' + Server + '" is not Ember''s — left untouched');
+    Exit;
+  end;
+  Log('RestoreEmberProxy: ' + HiveLabel + ' proxy points at Ember (' + Server + ') — restoring the pre-Ember setting');
+  // The backup, only when its Owner marker proves Ember's
+  // helper took it and its shape is sane (the helper's
+  // readBackup rules).
+  BakEnabled := 0;
+  BakServer := '';
+  BakOverride := '';
+  BakScript := '';
+  if RegQueryStringValue(RootKey, BakKey, 'Owner', Owner) and
+     (Pos('firefox-vpn-core:', Owner) = 1) then
+  begin
+    if not RegQueryDWordValue(RootKey, BakKey, 'ProxyEnable', BakEnabled) then
+      BakEnabled := 0;
+    if not RegQueryStringValue(RootKey, BakKey, 'ProxyServer', BakServer) then
+      BakServer := '';
+    if not RegQueryStringValue(RootKey, BakKey, 'ProxyOverride', BakOverride) then
+      BakOverride := '';
+    if not RegQueryStringValue(RootKey, BakKey, 'AutoConfigURL', BakScript) then
+      BakScript := '';
+    if (BakEnabled > 1) or (Length(BakServer) > 1024) or
+       (Length(BakOverride) > 4096) or (Length(BakScript) > 2048) or
+       IsEmberFamilyProxyShape(BakEnabled, BakServer, BakOverride, BakScript) then
+    begin
+      BakEnabled := 0;
+      BakServer := '';
+      BakOverride := '';
+      BakScript := '';
+    end;
+  end;
+  // Disable first, enable last (the helper's write shape): a
+  // partial write never leaves an enabled proxy pointing at
+  // a half-written server.
+  RegWriteDWordValue(RootKey, Key, 'ProxyEnable', 0);
+  RegWriteStringValue(RootKey, Key, 'ProxyServer', BakServer);
+  RegWriteStringValue(RootKey, Key, 'ProxyOverride', BakOverride);
+  if BakScript = '' then
+    RegDeleteValue(RootKey, Key, 'AutoConfigURL')
+  else
+    RegWriteStringValue(RootKey, Key, 'AutoConfigURL', BakScript);
+  RegWriteDWordValue(RootKey, Key, 'ProxyEnable', BakEnabled);
+  RegDeleteKeyIncludingSubkeys(RootKey, BakKey);
+  Log('RestoreEmberProxy: ' + HiveLabel + ' proxy restored (enabled=' + IntToStr(Integer(BakEnabled)) + ' server="' + BakServer + '")');
+end;
+
+// RestoreEmberProxy checks the uninstalling user's hive and
+// every loaded user hive under HKEY_USERS (the old code saw
+// only the admin's HKCU — another user's Ember proxy stayed
+// pointing at the dead port), then notifies WinINet.
+procedure RestoreEmberProxy;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  RestoreProxyInHive(HKCU, '', 'HKCU');
+  if RegGetSubkeyNames(HKU, '', Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+      if (Pos('S-1-5-21-', Names[I]) = 1) and
+         (Pos('_Classes', Names[I]) = 0) then
+        RestoreProxyInHive(HKU, Names[I] + '\', 'HKEY_USERS\' + Names[I]);
+  NotifyProxyChanged;
 end;
 
 // AskDeleteAllData asks the keep/delete question ONCE, at
@@ -1556,16 +2309,21 @@ end;
 // for the next install (HKCU, as the §2.8 fallback expects).
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Enabled: Cardinal;
-  Server: String;
   Data: String;
 begin
   if CurUninstallStep = usUninstall then
   begin
     DeleteAllData := AskDeleteAllData;
+    // REPAIR 2091 (Medium 18): missing helpers are named up
+    // front, loudly — their duties run through the
+    // uninstaller fallbacks below, never silent skips.
+    CheckUninstallHelpers;
+    if MissingHelpers <> '' then
+      SuppressibleMsgBox('Some Ralysnd Ember helper programs are missing from the installed files (' + Trim(MissingHelpers) + '). The uninstall will still remove the kill switch, the system proxy setting and the TUN service through its own fallbacks; if any of those cannot complete, it will say so and stop before deleting anything.', mbInformation, MB_OK, IDOK);
     // BUILD 2061 (W-UNINSTALL, a): close the running app
     // FIRST — before the cleanup gates run — or a live app
     // holds its tunnels/services and every gate fails.
+    // (REPAIR 2091 Medium 17: by Ember-owned PID only.)
     StopRunningApp;
     // BUILD 2061 (GATE, M3): re-check immediately before the
     // gates — the app (or its detached Mozilla core) could
@@ -1576,13 +2334,21 @@ begin
     begin
       AbortStillRunning('Ralysnd Ember process');
     end;
+    // REPAIR 2091 (Medium 18): prove the static kill switch
+    // disarmed BEFORE the cleanup and any deletion, even if
+    // ember-killswitch.exe is gone from the tree.
+    DisarmKillSwitchOrAbort;
     RunUninstallCleanup;
+    // REPAIR 2091 (Medium 18): the legacy OpenVPN adapter —
+    // tapctl is not in the artifact, so the cleanup's duty
+    // always skipped; remove it here when still present.
+    RemoveOvpnAdapterIfPresent;
     RemoveTunService;
     RegDeleteValue(HKCU, RunKey, '{#AppName}');
-    if RegQueryDWordValue(HKCU, InternetKey, 'ProxyEnable', Enabled) and (Enabled = 1) and
-       RegQueryStringValue(HKCU, InternetKey, 'ProxyServer', Server) and
-       (Pos('127.0.0.1:', Server) = 1) then
-      RegWriteDWordValue(HKCU, InternetKey, 'ProxyEnable', 0);
+    // REPAIR 2091 (Medium 16): only Ember's own proxy server
+    // is restored (backup + notify, every user hive) — a
+    // foreign 127.0.0.1:* proxy is never switched off.
+    RestoreEmberProxy;
   end;
   if CurUninstallStep = usPostUninstall then
   begin

@@ -604,7 +604,7 @@ check('NEW-4 Stop uses the win-fresh btn-red shape with progress', /btn btn-red"
       check('RR-4 quit wiring: cancelSync verb + engine-configs clear + boot tmp sweep',
         intSrc.includes('v2ray.cancelPingRunSync') &&
         mainSrc.includes("svcRouter('v2ray.cancelPingRunSync', {})") &&
-        mainSrc.includes('clearStaleEngineConfigs(); } catch {}') &&
+        mainSrc.includes('clearStaleEngineConfigs({ skipTempSweep: true }); } catch {}') && // REPAIR 2091 (Medium 9): quit clear skips the tmp sweep (boot-only, single-instance proof)
         mainSrc.includes('ember-(singbox-ping|v2ray-test)'));
       /* RR-8 silence != free */
       const mgr2 = M.createV2rayManager({

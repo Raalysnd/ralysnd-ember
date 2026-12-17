@@ -125,7 +125,10 @@ func TestEmbeddedPayloadDiskCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := string(src)
-	extract := strings.Index(m, "os.WriteFile(payloadPath, payload, 0o600)")
+	// REPAIR 2091 (High 3): extraction is the secure-temp shape
+	// (random ACL-locked dir + O_EXCL + hash verify), not the old
+	// predictable-name os.WriteFile.
+	extract := strings.Index(m, "writeFileExclusive(payloadPath, payload)")
 	check := strings.Index(m, "freeDiskBytes(os.TempDir())")
 	if extract < 0 || check < 0 {
 		t.Fatal("main() must check freeDiskBytes(TempDir) before writing the embedded payload")
@@ -751,5 +754,78 @@ func TestShowPageUsesFileNavigation(t *testing.T) {
 	if strings.Index(m, "os.RemoveAll(wz.dataDir)") < 0 ||
 		strings.Index(m, "os.RemoveAll(wz.pageDir)") < strings.Index(m, "os.RemoveAll(wz.dataDir)") {
 		t.Fatal("pageDir cleanup must follow the dataDir cleanup in main()'s post-Run block")
+	}
+}
+
+// REPAIR 2091 (rescan 2090 High 3) regression lock: nothing the
+// wizard executes elevated may sit in Temp under a predictable
+// name, non-exclusively created, without verification. The old
+// shapes — ember-setup-payload-<pid>.exe and
+// ember-webview2-bootstrapper-<pid>.exe in Temp root, MZ+size
+// only for the bootstrapper — must never return. The payload
+// goes to a crypto-random ACL-locked dir, O_EXCL, SHA-256
+// verified after extraction and again immediately before exec;
+// the bootstrapper must pass Authenticode + Microsoft signer.
+func TestSecureTempExecution(t *testing.T) {
+	read := func(name string) string {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	main := read("main_windows.go")
+	boot := read("webview2_setup_windows.go")
+	secure := read("securetemp_windows.go")
+	for name, src := range map[string]string{"main_windows.go": main, "webview2_setup_windows.go": boot} {
+		for _, banned := range []string{
+			"ember-setup-payload-%d",
+			"ember-webview2-bootstrapper-%d",
+		} {
+			if strings.Contains(src, banned) {
+				t.Fatalf("%s must not contain the predictable temp name %q (REPAIR 2091 High 3)", name, banned)
+			}
+		}
+	}
+	for _, need := range []string{
+		"crypto/rand",
+		"os.O_CREATE|os.O_EXCL|os.O_WRONLY",
+		"SetNamedSecurityInfo",
+		"PROTECTED_DACL_SECURITY_INFORMATION",
+		"func secureTempDir(prefix string) (string, error)",
+		"func verifyFileHash(path string, want [32]byte) error",
+		"WinVerifyTrustEx",
+		"func verifyMicrosoftBootstrapper(path string) error",
+	} {
+		if !strings.Contains(secure, need) {
+			t.Fatalf("securetemp_windows.go must contain %q (REPAIR 2091 High 3)", need)
+		}
+	}
+	for _, need := range []string{
+		`secureTempDir("ember-setup-")`,
+		"writeFileExclusive(payloadPath, payload)",
+		"verifyFileHash(payloadPath, payloadSHA256)",
+		// The pre-exec re-verification in startInstall.
+		"verifyFileHash(wz.payloadPath, wz.payloadSHA256)",
+		"sweepOldWizardLogs()",
+	} {
+		if !strings.Contains(main, need) {
+			t.Fatalf("main_windows.go must contain %q (REPAIR 2091 High 3)", need)
+		}
+	}
+	for _, need := range []string{
+		`secureTempDir("ember-webview2-")`,
+		"os.O_CREATE|os.O_EXCL|os.O_WRONLY",
+		"verifyMicrosoftBootstrapper(path)",
+	} {
+		if !strings.Contains(boot, need) {
+			t.Fatalf("webview2_setup_windows.go must contain %q (REPAIR 2091 High 3)", need)
+		}
+	}
+	// The pre-exec verify must precede the process start.
+	verify := strings.Index(main, "verifyFileHash(wz.payloadPath, wz.payloadSHA256)")
+	start := strings.Index(main, "cmd := newCmd(wz.setupExe, args...)")
+	if verify < 0 || start < 0 || verify > start {
+		t.Fatal("startInstall must verify the payload hash before creating the setup process")
 	}
 }

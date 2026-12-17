@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"runtime"
 	"sort"
 	"strconv"
@@ -174,6 +175,11 @@ type StatusView struct {
 	AutoConnecting bool `json:"auto_connecting,omitempty"`
 	// ConnectPending is an explicit app connection whose wake may still retry.
 	ConnectPending bool `json:"connect_pending,omitempty"`
+	// TrafficProven: this engine's traffic was proven end to
+	// end (client-path request plus verified exit). Only then
+	// may a client say Connected; PhaseRunning alone is the
+	// listener being up (REPAIR 2091, Medium 14).
+	TrafficProven bool `json:"traffic_proven,omitempty"`
 	// ConnectFailure is why the user's last connect was given up, a
 	// failure code (connect.go); empty after a connect that worked.
 	ConnectFailure string `json:"connect_failure,omitempty"`
@@ -234,6 +240,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	view.SystemProxy = cfg.SystemProxy.Mode
 	view.AutoConnecting = d.autoConnect != nil
 	view.ConnectPending = d.connectAttempt != nil
+	view.TrafficProven = d.engine != nil && d.provenEngine == d.engine && !d.off
 	view.ConnectFailure = d.connectFailure
 	view.Selection = cfg.Proxy.Country
 	view.NetworkChangedAt = d.networkChangedAt
@@ -541,12 +548,33 @@ func redactSecret(v string) string {
 	return secretUnchanged
 }
 
+// redactRelayURL is network.api_relay as settings responses may
+// show it (REPAIR 2091, Low): scheme and host only. The full
+// URL can carry a secret in its userinfo, path, or query (a
+// relay key), and the settings GET answered it verbatim to any
+// signed-in browser. The sentinel path round-trips like the
+// other secrets: a PUT carrying exactly this form keeps the
+// stored URL, so saving unrelated settings does not destroy
+// the relay; typing a new URL replaces it.
+func redactRelayURL(v string) string {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return ""
+	}
+	u, err := url.Parse(v)
+	if err != nil || u.Scheme == "" || u.Host == "" {
+		return secretUnchanged
+	}
+	return u.Scheme + "://" + u.Host + "/" + secretUnchanged
+}
+
 func (s *dashboardServer) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	cfg := s.d.config()
 	cfg.Dashboard.PasswordHash = ""
 	cfg.Proxy.Password = redactSecret(cfg.Proxy.Password)
 	cfg.Network.UpstreamProxyPassword = redactSecret(cfg.Network.UpstreamProxyPassword)
 	cfg.Network.BootstrapRelayKey = redactSecret(cfg.Network.BootstrapRelayKey)
+	cfg.Network.APIRelay = redactRelayURL(cfg.Network.APIRelay)
 	cfg.Accounts.Order = nil
 	writeJSON(w, http.StatusOK, settingsView{Config: cfg, LoginRequired: true, DataDir: s.d.paths.Dir, ProgramDir: config.ProgramDir()})
 }
@@ -569,6 +597,10 @@ func (s *dashboardServer) handleSettingsPut(w http.ResponseWriter, r *http.Reque
 	}
 	if in.Config.Network.BootstrapRelayKey == secretUnchanged {
 		in.Config.Network.BootstrapRelayKey = prev.Network.BootstrapRelayKey
+	}
+	if in.Config.Network.APIRelay == secretUnchanged ||
+		(prev.Network.APIRelay != "" && in.Config.Network.APIRelay == redactRelayURL(prev.Network.APIRelay)) {
+		in.Config.Network.APIRelay = prev.Network.APIRelay
 	}
 	change, err := s.d.updateSettings(in.Config, in.DashboardPassword)
 	if err != nil {
@@ -880,6 +912,14 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, controller *proxy.Contro
 		d.lastTest = &result
 		if exit.IP() != "" {
 			d.exit = &exit
+		}
+		// A passed test with a verified exit is proof; a
+		// failed one withdraws it, so Connected never
+		// outlives the last evidence (REPAIR 2091, Medium 14).
+		if result.OK && exit.IP() != "" {
+			d.provenEngine, d.provenAt = engine, time.Now()
+		} else if d.provenEngine == engine {
+			d.provenEngine, d.provenAt = nil, time.Time{}
 		}
 	}
 	d.mu.Unlock()

@@ -233,7 +233,7 @@ var ErrNoDriver = errors.New("the system's TUN driver is not available; restart 
 func (d *Device) Start() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.closed {
+	if d.closed || d.closeErr != nil {
 		return errors.New("tunstack: the device is closed")
 	}
 	if d.started {
@@ -261,11 +261,13 @@ func (d *Device) Start() error {
 	if err := d.tun.Start(); err != nil {
 		// Partial start: routes may be half-installed. Tear the whole
 		// device down rather than leak a stack/adapter nobody owns.
-		d.closed = true
 		d.cancel()
 		_ = s.Close()
 		d.stack = nil
+		// Closed only once the adapter actually closed; a
+		// failed close stays retryable through Close.
 		d.closeErr = d.tun.Close()
+		d.closed = d.closeErr == nil
 		return fmt.Errorf("adding the routes: %w", err)
 	}
 	d.started = true
@@ -284,20 +286,33 @@ func (d *Device) ResetFlows() {
 }
 
 // Close ends every flow, the stack, and the adapter with its routes.
+// REPAIR 2091 (Low): a failing adapter close is not final —
+// the old shape marked the device closed before the close and
+// returned the same error forever, so a transient driver error
+// left the adapter and its routes behind with no retry. Now a
+// failed close keeps the device retryable: the next Close
+// tries the adapter again (the stack, once closed, stays
+// closed). Only a successful adapter close is final.
 func (d *Device) Close() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.closed {
 		return d.closeErr
 	}
-	d.closed = true
 	d.cancel()
 	if d.stack != nil {
-		_ = d.stack.Close()
+		if err := d.stack.Close(); err != nil && d.closeErr == nil {
+			d.closeErr = err
+		}
 		d.stack = nil
 	}
-	d.closeErr = d.tun.Close()
-	return d.closeErr
+	if err := d.tun.Close(); err != nil {
+		d.closeErr = err
+		return err
+	}
+	d.closed = true
+	d.closeErr = nil
+	return nil
 }
 
 // handler adapts Handler to sing-tun's.

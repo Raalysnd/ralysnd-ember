@@ -39,6 +39,12 @@ func TestLocalClientReadsStatusThroughToken(t *testing.T) {
 		t.Fatalf("summary = %q", got)
 	}
 	st.State.Phase = "running"
+	// REPAIR 2091 (Medium 14): running alone is Connecting;
+	// Connected needs traffic proof.
+	if got := st.Summary(); got != "Connecting…" {
+		t.Fatalf("unproven summary = %q, want Connecting…", got)
+	}
+	st.TrafficProven = true
 	st.Proxy = &TrayProxy{CountryName: "Belgium", CityName: "Brussels"}
 	if got := st.Summary(); got != "Connected · Belgium" {
 		t.Fatalf("summary = %q", got)

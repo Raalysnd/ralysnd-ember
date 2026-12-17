@@ -308,7 +308,12 @@ class TunManager {
      * check and spawn two bridges on one adapter. */
     this.startInFlight = false;
     this._startPromise = null; // H9: stop() joins an in-flight start
-    this._serviceOurs = false; // we demand-started / session-owned the TUN service
+    /* REPAIR 2091 (Medium 5): _serviceOurs means THIS host
+     * demand-started the TUN service, or it was absent and our
+     * bridge/core installed it for our session. A service that
+     * was already RUNNING before we touched it (another app's,
+     * or a stranded one) is never ours to stop. */
+    this._serviceOurs = false;
     if (this.proc && typeof this.proc.addLineHook === 'function') {
       this.proc.addLineHook((name, stream, line) => this.onLine(name, stream, line));
     }
@@ -473,7 +478,10 @@ class TunManager {
     // tun.go installs the session state AFTER the spawn returns
     // (its hook checks the proc name, so lines from a previous
     // session's proc can never land in the new one).
-    this._serviceOurs = true; // a session of ours ran on the service
+    /* REPAIR 2091 (Medium 5): running a session on a service
+     * that was already up does NOT make it ours — ownership is
+     * set only in _ensureTunServiceRunning (started-by-us or
+     * absent-then-installed-for-us). */
     this.cur = { name: String(p.name), state: 'starting', sinceMs: this.now(), exitCode: -1,
       up: 0, down: 0, counters: false };
     this.procName = procName;
@@ -558,17 +566,28 @@ class TunManager {
     return { ok: true };
   }
   async serviceStop() {
-    /* Ownership: only stop a service this host started or ran
-     * a session on — never one another app/session owns. A
-     * live session of ours also counts. */
-    const live = this.cur.state === 'starting' || this.cur.state === 'up';
-    if (!this._serviceOurs && !live) {
+    /* REPAIR 2091 (Medium 5): ownership only — a live session
+     * of ours on a service that was already running does not
+     * make that service ours to stop. */
+    if (!this._serviceOurs) {
       this._log('ember-service: tun: service-stop skipped — FirefoxVPNTun was not started by this host');
       return { ok: true, skipped: 'not-ours' };
     }
     await this._stopTunServiceBestEffort();
-    this._serviceOurs = false;
     return { ok: true };
+  }
+  /* REPAIR 2091 (Medium 18): synchronous ownership-gated stop
+   * for the quit sync settle (session-end / deadline), where
+   * the async SCM stop-prove cannot run. Bounded inside
+   * win-service.stopServiceSync; never throws. */
+  serviceStopSync() {
+    if (!this.tunService || !this._serviceOurs) return { ok: true, skipped: 'not-ours' };
+    if (typeof this.tunService.stopServiceSync !== 'function') return { ok: false, skipped: 'no-sync-seam' };
+    try {
+      const r = this.tunService.stopServiceSync(TUN_SERVICE_NAME, 1500);
+      if (r && r.stopped) this._serviceOurs = false;
+      return { ok: !!(r && r.stopped) };
+    } catch { return { ok: false }; }
   }
 
   async _ensureTunServiceRunning() {
@@ -580,6 +599,9 @@ class TunManager {
     }
     if (!r) return { error: 'the TUN service (FirefoxVPNTun) start returned no result' };
     if (r.absent) {
+      /* Absent now = our bridge/core installs and starts it
+       * for this session, so stopping it after is ours. */
+      this._serviceOurs = true;
       this._log('ember-service: tun: FirefoxVPNTun is not installed — the bridge will install it from the copy beside the helper');
       return {};
     }
@@ -600,8 +622,17 @@ class TunManager {
    * step 4 to observe at the next launch. */
   async _stopTunServiceBestEffort() {
     if (!this.tunService) return;
+    /* REPAIR 2091 (Medium 5): the ownership gate lives HERE so
+     * every stop path (disconnect, start-failure, serviceStop,
+     * quit) inherits it — a pre-existing/foreign service is
+     * never stopped by this host. */
+    if (!this._serviceOurs) {
+      this._log('ember-service: tun.stop: FirefoxVPNTun left running — it was not started by this host');
+      return;
+    }
     try {
       const r = await this.tunService.stopService(TUN_SERVICE_NAME);
+      if (r && r.stopped) this._serviceOurs = false;
       if (r && r.error) {
         this._log('ember-service: tun.stop: FirefoxVPNTun did not stop (' + r.error + ') — left running; converge step 4 will observe it at the next launch');
       } else if (r && r.stopped && !r.alreadyStopped) {

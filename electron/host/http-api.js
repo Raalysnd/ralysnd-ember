@@ -162,10 +162,19 @@ function createHttpApi(deps) {
    * deps.tokenRotateMs / deps.tokenGraceMs are the test seams. */
   const TOKEN_ROTATE_MS = deps.tokenRotateMs > 0 ? deps.tokenRotateMs : 15 * 60 * 1000;
   const TOKEN_GRACE_MS = deps.tokenGraceMs >= 0 ? deps.tokenGraceMs : 60 * 1000;
+  /* REPAIR 2091 (Low): idle expiry — lazy rotation alone meant
+   * a stolen token stayed valid through any idle period (its
+   * next use would rotate it). After TOKEN_IDLE_MS with no
+   * authenticated request, both tokens are dead; only main's
+   * one-time bootstrap (window reload on show/focus) mints a
+   * fresh one. deps.tokenIdleMs is the test seam. */
+  const TOKEN_IDLE_MS = deps.tokenIdleMs > 0 ? deps.tokenIdleMs : 2 * 60 * 60 * 1000;
   let token = crypto.randomBytes(24).toString('hex');
   let tokenIssuedAt = Date.now();
+  let lastAuthedAt = Date.now();
   let previousToken = '';
   let previousTokenUntil = 0;
+  function tokenIdleExpired() { return Date.now() - lastAuthedAt > TOKEN_IDLE_MS; }
   /* Blocker 1: one-time bootstrap secret, known only in this
    * process. main reads it via bootstrapPath() and passes it
    * once in the window URL; a valid presentation is exchanged
@@ -200,6 +209,7 @@ function createHttpApi(deps) {
     return a.length === b.length && a.length > 0 && crypto.timingSafeEqual(a, b);
   }
   function tokenMatches(presented) {
+    if (tokenIdleExpired()) return false;
     if (secretMatches(presented, token)) return true;
     return previousToken !== '' && Date.now() < previousTokenUntil &&
       secretMatches(presented, previousToken);
@@ -232,7 +242,9 @@ function createHttpApi(deps) {
     return '';
   }
   function requestAuthed(req) {
-    return tokenMatches(cookieToken(req)) || tokenMatches(req.headers[TOKEN_HEADER]);
+    const ok = tokenMatches(cookieToken(req)) || tokenMatches(req.headers[TOKEN_HEADER]);
+    if (ok) lastAuthedAt = Date.now();
+    return ok;
   }
   function sessionCookieHeader() {
     return COOKIE_NAME + '=' + token + '; HttpOnly; SameSite=Strict; Path=/';
@@ -473,6 +485,14 @@ function createHttpApi(deps) {
       const presented = isIndex && query ? query.get('b') : null;
       if (presented && secretMatches(presented, bootstrap)) {
         bootstrap = crypto.randomBytes(24).toString('hex');
+        /* REPAIR 2091: bootstrap mints a FRESH token (the old
+         * one may be idle-expired or stolen) and resets the
+         * idle clock. */
+        token = crypto.randomBytes(24).toString('hex');
+        previousToken = '';
+        previousTokenUntil = 0;
+        tokenIssuedAt = Date.now();
+        lastAuthedAt = Date.now();
         setCookie = sessionCookieHeader();
       } else {
         return sendJson(res, 401, { ok: false, error: 'missing or invalid api token' });
@@ -1110,6 +1130,9 @@ function createHttpApi(deps) {
     /* Main-only: the path (with one-time bootstrap secret)
      * the window loads. Never logged, never served. */
     bootstrapPath() { return '/?b=' + bootstrap; },
+    /* Main-only: has the session token idle-expired? Main
+     * reloads the window through bootstrapPath() on show. */
+    tokenIdleExpired() { return tokenIdleExpired(); },
     get port() { return port; },
     get portFile() { return portFilePath; },
   };

@@ -337,15 +337,49 @@ function scrubDottedToken(token) {
  * Reports/exports still use the full scrubber. */
 const DISK_SCRUB_RES = [
   [/\b[a-z][a-z0-9+.-]*:\/\/[^\s'")]+/gi, '[url]'],
+  /* REPAIR 2091 (Medium 6): fail-closed classes the fast
+   * scrubber missed — email, profile paths (username), every
+   * IPv6 shape, auth-scheme credentials. */
+  [/\b[^\s@'")]+@[^\s@'")]+/g, '[email]'],
+  [/([A-Za-z]:[\\/]Users[\\/])[^\\/\s'")]+/gi, '$1[user]'],
+  [/([\\/]Users[\\/])[^\\/\s'")]+/gi, '$1[user]'],
+  [/(\/home\/)[^/\s'")]+/g, '$1[user]'],
+  [/\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\](?::\d{1,5})?/g, '[ip]'],
+  [/\b[0-9a-fA-F]{0,4}::[0-9a-fA-F:.]*(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
+  [/\b(?=[0-9a-fA-F:]*[a-fA-F])[0-9a-fA-F]{1,4}(?::[0-9a-fA-F]{1,4}){5,7}\b/g, '[ip]'],
+  [/\b(?:bearer|basic)\s+[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],
   [/\b(?:[a-z0-9-]+\.)+[a-z]{2,}(:\d{1,5})?\b/gi, '[host]$1'],
+  /* Single-label destination host (tcp:myserver:443,
+   * -> myserver:443) — no dot for the host rule to catch. */
+  [/\b(tcp|udp):[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1:[host]:$2'],
+  [/(->\s*)[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1[host]:$2'],
   [/\b(password|passwd|token|secret|authorization|cookie|api[-_]?key|private[-_]?key|psk|otp|pin)\b(\s*[:=]\s*)\S+/gi, '$1$2[redacted]'],
   [/\b[A-Za-z0-9+/=_-]{40,}\b/g, '[token]'],
 ];
+/* Labels that legitimately precede :<number> in diagnostics —
+ * never a single-label destination. */
+const DISK_SCRUB_SAFE_LABELS = new Set(['port', 'code', 'pid', 'exit', 'state',
+  'http', 'https', 'tcp', 'udp', 'socks', 'listen', 'index', 'ms', 'id',
+  'argc', 'size', 'count', 'timeout', 'version', 'build', 'line', 'error']);
 function scrubChildLineForDisk(text) {
   let out = String(text == null ? '' : text);
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
+  /* Generic single-label host:port (dial myserver:443). */
+  out = out.replace(/\b([a-z][a-z0-9-]{1,30}):(\d{2,5})\b/gi, (m, label, port) =>
+    DISK_SCRUB_SAFE_LABELS.has(label.toLowerCase()) ? m : '[host]:' + port);
+  /* REPAIR 2091 (Medium 6): short tokens (16-39 chars) — the
+   * old rule only caught 40+. A standalone mixed letter+digit
+   * run with token punctuation, mixed case, or several digits
+   * is redacted; plain words and hyphenated names survive. */
+  out = out.replace(/\b[A-Za-z0-9+/=_-]{16,39}\b/g, (m) => {
+    if (!/[A-Za-z]/.test(m) || !/\d/.test(m)) return m;
+    const digits = (m.match(/\d/g) || []).length;
+    const tokenish = /[+/=_]/.test(m) || (/[a-z]/.test(m) && /[A-Z]/.test(m)) ||
+      digits >= 3 || /^[0-9a-fA-F]+$/.test(m);
+    return tokenish ? '[token]' : m;
+  });
   return out;
 }
 function scrubLogLineForExport(text) {
@@ -1686,7 +1720,7 @@ function exportServiceLogText(filePath, opts) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2090\n' +
+    'Build: 2091\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length, text: header + scrubLogText(all.join('\n')) + '\n' };
@@ -1708,7 +1742,7 @@ async function exportServiceLogTextAsync(filePath, opts) {
   const all = o.tailLines && lines.length > o.tailLines ? lines.slice(-o.tailLines) : lines;
   /* BUILD 2086: same build stamp as the sync twin above. */
   const header = 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2090\n' +
+    'Build: 2091\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     diagnosticSummaryLines(all).join('\n') + '\n\n';
   return { ok: true, lines: all.length,

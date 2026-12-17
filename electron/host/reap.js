@@ -117,6 +117,24 @@ function win32Images(opts, log) {
     } catch (e) { loadError = e; }
     return lib;
   }
+  /* REPAIR 2091 (Medium 3): the image buffer was 130 chars —
+   * any engine installed under a path longer than that was
+   * invisible to reap/converge (and unverifiable at kill time).
+   * Start at 1024 chars and grow once to the size Windows
+   * reports, capped at the 32768-char long-path limit. */
+  function queryImage(L, h) {
+    let chars = 1024;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const nameBuf = Buffer.alloc(chars * 2);
+      const size = [chars];
+      if (L.QueryFullProcessImageNameW(h, 0, nameBuf, size)) {
+        return nameBuf.subarray(0, size[0] * 2).toString('utf16le');
+      }
+      if (!(size[0] > chars) || size[0] > 32768) return null;
+      chars = size[0];
+    }
+    return null;
+  }
   function images() {
     const out = new Map();
     const L = load();
@@ -139,12 +157,8 @@ function win32Images(opts, log) {
         const h = L.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0 /* BOOL FALSE */, e.th32ProcessID);
         if (h) {
           try {
-            const nameBuf = Buffer.alloc(260 * 2);
-            const size = [130];
-            if (L.QueryFullProcessImageNameW(h, 0, nameBuf, size)) {
-              // size[0] is in characters; decode the UTF-16LE slice.
-              out.set(e.th32ProcessID, nameBuf.subarray(0, size[0] * 2).toString('utf16le'));
-            }
+            const image = queryImage(L, h);
+            if (image) out.set(e.th32ProcessID, image);
           } finally { try { L.CloseHandle(h); } catch {} }
         }
         if (!L.Process32NextW(snap, buf)) break;
@@ -161,10 +175,8 @@ function win32Images(opts, log) {
       /* PID-reuse guard: re-verify the image on the OPEN
        * handle immediately before terminating. */
       if (expectedImage) {
-        const nameBuf = Buffer.alloc(260 * 2);
-        const size = [130];
-        if (!L.QueryFullProcessImageNameW(h, 0, nameBuf, size)) return false;
-        const image = nameBuf.subarray(0, size[0] * 2).toString('utf16le');
+        const image = queryImage(L, h);
+        if (!image) return false;
         if (canonical(image) !== canonical(String(expectedImage))) return false;
       }
       return !!L.TerminateProcess(h, 1);

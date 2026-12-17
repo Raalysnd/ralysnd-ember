@@ -57,8 +57,8 @@ check('updater: inner installer is not the offered asset',
 check('updater: foreign/Android assets never parse',
   windowsAssetVersion('Ralysnd-Ember-2.2.0-b2090-Android.apk') === null &&
   windowsAssetVersion('Setup.exe') === null);
-check('updater: CURRENT_BUILD pinned 2090 in main.js',
-  /const CURRENT_BUILD = 2090;/.test(mainSrc));
+check('updater: CURRENT_BUILD pinned 2091 in main.js [re-pinned REPAIR 2091]',
+  /const CURRENT_BUILD = 2091;/.test(mainSrc));
 check('updater: newer build at same version is an update (source shape)',
   /assetBuild > CURRENT_BUILD/.test(mainSrc) &&
   /windowsAssetVersion\(a\.name\)/.test(mainSrc));
@@ -86,18 +86,18 @@ check('perf: 1 s clock writes textContent only on change',
   /if \(t\.textContent !== clockTxt\) t\.textContent = clockTxt;/.test(appSrc));
 
 /* Stamps 2090 everywhere pinned. */
-check('stamps: app rail/footer/report 2090',
-  appSrc.includes('v2090') && appSrc.includes('BUILD 2090</div>') &&
-  appSrc.includes("lines.push('Build: 2090')"));
+check('stamps: app rail/footer/report 2091',
+  appSrc.includes('v2091') && appSrc.includes('BUILD 2091</div>') &&
+  appSrc.includes("lines.push('Build: 2091')"));
 const tpl = read('electron/renderer/templates.json');
-check('stamps: templates 2090, no 2089 stamp left',
-  tpl.includes('v2090') && tpl.includes('BUILD 2090') && !tpl.includes('2089'));
-check('stamps: ps1 default + workflow x3 are 2090',
-  read('scripts/build-windows.ps1').includes('$BuildNumber = 2090') &&
-  (read('.github/workflows/windows.yml').match(/-BuildNumber 2090/g) || []).length === 3);
-check('stamps: host-log export + subscription UA 2090',
-  (read('electron/host/host-log.js').match(/Build: 2090/g) || []).length >= 2 &&
-  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2090'));
+check('stamps: templates 2091, no 2089 stamp left',
+  tpl.includes('v2091') && tpl.includes('BUILD 2091') && !tpl.includes('2089'));
+check('stamps: ps1 default + workflow x3 are 2091',
+  read('scripts/build-windows.ps1').includes('$BuildNumber = 2091') &&
+  (read('.github/workflows/windows.yml').match(/-BuildNumber 2091/g) || []).length === 3);
+check('stamps: host-log export + subscription UA 2091',
+  (read('electron/host/host-log.js').match(/Build: 2091/g) || []).length >= 2 &&
+  read('electron/host/v2ray-manager.js').includes('Ralysnd-Ember/2091'));
 check('suite registered in ps1 + runner',
   read('scripts/build-windows.ps1').includes("'repair2090-stub-test.cjs'") &&
   read('electron/tools/run-stub-suites.cjs').includes("'repair2090-stub-test.cjs'"));

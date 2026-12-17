@@ -633,7 +633,10 @@ function buildConvergeDeps(deps) {
   if (deps.processSeam && typeof deps.processSeam.listProcesses === 'function'
       && typeof deps.processSeam.killProcess === 'function') {
     out.listProcesses = () => deps.processSeam.listProcesses();
-    out.killProcess = (pid) => deps.processSeam.killProcess(pid);
+    /* REPAIR 2091 (Medium 3): forward the image converge
+     * enumerated — dropping it here disarmed reap.js's
+     * PID-reuse re-verification on the converge kill path. */
+    out.killProcess = (pid, image) => deps.processSeam.killProcess(pid, image);
     if (typeof deps.processSeam.enableDebugPrivilege === 'function') {
       out.enableDebugPrivilege = () => deps.processSeam.enableDebugPrivilege();
     }

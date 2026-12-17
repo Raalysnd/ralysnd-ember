@@ -197,6 +197,10 @@ class QuitSettle {
     if (this.sysproxy && typeof this.sysproxy.restoreSync === 'function') {
       try { this.sysproxy.restoreSync(); } catch {}
     }
+    /* REPAIR 2091 (M18): sync TUN service stop (owned only). */
+    if (this.tun && typeof this.tun.serviceStopSync === 'function') {
+      try { this.tun.serviceStopSync(); } catch {}
+    }
   }
 }
 

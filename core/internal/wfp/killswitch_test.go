@@ -59,30 +59,65 @@ func TestKillSwitchRuleSetComposition(t *testing.T) {
 	}
 }
 
+// REPAIR 2091 (Medium 10 + Low read-back): the whole guard on
+// ALL FOUR layers (connect and recv/accept, v4 and v6), with
+// the composed actions and weights, is what reads armed.
+func killSwitchObs(luid uint64, programs ...string) []killSwitchObservation {
+	if len(programs) == 0 {
+		programs = []string{`C:\a.exe`}
+	}
+	var obs []killSwitchObservation
+	for _, layer := range killSwitchLayers {
+		for _, program := range programs {
+			obs = append(obs, killSwitchObservation{
+				Name: KillSwitchNamePrefix + ": permit program " + program,
+				Layer: layer, Action: ksActionPermit, Weight: ksWeightPrograms, Program: program,
+			})
+		}
+		obs = append(obs,
+			killSwitchObservation{Name: KillSwitchNamePrefix + ": permit loopback", Layer: layer, Action: ksActionPermit, Weight: ksWeightLoopback},
+			killSwitchObservation{Name: killSwitchInterfacePermitName, Layer: layer, Action: ksActionPermit, Weight: ksWeightInterface, InterfaceLUID: luid},
+			killSwitchObservation{Name: killSwitchBlockAllName, Layer: layer, Action: ksActionBlock, Weight: ksWeightBlockAll},
+		)
+	}
+	return obs
+}
+
 func TestKillSwitchStatusRequiresTheWholeGuardOnBothLayers(t *testing.T) {
-	program := KillSwitchNamePrefix + ": permit program " + `C:\a.exe`
-	loopback := KillSwitchNamePrefix + ": permit loopback"
-	layer := func(v6 bool, luid uint64) []killSwitchObservation {
-		return []killSwitchObservation{
-			{Name: program, V6: v6},
-			{Name: loopback, V6: v6},
-			{Name: killSwitchInterfacePermitName, V6: v6, InterfaceLUID: luid},
-			{Name: killSwitchBlockAllName, V6: v6},
+	full := killSwitchObs(99)
+	without := func(obs []killSwitchObservation, drop func(killSwitchObservation) bool) []killSwitchObservation {
+		var out []killSwitchObservation
+		for _, o := range obs {
+			if !drop(o) {
+				out = append(out, o)
+			}
+		}
+		return out
+	}
+	flipped := killSwitchObs(99)
+	for i := range flipped {
+		if flipped[i].Name == killSwitchBlockAllName {
+			flipped[i].Action = ksActionPermit
 		}
 	}
-	full := append(layer(false, 99), layer(true, 99)...)
 	for _, tc := range []struct {
 		name      string
 		obs       []killSwitchObservation
 		wantArmed bool
 	}{
 		{"nothing present", nil, false},
-		{"the full ruleset both layers", full, true},
-		{"IPv4 only, IPv6 would leak", layer(false, 99), false},
-		{"IPv6 only", layer(true, 99), false},
-		{"block-all deleted on v6", append(layer(false, 99), layer(true, 99)[:3]...), false},
-		{"interface permit without LUID (old index shape)", append(layer(false, 0), layer(true, 0)...), false},
-		{"layers permit different adapters", append(layer(false, 99), layer(true, 100)...), false},
+		{"the full ruleset on all four layers", full, true},
+		{"outbound only, inbound leaking", without(full, func(o killSwitchObservation) bool {
+			return o.Layer == KillSwitchLayerRecvAcceptV4 || o.Layer == KillSwitchLayerRecvAcceptV6
+		}), false},
+		{"IPv4 only, IPv6 would leak", without(full, func(o killSwitchObservation) bool {
+			return o.Layer == KillSwitchLayerConnectV6 || o.Layer == KillSwitchLayerRecvAcceptV6
+		}), false},
+		{"block-all deleted on recv v6", without(full, func(o killSwitchObservation) bool {
+			return o.Layer == KillSwitchLayerRecvAcceptV6 && o.Name == killSwitchBlockAllName
+		}), false},
+		{"interface permit without LUID (old index shape)", killSwitchObs(0), false},
+		{"block-all flipped to permit", flipped, false},
 	} {
 		st := killSwitchStatusFromObservations(tc.obs)
 		if st.Armed != tc.wantArmed {
@@ -91,6 +126,16 @@ func TestKillSwitchStatusRequiresTheWholeGuardOnBothLayers(t *testing.T) {
 	}
 	if st := killSwitchStatusFromObservations(full); st.InterfaceLUID != 99 {
 		t.Errorf("full ruleset LUID = %d, want 99", st.InterfaceLUID)
+	}
+	// Layers permitting different adapters never read armed.
+	mixed := killSwitchObs(99)
+	for i := range mixed {
+		if mixed[i].Layer == KillSwitchLayerRecvAcceptV6 && mixed[i].Name == killSwitchInterfacePermitName {
+			mixed[i].InterfaceLUID = 100
+		}
+	}
+	if st := killSwitchStatusFromObservations(mixed); st.Armed {
+		t.Errorf("layers permit different adapters: got %+v, want not armed", st)
 	}
 }
 
@@ -137,19 +182,25 @@ func TestKillSwitchPendingRulesetAndStatus(t *testing.T) {
 	if err := ValidateKillSwitchRules(KillSwitchRules{Pending: true, Interface: 3, Programs: []string{"a.exe"}}); !errors.Is(err, ErrKillSwitchPendingInterface) {
 		t.Errorf("pending with interface: err = %v, want ErrKillSwitchPendingInterface", err)
 	}
-	program := KillSwitchNamePrefix + ": permit program " + `C:\a.exe`
-	loopback := KillSwitchNamePrefix + ": permit loopback"
-	obs := []killSwitchObservation{
-		{Name: program}, {Name: loopback}, {Name: killSwitchBlockAllName},
-		{Name: program, V6: true}, {Name: loopback, V6: true}, {Name: killSwitchBlockAllName, V6: true},
+	var obs []killSwitchObservation
+	for _, o := range killSwitchObs(0) {
+		if o.Name != killSwitchInterfacePermitName {
+			obs = append(obs, o)
+		}
 	}
 	st := killSwitchStatusFromObservations(obs)
 	if !st.Pending || st.Armed {
 		t.Errorf("pending observations: got %+v, want pending and not armed", st)
 	}
-	// One layer only is neither shape.
-	st = killSwitchStatusFromObservations(obs[:3])
+	// Connect layers only is neither shape (inbound unguarded).
+	var connectOnly []killSwitchObservation
+	for _, o := range obs {
+		if o.Layer == KillSwitchLayerConnectV4 || o.Layer == KillSwitchLayerConnectV6 {
+			connectOnly = append(connectOnly, o)
+		}
+	}
+	st = killSwitchStatusFromObservations(connectOnly)
 	if st.Pending || st.Armed {
-		t.Errorf("IPv4-only pending: got %+v, want neither", st)
+		t.Errorf("connect-only pending: got %+v, want neither", st)
 	}
 }

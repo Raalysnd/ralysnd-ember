@@ -112,6 +112,62 @@ func (s *dashboardServer) loadSignedOut() {
 			s.signedOut[value] = expiry
 		}
 	}
+	// REPAIR 2091 (Medium 13): a file an older build flooded
+	// with junk logouts is capped on load, latest expiries
+	// kept, so the set is bounded from the first request.
+	pruneSignedOut(s.signedOut, now)
+}
+
+// maxSignedOut bounds the revocation set. Only validly signed,
+// unexpired session tokens may enter it (handleLogout), so
+// reaching the cap takes that many real logins; junk cookies
+// cannot evict a real revocation any more.
+const maxSignedOut = 1024
+
+// pruneSignedOut drops expired revocations and, past the cap,
+// the earliest-expiring ones. It reports whether it changed
+// the set.
+func pruneSignedOut(set map[string]time.Time, now time.Time) bool {
+	changed := false
+	for value, expiry := range set {
+		if now.After(expiry) {
+			delete(set, value)
+			changed = true
+		}
+	}
+	for len(set) > maxSignedOut {
+		oldest, oldestExpiry := "", time.Time{}
+		for value, expiry := range set {
+			if oldest == "" || expiry.Before(oldestExpiry) {
+				oldest, oldestExpiry = value, expiry
+			}
+		}
+		delete(set, oldest)
+		changed = true
+	}
+	return changed
+}
+
+// verifySessionToken reports the expiry of a cookie value that
+// is a validly signed, unexpired session token for the current
+// login. Revocation is not consulted: a signed-out token still
+// verifies here, which is what lets logout tell a real token
+// from junk.
+func (s *dashboardServer) verifySessionToken(value string) (time.Time, bool) {
+	stamp, _, ok := strings.Cut(value, ".")
+	unix, err := strconv.ParseInt(stamp, 10, 64)
+	if !ok || err != nil {
+		return time.Time{}, false
+	}
+	expiry := time.Unix(unix, 0)
+	if time.Now().After(expiry) {
+		return time.Time{}, false
+	}
+	want := s.sessionToken(s.d.config().Dashboard, expiry)
+	if !hmac.Equal([]byte(value), []byte(want)) {
+		return time.Time{}, false
+	}
+	return expiry, true
 }
 
 // saveSignedOutLocked persists the revocation list. Caller holds mu.
@@ -482,25 +538,28 @@ func writePage(w http.ResponseWriter, status int, name string) {
 }
 
 func (s *dashboardServer) handleLogout(w http.ResponseWriter, r *http.Request) {
+	// REPAIR 2091 (Medium 13): only a validly signed, unexpired
+	// session token is revoked. The old shape stored ANY cookie
+	// value, so ~1025 junk logouts (this route is reachable
+	// without a session, by design) evicted a real revocation
+	// from the capped set — resurrecting a stolen session —
+	// and every junk request wrote the set to disk. Junk now
+	// changes nothing and writes nothing; a repeat logout of
+	// an already-revoked token also writes nothing.
 	if cookie, err := r.Cookie(sessionCookieName); err == nil {
-		s.mu.Lock()
-		for value, expiry := range s.signedOut {
-			if time.Now().After(expiry) {
-				delete(s.signedOut, value)
+		if expiry, ok := s.verifySessionToken(cookie.Value); ok {
+			s.mu.Lock()
+			changed := pruneSignedOut(s.signedOut, time.Now())
+			if _, already := s.signedOut[cookie.Value]; !already {
+				s.signedOut[cookie.Value] = expiry
+				pruneSignedOut(s.signedOut, time.Now())
+				changed = true
 			}
-		}
-		s.signedOut[cookie.Value] = time.Now().Add(sessionLifetime)
-		for len(s.signedOut) > 1024 {
-			oldest, oldestExpiry := "", time.Time{}
-			for value, expiry := range s.signedOut {
-				if oldest == "" || expiry.Before(oldestExpiry) {
-					oldest, oldestExpiry = value, expiry
-				}
+			if changed {
+				s.saveSignedOutLocked()
 			}
-			delete(s.signedOut, oldest)
+			s.mu.Unlock()
 		}
-		s.saveSignedOutLocked()
-		s.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	writeJSON(w, http.StatusOK, map[string]bool{"authenticated": false})
@@ -511,13 +570,7 @@ func (s *dashboardServer) validSession(r *http.Request) bool {
 	if err != nil {
 		return false
 	}
-	stamp, _, ok := strings.Cut(cookie.Value, ".")
-	unix, err := strconv.ParseInt(stamp, 10, 64)
-	if !ok || err != nil || time.Now().After(time.Unix(unix, 0)) {
-		return false
-	}
-	want := s.sessionToken(s.d.config().Dashboard, time.Unix(unix, 0))
-	if !hmac.Equal([]byte(cookie.Value), []byte(want)) {
+	if _, ok := s.verifySessionToken(cookie.Value); !ok {
 		return false
 	}
 	s.mu.Lock()

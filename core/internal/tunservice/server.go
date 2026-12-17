@@ -8,10 +8,13 @@
 package tunservice
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net"
 	"net/netip"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -95,6 +98,22 @@ type Config struct {
 	// a service copy run from a user-writable folder must not
 	// make that folder trusted.
 	InstallDir string
+	// ClientHashes pins each client executable's SHA-256 (hex,
+	// by lower-case file name), recorded by the elevated
+	// install from the app folder it installed from (REPAIR
+	// 2091, High 4). Path+name identity alone trusts any
+	// same-named executable planted in a user-writable client
+	// folder (a portable/custom install) with full control of
+	// this SYSTEM service; the pin means the file must also be
+	// byte-for-byte the one the administrator installed. A
+	// client with no pin, or a mismatched one, is refused —
+	// the app's recovery is the elevated reinstall, which
+	// re-pins (after an app update, one UAC prompt). The
+	// residual is unsigned binaries themselves (owner-held):
+	// the pin is recorded at install, not signed, so it stops
+	// planting, not a replaced app folder the user then
+	// reinstalls from.
+	ClientHashes map[string]string
 }
 
 // clientExecutables are the app's own pipe clients.
@@ -106,16 +125,69 @@ var clientExecutables = map[string]bool{
 
 // clientIdentityOK reports whether the program at path may use the
 // service: a known app executable, in the recorded app folder or the
-// service's own folder when one is known. Update and uninstall are
-// stricter (adminClientOK).
+// service's own folder when one is known, byte-for-byte the
+// executable the elevated install pinned (ClientHashes).
+// Update and uninstall are stricter (adminClientOK).
 func (s *Server) clientIdentityOK(path string) bool {
 	if !s.cfg.RequireClientIdentity {
 		return true
 	}
-	if !clientExecutables[strings.ToLower(programName(path))] {
+	name := strings.ToLower(programName(path))
+	if !clientExecutables[name] {
 		return false
 	}
-	return s.clientDirOK(path)
+	if !s.clientDirOK(path) {
+		return false
+	}
+	return s.clientHashOK(name, path)
+}
+
+// hashClientFile is the SHA-256 (hex) of the file at path;
+// tests replace it.
+var hashClientFile = func(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// clientHashOK verifies path against the install-time pin for
+// name. The TUN executable beside the service itself is
+// compared with the running service's own file instead: a
+// service update replaces that file (signed, applyUpdate)
+// without an install to re-pin it, and it must still be able
+// to ask for its own removal.
+func (s *Server) clientHashOK(name, path string) bool {
+	want := strings.ToLower(strings.TrimSpace(s.cfg.ClientHashes[name]))
+	if name == "firefox-vpn-tun.exe" && absoluteWinDir(s.cfg.InstallDir) &&
+		normalizePath(dirOf(path)) == normalizePath(s.cfg.InstallDir) &&
+		normalizePath(dirOf(s.cfg.Self)) == normalizePath(s.cfg.InstallDir) {
+		selfHash, err := hashClientFile(s.cfg.Self)
+		if err != nil {
+			return false
+		}
+		want = selfHash
+	}
+	if want == "" {
+		logx.Warn("TUN service: no hash pin recorded for client %s; refusing until the app reinstalls the service", name)
+		return false
+	}
+	got, err := hashClientFile(path)
+	if err != nil {
+		logx.Warn("TUN service: hashing client %s failed err=%s", name, logx.Err(err))
+		return false
+	}
+	if got != want {
+		logx.Warn("TUN service: client %s does not match its install-time hash pin; refusing", name)
+		return false
+	}
+	return true
 }
 
 func (s *Server) clientDirOK(path string) bool {

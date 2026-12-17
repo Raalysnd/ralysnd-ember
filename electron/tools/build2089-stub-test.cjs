@@ -35,6 +35,6 @@ ok(/getElementById\('v2ray-connect-chip'\)[\s\S]{0,300}toggleConnect\('v2ray'\)/
 ok(!/isConnectedWord\(engineState\.get\('v2ray'\)\) \? 'Disconnect' : 'Connect'/.test(app), 'old chip two-state paint gone');
 ok(/#route-connect\.unproven/.test(css) && /\.chipbtn\.unproven/.test(css) && /\.chipbtn\.lit/.test(css), 'CSS: unproven/lit faces on both buttons');
 ok(/BUILD 2089: an Unproven engine's core is LIVE/.test(app), 'homeWordEngine returns Unproven engine (Home Disconnect)');
-ok(app.includes('v2090') && app.includes("lines.push('Build: 2090')"), 'stamps 2090');
+ok(app.includes('v2091') && app.includes("lines.push('Build: 2091')"), 'stamps 2091');
 console.log(`${count-fails}/${count} pass`);
 process.exit(fails ? 1 : 0);

@@ -431,6 +431,7 @@ const SYNC_IO_DISPOSITIONS = [
 const SYNC_SPAWN_DISPOSITIONS = [
   ['host/killswitch-helper.js', 'killswitchDisarmSync', '#25', 'session-end disarm: one helper invocation, 5 s timeout, never throws — async cannot run on the sync settle path, and leaving the block behind violates the Dec 9 security constraint'],
   ['host/sysproxy.js', 'sysproxyRestoreSync', '#25', 'session-end proxy restore: one helper invocation, 5 s timeout, never throws — async cannot run on the sync settle path, and leaving the proxy pointed at a closed local port violates the Dec 9 security constraint'],
+  ['host/win-service.js', 'stopServiceSyncRun', '#25', 'REPAIR 2091 M18 session-end TUN service stop: one sc.exe stop, 1.5 s timeout, ownership-gated in tun-manager, never throws — async SCM stop-prove cannot run on the sync settle path, and leaving FirefoxVPNTun resident violates the Dec 9 leaves-behind constraint'],
 ];
 function sectionSyncIo() {
   console.log('I. sync-IO caches on the Mozilla-token + vault paths (scan F-09)');
