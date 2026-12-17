@@ -1033,12 +1033,13 @@ function sectionPins() {
        cleanup.includes('SweepStaleSecureDirs;'),
       'U: 2091 CI fix 3 — CleanupSecureDir removes its own folder verified, then sweeps stale ones (install abort + uninstall both)');
     ok((build.match(/Filter '\*\.tmp'/g) || []).length === 1 &&
-       (build.match(/Assert-SmokeNoSecureTmp -Dir \$smokeNew/g) || []).length === 4 &&
+       (build.match(/Assert-SmokeNoSecureTmp -Dir \$smokeNew/g) || []).length === 5 &&
        build.includes('survived the INSTALL in {app}') &&
        build.includes('survived the uninstall in {app}') &&
        build.includes('survived the foreign-TUN INSTALL in {app}') &&
-       build.includes('survived the foreign-TUN uninstall in {app}'),
-      'I: 2091 CI fix 3/4 — smoke asserts no ACL-locked *.tmp folder after BOTH installs and BOTH uninstalls (phase-localizing, one shared helper since fix 4)');
+       build.includes('survived the foreign-TUN uninstall in {app}') &&
+       build.includes('survived the genuine-legacy uninstall in {app}'),
+      'I: 2091 CI fix 3/4 + 2093 — smoke asserts no ACL-locked *.tmp folder after both installs and all three uninstalls (phase-localizing, one shared helper since fix 4)');
   }
   /* REPAIR 2091 CI smoke fix 4 (CI 50104747581) regression
    * lock: install-phase *.tmp asserts passed, the
@@ -1065,11 +1066,12 @@ function sectionPins() {
        helper.includes('Start-Sleep -Seconds 2') &&
        helper.includes('still present after a bounded ${PollSeconds} s poll'),
       'I: 2091 CI fix 4 — Assert-SmokeNoSecureTmp polls bounded by PollSeconds, then throws (never an unbounded wait, never a silent pass)');
-    ok((build.match(/-PollSeconds 60\r?$/gm) || []).length === 2 &&
+    ok((build.match(/-PollSeconds 60\r?$/gm) || []).length === 3 &&
        (build.match(/-PollSeconds 0\r?$/gm) || []).length === 2 &&
        build.includes("Label 'survived the uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60") &&
-       build.includes("Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60"),
-      'I: 2091 CI fix 4 — BOTH uninstall *.tmp asserts poll 60 s; BOTH install asserts stay immediate (PollSeconds 0)');
+       build.includes("Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60") &&
+       build.includes("Label 'survived the genuine-legacy uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60"),
+      'I: 2091 CI fix 4 + 2093 — all three uninstall *.tmp asserts poll 60 s; BOTH install asserts stay immediate (PollSeconds 0)');
     ok(helper.includes('surviving folder: $($folder.FullName)') &&
        helper.includes('Get-ChildItem $folder.FullName -Recurse -Force') &&
        helper.includes("Name LIKE '%unins%'") &&
@@ -1085,7 +1087,7 @@ function sectionPins() {
        flat.includes('is EMPTY (or unreadable)'),
       'U: 2091 CI fix 4 — RemoveSecureTree logs the surviving path AND its contents (named file vs empty/ACL-stranded folder)');
   }
-  ok(/\[int\]\$BuildNumber = 2092/.test(build), 'I: BuildNumber default is 2092 (re-pinned per build, BUILD 2089)');
+  ok(/\[int\]\$BuildNumber = 2093/.test(build), 'I: BuildNumber default is 2093 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');
   ok(build.includes("'foundation2050-stub-test.cjs'") && build.includes("'installer2050-stub-test.cjs'"),
@@ -1111,12 +1113,13 @@ function sectionPins() {
    * its own /LOG path; the log-tail helper + tail-on-throw
    * pins hold for those two. The RUNNING variant's Log2
    * paths and seed-pipe disposal order pin died with it. */
-  // REPAIR 2091 (High 2) + 2092 (lane D Low 11): 6 Inno
-  // invocations — STOPPED Setup + uninstaller, foreign-TUN
-  // Setup + uninstaller, custom-folder Setup + delete-data
-  // uninstaller — each /LOG=<path>.
-  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 6,
-    'I: FIX14 — all 6 Inno invocations carry /LOG=<per-variant path> (2092)');
+  // REPAIR 2091 (High 2) + 2092 (lane D Low 11) + 2093
+  // (M1 genuine-legacy leg): 8 Inno invocations — STOPPED
+  // Setup + uninstaller, foreign-TUN Setup + uninstaller,
+  // genuine-legacy Setup + uninstaller, custom-folder
+  // Setup + delete-data uninstaller — each /LOG=<path>.
+  ok((build.match(/"\/LOG=\$smoke(Setup|Unins)Log1"/g) || []).length === 8,
+    'I: FIX14 — all 8 Inno invocations carry /LOG=<per-variant path> (2093)');
   ok(build.includes('"/LOG=$smokeSetupLog1"') && build.includes('"/LOG=$smokeUninsLog1"') &&
      !build.includes('smokeSetupLog2') && !build.includes('smokeUninsLog2'),
     'I: FIX14 — the STOPPED variant has its own Setup and uninstaller log paths; no RUNNING-variant Log2 paths remain');
@@ -1146,8 +1149,54 @@ function sectionPins() {
     ok(build.includes('ember2092-foreign-old') && build.includes('/DELETEDATA') && build.includes('other-client:socks=127.0.0.1:10808'),
       'I: 2092 Low11 — smoke covers foreign HKCU folder, delete-data, foreign proxy/backup shapes');
   }
-  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 6,
-    'I: FIX14 — the log tail is attached to ALL 6 Setup/uninstaller failure throws (2092)');
+  /* REPAIR 2093 (rescan 2092 M1 + L5): Inno legacy TUN
+   * ownership is bound to the LIVE binary's branding (the
+   * Go BinaryBound rule) — stale legacy marker/ClientDir
+   * beside an unbranded foreign binary is foreign, never
+   * stopped; legacy folder cleanup needs marker + branded
+   * exe or captured proof. Smoke: stale marker INSIDE the
+   * legacy folder + Ember ClientDir + a RUNNING compiled
+   * dummy (same-PID asserts), a genuine branded-legacy
+   * migration leg, a logged-off profile hive leg, and the
+   * wizard exe driven to its welcome window. */
+  {
+    const iss = fs.readFileSync(path.join(winWork, 'app/windows/installer/firefox-vpn.iss'), 'utf8');
+    const brandFn = iss.slice(iss.indexOf('function TunBinaryBranded'), iss.indexOf('function TunServiceOwnership'));
+    ok(brandFn.includes('LoadStringFromFile(Path, Raw)') &&
+       brandFn.includes("Pos('Ralysnd Ember', Raw) > 0") &&
+       brandFn.includes('Raw: AnsiString'),
+      'I: 2093 M1 — TunBinaryBranded reads the live exe bytes in Pascal and string-checks Ember branding (Go binaryBranded twin)');
+    const ownFn = iss.slice(iss.indexOf('function TunServiceOwnership'), iss.indexOf('// EmberServiceOwnership'));
+    ok(ownFn.includes('TunMarkerPresent(LegacyDir) or') &&
+       ownFn.indexOf('TunBinaryBranded(Bin)') > ownFn.indexOf('TunMarkerPresent(LegacyDir) or') &&
+       ownFn.includes('stale proof; foreign, left running and untouched (REPAIR 2093 M1)'),
+      'I: 2093 M1 — legacy ownership requires marker/ClientDir proof AND live-binary branding; unbranded is foreign (fail-closed skip, never stopped)');
+    const foldersFn = iss.slice(iss.indexOf('function RemoveTunServiceFolders'), iss.indexOf('// AbortTunFolderStuck'));
+    ok(foldersFn.includes("TunMarkerPresent(Legacy) and") &&
+       foldersFn.includes("TunBinaryBranded(AddBackslash(Legacy) + 'firefox-vpn-tun.exe')") &&
+       foldersFn.includes('a stale marker alone deletes nothing; REPAIR 2093 M1'),
+      'I: 2093 M1 — legacy folder cleanup is marker + branded exe (or captured proof), never a stale marker alone');
+    ok(build.includes('Set-Content "$smokeLegacyDir\\ember-owner.marker"') &&
+       build.includes('Set-ItemProperty -Path $smokeTunParams -Name ClientDir -Value $smokeNew') &&
+       build.includes('Start-Service FirefoxVPNTun') &&
+       build.includes('System.ServiceProcess') &&
+       build.includes('$foreignTun.ProcessId -ne $smokeForeignPid'),
+      'I: 2093 L5 — smoke seeds the stale marker INSIDE the legacy folder + Ember ClientDir and a RUNNING compiled dummy, same-PID never-stop asserts');
+    ok(build.includes('ember2093-branded-firefox-vpn-tun.exe') &&
+       build.includes('genuine legacy Ember TUN claimed by branding-bound proof'),
+      'I: 2093 M1 — smoke genuine-legacy leg proves the Pascal branding scan accepts the real Ember binary and migrates it');
+    ok(build.includes('New-LocalUser -Name $smokeHiveUser') &&
+       build.includes('CreateProfile') &&
+       build.includes('logged-off profile proxy was not restored'),
+      'I: 2093 L5 — smoke logged-off profile hive leg (throwaway user, NTUSER.DAT restore asserted)');
+    ok(build.includes("MainWindowTitle -eq 'Ralysnd Ember Setup'") &&
+       build.includes('CloseMainWindow()') &&
+       build.includes('wizard exe NOT driven') &&
+       build.includes('embedded setup payload extracted'),
+      'I: 2093 L5 — smoke drives the wizard exe to its welcome window when WebView2 is present; absence is named, never a silent skip');
+  }
+  ok((build.match(/\(Get-SmokeInnoLogTail \$smoke/g) || []).length === 8,
+    'I: FIX14 — the log tail is attached to ALL 8 Setup/uninstaller failure throws (2093)');
   /* BUILD 2061 (W-UNINSTALL): the install-over smoke covers
    * uninstall-with-app-running — the v2060 verdict's blocked
    * uninstall. The app is left running by the 2061 leg, a

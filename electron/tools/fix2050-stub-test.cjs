@@ -75,7 +75,7 @@ function sectionEntry() {
 
 /* ---------- D. converge step 2, narrow ---------- */
 async function sectionConvergeStep2(tmp) {
-  const { Converge, EMBER_KNOWN_SOCKS_PORTS } = require(path.join(hostDir, 'converge'));
+  const { Converge, EMBER_KNOWN_SOCKS_PORTS, EMBER_SYSTEM_PROXY_BYPASS } = require(path.join(hostDir, 'converge'));
   const mk = (name, proxy, listening) => {
     const dir = path.join(tmp, name); fs.mkdirSync(dir, { recursive: true });
     const journalPath = path.join(dir, 'converge-journal.json');
@@ -87,7 +87,7 @@ async function sectionConvergeStep2(tmp) {
     return { deps, state, journalPath };
   };
   /* Ember-shaped stranded: 127.0.0.1:10809 (Mozilla SOCKS block), nobody listening */
-  const a = mk('a', { enabled: true, server: '127.0.0.1:10809', port: 10809 }, false);
+  const a = mk('a', { enabled: true, server: '127.0.0.1:10809', port: 10809, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, false);
   const sumA = await new Converge(a.deps).runConverge();
   ok(a.state.released === 1 && sumA.steps[0].changed === 1, 'D: Ember-shaped stranded proxy is RELEASED');
   const jA = JSON.parse(fs.readFileSync(a.journalPath, 'utf8'));
@@ -103,7 +103,7 @@ async function sectionConvergeStep2(tmp) {
   const sumC = await new Converge(c.deps).runConverge();
   ok(c.state.released === 0 && sumC.steps[0].changed === 0, 'D: no proxy configured → no-op');
   /* Ember port but still served: not stranded */
-  const d = mk('d', { enabled: true, server: '127.0.0.1:10808', port: 10808 }, true);
+  const d = mk('d', { enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, true);
   await new Converge(d.deps).runConverge();
   ok(d.state.released === 0, 'D: an Ember port with a live listener is not stranded — kept');
   /* FIX ROUND 2 (B-5 residue) — HOSTILE fixtures: a block port
@@ -121,13 +121,14 @@ async function sectionConvergeStep2(tmp) {
   await new Converge(g.deps).runConverge();
   ok(g.state.released === 0 && !fs.existsSync(g.journalPath),
     'D: a per-protocol value with ANY foreign entry is foreign as a whole — untouched');
-  const h = mk('h', { enabled: true, server: 'http=127.0.0.1:10808;https=localhost:10809', port: 10809 }, false);
+  const h = mk('h', { enabled: true, server: 'http=127.0.0.1:10808;https=localhost:10809', port: 10809, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, false);
   await new Converge(h.deps).runConverge();
-  ok(h.state.released === 1, 'D: a per-protocol value whose entries are ALL loopback block ports is Ember-shaped — released');
+  ok(h.state.released === 0 && !fs.existsSync(h.journalPath),
+    'D: REPAIR 2093 (M2) a per-protocol value is a shape Ember never writes — foreign even with Ember bypass, untouched');
   /* FIX ROUND 2 (B-5) — the HONEST release seam: a failing
    * release leaves the journal PENDING, never settles applied,
    * and the proxy is unchanged. */
-  const i = mk('i', { enabled: true, server: '127.0.0.1:10809', port: 10809 }, false);
+  const i = mk('i', { enabled: true, server: '127.0.0.1:10809', port: 10809, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, false);
   let releaseAttempts = 0;
   i.deps.releaseSystemProxy = async () => { releaseAttempts++; throw new Error('reg.exe exited 1'); };
   const sumI = await new Converge(i.deps).runConverge();

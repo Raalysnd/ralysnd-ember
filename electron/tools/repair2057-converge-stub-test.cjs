@@ -13,7 +13,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const hostDir = path.join(__dirname, '..', 'host');
-const { Converge, Journal } = require(path.join(hostDir, 'converge'));
+const { Converge, Journal, EMBER_SYSTEM_PROXY_BYPASS } = require(path.join(hostDir, 'converge'));
 
 let fails = 0, count = 0;
 const ok = (cond, name, extra) => {
@@ -152,7 +152,7 @@ async function main() {
     const logs = [];
     let released = 0;
     const deps = baseDeps(path.join(dir, 'j.json'), logs, {
-      readSystemProxy: async () => ({ enabled: true, server: '127.0.0.1:10808', port: 10808 }),
+      readSystemProxy: async () => ({ enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }),
       proxyNotePort: async () => 10808,
       releaseSystemProxy: async () => { released++; },
       /* NO isListening seam */
@@ -168,7 +168,7 @@ async function main() {
     const logsB = [];
     let releasedB = 0;
     const depsB = baseDeps(path.join(dirB, 'j.json'), logsB, {
-      readSystemProxy: async () => ({ enabled: true, server: '127.0.0.1:10808', port: 10808 }),
+      readSystemProxy: async () => ({ enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }),
       proxyNotePort: async () => 10808,
       isListening: async () => true,   // port still served → not stranded
       releaseSystemProxy: async () => { releasedB++; },

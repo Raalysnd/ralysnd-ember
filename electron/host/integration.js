@@ -664,7 +664,11 @@ function buildConvergeDeps(deps) {
   if (deps.proxySeam && typeof deps.proxySeam.readSystemProxy === 'function'
       && typeof deps.proxySeam.releaseSystemProxy === 'function') {
     out.readSystemProxy = () => deps.proxySeam.readSystemProxy();
-    out.releaseSystemProxy = () => deps.proxySeam.releaseSystemProxy();
+    /* REPAIR 2093 (M2): forward the exact claimed server —
+     * the seam restores the pre-Ember backup for THAT server
+     * through the Go helper; dropping it here would restore
+     * nothing (or the wrong setting). */
+    out.releaseSystemProxy = (server) => deps.proxySeam.releaseSystemProxy(server);
     if (typeof deps.proxySeam.isListening === 'function') {
       out.isListening = (port) => deps.proxySeam.isListening(port);
     }

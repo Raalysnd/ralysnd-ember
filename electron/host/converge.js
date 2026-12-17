@@ -19,10 +19,15 @@
  * 2059 engine cut: 1 aether-guard, 6 OpenVPN sweep, 7 warp/wg
  * stores — the original step numbers are kept):
  *   2. stranded system-proxy release — released ONLY if it is
- *      ours (EVERY entry of the proxy value is a loopback host
- *      on the setter-note port or a known local SOCKS port —
- *      host AND port, fix round 2) and the port serves nobody;
- *      a foreign proxy is left exactly as found;
+ *      ours in the FULL shape the Go helper writes (REPAIR
+ *      2093, rescan 2092 M2): enabled, server exactly
+ *      [socks=]127.0.0.1:<setter-note or known SOCKS port>,
+ *      ProxyOverride exactly Ember's bypass list, and no PAC
+ *      (AutoConfigURL) — and the port serves nobody. The
+ *      endpoint alone proves nothing (socks=127.0.0.1:10808 is
+ *      v2rayN's default too); a foreign proxy is left exactly
+ *      as found, and release RESTORES the pre-Ember backup
+ *      through the helper, never a bare ProxyEnable=0;
  *   3. surviving engine children of a previous run, NAMED by
  *      image + PID in the host log — attempt-with-
  *      SeDebugPrivilege first (the normative orphan behaviour,
@@ -204,10 +209,14 @@ class Converge {
   /* deps (all seams injectable; absent seam = step skipped):
    * { log, journalPath, stateDir, now,
    *   // step 2
-   *   readSystemProxy() → {enabled, server, port} | null,
+   *   readSystemProxy() → {enabled, server, port, override,
+   *     script} | null   (override = ProxyOverride bypass,
+   *     script = AutoConfigURL PAC, ''/null when unset),
    *   proxyNotePort() → int | null   (our setter's note),
    *   isListening(port) → Promise<bool>|bool,
-   *   releaseSystemProxy() → Promise|any,
+   *   releaseSystemProxy(server) → Promise|any  (the exact
+   *     ProxyServer value claimed; the seam restores the
+   *     pre-Ember backup for that server),
    *   // step 3
    *   listProcesses() → [{pid, image}] | Map<pid, image>,
    *   engineImages: [basename, ...]  (default: core-paths exe names),
@@ -277,30 +286,31 @@ class Converge {
   /* Step 2 — stranded system proxy: release only if ours
    * AND the port serves nobody now. Journal-before-change:
    * the proxy's current state is recorded before release.
-   * FIX ROUND 2 (B-5 residue): "ours" is an ENDPOINT test —
-   * host AND port. Every entry of the ProxyServer value must
-   * parse to a LOOPBACK host (127.0.0.1 / localhost / ::1)
-   * AND a port that is either the legacy setter note's port
-   * or one of Ember's KNOWN local SOCKS ports (the fixed
-   * port block, study §2.7: knownSocksPorts). A foreign host
-   * on a block port (a corporate hostname, a LAN IP) is NOT
-   * Ember's shape and is never touched; a per-protocol value
-   * is judged per entry, never last-port-wins; an entry that
-   * does not parse fails the test closed. */
+   * REPAIR 2093 (rescan 2092 M2): "ours" is the FULL shape
+   * the Go helper writes (core/internal/desktop/
+   * sysproxy_windows.go isOurs/isOurFamily + the installer
+   * claim), never the endpoint alone — socks=127.0.0.1:10808
+   * is v2rayN's default, and the old endpoint-only claim
+   * (loopback host + block/note port, per-entry) switched a
+   * closed v2rayN's system proxy off at every Ember launch,
+   * without restoring any backup. The claim now requires
+   * ALL of: enabled; server exactly [socks=]127.0.0.1:<port>
+   * with the port the setter note or in Ember's SOCKS block
+   * (the two forms Ember writes: socks=… for V2Ray, bare for
+   * the Mozilla core — localhost/::1/per-protocol values are
+   * shapes Ember never writes and fail closed); ProxyOverride
+   * byte-identical to Ember's bypass list; no PAC script
+   * (AutoConfigURL empty/absent — the helper removes it while
+   * its setting is in place). A seam that does not report
+   * override/script proves nothing and claims nothing. The
+   * release hands the exact server to the seam, which
+   * restores the pre-Ember backup through the Go helper
+   * (which re-proves the same full shape before writing). */
   async _stepSystemProxy(rec) {
     const d = this.deps;
     if (!d.readSystemProxy || !d.releaseSystemProxy) { this._skip(rec, 'no system-proxy seam is wired in this build (skip-and-log)'); return; }
     const proxy = await d.readSystemProxy();
     if (!proxy || !proxy.enabled) return;
-    const endpoints = parseProxyEndpoints(proxy.server);
-    if (!endpoints || !endpoints.length) {
-      if (proxy.port || proxy.server) {
-        this._log('ember-host: converge system-proxy: the system proxy value (' +
-          (proxy.server || proxy.port) + ') does not parse to a loopback endpoint — ' +
-          'ownership unprovable, left exactly as found');
-      }
-      return;
-    }
     let notePort = null;
     if (typeof d.proxyNotePort === 'function') notePort = await d.proxyNotePort();
     /* M4: the ownership block is the SOCKS list WITHOUT the
@@ -309,41 +319,38 @@ class Converge {
      * SOCKS endpoint — it is MLM's proven preferred port,
      * shared with MLM's own loopback HTTP server, so a
      * system proxy aimed at 127.0.0.1:35281 proves nothing
-     * about Ember ownership: it may be MLM's stranded shape,
-     * and without the liveness seam the release would proceed
-     * on SOCKS evidence alone. Step 2 leaves a 35281 proxy
+     * about Ember ownership. Step 2 leaves a 35281 proxy
      * exactly as found; the HTTP API port is never released
      * by this step. */
     const block = (Array.isArray(d.knownSocksPorts) ? d.knownSocksPorts.map(Number) : [])
       .filter((p) => p !== EMBER_HTTP_API_PORT);
-    const ours = endpoints.every((e) => LOOPBACK_HOSTS.has(e.host) &&
-      ((notePort != null && Number(notePort) === e.port) || block.includes(e.port)));
-    if (!ours) {
-      this._log('ember-host: converge system-proxy: a system proxy points at ' +
-        endpoints.map((e) => e.host + ':' + e.port).join(', ') +
-        ' but it is not ours (not an Ember loopback SOCKS endpoint) — left exactly as found');
+    const claim = emberSystemProxyClaim(proxy, block, notePort);
+    if (!claim.ours) {
+      this._log('ember-host: converge system-proxy: a system proxy is enabled (' +
+        String(proxy.server || '(no server)') + ') but it is not ours in the full ' +
+        'Ember shape (' + claim.why + ') — left exactly as found');
       return;
     }
+    const port = claim.port;
     if (d.isListening) {
-      for (const e of endpoints) {
-        if (await d.isListening(e.port)) return;   // still served: not stranded
-      }
+      if (await d.isListening(port)) return;   // still served: not stranded
     } else {
       /* L-18 (2057): the liveness test this step's contract
        * wants cannot run — the release proceeds as before, but
        * NEVER silently: the absent seam is named in the log. */
       this._log('ember-host: converge system-proxy: isListening seam ABSENT — ' +
-        'releasing our stranded proxy (' + (proxy.server || endpoints[0].port) +
+        'releasing our stranded proxy (' + proxy.server +
         ') WITHOUT the liveness test (no seam exists to prove the port serves nobody)');
     }
     const entry = this.journal.record('system-proxy', 'release-stranded-proxy',
-      { enabled: proxy.enabled, server: proxy.server || '', port: endpoints[0].port });
+      { enabled: proxy.enabled, server: proxy.server, port,
+        override: proxy.override, script: proxy.script || '' });
     if (!entry) {
       /* M-10 (2057): no durable journal record — the change
        * must NOT be made (journal-before-change). */
       rec.error = 'journal record failed — stranded proxy NOT released';
       this._log('ember-host: converge system-proxy: journal record FAILED — ' +
-        'our stranded proxy (' + (proxy.server || endpoints[0].port) +
+        'our stranded proxy (' + proxy.server +
         ') was NOT released (journal-before-change does not hold)');
       return;
     }
@@ -351,24 +358,29 @@ class Converge {
      * rejected release (or one returned as an Error) leaves
      * the journal entry PENDING (the step-7 pattern) and the
      * step reports the failure; it never settles 'applied'
-     * over a proxy that is still set. */
+     * over a proxy that is still set. REPAIR 2093: a helper
+     * result still reporting ours:true is likewise a failed
+     * restore, never an applied release. */
     let relErr = null;
     try {
-      const r = await d.releaseSystemProxy();
+      const r = await d.releaseSystemProxy(proxy.server);
       if (r instanceof Error) relErr = r;
+      else if (r && typeof r === 'object' && r.ours === true) {
+        relErr = new Error('the system proxy still reports as Ember\'s after restore');
+      }
     } catch (e) { relErr = e; }
     if (relErr) {
       this.journal.settle(entry, 'pending');
       rec.error = String((relErr && relErr.message) || relErr);
       this._log('ember-host: converge system-proxy: release of our stranded proxy (' +
-        (proxy.server || endpoints[0].port) + ') FAILED: ' + rec.error +
+        proxy.server + ') FAILED: ' + rec.error +
         ' — journal entry left pending, proxy unchanged');
       return;
     }
     this.journal.settle(entry, 'applied');
     rec.changed++;
     this._log('ember-host: converge system-proxy: released our stranded proxy (' +
-      (proxy.server || endpoints[0].port) + ') — nothing serves that port');
+      proxy.server + ') and restored the pre-Ember setting — nothing serves that port');
   }
 
   /* Step 3 — surviving engine children. NORMATIVE orphan
@@ -530,6 +542,41 @@ const EMBER_KNOWN_SOCKS_PORTS = [10808, 10809, 10810, 10811, 11811, 10812,
  * hostname, a LAN IP — is a FOREIGN proxy. */
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '::1']);
 
+/* Ember's exact ProxyOverride bypass list — byte-identical
+ * to systemProxyBypass in core/internal/desktop/
+ * sysproxy_windows.go (the Go helper writes it on every set
+ * and its isOurs claim requires it; the installer claim
+ * requires the same). The stub suite pins this string
+ * against the Go source so the two cannot drift. */
+const EMBER_SYSTEM_PROXY_BYPASS = 'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>';
+
+/* emberSystemProxyClaim(proxy, block, notePort) →
+ * { ours:true, port } | { ours:false, why }. The full-shape
+ * claim of step 2 (see _stepSystemProxy): the JS mirror of
+ * the Go helper's isOurs, narrowed to Ember's known ports.
+ * `why` names the failed leg for the log; it never carries
+ * the PAC/bypass values themselves. */
+function emberSystemProxyClaim(proxy, block, notePort) {
+  if (!proxy || !proxy.enabled) return { ours: false, why: 'not enabled' };
+  const m = /^(?:socks=)?127\.0\.0\.1:(\d{1,5})$/.exec(String(proxy.server || ''));
+  if (!m) return { ours: false, why: 'server is not the [socks=]127.0.0.1:<port> form Ember writes' };
+  const port = Number(m[1]);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535 ||
+      !((notePort != null && Number(notePort) === port) || (block || []).includes(port))) {
+    return { ours: false, why: 'port ' + port + ' is not an Ember SOCKS port' };
+  }
+  if (proxy.override !== EMBER_SYSTEM_PROXY_BYPASS) {
+    return { ours: false, why: 'ProxyOverride is not Ember\'s exact bypass list' };
+  }
+  if (proxy.script != null && String(proxy.script) !== '') {
+    return { ours: false, why: 'a PAC setup script (AutoConfigURL) is set, which Ember removes while its setting is in place' };
+  }
+  if (!('script' in proxy)) {
+    return { ours: false, why: 'the seam did not report AutoConfigURL — ownership unprovable' };
+  }
+  return { ours: true, port };
+}
+
 /* parseProxyEndpoints(server) → [{host, port}] | null.
  * Parses a WinINET ProxyServer value PER ENTRY: a plain
  * "host:port", a scheme-prefixed "http://host:port" /
@@ -569,4 +616,5 @@ function parseProxyEndpoints(server) {
 }
 
 module.exports = { Converge, Journal, JOURNAL_FILE, defaultStateDir,
-  EMBER_KNOWN_SOCKS_PORTS, EMBER_HTTP_API_PORT, LOOPBACK_HOSTS, parseProxyEndpoints };
+  EMBER_KNOWN_SOCKS_PORTS, EMBER_HTTP_API_PORT, LOOPBACK_HOSTS, parseProxyEndpoints,
+  EMBER_SYSTEM_PROXY_BYPASS, emberSystemProxyClaim };

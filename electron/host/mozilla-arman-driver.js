@@ -89,11 +89,20 @@ class MozillaCoreUnavailable extends Error {
 }
 
 class MozillaCoreApiError extends Error {
-  constructor(statusCode, message) {
+  /* REPAIR 2093 (rescan 2092 M3): the decoded body rides the
+   * error — Go's 409 exit answer is
+   * {"exiting":false,"powered_off":true,"error":"the proxy is
+   * off, but …"} (dashboard_api.go handleAppExit) and the
+   * powered_off FIELD is the contract; folding only .error
+   * into the message threw the field away and stop() then
+   * regex-searched the message for a word Go never sends. */
+  constructor(statusCode, message, body) {
     super(message);
     this.name = 'MozillaCoreApiError';
     this.statusCode = statusCode;
     this.message = message;
+    this.body = body && typeof body === 'object' ? body : null;
+    this.poweredOff = !!(this.body && this.body.powered_off === true);
   }
 }
 
@@ -355,7 +364,7 @@ class MozillaCoreApi {
         const message = decoded && typeof decoded.error === 'string'
           ? decoded.error
           : `HTTP ${res.status}`;
-        throw new MozillaCoreApiError(res.status, message);
+        throw new MozillaCoreApiError(res.status, message, decoded);
       }
       return decoded && typeof decoded === 'object' ? decoded : {};
     } catch (err) {
@@ -509,11 +518,13 @@ class MozillaCoreApi {
       if (res.status !== 200) {
         const text = await res.text().catch(() => '');
         let message = `HTTP ${res.status}`;
+        let parsedBody = null;
         try {
           const parsed = JSON.parse(text);
+          if (parsed && typeof parsed === 'object') parsedBody = parsed;
           if (parsed && typeof parsed.error === 'string') message = parsed.error;
         } catch { /* Not JSON: the status says enough. */ }
-        throw new MozillaCoreApiError(res.status, message);
+        throw new MozillaCoreApiError(res.status, message, parsedBody);
       }
       if (!res.body) return finish({ done: true, pingedAt: null, measured: 0 });
       const reader = res.body.getReader();
@@ -616,9 +627,14 @@ class MozillaCoreApi {
 // ---------------------------------------------------------------------------
 
 class MozillaCoreProcess {
-  constructor({ executable, dataDir }) {
+  constructor({ executable, dataDir, killAdoptedCore }) {
     this.executable = executable;
     this.dataDir = dataDir;
+    /* REPAIR 2093 (rescan 2092 L4): best-effort kill seam for
+     * an adopted core whose API/token cannot be read — the
+     * host wires its exact-image-path process seam; absent =
+     * stop() can only fail honestly (never claim success). */
+    this._killAdoptedCore = typeof killAdoptedCore === 'function' ? killAdoptedCore : null;
     this._process = null;
     this._running = false;
     this._startedAt = null;
@@ -841,10 +857,33 @@ class MozillaCoreProcess {
         try {
           await withTimeout(api.exitCore(), 3000);
         } catch (e) {
-          const poweredOff = e && e.statusCode === 409 && /powered_off/.test(String(e.message || ''));
+          /* REPAIR 2093 (M3): the FIELD is the contract —
+           * Go's 409 body is {"exiting":false,"powered_off":
+           * true,"error":"the proxy is off, but …"} and the
+           * message never contains the word powered_off, so
+           * the old message regex never matched and stop
+           * threw over a core that had powered off. */
+          const poweredOff = e && e.statusCode === 409 &&
+            (e.poweredOff === true || !!(e.body && e.body.powered_off === true));
           const gone = e && e.name === 'MozillaCoreUnavailable';
           if (!poweredOff && !gone) throw e;
         }
+      } else if (this._killAdoptedCore) {
+        /* REPAIR 2093 (L4): no API/token could be read, so
+         * exitCore cannot be asked. The host seam checks for
+         * a live process at the exact core image path and
+         * kills it; true = none found or all killed. False
+         * or a throw = a resident core may remain — fail
+         * honestly instead of reporting stopped. */
+        const cleared = await withTimeout(
+          Promise.resolve().then(() => this._killAdoptedCore(this.executable)), 3000);
+        if (!cleared) {
+          throw new Error('Mozilla core API/token unreadable and an adopted core ' +
+            'at the exact image path could not be stopped — it may still be resident');
+        }
+      } else {
+        throw new Error('Mozilla core API/token unreadable and no adopted-core ' +
+          'kill seam is wired — cannot prove the core stopped');
       }
       if (this._process === child) this._process = null;
       this._running = false;

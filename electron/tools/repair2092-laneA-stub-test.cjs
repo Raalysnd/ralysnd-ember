@@ -211,9 +211,26 @@ async function main() {
     let exited = 0;
     await proc.stop({ exitCore: async () => { exited++; return { exiting: true }; } });
     check('B adopted stop calls exitCore with no child', exited === 1);
-    const err = new Error('powered_off'); err.statusCode = 409;
-    await proc.stop({ exitCore: async () => { throw err; } });
-    check('B adopted stop treats 409 powered_off as stopped', true);
+    /* REPAIR 2093 (M3): REAL Go payload — dashboard_api.go
+     * handleAppExit's exact 409 body over a real HTTP server
+     * through the driver's real _json. The old invented
+     * `new Error('powered_off')` fixture is what let the
+     * message-regex contract ship broken. */
+    const http2093 = require('http');
+    const { MozillaCoreApi } = require(path.join(hostDir, 'mozilla-arman-driver'));
+    const srv2093 = http2093.createServer((req, res) => {
+      res.writeHead(409, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ exiting: false, powered_off: true,
+        error: 'the proxy is off, but this copy is not hosted by the tray or ' +
+          'the desktop app; stop it where it runs (its terminal, or systemd)' }));
+    });
+    await new Promise((r) => srv2093.listen(0, '127.0.0.1', r));
+    try {
+      const api2093 = new MozillaCoreApi(
+        { baseUri: 'http://127.0.0.1:' + srv2093.address().port, token: 't' });
+      await proc.stop(api2093);
+      check('B adopted stop treats real Go 409 powered_off body as stopped', true);
+    } finally { await new Promise((r) => srv2093.close(r)); }
     let threw = false;
     try { await proc.stop({ exitCore: async () => { const e = new Error('no'); e.statusCode = 500; throw e; } }); }
     catch { threw = true; }

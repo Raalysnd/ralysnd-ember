@@ -17,7 +17,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const hostDir = path.join(__dirname, '..', 'host');
-const { Converge, Journal } = require(path.join(hostDir, 'converge'));
+const { Converge, Journal, EMBER_SYSTEM_PROXY_BYPASS } = require(path.join(hostDir, 'converge'));
 
 let fails = 0, count = 0;
 const ok = (cond, name, extra) => {
@@ -82,7 +82,7 @@ function fixture(opts) {
 async function main() {
   /* ---- ordering: the 5 steps run in the §2.6 order ---- */
   {
-    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808 }, notePort: 10808,
+    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, notePort: 10808,
       tunResidue: [{ id: 'tun-1' }], awgResidue: [{ id: 'awg-1' }], ovpnResidue: undefined });
     const c = new Converge(f.deps);
     await c.runConverge();
@@ -96,7 +96,7 @@ async function main() {
 
   /* ---- step 2: our stranded proxy released (journal first); foreign left byte-identical ---- */
   {
-    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808 }, notePort: 10808 });
+    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, notePort: 10808 });
     const c = new Converge(f.deps);
     const sum = await c.runConverge();
     ok(f.order.includes('2:release-proxy'), 'CONV stranded own proxy is released');
@@ -113,7 +113,7 @@ async function main() {
     ok(!f2.order.includes('2:release-proxy'), 'CONV foreign proxy (note port mismatch) is left exactly as found');
     ok(!fs.existsSync(f2.journalPath), 'CONV foreign-proxy run wrote no journal (nothing changed)');
     /* our port but still served → not stranded */
-    const f3 = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808 },
+    const f3 = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' },
       notePort: 10808, listening: true });
     const c3 = new Converge(f3.deps);
     await c3.runConverge();
@@ -192,7 +192,7 @@ async function main() {
 
   /* ---- idempotence: a second run over the converged machine changes nothing ---- */
   {
-    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808 }, notePort: 10808,
+    const f = fixture({ proxy: { enabled: true, server: '127.0.0.1:10808', port: 10808, override: EMBER_SYSTEM_PROXY_BYPASS, script: '' }, notePort: 10808,
       procs: [{ pid: 111, image: 'C:\\app\\xray\\xray.exe' }], tunResidue: [{ id: 'tun-1' }] });
     let proxyReleased = false;
     f.deps.releaseSystemProxy = async () => { proxyReleased = true; f.deps.readSystemProxy = async () => null; };

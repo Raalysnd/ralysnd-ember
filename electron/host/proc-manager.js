@@ -165,6 +165,24 @@ function emitLine(lineBuf, onLine) {
 
 function isTunProc(name) { return String(name).startsWith('tun-'); }
 
+/* REPAIR 2093 (L3 ping CPU, renderer-fallback leg): the
+ * v2ray-manager throwaway cores already run GOMAXPROCS=1
+ * (host/v2ray-manager.js xraySpawnEnv), but the renderer's
+ * fallback ping/speed/validate path spawns its throwaway
+ * cores through THIS manager (proc.start, names
+ * 'v2ray-ping' / 'v2ray-ping-<slot>' in
+ * renderer/v2ray-subs.js, scratch 'xray-speedtest' in
+ * renderer/app.js) and inherited the host env untouched —
+ * up to 16 fallback cores x NumCPU Ps again. Cap exactly
+ * those throwaway names on the Go cores (xray/sing-box);
+ * the connect cores ('xray'/'singbox') and every other
+ * engine keep full parallelism. */
+function isThrowawayPingProc(name, key) {
+  return (key === 'xray' || key === 'singbox') &&
+    (name === 'v2ray-ping' || /^v2ray-ping-\d+$/.test(name) ||
+     name === 'xray-speedtest');
+}
+
 /* REPAIR 2092 (B-L5): kill a child whose job assignment failed
  * and wait (bounded) for it to actually die before the start
  * is refused — SIGKILL/TerminateProcess first (the child just
@@ -469,6 +487,18 @@ class ProcManager {
      * the core. Other engines' env is untouched. */
     if (resolved.key === 'xray' && this.geoAssets && typeof this.geoAssets.xrayEnv === 'function') {
       env = this.geoAssets.xrayEnv(env);
+    }
+    /* REPAIR 2093 (L3, renderer-fallback leg): throwaway
+     * ping/speed/validate cores get GOMAXPROCS=1, same
+     * case-variant strip as v2ray-manager's xraySpawnEnv —
+     * an inherited gomaxprocs=16 must not race the
+     * canonical key in the Windows env block. Host-set
+     * only: _validateSpec still refuses renderer env. */
+    if (isThrowawayPingProc(name, resolved.key)) {
+      for (const k of Object.keys(env)) {
+        if (k.toUpperCase() === 'GOMAXPROCS') delete env[k];
+      }
+      env.GOMAXPROCS = '1';
     }
     const wrapped = this.job ? this.job.wrapSpawn(resolved.exePath, args)
       : { exe: resolved.exePath, args };

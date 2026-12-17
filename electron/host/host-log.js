@@ -361,8 +361,20 @@ const DISK_SCRUB_RES = [
    * scrubber missed — email, profile paths (username), every
    * IPv6 shape, auth-scheme credentials. */
   [/\b[^\s@'")]+@[^\s@'")]+/g, '[email]'],
-  [/([A-Za-z]:[\\/]Users[\\/])[^\\/\s'")]+/gi, '$1[user]'],
-  [/([\\/]Users[\\/])[^\\/\s'")]+/gi, '$1[user]'],
+  /* REPAIR 2093 (L1/B-L1): the profile segment is the WHOLE
+   * account name, spaces included (C:\Users\Jane Doe\… leaked
+   * the surname — the old class stopped at the space), and
+   * JSON-escaped separators (C:\\Users\\Jane Doe\\…) match too.
+   * The segment ends at the next separator/quote/comma; with
+   * no trailing separator it eats to end-of-line, fail-closed
+   * like the Go scrubber's [^\\]+ (core/internal/logx). Runs
+   * before the UNC rule so \\server\Users\Jane Doe\… loses
+   * the name as well as the server. Linear: one negated class. */
+  [/([A-Za-z]:[\\/]{1,2}Users[\\/]{1,2})[^\\/'"),;]+/gi, '$1[user]'],
+  [/([\\/]{1,2}Users[\\/]{1,2})[^\\/'"),;]+/gi, '$1[user]'],
+  /* REPAIR 2093 (L1): UNC \\server\share\… — server and share
+   * hidden, the rest of the path kept for diagnosis. */
+  [/\\\\[^\\\s'")]+\\[^\\'"),;]+/g, '\\\\[host]\\\\[share]'],
   [/(\/home\/)[^/\s'")]+/g, '$1[user]'],
   [/\[[0-9a-fA-F:.]*:[0-9a-fA-F:.]*\](?::\d{1,5})?/g, '[ip]'],
   [/\b[0-9a-fA-F]{0,4}::[0-9a-fA-F:.]*(?:%[A-Za-z0-9_-]+)?\b/g, '[ip]'],
@@ -380,7 +392,13 @@ const DISK_SCRUB_RES = [
    * -> myserver:443) — no dot for the host rule to catch. */
   [/\b(tcp|udp):[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1:[host]:$2'],
   [/(->\s*)[a-z0-9][a-z0-9-]*:(\d{1,5})\b/gi, '$1[host]:$2'],
-  [/\b(password|passwd|token|secret|authorization|cookie|api[-_]?key|private[-_]?key|psk|otp|pin)\b(\s*[:=]\s*)\S+/gi, '$1$2[redacted]'],
+  /* REPAIR 2093 (L1): quoted label and/or value — JSON
+   * {"password":"…"} / {"privateKey":"…"} and 'token': '…'
+   * leaked verbatim because the quote sat between the label
+   * and the colon. The value is a quoted string or a run
+   * ending at whitespace/quote/comma/brace, so following JSON
+   * fields survive. One linear pass, no nested quantifiers. */
+  [/(["']?\b(?:password|passwd|passphrase|pwd|token|access[-_]?token|refresh[-_]?token|secret|authorization|cookie|session|api[-_]?key|private[-_]?key|public[-_]?key|psk|otp|pin)\b["']?\s*[:=]\s*)("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\s"',;\]}]+)/gi, '$1[redacted]'],
   [/\b[A-Za-z0-9+/=_-]{40,}\b/g, '[token]'],
 ];
 /* Labels that legitimately precede :<number> in diagnostics —
@@ -388,9 +406,51 @@ const DISK_SCRUB_RES = [
 const DISK_SCRUB_SAFE_LABELS = new Set(['port', 'code', 'pid', 'exit', 'state',
   'http', 'https', 'tcp', 'udp', 'socks', 'listen', 'index', 'ms', 'id',
   'argc', 'size', 'count', 'timeout', 'version', 'build', 'line', 'error']);
+/* REPAIR 2093 (L1): space-separated label values leaked
+ * verbatim (dial <host>, token <value>, exit <host>) — only
+ * the label[:=]value shape was covered. Two extra linear
+ * passes redact the value after a credential/destination
+ * label, guarded by a diagnostic-word set so ordinary prose
+ * survives byte-identical (exit code 0, token expires,
+ * password required, dial failed, session closed). A value
+ * that IS a diagnostic word is kept; anything else after
+ * these labels is treated as the secret/host it names.
+ * Callbacks run only on label matches — the common line pays
+ * two regex scans and nothing else (lag priority). */
+const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
+  'missing failed failure changed reset strength auth authentication mode ' +
+  'check checks policy consent banner started closed opened established ' +
+  'locked unlocked enabled disabled accepted denied timeout ok success ' +
+  'successful ready available unavailable present absent found set unset ' +
+  'empty none null true false is was are the a an not no for to of in on ' +
+  'at by with from this that it its new old current valid verified ' +
+  'verification login user username account service services file files ' +
+  'key keys value values length count type name id code status error ' +
+  'errors attempt attempts retry retries limit limits window windows ' +
+  'bucket buckets rate rates header headers field fields based using ' +
+  'used use uses point points node nodes host hosts server servers ' +
+  'endpoint endpoints relay relays list lists total version result ' +
+  'results reason reasons path paths interface adapter route routes ' +
+  'table tables names ids types address addresses resolved resolving ' +
+  'connecting connected disconnected online offline unknown exit exits ' +
+  'dial dialing via through without tcp udp http https socks proxy ' +
+  'proxies tunnel tunnels link links hop hops peer peers gateway ' +
+  'gateways dns ip ipv4 ipv6 port ports latency ping pings ms second ' +
+  'seconds minute minutes state states phase phases reason').split(' '));
+const DISK_SCRUB_CRED_SPACE_RE =
+  /\b(password|passwd|passphrase|pwd|private[\s_-]?key|api[\s_-]?key|access[\s_-]?token|refresh[\s_-]?token|token|secret|authorization|cookie|session|psk|otp|pin)(\s+(?:(?:is|cookie|token|key|id|value)\s+)?)("[^"\s]+"|'[^'\s]+'|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)/gi;
+const DISK_SCRUB_DEST_SPACE_RE =
+  /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
 function scrubChildLineForDisk(text) {
   let out = String(text == null ? '' : text);
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
+  out = out.replace(DISK_SCRUB_CRED_SPACE_RE, (m, label, sep, value) =>
+    DISK_SCRUB_DIAG_VALUES.has(value.replace(/[.]+$/, '').toLowerCase())
+      ? m : label + sep + '[redacted]');
+  out = out.replace(DISK_SCRUB_DEST_SPACE_RE, (m, label, sep, value, port) =>
+    (/^\d+$/.test(value) ||
+     DISK_SCRUB_DIAG_VALUES.has(value.replace(/[.]+$/, '').toLowerCase()))
+      ? m : label + sep + '[host]' + (port || ''));
   /* Generic single-label host:port (dial myserver:443). */
   out = out.replace(/\b([a-z][a-z0-9-]{1,30}):(\d{2,5})\b/gi, (m, label, port) =>
     DISK_SCRUB_SAFE_LABELS.has(label.toLowerCase()) ? m : '[host]:' + port);
@@ -1760,7 +1820,7 @@ function exportHeader(all, truncatedFrom) {
   /* BUILD 2086: stamp the build in the export header — an
    * owner report must say which build produced it. */
   return 'Ralysnd Ember — service log export (scrubbed: destinations and credentials removed)\n' +
-    'Build: 2092\n' +
+    'Build: 2093\n' +
     'Generated: ' + new Date().toISOString() + '\n' +
     (truncatedFrom
       ? 'Truncated: newest ' + all.length + ' of ' + truncatedFrom +

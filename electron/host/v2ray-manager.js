@@ -59,8 +59,19 @@ const MAX_REDIRECTS = 3;
 const MAX_SUB_BODY_BYTES = 5 * 1024 * 1024;
 const METRICS_PORT = 49201; // fallback only; connects allocate per-session
 /* BUILD 2063 fix (owner order): per-sub ping is 16-concurrent,
- * the PattNG shape. This default is LOCKED by the wb suite. */
+ * the PattNG shape. This default is LOCKED by the wb suite.
+ * REPAIR 2093 (L3 ping CPU): 16 STAYS (owner-ordered) — the
+ * CPU cut is per-core, not fewer cores: every throwaway core
+ * runs GOMAXPROCS=1 (xraySpawnEnv below; a Go core otherwise
+ * defaults to one P per logical CPU, so 16 cores x N Ps is
+ * scheduler/GC thread thrash for a one-request probe) and the
+ * batch pool staggers each slot's FIRST spawn by
+ * slot * PING_SPAWN_STAGGER_MS so 16 cores do not initialise
+ * (process create, geo load, AV scan) in the same tick. The
+ * stagger is before spawn, outside the measured round trip,
+ * and later waves desync naturally on ping variance. */
 const PING_CONCURRENCY_DEFAULT = 16;
+const PING_SPAWN_STAGGER_MS = 15;
 
 /* parseMetricsVars(text) → { upBytes, downBytes } | null.
  * Xray's /debug/vars serves JSON whose "stats" object carries keys of
@@ -217,17 +228,42 @@ function createV2rayManager(deps) {
    * same asset dir as the connect spawn in proc-manager. */
   const geoAssets = deps.geoAssets || null;
   function xraySpawnEnv(engine) {
-    if (engine === 'singbox') return undefined;
-    if (geoAssets && typeof geoAssets.xrayEnv === 'function') return geoAssets.xrayEnv(process.env);
-    const env = Object.assign({}, process.env);
-    /* BUILD 2064 fix F2 (adversarial M-3): strip every case
-     * variant — Windows env names are case-insensitive, so a
-     * lowercase xray_location_asset would survive an exact-case
-     * delete and redirect the core. Bundled default; never
-     * inherit a stray override. */
-    for (const k of Object.keys(env)) {
-      if (k.toUpperCase() === 'XRAY_LOCATION_ASSET') delete env[k];
+    /* REPAIR 2093 (L3 ping CPU): EVERY throwaway core this
+     * manager spawns (ping/speed/validate, xray AND sing-box —
+     * both Go) gets GOMAXPROCS=1. A probe core serves one
+     * request; the Go default (one P per logical CPU) makes
+     * 16 concurrent ping cores spawn 16 x NumCPU scheduler/GC
+     * threads and thrash the owner's PC. One P per core keeps
+     * the owner-ordered 16 concurrency at a fraction of the
+     * CPU. The CONNECT core (proc-manager) is untouched — it
+     * carries real traffic and keeps full parallelism.
+     * sing-box used to inherit the host env untouched
+     * (undefined); it now gets the same explicit copy, so an
+     * inherited GOMAXPROCS cannot re-widen it either. */
+    let env;
+    if (engine === 'singbox') {
+      env = Object.assign({}, process.env);
+    } else if (geoAssets && typeof geoAssets.xrayEnv === 'function') {
+      env = geoAssets.xrayEnv(process.env);
+    } else {
+      env = Object.assign({}, process.env);
+      /* BUILD 2064 fix F2 (adversarial M-3): strip every case
+       * variant — Windows env names are case-insensitive, so a
+       * lowercase xray_location_asset would survive an exact-case
+       * delete and redirect the core. Bundled default; never
+       * inherit a stray override. */
+      for (const k of Object.keys(env)) {
+        if (k.toUpperCase() === 'XRAY_LOCATION_ASSET') delete env[k];
+      }
     }
+    /* Same case-variant discipline for GOMAXPROCS: an inherited
+     * `gomaxprocs=16` must not race the canonical key on
+     * Windows (case-insensitive env block, first match wins
+     * unpredictably). Strip all variants, set exactly one. */
+    for (const k of Object.keys(env)) {
+      if (k.toUpperCase() === 'GOMAXPROCS') delete env[k];
+    }
+    env.GOMAXPROCS = '1';
     return env;
   }
   const allChildren = new Set();
@@ -568,7 +604,7 @@ function createV2rayManager(deps) {
     const fallbackPin = normalizePin(p && p.fallbackPin);
     if (p && p.fallbackPin && !/^[0-9a-f]{64}$/.test(fallbackPin)) throw new Error('subscription fallback certificate pin is not a SHA-256 fingerprint (64 hex chars)');
     const hwid = String((p && p.hwid) || '');
-    const headers = { 'User-Agent': 'Ralysnd-Ember/2092' }; // BUILD 2083: build stamp
+    const headers = { 'User-Agent': 'Ralysnd-Ember/2093' }; // BUILD 2083: build stamp
     if (hwid) headers['x-hwid'] = hwid;
     /* BUILD 2062 FIX (review W-3): one pin for BOTH URLs was
      * wrong — the fallback is a different host with a different
@@ -664,6 +700,16 @@ function createV2rayManager(deps) {
      * 'ping cancelled' (the renderer does not mark the profile
      * failed for a user stop), never a tunnel failure. */
     const runId = String((p && p.runId) || '');
+    if (pingRunCancelled(runId)) throw new Error('ping cancelled');
+    /* REPAIR 2093 (L3): batch-pool spawn stagger (slot *
+     * PING_SPAWN_STAGGER_MS on a slot's first core). Slept
+     * BEFORE spawn and before the port check, so it never
+     * enters the measured round trip; the cancelled checks
+     * around it mean Stop during the stagger spawns nothing.
+     * Direct callers pass no delay. Clamped so a stray caller
+     * value cannot park a measurement. */
+    const spawnDelayMs = Math.max(0, Math.min(2000, Math.floor(Number(p && p.spawnDelayMs) || 0)));
+    if (spawnDelayMs > 0) await new Promise((r) => setTimeout(r, spawnDelayMs));
     if (pingRunCancelled(runId)) throw new Error('ping cancelled');
     await assertPortFree(socksPort);
     if (pingRunCancelled(runId)) throw new Error('ping cancelled');
@@ -770,6 +816,10 @@ function createV2rayManager(deps) {
   }
   async function batchWorker(batch, slot) {
     batch.workersAlive++;
+    /* REPAIR 2093 (L3): stagger only this slot's FIRST spawn
+     * (see PING_SPAWN_STAGGER_MS); a prefilter failure does not
+     * consume it — no core was spawned. */
+    let firstSpawn = true;
     try {
       for (;;) {
         if (batch.cancelled) return;
@@ -796,9 +846,11 @@ function createV2rayManager(deps) {
           try {
             const socksPort = POOL_PORT_BASE + slot;
             const configText = rewriteSocksPort(item.configText, socksPort);
+            const spawnDelayMs = firstSpawn ? slot * PING_SPAWN_STAGGER_MS : 0;
+            firstSpawn = false;
             const r = measureImpl
-              ? await measureImpl({ configText, socksPort, runId: batch.runId, key: item.key, engine: item.engine })
-              : await pingProfile({ configText, socksPort, runId: batch.runId, engine: item.engine });
+              ? await measureImpl({ configText, socksPort, runId: batch.runId, key: item.key, engine: item.engine, spawnDelayMs })
+              : await pingProfile({ configText, socksPort, runId: batch.runId, engine: item.engine, spawnDelayMs });
             if (batch.cancelled) return; // landed after Stop: not counted, profile untouched
             result = { key: item.key, ms: Number(r.ms), error: null, viaTunnel: true };
           } catch (e) {
@@ -1001,4 +1053,4 @@ function createV2rayManager(deps) {
   return { fetchSubscription, pingProfile, pingBatch, pingBatchState, cancelPingRun, cancelPingRunSync, activePingChildren, speedTest, validateConfig, readStats, sweepStaleTempConfigs, tempFileCount: () => tempFiles.size };
 }
 
-module.exports = { createV2rayManager, parseMetricsVars, coreErrorDetail, DELAY_TEST_URL, METRICS_PORT, FETCH_TIMEOUT_MS, PING_TIMEOUT_MS, PING_CONCURRENCY_DEFAULT };
+module.exports = { createV2rayManager, parseMetricsVars, coreErrorDetail, DELAY_TEST_URL, METRICS_PORT, FETCH_TIMEOUT_MS, PING_TIMEOUT_MS, PING_CONCURRENCY_DEFAULT, PING_SPAWN_STAGGER_MS };

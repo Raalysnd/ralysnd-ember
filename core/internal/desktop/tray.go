@@ -268,10 +268,17 @@ func (a *trayApp) setRestartEnabled2092(on bool) {
 		return
 	}
 	a.restartStateSet, a.lastRestartOn = true, on
+	// REPAIR 2093 (L2): actually push the state to the menu
+	// item — the 2092 body called itself, so the guard above
+	// swallowed the change and Restart stayed enabled (a fake
+	// state) even while the service was unreachable.
+	if a.mRestart == nil {
+		return
+	}
 	if on {
-		a.setRestartEnabled2092(true)
+		a.mRestart.Enable()
 	} else {
-		a.setRestartEnabled2092(false)
+		a.mRestart.Disable()
 	}
 }
 

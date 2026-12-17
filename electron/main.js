@@ -413,6 +413,36 @@ function mozillaCoreProcess() {
     _mozillaCoreProcess = new MozillaCoreProcess({
       executable: path.join(coreDir(), 'firefox-vpn-core.exe'),
       dataDir: mozillaDataDir(),
+      /* REPAIR 2093 (L4): adopted core + unreadable API/token.
+       * Exact-image-path only (never basename): list, kill
+       * each match via the reap seam (PID-reuse re-verified),
+       * true only when none remain. */
+      killAdoptedCore: async (executable) => {
+        const { canonical } = require('./host/core-paths');
+        const want = canonical(String(executable || ''));
+        const list = await processSeam.listProcesses();
+        const rows = list instanceof Map
+          ? [...list.entries()].map(([pid, image]) => ({ pid, image }))
+          : (list || []);
+        const matches = rows.filter((p) => p && p.pid !== process.pid &&
+          canonical(String(p.image || '')) === want);
+        if (!matches.length) return true;
+        try {
+          hostLog.log('ember-host: mozilla stop: API/token unreadable — stopping ' +
+            matches.length + ' adopted core process(es) at the exact image path (pid ' +
+            matches.map((m) => m.pid).join(', ') + ')');
+        } catch {}
+        if (typeof processSeam.enableDebugPrivilege === 'function') {
+          try { await processSeam.enableDebugPrivilege(); } catch { /* kill may still work */ }
+        }
+        let all = true;
+        for (const m of matches) {
+          let killed = false;
+          try { killed = !!(await processSeam.killProcess(m.pid, m.image)); } catch { killed = false; }
+          if (!killed) all = false;
+        }
+        return all;
+      },
     });
   }
   return _mozillaCoreProcess;
@@ -470,10 +500,47 @@ async function mozillaEnsureCore(opts) {
  * for the proxy to restore. The log poller stops with it. */
 async function mozillaStopDriverCore() {
   const proc = mozillaCoreProcess();
+  /* REPAIR 2093 (L4): the poller's cached api is a located
+   * client from ensure time — capture it BEFORE stopping the
+   * poll (which nulls it). The old shape swallowed a locate
+   * failure into api=null and stop(null) reported success
+   * over a live adopted core. Now: retry the locate (token
+   * rotation / a mid-write token file is transient), fall
+   * back to the cached api, and only then hand stop() the
+   * null — where the driver proves no exact-path core is
+   * resident (kill seam) or throws honestly. A failure is
+   * host-logged by name and rethrown: disconnect shows it,
+   * quit records the step failed — never a silent success
+   * over a resident core. Leaves behind: nothing new; the
+   * kill seam is the same exact-image reap converge uses. */
+  const cachedApi = mozillaLogPollApi;
   stopMozillaLogPoll();
   let api = null;
-  try { api = await mozillaDriverApi(); } catch { api = null; }
-  await proc.stop(api);
+  let locateErr = null;
+  for (let attempt = 0; attempt < 3 && !api; attempt++) {
+    try { api = await mozillaDriverApi(); } catch (e) {
+      locateErr = e;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 150));
+    }
+  }
+  if (!api && cachedApi) {
+    api = cachedApi;
+    try {
+      hostLog.log('ember-host: mozilla stop: API/token locate failed (' +
+        String((locateErr && locateErr.message) || locateErr) +
+        ') — using the cached dashboard client from ensure time');
+    } catch {}
+  }
+  try {
+    await proc.stop(api);
+  } catch (e) {
+    try {
+      hostLog.log('ember-host: mozilla stop FAILED: ' +
+        String((e && e.message) || e) +
+        ' — the core may still be resident');
+    } catch {}
+    throw e;
+  }
   return mozillaDriverState();
 }
 /* BUILD 2060: the tailer's replacement — the core's log API,
@@ -654,10 +721,23 @@ async function hostCall(method, params) {
   return svcRouter(method, params);
 }
 /* FIX ROUND 1 (B-5): converge step 2's real seam — the
- * current user's WinINET proxy (HKCU Internet Settings) read
- * and released via reg.exe, ASYNC only. Wired only on win32;
- * Converge releases ONLY the Ember-shaped stranded shape
- * (known local SOCKS ports) and journals before changing. */
+ * current user's WinINET proxy (HKCU Internet Settings),
+ * ASYNC only. Wired only on win32; Converge releases ONLY
+ * the full Ember shape (REPAIR 2093, rescan 2092 M2) and
+ * journals before changing.
+ * REPAIR 2093 (M2): the read now carries the WHOLE shape —
+ * ProxyOverride (bypass) and AutoConfigURL (PAC) beside
+ * ProxyEnable/ProxyServer — because the endpoint alone is
+ * not ownership (socks=127.0.0.1:10808 is v2rayN's default;
+ * the old seam never read bypass/PAC, so converge claimed a
+ * closed v2rayN's proxy at launch and bare-disabled it).
+ * The release no longer writes ProxyEnable=0 via reg.exe:
+ * it runs the Go helper's restore for the exact claimed
+ * server, which re-proves the full shape in Go
+ * (sysproxy_windows.go isOurs) and RESTORES the pre-Ember
+ * backup (PreviousProxy) instead of discarding it, then
+ * announces the WinINET change. Leaves behind: the user's
+ * own previous setting, exactly as a normal quit restore. */
 const { execFile: _execFileCb } = require('child_process');
 const REG_EXE = /^[A-Za-z]:\\Windows$/i.test(process.env.SystemRoot || '')
   ? process.env.SystemRoot + '\\System32\\reg.exe' : 'C:\\Windows\\System32\\reg.exe';
@@ -673,22 +753,42 @@ function _regQueryValue(name) {
 }
 const wininetProxySeam = process.platform === 'win32' ? {
   async readSystemProxy() {
-    const enable = await _regQueryValue('ProxyEnable');
-    const server = await _regQueryValue('ProxyServer');
-    if (!server) return { enabled: enable === '0x1', server: '', port: null };
-    const m = /:(\d+)\s*$/.exec(server.replace(/^https?=|^socks=/i, ''));
-    return { enabled: enable === '0x1', server, port: m ? parseInt(m[1], 10) : null };
+    const [enable, server, override, script] = await Promise.all([
+      _regQueryValue('ProxyEnable'),
+      _regQueryValue('ProxyServer'),
+      _regQueryValue('ProxyOverride'),
+      _regQueryValue('AutoConfigURL'),
+    ]);
+    const srv = server || '';
+    const m = /:(\d+)\s*$/.exec(srv.replace(/^https?=|^socks=/i, ''));
+    /* override/script ride verbatim (null = value absent —
+     * for AutoConfigURL that is the no-PAC state the helper
+     * leaves; a missing ProxyOverride can never equal
+     * Ember's exact bypass, so the claim fails closed). */
+    return { enabled: enable === '0x1', server: srv,
+      port: m ? parseInt(m[1], 10) : null, override, script };
   },
-  /* FIX ROUND 2 (B-5): the release is HONEST — a failed
-   * reg.exe write REJECTS, so Converge leaves its journal
-   * entry pending and reports the failure instead of
-   * settling 'applied' over a proxy that is still set. */
-  releaseSystemProxy() {
-    return new Promise((resolve, reject) => {
-      _execFileCb(REG_EXE, ['add', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
-        '/v', 'ProxyEnable', '/t', 'REG_DWORD', '/d', '0', '/f'], { windowsHide: true, timeout: 5000 },
-        (err) => (err ? reject(err) : resolve()));
-    });
+  /* REPAIR 2093 (M2): restore-through-the-helper release.
+   * HONEST (fix round 2): a helper failure REJECTS, so
+   * Converge leaves its journal entry pending instead of
+   * settling 'applied' over a proxy that is still set; a
+   * result still reporting ours:true is rejected here too.
+   * A server this session itself set is never "stranded" —
+   * converge runs unawaited at launch and must not restore
+   * away a proxy a connect just landed. */
+  async releaseSystemProxy(server) {
+    const srv = String(server || '');
+    if (!srv) throw new Error('converge system-proxy release: no claimed server');
+    if (sysproxyServer === srv) {
+      throw new Error('converge system-proxy release: ' + srv +
+        ' was set by this session — not stranded, left in place');
+    }
+    const r = await sysproxyRun('restore', { server: srv });
+    if (r && r.ours === true) {
+      throw new Error('converge system-proxy release: the helper still reports ' +
+        srv + ' as Ember\'s after restore');
+    }
+    return r;
   },
   isListening(port) {
     return new Promise((resolve) => {
@@ -1397,7 +1497,7 @@ function isNewerVersion(tag, current) {
  * matched the real -b<build> name and every channel update was
  * invisible. The build number in the name is the comparison
  * that matters (version stays 2.2.0 across builds). */
-const CURRENT_BUILD = 2092; // re-pinned per build (stamps)
+const CURRENT_BUILD = 2093; // re-pinned per build (stamps)
 function windowsAssetVersion(assetName) {
   const m = /^Ralysnd-Ember-(\d+\.\d+\.\d+)(?:-b\d+)?-Windows-Setup-x64\.exe$/.exec(String(assetName || ''));
   return m ? m[1] : null;

@@ -48,7 +48,7 @@
 # the pipeline so a CI runner death preserves the completed steps'
 # logs + timings and pinpoints the death section. Full runs every
 # section in the original order (the local full-run behaviour).
-param([string]$AppVersion, [int]$BuildNumber = 2092, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
+param([string]$AppVersion, [int]$BuildNumber = 2093, # BUILD 2083 bump (scan M-1 rule): keep in sync with .github/workflows/windows.yml (every stage passes it explicitly).
     [ValidateSet('Full', 'Locks', 'Build', 'ContractSuite', 'TierB', 'Package', 'Smoke')][string]$Stage = 'Full')
 $ErrorActionPreference = 'Stop'
 
@@ -547,6 +547,8 @@ $stubSuites = @(
     'repair2092-laneA-stub-test.cjs',
     'repair2092-laneC-stub-test.cjs',
     'repair2092-integration-stub-test.cjs',
+    'repair2093-host-stub-test.cjs',
+    'repair2093-lane-goperf-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).
@@ -1317,14 +1319,17 @@ if (-not $elevated2050) {
             -DisplayName 'Ralysnd Ember Service' -StartupType Manual | Out-Null
         Write-Host 'SMOKE: seeded 2049 per-user install + RalysndEmberService registration'
         # The silent per-machine upgrade (S2.8 steps 1-7).
-        # BUILD 2060: the smoke drives the INNER Inno setup exe
-        # directly ($setupName-inner.exe), NOT the primary Setup
-        # exe — the primary exe is the wizard (WebView2 GUI) and
-        # cannot run headless on the runner. The install logic
-        # under test is the .iss either way; the wizard-Setup exe
-        # itself is proven by the Package-stage gates (go
-        # version -m module check + payload size + hash) and by
-        # the PC verification (a real wizard-driven install).
+        # BUILD 2060: the install legs drive the INNER Inno
+        # setup exe directly ($setupName-inner.exe), NOT the
+        # primary Setup exe — the primary exe is the wizard
+        # (WebView2 GUI) with no silent CLI, so it cannot run
+        # the silent install sequence. The install logic under
+        # test is the .iss either way. REPAIR 2093 (rescan
+        # 2092 L5): the wizard exe itself is now also driven
+        # in the last leg below (launched to its welcome
+        # window, payload extraction proven, closed cleanly)
+        # when the WebView2 runtime is present; a full
+        # wizard-clicked install remains PC verification.
         # TIER-(B) FIX 6 sweep note: this Start-Process launches
         # the Inno Setup binary, NOT the packaged Electron exe —
         # it is not a Chromium process, so '--disable-gpu' does
@@ -1487,7 +1492,13 @@ if (-not $elevated2050) {
         Set-ItemProperty -Path $smokeProxyBackupKey -Name ProxyOverride -Value '<local>'
         Set-ItemProperty -Path $smokeInetKey -Name ProxyEnable -Value 1
         Set-ItemProperty -Path $smokeInetKey -Name ProxyServer -Value 'socks=127.0.0.1:10808'
-        Set-ItemProperty -Path $smokeInetKey -Name ProxyOverride -Value 'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>'
+        # REPAIR 2093 (L5): one definition of Ember's exact
+        # bypass list — the HKCU seed here and the logged-off
+        # hive seed below must both match the .iss
+        # EmberProxyBypass constant or the restore rightly
+        # refuses to claim the proxy.
+        $smokeEmberBypass = 'localhost;127.*;10.*;172.16.*;172.17.*;172.18.*;172.19.*;172.20.*;172.21.*;172.22.*;172.23.*;172.24.*;172.25.*;172.26.*;172.27.*;172.28.*;172.29.*;172.30.*;172.31.*;192.168.*;<local>'
+        Set-ItemProperty -Path $smokeInetKey -Name ProxyOverride -Value $smokeEmberBypass
         Remove-ItemProperty -Path $smokeInetKey -Name AutoConfigURL -ErrorAction SilentlyContinue
         # REPAIR 2091 (Low): %ProgramData%\Lantern is shared
         # with a real Lantern — a keep uninstall must not
@@ -1579,26 +1590,67 @@ if (-not $elevated2050) {
         if (-not $smokeKept -or $smokeKept.KeptDataIn -ne $smokeNew) { throw "SMOKE 2092: KeptDataIn does not note the kept data folder (got $($smokeKept.KeptDataIn))" }
         Write-Host 'SMOKE 2091: leaves-behind OK (no TUN service, no legacy or TunService folder, no HKLM entry, no legacy adapter, no WFP filters, pre-Ember proxy restored, shared Lantern folder kept)'
         # REPAIR 2091 (High 2) + 2092 (lane D Medium 2/3,
-        # High 1, Low 11): a FOREIGN FirefoxVPNTun in the
-        # REAL shape — binary in Program Files\Firefox VPN —
-        # with STALE Ember proofs (Owner registry value +
-        # canonical-folder marker, the Ember-first-then-real-
-        # Firefox-VPN residue) and a forged KeptDataIn
-        # pointing at the legacy folder must survive BOTH an
-        # install and an uninstall untouched. A foreign
-        # v2rayN proxy on Ember's server + a foreign-owned
-        # PreviousProxy backup must likewise survive.
+        # High 1, Low 11) + 2093 (rescan 2092 M1/L5): a
+        # FOREIGN FirefoxVPNTun in the REAL shape — binary in
+        # Program Files\Firefox VPN, RUNNING — with the full
+        # STALE Ember proof set the Ember-first-then-real-
+        # Firefox-VPN sequence leaves behind: the marker
+        # INSIDE the legacy folder itself, a canonical-folder
+        # marker, the Owner value, a ClientDir under the
+        # Ember root, and a forged KeptDataIn pointing at the
+        # legacy folder. Pre-2093 Inno claimed this service
+        # on the legacy marker/ClientDir alone, stopped it in
+        # PrepareToInstall, then aborted when the Go verb
+        # refused it. It must now survive BOTH an install and
+        # an uninstall untouched — same PID still Running
+        # (never stopped), same exe bytes, marker kept — and
+        # Setup must skip loudly (exit 0), never abort. The
+        # dummy is a real compiled service (csc +
+        # ServiceBase), not a text file: a stopped text dummy
+        # cannot show stop damage. Its bytes are asserted
+        # unbranded (no 'Ralysnd Ember'), the exact condition
+        # the branding bound keys on. A foreign v2rayN proxy
+        # on Ember's server + a foreign-owned PreviousProxy
+        # backup must likewise survive.
         $smokeLegacyDir = Join-Path $env:ProgramFiles 'Firefox VPN'
         New-Item -ItemType Directory -Force $smokeLegacyDir | Out-Null
-        'foreign' | Set-Content "$smokeLegacyDir\firefox-vpn-tun.exe" -Encoding utf8
+        $smokeDummySrc = Join-Path $env:TEMP 'ember2093-foreign-tun-dummy.cs'
+        @'
+using System;
+using System.ServiceProcess;
+using System.Threading;
+public class SmokeForeignTun : ServiceBase {
+    private readonly ManualResetEvent stopEvent = new ManualResetEvent(false);
+    public SmokeForeignTun() { ServiceName = "FirefoxVPNTun"; }
+    protected override void OnStart(string[] args) {
+        Thread t = new Thread(delegate() { stopEvent.WaitOne(); });
+        t.IsBackground = true;
+        t.Start();
+    }
+    protected override void OnStop() { stopEvent.Set(); }
+    public static void Main() { ServiceBase.Run(new SmokeForeignTun()); }
+}
+'@ | Set-Content $smokeDummySrc -Encoding ascii
+        $smokeCsc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+        $smokeSvcRef = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\System.ServiceProcess.dll'
+        if (-not (Test-Path $smokeCsc) -or -not (Test-Path $smokeSvcRef)) { throw "SMOKE 2093: csc.exe/System.ServiceProcess.dll not found under Microsoft.NET\Framework64\v4.0.30319 — the running foreign dummy cannot be built, and a stopped text dummy would not prove the never-stop rule (M1/L5)" }
+        & $smokeCsc /nologo /debug- /target:exe "/out:$smokeLegacyDir\firefox-vpn-tun.exe" "/reference:$smokeSvcRef" $smokeDummySrc
+        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: compiling the foreign TUN dummy service FAILED (csc exit $LASTEXITCODE)" }
+        $smokeForeignExeHash = (Get-FileHash "$smokeLegacyDir\firefox-vpn-tun.exe").Hash
+        if ([Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("$smokeLegacyDir\firefox-vpn-tun.exe")).Contains('Ralysnd Ember')) { throw 'SMOKE 2093: the foreign dummy exe carries Ember branding — the M1 shape is void' }
         'foreign' | Set-Content "$smokeLegacyDir\wintun.dll" -Encoding utf8
+        'Ralysnd Ember TUN service' | Set-Content "$smokeLegacyDir\ember-owner.marker" -Encoding utf8
         New-Item -ItemType Directory -Force "$smokeNew\TunService" | Out-Null
         'Ralysnd Ember TUN service' | Set-Content "$smokeNew\TunService\ember-owner.marker" -Encoding utf8
-        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$smokeLegacyDir\firefox-vpn-tun.exe`" service" -DisplayName 'Firefox VPN TUN (2092 smoke foreign dummy)' -StartupType Manual | Out-Null
+        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$smokeLegacyDir\firefox-vpn-tun.exe`" service" -DisplayName 'Firefox VPN TUN (2093 smoke foreign dummy)' -StartupType Manual | Out-Null
         $smokeTunParams = 'HKLM:\SYSTEM\CurrentControlSet\Services\FirefoxVPNTun\Parameters'
         New-Item -Path $smokeTunParams -Force | Out-Null
         Set-ItemProperty -Path $smokeTunParams -Name Owner -Value 'Ralysnd Ember'
-        Set-ItemProperty -Path $smokeTunParams -Name ClientDir -Value $smokeLegacyDir
+        Set-ItemProperty -Path $smokeTunParams -Name ClientDir -Value $smokeNew
+        Start-Service FirefoxVPNTun
+        $smokeForeignPid = (Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'").ProcessId
+        if (-not $smokeForeignPid -or (Get-Service FirefoxVPNTun).Status -ne 'Running') { throw 'SMOKE 2093: the foreign dummy FirefoxVPNTun is not Running before Setup — the never-stop variant did not happen' }
+        Write-Host "SMOKE 2093: foreign FirefoxVPNTun RUNNING (PID $smokeForeignPid) in the legacy folder with stale legacy marker + Ember ClientDir/Owner — Setup and uninstall must never stop it (M1)"
         New-Item -Path 'HKCU:\Software\Ralysnd Ember' -Force | Out-Null
         Set-ItemProperty -Path 'HKCU:\Software\Ralysnd Ember' -Name KeptDataIn -Value $smokeLegacyDir
         Set-ItemProperty -Path $smokeInetKey -Name ProxyEnable -Value 1
@@ -1613,15 +1665,109 @@ if (-not $elevated2050) {
         if ($smokeSetup2.ExitCode -ne 0) { throw "SMOKE 2091: Setup FAILED with a foreign FirefoxVPNTun present (exit $($smokeSetup2.ExitCode))" + (Get-SmokeInnoLogTail $smokeSetupLog1) }
         $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
         if (-not $foreignTun -or $foreignTun.PathName -notmatch 'Firefox VPN\\firefox-vpn-tun\.exe') { throw "SMOKE 2092: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — stale Owner/marker/KeptDataIn claimed it" }
+        if ((Get-Service FirefoxVPNTun).Status -ne 'Running' -or $foreignTun.ProcessId -ne $smokeForeignPid) { throw "SMOKE 2093: Setup STOPPED or restarted the foreign FirefoxVPNTun (status $((Get-Service FirefoxVPNTun).Status), PID $($foreignTun.ProcessId) vs $smokeForeignPid) — stale legacy marker/ClientDir claimed it (M1)" }
+        if ((Get-FileHash "$smokeLegacyDir\firefox-vpn-tun.exe").Hash -ne $smokeForeignExeHash) { throw 'SMOKE 2093: Setup replaced the foreign legacy TUN exe bytes (M1)' }
+        if (-not (Test-Path "$smokeLegacyDir\ember-owner.marker") -or -not (Test-Path "$smokeLegacyDir\wintun.dll")) { throw 'SMOKE 2093: Setup deleted files from the foreign legacy folder (M1)' }
         if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
+        # REPAIR 2093 (M1 positive shape, seeded below after
+        # this uninstall): keep a copy of the REAL branded
+        # TUN exe while it is installed — the genuine legacy
+        # leg proves the Pascal branding scan accepts a real
+        # Ember binary (a Pos that fails on binary bytes
+        # would strand every legacy upgrader as foreign).
+        $smokeBrandedTun = Join-Path $env:TEMP 'ember2093-branded-firefox-vpn-tun.exe'
+        Copy-Item "$smokeNew\core\firefox-vpn-tun.exe" $smokeBrandedTun -Force
+        if (-not [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($smokeBrandedTun)).Contains('Ralysnd Ember')) { throw 'SMOKE 2093: the real TUN exe carries no Ember branding — the Go/Pascal branding bound would refuse genuine legacy installs (M1)' }
         if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the foreign-TUN install' }
         Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN INSTALL in {app} (DeinitializeSetup cleanup)' -LogPath $smokeSetupLog1 -PollSeconds 0
+        # REPAIR 2093 (rescan 2092 L5): logged-off profile
+        # hive smoke. A throwaway local user + profile
+        # (CreateProfile, never logged on — its SID hive is
+        # asserted NOT loaded, the coverage proof) carries
+        # Ember's corroborated proxy + Ember-owned backup +
+        # autostart Run value in its NTUSER.DAT; the
+        # uninstall below must load that hive, restore the
+        # proxy to the backup, drop the backup and the Run
+        # value, and unload — the 2092 Low 5 duty, smoked
+        # for the first time. The account exists only on
+        # this ephemeral runner and is deleted after the
+        # assertions (finally repeats the cleanup guarded).
+        $smokeHiveUser = 'ember2093hive'
+        $smokeHiveSid = $null
+        $smokeHiveProfile = $null
+        $smokeHiveExisting = Get-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
+        if ($smokeHiveExisting) {
+            Get-CimInstance Win32_UserProfile -Filter "SID='$($smokeHiveExisting.SID.Value)'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
+            Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
+        }
+        New-LocalUser -Name $smokeHiveUser -Password (ConvertTo-SecureString 'Ember2093!Smoke#42' -AsPlainText -Force) -AccountNeverExpires -PasswordNeverExpires | Out-Null
+        $smokeHiveSid = (Get-LocalUser -Name $smokeHiveUser).SID.Value
+        if (-not ('EmberSmokeProfile' -as [type])) {
+            Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class EmberSmokeProfile {
+    [DllImport("userenv.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern int CreateProfile(string sid, string userName, StringBuilder profilePath, uint cchProfilePath);
+}
+'@
+        }
+        $smokeHivePathBuf = New-Object Text.StringBuilder 260
+        $smokeHiveHr = [EmberSmokeProfile]::CreateProfile($smokeHiveSid, $smokeHiveUser, $smokeHivePathBuf, [uint32]$smokeHivePathBuf.Capacity)
+        if ($smokeHiveHr -ne 0) { throw "SMOKE 2093: CreateProfile for the logged-off smoke user FAILED (HRESULT $smokeHiveHr) — the logged-off hive leg cannot run (L5)" }
+        $smokeHiveProfile = $smokeHivePathBuf.ToString()
+        if (-not (Test-Path "$smokeHiveProfile\NTUSER.DAT")) { throw "SMOKE 2093: no NTUSER.DAT under the created profile $smokeHiveProfile (L5)" }
+        if (Test-Path "Registry::HKEY_USERS\$smokeHiveSid") { throw 'SMOKE 2093: the smoke profile hive is already LOADED — the logged-off variant did not happen (L5)' }
+        & reg.exe load 'HKU\Ember2093SmokeHive' "$smokeHiveProfile\NTUSER.DAT" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg load of the logged-off NTUSER.DAT FAILED (exit $LASTEXITCODE) (L5)" }
+        try {
+            $smokeHiveInet = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+            $smokeHiveBackup = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\FirefoxVPN\PreviousProxy'
+            $smokeHiveRun = 'Registry::HKEY_USERS\Ember2093SmokeHive\Software\Microsoft\Windows\CurrentVersion\Run'
+            New-Item -Path $smokeHiveInet -Force | Out-Null
+            Set-ItemProperty -Path $smokeHiveInet -Name ProxyEnable -Value 1
+            Set-ItemProperty -Path $smokeHiveInet -Name ProxyServer -Value 'socks=127.0.0.1:10808'
+            Set-ItemProperty -Path $smokeHiveInet -Name ProxyOverride -Value $smokeEmberBypass
+            Remove-ItemProperty -Path $smokeHiveInet -Name AutoConfigURL -ErrorAction SilentlyContinue
+            New-Item -Path $smokeHiveBackup -Force | Out-Null
+            Set-ItemProperty -Path $smokeHiveBackup -Name Owner -Value 'firefox-vpn-core:socks=127.0.0.1:10808'
+            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyEnable -Value 1
+            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyServer -Value 'http://loggedoff.smoke.invalid:8080'
+            Set-ItemProperty -Path $smokeHiveBackup -Name ProxyOverride -Value '<local>'
+            New-Item -Path $smokeHiveRun -Force | Out-Null
+            Set-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -Value "`"$smokeNew\Ralysnd Ember.exe`""
+        } finally {
+            & reg.exe unload 'HKU\Ember2093SmokeHive' | Out-Null
+        }
+        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg unload of the seeded logged-off hive FAILED (exit $LASTEXITCODE) (L5)" }
+        Write-Host "SMOKE 2093: logged-off profile seeded (SID $smokeHiveSid, hive not loaded) — the uninstall must restore its proxy/autostart from NTUSER.DAT (L5)"
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
         if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
         $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
         if (-not $foreignTun -or $foreignTun.PathName -notmatch 'Firefox VPN\\firefox-vpn-tun\.exe') { throw "SMOKE 2092: the foreign FirefoxVPNTun was removed/replaced by the uninstall (PathName=$($foreignTun.PathName)) — stale Owner/marker/KeptDataIn claimed it" }
         if (-not (Test-Path "$smokeLegacyDir\firefox-vpn-tun.exe") -or -not (Test-Path "$smokeLegacyDir\wintun.dll")) { throw 'SMOKE 2092: foreign legacy-folder TUN files were deleted by the uninstall' }
+        if ((Get-Service FirefoxVPNTun).Status -ne 'Running' -or $foreignTun.ProcessId -ne $smokeForeignPid) { throw "SMOKE 2093: the uninstall STOPPED or restarted the foreign FirefoxVPNTun (status $((Get-Service FirefoxVPNTun).Status), PID $($foreignTun.ProcessId) vs $smokeForeignPid) — stale legacy marker/ClientDir claimed it (M1)" }
+        if ((Get-FileHash "$smokeLegacyDir\firefox-vpn-tun.exe").Hash -ne $smokeForeignExeHash) { throw 'SMOKE 2093: the uninstall replaced the foreign legacy TUN exe bytes (M1)' }
+        if (-not (Test-Path "$smokeLegacyDir\ember-owner.marker")) { throw 'SMOKE 2093: the uninstall deleted the stale marker from the foreign legacy folder — the folder was touched (M1)' }
+        # REPAIR 2093 (L5): the logged-off hive was restored
+        # by the uninstall — reload NTUSER.DAT and read it
+        # back, then delete the throwaway user + profile.
+        & reg.exe load 'HKU\Ember2093SmokeHive' "$smokeHiveProfile\NTUSER.DAT" | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "SMOKE 2093: reg load of the logged-off NTUSER.DAT after uninstall FAILED (exit $LASTEXITCODE) (L5)" }
+        try {
+            $smokeHiveAfter = Get-ItemProperty -Path $smokeHiveInet
+            if ($smokeHiveAfter.ProxyEnable -ne 1 -or $smokeHiveAfter.ProxyServer -ne 'http://loggedoff.smoke.invalid:8080') { throw "SMOKE 2093: the logged-off profile proxy was not restored (ProxyEnable=$($smokeHiveAfter.ProxyEnable) ProxyServer=$($smokeHiveAfter.ProxyServer)) — Low 5 duty broken (L5)" }
+            if (Test-Path $smokeHiveBackup) { throw 'SMOKE 2093: the logged-off PreviousProxy backup survived the restore (L5)' }
+            if (Get-ItemProperty -Path $smokeHiveRun -Name 'Ralysnd Ember' -ErrorAction SilentlyContinue) { throw 'SMOKE 2093: the logged-off autostart Run value survived the uninstall (L5)' }
+        } finally {
+            & reg.exe unload 'HKU\Ember2093SmokeHive' | Out-Null
+        }
+        Get-CimInstance Win32_UserProfile -Filter "SID='$smokeHiveSid'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
+        Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
+        $smokeHiveSid = $null
+        Write-Host 'SMOKE 2093: logged-off hive OK (proxy restored from NTUSER.DAT, backup + autostart removed, throwaway user deleted)'
         $smokeProxyForeign = Get-ItemProperty -Path $smokeInetKey
         if ($smokeProxyForeign.ProxyEnable -ne 1 -or $smokeProxyForeign.ProxyServer -ne 'socks=127.0.0.1:10808' -or $smokeProxyForeign.ProxyOverride -ne '<local>') { throw 'SMOKE 2092: the foreign v2rayN-shaped proxy was claimed/restored by the uninstall (Medium 3)' }
         if (-not (Test-Path $smokeProxyBackupKey)) { throw 'SMOKE 2092: the foreign-owned PreviousProxy backup key was destroyed (Medium 3)' }
@@ -1632,7 +1778,44 @@ if (-not $elevated2050) {
         if (Test-Path "$smokeNew\TunService") { throw 'SMOKE 2091 round 2 leaves-behind: the {app}\TunService folder survived the foreign-TUN uninstall' }
         if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the foreign-TUN uninstall' }
         Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the foreign-TUN uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60
-        Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
+        Write-Host 'SMOKE 2091/2093: foreign RUNNING FirefoxVPNTun with stale legacy marker + Ember ClientDir survived install + uninstall untouched, same PID (High 2 / M1)'
+        # REPAIR 2093 (rescan 2092 M1, positive shape): a
+        # GENUINE legacy Ember TUN — the real branded exe in
+        # the legacy folder + marker + Ember ClientDir,
+        # registered STOPPED — must still be claimed,
+        # migrated to the canonical TunService folder by
+        # Setup, its legacy folder cleaned, and removed by
+        # the uninstall. This is the proof the Pascal
+        # branding scan (LoadStringFromFile + Pos over a
+        # real binary image) accepts Ember's own binary;
+        # without it the M1 bound could strand every legacy
+        # upgrader as foreign and no smoke would notice.
+        Stop-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+        Remove-Service FirefoxVPNTun -ErrorAction SilentlyContinue
+        Remove-Item -Recurse -Force $smokeLegacyDir -ErrorAction SilentlyContinue
+        New-Item -ItemType Directory -Force $smokeLegacyDir | Out-Null
+        Copy-Item $smokeBrandedTun "$smokeLegacyDir\firefox-vpn-tun.exe" -Force
+        'Ralysnd Ember TUN service' | Set-Content "$smokeLegacyDir\ember-owner.marker" -Encoding utf8
+        New-Service -Name FirefoxVPNTun -BinaryPathName "`"$smokeLegacyDir\firefox-vpn-tun.exe`" service" -DisplayName 'Firefox VPN TUN (2093 smoke genuine legacy)' -StartupType Manual | Out-Null
+        New-Item -Path $smokeTunParams -Force | Out-Null
+        Set-ItemProperty -Path $smokeTunParams -Name Owner -Value 'Ralysnd Ember'
+        Set-ItemProperty -Path $smokeTunParams -Name ClientDir -Value $smokeNew
+        $smokeSetupLegacy = Start-Process "$root\dist\$setupName-inner.exe" -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeSetupLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeSetupLegacy -LogPath $smokeSetupLog1 -Label 'Setup (genuine legacy TUN present)'
+        if ($smokeSetupLegacy.ExitCode -ne 0) { throw "SMOKE 2093: Setup FAILED with a genuine legacy Ember TUN present (exit $($smokeSetupLegacy.ExitCode))" + (Get-SmokeInnoLogTail $smokeSetupLog1) }
+        $legacyTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
+        if (-not $legacyTun -or $legacyTun.PathName -notmatch 'Ralysnd Ember\\TunService\\firefox-vpn-tun\.exe') { throw "SMOKE 2093: the genuine legacy Ember TUN was not migrated to the canonical TunService folder (PathName=$($legacyTun.PathName)) — the branding bound refused Ember's own binary (M1)" }
+        if (Test-Path $smokeLegacyDir) { throw 'SMOKE 2093: the genuine legacy folder survived the migration (known files + marker should be cleaned) (M1)' }
+        if ((Get-Service FirefoxVPNTun).Status -eq 'Running') { throw 'SMOKE 2093: FirefoxVPNTun left RUNNING after the legacy-migration Setup (it was stopped before; demand-start only)' }
+        $smokeUninsLegacy = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
+        Wait-SmokeBoundedProcess -Proc $smokeUninsLegacy -LogPath $smokeUninsLog1 -Label 'uninstall (genuine legacy TUN migrated)'
+        if ($smokeUninsLegacy.ExitCode -ne 0) { throw "SMOKE 2093: uninstall FAILED after the genuine legacy migration (exit $($smokeUninsLegacy.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
+        & sc.exe query FirefoxVPNTun 2>&1 | Out-Null
+        if ($LASTEXITCODE -ne 1060) { throw 'SMOKE 2093 leaves-behind: FirefoxVPNTun still registered after the genuine-legacy uninstall' }
+        if (Test-Path "$smokeNew\TunService") { throw 'SMOKE 2093 leaves-behind: the {app}\TunService folder survived the genuine-legacy uninstall' }
+        if (Test-Path $smokeLegacyDir) { throw 'SMOKE 2093 leaves-behind: the legacy folder reappeared/survived the genuine-legacy uninstall' }
+        Assert-SmokeNoSecureTmp -Dir $smokeNew -Label 'survived the genuine-legacy uninstall in {app}' -LogPath $smokeUninsLog1 -PollSeconds 60
+        Write-Host 'SMOKE 2093: genuine legacy Ember TUN claimed by branding-bound proof, migrated, legacy folder cleaned, uninstall leaves nothing (M1)'
         # REPAIR 2092 (lane D High 1 + Low 11): custom {app}
         # install + delete-data uninstall. The foreign TUN
         # dummy is removed first (runner hygiene in the try
@@ -1681,6 +1864,62 @@ if (-not $elevated2050) {
         if (Test-Path (Join-Path $env:ProgramFiles 'Ralysnd Ember\TunService')) { throw 'SMOKE 2092 leaves-behind: canonical TunService folder survived the custom-folder uninstall' }
         if (-not (Test-Path "$smokeForeignOld\user-data\precious.txt")) { throw 'SMOKE 2092: the foreign HKCU-named folder was deleted by the custom leg' }
         Write-Host 'SMOKE 2092: custom-folder install + delete-data uninstall OK (foreign HKCU folder untouched, ProgramData Ember deleted, Lantern kept)'
+        # REPAIR 2093 (rescan 2092 L5): drive the PRIMARY
+        # Setup exe — the wizard — itself. It has no silent
+        # CLI and no automation hooks, so a clicked-through
+        # install is not feasible headless; what IS driven
+        # and asserted: the exe starts, extracts + hash-
+        # verifies its embedded payload (wizard log), shows
+        # its 'Ralysnd Ember Setup' welcome window and stays
+        # alive there, installs NOTHING without a click, and
+        # closes cleanly on WM_CLOSE (exit 0, payload temp
+        # dir + WebView2 data dir removed). Feasibility
+        # bound, named not silent: without a WebView2 runtime
+        # the wizard would download the ~150 MB bootstrapper
+        # — that leg is then NOT driven and says so in the
+        # log (wizard-driven install stays UNTESTED there).
+        $smokeWizardExe = "$root\dist\$setupName.exe"
+        if (-not (Test-Path $smokeWizardExe)) { throw "SMOKE 2093: the primary Setup (wizard) exe is missing at $smokeWizardExe (L5)" }
+        $smokeWebView2 = $null
+        foreach ($smokeWvKey in 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKLM:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}', 'HKCU:\SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}') {
+            $smokeWv = Get-ItemProperty -Path $smokeWvKey -Name pv -ErrorAction SilentlyContinue
+            if ($smokeWv -and $smokeWv.pv -and $smokeWv.pv -ne '0.0.0.0') { $smokeWebView2 = $smokeWv.pv; break }
+        }
+        if (-not $smokeWebView2) {
+            Write-Host 'SMOKE 2093 wizard: WebView2 runtime ABSENT on this runner — wizard exe NOT driven (driving it would trigger the bootstrapper download); wizard-driven install remains UNTESTED here, named not skipped silently (L5)'
+        } else {
+            $smokeWizardTempBefore = @(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count
+            $smokeWizard = Start-Process $smokeWizardExe -PassThru
+            $smokeWizardLog = Join-Path $env:TEMP "ember-wizard-$($smokeWizard.Id).log"
+            $smokeWizardDeadline = (Get-Date).AddSeconds(90)
+            $smokeWizardWindow = $false
+            while ((Get-Date) -lt $smokeWizardDeadline) {
+                $smokeWizard.Refresh()
+                if ($smokeWizard.HasExited) { break }
+                if ($smokeWizard.MainWindowHandle -ne 0 -and $smokeWizard.MainWindowTitle -eq 'Ralysnd Ember Setup') { $smokeWizardWindow = $true; break }
+                Start-Sleep -Seconds 2
+            }
+            $smokeWizardLogText = if (Test-Path $smokeWizardLog) { Get-Content $smokeWizardLog -Raw } else { '' }
+            if (-not $smokeWizardWindow) {
+                try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
+                throw "SMOKE 2093: the wizard exe did not show its 'Ralysnd Ember Setup' welcome window within 90 s (exited=$($smokeWizard.HasExited), WebView2 $smokeWebView2) — wizard log: $smokeWizardLogText (L5)"
+            }
+            if ($smokeWizardLogText -notmatch 'wizard start' -or $smokeWizardLogText -notmatch 'embedded setup payload extracted') { throw "SMOKE 2093: the wizard window is up but its log does not prove payload extraction: $smokeWizardLogText (L5)" }
+            if (Test-Path $smokeHklm) { throw 'SMOKE 2093: the wizard installed something without a click (HKLM registration present) (L5)' }
+            Write-Host "SMOKE 2093: wizard exe driven to its welcome window (PID $($smokeWizard.Id), WebView2 $smokeWebView2, payload extracted + verified, nothing installed without a click)"
+            if (-not $smokeWizard.CloseMainWindow()) { throw 'SMOKE 2093: CloseMainWindow on the wizard returned false (L5)' }
+            if (-not $smokeWizard.WaitForExit(30000)) {
+                try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
+                throw 'SMOKE 2093: the wizard did not exit within 30 s of WM_CLOSE (L5)'
+            }
+            if ($smokeWizard.ExitCode -ne 0) { throw "SMOKE 2093: the wizard exited $($smokeWizard.ExitCode) on a clean close (L5)" }
+            $smokeWizardTempDeadline = (Get-Date).AddSeconds(30)
+            while ((Get-Date) -lt $smokeWizardTempDeadline -and @(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { Start-Sleep -Seconds 2 }
+            if (@(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { throw 'SMOKE 2093 leaves-behind: the wizard payload temp dir survived its clean close (L5)' }
+            if (Test-Path (Join-Path $env:TEMP "ember-wizard-$($smokeWizard.Id)")) { throw 'SMOKE 2093 leaves-behind: the wizard WebView2 data dir survived its clean close (L5)' }
+            if ((Test-Path $smokeHklm) -or (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2093: the wizard leg left an install behind (L5)' }
+            Write-Host 'SMOKE 2093: wizard exe OK (welcome window, clean WM_CLOSE exit 0, payload + WebView2 temp dirs removed, nothing installed)'
+        }
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049
         # service from core/cmd/ember-service (go build -tags "ur_sdk")
@@ -1756,6 +1995,22 @@ if (-not $elevated2050) {
                 Remove-Service FirefoxVPNTun -ErrorAction SilentlyContinue
             }
         }
+        # REPAIR 2093 (M1/L5) runner hygiene: the logged-off
+        # throwaway user/profile (if an assertion threw
+        # before its in-try deletion), a wizard process a
+        # failed leg left up, and the dummy/branded temp
+        # files. Assertions in the try body are the verdict;
+        # this only leaves the runner clean.
+        if ($smokeHiveSid) {
+            & reg.exe unload 'HKU\Ember2093SmokeHive' 2>$null | Out-Null
+            Get-CimInstance Win32_UserProfile -Filter "SID='$smokeHiveSid'" -ErrorAction SilentlyContinue | Remove-CimInstance -ErrorAction SilentlyContinue
+            Remove-LocalUser -Name $smokeHiveUser -ErrorAction SilentlyContinue
+        }
+        if ($smokeWizard -and -not $smokeWizard.HasExited) {
+            try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
+        }
+        if ($smokeDummySrc) { Remove-Item $smokeDummySrc -Force -ErrorAction SilentlyContinue }
+        if ($smokeBrandedTun) { Remove-Item $smokeBrandedTun -Force -ErrorAction SilentlyContinue }
         Remove-Item -Recurse -Force $smokeOld -ErrorAction SilentlyContinue
         Remove-Item -Recurse -Force $smokeNew -ErrorAction SilentlyContinue
         if ($smokeCustom) { Remove-Item -Recurse -Force $smokeCustom -ErrorAction SilentlyContinue }

@@ -1126,10 +1126,20 @@ end;
 //   * or the binary sits in the LEGACY folder AND a proof
 //     tied to that folder/binary survives: the marker IN
 //     the legacy folder, or a recorded ClientDir under an
-//     Ember root. A stale Owner value or a marker in the
-//     CANONICAL folder proves nothing about a legacy-folder
-//     binary: Ember-first-then-real-Firefox-VPN leaves both
-//     behind, and the foreign service must survive.
+//     Ember root — AND, REPAIR 2093 (rescan 2092 M1, the
+//     Go ownership.go BinaryBound rule Inno had diverged
+//     from), the LIVE legacy binary itself carries Ember's
+//     branding (TunBinaryBranded below). Marker/ClientDir
+//     alone are stale-able: Ember-first-then-real-Firefox-
+//     VPN leaves the marker in the legacy folder and the
+//     Ember ClientDir in the registry beside the foreign
+//     binary, and Setup then stopped that foreign service
+//     in PrepareToInstall and aborted when the Go verb
+//     rightly refused it. Unbranded = foreign = fail-closed
+//     skip (never stopped, never replaced, never an abort).
+//     A stale Owner value or a marker in the CANONICAL
+//     folder likewise proves nothing about a legacy-folder
+//     binary.
 // KeptDataIn is NEVER an ownership root (High 1): it is an
 // HKCU note any same-user process can point at
 // C:\Program Files\Firefox VPN or C:\.
@@ -1176,6 +1186,33 @@ begin
   end;
 end;
 
+// TunBinaryBranded is the Inno twin of Go's binaryBranded
+// (core/internal/tunservice/ownership.go, REPAIR 2093 /
+// rescan 2092 M1): the executable's bytes carry the ASCII
+// string 'Ralysnd Ember' (every Ember TUN build does — the
+// WFP provider name; a real Firefox VPN binary does not).
+// It binds stale legacy proof (marker / ClientDir) to the
+// live binary. Not a signature — an administrator could
+// embed the string — the same class as the marker itself,
+// and the unsigned-binary residual stays owner-held. An
+// unreadable/missing file is NOT branded: proof fails
+// closed, exactly like Go's binaryBoundToEmber. The raw
+// bytes stay in AnsiString (no Unicode conversion of a
+// binary image); Pos scans by length, embedded #0 bytes
+// included. Only the legacy-folder path pays the whole-
+// file read, mirroring Go, which reads the binary only
+// when it sits in the legacy folder.
+function TunBinaryBranded(Path: String): Boolean;
+var
+  Raw: AnsiString;
+begin
+  Result := False;
+  if (Path = '') or not FileExists(Path) then
+    Exit;
+  if LoadStringFromFile(Path, Raw) then
+    Result := Pos('Ralysnd Ember', Raw) > 0;
+end;
+
 function TunServiceOwnership: Integer;
 var
   ClientDir, Bin, BinDir, LegacyDir: String;
@@ -1208,23 +1245,28 @@ begin
     Exit;
   end;
   // Legacy folder: only a proof tied to THIS binary's
-  // folder counts (see the section header). The stale
+  // folder counts (see the section header), AND the live
+  // binary must carry Ember's branding (REPAIR 2093 /
+  // rescan 2092 M1 — the Go BinaryBound rule). The stale
   // Owner value and the canonical-folder marker are
-  // deliberately not consulted here.
+  // deliberately not consulted here; a stale legacy marker
+  // or Ember ClientDir beside an unbranded (foreign) binary
+  // claims nothing either — the service is foreign and
+  // every caller skips it untouched instead of stopping it
+  // and aborting on the Go verb's refusal.
   LegacyDir := ExpandConstant('{autopf}\Firefox VPN');
   BinDir := ExtractFileDir(Bin);
   if SameDir(BinDir, LegacyDir) then
   begin
-    if TunMarkerPresent(LegacyDir) then
+    if TunMarkerPresent(LegacyDir) or
+       (RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
+        (PathUnderAnyEmberRoot(ClientDir) or
+         PathUnderDir(ClientDir, ExpandConstant('{autopf}\{#AppDir}')))) then
     begin
-      Result := 1;
-      Exit;
-    end;
-    if RegQueryStringValue(HKLM, TunParamsKey, 'ClientDir', ClientDir) and
-       (PathUnderAnyEmberRoot(ClientDir) or
-        PathUnderDir(ClientDir, ExpandConstant('{autopf}\{#AppDir}'))) then
-    begin
-      Result := 1;
+      if TunBinaryBranded(Bin) then
+        Result := 1
+      else
+        Log('TunServiceOwnership: FirefoxVPNTun binary in the legacy folder carries no Ember branding — the legacy marker/ClientDir beside it is stale proof; foreign, left running and untouched (REPAIR 2093 M1)');
       Exit;
     end;
     Log('TunServiceOwnership: FirefoxVPNTun binary is in the legacy folder with no legacy marker and no Ember ClientDir — foreign (a stale Owner/canonical marker does not claim it)');
@@ -1354,11 +1396,15 @@ end;
 // the ownership evidence captured BEFORE whatever deleted
 // the registration (the app cleanup, the uninstall verb,
 // or this uninstaller's own direct deletion); a marker in
-// a folder is proof on its own. The legacy folder is
-// touched only with its marker or a proven binary inside
-// it — without either it may be the foreign client's
-// home. A folder a still-registered service's binary sits
-// in is never touched (the foreign-service guard).
+// an Ember-root folder is proof on its own. The legacy
+// folder is touched only with a proven binary inside it,
+// or its marker BOUND to the live executable there
+// (REPAIR 2093 / rescan 2092 M1 — Go's legacyCleanupAllowed:
+// proven, or marker + branded exe; a stale marker beside a
+// foreign exe, or beside no exe at all with no captured
+// proof, deletes nothing). A folder a still-registered
+// service's binary sits in is never touched (the
+// foreign-service guard).
 // Returns 0 = clean, 1 = a known file in a proven folder
 // could not be removed (caller aborts loudly), 2 = a
 // folder was skipped by the live-service guard (logged).
@@ -1375,8 +1421,10 @@ begin
   if not ServiceAbsent(TunServiceName) then
     LiveBinary := ServiceBinaryPath(TunServiceName);
   CanonicalAllowed := TunMarkerPresent(Canonical) or (ProofOwnership = 1);
-  LegacyAllowed := TunMarkerPresent(Legacy) or
-    ((ProofOwnership = 1) and (ProofBinary <> '') and PathUnderDir(ProofBinary, Legacy));
+  LegacyAllowed := ((ProofOwnership = 1) and (ProofBinary <> '') and
+      PathUnderDir(ProofBinary, Legacy)) or
+    (TunMarkerPresent(Legacy) and
+     TunBinaryBranded(AddBackslash(Legacy) + 'firefox-vpn-tun.exe'));
   AppTunAllowed := TunMarkerPresent(AppTun) or
     ((ProofOwnership = 1) and (ProofBinary <> '') and
      PathUnderDir(ProofBinary, ExpandConstant('{app}')));
@@ -1421,7 +1469,9 @@ begin
     end
     else if not RemoveKnownTunFiles(Legacy) then
       Result := 1;
-  end;
+  end
+  else if DirExists(Legacy) then
+    Log('RemoveTunServiceFolders: leaving ' + Legacy + ' — no live-binary-bound Ember ownership proof (a stale marker alone deletes nothing; REPAIR 2093 M1)');
   // The empty Ember parent (custom {app}: the verb removed
   // TunService and left Program Files\Ralysnd Ember).
   // RemoveDir only succeeds on an empty folder, so this
@@ -2162,7 +2212,7 @@ begin
   if TunServiceOwnership = 2 then
   begin
     ForeignTunService := True;
-    Log('PrepareToInstall: FirefoxVPNTun exists but is not Ember-owned (no Ember ClientDir/binary) — foreign service left running and untouched; the TUN service install will be skipped');
+    Log('PrepareToInstall: FirefoxVPNTun exists but is not Ember-owned (no live-binary-bound Ember proof) — foreign service left running and untouched; the TUN service install will be skipped');
   end
   else
   begin
@@ -3099,7 +3149,7 @@ begin
   end;
   if TunServiceOwnership = 2 then
   begin
-    Log('RemoveTunService: FirefoxVPNTun is not Ember-owned — left running and untouched; only a marker-proven Ember service folder is cleaned, never the folder the foreign binary sits in');
+    Log('RemoveTunService: FirefoxVPNTun is not Ember-owned — left running and untouched; only a live-binary-bound Ember service folder is cleaned, never the folder the foreign binary sits in');
     FolderStatus := RemoveTunServiceFolders(2, ServiceBinaryPath(TunServiceName));
     if FolderStatus = 1 then
       AbortTunFolderStuck;
