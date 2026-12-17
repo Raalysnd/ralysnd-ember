@@ -26,6 +26,7 @@ import 'package:flutter/material.dart';
 import '../../xray/rule_builder_model.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class RuleBuilderPage extends StatefulWidget {
   const RuleBuilderPage({
@@ -149,7 +150,10 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                         Padding(
                           padding: const EdgeInsets.only(left: 6),
                           child: EmberChip(
-                            label: label,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (label),
+                            ),
                             compact: true,
                             selected: _rule.outboundTag == tag,
                             onTap: () {
@@ -171,8 +175,11 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                   Padding(
                     padding: EdgeInsets.only(bottom: 11),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberRuleBuilderPageThisRuleTargetsBypass,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberRuleBuilderPageThisRuleTargetsBypass),
+                      ),
                       style: TextStyle(
                         fontSize: Ember.fontSmall,
                         color: Ember.warn,
@@ -210,15 +217,21 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
               children: [
                 if (compiled.rules.isEmpty && compiled.issues.isEmpty)
                   Text(
-                    AppLocalizations.of(context)
-                        .emberRuleBuilderPageNoConditionsYetThis,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberRuleBuilderPageNoConditionsYetThis),
+                    ),
                     style: Ember.dimStyle,
                   ),
                 for (final rule in compiled.rules)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      const JsonEncoder.withIndent('  ').convert(rule),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (const JsonEncoder.withIndent('  ').convert(rule)),
+                      ),
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: Ember.fontMicro,
@@ -231,7 +244,10 @@ class _RuleBuilderPageState extends State<RuleBuilderPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 6),
                     child: Text(
-                      issue,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (issue),
+                      ),
                       style: TextStyle(
                         fontSize: Ember.fontSmall,
                         color: Ember.warn,
@@ -419,7 +435,15 @@ class _ConditionRow extends StatelessWidget {
             style: TextStyle(color: Ember.text, fontSize: Ember.fontSmall),
             items: [
               for (final kind in RuleConditionKind.values)
-                DropdownMenuItem(value: kind, child: Text(kind.label)),
+                DropdownMenuItem(
+                  value: kind,
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (kind.label),
+                    ),
+                  ),
+                ),
             ],
             onChanged: (kind) {
               if (kind == null) return;
@@ -444,8 +468,11 @@ class _ConditionRow extends StatelessWidget {
           ),
           Semantics(
             button: true,
-            label: AppLocalizations.of(context)
-                .emberRuleBuilderPageRemoveCondition,
+            label: localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberRuleBuilderPageRemoveCondition),
+            ),
             onTap: onRemove,
             excludeSemantics: true,
             child: IconButton(

@@ -4,12 +4,15 @@
 
 import 'dart:math' as math;
 
+import '../../l10n/app_localizations.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
 import '../country_names.dart';
 import '../local_country_names.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 abstract final class Ember {
   // Build 2144 (full-app reskin): the approved pro3/pro5/pro6
@@ -412,7 +415,7 @@ class DashedAddButton extends StatelessWidget {
               Icon(icon, color: Ember.orange, size: 20),
               const SizedBox(width: 8),
               Text(
-                label,
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
                 style: const TextStyle(
                   color: Ember.orange,
                   fontSize: Ember.fontTitle,
@@ -658,7 +661,7 @@ class UsageRing extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              centerText,
+              localizeEngineMessage(AppLocalizations.of(context), (centerText)),
               style: TextStyle(
                 fontSize: size * 0.24,
                 fontWeight: FontWeight.w800,
@@ -668,7 +671,10 @@ class UsageRing extends StatelessWidget {
             if (subText != null)
               // Build 2092 (UI audit item 52): sub-text at the
               // caption size (11.5 sp), not the old 10 sp shrink.
-              Text(subText!, style: Ember.caption),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (subText!)),
+                style: Ember.caption,
+              ),
           ],
         ),
       ),
@@ -893,7 +899,7 @@ class EmberChip extends StatelessWidget {
           // Flexible changes nothing.
           Flexible(
             child: Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: TextStyle(
                 fontSize: compact ? Ember.fontMicro : Ember.fontSmall,
                 fontWeight: FontWeight.w700,
@@ -912,7 +918,7 @@ class EmberChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: label,
+      label: localizeEngineMessage(AppLocalizations.of(context), (label)),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -964,7 +970,10 @@ class ModeSwitch extends StatelessWidget {
             child: Semantics(
               button: true,
               selected: index == i,
-              label: labels[i],
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (labels[i]),
+              ),
               excludeSemantics: true,
               onTap: () => onChanged(i),
               child: GestureDetector(
@@ -978,7 +987,10 @@ class ModeSwitch extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    labels[i],
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (labels[i]),
+                    ),
                     style: TextStyle(
                       fontSize: Ember.fontTitle,
                       fontWeight: FontWeight.w800,
@@ -1029,7 +1041,10 @@ class EmberSegmented<T> extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: value == v,
-                label: label,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (label),
+                ),
                 excludeSemantics: true,
                 onTap: () => onChanged(v),
                 child: GestureDetector(
@@ -1054,7 +1069,10 @@ class EmberSegmented<T> extends StatelessWidget {
                             ],
                             Flexible(
                               child: Text(
-                                label.toUpperCase(),
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (label.toUpperCase()),
+                                ),
                                 style: TextStyle(
                                   fontSize: Ember.fontSmall,
                                   fontWeight: FontWeight.w700,
@@ -1103,7 +1121,10 @@ class EmberSegmented<T> extends StatelessWidget {
               child: Semantics(
                 button: true,
                 selected: value == v,
-                label: label,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (label),
+                ),
                 excludeSemantics: true,
                 onTap: () => onChanged(v),
                 child: GestureDetector(
@@ -1140,7 +1161,10 @@ class EmberSegmented<T> extends StatelessWidget {
                           const SizedBox(width: 6),
                         ],
                         Text(
-                          label,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (label),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontBody,
                             fontWeight: FontWeight.w700,
@@ -1183,7 +1207,10 @@ class FlagCircle extends StatelessWidget {
               fit: BoxFit.cover,
               placeholderBuilder: (_) => Center(
                 child: Text(
-                  code.toUpperCase(),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (code.toUpperCase()),
+                  ),
                   style: TextStyle(fontSize: size * 0.3, color: Ember.dim),
                 ),
               ),
@@ -1295,7 +1322,7 @@ class EmberButton extends StatelessWidget {
               ],
               Flexible(
                 child: Text(
-                  label,
+                  localizeEngineMessage(AppLocalizations.of(context), (label)),
                   style: TextStyle(
                     fontSize: Ember.fontTitle,
                     fontWeight: FontWeight.w800,
@@ -1318,7 +1345,7 @@ InputDecoration emberField(
   String hint, {
   Widget? prefix,
 }) => InputDecoration(
-  hintText: hint,
+  hintText: localizeEngineMessage(AppLocalizations.of(context), (hint)),
   // Build 2092 (UI audit item 49): hints are the only label
   // several fields have — MapUi.dim (6.6:1), not faint (3.44:1).
   hintStyle: const TextStyle(color: MapUi.dim, fontSize: Ember.fontBody),
@@ -1369,7 +1396,11 @@ class EmberEmpty extends StatelessWidget {
           child: Icon(icon, color: Ember.faint, size: 30),
         ),
         const SizedBox(height: 14),
-        Text(text, style: Ember.dimStyle, textAlign: TextAlign.center),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+          style: Ember.dimStyle,
+          textAlign: TextAlign.center,
+        ),
         if (action != null) ...[const SizedBox(height: 16), action!],
       ],
     ),

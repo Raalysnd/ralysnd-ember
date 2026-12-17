@@ -16,6 +16,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The underlay engines the chain machinery supports.
 const chainUnderlays = ['warp', 'psiphon', 'dnstt', 'olcrtc'];
@@ -134,7 +135,13 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
   }
 
   void _snack(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+        ),
+      ),
+    );
   }
 
   void _save() {
@@ -286,8 +293,11 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberChainBuilderPageFirstHopUnderlayEngine,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberChainBuilderPageFirstHopUnderlayEngine),
+                    ),
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 6),
@@ -297,9 +307,12 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                     children: [
                       for (final u in chainUnderlays)
                         EmberChip(
-                          label: chainUnderlayLabel(
-                            u,
+                          label: localizeEngineMessage(
                             AppLocalizations.of(context),
+                            (chainUnderlayLabel(
+                              u,
+                              AppLocalizations.of(context),
+                            )),
                           ),
                           selected: _underlay == u,
                           onTap: () => setState(() => _underlay = u),
@@ -308,8 +321,11 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberChainBuilderPageExitConfig,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberChainBuilderPageExitConfig),
+                    ),
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 6),
@@ -356,14 +372,20 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              c.name,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (c.name),
+                              ),
                               style: Ember.heading.copyWith(
                                 fontSize: Ember.fontBody,
                               ),
                             ),
                             Text(
-                              '${chainUnderlayLabel(c.underlay, AppLocalizations.of(context))} → '
-                              '${profiles.where((p) => p.id == c.profileId).firstOrNull?.name ?? AppLocalizations.of(context).emberChainBuilderPageConfigGone}',
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ('${chainUnderlayLabel(c.underlay, AppLocalizations.of(context))} → '
+                                    '${profiles.where((p) => p.id == c.profileId).firstOrNull?.name ?? AppLocalizations.of(context).emberChainBuilderPageConfigGone}'),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -377,8 +399,11 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                       const SizedBox(width: 6),
                       Semantics(
                         button: true,
-                        label: AppLocalizations.of(context)
-                            .emberChainBuilderPageDeleteChain,
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberChainBuilderPageDeleteChain),
+                        ),
                         onTap: () => _delete(c),
                         excludeSemantics: true,
                         child: IconButton(
@@ -461,7 +486,10 @@ class ChainExitProfileField extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: enabled,
-      label: '$label: $shown',
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        ('$label: $shown'),
+      ),
       excludeSemantics: true,
       onTap: enabled ? pick : null,
       child: Material(
@@ -534,7 +562,10 @@ class ChainExitProfileSheet extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Text(title, style: Ember.heading),
+              child: Text(
+                localizeEngineMessage(AppLocalizations.of(context), (title)),
+                style: Ember.heading,
+              ),
             ),
             Flexible(
               child: ListView.builder(
@@ -546,7 +577,10 @@ class ChainExitProfileSheet extends StatelessWidget {
                   return Semantics(
                     button: true,
                     selected: isSelected,
-                    label: profile.name,
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (profile.name),
+                    ),
                     excludeSemantics: true,
                     onTap: () => Navigator.of(context).pop(profile.id),
                     child: Material(
@@ -562,7 +596,10 @@ class ChainExitProfileSheet extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  profile.name,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (profile.name),
+                                  ),
                                   style: Ember.body,
                                   overflow: TextOverflow.ellipsis,
                                 ),

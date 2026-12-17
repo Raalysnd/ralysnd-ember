@@ -35,6 +35,7 @@ import 'package:flutter/material.dart';
 import '../../xray/xray_controller.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class RecycleBinPage extends StatelessWidget {
   const RecycleBinPage({super.key, required this.xray});
@@ -51,7 +52,10 @@ class RecycleBinPage extends StatelessWidget {
         ),
         content: Text(
           AppLocalizations.of(context).emberRecycleBinPageWillLeaveThisList(
-            (entry.label).toString(),
+            (localizeEngineMessage(
+              AppLocalizations.of(context),
+              entry.label,
+            )).toString(),
             (entry.subscription.name).toString(),
           ),
           style: Ember.body,
@@ -64,8 +68,11 @@ class RecycleBinPage extends StatelessWidget {
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(
-              AppLocalizations.of(context)
-                  .emberRecycleBinPageDeletePermanently2,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberRecycleBinPageDeletePermanently2),
+              ),
             ),
           ),
         ],
@@ -99,8 +106,11 @@ class RecycleBinPage extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context)
-                        .emberRecycleBinPageNothingHereConfigsYou,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberRecycleBinPageNothingHereConfigsYou),
+                    ),
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -116,12 +126,15 @@ class RecycleBinPage extends StatelessWidget {
               ),
               children: [
                 Text(
-                  // Build 2149 (audit A43-11): entries
-                  // deleted from this build on keep their
-                  // config's data and restore at once;
-                  // older entries keep the refresh restore.
-                  AppLocalizations.of(context)
-                      .emberRecycleBinPageRestoringAConfigBrings,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ( // Build 2149 (audit A43-11): entries
+                    // deleted from this build on keep their
+                    // config's data and restore at once;
+                    // older entries keep the refresh restore.
+                    AppLocalizations.of(context)
+                        .emberRecycleBinPageRestoringAConfigBrings),
+                  ),
                   style: Ember.dimStyle,
                 ),
                 const SizedBox(height: 14),

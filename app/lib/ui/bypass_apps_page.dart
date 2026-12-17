@@ -7,6 +7,7 @@ import '../l10n/app_localizations.dart';
 import 'ember/ember_theme.dart';
 import 'ember/map_widgets.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// Android, per-app proxy (v2rayN's words): bypass the selected apps, or
 /// proxy only the selected apps. The routing region's list (Iran's banks,
@@ -134,8 +135,11 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            AppLocalizations.of(context)
-                                .emberBypassAppsPageTheInstalledAppsCould,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberBypassAppsPageTheInstalledAppsCould),
+                            ),
                             style: Ember.body,
                             textAlign: TextAlign.center,
                           ),
@@ -194,9 +198,12 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                             ),
                             const SizedBox(height: 10),
                             Text(
-                              routing.onlyChosen
-                                  ? l.appModeIncludeHint
-                                  : l.appModeExcludeHint,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (routing.onlyChosen
+                                    ? l.appModeIncludeHint
+                                    : l.appModeExcludeHint),
+                              ),
                               style: Ember.caption,
                             ),
                             if (!routing.onlyChosen &&
@@ -241,10 +248,13 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                             if (q.isNotEmpty && apps.isEmpty) ...[
                               const SizedBox(height: 16),
                               Text(
-                                AppLocalizations.of(context)
-                                    .emberBypassAppsPageNoAppsMatch(
-                                      (q).toString(),
-                                    ),
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberBypassAppsPageNoAppsMatch(
+                                        (q).toString(),
+                                      )),
+                                ),
                                 style: Ember.caption,
                                 textAlign: TextAlign.center,
                               ),
@@ -296,15 +306,21 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    app.label,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (app.label),
+                                    ),
                                     style: Ember.body,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                   Text(
-                                    onList
-                                        ? l.fromRegionList(widget.region!)
-                                        : app.package,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (onList
+                                          ? l.fromRegionList(widget.region!)
+                                          : app.package),
+                                    ),
                                     style: Ember.caption.copyWith(
                                       color: onList ? Ember.orange : null,
                                     ),

@@ -11471,4 +11471,3870 @@ class AppLocalizationsFa extends AppLocalizations {
   String combineDiagNoneHealthy(String count) {
     return '$count ترکیب ساخته شد، ولی هیچ‌کدام پاسخ ندادند. احتمالاً خود کانفیگ پایه روی این خط کار نمی‌کند — بررسی‌اش کنید و دوباره امتحان کنید.';
   }
+
+  @override
+  String engineText0001(String a) {
+    return 'بازخوانی وضعیت ناموفق بود: $a';
+  }
+
+  @override
+  String get engineText0002 =>
+      'موتور دیگری متوقف نشد، پس این موتور شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0003 =>
+      'همهٔ پروتکل‌های WARP اخیراً روی این شبکه مسدود شده‌اند؛ بعداً دوباره امتحان کنید';
+
+  @override
+  String get engineText0004 => 'روی این شبکه هویت WARP ساخته نشد';
+
+  @override
+  String get engineText0005 => 'موتور به‌موقع وصل نشد';
+
+  @override
+  String get engineText0006 => 'موتور شروع نشد';
+
+  @override
+  String get engineText0007 =>
+      'موتور گفت این تونل تأیید شده، ولی هیچ داده‌ای از بررسی خود برنامه رد نشد و بررسی خروجی هم هرگز پاسخ نداد — اتصال شروع نشد';
+
+  @override
+  String get engineText0008 => 'تونل VPN بالا نیامد';
+
+  @override
+  String engineText0009(String a) {
+    return '$a — هویت ذخیره‌شده رد شد؛ با «بازنشانی هویت» در همین صفحه یک هویت تازه ثبت کنید.';
+  }
+
+  @override
+  String engineText0010(String a) {
+    return 'موتور ناموفق بود ($a)';
+  }
+
+  @override
+  String get engineText0011 => 'موتور پیش از وصل شدن خارج شد';
+
+  @override
+  String get engineText0012 => 'تونل پاسخ داد، ولی نه از راه WARP (warp=off)';
+
+  @override
+  String get engineText0013 => 'موتور پیش از اثبات داده‌اش خارج شد';
+
+  @override
+  String engineText0014(String a) {
+    return 'تونل VPN متوقف نشد: $a';
+  }
+
+  @override
+  String engineText0015(String a) {
+    return 'موتور متوقف نشد: $a';
+  }
+
+  @override
+  String get engineText0016 =>
+      'قطع اتصال تمام نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0017 => 'پیش از اسکن قطع کنید';
+
+  @override
+  String get engineText0018 => 'وضعیت Aether در دسترس نیست';
+
+  @override
+  String engineText0019(String a) {
+    return 'نسخهٔ $a هنوز منتشر نشده است';
+  }
+
+  @override
+  String engineText0020(String a) {
+    return 'HTTP $a';
+  }
+
+  @override
+  String get engineText0021 => 'فایل تنظیمات خوانده نشد، پس بازیابی اعمال نشد.';
+
+  @override
+  String get engineText0022 =>
+      'فایل تنظیمات خوانا نیست — ذخیره‌ها متوقف‌اند تا اصل فایل بازنویسی نشود';
+
+  @override
+  String engineText0023(String a) {
+    return 'پینگ $a IP کلادفلر…';
+  }
+
+  @override
+  String engineText0024(String a) {
+    return 'تست واقعی $a IP با کانفیگ پایه…';
+  }
+
+  @override
+  String engineText0025(String a) {
+    return 'سرعت $a تای برتر…';
+  }
+
+  @override
+  String get engineText0026 => 'در حال نصب…';
+
+  @override
+  String get engineText0027 => 'در حال گرفتن کانفیگ‌ها…';
+
+  @override
+  String get engineText0028 => 'تلاش دوباره…';
+
+  @override
+  String get engineText0029 => 'گرفتن کانفیگ ناموفق بود.';
+
+  @override
+  String engineText0030(String a) {
+    return '$a کانفیگ';
+  }
+
+  @override
+  String get engineText0031 =>
+      'هیچ کانفیگی روی IP تمیز پاسخ نداد؛ همه با آدرس خودشان مسابقه می‌دهند.';
+
+  @override
+  String get engineText0032 => 'در حال پیدا کردن IP تمیز…';
+
+  @override
+  String get engineText0033 => 'در حال انتخاب کانفیگ تست…';
+
+  @override
+  String get engineText0034 =>
+      'هیچ IP تمیزی پایدار نماند؛ هر پنل با آدرس خودش مسابقه می‌دهد.';
+
+  @override
+  String get engineText0035 => 'در حال احراز صلاحیت…';
+
+  @override
+  String get engineText0036 => 'نصب نشد';
+
+  @override
+  String get engineText0037 => 'کانفیگی نداد';
+
+  @override
+  String get engineText0038 => 'پیکربندی نامعتبر';
+
+  @override
+  String get engineText0039 => 'سرور دسترس‌پذیر نیست';
+
+  @override
+  String get engineText0040 => 'دست‌دادن TLS رد شد';
+
+  @override
+  String get engineText0041 => 'از تونل پاسخی نیامد';
+
+  @override
+  String get engineText0042 => 'در این بیلد قابل تست نیست';
+
+  @override
+  String get engineText0043 => 'بهترین در مجموع';
+
+  @override
+  String get engineText0044 => 'کمترین تأخیر';
+
+  @override
+  String get engineText0045 => 'پایدارترین';
+
+  @override
+  String get engineText0046 => 'بهترین دسترسی';
+
+  @override
+  String get engineText0047 => 'از افزونهٔ مسابقه پاسخی نیامد.';
+
+  @override
+  String get engineText0048 => 'استقرار ناموفق بود.';
+
+  @override
+  String get engineText0049 =>
+      'روی این حساب کارگر MLM نیست — اول MLM را مستقر کنید.';
+
+  @override
+  String get engineText0050 =>
+      'MLM روی این حساب به‌صورت پنل کامل مستقر نشده است.';
+
+  @override
+  String get engineText0051 => 'پنل MLM پاسخ نداد.';
+
+  @override
+  String get engineText0052 =>
+      'Config Studio روی این حساب راه‌اندازی نشده است.';
+
+  @override
+  String get engineText0053 =>
+      'Config Studio: پیکربندی نشده — روی این حساب کلید API نیست.';
+
+  @override
+  String get engineText0054 => 'Config Studio: پاسخ بدشکل.';
+
+  @override
+  String get engineText0055 =>
+      'Config Studio: برای کاربر آرنا کانفیگی ساخته نشد.';
+
+  @override
+  String get engineText0056 =>
+      'Config Studio: اشتراک کاربر آرنا کانفیگی نداشت.';
+
+  @override
+  String engineText0057(String a) {
+    return 'Config Studio: http_$a.';
+  }
+
+  @override
+  String get engineText0058 => 'Config Studio: شبکه — کارگر پاسخ نداد.';
+
+  @override
+  String engineText0059(String a) {
+    return 'پنل MLM پاسخ HTTP $a داد.';
+  }
+
+  @override
+  String get engineText0060 => 'پنل MLM کاربر آرنا را رد کرد.';
+
+  @override
+  String get engineText0061 => 'پنل MLM به کاربر آرنا کانفیگی نداد.';
+
+  @override
+  String get engineText0062 => 'پنل ناشناخته.';
+
+  @override
+  String engineText0063(String a) {
+    return 'روی این حساب کارگر $a نیست.';
+  }
+
+  @override
+  String get engineText0064 => 'روی این حساب کارگر BPB یا مسیر اشتراک نیست.';
+
+  @override
+  String engineText0065(String a) {
+    return 'اشتراک پاسخ HTTP $a داد.';
+  }
+
+  @override
+  String get engineText0066 => 'گرفتن اشتراک ناموفق بود.';
+
+  @override
+  String get engineText0067 => 'روی این حساب کارگر Edge یا UUID نیست.';
+
+  @override
+  String get engineText0068 => 'روی این حساب کارگر Nahan نیست.';
+
+  @override
+  String get engineText0069 => 'روی این حساب کارگر Netra یا مسیر اشتراک نیست.';
+
+  @override
+  String engineText0070(String a) {
+    return '$a دسترس‌پذیر است: DNS و TCP و TLS و HTTP همه قبول شدند.';
+  }
+
+  @override
+  String engineText0071(String a, String b, String c) {
+    return '$a در مرحلهٔ $b ناموفق بود: $c';
+  }
+
+  @override
+  String engineText0072(String a) {
+    return 'دستیار اجازهٔ خواندن وضعیت Ember را ندارد. برای اجازه به $a گزینهٔ «دستیار می‌تواند بررسی کند» را در تنظیمات روشن کنید.';
+  }
+
+  @override
+  String engineText0073(String a) {
+    return 'دستیار اجازهٔ تغییر اتصال Ember را ندارد. برای اجازه به $a گزینهٔ «دستیار می‌تواند خروجی عوض کند» را در تنظیمات روشن کنید.';
+  }
+
+  @override
+  String get engineText0074 => 'نام حل می‌شود';
+
+  @override
+  String get engineText0075 => 'نام حل نمی‌شود';
+
+  @override
+  String engineText0076(String a) {
+    return 'اتصال TCP به پورت $a باز می‌شود';
+  }
+
+  @override
+  String engineText0077(String a) {
+    return 'اتصال TCP به پورت $a نیست';
+  }
+
+  @override
+  String get engineText0078 => 'دست‌دادن TLS کامل می‌شود';
+
+  @override
+  String get engineText0079 => 'دست‌دادن TLS ناموفق است';
+
+  @override
+  String engineText0080(String a) {
+    return 'سرور پاسخ HTTP $a می‌دهد';
+  }
+
+  @override
+  String get engineText0081 => 'پاسخ HTTP نمی‌رسد';
+
+  @override
+  String engineText0082(String a) {
+    return 'خروجی به $a عوض شد.';
+  }
+
+  @override
+  String engineText0083(String a) {
+    return 'موتور تعویض به $a را نپذیرفت.';
+  }
+
+  @override
+  String get engineText0084 =>
+      'ذخیره روی دیسک نشد — تغییرات فقط تا بسته شدن برنامه نگه داشته می‌شوند.';
+
+  @override
+  String get engineText0085 =>
+      'دادهٔ ذخیره‌شده خراب بود و خوانده نشد، پس این بخش از نو شروع شد. فایل خراب کنار گذاشته شد.';
+
+  @override
+  String get engineText0086 =>
+      'دادهٔ ذخیره‌شده خوانده نشد، پس تغییرات فقط در حافظه نگه داشته می‌شوند — اصل فایل بازنویسی نمی‌شود.';
+
+  @override
+  String get engineText0087 =>
+      'گاوصندوق دستگاه نتوانست اعتبارنامه‌های شما را ذخیره کند، پس تغییرات روی دیسک ذخیره نمی‌شوند (بدون جایگزین رمزنشده). ذخیرهٔ دوباره گاوصندوق را دوباره امتحان می‌کند.';
+
+  @override
+  String engineText0088(String a, String b) {
+    return 'پرس‌وجوی DNS بد: $a/$b';
+  }
+
+  @override
+  String engineText0089(String a) {
+    return 'برچسب DNS بد: $a';
+  }
+
+  @override
+  String get engineText0090 => 'نام DNS بد';
+
+  @override
+  String get engineText0091 => 'اشاره‌گر DNS بد';
+
+  @override
+  String get engineText0092 => 'برچسب DNS بد';
+
+  @override
+  String get engineText0093 =>
+      'روی این شبکه اصلاً اتصالی نیست — پیش از کلادفلر خط را بررسی کنید.';
+
+  @override
+  String get engineText0094 =>
+      'پاسخ‌های DNS اینجا مسموم به نظر می‌رسند — یک حل‌کنندهٔ تمیز یا لبهٔ اثبات‌شده شاید کمک کند.';
+
+  @override
+  String get engineText0095 =>
+      'نام سرور فیلتر شده است — مسیرهای تقسیم ClientHello / قطعه‌بندی را امتحان کنید.';
+
+  @override
+  String get engineText0096 =>
+      'آدرس‌های کلادفلر از اینجا پاسخ نمی‌دهند — اول یک تونل امتحان کنید، بعد استقرار پنل.';
+
+  @override
+  String get engineText0097 =>
+      'اعتبارنامهٔ کلادفلر رد شد — توکن را در برگهٔ ابر بررسی کنید.';
+
+  @override
+  String get engineText0098 =>
+      'کلادفلر دسترس‌پذیر است ولی چیزی در مسیر ناموفق است — حکم مرحله‌ها را ببینید.';
+
+  @override
+  String get engineText0099 =>
+      'کلادفلر اینجا بیشتر کار می‌کند؛ مرحله‌های تنزل‌یافته می‌گویند چه چیزی ناپایدار است.';
+
+  @override
+  String get engineText0100 => 'کلادفلر از اینجا سالم به نظر می‌رسد.';
+
+  @override
+  String get engineText0101 => 'حساب رفته است';
+
+  @override
+  String get engineText0102 =>
+      'استراتژی CONTROL باید فقط RouteSpec داشته باشد و هیچ چیز دیگر';
+
+  @override
+  String get engineText0103 =>
+      'استراتژی DATA باید فقط ShapeSpec داشته باشد و هیچ چیز دیگر';
+
+  @override
+  String get engineText0104 =>
+      'نتیجه فقط وقتی سالم است که کلاس شکست نداشته باشد';
+
+  @override
+  String get engineText0105 => 'حسابی اضافه نشده است';
+
+  @override
+  String get engineText0106 => 'زیردامنهٔ workers.dev نیست';
+
+  @override
+  String get engineText0107 => 'کانفیگ یک شیء نیست';
+
+  @override
+  String get engineText0108 => 'کانفیگ خوانده نمی‌شود';
+
+  @override
+  String get engineText0109 =>
+      'مرحله‌های DATA سنجش هسته می‌خواهند، نه اعتبارسنج CONTROL';
+
+  @override
+  String get engineText0110 => 'سنجش DATA وصل نشده است';
+
+  @override
+  String get engineText0111 =>
+      'CFNet خاموش است (بیلد 2176: فقط تشخیص، پیش‌فرض خاموش)';
+
+  @override
+  String engineText0112(String a) {
+    return 'GraphQL: $a';
+  }
+
+  @override
+  String get engineText0113 => 'این حساب هنوز زیردامنهٔ workers.dev ندارد.';
+
+  @override
+  String get engineText0114 =>
+      'زیردامنهٔ workers.dev ساخته نشد. در داشبورد کلادفلر یکی بسازید.';
+
+  @override
+  String engineText0115(String a, String b) {
+    return '$a برای «$b».';
+  }
+
+  @override
+  String engineText0116(String a, String b, String c) {
+    return '$a برای «$b» ($c).';
+  }
+
+  @override
+  String engineText0117(String a, String b) {
+    return 'مقدار KV نوشته نشد (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0118(String a, String b) {
+    return 'بارگذاری Worker ناموفق بود (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0119(String a) {
+    return 'آدرس Worker فعال نشد (HTTP $a)';
+  }
+
+  @override
+  String engineText0120(String a, String b) {
+    return 'HTTP $a: $b';
+  }
+
+  @override
+  String get engineText0121 => 'توکن خالی است';
+
+  @override
+  String get engineText0122 =>
+      'کلادفلر به‌طور مطمئن دسترس‌پذیر نبود. شاید این شبکه مسدود یا کند باشد.';
+
+  @override
+  String get engineText0123 =>
+      'اعتبارنامه‌ها رد شدند. اگر کلید Global API وارد کرده‌اید، ایمیل حساب را هم اضافه کنید.';
+
+  @override
+  String get engineText0124 =>
+      'اعتبارنامه‌ها رد شدند. توکن را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String get engineText0125 => 'برای این اعتبارنامه‌ها حساب کلادفلری پیدا نشد.';
+
+  @override
+  String get engineText0126 => 'این حساب کلادفلر قبلاً اضافه شده است.';
+
+  @override
+  String get engineText0127 => 'ذخیره‌سازی امن دستگاه در دسترس نیست.';
+
+  @override
+  String engineText0128(String a) {
+    return 'خطای کلادفلر $a';
+  }
+
+  @override
+  String engineText0129(String a, String b) {
+    return '$a گرفته نشد (HTTP $b).';
+  }
+
+  @override
+  String engineText0130(String a, String b) {
+    return 'پاسخ $a از سقف $b بایتی بزرگ‌تر است.';
+  }
+
+  @override
+  String engineText0131(String a, String b, String c) {
+    return 'برای $a/$b $c کامیت نیست.';
+  }
+
+  @override
+  String engineText0132(String a, String b, String c) {
+    return 'آخرین انتشار $a/$b $c ندارد.';
+  }
+
+  @override
+  String engineText0133(String a) {
+    return 'برای $a بارگذار دارایی نیست';
+  }
+
+  @override
+  String engineText0134(String a, String b) {
+    return 'حساب کلادفلر شما به سقف پایگاه دادهٔ D1 رسیده است (حداکثر 10 در طرح رایگان) و هیچ‌کدام از موجودها مال $a نیستند، پس یکی تازه ساخته نمی‌شود.\n\nپایگاه‌های موجود روی این حساب:\n$b\n\nیکی را که لازم ندارید در dash.cloudflare.com -> Workers & Pages -> D1 حذف کنید، بعد دوباره استقرار را امتحان کنید.';
+  }
+
+  @override
+  String get engineText0135 =>
+      'این پنل MLM را Config Studio مدیریت می‌کند؛ از Studio مستقرش کنید، نه اینجا.';
+
+  @override
+  String engineText0136(String a) {
+    return 'کد تازهٔ Spider دیگر جایی برای $a ندارد — نصب نشد.';
+  }
+
+  @override
+  String get engineText0137 => 'کد رسیده Worker اسپایدر نیست.';
+
+  @override
+  String get engineText0138 => 'کد رسیده Nova نیست.';
+
+  @override
+  String get engineText0139 =>
+      'کد Nova با SHA-256 خود توسعه‌دهنده نمی‌خواند؛ نصب نشد.';
+
+  @override
+  String engineText0140(String a) {
+    return 'Nova بعد از نصب رمز نگرفت ($a)';
+  }
+
+  @override
+  String get engineText0141 => 'کد رسیده Netra نیست.';
+
+  @override
+  String get engineText0142 => 'کد رسیده Gozargah نیست.';
+
+  @override
+  String engineText0143(String a) {
+    return 'Gozargah بعد از نصب پاسخ نداد. ($a)';
+  }
+
+  @override
+  String engineText0144(String a) {
+    return 'پنل Gozargah امن نشد (HTTP $a).';
+  }
+
+  @override
+  String get engineText0145 => 'کارگر خروجی Gemini بارگذاری نشد.';
+
+  @override
+  String engineText0146(String a) {
+    return 'کارگر خروجی Gemini بارگذاری نشد ($a).';
+  }
+
+  @override
+  String get engineText0147 => 'شناسهٔ درگاه معتبر نیست.';
+
+  @override
+  String get engineText0148 => 'آدرس Worker معتبر نیست.';
+
+  @override
+  String get engineText0149 => 'مسیر تونل معتبر نیست.';
+
+  @override
+  String get engineText0150 => 'پورت معتبر نیست.';
+
+  @override
+  String get engineText0151 => 'درگاه روی این حساب نصب نیست.';
+
+  @override
+  String get engineText0152 =>
+      'Zeus در Ember مستقرکننده ندارد، پس نصبی نیست که از آن کانفیگ گرفته شود.';
+
+  @override
+  String engineText0153(String a) {
+    return 'برای پنل $a گرفتن کانفیگ نیست.';
+  }
+
+  @override
+  String engineText0154(String a) {
+    return 'گرفتن درگاه مسدود است: Ember رکورد درگاه مشترک ندارد (نه کلید رجیستری GW، نه wsPath، نه شناسهٔ پنل‌های وصل)، پس کشش اهداکننده که پیوندهای $a را می‌سازد چیزی برای خواندن ندارد.';
+  }
+
+  @override
+  String get engineText0155 => 'کانفیگی برنگشت.';
+
+  @override
+  String get engineText0156 => 'پنل Netra روی این حساب نصب نیست.';
+
+  @override
+  String get engineText0157 => 'اشتراک Netra خالی بود.';
+
+  @override
+  String get engineText0158 => 'Gozargah کوکی نشست برنگرداند.';
+
+  @override
+  String get engineText0159 => 'پنل Gozargah روی این حساب نصب نیست.';
+
+  @override
+  String get engineText0160 => 'کاربر آرنا در Gozargah ساخته نشد.';
+
+  @override
+  String get engineText0161 => 'Gozargah توکن اشتراک نداد.';
+
+  @override
+  String get engineText0162 => 'اشتراک Gozargah خالی بود.';
+
+  @override
+  String engineText0163(String a) {
+    return 'ورود به Nova نشد (HTTP $a).';
+  }
+
+  @override
+  String get engineText0164 => 'پنل Nova روی این حساب نصب نیست.';
+
+  @override
+  String get engineText0165 => 'اشتراک Nova خالی بود.';
+
+  @override
+  String get engineText0166 => 'پنل Spider روی این حساب نصب نیست.';
+
+  @override
+  String engineText0167(String a, String b) {
+    return 'خواندن رجیستری ناموفق بود (HTTP $a): $b';
+  }
+
+  @override
+  String get engineText0168 => 'فضای نام رجیستری پنل ساخته نشد.';
+
+  @override
+  String engineText0169(String a, String b) {
+    return 'نوشتن رجیستری ناموفق بود (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0170(String a) {
+    return 'فیلد URL حساب ناشناخته: $a';
+  }
+
+  @override
+  String get engineText0171 => 'در حال بررسی زیردامنه…';
+
+  @override
+  String get engineText0172 => 'در حال بارگذاری کارگر…';
+
+  @override
+  String engineText0173(String a) {
+    return 'بارگذاری کارگر ناموفق بود (HTTP $a).';
+  }
+
+  @override
+  String get engineText0174 => 'در حال فعال کردن آدرس…';
+
+  @override
+  String engineText0175(String a) {
+    return 'آدرس کارگر فعال نشد (HTTP $a).';
+  }
+
+  @override
+  String get engineText0176 =>
+      'آماده است. از حالا هویت WireGuard و WARP-in-WARP و MASQUE از راه کارگر خودتان ساخته می‌شود.';
+
+  @override
+  String engineText0177(String a) {
+    return 'کلادفلر این درخواست را محدود کرد (HTTP $a). یک دقیقه دیگر امتحان کنید.';
+  }
+
+  @override
+  String get engineText0178 => 'راه‌اندازی کارگر ناموفق بود.';
+
+  @override
+  String get engineText0179 => 'پاسخ بد از API وارپ';
+
+  @override
+  String get engineText0180 => 'در پاسخ شناسهٔ دستگاه نیست';
+
+  @override
+  String get engineText0181 => 'در پاسخ توکن نیست';
+
+  @override
+  String get engineText0182 => 'در پاسخ کانفیگ نیست';
+
+  @override
+  String get engineText0183 => 'در پاسخ همتا نیست';
+
+  @override
+  String get engineText0184 =>
+      'کلادفلر ثبت WARP از راه Workers را محدود می‌کند (خطای 1015) و مسیر مستقیم اینجا فیلتر است';
+
+  @override
+  String get engineText0185 => 'هسته شروع نشد';
+
+  @override
+  String get engineText0186 => 'تنظیمات بدون کانفیگ';
+
+  @override
+  String get engineText0187 => 'پیوند ورود نیست';
+
+  @override
+  String get engineText0188 => 'حالت TUN اینجا در دسترس نیست';
+
+  @override
+  String get engineText0189 => 'Mozilla وصل نشد.';
+
+  @override
+  String engineText0190(String a) {
+    return 'Mozilla به حالت اجرا نرسید (مرحله: $a).';
+  }
+
+  @override
+  String engineText0191(String a) {
+    return 'mozilla setOn(false) در مرحلهٔ $a به مهلت خورد';
+  }
+
+  @override
+  String get engineText0192 => 'تست اتصال پاسخ نداد';
+
+  @override
+  String engineText0193(String a, String b) {
+    return 'نشست Mozilla در حال اجراست — $a؛ $b.';
+  }
+
+  @override
+  String engineText0194(String a) {
+    return '$a نیست';
+  }
+
+  @override
+  String engineText0195(String a) {
+    return 'کد خروج $a';
+  }
+
+  @override
+  String get engineText0196 =>
+      'Lantern در چهار دقیقه وصل نشد. کمی بعد دوباره امتحان کنید — فهرست اول سرورها فقط یک بار لازم است و اتصال‌های بعدی چند ثانیه طول می‌کشند.';
+
+  @override
+  String engineText0197(String a) {
+    return 'مسیریابی هوشمند عوض نشد: $a';
+  }
+
+  @override
+  String engineText0198(String a) {
+    return 'VIP · $a';
+  }
+
+  @override
+  String engineText0199(String a) {
+    return 'تعویض سرور Lantern ناموفق بود: $a';
+  }
+
+  @override
+  String engineText0200(String a) {
+    return 'افزودن سرور خصوصی شما ناموفق بود: $a';
+  }
+
+  @override
+  String get engineText0201 =>
+      'سرور خصوصی شما را هستهٔ Lantern تأیید نکرد — کلید را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String get engineText0202 =>
+      'موتور دیگری متوقف نشد، پس Lantern شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0203 =>
+      'Lantern وصل شد، ولی هنوز ترافیکی حرکت نکرده است — نشست اثبات نشده است.';
+
+  @override
+  String engineText0204(String a) {
+    return 'Lantern متوقف نشد: $a';
+  }
+
+  @override
+  String get engineText0205 =>
+      'Lantern متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0206 => 'در حال شروع هسته…';
+
+  @override
+  String get engineText0207 => 'تونل برقرار است — ترافیک اثبات نشده';
+
+  @override
+  String get engineText0208 => 'وضعیت Lantern در دسترس نیست';
+
+  @override
+  String engineText0209(String a) {
+    return 'Config Studio: $a.';
+  }
+
+  @override
+  String engineText0210(String a, String b, String c) {
+    return 'به سرور Lantern در $a:$b نرسیدیم ($c). اتصال‌تان را بررسی کنید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String engineText0211(String a, String b) {
+    return 'به سرور Lantern در $a:$b نرسیدیم. اتصال‌تان را بررسی کنید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String get engineText0212 => 'دامنه';
+
+  @override
+  String engineText0213(String a) {
+    return 'گروه جایگزین: به $a عوض شد (گروهی دیگر).';
+  }
+
+  @override
+  String engineText0214(String a) {
+    return 'گروه جایگزین: به $a عوض شد (همان گروه).';
+  }
+
+  @override
+  String engineText0215(String a) {
+    return 'هشدار درون‌ریزی: $a. بقیهٔ اشتراک عادی درون‌ریزی شد.';
+  }
+
+  @override
+  String get engineText0216 => 'برچسب ورودی';
+
+  @override
+  String get engineText0217 => 'نصب شد';
+
+  @override
+  String get engineText0218 =>
+      'ساختن هویت WARP روی این شبکه فیلتر است — هویت WARP نه مستقیم ساخته شد نه از راه کارگر';
+
+  @override
+  String engineText0219(String a) {
+    return 'ساختن هویت WARP روی این شبکه فیلتر است — هویت WARP نه مستقیم ساخته شد نه از راه کارگر ($a)';
+  }
+
+  @override
+  String get engineText0220 => 'ساختن هویت WARP روی این شبکه فیلتر است.';
+
+  @override
+  String get engineText0221 => 'شبکه';
+
+  @override
+  String get engineText0222 => 'پورت';
+
+  @override
+  String get engineText0223 => 'پروتکل';
+
+  @override
+  String engineText0224(String a, String b, String c) {
+    return 'مجموعه‌قانون درون‌ریزی شد: $a مقدار قانون از $b از $c ورودی به فهرست‌های مسیریابی سفارشی اضافه شد.';
+  }
+
+  @override
+  String engineText0225(String a, String b, String c, String d, String e) {
+    return 'مجموعه‌قانون درون‌ریزی شد: $a مقدار قانون از $b از $c ورودی به فهرست‌های مسیریابی سفارشی اضافه شد؛ $d ورودی رد شد ($e).';
+  }
+
+  @override
+  String engineText0226(String a, String b, String c, String d, String e) {
+    return 'مجموعه‌قانون درون‌ریزی شد: $a مقدار قانون از $b از $c ورودی به فهرست‌های مسیریابی سفارشی اضافه شد؛ $d ورودی رد شد ($e).';
+  }
+
+  @override
+  String engineText0227(String a) {
+    return 'تعویض سرور Lantern تأیید نشد — نشست هنوز روی $a است.';
+  }
+
+  @override
+  String get engineText0228 => 'هویت WARP ساخته نشد';
+
+  @override
+  String engineText0229(String a) {
+    return 'هویت WARP ساخته نشد ($a)';
+  }
+
+  @override
+  String engineText0230(String a) {
+    return 'هویت پینگ Warp ساخته نشد ($a) — پینگ همه پیش از سنجش به یکی نیاز دارد. اتصال را بررسی کنید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String get engineText0231 =>
+      'هویت پینگ Warp ساخته نشد — پینگ همه پیش از سنجش به یکی نیاز دارد. اتصال را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String engineText0232(String a, String b, String c) {
+    return 'سرور برای $c پاسخ HTTP $a ($b) داد — شاید پیوند اشتباه یا منقضی باشد.';
+  }
+
+  @override
+  String engineText0233(String a, String b) {
+    return 'سرور برای $b پاسخ HTTP $a داد — شاید پیوند اشتباه یا منقضی باشد.';
+  }
+
+  @override
+  String engineText0234(String a) {
+    return 'این کانفیگ به فایل‌های بیرونی اشاره می‌کند ($a) که داخلش نیستند. با گواهی‌ها و کلیدهای درون‌خطی (بلوک‌های <ca> و <cert> و <key>) دوباره خروجی بگیرید و آن فایل را درون‌ریزی کنید.';
+  }
+
+  @override
+  String engineText0235(String a, String b) {
+    return 'ترافیک از $a ($b) بیرون می‌رود.';
+  }
+
+  @override
+  String engineText0236(String a) {
+    return 'ترافیک از $a بیرون می‌رود.';
+  }
+
+  @override
+  String engineText0237(String a) {
+    return 'طرح پروتکل پشتیبانی‌نشده رد شد: $a — هیچ موتوری در Ember آن‌ها را سرویس نمی‌دهد.';
+  }
+
+  @override
+  String engineText0238(String a) {
+    return 'طرح‌های پروتکل پشتیبانی‌نشده رد شدند: $a — هیچ موتوری در Ember آن‌ها را سرویس نمی‌دهد.';
+  }
+
+  @override
+  String engineText0239(String a) {
+    return 'خط لولهٔ به‌روزرسانی: $a، مرتب‌شده بر اساس تأخیر.';
+  }
+
+  @override
+  String engineText0240(String a, String b) {
+    return 'خط لولهٔ به‌روزرسانی: $a، مرتب‌شده بر اساس تأخیر؛ $b.';
+  }
+
+  @override
+  String engineText0241(String a) {
+    return 'خط لولهٔ به‌روزرسانی: $a.';
+  }
+
+  @override
+  String engineText0242(String a, String b) {
+    return 'خط لولهٔ به‌روزرسانی: $a؛ $b.';
+  }
+
+  @override
+  String get engineText0243 => 'هسته رد کرد: اعتبارسنج در دسترس نیست';
+
+  @override
+  String engineText0244(String a) {
+    return 'هسته رد کرد: $a';
+  }
+
+  @override
+  String get engineText0245 => 'سرور قبلی‌اش';
+
+  @override
+  String engineText0246(String a) {
+    return '$a نگه داشته شد';
+  }
+
+  @override
+  String engineText0247(String a) {
+    return '$a تکراری حذف شد';
+  }
+
+  @override
+  String engineText0248(String a) {
+    return '$a تکراری حذف شد';
+  }
+
+  @override
+  String engineText0249(String a) {
+    return '$a تست شد';
+  }
+
+  @override
+  String engineText0250(String a, String b) {
+    return '$a از $b تست شد';
+  }
+
+  @override
+  String get engineText0251 => 'هسته به‌موقع به درخواست شروع پاسخ نداد';
+
+  @override
+  String get engineText0252 => 'هسته به‌موقع به درخواست توقف پاسخ نداد';
+
+  @override
+  String engineText0253(String a) {
+    return 'موتور پاسخ داد، ولی دادهٔ واقعی از آن رد نشد ($a) — اتصال شروع نشد';
+  }
+
+  @override
+  String get engineText0254 =>
+      'موتور پاسخ داد، ولی دادهٔ واقعی از آن رد نشد — اتصال شروع نشد';
+
+  @override
+  String engineText0255(String a) {
+    return 'موتور به‌موقع وصل نشد — بیشتر پروب‌ها با این ناموفق بودند: $a';
+  }
+
+  @override
+  String engineText0256(String a) {
+    return '$a ورودی Clash رد شد (نوعی که Ember سرویس نمی‌دهد)';
+  }
+
+  @override
+  String engineText0257(String a) {
+    return '$a ورودی Clash رد شد (نوعی که Ember سرویس نمی‌دهد)';
+  }
+
+  @override
+  String engineText0258(String a) {
+    return '$a در حین اجرا رسید و دست‌نخورده ماند';
+  }
+
+  @override
+  String engineText0259(String a) {
+    return '$a در حین اجرا رسیدند و دست‌نخورده ماندند';
+  }
+
+  @override
+  String engineText0260(String a) {
+    return '$a کانفیگ پروتکلی دارد که این بیلد نمی‌شناسد و VLESS خوانده شد.';
+  }
+
+  @override
+  String engineText0261(String a) {
+    return '$a کانفیگ قرنطینه شد — هسته نمی‌تواند آن را همان‌طور که گرفته شده اجرا کند';
+  }
+
+  @override
+  String engineText0262(String a) {
+    return '$a کانفیگ پروتکلی دارند که این بیلد نمی‌شناسد و VLESS خوانده شدند.';
+  }
+
+  @override
+  String engineText0263(String a) {
+    return '$a کانفیگ قرنطینه شدند — هسته نمی‌تواند آن‌ها را همان‌طور که گرفته شده‌اند اجرا کند';
+  }
+
+  @override
+  String engineText0264(String a) {
+    return '$a کانفیگ تکراری WireGuard رد شد (از قبل در فهرست بود)';
+  }
+
+  @override
+  String engineText0265(String a) {
+    return '$a کانفیگ تکراری WireGuard رد شد (از قبل در فهرست بودند)';
+  }
+
+  @override
+  String engineText0266(String a) {
+    return '$a از شروع اجرا دیگر در اشتراک نبود';
+  }
+
+  @override
+  String engineText0267(String a) {
+    return '$a از شروع اجرا دیگر در اشتراک نبودند';
+  }
+
+  @override
+  String engineText0268(String a, String b) {
+    return '$a خط کانفیگ خواناناپذیر کنار گذاشته شد ($b)';
+  }
+
+  @override
+  String engineText0269(String a, String b) {
+    return '$a خط کانفیگ خواناناپذیر کنار گذاشته شد ($b)';
+  }
+
+  @override
+  String engineText0270(String a, String b) {
+    return '$a طرح پروتکل پشتیبانی‌نشده کنار گذاشته شد ($b)';
+  }
+
+  @override
+  String engineText0271(String a, String b) {
+    return '$a طرح پروتکل پشتیبانی‌نشده کنار گذاشته شد ($b)';
+  }
+
+  @override
+  String get engineText0272 =>
+      'این منبع پرچم‌های پروکسی و میزبانی را گزارش نمی‌کند';
+
+  @override
+  String get engineText0273 => 'به‌عنوان پروکسی علامت خورده';
+
+  @override
+  String get engineText0274 => 'آدرس مرکز داده / میزبانی';
+
+  @override
+  String get engineText0275 => 'آدرس اپراتور موبایل';
+
+  @override
+  String get engineText0276 => 'بدون پرچم پروکسی یا میزبانی';
+
+  @override
+  String get engineText0277 => 'همین حالا بررسی شد';
+
+  @override
+  String engineText0278(String a) {
+    return '$a دقیقه پیش بررسی شد';
+  }
+
+  @override
+  String engineText0279(String a) {
+    return '$a ساعت پیش بررسی شد';
+  }
+
+  @override
+  String get engineText0280 => 'بررسی اجرا نشد.';
+
+  @override
+  String engineText0281(String a) {
+    return 'هر $a سرویس از این گره پاسخ دادند.';
+  }
+
+  @override
+  String get engineText0282 =>
+      'هیچ سرویسی پاسخ نداد — شاید گره مرده باشد، یا خروجی‌اش این سایت‌ها را مسدود می‌کند.';
+
+  @override
+  String engineText0283(String a, String b) {
+    return '$a از $b سرویس از این گره پاسخ دادند.';
+  }
+
+  @override
+  String get engineText0284 =>
+      'پروفایل OpenVPN به‌طور امن ذخیره نشد (گاوصندوق دستگاه در دسترس نیست) — چیزی رمزنشده نوشته نشد.';
+
+  @override
+  String get engineText0285 => 'پروفایل درون‌ریزی‌شده';
+
+  @override
+  String get engineText0286 =>
+      'موتور دیگری متوقف نشد، پس OpenVPN شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String engineText0287(String a) {
+    return 'OpenVPN متوقف نشد: $a';
+  }
+
+  @override
+  String get engineText0288 =>
+      'OpenVPN متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String engineText0289(String a) {
+    return 'فایل auth-user-pass ($a)';
+  }
+
+  @override
+  String engineText0290(String a, String b) {
+    return 'فایل $a ($b)';
+  }
+
+  @override
+  String get engineText0291 => 'در حال راستی‌آزمایی تونل…';
+
+  @override
+  String get engineText0292 => 'وضعیت OpenVPN در دسترس نیست';
+
+  @override
+  String engineText0293(String a) {
+    return '$a لبهٔ دسترس‌پذیر پیدا شد.';
+  }
+
+  @override
+  String get engineText0294 =>
+      'هیچ لبهٔ CDN پاسخ نداد — هر نامزد در دست‌دادن TLS ناموفق بود.';
+
+  @override
+  String engineText0295(String a) {
+    return 'فقط $a لبه پیش از تمام شدن فهرست پاسخ دادند.';
+  }
+
+  @override
+  String get engineText0296 => 'هیچ لبهٔ CDN در بودجهٔ زمانی اسکن پاسخ نداد.';
+
+  @override
+  String engineText0297(String a) {
+    return 'بودجهٔ زمانی اسکن با $a لبهٔ دسترس‌پذیر تمام شد.';
+  }
+
+  @override
+  String get engineText0298 => 'هیچ لبهٔ CDN برای اسکن پیکربندی نشده است.';
+
+  @override
+  String get engineText0299 => 'SSH مبهم‌سازی‌شده با TLS';
+
+  @override
+  String get engineText0300 => 'Meek (HTTP پوششی)';
+
+  @override
+  String get engineText0301 => 'Meek (QUIC پوششی)';
+
+  @override
+  String get engineText0302 => 'Meek (HTTPS بدون پوشش)';
+
+  @override
+  String get engineText0303 => 'Meek (بدون پوشش، بلیت نشست)';
+
+  @override
+  String get engineText0304 =>
+      'دادهٔ ذخیره‌شدهٔ شما را بیلد تازه‌تری از Ember نوشته است — این بیلد آن را بازنویسی نمی‌کند.';
+
+  @override
+  String get engineText0305 =>
+      'موتور دیگری متوقف نشد، پس Psiphon شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0306 =>
+      'نشست قبلی Psiphon متوقف نشد، پس نشست تازه شروع نشد.';
+
+  @override
+  String get engineText0307 =>
+      'IP تمیز به پوشش CDN نیاز دارد — در تنظیمات Psiphon روشنش کنید، بعد لبه‌های CDN ← تست همه را اجرا کنید.';
+
+  @override
+  String get engineText0308 =>
+      'IP تمیز دست‌کم به یک لبهٔ CDN دسترس‌پذیر نیاز دارد — تنظیمات Psiphon ← لبه‌های CDN را باز کنید و تست همه را اجرا کنید.';
+
+  @override
+  String get engineText0309 =>
+      'روش سرور پروکسی به آدرس پروکسی بالادستی نیاز دارد.';
+
+  @override
+  String engineText0310(String a) {
+    return 'مهلت اتصال تمام شد — انتهای لاگ Psiphon:\n$a';
+  }
+
+  @override
+  String get engineText0311 =>
+      'Psiphon گفت وصل است، ولی ترافیکی از آن رد نشد — اتصال شروع نشد.';
+
+  @override
+  String get engineText0312 =>
+      'Psiphon متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0313 =>
+      'Psiphon هنگام شروع گیر کرد و فرایندش دوباره راه افتاد. برای تلاش دوباره «اتصال» را بزنید.';
+
+  @override
+  String engineText0314(String a) {
+    return '$a ثانیه گذشته و تونلی نیست؛ انتهای لاگ نشست در ادامه می‌آید.';
+  }
+
+  @override
+  String get engineText0315 => '(لاگ نشست چیزی ننوشت)';
+
+  @override
+  String get engineText0316 => 'وضعیت Psiphon در دسترس نیست';
+
+  @override
+  String get engineText0317 => 'مستقیم (همهٔ پروتکل‌ها)';
+
+  @override
+  String get engineText0318 => 'Conduit (از راه کاربران دیگر)';
+
+  @override
+  String get engineText0319 =>
+      'پنل دسترس‌پذیر نیست — سرور و URL پنل را بررسی کنید.';
+
+  @override
+  String get engineText0320 =>
+      'پنل در این آدرس پیدا نشد — URL کامل پنل را با مسیرش بچسبانید.';
+
+  @override
+  String get engineText0321 => 'ورود به پنل ناموفق بود — رمز را بررسی کنید.';
+
+  @override
+  String get engineText0322 =>
+      'ورودهای ناموفق زیاد شد — پنل 5 دقیقه قفل می‌شود. صبر کنید، بعد یک بار امتحان کنید.';
+
+  @override
+  String get engineText0323 => 'پنل به شکلی نامنتظره پاسخ داد.';
+
+  @override
+  String get engineText0324 => 'بار وضعیت فهرست نیست';
+
+  @override
+  String get engineText0325 => 'ردیف وضعیت شیء نیست';
+
+  @override
+  String get engineText0326 => 'نام ردیف وضعیت نام پنل نیست';
+
+  @override
+  String get engineText0327 => 'بار پروب شیء نیست';
+
+  @override
+  String engineText0328(String a) {
+    return 'RegionHop · $a';
+  }
+
+  @override
+  String get engineText0329 =>
+      'URnetwork در چهار دقیقه وصل نشد. کمی بعد دوباره امتحان کنید.';
+
+  @override
+  String get engineText0330 => 'فهرست مکان‌ها بارگذاری نشد.';
+
+  @override
+  String get engineText0331 =>
+      'این حساب کلید ذخیره‌شده ندارد — حساب را حذف کنید و دوباره اضافه کنید.';
+
+  @override
+  String get engineText0332 => 'نشست دستگاه در گاوصندوق ذخیره نشد.';
+
+  @override
+  String get engineText0333 =>
+      'اول یک حساب URnetwork اضافه کنید — تنظیمات ← URnetwork حساب‌هایی را نگه می‌دارد که این موتور با آن‌ها وصل می‌شود.';
+
+  @override
+  String get engineText0334 =>
+      'موتور دیگری متوقف نشد، پس URnetwork شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0335 =>
+      'نشست قبلی URnetwork متوقف نشد، پس نشست تازه شروع نشد. «قطع اتصال» را امتحان کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0336 => 'URnetwork شروع نشد.';
+
+  @override
+  String get engineText0337 =>
+      'URnetwork وصل شد، ولی هنوز ترافیکی حرکت نکرده است — نشست اثبات نشده است.';
+
+  @override
+  String get engineText0338 =>
+      'URnetwork متوقف نشد — نشست هنوز در حال اجراست. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0339 => 'وضعیت UR در دسترس نیست';
+
+  @override
+  String get engineText0340 =>
+      'URnetwork کلید API را رد کرد — کلید این حساب را بررسی کنید.';
+
+  @override
+  String get engineText0341 =>
+      'URnetwork دسترس‌پذیر نیست — اتصال را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String get engineText0342 => 'URnetwork به شکلی نامنتظره پاسخ داد.';
+
+  @override
+  String get engineText0343 => 'موجودی شیء نیست';
+
+  @override
+  String get engineText0344 => 'بار پروکسی‌ها شیء نیست';
+
+  @override
+  String get engineText0345 => 'بار مکان‌ها شیء نیست';
+
+  @override
+  String engineText0346(String a) {
+    return '$a · SOCKS';
+  }
+
+  @override
+  String engineText0347(String a) {
+    return '$a · HTTP';
+  }
+
+  @override
+  String engineText0348(String a) {
+    return '$a · HTTPS';
+  }
+
+  @override
+  String get engineText0349 => 'createProxy به کشور یا bestAvailable نیاز دارد';
+
+  @override
+  String get engineText0350 =>
+      'جست‌وجوی عادی وصل شد — جست‌وجوی عمیق لازم نیست.';
+
+  @override
+  String get engineText0351 =>
+      'برای این تلاش جست‌وجوی عمیق قبلاً اجرا شده است.';
+
+  @override
+  String get engineText0352 =>
+      'جست‌وجوی عادی نامزد پیدا کرد ولی هیچ‌کدام وصل نشدند — جست‌وجوی طولانی‌تر همان نامزدها را پیدا می‌کند.';
+
+  @override
+  String get engineText0353 =>
+      'جست‌وجوی عادی چیزی پیدا نکرد — جست‌وجوی عمیق (تا 3 دقیقه) نقطه‌پایان‌های بیشتری را اسکن می‌کند.';
+
+  @override
+  String engineText0354(String a) {
+    return 'برای $a نقطه‌پایانی حل نشد — همتای قبلی هنوز برقرار است. اتصال را بررسی کنید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String get engineText0355 => 'کلادفلر برای این حساب WARP را فعال نکرد.';
+
+  @override
+  String get engineText0356 => 'کلادفلر بدون هویت قابل استفاده پاسخ داد.';
+
+  @override
+  String get engineText0357 => 'Mirage · تقسیم ClientHello';
+
+  @override
+  String get engineText0358 => 'F1 · فقط بایت اول';
+
+  @override
+  String get engineText0359 => 'F2 · تقسیم بعد از 5 بایت';
+
+  @override
+  String get engineText0360 => 'F3 · تقسیم در 5، بعد رکوردهای 1 بایتی';
+
+  @override
+  String get engineText0361 =>
+      'F6 · رکوردهای 16 بایتی، با فاصلهٔ 10 میلی‌ثانیه';
+
+  @override
+  String get engineText0362 =>
+      'F7 · رکوردهای 32 بایتی، با فاصلهٔ 50 میلی‌ثانیه';
+
+  @override
+  String get engineText0363 => 'F8 · دو رکورد، تقسیم از وسط';
+
+  @override
+  String get engineText0364 => 'F9 · رکورد 300 بایتی، بعد رکوردهای 32 بایتی';
+
+  @override
+  String get engineText0365 =>
+      'F12 · رکوردهای 75 بایتی، با فاصلهٔ 15 میلی‌ثانیه';
+
+  @override
+  String get engineText0366 =>
+      'F13 · رکوردهای 150 بایتی، با فاصلهٔ 15 میلی‌ثانیه';
+
+  @override
+  String get engineText0367 => 'F14 · رکوردهای 1 بایتی، با فاصلهٔ 1 میلی‌ثانیه';
+
+  @override
+  String get engineText0368 =>
+      'F15 · تقسیم در 5، بعد رکوردهای 1 بایتی، با فاصلهٔ 1 میلی‌ثانیه';
+
+  @override
+  String get engineText0369 => 'Z1 · تقسیم چندگانهٔ Zapret (2 / 5 / 10 / 18)';
+
+  @override
+  String get engineText0370 => 'Z1R · تقسیم چندگانهٔ Zapret، باند تصادفی';
+
+  @override
+  String get engineText0371 => 'Z2 · تقسیم Zapret، رکوردهای ریز (1 / 3 / 7)';
+
+  @override
+  String get engineText0372 => 'Z3 · فریب Zapret، بعد تقسیم‌ها';
+
+  @override
+  String get engineText0373 => 'Z4 · تقسیم چندگانهٔ Zapret، قطعه‌های با تأخیر';
+
+  @override
+  String get engineText0374 => 'Z5 · تقسیم چندگانهٔ Zapret، برش‌های متراکم';
+
+  @override
+  String get engineText0375 =>
+      'مجموعه‌های رمز تنظیم شده‌اند، ولی هسته فقط با اثرانگشت «unsafe» آن‌ها را رعایت می‌کند. اثرانگشت را unsafe کنید، یا مجموعه‌های رمز را پاک کنید.';
+
+  @override
+  String engineText0376(String a) {
+    return 'این ترنسپورت معمولاً ALPN http/1.1 می‌خواهد (پروفایل فعلاً $a پیشنهاد می‌دهد).';
+  }
+
+  @override
+  String get engineText0377 =>
+      'اثرانگشت شبیه پین گواهی است (64 نویسهٔ هگز) — آن را در فیلد پین گواهی بگذارید.';
+
+  @override
+  String engineText0378(String a) {
+    return 'تعریف استخر گره ناشناخته نام می‌برد: $a';
+  }
+
+  @override
+  String engineText0379(String a) {
+    return 'گرهٔ استخر ناشناخته: $a';
+  }
+
+  @override
+  String get engineText0380 => 'گره قرنطینه شد';
+
+  @override
+  String get engineText0381 =>
+      'متعادل‌کننده دست‌کم به دو عضو قابل سرویس نیاز دارد';
+
+  @override
+  String engineText0382(String a) {
+    return 'پل L3 فقط برای پروفایل‌های WireGuard / Tailscale است — $a روی مسیر عادی اجرا می‌شود.';
+  }
+
+  @override
+  String engineText0383(String a) {
+    return 'پروفایل WireGuard ‏$a کلید خصوصی ندارد، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0384(String a) {
+    return 'پروفایل WireGuard ‏$a آدرس اختصاص‌یافته ندارد، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0385(String a) {
+    return 'پروفایل WireGuard ‏$a همتا ندارد، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0386(String a) {
+    return 'پروفایل WireGuard ‏$a پورت همتای معتبر ندارد، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0387(String a, String b) {
+    return 'پروفایل WireGuard ‏$a ورودی AllowedIPs نامعتبر دارد ($b)، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0388(String a) {
+    return 'پروفایل Tailscale ‏$a کلید احراز هویت ندارد، پس پل L3 نمی‌تواند آن را شروع کند.';
+  }
+
+  @override
+  String engineText0389(String a) {
+    return 'توقف ناموفق بود: $a';
+  }
+
+  @override
+  String get engineText0390 => 'وضعیت پل در دسترس نیست';
+
+  @override
+  String get engineText0391 => 'آدرس IPv4 نامعتبر';
+
+  @override
+  String engineText0392(String a) {
+    return 'Concord پروفایل‌های $a را سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0393 => 'پروفایل آدرس سرور ندارد';
+
+  @override
+  String get engineText0394 => 'پروفایل پورت سرور معتبر ندارد';
+
+  @override
+  String get engineText0395 =>
+      'پروفایل finalMask دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0396 =>
+      'پروفایل حالت dial دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0397 =>
+      'پروفایل رمزنگاری VLESS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0398 =>
+      'پروفایل پین گواهی TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0399 =>
+      'پروفایل پین‌های گواهی TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0400 =>
+      'پروفایل راستی‌آزمایی REALITY PQ دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0401 =>
+      'پروفایل ماسک XDNS/XICMP دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0402 =>
+      'پروفایل به درگاه شبکه شماره می‌گیرد که Concord نمی‌تواند حلش کند';
+
+  @override
+  String get engineText0403 =>
+      'پروفایل شکل‌دهی ضدفیلتر دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0404 =>
+      'پروفایل از راه یک پرش desync شماره گرفته می‌شود که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0405 =>
+      'پروفایل mux را تحمیل می‌کند که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0406 =>
+      'پروفایل مجموعه‌های رمز TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0407 =>
+      'پروفایل REALITY spiderX دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0408 =>
+      'پروفایل gRPC authority دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0409 =>
+      'پروفایل تنظیمات ECH دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0410 =>
+      'پروفایل اثرانگشت TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0411 =>
+      'پروفایل تنظیمات ALPN دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0412(String a) {
+    return 'Concord لایهٔ امنیتی «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0413(String a) {
+    return 'Concord برای پروفایل‌های $a ‏REALITY سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0414 => 'پروفایل REALITY به کلید عمومی‌اش نیاز دارد';
+
+  @override
+  String get engineText0415 =>
+      'کلید عمومی REALITY از آن‌هایی نیست که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0416 =>
+      'شناسهٔ کوتاه REALITY از آن‌هایی نیست که Concord بتواند اعمال کند';
+
+  @override
+  String engineText0417(String a) {
+    return 'Concord روی ترنسپورت «$a» ‏REALITY سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0418(String a) {
+    return 'Concord برای پروفایل‌های $a لایهٔ TLS سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0419(String a) {
+    return 'Concord ترنسپورت «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0420(String a) {
+    return 'Concord ترنسپورت «$a» را برای Trojan سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0421 =>
+      'پروفایل ترنسپورت h2 بدون TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0422 =>
+      'پروفایل نوع استتار سرآیند دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0423 =>
+      'پروفایل سرآیندهای ترنسپورت دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0424 =>
+      'پروفایل دادهٔ زودهنگام WebSocket دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0425 =>
+      'پروفایل تنظیمات اضافی XHTTP دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0426(String a) {
+    return 'پروفایل تنظیمات اضافی XHTTP ($a) دارد که Concord نمی‌تواند اعمال کند';
+  }
+
+  @override
+  String get engineText0427 =>
+      'پروفایل حالت XHTTP دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0428 =>
+      'پروفایل حالت gRPC دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0429 =>
+      'پروفایل نام سرویس gRPC دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0430 =>
+      'پروفایل حالت ترنسپورت دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0431(String a) {
+    return 'Concord ترنسپورت «$a» را برای Mieru سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0432(String a, String b) {
+    return 'Concord ترنسپورت «$a» را برای $b سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0433 =>
+      'پروفایل flow دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0434 =>
+      'پروفایل flow ویژن بدون TLS دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0435(String a) {
+    return 'Concord روی ترنسپورت «$a» flow ویژن سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0436 => 'پروفایل UUID ندارد';
+
+  @override
+  String get engineText0437 =>
+      'UUID پروفایل از آن‌هایی نیست که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0438 =>
+      'پروفایل رمز VMess دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0439 => 'پروفایل رمز ندارد';
+
+  @override
+  String get engineText0440 => 'پروفایل رمز TUIC ندارد';
+
+  @override
+  String get engineText0441 =>
+      'پروفایل انتخاب ازدحام TUIC دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0442 =>
+      'پروفایل حالت رلهٔ UDP توییک دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0443 =>
+      'پروفایل ضربان TUIC دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0444 => 'پروفایل روش Shadowsocks ندارد';
+
+  @override
+  String engineText0445(String a) {
+    return 'Concord رمز Shadowsocks «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0446 => 'پروفایل WireGuard جفت‌کلید ندارد';
+
+  @override
+  String get engineText0447 =>
+      'کلیدهای WireGuard از آن‌هایی نیستند که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0448 => 'پروفایل SSH رمز یا کلید خصوصی ندارد';
+
+  @override
+  String get engineText0449 => 'پروفایل نام کاربری ندارد';
+
+  @override
+  String engineText0450(String a) {
+    return 'Concord ‏obfs هیستریا2 «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0451 =>
+      'پروفایل obfs هیستریا2 بدون رمز دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0452 =>
+      'پروفایل اندازه‌های بستهٔ gecko دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0453 =>
+      'پروفایل انتخاب ازدحام Hysteria2 دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0454 =>
+      'پروفایل بازهٔ پورت Hysteria2 دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0455(String a) {
+    return 'Concord نسخهٔ Snell ‏$a را سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0456(String a) {
+    return 'Concord ‏obfs اسنل «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0457 =>
+      'پروفایل گزینه‌های NaiveProxy (insecure_concurrency) دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0458(String a) {
+    return 'پروفایل گزینه‌های NaiveProxy ($a) دارد که Concord نمی‌تواند اعمال کند';
+  }
+
+  @override
+  String get engineText0459 =>
+      'افزونهٔ shadow-tls شدوساکس میزبان یا رمزی ندارد که Concord بتواند اعمال کند';
+
+  @override
+  String engineText0460(String a) {
+    return 'Concord گزینهٔ افزونهٔ Shadowsocks «$a» را نمی‌تواند اعمال کند';
+  }
+
+  @override
+  String engineText0461(String a) {
+    return 'Concord افزونهٔ Shadowsocks «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0462(String a) {
+    return 'Concord حالت افزونهٔ Shadowsocks «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String engineText0463(String a) {
+    return 'Concord حالت obfs شدوساکس «$a» را سرویس نمی‌دهد';
+  }
+
+  @override
+  String get engineText0464 =>
+      'پروفایل نقطه‌پایان‌های جایگزین WireGuard دارد که مسیر WireGuard ساده به آن‌ها شماره می‌گیرد و Concord نمی‌تواند';
+
+  @override
+  String get engineText0465 =>
+      'پروفایل افزونه‌های رابط WireGuard دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0466 =>
+      'آدرس محلی WireGuard از آن‌هایی نیست که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0467 =>
+      'پروفایل آدرس‌های محلی WireGuard دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText0468 =>
+      'IPهای مجاز WireGuard از آن‌هایی نیستند که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0469 =>
+      'بایت‌های رزروشدهٔ WireGuard از آن‌هایی نیستند که Concord بتواند اعمال کند';
+
+  @override
+  String get engineText0470 =>
+      'پروفایل پارامترهای AmneziaWG دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String engineText0471(String a) {
+    return 'پروتکل را هسته پشتیبانی نمی‌کند: $a';
+  }
+
+  @override
+  String engineText0472(String a) {
+    return 'JSON نامعتبر: $a';
+  }
+
+  @override
+  String get engineText0473 => 'سطح بالا باید شیء JSON باشد: \"key\": ...';
+
+  @override
+  String engineText0474(String a) {
+    return 'VPN دیگری ($a) همین حالا فعال است و تونل را نگه داشته — Ember تا قطع شدن آن وصل نمی‌شود.';
+  }
+
+  @override
+  String get engineText0475 =>
+      'VPN دیگری همین حالا فعال است و تونل را نگه داشته — Ember تا قطع شدن آن وصل نمی‌شود.';
+
+  @override
+  String get engineText0476 =>
+      'VPN همیشه‌روشن با قفل در تنظیمات سیستم تنظیم شده است: سیستم همهٔ ترافیک بیرون آن VPN را مسدود می‌کند و تونل را از Ember پس می‌گیرد.';
+
+  @override
+  String get engineText0477 =>
+      'VPN همیشه‌روشن در تنظیمات سیستم تنظیم شده است: سیستم هر بار آن VPN دوباره راه بیفتد شاید تونل را از Ember پس بگیرد.';
+
+  @override
+  String engineText0478(String a) {
+    return 'VPN دیگری ($a) نصب است و شاید برای تونل با Ember بجنگد.';
+  }
+
+  @override
+  String get engineText0479 =>
+      'خود تست STUN اجرا نشد، پس نوع NAT ناشناخته است — این چیزی دربارهٔ مسدود بودن UDP در این مسیر نمی‌گوید.';
+
+  @override
+  String engineText0480(String a) {
+    return 'NAT مخروطی — هر سرور STUN همان پورت نگاشته‌شده را دید، پس نگاشت‌های ورودی دوباره قابل استفاده‌اند ($a).';
+  }
+
+  @override
+  String engineText0481(String a) {
+    return 'NAT متقارن — هر سرور STUN پورت نگاشته‌شدهٔ متفاوتی دید، پس برای هر مقصد نگاشت تازه‌ای ساخته می‌شود ($a).';
+  }
+
+  @override
+  String get engineText0482 =>
+      'هیچ سرور STUN روی UDP پاسخ نداد — UDP در این مسیر مسدود یا فیلتر به نظر می‌رسد.';
+
+  @override
+  String engineText0483(String a) {
+    return 'فقط یک سرور STUN پاسخ داد ($a) — برای تشخیص NAT مخروطی از متقارن کافی نیست.';
+  }
+
+  @override
+  String get engineText0484 => 'سرور به اتصال ساده پاسخ می‌دهد';
+
+  @override
+  String engineText0485(String a, String b, String c) {
+    return '$a:$b در $c میلی‌ثانیه پاسخ داد.';
+  }
+
+  @override
+  String get engineText0486 => 'دست‌دادن TLS پاسخ می‌دهد';
+
+  @override
+  String get engineText0487 =>
+      'سرور دست‌دادن TLS را با نام این پروفایل کامل کرد.';
+
+  @override
+  String get engineText0488 =>
+      'دست‌دادن TLS ریست شد یا به مهلت خورد — روی شبکهٔ فیلترشده این نشانهٔ کلاسیک مسدود شدن نام سرور است. شکل قطعه‌بندی یا ECH شاید رد شود.';
+
+  @override
+  String get engineText0489 => 'درخواست واقعی رد می‌شود';
+
+  @override
+  String engineText0490(String a) {
+    return 'درخواستی از این پروفایل در $a میلی‌ثانیه پاسخ داد، با حل خود هسته.';
+  }
+
+  @override
+  String get engineText0491 =>
+      'شاید نقطهٔ ورود پاسخ دهد، ولی هیچ درخواست واقعی از پروفایل برنگشت. شاید سرور پر یا مرده باشد، یا نشست بعد از دست‌دادن منجمد می‌شود.';
+
+  @override
+  String get engineText0492 => 'نوع NAT (STUN)';
+
+  @override
+  String get engineText0493 => 'پل L3';
+
+  @override
+  String get engineText0494 => 'نشست پل L3 برقرار است';
+
+  @override
+  String engineText0495(String a) {
+    return 'نشست زنده از تونل پل $a اجرا می‌شود؛ پورت پروکسی محلی برای پروب ندارد.';
+  }
+
+  @override
+  String get engineText0496 => 'ترافیک داخل تونل رد می‌شود';
+
+  @override
+  String get engineText0497 =>
+      'پل گزارش داده ترافیک از تونل جریان دارد — صفحهٔ داده اثبات شده است.';
+
+  @override
+  String get engineText0498 =>
+      'پل برقرار است ولی هنوز ترافیکی از آن اثبات نشده، پس نام‌ها و دادهٔ داخل تونل راستی‌آزمایی نشده‌اند.';
+
+  @override
+  String get engineText0499 => 'پورت پروکسی محلی باز است';
+
+  @override
+  String engineText0500(String a, String b) {
+    return 'هستهٔ تونل روی $a:$b گوش می‌دهد.';
+  }
+
+  @override
+  String engineText0501(String a, String b) {
+    return 'روی $a:$b چیزی گوش نمی‌دهد — هستهٔ تونل در حال اجرا نیست.';
+  }
+
+  @override
+  String get engineText0502 => 'نام‌ها حل می‌شوند و داده داخل تونل رد می‌شود';
+
+  @override
+  String engineText0503(String a) {
+    return 'درخواستی با نام از تونل در $a میلی‌ثانیه پاسخ داد — DNS داخل تونل کار می‌کند.';
+  }
+
+  @override
+  String get engineText0504 =>
+      'پورت باز است ولی درخواستی با نام برنگشت: یا DNS داخل تونل ناموفق است یا مسیر داده منجمد است.';
+
+  @override
+  String get engineText0505 => 'هویت خروجی';
+
+  @override
+  String get engineText0506 => 'Control D';
+
+  @override
+  String get engineText0507 => 'وضعیت dnstt در دسترس نیست';
+
+  @override
+  String get engineText0508 => 'استوک';
+
+  @override
+  String get engineText0509 =>
+      'کانفیگ دقیقاً همان‌طور که ذخیره شده — خط مبنایی که اتصال امروز به آن شماره می‌گیرد.';
+
+  @override
+  String get engineText0510 => 'قطعه‌بندی TLS (F12)';
+
+  @override
+  String get engineText0511 =>
+      'ClientHello در رکوردهای 75 بایتی، با فاصلهٔ 15 میلی‌ثانیه.';
+
+  @override
+  String get engineText0512 => 'اثرانگشت unsafe + مجموعه‌های رمز';
+
+  @override
+  String get engineText0513 =>
+      'ترتیب مجموعه‌رمز unfilter با اثرانگشت unsafe. نیمهٔ اثرانگشت روی ترنسپورت‌های KCP کاری نمی‌کند.';
+
+  @override
+  String get engineText0514 => 'بایت فوری dialMode (oob.0)';
+
+  @override
+  String get engineText0515 => 'یک بایت فوری به اولین نوشتن چسبیده است.';
+
+  @override
+  String get engineText0516 => 'تقسیم Mirage ClientHello';
+
+  @override
+  String get engineText0517 =>
+      'رکورد صفرطول، رکورد 104 بایتی، بعد رکوردهای 1 بایتی.';
+
+  @override
+  String get engineText0518 => 'قطعه‌بندی: فقط بایت اول';
+
+  @override
+  String get engineText0519 =>
+      'اولین بایت ClientHello در رکورد خودش سفر می‌کند.';
+
+  @override
+  String get engineText0520 => 'قطعه‌بندی F2: دو بایت اول، بعد بقیه';
+
+  @override
+  String get engineText0521 =>
+      'دو بایت اول ClientHello هر کدام در رکورد خودشان سفر می‌کنند، بعد بقیه یکجا می‌رود.';
+
+  @override
+  String get engineText0522 => 'قطعه‌بندی F3: سر کوچک، دم بزرگ';
+
+  @override
+  String get engineText0523 =>
+      'رکورد اول 5 بایتی، بعد باقی‌مانده در یک رکورد بزرگ.';
+
+  @override
+  String get engineText0524 => 'قطعه‌بندی F6: برش‌های متوسط زیاد';
+
+  @override
+  String get engineText0525 =>
+      'ClientHello به رشته‌ای از رکوردهای 64 بایتی بریده شده است.';
+
+  @override
+  String get engineText0526 => 'قطعه‌بندی F7: برش‌های پیش‌رونده';
+
+  @override
+  String get engineText0527 =>
+      'رکوردها در راه بزرگ می‌شوند — 10، 50، 100، بعد هر کدام 200 بایت.';
+
+  @override
+  String get engineText0528 => 'قطعه‌بندی F8: خرد کردن جفت‌رکورد';
+
+  @override
+  String get engineText0529 => 'سر ClientHello دو بایت دو بایت بریده شده است.';
+
+  @override
+  String get engineText0530 => 'قطعه‌بندی F9: پروب طول SNI';
+
+  @override
+  String get engineText0531 => 'رکوردهای زوج 24 بایتی در سراسر ناحیهٔ نام.';
+
+  @override
+  String get engineText0532 => 'قطعه‌بندی F13: چکهٔ آهسته';
+
+  @override
+  String get engineText0533 =>
+      'رکوردهای 8 بایتی با فاصلهٔ 50 میلی‌ثانیه فرستاده می‌شوند، پس hello مثل چکهٔ آهسته می‌رسد.';
+
+  @override
+  String get engineText0534 => 'قطعه‌بندی F14: رکورد اول بزرگ';
+
+  @override
+  String get engineText0535 => 'رکورد اول 512 بایتی، بعد یکی 64 بایتی.';
+
+  @override
+  String get engineText0536 => 'قطعه‌بندی F15: تقسیم دو رکوردی';
+
+  @override
+  String get engineText0537 => 'hello به دو رکورد 100 بایتی تقسیم شده است.';
+
+  @override
+  String get engineText0538 => 'تقسیم چندگانهٔ Zapret';
+
+  @override
+  String get engineText0539 =>
+      'ناهمگام‌سازی به سبک Zapret: ClientHello در 2، 5، 10 و 18 بایت بریده می‌شود، پس هیچ مرز رکوردی کل نام را آشکار نمی‌کند.';
+
+  @override
+  String get engineText0540 => 'تقسیم چندگانهٔ Zapret، تصادفی';
+
+  @override
+  String get engineText0541 =>
+      'ناهمگام‌سازی به سبک Zapret با موقعیت‌های برش تصادفی برای هر اتصال دور هندسهٔ تقسیم چندگانه — الگو هر بار اتصال عوض می‌شود.';
+
+  @override
+  String get engineText0542 => 'تقسیم Zapret، رکوردهای ریز';
+
+  @override
+  String get engineText0543 =>
+      'ناهمگام‌سازی به سبک Zapret: برش در 1، 3 و 7 بایت، بعد بقیه یکجا سفر می‌کند.';
+
+  @override
+  String get engineText0544 => 'فریب Zapret، بعد تقسیم‌ها';
+
+  @override
+  String get engineText0545 =>
+      'رکورد اول صفرطول — جایگزین قطعه‌بند برای بستهٔ اول جعلی Zapret — بعد تقسیم در 2 و 104 بایت.';
+
+  @override
+  String get engineText0546 => 'تقسیم چندگانهٔ Zapret، با تأخیر';
+
+  @override
+  String get engineText0547 =>
+      'ناهمگام‌سازی به سبک Zapret: برش‌های تقسیم چندگانه در 2، 5، 10 و 18 بایت، با مکث 10 میلی‌ثانیه بین قطعه‌ها تا هر برش قطعهٔ TCP خودش باشد و در یک نوشتن ادغام نشود.';
+
+  @override
+  String get engineText0548 => 'تقسیم چندگانهٔ Zapret، برش‌های متراکم';
+
+  @override
+  String get engineText0549 =>
+      'ناهمگام‌سازی به سبک Zapret: برش‌ها در سراسر نام تکرار می‌شوند — در 1، 3، 6، 10، 15، 21، 28 و 36 بایت — پس هیچ پنجرهٔ بازسازی کوچکی کل SNI را نگه نمی‌دارد.';
+
+  @override
+  String get engineText0550 => 'موتور Zapret: تقسیم چندگانهٔ SNI';
+
+  @override
+  String get engineText0551 =>
+      'موتور ناهمگام‌سازی Zapret (ciadpi) به‌عنوان پروکسی محلی: شماره‌گیری سرور از آن رد می‌شود و ClientHello را در SNI+2 و SNI+5 به قطعه می‌برد.';
+
+  @override
+  String get engineText0552 => 'موتور Zapret: تقسیم رکورد TLS';
+
+  @override
+  String get engineText0553 =>
+      'موتور Zapret ‏ClientHello را داخل SNI (در SNI+3) به رکوردهای TLS جدا تقسیم می‌کند — لایه‌بندی معتبر TLS که فیلتر نمی‌تواند به هم بچسباند.';
+
+  @override
+  String get engineText0554 => 'موتور Zapret: بستهٔ اول جعلی';
+
+  @override
+  String get engineText0555 =>
+      'موتور Zapret قطعهٔ اول جعلی با نام فریبنده (www.google.com) و TTL در حال مرگ می‌فرستد، بعد دست‌دادن واقعی — فیلتر فریب را می‌خواند، قطعه هرگز نمی‌رسد.';
+
+  @override
+  String get engineText0556 => 'موتور Zapret: بی‌نظمی';
+
+  @override
+  String get engineText0557 =>
+      'موتور Zapret قطعهٔ زیر برش SNI را آخر می‌فرستد؛ پشته ترتیب را برمی‌گرداند، پنجرهٔ فیلتر اول بسته می‌شود.';
+
+  @override
+  String get engineText0558 => 'موتور Zapret: بایت خارج از باند';
+
+  @override
+  String get engineText0559 =>
+      'موتور Zapret یک بایت در برش SNI را به‌صورت دادهٔ فوری TCP (خارج از باند) می‌فرستد که بازسازنده‌های جریان در مسیر دورش می‌اندازند.';
+
+  @override
+  String get engineText0560 => 'موتور Zapret: بی‌نظمی + OOB';
+
+  @override
+  String get engineText0561 =>
+      'موتور Zapret بی‌نظمی را با بایت خارج از باند در برش SNI ترکیب می‌کند.';
+
+  @override
+  String get engineText0562 => 'SNI با حروف مخلوط';
+
+  @override
+  String get engineText0563 =>
+      'نام سرور با حروف مخلوط فرستاده می‌شود که فیلترهای بایت‌دقیق از دستش می‌دهند.';
+
+  @override
+  String get engineText0564 =>
+      'ClientHello رمز‌شده، با کلیدهای عمومی ECH کلادفلر.';
+
+  @override
+  String get engineText0565 => 'شکل unfilter';
+
+  @override
+  String get engineText0566 =>
+      'اثرانگشت unfilter، ترتیب رمز و ماسک hello با هم.';
+
+  @override
+  String get engineText0567 => 'نویز TCP';
+
+  @override
+  String get engineText0568 =>
+      'بسته‌های نویز Freedom پیش از ترافیک UDP — در این هسته فقط برای مقصدهای UDP فرستاده می‌شوند، پس پروفایل TCP از این استراتژی تغییری نمی‌بیند.';
+
+  @override
+  String engineText0569(String a) {
+    return 'خوراک استراتژی پاسخ HTTP $a داد — بعداً دوباره امتحان کنید.';
+  }
+
+  @override
+  String get engineText0570 =>
+      'خوراک استراتژی برای پذیرش امن بیش از حد بزرگ است.';
+
+  @override
+  String get engineText0571 =>
+      'به خوراک استراتژی نرسیدیم — اتصال‌تان را بررسی کنید و دوباره امتحان کنید.';
+
+  @override
+  String get engineText0572 => 'خوراک استراتژی JSON معتبر نیست.';
+
+  @override
+  String get engineText0573 => 'خوراک استراتژی سند استراتژی نیست.';
+
+  @override
+  String engineText0574(String a) {
+    return 'خوراک استراتژی نسخهٔ قالب $a را به کار می‌برد که این بیلد نمی‌تواند بخواند — برای گرفتن استراتژی‌های تازه برنامه را به‌روز کنید.';
+  }
+
+  @override
+  String get engineText0575 => 'خوراک استراتژی فهرست استراتژی‌اش را ندارد.';
+
+  @override
+  String get engineText0576 => 'پروفایلی برای انتخاب نیست.';
+
+  @override
+  String get engineText0577 =>
+      'هنوز روی این شبکه نتیجهٔ تست تأخیر نیست — اول تست تأخیر اجرا کنید.';
+
+  @override
+  String get engineText0578 =>
+      'هر پروفایل تست‌شده در آخرین تست‌های تأخیرش روی این شبکه ناموفق بود — انتخاب امنی نیست.';
+
+  @override
+  String engineText0579(String a, String b, String c, String d, String e) {
+    return '$a ($b/$c) سریع‌ترین پایدار روی این شبکه است — $d تست خوب، حدود $e میلی‌ثانیه.';
+  }
+
+  @override
+  String get engineText0580 => 'خروجی سازنده';
+
+  @override
+  String get engineText0581 => 'تکمیل تنظیمات جریان';
+
+  @override
+  String get engineText0582 => 'تزریق DNS';
+
+  @override
+  String get engineText0583 => 'اعمال mux';
+
+  @override
+  String get engineText0584 => 'اعمال قطعه‌بندی';
+
+  @override
+  String get engineText0585 => 'پوشش متعادل‌کننده';
+
+  @override
+  String get engineText0586 => 'زنجیره‌سازی underlay/dialerProxy';
+
+  @override
+  String get engineText0587 => 'بخش آمار';
+
+  @override
+  String get engineText0588 => 'مهر حل نام سرور';
+
+  @override
+  String get engineText0589 => '(کانفیگ مؤثر در دسترس نیست)';
+
+  @override
+  String get engineText0590 =>
+      '(کانفیگ مؤثر بخش‌های dns/routing/sniffing ندارد)';
+
+  @override
+  String engineText0591(String a) {
+    return 'هنوز هیچ موتوری در Ember ‏$a را سرویس نمی‌دهد.';
+  }
+
+  @override
+  String engineText0592(String a) {
+    return 'افزونهٔ Shadowsocks آن ($a) را هستهٔ همراه نمی‌تواند اعمال کند.';
+  }
+
+  @override
+  String get engineText0593 => 'منبع پیش‌فرض 1';
+
+  @override
+  String get engineText0594 => 'منبع پیش‌فرض 2';
+
+  @override
+  String engineText0595(String a, String b) {
+    return '$a: نقطه‌پایان $b آدرس محلی/خصوصی است — نمی‌تواند سرور عمومی باشد.';
+  }
+
+  @override
+  String engineText0596(String a, String b) {
+    return '$a: نقطه‌پایان $b آدرس حل‌کنندهٔ DNS عمومی است — شکل شناخته‌شدهٔ تلهٔ حمل DNS.';
+  }
+
+  @override
+  String engineText0597(String a) {
+    return 'پیوندی پارامتر «$a» دارد — بار شناسهٔ دستگاه؛ در هیچ فیلدی درون‌ریزی نشد.';
+  }
+
+  @override
+  String get engineText0598 =>
+      'DNS حل نمی‌شود — شکل‌های مدیریت‌شدهٔ DNS-over-TCP / DNSCrypt را در تنظیمات امتحان کنید، یا آزمایشگاه DPI را.';
+
+  @override
+  String get engineText0599 =>
+      'TCP هرگز وصل نمی‌شود — نقطه‌پایان دسترس‌ناپذیر است یا ریست می‌شود؛ کانفیگ دیگری امتحان کنید، یا اسکن SNI برای جلوی فهرست‌سفید را.';
+
+  @override
+  String get engineText0600 =>
+      'TLS وسط دست‌دادن ریست می‌شود — امضای کلاسیک فیلتر SNI؛ آزمایشگاه DPI را اجرا کنید یا جلوی SNI اسکن‌شده را فعال کنید.';
+
+  @override
+  String get engineText0601 =>
+      'دست‌دادن پاسخ می‌دهد، بعد منجمد می‌شود — امضای دست‌دادن-بعد-انجماد اپراتور؛ آزمایشگاه DPI را اجرا کنید و شکل برنده‌اش را امتحان کنید، یا MTU تونل را پایین بیاورید.';
+
+  @override
+  String get engineText0602 =>
+      'درخواست‌های کوچک رد می‌شوند ولی حجم گیر می‌کند — احتمالاً سیاه‌چالهٔ MTU؛ کشف خودکار MTU را فعال کنید یا 1400/1280 بگذارید.';
+
+  @override
+  String get engineText0603 => 'امضای خاصی نخورد — ژورنال نشست را ببینید.';
+
+  @override
+  String get engineText0604 =>
+      'پاسخ کانفیگ اتصال برای درون‌ریزی امن بیش از حد بزرگ است';
+
+  @override
+  String engineText0605(String a) {
+    return 'سرور Lantern در $a به‌موقع پاسخ نداد. اتصال‌تان را بررسی کنید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String engineText0606(String a, String b) {
+    return 'دست‌دادن TLS با سرور Lantern در $a:$b ناموفق بود، پس کانفیگ به‌طور امن گرفته نشد.';
+  }
+
+  @override
+  String engineText0607(String a, String b, String c) {
+    return 'کانفیگ از سرور Lantern در $a:$b گرفته نشد: $c';
+  }
+
+  @override
+  String engineText0608(String a) {
+    return 'سرور توکن دسترسی این پیوند را رد کرد (HTTP $a). این پیوندها منقضی می‌شوند — یکی تازه بگیرید و دوباره امتحان کنید.';
+  }
+
+  @override
+  String engineText0609(String a) {
+    return 'سرور Lantern پاسخ HTTP $a داد؛ کانفیگی درون‌ریزی نشد.';
+  }
+
+  @override
+  String get engineText0610 =>
+      'سرور Lantern پاسخی برگرداند که JSON معتبر نبود؛ کانفیگی درون‌ریزی نشد.';
+
+  @override
+  String get engineText0611 =>
+      'سرور Lantern پاسخ نامنتظره برگرداند؛ کانفیگی درون‌ریزی نشد.';
+
+  @override
+  String get engineText0612 =>
+      'پاسخ سرور Lantern خروجی ندارد؛ کانفیگی درون‌ریزی نشد.';
+
+  @override
+  String get engineText0613 =>
+      'کانفیگ Shadowsocks این سرور Lantern ناقص است (سرور، روش یا رمز نیست)؛ چیزی درون‌ریزی نشد.';
+
+  @override
+  String get engineText0614 =>
+      'این سرور Lantern کانفیگ Shadowsocks برنگرداند، پس در موتور V2Ray درون‌ریزی نمی‌شود.';
+
+  @override
+  String engineText0615(String a) {
+    return '$a کانفیگ درون‌ریزی‌شده راستی‌آزمایی گواهی TLS را غیرفعال می‌کنند (allowInsecure) — هر کس در مسیر می‌تواند خود را جای آن سرورها جا بزند.';
+  }
+
+  @override
+  String get engineText0616 => 'کانفیگ Mieru نیست.';
+
+  @override
+  String get engineText0617 => 'این کانفیگ Mieru سرور ندارد.';
+
+  @override
+  String get engineText0618 => 'این کانفیگ Mieru پورت سرور معتبر ندارد.';
+
+  @override
+  String engineText0619(String a) {
+    return 'این کانفیگ Mieru ترنسپورت «$a» دارد؛ کلاینت tcp یا udp حرف می‌زند.';
+  }
+
+  @override
+  String get engineText0620 => 'این کانفیگ Mieru نام کاربری ندارد.';
+
+  @override
+  String get engineText0621 => 'این کانفیگ Mieru رمز ندارد.';
+
+  @override
+  String get engineText0622 => 'وضعیت olcrtc در دسترس نیست';
+
+  @override
+  String engineText0623(String a) {
+    return 'هدف راه‌انداز DNS ارائه‌دهنده $a در سهمش از بودجهٔ جست‌وجو ساکت ماند؛ آدرس بعدی امتحان می‌شود.';
+  }
+
+  @override
+  String get engineText0624 => 'پاسخ DNS ارائه‌دهنده بیش از حد بزرگ است';
+
+  @override
+  String get engineText0625 =>
+      'کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در ';
+
+  @override
+  String get engineText0626 => 'اتصال افتاد — اتصال دوباره در ';
+
+  @override
+  String engineText0627(String a, String b, String c) {
+    return '$a ثانیه (تلاش $b از $c).';
+  }
+
+  @override
+  String engineText0628(String a) {
+    return 'اتصال دوبارهٔ خودکار بعد از $a تلاش تسلیم شد — برای تلاش دوباره «اتصال» را بزنید.';
+  }
+
+  @override
+  String get engineText0629 => ' ترافیک تا قطع کردن شما مسدود می‌ماند.';
+
+  @override
+  String get engineText0630 =>
+      'مسیر Xray: مسدود کردن HTTPS/SVCB برای هر قانون قابل بیان نیست — ورودی‌های سرور DNS ‏XTLS v26.11.1 همراه فیلد نوع پرس‌وجو ندارند (config_builder.dart ‏_dnsSection) و تنها دستگیرهٔ qtype، یعنی nonIPQuery خروجی dns، سراسری است. پرچم فقط روی مسیر DNS سینگ‌باکس کامپایل می‌شود.';
+
+  @override
+  String engineText0631(String a) {
+    return 'قانون «$a»: شاخهٔ بدون شرط با همه چیز می‌خواند و منتشر نشد.';
+  }
+
+  @override
+  String engineText0632(String a, String b) {
+    return 'قانون «$a»: $b';
+  }
+
+  @override
+  String engineText0633(String a, String b) {
+    return 'قانون «$a»: مسدود کردن HTTPS/SVCB دامنهٔ نفی‌شدهٔ «$b» را رد می‌کند — دامنهٔ نفی‌شده دامنهٔ متناهی ندارد.';
+  }
+
+  @override
+  String engineText0634(String a, String b) {
+    return 'قانون «$a»: مسدود کردن HTTPS/SVCB «$b» را رد می‌کند — فقط دامنه‌های ساده دامنه‌پذیرند.';
+  }
+
+  @override
+  String get engineText0635 =>
+      'گروه شرطی عمیق‌تر از یک سطح دور انداخته شد — سازنده فقط یک سطح تو در تو می‌کند.';
+
+  @override
+  String engineText0636(String a) {
+    return 'دو شرط «$a» در یک گروه AND هر دو قابل بیان نیستند (فهرست فیلد در قانون هسته OR است)؛ شاخه دور انداخته شد.';
+  }
+
+  @override
+  String get engineText0637 =>
+      'شرط NOT شبکه که هر دو tcp و udp را پوشش دهد با هیچ چیز نمی‌خواند.';
+
+  @override
+  String get engineText0638 =>
+      'شرط NOT پروتکل که هر پروتکل بوکشیده‌شده را پوشش دهد با هیچ چیز نمی‌خواند.';
+
+  @override
+  String engineText0639(String a) {
+    return 'شرط NOT ‏$a قابل بیان نیست — قانون هسته نفی ندارد و مکمل فهرست متناهی نیست. شاخه دور انداخته شد.';
+  }
+
+  @override
+  String engineText0640(String a) {
+    return 'شرط NOT ip روی «$a» قابل بیان نیست — فقط آدرس‌های IPv4 ساده و CIDRها مکمل متناهی دارند. شاخه دور انداخته شد.';
+  }
+
+  @override
+  String engineText0641(String a, String b) {
+    return 'قانون #$a: $b';
+  }
+
+  @override
+  String get engineText0642 =>
+      'سند فهرست قانون ندارد (آرایهٔ JSON انتظار می‌رفت، یا شیئی با فهرست «rules»)';
+
+  @override
+  String get engineText0643 => 'ورودی شیء JSON نیست';
+
+  @override
+  String engineText0644(String a) {
+    return 'نوع قانون «$a» قانون فیلد نیست';
+  }
+
+  @override
+  String get engineText0645 => 'قانون‌های متعادل‌کننده معادل Ember ندارند';
+
+  @override
+  String get engineText0646 => 'قانون outboundTag نام نمی‌برد';
+
+  @override
+  String engineText0647(String a) {
+    return 'خروجی «$a» یکی از هدف‌های قانون مستقیم / پروکسی / مسدود Ember نیست';
+  }
+
+  @override
+  String get engineText0648 => 'قانون دامنه یا IP ندارد';
+
+  @override
+  String get engineText0649 =>
+      'قانون دامنه‌ها و IPها را در یک ورودی قاطی می‌کند؛ Ember آن‌ها را در فهرست‌های جدا نگه می‌دارد — در منبع جداش کنید و دوباره درون‌ریزی کنید';
+
+  @override
+  String get engineText0650 =>
+      'قانون‌های IP در Ember فقط می‌توانند مستقیم را هدف بگیرند (فهرست IP پروکسی/مسدود نیست)';
+
+  @override
+  String get engineText0651 =>
+      'آن مجموعه‌قانون JSON معتبر نیست — پیوند یا متن چسبانده‌شده را بررسی کنید.';
+
+  @override
+  String get engineText0652 =>
+      'آن مجموعه‌قانون بیش از حد بزرگ است — مجموعه‌قانون مسیریابی سند JSON کوچکی است، پس این پاسخ به‌جای خوانده شدن در حافظه رد شد.';
+
+  @override
+  String get engineText0653 => 'تست سندباکس قبول شد';
+
+  @override
+  String get engineText0654 => 'تست سندباکس ناموفق بود';
+
+  @override
+  String get engineText0655 => 'کانفیگ پاسخ نداد.';
+
+  @override
+  String get engineText0656 =>
+      'کانفیگ پاسخ داد، ولی اتصال 5 ثانیه نگه نداشت — شاید زیر فیلترینگ بیفتد.';
+
+  @override
+  String get engineText0657 =>
+      'تأخیر، نگه‌داشتن و خروجی همه در تست جدا بررسی شدند.';
+
+  @override
+  String get engineText0658 =>
+      'این اسکن مستقیم و بیرون تونل وصل می‌شود: شبکهٔ شما آدرس‌ها و نام‌های سرورهای در حال تست را می‌بیند.';
+
+  @override
+  String get engineText0659 => 'Google Play';
+
+  @override
+  String get engineText0660 =>
+      'صفحه‌های فروشگاه، دانلود برنامه و سرویس‌های Play.';
+
+  @override
+  String get engineText0661 => 'صفحه‌های ویدیو و بندانگشتی‌ها.';
+
+  @override
+  String get engineText0662 =>
+      'نقطه‌پایان‌های وب و برنامهٔ اینستاگرام که در درخت نام برده شده‌اند.';
+
+  @override
+  String get engineText0663 =>
+      'دامنه‌های وب تلگرام. برنامه‌ها بیشتر از نقطه‌پایان IP استفاده می‌کنند که قانون دامنه پوشش نمی‌دهد.';
+
+  @override
+  String get engineText0664 => 'جست‌وجوی گوگل و سایت اصلی گوگل.';
+
+  @override
+  String get engineText0665 => 'وب گیت‌هاب و میزبان اصلی‌اش.';
+
+  @override
+  String get engineText0666 => 'نقطه‌پایان وب X که در درخت نام برده شده است.';
+
+  @override
+  String engineText0667(String a) {
+    return 'نشست بعد از $a ثانیه منجمد شد';
+  }
+
+  @override
+  String engineText0668(String a, String b) {
+    return 'ترافیک کوچک رد شد، بعد چیزی برنگشت — نشانهٔ کلاسیک سیاه‌چالهٔ MTU. با MTU پایین‌تر دوباره امتحان کنید ($a به‌جای $b).';
+  }
+
+  @override
+  String get engineText0669 => 'اثرانگشت unsafe + مجموعه‌های رمز';
+
+  @override
+  String engineText0670(String a) {
+    return 'وضعیت $a در دسترس نیست';
+  }
+
+  @override
+  String engineText0671(String a) {
+    return 'این کانفیگ $a پورت سرور معتبر ندارد.';
+  }
+
+  @override
+  String get engineText0672 => 'این کانفیگ TUIC ‏UUID ندارد.';
+
+  @override
+  String get engineText0673 => 'این کانفیگ TUIC سرور ندارد.';
+
+  @override
+  String get engineText0674 => 'این کانفیگ AnyTLS رمز ندارد.';
+
+  @override
+  String get engineText0675 => 'این کانفیگ AnyTLS سرور ندارد.';
+
+  @override
+  String get engineText0676 => 'این کانفیگ Snell کلید (PSK) ندارد.';
+
+  @override
+  String get engineText0677 => 'این کانفیگ Snell سرور ندارد.';
+
+  @override
+  String engineText0678(String a) {
+    return 'این کانفیگ Snell نسخهٔ $a دارد؛ موتور نسخه‌های 1 تا 4 را بار می‌کند.';
+  }
+
+  @override
+  String engineText0679(String a) {
+    return 'این کانفیگ Snell ‏obfs «$a» دارد؛ موتور http یا tls بار می‌کند.';
+  }
+
+  @override
+  String get engineText0680 =>
+      'این کانفیگ Snell میزبان obfs دارد ولی حالت obfs ندارد.';
+
+  @override
+  String get engineText0681 => 'این کانفیگ NaiveProxy سرور ندارد.';
+
+  @override
+  String get engineText0682 =>
+      'این کانفیگ Shadowsocks افزونهٔ ShadowTLS ندارد.';
+
+  @override
+  String get engineText0683 => 'این کانفیگ Shadowsocks سرور ندارد.';
+
+  @override
+  String get engineText0684 => 'این کانفیگ Shadowsocks روش ندارد.';
+
+  @override
+  String get engineText0685 =>
+      'این کانفیگ ShadowTLS میزبان دست‌دادن ندارد (مقدار host= افزونه).';
+
+  @override
+  String get engineText0686 =>
+      'این کانفیگ ShadowTLS رمز ندارد (مقدار password= افزونه).';
+
+  @override
+  String get engineText0687 => 'این کانفیگ Hysteria2 سرور ندارد.';
+
+  @override
+  String get engineText0688 =>
+      'این کانفیگ Tailscale کلید احراز هویت ندارد. در ویرایشگر یکی اضافه کنید.';
+
+  @override
+  String get engineText0689 => 'این کانفیگ OpenConnect سرور ندارد.';
+
+  @override
+  String get engineText0690 => 'این کانفیگ OpenConnect نام کاربری ندارد.';
+
+  @override
+  String get engineText0691 => 'این کانفیگ SSH سرور ندارد.';
+
+  @override
+  String get engineText0692 =>
+      'این کانفیگ SSH اعتبارنامه ندارد. در ویرایشگر رمز یا کلید خصوصی اضافه کنید.';
+
+  @override
+  String engineText0693(String a) {
+    return '$a پروتکل sing-box نیست.';
+  }
+
+  @override
+  String engineText0694(String a) {
+    return 'اثرانگشت «$a» (از آن‌هایی نیست که موتور بپذیرد)';
+  }
+
+  @override
+  String get engineText0695 => 'ech (شکل پرس‌وجو؛ موتور فهرست base64 می‌گیرد)';
+
+  @override
+  String engineText0696(String a) {
+    return 'نام شامل «$a» است';
+  }
+
+  @override
+  String engineText0697(String a) {
+    return 'سرور شامل «$a» است';
+  }
+
+  @override
+  String engineText0698(String a) {
+    return 'تأخیر ≤ $a میلی‌ثانیه';
+  }
+
+  @override
+  String get engineText0699 =>
+      'آدرس اشتراک پیدا نشد — شاید این شبکه جست‌وجوی نام را مسدود کند.';
+
+  @override
+  String get engineText0700 =>
+      'پیوند را برای غلط تایپی بررسی کنید، یا بعد از وصل شدن دوباره امتحان کنید. اگر باز ناموفق بود، میزبان را زیر تنظیمات ← میزبان‌های DNS سفارشی سنجاق کنید.';
+
+  @override
+  String get engineText0701 =>
+      'گواهی سرور اشتراک مورد اعتماد نیست — شاید خودامضا، منقضی، یا برای نام دیگری صادر شده باشد.';
+
+  @override
+  String get engineText0702 =>
+      'اگر به این پنل اعتماد دارید، روی برگهٔ افزودن از «به این گواهی اعتماد کن» استفاده کنید تا فقط برای این اشتراک سنجاق شود، بعد دوباره تازه کنید.';
+
+  @override
+  String get engineText0703 => 'سرور اشتراک برای پاسخ خیلی طول کشید.';
+
+  @override
+  String get engineText0704 =>
+      'شاید شبکه کند باشد یا اتصال را مسدود کند. بعد از وصل شدن دوباره امتحان کنید، یا دانلود مقاوم را فعال کنید تا تازه‌سازی سوار تونل در حال اجرا شود.';
+
+  @override
+  String engineText0705(String a) {
+    return 'سرور اشتراک مشکل دارد (HTTP $a) — خود پیوند احتمالاً سالم است.';
+  }
+
+  @override
+  String get engineText0706 => 'کمی صبر کنید و دوباره تازه کنید.';
+
+  @override
+  String engineText0707(String a) {
+    return 'سرور اشتراک پیوند را رد کرد (HTTP $a) — شاید اشتباه، منقضی یا باطل باشد.';
+  }
+
+  @override
+  String get engineText0708 =>
+      'پیوند اشتراک تازه‌ای از پنل‌تان کپی کنید و ذخیره‌شده را به‌روز کنید، بعد تازه کنید.';
+
+  @override
+  String get engineText0709 =>
+      'سرور پاسخ داد، ولی آنچه برگشت اشتراک خوانا نبود.';
+
+  @override
+  String get engineText0710 =>
+      'به‌جای پیوند Clash یا sing-box از پیوند اشتراک پنل (/sub/) استفاده کنید، بعد دوباره تازه کنید.';
+
+  @override
+  String get engineText0711 => 'آن پیوند اشتراک نیست.';
+
+  @override
+  String get engineText0712 => 'به سرور اشتراک نرسیدیم — شاید شبکه مسدودش کند.';
+
+  @override
+  String get engineText0713 =>
+      'بعد از وصل شدن دوباره امتحان کنید، یا دانلود مقاوم را فعال کنید تا تازه‌سازی سوار تونل در حال اجرا شود.';
+
+  @override
+  String get engineText0714 =>
+      'تونلی در حال اجرا نیست، پس دانلود مقاوم تونلی برای سوار شدن ندارد.';
+
+  @override
+  String get engineText0715 =>
+      'fetchSubscriptionResilient به ترنسپورت نیاز دارد';
+
+  @override
+  String get engineText0716 => 'سرور اشتراک با بدنهٔ خالی پاسخ داد.';
+
+  @override
+  String get engineText0717 =>
+      'سرور صفحهٔ وب برگرداند، نه اشتراک — شاید پیوند منقضی باشد یا ورود بخواهد. پیوند را بررسی کنید.';
+
+  @override
+  String get engineText0718 =>
+      'سرور کانفیگ Clash برگرداند. Ember اشتراک‌های پیوندی می‌خواند — به‌جای پیوند Clash از پیوند اشتراک پنل (/sub/) استفاده کنید.';
+
+  @override
+  String get engineText0719 =>
+      'سرور کانفیگ sing-box برگرداند. Ember اشتراک‌های پیوندی می‌خواند — به‌جای پیوند sing-box از پیوند اشتراک پنل (/sub/) استفاده کنید.';
+
+  @override
+  String get engineText0720 =>
+      'سرور JSON برگرداند که Ember نمی‌تواند اشتراک بخواند — از پیوند اشتراک پنل (/sub/) استفاده کنید.';
+
+  @override
+  String get engineText0721 => 'اشتراک کانفیگی که Ember بتواند بخواند نداشت.';
+
+  @override
+  String engineText0722(String a) {
+    return 'گواهی $a مورد اعتماد نیست — خودامضا، منقضی، یا برای نام دیگری صادر شده است.';
+  }
+
+  @override
+  String engineText0723(String a) {
+    return 'سرور در $a برای پاسخ خیلی طول کشید.';
+  }
+
+  @override
+  String engineText0724(String a) {
+    return '$a روی این شبکه حل نشد — آدرس را بررسی کنید، یا میزبان را زیر تنظیمات ← میزبان‌های DNS سفارشی سنجاق کنید.';
+  }
+
+  @override
+  String engineText0725(String a, String b) {
+    return 'به $a نرسیدیم: $b';
+  }
+
+  @override
+  String engineText0726(String a, String b) {
+    return 'گرفتن از $a ناموفق بود: $b';
+  }
+
+  @override
+  String engineText0727(String a) {
+    return 'گرفتن اشتراک ناموفق بود: $a';
+  }
+
+  @override
+  String engineText0728(String a) {
+    return 'خط $a: سرآیندها را «Name: value» بنویسید — این خط دونقطه ندارد.';
+  }
+
+  @override
+  String engineText0729(String a, String b) {
+    return 'خط $a: «$b» نام سرآیند معتبر نیست.';
+  }
+
+  @override
+  String engineText0730(String a) {
+    return 'خط $a: User-Agent را برنامه تنظیم می‌کند و اینجا عوض نمی‌شود.';
+  }
+
+  @override
+  String engineText0731(String a, String b) {
+    return 'خط $a: «$b» بعد از دونقطه مقدار ندارد.';
+  }
+
+  @override
+  String get engineText0732 => 'حداکثر 10 سرآیند اضافی — چند خط را حذف کنید.';
+
+  @override
+  String get engineText0733 => 'v2go — همهٔ تأییدشده';
+
+  @override
+  String get engineText0734 =>
+      'هر کانفیگی که از آخرین تست زندهٔ ساعتی ناشر قبول شد.';
+
+  @override
+  String get engineText0735 => 'v2go — فقط کلادفلر';
+
+  @override
+  String get engineText0736 =>
+      'فقط کانفیگ‌هایی که نقطه‌پایان‌شان آدرس کلادفلر است.';
+
+  @override
+  String get engineText0737 => 'v2go — فقط VLESS';
+
+  @override
+  String get engineText0738 => 'استخر تأییدشده، فقط کانفیگ‌های VLESS.';
+
+  @override
+  String get engineText0739 => 'v2go — فقط VMess';
+
+  @override
+  String get engineText0740 => 'استخر تأییدشده، فقط کانفیگ‌های VMess.';
+
+  @override
+  String get engineText0741 => 'v2go — فقط Trojan';
+
+  @override
+  String get engineText0742 => 'استخر تأییدشده، فقط کانفیگ‌های Trojan.';
+
+  @override
+  String get engineText0743 => 'v2go — فقط Shadowsocks';
+
+  @override
+  String get engineText0744 => 'استخر تأییدشده، فقط کانفیگ‌های Shadowsocks.';
+
+  @override
+  String get engineText0745 => 'v2go — فقط Hysteria2';
+
+  @override
+  String get engineText0746 => 'استخر تأییدشده، فقط کانفیگ‌های Hysteria2.';
+
+  @override
+  String get engineText0747 =>
+      'آن آدرس http ساده است و برای متن آشکار تأیید نشده بود — گرفتن پیش از فرستادن هر درخواست رد شد.';
+
+  @override
+  String engineText0748(String a) {
+    return 'سرور تغییرمسیر (HTTP $a) بدون مقصد پاسخ داد — شاید پیوند اشتباه یا منقضی باشد.';
+  }
+
+  @override
+  String get engineText0749 =>
+      'سرور بارها تغییرمسیر داد — شاید پیوند اشتباه یا منقضی باشد.';
+
+  @override
+  String engineText0750(String a, String b) {
+    return 'سرور تغییرمسیری (HTTP $a) پاسخ داد که این $b را GET می‌کرد — به‌جای عوض کردن بی‌صدای درخواست، رد شد.';
+  }
+
+  @override
+  String get engineText0751 =>
+      'آن اشتراک برای درون‌ریزی امن بیش از حد بزرگ است (بیش از 16 مگابایت کانفیگ).';
+
+  @override
+  String engineText0752(String a) {
+    return 'تست تأییدی دوبارهٔ $a ناموفق بود';
+  }
+
+  @override
+  String engineText0753(String a) {
+    return '$a مرده حذف شد';
+  }
+
+  @override
+  String engineText0754(String a) {
+    return '$a حل نشد — پروفایل نام میزبانش را نگه می‌دارد و هنگام اتصال حل می‌کند.';
+  }
+
+  @override
+  String get engineText0755 => 'پروفایل Sudoku نیست';
+
+  @override
+  String get engineText0756 => 'پروفایل Sudoku به آدرس سرور نیاز دارد.';
+
+  @override
+  String get engineText0757 => 'پروفایل Sudoku به پورت سرور معتبر نیاز دارد.';
+
+  @override
+  String get engineText0758 =>
+      'پروفایل Sudoku به کلیدش نیاز دارد (رمز یا جفت‌کلید).';
+
+  @override
+  String engineText0759(String a) {
+    return 'روش AEAD سودوکو «$a» از آن‌هایی نیست که موتور بپذیرد (chacha20-poly1305، aes-128-gcm، none).';
+  }
+
+  @override
+  String engineText0760(String a) {
+    return 'نوع جدول Sudoku «$a» از آن‌هایی نیست که موتور بپذیرد.';
+  }
+
+  @override
+  String get engineText0761 => 'کمینهٔ پدینگ Sudoku بالای بیشینه‌اش است.';
+
+  @override
+  String get engineText0762 => 'پروفایل TrustTunnel نیست';
+
+  @override
+  String get engineText0763 => 'پروفایل TrustTunnel به آدرس سرور نیاز دارد.';
+
+  @override
+  String get engineText0764 =>
+      'پروفایل TrustTunnel به پورت سرور معتبر نیاز دارد.';
+
+  @override
+  String get engineText0765 => 'پروفایل TrustTunnel به نام کاربری نیاز دارد.';
+
+  @override
+  String get engineText0766 => 'پروفایل TrustTunnel به رمز نیاز دارد.';
+
+  @override
+  String get engineText0767 =>
+      'پروفایل TrustTunnel با آدرس IP به نام سرور (SNI) نیاز دارد — نقطه‌پایان با آن مسیریابی می‌کند.';
+
+  @override
+  String engineText0768(String a) {
+    return 'کنترل ازدحام QUIC تراست‌تانل «$a» از آن‌هایی نیست که موتور بپذیرد (bbr، cubic، reno).';
+  }
+
+  @override
+  String get engineText0769 => 'subscription_url (گرفته نشد)';
+
+  @override
+  String get engineText0770 => 'anti_dpi (روی HTTP/3 اثری ندارد)';
+
+  @override
+  String get engineText0771 => 'quic_congestion_control (نشست HTTP/2)';
+
+  @override
+  String get engineText0772 =>
+      'skip_verification + certificate هر دو تنظیم شده‌اند (متناقض)';
+
+  @override
+  String get engineText0773 => 'اثرانگشت (روی HTTP/3 ‏uTLS نیست)';
+
+  @override
+  String engineText0774(String a) {
+    return 'اثرانگشت «$a» (از آن‌هایی نیست که موتور بپذیرد؛ chrome به کار رفت)';
+  }
+
+  @override
+  String get engineText0775 => 'وضعیت Warp در دسترس نیست';
+
+  @override
+  String engineText0776(String a) {
+    return '$a: آماده کردن هویتش ناموفق بود؛ اسکنش باز امتحان شد';
+  }
+
+  @override
+  String engineText0777(String a, String b) {
+    return '$a: $b سنجاق شد';
+  }
+
+  @override
+  String engineText0778(String a) {
+    return '$a: اسکن قطع شد، پس نتیجهٔ قبلی‌اش سنجاق نشد';
+  }
+
+  @override
+  String engineText0779(String a) {
+    return '$a: اسکن نقطه‌پایانی پیدا نکرد';
+  }
+
+  @override
+  String engineText0780(String a) {
+    return '$a: اسکن اجرا نشد';
+  }
+
+  @override
+  String engineText0781(String a) {
+    return 'پای WireGuard: $a سنجاق شد';
+  }
+
+  @override
+  String get engineText0782 => 'پای WireGuard: هیچ نقطه‌پایانی پاسخ نداد';
+
+  @override
+  String get engineText0783 => 'پای WireGuard: اسکن اجرا نشد';
+
+  @override
+  String get engineText0784 => 'بخش [Interface] نیست';
+
+  @override
+  String get engineText0785 => 'بخش [Interface] ‏PrivateKey ندارد';
+
+  @override
+  String get engineText0786 => 'بخش [Peer] نیست';
+
+  @override
+  String get engineText0787 =>
+      '[Peer] قابل استفاده نیست (هر کدام PublicKey و Endpoint می‌خواهند)';
+
+  @override
+  String get engineText0788 => 'مقدار امضا خالی است';
+
+  @override
+  String get engineText0789 => '<tag> انتظار می‌رفت';
+
+  @override
+  String get engineText0790 => 'تگ پایان‌نیافته';
+
+  @override
+  String get engineText0791 => '<b> مقدار هگز 0x می‌خواهد';
+
+  @override
+  String get engineText0792 => 'مقدار <b> هگز نیست';
+
+  @override
+  String get engineText0793 => '<r> اندازه تا 1000 می‌خواهد';
+
+  @override
+  String get engineText0794 => '<t> پارامتر نمی‌گیرد';
+
+  @override
+  String get engineText0795 => '<c> پارامتر نمی‌گیرد';
+
+  @override
+  String get engineText0796 => '<wt> تا 5000 میلی‌ثانیه می‌خواهد';
+
+  @override
+  String engineText0797(String a) {
+    return 'تگ ناشناخته <$a>';
+  }
+
+  @override
+  String get engineText0798 => 'کلید WireGuard نیست';
+
+  @override
+  String get engineText0799 => 'کلید WireGuard ‏32 بایت است';
+
+  @override
+  String get engineText0800 => 'وضعیت wstunnel در دسترس نیست';
+
+  @override
+  String get engineText0801 => 'فهرست Profile با طول بزرگ نمی‌شود';
+
+  @override
+  String engineText0802(String a) {
+    return '$a بار روی این شبکه ناموفق بود (قرنطینهٔ بیلد 2147)';
+  }
+
+  @override
+  String engineText0803(String a) {
+    return 'قطع اتصال تأیید نشد، پس $a انجام نشد — شاید نشست هنوز زنده باشد. دستی قطع کنید، بعد دوباره امتحان کنید.';
+  }
+
+  @override
+  String engineText0804(String a) {
+    return 'DNS ارائه‌دهنده $a را سنجاق نکرد — اشتراک DNS ندارد.';
+  }
+
+  @override
+  String engineText0805(String a) {
+    return 'DNS ارائه‌دهنده $a را سنجاق نکرد — به‌جای آن از DNS تونل وصل شد.';
+  }
+
+  @override
+  String get engineText0806 => 'جست‌وجوی نام سرور';
+
+  @override
+  String get engineText0807 => 'جست‌وجوی روی دستگاه دو بار ناموفق بود';
+
+  @override
+  String get engineText0808 =>
+      'دادهٔ ذخیره‌شده خراب بود و خوانده نشد، پس این بخش از نو شروع شد.';
+
+  @override
+  String get engineText0809 =>
+      'دادهٔ ذخیره‌شدهٔ شما را بیلد تازه‌تری از Ember نوشته است. این بیلد آن را بازنویسی نمی‌کند — برای استفاده برنامه را به‌روز کنید.';
+
+  @override
+  String get engineText0810 =>
+      'دادهٔ ذخیره‌شده در قالب مورد انتظار نبود، پس این بخش از نو شروع شد. اصل فایل دست‌نخورده ماند.';
+
+  @override
+  String get engineText0811 => 'نشست قبلی بدون قطع تمیز تمام شد';
+
+  @override
+  String get engineText0812 => 'در متن چسبانده‌شده کانفیگ قابل استفاده نیست';
+
+  @override
+  String get engineText0813 => 'آن پیوند مجموعه‌قانون URL معتبر نیست.';
+
+  @override
+  String engineText0814(String a) {
+    return 'سرور مجموعه‌قانون پاسخ HTTP $a داد.';
+  }
+
+  @override
+  String engineText0815(String a) {
+    return 'درون‌ریزی مجموعه‌قانون ناموفق بود: $a';
+  }
+
+  @override
+  String get engineText0816 =>
+      'آن متن شبیه کانفیگ WireGuard است، ولی معتبر نیست — چیزی درون‌ریزی نشد';
+
+  @override
+  String engineText0817(String a) {
+    return 'درون‌ریزی Lantern ناموفق بود: $a';
+  }
+
+  @override
+  String get engineText0818 =>
+      'پیوند اشتراکی رد شد: از http رمزنشده استفاده می‌کند. اگر می‌خواهید آنجا تأییدش کنید، از برگهٔ اشتراک‌ها اضافه‌اش کنید.';
+
+  @override
+  String get engineText0819 => 'سرور اشتراک';
+
+  @override
+  String get engineText0820 => 'پیوند اشتراکی گرفته نشد.';
+
+  @override
+  String get engineText0821 => '1 تکراری رد شد (از قبل در فهرست بود)';
+
+  @override
+  String engineText0822(String a) {
+    return '$a تکراری رد شد (از قبل در فهرست بودند)';
+  }
+
+  @override
+  String engineText0823(String a) {
+    return '1 خط خوانده نشد: $a';
+  }
+
+  @override
+  String engineText0824(String a, String b) {
+    return '$a خط خوانده نشد (اولی: $b)';
+  }
+
+  @override
+  String engineText0825(String a) {
+    return 'جاروی پینگ: در $a جاروی پیاپی پاسخی نیست';
+  }
+
+  @override
+  String get engineText0826 =>
+      'اتصالی از این اشتراک در حال شروع است — صبر کنید تمام شود، بعد تازه کنید.';
+
+  @override
+  String get engineText0827 => 'یک اشتراک';
+
+  @override
+  String get engineText0828 => 'اول کلید API حساب را بچسبانید.';
+
+  @override
+  String get engineText0829 => 'کلید API در گاوصندوق دستگاه ذخیره نشد.';
+
+  @override
+  String get engineText0830 => 'حذف حساب';
+
+  @override
+  String get engineText0831 =>
+      'برای این حساب کلید API ذخیره نشده است — حذفش کنید و با کلیدش دوباره اضافه کنید.';
+
+  @override
+  String get engineText0832 =>
+      'اتصالی از این حساب در حال شروع است — صبر کنید تمام شود، بعد تازه کنید.';
+
+  @override
+  String get engineText0833 => 'حذف پروکسی';
+
+  @override
+  String get engineText0834 => 'حذف اشتراک';
+
+  @override
+  String get engineText0835 => 'حذف پروفایل';
+
+  @override
+  String engineText0836(String a, String b) {
+    return 'پورت‌های پروکسی به $a/$b بازنشانی شدند (جفت پشتیبان قابل استفاده نبود).';
+  }
+
+  @override
+  String engineText0837(String a) {
+    return 'MTU تونل به $a محدود شد.';
+  }
+
+  @override
+  String engineText0838(String a) {
+    return 'نشست هنوز به اثبات پاسخ نداده است (شماره‌گیر: $a)';
+  }
+
+  @override
+  String engineText0839(String a, String b) {
+    return 'نشست هنوز به اثبات پاسخ نداده است (در مرحلهٔ $a ناموفق بود، شماره‌گیر: $b)';
+  }
+
+  @override
+  String get engineText0840 => 'خواندن وضعیت به مهلت خورد';
+
+  @override
+  String get engineText0841 => 'پروکسی DNSCrypt';
+
+  @override
+  String get engineText0842 => 'پروکسی ناهمگام‌سازی Zapret';
+
+  @override
+  String get engineText0843 =>
+      'جایگزینی تطبیقی بعد از 3 تعویض تسلیم شد — تونل هنوز پاسخ نمی‌دهد.';
+
+  @override
+  String get engineText0844 =>
+      'گروه جایگزین: تونل از پاسخ دادن ایستاد و پروفایلی برای تعویض به آن نیست.';
+
+  @override
+  String get engineText0845 =>
+      'گروه جایگزین: تونل از پاسخ دادن ایستاد و هیچ عضو دیگری در گروهش — یا هیچ جای دیگر — برای تعویض نیست.';
+
+  @override
+  String engineText0846(String a) {
+    return 'گروه جایگزین: تعویض به $a ناموفق بود.';
+  }
+
+  @override
+  String get engineText0847 =>
+      'موتور قبلی متوقف نشد، پس اتصال تازه شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.';
+
+  @override
+  String get engineText0848 =>
+      'تونل متوقف نشد، پس تلاش دوباره با MTU پایین‌تر شروع نشد.';
+
+  @override
+  String engineText0849(String a) {
+    return 'جایگزینی اولویت: به $a برگشت، زودتر در فهرست گروه.';
+  }
+
+  @override
+  String get engineText0850 =>
+      'هنوز خط مبنای مستقیم نیست — بررسی نشت نمی‌تواند این نشست را مقایسه کند. وقتی نشستی اجرا نمی‌شود گرفته می‌شود.';
+
+  @override
+  String engineText0851(String a) {
+    return 'آدرس خروجی ($a) همان اتصال مستقیم شماست — شاید ترافیک از تونل فرار کند.';
+  }
+
+  @override
+  String get engineText0852 => 'خروجی نشست برابر آدرس مستقیم است';
+
+  @override
+  String get engineText0853 => 'دست‌دادن TLS ریست شد یا به مهلت خورد';
+
+  @override
+  String get engineText0854 =>
+      'زیرلایه روی Psiphon تنظیم شد: نشست بعدی V2Ray روی تونل Psiphon اجرا می‌شود.';
+
+  @override
+  String get engineText0855 =>
+      'زیرلایه روی Warp تنظیم شد: نشست بعدی V2Ray روی هستهٔ EmberWarp اجرا می‌شود.';
+
+  @override
+  String get engineText0856 =>
+      'زیرلایه روی DNSTT تنظیم شد: نشست بعدی V2Ray روی تونل DNS اجرا می‌شود.';
+
+  @override
+  String get engineText0857 =>
+      'زیرلایه روی OLCRTC تنظیم شد: نشست بعدی V2Ray روی تونل تماس ویدیویی WebRTC اجرا می‌شود.';
+
+  @override
+  String get engineText0858 =>
+      'زیرلایه خاموش: نشست بعدی V2Ray مستقیم وصل می‌شود.';
+
+  @override
+  String engineText0859(String a) {
+    return 'شروع ناموفق بود: $a';
+  }
+
+  @override
+  String engineText0860(String a) {
+    return 'نشست AmneziaWG برای $a پیش از حمل ترافیک تمام شد — این نشست WireGuard ساده اجرا می‌شود، بدون مبهم‌سازی.';
+  }
+
+  @override
+  String get engineText0861 => 'تعویضی از قبل در جریان است.';
+
+  @override
+  String engineText0862(String a) {
+    return '$a وصل نمی‌شود.';
+  }
+
+  @override
+  String get engineText0863 =>
+      'نشست را سایدکار sing-box سرویس می‌دهد — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+
+  @override
+  String get engineText0864 =>
+      'نشست زنده روی پل L3 اجرا می‌شود — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+
+  @override
+  String get engineText0865 => 'نشست زنده‌ای برای تعویض نیست.';
+
+  @override
+  String engineText0866(String a) {
+    return 'از قبل روی $a است.';
+  }
+
+  @override
+  String get engineText0867 =>
+      'تونل در حال اجرا نیست — تعویض به نشست زنده نیاز دارد.';
+
+  @override
+  String get engineText0868 =>
+      'نشست، نشست مستقل WARP است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+
+  @override
+  String engineText0869(String a) {
+    return 'درگاه شبکه در دسترس نیست — تعویض به $a شماره نمی‌گیرد.';
+  }
+
+  @override
+  String get engineText0870 =>
+      'تعویض به پرش ByeDPI دیگری نیاز دارد — اتصال دوبارهٔ کامل آن را دوباره راه می‌اندازد.';
+
+  @override
+  String get engineText0871 =>
+      'اجرای آزمایشگاه DPI فعال است — تعویض خودکار تا تمام شدنش کنار می‌ایستد.';
+
+  @override
+  String engineText0872(String a) {
+    return 'هسته کانفیگ تازهٔ $a را نگرفت.';
+  }
+
+  @override
+  String engineText0873(String a) {
+    return 'وضعیت نشست هنگام اثبات تعویض به $a خوانده نشد.';
+  }
+
+  @override
+  String engineText0874(String a) {
+    return 'هسته هنگام اثبات تعویض به $a متوقف شد.';
+  }
+
+  @override
+  String engineText0875(String a) {
+    return 'به $a عوض شد — اتصال نگه داشته شد.';
+  }
+
+  @override
+  String engineText0876(String a) {
+    return 'به $a عوض شد — هنوز پاسخ نمی‌دهد.';
+  }
+
+  @override
+  String engineText0877(String a, String b) {
+    return 'تعویض به $a ناموفق بود ($b)؛ به اتصال دوبارهٔ کامل برمی‌گردیم.';
+  }
+
+  @override
+  String engineText0878(String a) {
+    return 'تعویض به $a ناموفق بود؛ تونل شروع نشد.';
+  }
+
+  @override
+  String engineText0879(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  ) {
+    return '$a: تأیید شد — بررسی واقعی یوتیوب را از استراتژی در $b میلی‌ثانیه بار کرد (تست سریع $c میلی‌ثانیه، پروب‌ها $d / $e / $f میلی‌ثانیه).';
+  }
+
+  @override
+  String engineText0880(String a, String b) {
+    return '$a: به تست سریع پاسخ داد ($b میلی‌ثانیه) ولی بررسی واقعی اجرا نشد — دربارهٔ این استراتژی چیزی اثبات نشده است.';
+  }
+
+  @override
+  String engineText0881(String a, String b, String c, String d, String e) {
+    return '$a: در $b میلی‌ثانیه پاسخ داد ولی نشست منجمد شد (پروب‌ها $c / $d / $e میلی‌ثانیه).';
+  }
+
+  @override
+  String engineText0882(String a, String b) {
+    return '$a: در $b میلی‌ثانیه پاسخ داد ولی دور تأیید اجرا نشد — دربارهٔ این استراتژی چیزی اثبات نشده است.';
+  }
+
+  @override
+  String engineText0883(String a) {
+    return '$a: پاسخی نیست.';
+  }
+
+  @override
+  String get engineText0884 => 'در تأیید منجمد شد';
+
+  @override
+  String get engineText0885 => 'در بررسی واقعی ناموفق بود';
+
+  @override
+  String get engineText0886 => 'بررسی واقعی‌اش اجرا نشد';
+
+  @override
+  String get engineText0887 => 'تأییدش اجرا نشد';
+
+  @override
+  String get engineText0888 =>
+      'به‌روزرسانی‌های استراتژی تا تمام شدن اجرای آزمایشگاه صبر می‌کنند.';
+
+  @override
+  String engineText0889(String a) {
+    return 'خوراک استراتژی قابل استفاده نداشت — $a استراتژی نصب‌شدهٔ شما نگه داشته شدند.';
+  }
+
+  @override
+  String get engineText0890 => 'خوراک اعتبارسنجی شد ولی هنوز استراتژی ندارد.';
+
+  @override
+  String get engineText0891 =>
+      'به‌روزرسانی استراتژی ناموفق بود — بعداً دوباره امتحان کنید.';
+
+  @override
+  String engineText0892(String a, String b) {
+    return 'گروه جایگزین: $a ناموفق بود، از راه $b وصل شد.';
+  }
+
+  @override
+  String engineText0893(String a) {
+    return 'گروه جایگزین: $a ناموفق بود و هیچ عضو دیگری در گروهش وصل نشد.';
+  }
+
+  @override
+  String engineText0894(String a) {
+    return 'شروع $a جایگزین شد.';
+  }
+
+  @override
+  String engineText0895(String a) {
+    return '$a هنگام شروع متوقف شد.';
+  }
+
+  @override
+  String get engineText0896 => 'سایدکار شنونده‌اش را به‌موقع باز نکرد';
+
+  @override
+  String engineText0897(String a) {
+    return '$a شنونده‌اش را به‌موقع باز نکرد.';
+  }
+
+  @override
+  String get engineText0898 => 'موتور Concord شروع نشد.';
+
+  @override
+  String get engineText0899 => 'موتور Sudoku شروع نشد.';
+
+  @override
+  String get engineText0900 => 'موتور TrustTunnel شروع نشد.';
+
+  @override
+  String get engineText0901 => 'کلاینت Mieru شروع نشد.';
+
+  @override
+  String get engineText0902 => 'موتور sing-box شروع نشد.';
+
+  @override
+  String engineText0903(String a, String b) {
+    return '$a روی موتور سایدکار خودش اجرا می‌شود، پس این نشست از زیرلایهٔ $b زنجیره نمی‌شود.';
+  }
+
+  @override
+  String get engineText0904 => 'زیرلایهٔ زنجیره‌شده هرگز آماده نشد';
+
+  @override
+  String get engineText0905 => 'تلاش اتصال ناموفق بود';
+
+  @override
+  String engineText0906(String a) {
+    return 'تلاش اتصال ناموفق بود ($a)';
+  }
+
+  @override
+  String get engineText0907 =>
+      'تونل متوقف نشد — شاید هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0908 =>
+      'موتور کمکی متوقف نشد — شاید هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.';
+
+  @override
+  String get engineText0909 =>
+      'هنوز هیچ موتوری در برنامه این پروتکل را سرویس نمی‌دهد';
+
+  @override
+  String get engineText0910 => 'تست سندباکس پاسخ نداد';
+
+  @override
+  String get engineText0911 => 'بررسی سرویس پاسخ نداد';
+
+  @override
+  String get engineText0912 => 'پروفایل V2Ray';
+
+  @override
+  String get engineText0913 => '(پروفایلی وصل یا انتخاب نشده است)';
+
+  @override
+  String get engineText0914 => 'پروب زندهٔ دامنه';
+
+  @override
+  String get engineText0915 =>
+      'تونل زنده به بعضی سرویس‌ها پاسخ می‌دهد ولی به بعضی نه';
+
+  @override
+  String get engineText0916 => '(هنوز هیچ)';
+
+  @override
+  String get engineText0917 => 'پروکسی HTTP بدون رمزنگاری';
+
+  @override
+  String get engineText0918 => 'پروکسی SOCKS بدون رمزنگاری';
+
+  @override
+  String get engineText0919 => 'Shadowsocks با روش «none» — بدون رمزنگاری';
+
+  @override
+  String get engineText0920 => 'پورت SOCKS باید بین 1 و 65535 باشد.';
+
+  @override
+  String get engineText0921 => 'پورت HTTP باید بین 1 و 65535 باشد.';
+
+  @override
+  String get engineText0922 => 'پورت‌های SOCKS و HTTP باید متفاوت باشند.';
+
+  @override
+  String get engineText0923 =>
+      'پورت SOCKS باید 60535 یا کمتر باشد — پورت آمار SOCKS + 5000 است و باید زیر 65536 بماند.';
+
+  @override
+  String engineText0924(String a) {
+    return 'پورت SOCKS ‏$a را موتور دیگری به کار می‌برد — یکی دیگر انتخاب کنید.';
+  }
+
+  @override
+  String engineText0925(String a) {
+    return 'پورت HTTP ‏$a را موتور دیگری به کار می‌برد — یکی دیگر انتخاب کنید.';
+  }
+
+  @override
+  String engineText0926(String a) {
+    return 'پورت HTTP نباید پورت آمار باشد (SOCKS + 5000 = $a).';
+  }
+
+  @override
+  String get engineText0927 =>
+      'این تونل IPv6 حمل نمی‌کند — تنظیم «مسیر IPv6» خاموش است (پیش‌فرض v2rayNG)، پس IPv6 داخل تونل گرفته و دور انداخته می‌شود (هرگز مستقیم فرستاده نمی‌شود) و برنامه‌ها از آن به IPv4 برمی‌گردند. برای حمل IPv6 تنظیم را روشن کنید.';
+
+  @override
+  String get engineText0928 => 'آن فایل خوانده نشد';
+
+  @override
+  String get engineText0929 => 'وضعیت xray در دسترس نیست';
+
+  @override
+  String engineText0930(String a) {
+    return 'اعتبارسنجی کانفیگ در دسترس نیست: $a';
+  }
+
+  @override
+  String engineText0931(String a) {
+    return 'نامزد zap نیست: $a';
+  }
+
+  @override
+  String engineText0932(String a, String b) {
+    return 'در $a:$b چیزی پاسخ نداد. شاید آدرس روی این شبکه مسدود باشد، یا سرور خاموش باشد.';
+  }
+
+  @override
+  String engineText0933(String a, String b, String c) {
+    return 'کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در $a ثانیه (تلاش $b از $c).';
+  }
+
+  @override
+  String engineText0934(String a, String b, String c) {
+    return 'کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در $a ثانیه (تلاش $b از $c). ترافیک تا قطع کردن شما مسدود می‌ماند.';
+  }
+
+  @override
+  String engineText0935(String a, String b, String c) {
+    return 'اتصال افتاد — اتصال دوباره در $a ثانیه (تلاش $b از $c).';
+  }
+
+  @override
+  String engineText0936(String a, String b, String c) {
+    return 'اتصال افتاد — اتصال دوباره در $a ثانیه (تلاش $b از $c). ترافیک تا قطع کردن شما مسدود می‌ماند.';
+  }
+
+  @override
+  String get engineText0937 => 'اتصال ناپایدار';
+
+  @override
+  String get engineText0938 => 'سن نشست ناشناخته است';
+
+  @override
+  String engineText0939(String a) {
+    return 'سن نشست $a دقیقه';
+  }
+
+  @override
+  String get engineText0940 => 'گذرنامه از انقضایش گذشته است';
+
+  @override
+  String engineText0941(String a) {
+    return 'گذرنامه در $a دقیقه منقضی می‌شود';
+  }
+
+  @override
+  String engineText0942(String a, String b) {
+    return 'گذرنامهٔ Mozilla تازه شد — $a؛ $b.';
+  }
+
+  @override
+  String engineText0943(String a) {
+    return 'برنامهٔ فیلترینگی ($a) نصب است و شاید برای تونل با Ember بجنگد یا ترافیکش را فیلتر کند.';
+  }
+
+  @override
+  String get engineText0944 =>
+      'تونل درخواست را حمل کرد، ولی خروجی خودش را معرفی نکرد.';
+
+  @override
+  String engineText0945(String a, String b, String c, String d, String e) {
+    return '$a ($b/$c) بهترین موجود روی این شبکه است — حدود $d میلی‌ثانیه در $e تست خوب.';
+  }
+
+  @override
+  String engineText0946(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  ) {
+    return '$a ($b/$c) بهترین موجود روی این شبکه است — حدود $d میلی‌ثانیه در $e تست خوب، با $f تست ناموفق که علیه‌اش شمرده شده است.';
+  }
+
+  @override
+  String engineText0947(String a) {
+    return 'قانون مشروط به $a است که فهرست‌های قانون سفارشی Ember نمی‌توانند بیانش کنند';
+  }
+
+  @override
+  String get engineText0948 =>
+      'سرور خواست این گرفتن را به آدرسی که http(s) نیست تغییرمسیر دهد — رد شد.';
+
+  @override
+  String engineText0949(String a, String b, String c) {
+    return 'DNS برای $a ($b) با خانواده‌های آدرس این تونل نمی‌خواند — موتور هر سروری را دور می‌انداخت و تونل را بی‌حل‌کننده می‌گذاشت. به‌جای آن $c داخل تونل به کار می‌رود.';
+  }
+
+  @override
+  String engineText0950(String a) {
+    return 'DNS تونل ($a) فقط IPv6 است، ولی TUN این نشست IPv6 حمل نمی‌کند (تنظیم مسیر IPv6 خاموش است) — موتور هر سروری را دور می‌انداخت و تونل را بی‌حل‌کننده می‌گذاشت. به‌جای آن 1.1.1.1 داخل تونل به کار می‌رود.';
+  }
+
+  @override
+  String engineText0951(String a) {
+    return 'نقطه‌پایان‌های اضافی ($a شماره گرفته نشد)';
+  }
+
+  @override
+  String get engineText0952 => 'از قبل به‌روز است';
+
+  @override
+  String get engineText0953 =>
+      'خط لولهٔ به‌روزرسانی ناموفق بود — چیزی حذف نشد.';
+
+  @override
+  String get engineText0954 =>
+      'خط لولهٔ به‌روزرسانی هنگام اعمال نتیجه‌ها ناموفق بود.';
+
+  @override
+  String get engineText0955 => 'پل L3 شروع نشد';
+
+  @override
+  String engineText0956(String a) {
+    return 'پل L3 شروع نشد: $a';
+  }
+
+  @override
+  String get engineText0957 =>
+      'پل L3 شروع شد ولی در 30 ثانیه ترافیکی از آن اثبات نشد — نشست به‌جای آن روی مسیر عادی اجرا می‌شود.';
+
+  @override
+  String get engineText0958 =>
+      'نشست AmneziaWG است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+
+  @override
+  String get engineText0959 =>
+      'نشست سوار فورواردر wstunnel بسته به همتای فعلی است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+
+  @override
+  String engineText0960(String a) {
+    return 'نشست زیر $a زنجیره شده است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.';
+  }
+
+  @override
+  String engineText0961(String a) {
+    return '$a استراتژی اجتماع نصب شد.';
+  }
+
+  @override
+  String engineText0962(String a) {
+    return '$a استراتژی اجتماع نصب شد.';
+  }
+
+  @override
+  String get engineText0963 => 'فضای نام KV ساخته نشد';
+
+  @override
+  String get engineText0964 => 'پایگاه دادهٔ D1 ساخته نشد';
+
+  @override
+  String engineText0965(String a) {
+    return 'راه‌اندازی کارگر ناموفق بود ($a).';
+  }
+
+  @override
+  String get engineText0966 => 'هستهٔ Lantern تغییر مسیریابی هوشمند را نگرفت.';
+
+  @override
+  String engineText0967(String a) {
+    return 'تست سندباکس پاسخ نداد: $a';
+  }
+
+  @override
+  String engineText0968(String a) {
+    return 'بررسی سرویس پاسخ نداد: $a';
+  }
+
+  @override
+  String get engineText0969 => 'EmberWarp (بدون پروفایل V2Ray)';
+
+  @override
+  String get engineText0970 =>
+      'اجرای آزمایشگاه DPI لغو شد: موتور دیگری هنگام سنجش اجرا وصل شد، پس شبکه زیر اجرا عوض شد.';
+
+  @override
+  String get engineText0971 =>
+      'اجرای آزمایشگاه DPI لغو شد: VPN برنامهٔ دیگری هنگام سنجش اجرا وصل شد، پس شبکه زیر اجرا عوض شد.';
+
+  @override
+  String get engineText0972 =>
+      'اجرای آزمایشگاه DPI لغو شد: نشستی که هنگام شروع اجرا وصل بود رفته است یا خوانده نشد، پس شبکه زیر اجرا عوض شد.';
+
+  @override
+  String get cfDoctorStepIdle => 'بیکار';
+
+  @override
+  String get cfDoctorStepTriage => 'تریاژ';
+
+  @override
+  String get cfDoctorStepAccount => 'حساب';
+
+  @override
+  String get cfDoctorStepPanel => 'پنل';
+
+  @override
+  String get cfDoctorStepScanner => 'اسکنر';
+
+  @override
+  String get cfDoctorStepConfig => 'کانفیگ';
+
+  @override
+  String get cfDoctorStepMethods => 'روش‌ها';
+
+  @override
+  String get cfDoctorStepVariants => 'گونه‌ها';
+
+  @override
+  String get cfDoctorStepDone => 'تمام شد';
+
+  @override
+  String get cfDoctorVerdictPass => 'قبول';
+
+  @override
+  String get cfDoctorVerdictDegraded => 'تنزل‌یافته';
+
+  @override
+  String get cfDoctorVerdictFail => 'ناموفق';
+
+  @override
+  String get cfDoctorVerdictSkipped => 'رد شد';
 }

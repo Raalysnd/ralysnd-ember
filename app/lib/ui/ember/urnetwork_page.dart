@@ -28,6 +28,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openUrNetwork(BuildContext context, XrayController xray) =>
     Navigator.of(context)
@@ -145,8 +146,13 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
       await widget.xray.removeUrNetworkAccount(account.id);
     } on StateError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (e.message)),
+            ),
+          ),
+        );
       }
       return;
     }
@@ -254,8 +260,11 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  AppLocalizations.of(context)
-                      .emberUrnetworkPageResidentialExitsFromYour,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberUrnetworkPageResidentialExitsFromYour),
+                  ),
                   style: TextStyle(
                     fontSize: Ember.fontDisplay,
                     fontWeight: FontWeight.w300,
@@ -367,8 +376,11 @@ Future<UrCreatePick?> showUrCreateSheet(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                AppLocalizations.of(context).emberUrnetworkPageNewHostedProxy
-                    .toUpperCase(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context).emberUrnetworkPageNewHostedProxy
+                      .toUpperCase()),
+                ),
                 style: Ember.microLabelOrange,
               ),
               const SizedBox(height: 10),
@@ -376,8 +388,11 @@ Future<UrCreatePick?> showUrCreateSheet(
                 children: [
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberUrnetworkPageUniqueExitUrPro,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberUrnetworkPageUniqueExitUrPro),
+                      ),
                       style: Ember.body,
                     ),
                   ),
@@ -391,8 +406,11 @@ Future<UrCreatePick?> showUrCreateSheet(
               ),
               const SizedBox(height: 6),
               Text(
-                AppLocalizations.of(context)
-                    .emberUrnetworkPageOneProvideru2019sExitYours,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberUrnetworkPageOneProvideru2019sExitYours),
+                ),
                 style: TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
               ),
               const SizedBox(height: 12),
@@ -420,13 +438,19 @@ Future<UrCreatePick?> showUrCreateSheet(
                       children: [
                         ListTile(
                           title: Text(
-                            AppLocalizations.of(context)
-                                .emberUrnetworkPageBestAvailable,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberUrnetworkPageBestAvailable),
+                            ),
                             style: Ember.body,
                           ),
                           subtitle: Text(
-                            AppLocalizations.of(context)
-                                .emberUrnetworkPageAnyProviderOnThe,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberUrnetworkPageAnyProviderOnThe),
+                            ),
                             style: TextStyle(color: Ember.dim),
                           ),
                           onTap: () => Navigator.of(sheetContext).pop(
@@ -438,13 +462,22 @@ Future<UrCreatePick?> showUrCreateSheet(
                         ),
                         for (final country in countries)
                           ListTile(
-                            title: Text(country.name, style: Ember.body),
+                            title: Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (country.name),
+                              ),
+                              style: Ember.body,
+                            ),
                             subtitle: Text(
-                              latDigits(
-                                AppLocalizations.of(context)
-                                    .emberUrnetworkPageProviders(
-                                      (country.providerCount).toString(),
-                                    ),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (latDigits(
+                                  AppLocalizations.of(context)
+                                      .emberUrnetworkPageProviders(
+                                        (country.providerCount).toString(),
+                                      ),
+                                )),
                               ),
                               style: const TextStyle(color: Ember.dim),
                             ),
@@ -468,11 +501,13 @@ Future<UrCreatePick?> showUrCreateSheet(
   );
 }
 
-Widget _urErrorLine(String text) => Padding(
-  padding: const EdgeInsets.only(bottom: 11),
-  child: Text(
-    text,
-    style: const TextStyle(color: Ember.orange, fontSize: Ember.fontBody),
+Widget _urErrorLine(String text) => Builder(
+  builder: (context) => Padding(
+    padding: const EdgeInsets.only(bottom: 11),
+    child: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (text)),
+      style: const TextStyle(color: Ember.orange, fontSize: Ember.fontBody),
+    ),
   ),
 );
 
@@ -488,7 +523,13 @@ class _Section extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title.toUpperCase(), style: Ember.microLabelOrange),
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (title.toUpperCase()),
+          ),
+          style: Ember.microLabelOrange,
+        ),
         const SizedBox(height: 13),
         ...children,
       ],
@@ -506,7 +547,7 @@ class _SmallButton extends StatelessWidget {
   Widget build(BuildContext context) => TextButton(
     onPressed: onPressed,
     child: Text(
-      label,
+      localizeEngineMessage(AppLocalizations.of(context), (label)),
       style: TextStyle(
         color: onPressed == null ? Ember.dim : Ember.orange,
         fontSize: Ember.fontBody,
@@ -575,29 +616,40 @@ class _AccountSection extends StatelessWidget {
               for (final line in balanceLines)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
-                  child: Text(line, style: Ember.body),
+                  child: Text(
+                    localizeEngineMessage(AppLocalizations.of(context), (line)),
+                    style: Ember.body,
+                  ),
                 ),
               Text(
-                profileCount == 0
-                    ? AppLocalizations.of(context)
-                          .emberUrnetworkPageNoConfigsYet
-                    : latDigits(
-                        AppLocalizations.of(
-                          context,
-                        ).emberUrnetworkPageConfigs((profileCount).toString()),
-                      ),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (profileCount == 0
+                      ? AppLocalizations.of(context)
+                            .emberUrnetworkPageNoConfigsYet
+                      : latDigits(
+                          AppLocalizations.of(context)
+                              .emberUrnetworkPageConfigs(
+                                (profileCount).toString(),
+                              ),
+                        )),
+                ),
                 style: const TextStyle(
                   color: Ember.dim,
                   fontSize: Ember.fontBody,
                 ),
               ),
               Text(
-                account.lastRefreshMs == 0
-                    ? AppLocalizations.of(context)
-                          .emberUrnetworkPageNotRefreshedYet
-                    : AppLocalizations.of(context).emberUrnetworkPageRefreshed(
-                        (_timeOf(account.lastRefreshMs)).toString(),
-                      ),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (account.lastRefreshMs == 0
+                      ? AppLocalizations.of(context)
+                            .emberUrnetworkPageNotRefreshedYet
+                      : AppLocalizations.of(context)
+                            .emberUrnetworkPageRefreshed(
+                              (_timeOf(account.lastRefreshMs)).toString(),
+                            )),
+                ),
                 style: const TextStyle(
                   color: Ember.dim,
                   fontSize: Ember.fontBody,
@@ -707,9 +759,15 @@ class _ProxyRow extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(name, style: Ember.body),
                   Text(
-                    detail,
+                    localizeEngineMessage(AppLocalizations.of(context), (name)),
+                    style: Ember.body,
+                  ),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (detail),
+                    ),
                     style: const TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontBody,

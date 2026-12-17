@@ -37,6 +37,7 @@ import 'package:flutter/services.dart';
 import '../../atomic_json_store.dart';
 import '../../core/android_core.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// One battery reading: [level] is the charge percent
 /// (0–100), or null when the device does not expose it.
@@ -849,8 +850,11 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
             else if (summaries.isEmpty)
               GlassCard(
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberBatteryReportNoSessionsRecordedYet,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberBatteryReportNoSessionsRecordedYet),
+                  ),
                   style: Ember.body,
                 ),
               )
@@ -897,7 +901,7 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                s.engine,
+                localizeEngineMessage(AppLocalizations.of(context), (s.engine)),
                 style: Ember.heading.copyWith(fontSize: Ember.fontBody),
               ),
               const SizedBox(height: 2),
@@ -914,21 +918,24 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
               ),
               const SizedBox(height: 2),
               Text(
-                s.measuredSessions == 0
-                    ? AppLocalizations.of(context)
-                          .emberBatteryReportBatteryLevelWasNot
-                    : AppLocalizations.of(context)
-                          .emberBatteryReportBatteryDrainedInThese(
-                            (s.drainedPct).toString(),
-                            (perHour != null
-                                    ? AppLocalizations.of(context)
-                                          .emberBatteryReportAboutPerHour(
-                                            (perHour.toStringAsFixed(1))
-                                                .toString(),
-                                          )
-                                    : '')
-                                .toString(),
-                          ),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (s.measuredSessions == 0
+                      ? AppLocalizations.of(context)
+                            .emberBatteryReportBatteryLevelWasNot
+                      : AppLocalizations.of(context)
+                            .emberBatteryReportBatteryDrainedInThese(
+                              (s.drainedPct).toString(),
+                              (perHour != null
+                                      ? AppLocalizations.of(context)
+                                            .emberBatteryReportAboutPerHour(
+                                              (perHour.toStringAsFixed(1))
+                                                  .toString(),
+                                            )
+                                      : '')
+                                  .toString(),
+                            )),
+                ),
                 style: Ember.body,
               ),
               // Build 2205 (scans 28/29/64/66): what share
@@ -937,29 +944,33 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
               // whole-device drain as the engine's own with
               // the measured share hidden.
               Text(
-                [
-                  AppLocalizations.of(context).emberBatteryReportMeasuredOf(
-                    s.measuredSessions.toString(),
-                    s.sessions.toString(),
-                  ),
-                  if (s.chargingSessions > 0)
-                    AppLocalizations.of(context)
-                        .emberBatteryReportChargingExcluded(
-                          s.chargingSessions.toString(),
-                        ),
-                  if (s.incompleteSessions > 0)
-                    AppLocalizations.of(context)
-                        .emberBatteryReportIncompleteSessions(
-                          s.incompleteSessions.toString(),
-                        ),
-                  if (s.measuredSessions > 0 && perHour == null)
-                    AppLocalizations.of(context)
-                        .emberBatteryReportRateNeedsMore,
-                  if (s.lastEndMs > 0)
-                    AppLocalizations.of(
-                      context,
-                    ).emberBatteryReportLastSession(_batteryDate(s.lastEndMs)),
-                ].join(' · '),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ([
+                    AppLocalizations.of(context).emberBatteryReportMeasuredOf(
+                      s.measuredSessions.toString(),
+                      s.sessions.toString(),
+                    ),
+                    if (s.chargingSessions > 0)
+                      AppLocalizations.of(context)
+                          .emberBatteryReportChargingExcluded(
+                            s.chargingSessions.toString(),
+                          ),
+                    if (s.incompleteSessions > 0)
+                      AppLocalizations.of(context)
+                          .emberBatteryReportIncompleteSessions(
+                            s.incompleteSessions.toString(),
+                          ),
+                    if (s.measuredSessions > 0 && perHour == null)
+                      AppLocalizations.of(context)
+                          .emberBatteryReportRateNeedsMore,
+                    if (s.lastEndMs > 0)
+                      AppLocalizations.of(context)
+                          .emberBatteryReportLastSession(
+                            _batteryDate(s.lastEndMs),
+                          ),
+                  ].join(' · ')),
+                ),
                 style: Ember.caption,
               ),
             ],

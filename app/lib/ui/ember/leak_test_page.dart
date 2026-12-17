@@ -28,6 +28,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The measured facts the verdict is built from. Null /
 /// empty fields mean "could not be read", never zero.
@@ -266,8 +267,11 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberLeakTestPageEncryptedDiagnosticsCopiedThe,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberLeakTestPageEncryptedDiagnosticsCopiedThe),
+            ),
           ),
         ),
       );
@@ -300,15 +304,21 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                 controller: second,
                 obscureText: true,
                 decoration: InputDecoration(
-                  labelText: AppLocalizations.of(context)
-                      .emberLeakTestPageRepeatThePassword,
+                  labelText: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberLeakTestPageRepeatThePassword),
+                  ),
                 ),
               ),
               if (error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    error,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (error),
+                    ),
                     style: Ember.caption.copyWith(color: Ember.red),
                   ),
                 ),
@@ -563,7 +573,15 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                             : Ember.red,
                       ),
                       const SizedBox(width: 10),
-                      Expanded(child: Text(e.text, style: Ember.body)),
+                      Expanded(
+                        child: Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (e.text),
+                          ),
+                          style: Ember.body,
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -595,13 +613,22 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            rows[i].label,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (rows[i].label),
+                            ),
                             style: Ember.heading.copyWith(
                               fontSize: Ember.fontBody,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(rows[i].value, style: Ember.body),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (rows[i].value),
+                            ),
+                            style: Ember.body,
+                          ),
                         ],
                       ),
                     ),
@@ -629,14 +656,23 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppLocalizations.of(context)
-                                .emberLeakTestPageWebrtcInAppProbe,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberLeakTestPageWebrtcInAppProbe),
+                            ),
                             style: Ember.heading.copyWith(
                               fontSize: Ember.fontBody,
                             ),
                           ),
                           const SizedBox(height: 2),
-                          Text(_webrtcNote, style: Ember.body),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (_webrtcNote),
+                            ),
+                            style: Ember.body,
+                          ),
                         ],
                       ),
                     ),
@@ -700,8 +736,11 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                     border: Border.all(color: MapUi.lineStrong),
                   ),
                   child: Text(
-                    AppLocalizations.of(context)
-                        .emberLeakTestPageExportEncrypted,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberLeakTestPageExportEncrypted),
+                    ),
                     style: TextStyle(
                       fontSize: Ember.fontBody,
                       fontWeight: FontWeight.w700,
@@ -729,10 +768,13 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                     border: Border.all(color: MapUi.lineStrong),
                   ),
                   child: Text(
-                    _runningAll
-                        ? AppLocalizations.of(context).busyRunningCaps
-                        : AppLocalizations.of(context)
-                              .emberLeakTestPageRunAllChecks,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_runningAll
+                          ? AppLocalizations.of(context).busyRunningCaps
+                          : AppLocalizations.of(context)
+                                .emberLeakTestPageRunAllChecks),
+                    ),
                     style: const TextStyle(
                       fontSize: Ember.fontBody,
                       fontWeight: FontWeight.w700,
@@ -776,7 +818,7 @@ class _DiagStat extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              value,
+              localizeEngineMessage(AppLocalizations.of(context), (value)),
               style: const TextStyle(
                 fontSize: Ember.fontStat,
                 fontWeight: FontWeight.w200,
@@ -787,12 +829,18 @@ class _DiagStat extends StatelessWidget {
             if (unit != null)
               Padding(
                 padding: const EdgeInsets.only(top: 5, left: 2),
-                child: Text(unit!, style: Ember.caption),
+                child: Text(
+                  localizeEngineMessage(AppLocalizations.of(context), (unit!)),
+                  style: Ember.caption,
+                ),
               ),
           ],
         ),
         const SizedBox(height: 6),
-        Text(label, style: Ember.microLabel),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: Ember.microLabel,
+        ),
       ],
     );
   }

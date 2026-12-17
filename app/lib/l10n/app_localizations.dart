@@ -19008,6 +19008,5930 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count} combinations were built, but none answered. The base config itself probably does not work on this line — check it, then try again.'**
   String combineDiagNoneHealthy(String count);
+
+  /// No description provided for @engineText0001.
+  ///
+  /// In en, this message translates to:
+  /// **'State refresh failed: {a}'**
+  String engineText0001(String a);
+
+  /// No description provided for @engineText0002.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so this engine was not started. Disconnect it first, then connect again.'**
+  String get engineText0002;
+
+  /// No description provided for @engineText0003.
+  ///
+  /// In en, this message translates to:
+  /// **'all WARP protocols were recently blocked on this network; try again later'**
+  String get engineText0003;
+
+  /// No description provided for @engineText0004.
+  ///
+  /// In en, this message translates to:
+  /// **'a WARP identity could not be made on this network'**
+  String get engineText0004;
+
+  /// No description provided for @engineText0005.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine did not connect in time'**
+  String get engineText0005;
+
+  /// No description provided for @engineText0006.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine could not start'**
+  String get engineText0006;
+
+  /// No description provided for @engineText0007.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine said this tunnel was validated, but no data passed this app\'s own check and the exit check never answered — the connection was not started'**
+  String get engineText0007;
+
+  /// No description provided for @engineText0008.
+  ///
+  /// In en, this message translates to:
+  /// **'the VPN tunnel did not come up'**
+  String get engineText0008;
+
+  /// No description provided for @engineText0009.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} — the saved identity was refused; use Reset identity on this page to register a fresh one.'**
+  String engineText0009(String a);
+
+  /// No description provided for @engineText0010.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine failed ({a})'**
+  String engineText0010(String a);
+
+  /// No description provided for @engineText0011.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine exited before connecting'**
+  String get engineText0011;
+
+  /// No description provided for @engineText0012.
+  ///
+  /// In en, this message translates to:
+  /// **'the tunnel answered, but not through WARP (warp=off)'**
+  String get engineText0012;
+
+  /// No description provided for @engineText0013.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine exited before its data could be proven'**
+  String get engineText0013;
+
+  /// No description provided for @engineText0014.
+  ///
+  /// In en, this message translates to:
+  /// **'The VPN tunnel did not stop: {a}'**
+  String engineText0014(String a);
+
+  /// No description provided for @engineText0015.
+  ///
+  /// In en, this message translates to:
+  /// **'The engine did not stop: {a}'**
+  String engineText0015(String a);
+
+  /// No description provided for @engineText0016.
+  ///
+  /// In en, this message translates to:
+  /// **'Disconnect did not finish — the session may still be running. Try Disconnect again.'**
+  String get engineText0016;
+
+  /// No description provided for @engineText0017.
+  ///
+  /// In en, this message translates to:
+  /// **'disconnect before scanning'**
+  String get engineText0017;
+
+  /// No description provided for @engineText0018.
+  ///
+  /// In en, this message translates to:
+  /// **'aether state unavailable'**
+  String get engineText0018;
+
+  /// No description provided for @engineText0019.
+  ///
+  /// In en, this message translates to:
+  /// **'version {a} is not published yet'**
+  String engineText0019(String a);
+
+  /// No description provided for @engineText0020.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP {a}'**
+  String engineText0020(String a);
+
+  /// No description provided for @engineText0021.
+  ///
+  /// In en, this message translates to:
+  /// **'The settings file could not be read, so the restore was not applied.'**
+  String get engineText0021;
+
+  /// No description provided for @engineText0022.
+  ///
+  /// In en, this message translates to:
+  /// **'settings file unreadable — saves are paused so the original is not overwritten'**
+  String get engineText0022;
+
+  /// No description provided for @engineText0023.
+  ///
+  /// In en, this message translates to:
+  /// **'Pinging {a} Cloudflare IPs…'**
+  String engineText0023(String a);
+
+  /// No description provided for @engineText0024.
+  ///
+  /// In en, this message translates to:
+  /// **'Real test of {a} IPs with the base config…'**
+  String engineText0024(String a);
+
+  /// No description provided for @engineText0025.
+  ///
+  /// In en, this message translates to:
+  /// **'Speed of the top {a}…'**
+  String engineText0025(String a);
+
+  /// No description provided for @engineText0026.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing…'**
+  String get engineText0026;
+
+  /// No description provided for @engineText0027.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting configs…'**
+  String get engineText0027;
+
+  /// No description provided for @engineText0028.
+  ///
+  /// In en, this message translates to:
+  /// **'Retrying…'**
+  String get engineText0028;
+
+  /// No description provided for @engineText0029.
+  ///
+  /// In en, this message translates to:
+  /// **'Config fetch failed.'**
+  String get engineText0029;
+
+  /// No description provided for @engineText0030.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} configs'**
+  String engineText0030(String a);
+
+  /// No description provided for @engineText0031.
+  ///
+  /// In en, this message translates to:
+  /// **'No config answered on the clean IP; everyone races on their own address.'**
+  String get engineText0031;
+
+  /// No description provided for @engineText0032.
+  ///
+  /// In en, this message translates to:
+  /// **'Finding a clean IP…'**
+  String get engineText0032;
+
+  /// No description provided for @engineText0033.
+  ///
+  /// In en, this message translates to:
+  /// **'Choosing a test config…'**
+  String get engineText0033;
+
+  /// No description provided for @engineText0034.
+  ///
+  /// In en, this message translates to:
+  /// **'No clean IP held steady; each panel races on its own address.'**
+  String get engineText0034;
+
+  /// No description provided for @engineText0035.
+  ///
+  /// In en, this message translates to:
+  /// **'Qualifying…'**
+  String get engineText0035;
+
+  /// No description provided for @engineText0036.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not be installed'**
+  String get engineText0036;
+
+  /// No description provided for @engineText0037.
+  ///
+  /// In en, this message translates to:
+  /// **'Gave no config'**
+  String get engineText0037;
+
+  /// No description provided for @engineText0038.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid configuration'**
+  String get engineText0038;
+
+  /// No description provided for @engineText0039.
+  ///
+  /// In en, this message translates to:
+  /// **'Server unreachable'**
+  String get engineText0039;
+
+  /// No description provided for @engineText0040.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS handshake refused'**
+  String get engineText0040;
+
+  /// No description provided for @engineText0041.
+  ///
+  /// In en, this message translates to:
+  /// **'No response through the tunnel'**
+  String get engineText0041;
+
+  /// No description provided for @engineText0042.
+  ///
+  /// In en, this message translates to:
+  /// **'Not testable in this build'**
+  String get engineText0042;
+
+  /// No description provided for @engineText0043.
+  ///
+  /// In en, this message translates to:
+  /// **'Best overall'**
+  String get engineText0043;
+
+  /// No description provided for @engineText0044.
+  ///
+  /// In en, this message translates to:
+  /// **'Lowest latency'**
+  String get engineText0044;
+
+  /// No description provided for @engineText0045.
+  ///
+  /// In en, this message translates to:
+  /// **'Most stable'**
+  String get engineText0045;
+
+  /// No description provided for @engineText0046.
+  ///
+  /// In en, this message translates to:
+  /// **'Best reach'**
+  String get engineText0046;
+
+  /// No description provided for @engineText0047.
+  ///
+  /// In en, this message translates to:
+  /// **'No answer from the race plugin.'**
+  String get engineText0047;
+
+  /// No description provided for @engineText0048.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy failed.'**
+  String get engineText0048;
+
+  /// No description provided for @engineText0049.
+  ///
+  /// In en, this message translates to:
+  /// **'No MLM worker on this account — deploy MLM first.'**
+  String get engineText0049;
+
+  /// No description provided for @engineText0050.
+  ///
+  /// In en, this message translates to:
+  /// **'MLM is not deployed as a full panel on this account.'**
+  String get engineText0050;
+
+  /// No description provided for @engineText0051.
+  ///
+  /// In en, this message translates to:
+  /// **'The MLM panel did not answer.'**
+  String get engineText0051;
+
+  /// No description provided for @engineText0052.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio is not set up on this account.'**
+  String get engineText0052;
+
+  /// No description provided for @engineText0053.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: not_configured — no API key on this account.'**
+  String get engineText0053;
+
+  /// No description provided for @engineText0054.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: malformed_response.'**
+  String get engineText0054;
+
+  /// No description provided for @engineText0055.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: no config made for the arena user.'**
+  String get engineText0055;
+
+  /// No description provided for @engineText0056.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: the arena user’s subscription had no config.'**
+  String get engineText0056;
+
+  /// No description provided for @engineText0057.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: http_{a}.'**
+  String engineText0057(String a);
+
+  /// No description provided for @engineText0058.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: network — the worker did not answer.'**
+  String get engineText0058;
+
+  /// No description provided for @engineText0059.
+  ///
+  /// In en, this message translates to:
+  /// **'The MLM panel answered HTTP {a}.'**
+  String engineText0059(String a);
+
+  /// No description provided for @engineText0060.
+  ///
+  /// In en, this message translates to:
+  /// **'The MLM panel refused the arena user.'**
+  String get engineText0060;
+
+  /// No description provided for @engineText0061.
+  ///
+  /// In en, this message translates to:
+  /// **'The MLM panel gave the arena user no config.'**
+  String get engineText0061;
+
+  /// No description provided for @engineText0062.
+  ///
+  /// In en, this message translates to:
+  /// **'Unknown panel.'**
+  String get engineText0062;
+
+  /// No description provided for @engineText0063.
+  ///
+  /// In en, this message translates to:
+  /// **'No {a} worker on this account.'**
+  String engineText0063(String a);
+
+  /// No description provided for @engineText0064.
+  ///
+  /// In en, this message translates to:
+  /// **'No BPB worker or subscription path on this account.'**
+  String get engineText0064;
+
+  /// No description provided for @engineText0065.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription answered HTTP {a}.'**
+  String engineText0065(String a);
+
+  /// No description provided for @engineText0066.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription fetch failed.'**
+  String get engineText0066;
+
+  /// No description provided for @engineText0067.
+  ///
+  /// In en, this message translates to:
+  /// **'No Edge worker or UUID on this account.'**
+  String get engineText0067;
+
+  /// No description provided for @engineText0068.
+  ///
+  /// In en, this message translates to:
+  /// **'No Nahan worker on this account.'**
+  String get engineText0068;
+
+  /// No description provided for @engineText0069.
+  ///
+  /// In en, this message translates to:
+  /// **'No Netra worker or subscription path on this account.'**
+  String get engineText0069;
+
+  /// No description provided for @engineText0070.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} is reachable: DNS, TCP, TLS and HTTP all passed.'**
+  String engineText0070(String a);
+
+  /// No description provided for @engineText0071.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} failed at the {b} stage: {c}'**
+  String engineText0071(String a, String b, String c);
+
+  /// No description provided for @engineText0072.
+  ///
+  /// In en, this message translates to:
+  /// **'The assistant is not allowed to read Ember\'s state. Turn on \"Assistant can check\" in Settings to allow {a}.'**
+  String engineText0072(String a);
+
+  /// No description provided for @engineText0073.
+  ///
+  /// In en, this message translates to:
+  /// **'The assistant is not allowed to change Ember\'s connection. Turn on \"Assistant can switch exits\" in Settings to allow {a}.'**
+  String engineText0073(String a);
+
+  /// No description provided for @engineText0074.
+  ///
+  /// In en, this message translates to:
+  /// **'the name resolves'**
+  String get engineText0074;
+
+  /// No description provided for @engineText0075.
+  ///
+  /// In en, this message translates to:
+  /// **'the name does not resolve'**
+  String get engineText0075;
+
+  /// No description provided for @engineText0076.
+  ///
+  /// In en, this message translates to:
+  /// **'a TCP connection to port {a} opens'**
+  String engineText0076(String a);
+
+  /// No description provided for @engineText0077.
+  ///
+  /// In en, this message translates to:
+  /// **'no TCP connection to port {a}'**
+  String engineText0077(String a);
+
+  /// No description provided for @engineText0078.
+  ///
+  /// In en, this message translates to:
+  /// **'the TLS handshake completes'**
+  String get engineText0078;
+
+  /// No description provided for @engineText0079.
+  ///
+  /// In en, this message translates to:
+  /// **'the TLS handshake fails'**
+  String get engineText0079;
+
+  /// No description provided for @engineText0080.
+  ///
+  /// In en, this message translates to:
+  /// **'the server answers HTTP {a}'**
+  String engineText0080(String a);
+
+  /// No description provided for @engineText0081.
+  ///
+  /// In en, this message translates to:
+  /// **'no HTTP response arrives'**
+  String get engineText0081;
+
+  /// No description provided for @engineText0082.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched the exit to {a}.'**
+  String engineText0082(String a);
+
+  /// No description provided for @engineText0083.
+  ///
+  /// In en, this message translates to:
+  /// **'The engine did not accept the switch to {a}.'**
+  String engineText0083(String a);
+
+  /// No description provided for @engineText0084.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save to disk — changes are kept only until the app closes.'**
+  String get engineText0084;
+
+  /// No description provided for @engineText0085.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved data was damaged and could not be read, so this section started fresh. The damaged file was kept aside.'**
+  String get engineText0085;
+
+  /// No description provided for @engineText0086.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved data could not be read, so changes are kept in memory only — the original file is not overwritten.'**
+  String get engineText0086;
+
+  /// No description provided for @engineText0087.
+  ///
+  /// In en, this message translates to:
+  /// **'The device vault could not store your credentials, so changes are not being saved to disk (no unencrypted fallback). Saving again will retry the vault.'**
+  String get engineText0087;
+
+  /// No description provided for @engineText0088.
+  ///
+  /// In en, this message translates to:
+  /// **'bad DNS query: {a}/{b}'**
+  String engineText0088(String a, String b);
+
+  /// No description provided for @engineText0089.
+  ///
+  /// In en, this message translates to:
+  /// **'bad DNS label: {a}'**
+  String engineText0089(String a);
+
+  /// No description provided for @engineText0090.
+  ///
+  /// In en, this message translates to:
+  /// **'bad DNS name'**
+  String get engineText0090;
+
+  /// No description provided for @engineText0091.
+  ///
+  /// In en, this message translates to:
+  /// **'bad DNS pointer'**
+  String get engineText0091;
+
+  /// No description provided for @engineText0092.
+  ///
+  /// In en, this message translates to:
+  /// **'bad DNS label'**
+  String get engineText0092;
+
+  /// No description provided for @engineText0093.
+  ///
+  /// In en, this message translates to:
+  /// **'No connectivity at all on this network — check the line before Cloudflare.'**
+  String get engineText0093;
+
+  /// No description provided for @engineText0094.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS answers look poisoned here — a clean resolver or a proven edge may help.'**
+  String get engineText0094;
+
+  /// No description provided for @engineText0095.
+  ///
+  /// In en, this message translates to:
+  /// **'The server name is filtered — split ClientHello / fragment routes are the ones to try.'**
+  String get engineText0095;
+
+  /// No description provided for @engineText0096.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare addresses do not answer from here — try a tunnel first, then the panel deploy.'**
+  String get engineText0096;
+
+  /// No description provided for @engineText0097.
+  ///
+  /// In en, this message translates to:
+  /// **'The Cloudflare credential was rejected — check the token in the Cloud tab.'**
+  String get engineText0097;
+
+  /// No description provided for @engineText0098.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare is reachable but something on the path fails — see the stage verdicts.'**
+  String get engineText0098;
+
+  /// No description provided for @engineText0099.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare mostly works here; the degraded stages name what is flaky.'**
+  String get engineText0099;
+
+  /// No description provided for @engineText0100.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare looks fine from here.'**
+  String get engineText0100;
+
+  /// No description provided for @engineText0101.
+  ///
+  /// In en, this message translates to:
+  /// **'account gone'**
+  String get engineText0101;
+
+  /// No description provided for @engineText0102.
+  ///
+  /// In en, this message translates to:
+  /// **'CONTROL strategy must carry a RouteSpec and nothing else'**
+  String get engineText0102;
+
+  /// No description provided for @engineText0103.
+  ///
+  /// In en, this message translates to:
+  /// **'DATA strategy must carry a ShapeSpec and nothing else'**
+  String get engineText0103;
+
+  /// No description provided for @engineText0104.
+  ///
+  /// In en, this message translates to:
+  /// **'a result is ok iff it has no failure class'**
+  String get engineText0104;
+
+  /// No description provided for @engineText0105.
+  ///
+  /// In en, this message translates to:
+  /// **'no account added'**
+  String get engineText0105;
+
+  /// No description provided for @engineText0106.
+  ///
+  /// In en, this message translates to:
+  /// **'no workers.dev subdomain'**
+  String get engineText0106;
+
+  /// No description provided for @engineText0107.
+  ///
+  /// In en, this message translates to:
+  /// **'config is not an object'**
+  String get engineText0107;
+
+  /// No description provided for @engineText0108.
+  ///
+  /// In en, this message translates to:
+  /// **'config does not parse'**
+  String get engineText0108;
+
+  /// No description provided for @engineText0109.
+  ///
+  /// In en, this message translates to:
+  /// **'DATA stages need a core measure, not a CONTROL validator'**
+  String get engineText0109;
+
+  /// No description provided for @engineText0110.
+  ///
+  /// In en, this message translates to:
+  /// **'no DATA measure wired'**
+  String get engineText0110;
+
+  /// No description provided for @engineText0111.
+  ///
+  /// In en, this message translates to:
+  /// **'CFNet is off (build 2176: diagnosis only, DEFAULT OFF)'**
+  String get engineText0111;
+
+  /// No description provided for @engineText0112.
+  ///
+  /// In en, this message translates to:
+  /// **'GraphQL: {a}'**
+  String engineText0112(String a);
+
+  /// No description provided for @engineText0113.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no workers.dev subdomain yet.'**
+  String get engineText0113;
+
+  /// No description provided for @engineText0114.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create a workers.dev subdomain. Create one in the Cloudflare dashboard.'**
+  String get engineText0114;
+
+  /// No description provided for @engineText0115.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} for \"{b}\".'**
+  String engineText0115(String a, String b);
+
+  /// No description provided for @engineText0116.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} for \"{b}\" ({c}).'**
+  String engineText0116(String a, String b, String c);
+
+  /// No description provided for @engineText0117.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not write the KV value (HTTP {a}): {b}'**
+  String engineText0117(String a, String b);
+
+  /// No description provided for @engineText0118.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading the Worker failed (HTTP {a}): {b}'**
+  String engineText0118(String a, String b);
+
+  /// No description provided for @engineText0119.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not enable the Worker address (HTTP {a})'**
+  String engineText0119(String a);
+
+  /// No description provided for @engineText0120.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP {a}: {b}'**
+  String engineText0120(String a, String b);
+
+  /// No description provided for @engineText0121.
+  ///
+  /// In en, this message translates to:
+  /// **'Token is empty'**
+  String get engineText0121;
+
+  /// No description provided for @engineText0122.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare could not be reached reliably. This network may be blocked or slow.'**
+  String get engineText0122;
+
+  /// No description provided for @engineText0123.
+  ///
+  /// In en, this message translates to:
+  /// **'The credentials were rejected. If you entered a Global API Key, add the account email too.'**
+  String get engineText0123;
+
+  /// No description provided for @engineText0124.
+  ///
+  /// In en, this message translates to:
+  /// **'The credentials were rejected. Check the token and try again.'**
+  String get engineText0124;
+
+  /// No description provided for @engineText0125.
+  ///
+  /// In en, this message translates to:
+  /// **'No Cloudflare account was found for these credentials.'**
+  String get engineText0125;
+
+  /// No description provided for @engineText0126.
+  ///
+  /// In en, this message translates to:
+  /// **'This Cloudflare account is already added.'**
+  String get engineText0126;
+
+  /// No description provided for @engineText0127.
+  ///
+  /// In en, this message translates to:
+  /// **'Secure device storage is unavailable.'**
+  String get engineText0127;
+
+  /// No description provided for @engineText0128.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare error {a}'**
+  String engineText0128(String a);
+
+  /// No description provided for @engineText0129.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not fetch {a} (HTTP {b}).'**
+  String engineText0129(String a, String b);
+
+  /// No description provided for @engineText0130.
+  ///
+  /// In en, this message translates to:
+  /// **'Response from {a} is larger than the {b}-byte cap.'**
+  String engineText0130(String a, String b);
+
+  /// No description provided for @engineText0131.
+  ///
+  /// In en, this message translates to:
+  /// **'No commits for {a}/{b} {c}.'**
+  String engineText0131(String a, String b, String c);
+
+  /// No description provided for @engineText0132.
+  ///
+  /// In en, this message translates to:
+  /// **'The latest {a}/{b} release has no {c}.'**
+  String engineText0132(String a, String b, String c);
+
+  /// No description provided for @engineText0133.
+  ///
+  /// In en, this message translates to:
+  /// **'no asset loader for {a}'**
+  String engineText0133(String a);
+
+  /// No description provided for @engineText0134.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Cloudflare account has reached its D1 database limit (max 10 on the Free plan), and none of the existing ones belong to {a}, so a new one can\'t be created.\n\nExisting databases on this account:\n{b}\n\nDelete one you don\'t need at dash.cloudflare.com -> Workers & Pages -> D1, then try deploying again.'**
+  String engineText0134(String a, String b);
+
+  /// No description provided for @engineText0135.
+  ///
+  /// In en, this message translates to:
+  /// **'This MLM panel is managed by Config Studio; deploy it from Studio, not here.'**
+  String get engineText0135;
+
+  /// No description provided for @engineText0136.
+  ///
+  /// In en, this message translates to:
+  /// **'Spider\'s new code no longer has a place for {a} — not installed.'**
+  String engineText0136(String a);
+
+  /// No description provided for @engineText0137.
+  ///
+  /// In en, this message translates to:
+  /// **'The code received is not Spider\'s Worker.'**
+  String get engineText0137;
+
+  /// No description provided for @engineText0138.
+  ///
+  /// In en, this message translates to:
+  /// **'The code received is not Nova.'**
+  String get engineText0138;
+
+  /// No description provided for @engineText0139.
+  ///
+  /// In en, this message translates to:
+  /// **'Nova\'s code does not match the developer\'s own SHA-256; not installed.'**
+  String get engineText0139;
+
+  /// No description provided for @engineText0140.
+  ///
+  /// In en, this message translates to:
+  /// **'Nova did not take a password after the install ({a})'**
+  String engineText0140(String a);
+
+  /// No description provided for @engineText0141.
+  ///
+  /// In en, this message translates to:
+  /// **'The code received is not Netra.'**
+  String get engineText0141;
+
+  /// No description provided for @engineText0142.
+  ///
+  /// In en, this message translates to:
+  /// **'The code received is not Gozargah.'**
+  String get engineText0142;
+
+  /// No description provided for @engineText0143.
+  ///
+  /// In en, this message translates to:
+  /// **'Gozargah did not answer after the install. ({a})'**
+  String engineText0143(String a);
+
+  /// No description provided for @engineText0144.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not secure the Gozargah panel (HTTP {a}).'**
+  String engineText0144(String a);
+
+  /// No description provided for @engineText0145.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload the Gemini exit worker.'**
+  String get engineText0145;
+
+  /// No description provided for @engineText0146.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload the Gemini exit worker ({a}).'**
+  String engineText0146(String a);
+
+  /// No description provided for @engineText0147.
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway id is not valid.'**
+  String get engineText0147;
+
+  /// No description provided for @engineText0148.
+  ///
+  /// In en, this message translates to:
+  /// **'The Worker address is not valid.'**
+  String get engineText0148;
+
+  /// No description provided for @engineText0149.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel path is not valid.'**
+  String get engineText0149;
+
+  /// No description provided for @engineText0150.
+  ///
+  /// In en, this message translates to:
+  /// **'The port is not valid.'**
+  String get engineText0150;
+
+  /// No description provided for @engineText0151.
+  ///
+  /// In en, this message translates to:
+  /// **'The gateway is not installed on this account.'**
+  String get engineText0151;
+
+  /// No description provided for @engineText0152.
+  ///
+  /// In en, this message translates to:
+  /// **'Zeus has no deployer in Ember, so there is no install to fetch configs from.'**
+  String get engineText0152;
+
+  /// No description provided for @engineText0153.
+  ///
+  /// In en, this message translates to:
+  /// **'No config fetch for panel {a}.'**
+  String engineText0153(String a);
+
+  /// No description provided for @engineText0154.
+  ///
+  /// In en, this message translates to:
+  /// **'Gateway fetch is blocked: Ember holds no shared gateway record (no registry key GW, no wsPath, no connected-panel ids), so the donor pull that builds {a} links has nothing to read.'**
+  String engineText0154(String a);
+
+  /// No description provided for @engineText0155.
+  ///
+  /// In en, this message translates to:
+  /// **'No configs came back.'**
+  String get engineText0155;
+
+  /// No description provided for @engineText0156.
+  ///
+  /// In en, this message translates to:
+  /// **'The Netra panel is not installed on this account.'**
+  String get engineText0156;
+
+  /// No description provided for @engineText0157.
+  ///
+  /// In en, this message translates to:
+  /// **'Netra\'s subscription was empty.'**
+  String get engineText0157;
+
+  /// No description provided for @engineText0158.
+  ///
+  /// In en, this message translates to:
+  /// **'Gozargah returned no session cookie.'**
+  String get engineText0158;
+
+  /// No description provided for @engineText0159.
+  ///
+  /// In en, this message translates to:
+  /// **'The Gozargah panel is not installed on this account.'**
+  String get engineText0159;
+
+  /// No description provided for @engineText0160.
+  ///
+  /// In en, this message translates to:
+  /// **'The arena user could not be made in Gozargah.'**
+  String get engineText0160;
+
+  /// No description provided for @engineText0161.
+  ///
+  /// In en, this message translates to:
+  /// **'Gozargah gave no subscription token.'**
+  String get engineText0161;
+
+  /// No description provided for @engineText0162.
+  ///
+  /// In en, this message translates to:
+  /// **'Gozargah\'s subscription was empty.'**
+  String get engineText0162;
+
+  /// No description provided for @engineText0163.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not sign in to Nova (HTTP {a}).'**
+  String engineText0163(String a);
+
+  /// No description provided for @engineText0164.
+  ///
+  /// In en, this message translates to:
+  /// **'The Nova panel is not installed on this account.'**
+  String get engineText0164;
+
+  /// No description provided for @engineText0165.
+  ///
+  /// In en, this message translates to:
+  /// **'Nova\'s subscription was empty.'**
+  String get engineText0165;
+
+  /// No description provided for @engineText0166.
+  ///
+  /// In en, this message translates to:
+  /// **'The Spider panel is not installed on this account.'**
+  String get engineText0166;
+
+  /// No description provided for @engineText0167.
+  ///
+  /// In en, this message translates to:
+  /// **'Registry read failed (HTTP {a}): {b}'**
+  String engineText0167(String a, String b);
+
+  /// No description provided for @engineText0168.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the panel registry namespace.'**
+  String get engineText0168;
+
+  /// No description provided for @engineText0169.
+  ///
+  /// In en, this message translates to:
+  /// **'Registry write failed (HTTP {a}): {b}'**
+  String engineText0169(String a, String b);
+
+  /// No description provided for @engineText0170.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown account URL field: {a}'**
+  String engineText0170(String a);
+
+  /// No description provided for @engineText0171.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the subdomain…'**
+  String get engineText0171;
+
+  /// No description provided for @engineText0172.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading the worker…'**
+  String get engineText0172;
+
+  /// No description provided for @engineText0173.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading the worker failed (HTTP {a}).'**
+  String engineText0173(String a);
+
+  /// No description provided for @engineText0174.
+  ///
+  /// In en, this message translates to:
+  /// **'Enabling the address…'**
+  String get engineText0174;
+
+  /// No description provided for @engineText0175.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not enable the worker address (HTTP {a}).'**
+  String engineText0175(String a);
+
+  /// No description provided for @engineText0176.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready. From now on the WireGuard, WARP-in-WARP and MASQUE identity is made through your own worker.'**
+  String get engineText0176;
+
+  /// No description provided for @engineText0177.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare rate-limited this request (HTTP {a}). Try again in a minute.'**
+  String engineText0177(String a);
+
+  /// No description provided for @engineText0178.
+  ///
+  /// In en, this message translates to:
+  /// **'Worker setup failed.'**
+  String get engineText0178;
+
+  /// No description provided for @engineText0179.
+  ///
+  /// In en, this message translates to:
+  /// **'Bad answer from the WARP API'**
+  String get engineText0179;
+
+  /// No description provided for @engineText0180.
+  ///
+  /// In en, this message translates to:
+  /// **'no device id in the answer'**
+  String get engineText0180;
+
+  /// No description provided for @engineText0181.
+  ///
+  /// In en, this message translates to:
+  /// **'no token in the answer'**
+  String get engineText0181;
+
+  /// No description provided for @engineText0182.
+  ///
+  /// In en, this message translates to:
+  /// **'no config in the answer'**
+  String get engineText0182;
+
+  /// No description provided for @engineText0183.
+  ///
+  /// In en, this message translates to:
+  /// **'no peer in the answer'**
+  String get engineText0183;
+
+  /// No description provided for @engineText0184.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare rate-limits WARP registration through Workers (error 1015), and the direct route is filtered here'**
+  String get engineText0184;
+
+  /// No description provided for @engineText0185.
+  ///
+  /// In en, this message translates to:
+  /// **'the core did not start'**
+  String get engineText0185;
+
+  /// No description provided for @engineText0186.
+  ///
+  /// In en, this message translates to:
+  /// **'settings without config'**
+  String get engineText0186;
+
+  /// No description provided for @engineText0187.
+  ///
+  /// In en, this message translates to:
+  /// **'no sign-in link'**
+  String get engineText0187;
+
+  /// No description provided for @engineText0188.
+  ///
+  /// In en, this message translates to:
+  /// **'the TUN mode is not available here'**
+  String get engineText0188;
+
+  /// No description provided for @engineText0189.
+  ///
+  /// In en, this message translates to:
+  /// **'Mozilla could not connect.'**
+  String get engineText0189;
+
+  /// No description provided for @engineText0190.
+  ///
+  /// In en, this message translates to:
+  /// **'Mozilla did not reach a running state (phase: {a}).'**
+  String engineText0190(String a);
+
+  /// No description provided for @engineText0191.
+  ///
+  /// In en, this message translates to:
+  /// **'mozilla setOn(false) timed out in phase {a}'**
+  String engineText0191(String a);
+
+  /// No description provided for @engineText0192.
+  ///
+  /// In en, this message translates to:
+  /// **'connection test did not answer'**
+  String get engineText0192;
+
+  /// No description provided for @engineText0193.
+  ///
+  /// In en, this message translates to:
+  /// **'Mozilla session running — {a}; {b}.'**
+  String engineText0193(String a, String b);
+
+  /// No description provided for @engineText0194.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} is missing'**
+  String engineText0194(String a);
+
+  /// No description provided for @engineText0195.
+  ///
+  /// In en, this message translates to:
+  /// **'exit code {a}'**
+  String engineText0195(String a);
+
+  /// No description provided for @engineText0196.
+  ///
+  /// In en, this message translates to:
+  /// **'Lantern did not connect in four minutes. Try again a little later — the first server list is needed only once, and later connects take seconds.'**
+  String get engineText0196;
+
+  /// No description provided for @engineText0197.
+  ///
+  /// In en, this message translates to:
+  /// **'Smart routing could not be changed: {a}'**
+  String engineText0197(String a);
+
+  /// No description provided for @engineText0198.
+  ///
+  /// In en, this message translates to:
+  /// **'VIP · {a}'**
+  String engineText0198(String a);
+
+  /// No description provided for @engineText0199.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching the Lantern server failed: {a}'**
+  String engineText0199(String a);
+
+  /// No description provided for @engineText0200.
+  ///
+  /// In en, this message translates to:
+  /// **'Adding your private server failed: {a}'**
+  String engineText0200(String a);
+
+  /// No description provided for @engineText0201.
+  ///
+  /// In en, this message translates to:
+  /// **'Your private server was not confirmed by the Lantern core — check the key and try again.'**
+  String get engineText0201;
+
+  /// No description provided for @engineText0202.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so Lantern was not started. Disconnect it first, then connect again.'**
+  String get engineText0202;
+
+  /// No description provided for @engineText0203.
+  ///
+  /// In en, this message translates to:
+  /// **'Lantern connected, but no traffic has moved yet — the session is unproven.'**
+  String get engineText0203;
+
+  /// No description provided for @engineText0204.
+  ///
+  /// In en, this message translates to:
+  /// **'Lantern did not stop: {a}'**
+  String engineText0204(String a);
+
+  /// No description provided for @engineText0205.
+  ///
+  /// In en, this message translates to:
+  /// **'Lantern did not stop — the session may still be running. Try Disconnect again.'**
+  String get engineText0205;
+
+  /// No description provided for @engineText0206.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting the core…'**
+  String get engineText0206;
+
+  /// No description provided for @engineText0207.
+  ///
+  /// In en, this message translates to:
+  /// **'Tunnel up — traffic not proven'**
+  String get engineText0207;
+
+  /// No description provided for @engineText0208.
+  ///
+  /// In en, this message translates to:
+  /// **'lantern state unavailable'**
+  String get engineText0208;
+
+  /// No description provided for @engineText0209.
+  ///
+  /// In en, this message translates to:
+  /// **'Config Studio: {a}.'**
+  String engineText0209(String a);
+
+  /// No description provided for @engineText0210.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the Lantern server at {a}:{b} ({c}). Check your connection and try again.'**
+  String engineText0210(String a, String b, String c);
+
+  /// No description provided for @engineText0211.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the Lantern server at {a}:{b}. Check your connection and try again.'**
+  String engineText0211(String a, String b);
+
+  /// No description provided for @engineText0212.
+  ///
+  /// In en, this message translates to:
+  /// **'Domain'**
+  String get engineText0212;
+
+  /// No description provided for @engineText0213.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: switched to {a} (another group).'**
+  String engineText0213(String a);
+
+  /// No description provided for @engineText0214.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: switched to {a} (same group).'**
+  String engineText0214(String a);
+
+  /// No description provided for @engineText0215.
+  ///
+  /// In en, this message translates to:
+  /// **'Import warning: {a}. The rest of the subscription imported normally.'**
+  String engineText0215(String a);
+
+  /// No description provided for @engineText0216.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbound tag'**
+  String get engineText0216;
+
+  /// No description provided for @engineText0217.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed'**
+  String get engineText0217;
+
+  /// No description provided for @engineText0218.
+  ///
+  /// In en, this message translates to:
+  /// **'Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker'**
+  String get engineText0218;
+
+  /// No description provided for @engineText0219.
+  ///
+  /// In en, this message translates to:
+  /// **'Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker ({a})'**
+  String engineText0219(String a);
+
+  /// No description provided for @engineText0220.
+  ///
+  /// In en, this message translates to:
+  /// **'Making a WARP identity is filtered on this network.'**
+  String get engineText0220;
+
+  /// No description provided for @engineText0221.
+  ///
+  /// In en, this message translates to:
+  /// **'Network'**
+  String get engineText0221;
+
+  /// No description provided for @engineText0222.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get engineText0222;
+
+  /// No description provided for @engineText0223.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol'**
+  String get engineText0223;
+
+  /// No description provided for @engineText0224.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists.'**
+  String engineText0224(String a, String b, String c);
+
+  /// No description provided for @engineText0225.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists; {d} entries were skipped ({e}).'**
+  String engineText0225(String a, String b, String c, String d, String e);
+
+  /// No description provided for @engineText0226.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists; {d} entry was skipped ({e}).'**
+  String engineText0226(String a, String b, String c, String d, String e);
+
+  /// No description provided for @engineText0227.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching the Lantern server was not confirmed — the session is still on {a}.'**
+  String engineText0227(String a);
+
+  /// No description provided for @engineText0228.
+  ///
+  /// In en, this message translates to:
+  /// **'The WARP identity could not be made'**
+  String get engineText0228;
+
+  /// No description provided for @engineText0229.
+  ///
+  /// In en, this message translates to:
+  /// **'The WARP identity could not be made ({a})'**
+  String engineText0229(String a);
+
+  /// No description provided for @engineText0230.
+  ///
+  /// In en, this message translates to:
+  /// **'The Warp ping identity could not be made ({a}) — Ping-all needs one before it can measure. Check the connection and try again.'**
+  String engineText0230(String a);
+
+  /// No description provided for @engineText0231.
+  ///
+  /// In en, this message translates to:
+  /// **'The Warp ping identity could not be made — Ping-all needs one before it can measure. Check the connection and try again.'**
+  String get engineText0231;
+
+  /// No description provided for @engineText0232.
+  ///
+  /// In en, this message translates to:
+  /// **'The server answered HTTP {a} ({b}) for {c} — the link may be wrong or expired.'**
+  String engineText0232(String a, String b, String c);
+
+  /// No description provided for @engineText0233.
+  ///
+  /// In en, this message translates to:
+  /// **'The server answered HTTP {a} for {b} — the link may be wrong or expired.'**
+  String engineText0233(String a, String b);
+
+  /// No description provided for @engineText0234.
+  ///
+  /// In en, this message translates to:
+  /// **'This config points at external files ({a}) that are not inside it. Re-export it with the certificates and keys inlined (<ca>, <cert>, <key> blocks) and import that file.'**
+  String engineText0234(String a);
+
+  /// No description provided for @engineText0235.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic leaves through {a} ({b}).'**
+  String engineText0235(String a, String b);
+
+  /// No description provided for @engineText0236.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic leaves through {a}.'**
+  String engineText0236(String a);
+
+  /// No description provided for @engineText0237.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported protocol scheme skipped: {a} — no engine in Ember serves them.'**
+  String engineText0237(String a);
+
+  /// No description provided for @engineText0238.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsupported protocol schemes skipped: {a} — no engine in Ember serves them.'**
+  String engineText0238(String a);
+
+  /// No description provided for @engineText0239.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline: {a}, sorted by delay.'**
+  String engineText0239(String a);
+
+  /// No description provided for @engineText0240.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline: {a}, sorted by delay; {b}.'**
+  String engineText0240(String a, String b);
+
+  /// No description provided for @engineText0241.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline: {a}.'**
+  String engineText0241(String a);
+
+  /// No description provided for @engineText0242.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline: {a}; {b}.'**
+  String engineText0242(String a, String b);
+
+  /// No description provided for @engineText0243.
+  ///
+  /// In en, this message translates to:
+  /// **'core-rejected:validator-unavailable'**
+  String get engineText0243;
+
+  /// No description provided for @engineText0244.
+  ///
+  /// In en, this message translates to:
+  /// **'core-rejected:{a}'**
+  String engineText0244(String a);
+
+  /// No description provided for @engineText0245.
+  ///
+  /// In en, this message translates to:
+  /// **'its previous server'**
+  String get engineText0245;
+
+  /// No description provided for @engineText0246.
+  ///
+  /// In en, this message translates to:
+  /// **'kept {a}'**
+  String engineText0246(String a);
+
+  /// No description provided for @engineText0247.
+  ///
+  /// In en, this message translates to:
+  /// **'removed {a} duplicate'**
+  String engineText0247(String a);
+
+  /// No description provided for @engineText0248.
+  ///
+  /// In en, this message translates to:
+  /// **'removed {a} duplicates'**
+  String engineText0248(String a);
+
+  /// No description provided for @engineText0249.
+  ///
+  /// In en, this message translates to:
+  /// **'tested {a}'**
+  String engineText0249(String a);
+
+  /// No description provided for @engineText0250.
+  ///
+  /// In en, this message translates to:
+  /// **'tested {a} of {b}'**
+  String engineText0250(String a, String b);
+
+  /// No description provided for @engineText0251.
+  ///
+  /// In en, this message translates to:
+  /// **'the core did not answer the start request in time'**
+  String get engineText0251;
+
+  /// No description provided for @engineText0252.
+  ///
+  /// In en, this message translates to:
+  /// **'the core did not answer the stop request in time'**
+  String get engineText0252;
+
+  /// No description provided for @engineText0253.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine answered, but real data did not pass through it ({a}) — the connection was not started'**
+  String engineText0253(String a);
+
+  /// No description provided for @engineText0254.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine answered, but real data did not pass through it — the connection was not started'**
+  String get engineText0254;
+
+  /// No description provided for @engineText0255.
+  ///
+  /// In en, this message translates to:
+  /// **'the engine did not connect in time — most probes failed with: {a}'**
+  String engineText0255(String a);
+
+  /// No description provided for @engineText0256.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} Clash entries were skipped (a type Ember does not serve)'**
+  String engineText0256(String a);
+
+  /// No description provided for @engineText0257.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} Clash entry was skipped (a type Ember does not serve)'**
+  String engineText0257(String a);
+
+  /// No description provided for @engineText0258.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} arrived during the run and was left untouched'**
+  String engineText0258(String a);
+
+  /// No description provided for @engineText0259.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} arrived during the run and were left untouched'**
+  String engineText0259(String a);
+
+  /// No description provided for @engineText0260.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} config has a protocol this build does not know and was read as VLESS.'**
+  String engineText0260(String a);
+
+  /// No description provided for @engineText0261.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} config quarantined — the core cannot run it as fetched'**
+  String engineText0261(String a);
+
+  /// No description provided for @engineText0262.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} configs have a protocol this build does not know and was read as VLESS.'**
+  String engineText0262(String a);
+
+  /// No description provided for @engineText0263.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} configs quarantined — the core cannot run them as fetched'**
+  String engineText0263(String a);
+
+  /// No description provided for @engineText0264.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} duplicate WireGuard config was skipped (already in the list)'**
+  String engineText0264(String a);
+
+  /// No description provided for @engineText0265.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} duplicate WireGuard configs were skipped (already in the list)'**
+  String engineText0265(String a);
+
+  /// No description provided for @engineText0266.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} from the start of the run was no longer in the subscription'**
+  String engineText0266(String a);
+
+  /// No description provided for @engineText0267.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} from the start of the run were no longer in the subscription'**
+  String engineText0267(String a);
+
+  /// No description provided for @engineText0268.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} unreadable config line set aside ({b})'**
+  String engineText0268(String a, String b);
+
+  /// No description provided for @engineText0269.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} unreadable config lines set aside ({b})'**
+  String engineText0269(String a, String b);
+
+  /// No description provided for @engineText0270.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} unsupported protocol scheme set aside ({b})'**
+  String engineText0270(String a, String b);
+
+  /// No description provided for @engineText0271.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} unsupported protocol schemes set aside ({b})'**
+  String engineText0271(String a, String b);
+
+  /// No description provided for @engineText0272.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy and hosting flags are not reported by this source'**
+  String get engineText0272;
+
+  /// No description provided for @engineText0273.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged as a proxy'**
+  String get engineText0273;
+
+  /// No description provided for @engineText0274.
+  ///
+  /// In en, this message translates to:
+  /// **'Datacenter / hosting address'**
+  String get engineText0274;
+
+  /// No description provided for @engineText0275.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile carrier address'**
+  String get engineText0275;
+
+  /// No description provided for @engineText0276.
+  ///
+  /// In en, this message translates to:
+  /// **'No proxy or hosting flags'**
+  String get engineText0276;
+
+  /// No description provided for @engineText0277.
+  ///
+  /// In en, this message translates to:
+  /// **'checked just now'**
+  String get engineText0277;
+
+  /// No description provided for @engineText0278.
+  ///
+  /// In en, this message translates to:
+  /// **'checked {a} min ago'**
+  String engineText0278(String a);
+
+  /// No description provided for @engineText0279.
+  ///
+  /// In en, this message translates to:
+  /// **'checked {a} h ago'**
+  String engineText0279(String a);
+
+  /// No description provided for @engineText0280.
+  ///
+  /// In en, this message translates to:
+  /// **'The check did not run.'**
+  String get engineText0280;
+
+  /// No description provided for @engineText0281.
+  ///
+  /// In en, this message translates to:
+  /// **'All {a} services answered through this node.'**
+  String engineText0281(String a);
+
+  /// No description provided for @engineText0282.
+  ///
+  /// In en, this message translates to:
+  /// **'No service answered — the node may be dead, or its exit blocks these sites.'**
+  String get engineText0282;
+
+  /// No description provided for @engineText0283.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} of {b} services answered through this node.'**
+  String engineText0283(String a, String b);
+
+  /// No description provided for @engineText0284.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the OpenVPN profile securely (device vault unavailable) — nothing was written unencrypted.'**
+  String get engineText0284;
+
+  /// No description provided for @engineText0285.
+  ///
+  /// In en, this message translates to:
+  /// **'Imported profile'**
+  String get engineText0285;
+
+  /// No description provided for @engineText0286.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so OpenVPN was not started. Disconnect it first, then connect again.'**
+  String get engineText0286;
+
+  /// No description provided for @engineText0287.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenVPN did not stop: {a}'**
+  String engineText0287(String a);
+
+  /// No description provided for @engineText0288.
+  ///
+  /// In en, this message translates to:
+  /// **'OpenVPN did not stop — the session may still be running. Try Disconnect again.'**
+  String get engineText0288;
+
+  /// No description provided for @engineText0289.
+  ///
+  /// In en, this message translates to:
+  /// **'auth-user-pass file ({a})'**
+  String engineText0289(String a);
+
+  /// No description provided for @engineText0290.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} file ({b})'**
+  String engineText0290(String a, String b);
+
+  /// No description provided for @engineText0291.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying the tunnel…'**
+  String get engineText0291;
+
+  /// No description provided for @engineText0292.
+  ///
+  /// In en, this message translates to:
+  /// **'openvpn state unavailable'**
+  String get engineText0292;
+
+  /// No description provided for @engineText0293.
+  ///
+  /// In en, this message translates to:
+  /// **'Found {a} reachable edge(s).'**
+  String engineText0293(String a);
+
+  /// No description provided for @engineText0294.
+  ///
+  /// In en, this message translates to:
+  /// **'No CDN edge answered — every candidate failed its TLS handshake.'**
+  String get engineText0294;
+
+  /// No description provided for @engineText0295.
+  ///
+  /// In en, this message translates to:
+  /// **'Only {a} edge(s) answered before the list ran out.'**
+  String engineText0295(String a);
+
+  /// No description provided for @engineText0296.
+  ///
+  /// In en, this message translates to:
+  /// **'No CDN edge answered within the scan time budget.'**
+  String get engineText0296;
+
+  /// No description provided for @engineText0297.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan time budget ran out with {a} reachable edge(s).'**
+  String engineText0297(String a);
+
+  /// No description provided for @engineText0298.
+  ///
+  /// In en, this message translates to:
+  /// **'No CDN edges are configured to scan.'**
+  String get engineText0298;
+
+  /// No description provided for @engineText0299.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS Obfuscated SSH'**
+  String get engineText0299;
+
+  /// No description provided for @engineText0300.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (fronted HTTP)'**
+  String get engineText0300;
+
+  /// No description provided for @engineText0301.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (fronted QUIC)'**
+  String get engineText0301;
+
+  /// No description provided for @engineText0302.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (unfronted HTTPS)'**
+  String get engineText0302;
+
+  /// No description provided for @engineText0303.
+  ///
+  /// In en, this message translates to:
+  /// **'Meek (unfronted, session ticket)'**
+  String get engineText0303;
+
+  /// No description provided for @engineText0304.
+  ///
+  /// In en, this message translates to:
+  /// **'Your saved data was written by a newer build of Ember — this build will not overwrite it.'**
+  String get engineText0304;
+
+  /// No description provided for @engineText0305.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so Psiphon was not started. Disconnect it first, then connect again.'**
+  String get engineText0305;
+
+  /// No description provided for @engineText0306.
+  ///
+  /// In en, this message translates to:
+  /// **'The previous Psiphon session did not stop, so the new one was not started.'**
+  String get engineText0306;
+
+  /// No description provided for @engineText0307.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean IP needs CDN fronting on — enable it in Psiphon settings, then run CDN edges → Test all.'**
+  String get engineText0307;
+
+  /// No description provided for @engineText0308.
+  ///
+  /// In en, this message translates to:
+  /// **'Clean IP needs at least one reachable CDN edge — open Psiphon settings → CDN edges and run Test all.'**
+  String get engineText0308;
+
+  /// No description provided for @engineText0309.
+  ///
+  /// In en, this message translates to:
+  /// **'Proxy server method needs an upstream proxy address.'**
+  String get engineText0309;
+
+  /// No description provided for @engineText0310.
+  ///
+  /// In en, this message translates to:
+  /// **'connect-timeout — the Psiphon log tail:\n{a}'**
+  String engineText0310(String a);
+
+  /// No description provided for @engineText0311.
+  ///
+  /// In en, this message translates to:
+  /// **'Psiphon reported connected, but no traffic passed through it — the connection was not started.'**
+  String get engineText0311;
+
+  /// No description provided for @engineText0312.
+  ///
+  /// In en, this message translates to:
+  /// **'Psiphon did not stop — the session may still be running. Try Disconnect again.'**
+  String get engineText0312;
+
+  /// No description provided for @engineText0313.
+  ///
+  /// In en, this message translates to:
+  /// **'Psiphon got stuck while starting and its process was restarted. Tap Connect to try again.'**
+  String get engineText0313;
+
+  /// No description provided for @engineText0314.
+  ///
+  /// In en, this message translates to:
+  /// **'running past {a}s with no tunnel; the session log tail follows.'**
+  String engineText0314(String a);
+
+  /// No description provided for @engineText0315.
+  ///
+  /// In en, this message translates to:
+  /// **'(the session log wrote nothing)'**
+  String get engineText0315;
+
+  /// No description provided for @engineText0316.
+  ///
+  /// In en, this message translates to:
+  /// **'psiphon state unavailable'**
+  String get engineText0316;
+
+  /// No description provided for @engineText0317.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct (all protocols)'**
+  String get engineText0317;
+
+  /// No description provided for @engineText0318.
+  ///
+  /// In en, this message translates to:
+  /// **'Conduit (via other users)'**
+  String get engineText0318;
+
+  /// No description provided for @engineText0319.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel unreachable — check the server and the panel URL.'**
+  String get engineText0319;
+
+  /// No description provided for @engineText0320.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel not found at this address — paste the full panel URL, including its path.'**
+  String get engineText0320;
+
+  /// No description provided for @engineText0321.
+  ///
+  /// In en, this message translates to:
+  /// **'Panel login failed — check the password.'**
+  String get engineText0321;
+
+  /// No description provided for @engineText0322.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many failed logins — the panel locks for 5 minutes. Wait, then try once.'**
+  String get engineText0322;
+
+  /// No description provided for @engineText0323.
+  ///
+  /// In en, this message translates to:
+  /// **'The panel answered in an unexpected way.'**
+  String get engineText0323;
+
+  /// No description provided for @engineText0324.
+  ///
+  /// In en, this message translates to:
+  /// **'status payload is not a list'**
+  String get engineText0324;
+
+  /// No description provided for @engineText0325.
+  ///
+  /// In en, this message translates to:
+  /// **'status row is not an object'**
+  String get engineText0325;
+
+  /// No description provided for @engineText0326.
+  ///
+  /// In en, this message translates to:
+  /// **'status row name is not a panel name'**
+  String get engineText0326;
+
+  /// No description provided for @engineText0327.
+  ///
+  /// In en, this message translates to:
+  /// **'probe payload is not an object'**
+  String get engineText0327;
+
+  /// No description provided for @engineText0328.
+  ///
+  /// In en, this message translates to:
+  /// **'RegionHop · {a}'**
+  String engineText0328(String a);
+
+  /// No description provided for @engineText0329.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork did not connect in four minutes. Try again a little later.'**
+  String get engineText0329;
+
+  /// No description provided for @engineText0330.
+  ///
+  /// In en, this message translates to:
+  /// **'The location list could not be loaded.'**
+  String get engineText0330;
+
+  /// No description provided for @engineText0331.
+  ///
+  /// In en, this message translates to:
+  /// **'This account has no saved key — remove the account and add it again.'**
+  String get engineText0331;
+
+  /// No description provided for @engineText0332.
+  ///
+  /// In en, this message translates to:
+  /// **'The device session could not be saved to the vault.'**
+  String get engineText0332;
+
+  /// No description provided for @engineText0333.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a URnetwork account first — Settings → URnetwork holds the accounts this engine connects with.'**
+  String get engineText0333;
+
+  /// No description provided for @engineText0334.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so URnetwork was not started. Disconnect it first, then connect again.'**
+  String get engineText0334;
+
+  /// No description provided for @engineText0335.
+  ///
+  /// In en, this message translates to:
+  /// **'The previous URnetwork session did not stop, so the new one was not started. Try Disconnect, then connect again.'**
+  String get engineText0335;
+
+  /// No description provided for @engineText0336.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork could not be started.'**
+  String get engineText0336;
+
+  /// No description provided for @engineText0337.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork connected, but no traffic has moved yet — the session is unproven.'**
+  String get engineText0337;
+
+  /// No description provided for @engineText0338.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork did not stop — the session is still running. Try Disconnect again.'**
+  String get engineText0338;
+
+  /// No description provided for @engineText0339.
+  ///
+  /// In en, this message translates to:
+  /// **'ur state unavailable'**
+  String get engineText0339;
+
+  /// No description provided for @engineText0340.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork refused the API key — check the key for this account.'**
+  String get engineText0340;
+
+  /// No description provided for @engineText0341.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork is unreachable — check the connection and try again.'**
+  String get engineText0341;
+
+  /// No description provided for @engineText0342.
+  ///
+  /// In en, this message translates to:
+  /// **'URnetwork answered in an unexpected way.'**
+  String get engineText0342;
+
+  /// No description provided for @engineText0343.
+  ///
+  /// In en, this message translates to:
+  /// **'balance is not an object'**
+  String get engineText0343;
+
+  /// No description provided for @engineText0344.
+  ///
+  /// In en, this message translates to:
+  /// **'proxies payload is not an object'**
+  String get engineText0344;
+
+  /// No description provided for @engineText0345.
+  ///
+  /// In en, this message translates to:
+  /// **'locations payload is not an object'**
+  String get engineText0345;
+
+  /// No description provided for @engineText0346.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} · SOCKS'**
+  String engineText0346(String a);
+
+  /// No description provided for @engineText0347.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} · HTTP'**
+  String engineText0347(String a);
+
+  /// No description provided for @engineText0348.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} · HTTPS'**
+  String engineText0348(String a);
+
+  /// No description provided for @engineText0349.
+  ///
+  /// In en, this message translates to:
+  /// **'createProxy needs a country or bestAvailable'**
+  String get engineText0349;
+
+  /// No description provided for @engineText0350.
+  ///
+  /// In en, this message translates to:
+  /// **'The normal search connected — no deep search needed.'**
+  String get engineText0350;
+
+  /// No description provided for @engineText0351.
+  ///
+  /// In en, this message translates to:
+  /// **'A deep search already ran for this attempt.'**
+  String get engineText0351;
+
+  /// No description provided for @engineText0352.
+  ///
+  /// In en, this message translates to:
+  /// **'The normal search found candidates but none connected — a longer search would find the same candidates.'**
+  String get engineText0352;
+
+  /// No description provided for @engineText0353.
+  ///
+  /// In en, this message translates to:
+  /// **'The normal search found nothing — a deep search (up to 3 minutes) scans more endpoints.'**
+  String get engineText0353;
+
+  /// No description provided for @engineText0354.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not resolve an endpoint for {a} — the previous peer is still in force. Check the connection and try again.'**
+  String engineText0354(String a);
+
+  /// No description provided for @engineText0355.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare did not enable WARP for this account.'**
+  String get engineText0355;
+
+  /// No description provided for @engineText0356.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare answered without a usable identity.'**
+  String get engineText0356;
+
+  /// No description provided for @engineText0357.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirage · ClientHello split'**
+  String get engineText0357;
+
+  /// No description provided for @engineText0358.
+  ///
+  /// In en, this message translates to:
+  /// **'F1 · First byte alone'**
+  String get engineText0358;
+
+  /// No description provided for @engineText0359.
+  ///
+  /// In en, this message translates to:
+  /// **'F2 · Split after 5 bytes'**
+  String get engineText0359;
+
+  /// No description provided for @engineText0360.
+  ///
+  /// In en, this message translates to:
+  /// **'F3 · Split at 5, then 1-byte records'**
+  String get engineText0360;
+
+  /// No description provided for @engineText0361.
+  ///
+  /// In en, this message translates to:
+  /// **'F6 · 16-byte records, 10 ms apart'**
+  String get engineText0361;
+
+  /// No description provided for @engineText0362.
+  ///
+  /// In en, this message translates to:
+  /// **'F7 · 32-byte records, 50 ms apart'**
+  String get engineText0362;
+
+  /// No description provided for @engineText0363.
+  ///
+  /// In en, this message translates to:
+  /// **'F8 · Two records, split in the middle'**
+  String get engineText0363;
+
+  /// No description provided for @engineText0364.
+  ///
+  /// In en, this message translates to:
+  /// **'F9 · 300-byte record, then 32-byte records'**
+  String get engineText0364;
+
+  /// No description provided for @engineText0365.
+  ///
+  /// In en, this message translates to:
+  /// **'F12 · 75-byte records, 15 ms apart'**
+  String get engineText0365;
+
+  /// No description provided for @engineText0366.
+  ///
+  /// In en, this message translates to:
+  /// **'F13 · 150-byte records, 15 ms apart'**
+  String get engineText0366;
+
+  /// No description provided for @engineText0367.
+  ///
+  /// In en, this message translates to:
+  /// **'F14 · 1-byte records, 1 ms apart'**
+  String get engineText0367;
+
+  /// No description provided for @engineText0368.
+  ///
+  /// In en, this message translates to:
+  /// **'F15 · Split at 5, then 1-byte records, 1 ms apart'**
+  String get engineText0368;
+
+  /// No description provided for @engineText0369.
+  ///
+  /// In en, this message translates to:
+  /// **'Z1 · Zapret multisplit (2 / 5 / 10 / 18)'**
+  String get engineText0369;
+
+  /// No description provided for @engineText0370.
+  ///
+  /// In en, this message translates to:
+  /// **'Z1R · Zapret multisplit, randomized band'**
+  String get engineText0370;
+
+  /// No description provided for @engineText0371.
+  ///
+  /// In en, this message translates to:
+  /// **'Z2 · Zapret split, fine records (1 / 3 / 7)'**
+  String get engineText0371;
+
+  /// No description provided for @engineText0372.
+  ///
+  /// In en, this message translates to:
+  /// **'Z3 · Zapret feint, then splits'**
+  String get engineText0372;
+
+  /// No description provided for @engineText0373.
+  ///
+  /// In en, this message translates to:
+  /// **'Z4 · Zapret multisplit, delayed segments'**
+  String get engineText0373;
+
+  /// No description provided for @engineText0374.
+  ///
+  /// In en, this message translates to:
+  /// **'Z5 · Zapret multisplit, dense cuts'**
+  String get engineText0374;
+
+  /// No description provided for @engineText0375.
+  ///
+  /// In en, this message translates to:
+  /// **'Cipher suites are set, but the core only honours them with the \"unsafe\" fingerprint. Set the fingerprint to unsafe, or clear the cipher suites.'**
+  String get engineText0375;
+
+  /// No description provided for @engineText0376.
+  ///
+  /// In en, this message translates to:
+  /// **'This transport usually needs ALPN http/1.1 (the profile currently offers {a}).'**
+  String engineText0376(String a);
+
+  /// No description provided for @engineText0377.
+  ///
+  /// In en, this message translates to:
+  /// **'Fingerprint looks like a certificate pin (64 hex characters) — put it in the Certificate pin field instead.'**
+  String get engineText0377;
+
+  /// No description provided for @engineText0378.
+  ///
+  /// In en, this message translates to:
+  /// **'pool definition names unknown node: {a}'**
+  String engineText0378(String a);
+
+  /// No description provided for @engineText0379.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown pool node: {a}'**
+  String engineText0379(String a);
+
+  /// No description provided for @engineText0380.
+  ///
+  /// In en, this message translates to:
+  /// **'node quarantined'**
+  String get engineText0380;
+
+  /// No description provided for @engineText0381.
+  ///
+  /// In en, this message translates to:
+  /// **'balancer needs at least two servable members'**
+  String get engineText0381;
+
+  /// No description provided for @engineText0382.
+  ///
+  /// In en, this message translates to:
+  /// **'L3 bridge applies only to WireGuard / Tailscale profiles — {a} runs on the normal path.'**
+  String engineText0382(String a);
+
+  /// No description provided for @engineText0383.
+  ///
+  /// In en, this message translates to:
+  /// **'The WireGuard profile {a} has no private key, so the L3 bridge cannot start it.'**
+  String engineText0383(String a);
+
+  /// No description provided for @engineText0384.
+  ///
+  /// In en, this message translates to:
+  /// **'The WireGuard profile {a} has no assigned address, so the L3 bridge cannot start it.'**
+  String engineText0384(String a);
+
+  /// No description provided for @engineText0385.
+  ///
+  /// In en, this message translates to:
+  /// **'The WireGuard profile {a} has no peer, so the L3 bridge cannot start it.'**
+  String engineText0385(String a);
+
+  /// No description provided for @engineText0386.
+  ///
+  /// In en, this message translates to:
+  /// **'The WireGuard profile {a} has no valid peer port, so the L3 bridge cannot start it.'**
+  String engineText0386(String a);
+
+  /// No description provided for @engineText0387.
+  ///
+  /// In en, this message translates to:
+  /// **'The WireGuard profile {a} has an invalid AllowedIPs entry ({b}), so the L3 bridge cannot start it.'**
+  String engineText0387(String a, String b);
+
+  /// No description provided for @engineText0388.
+  ///
+  /// In en, this message translates to:
+  /// **'The Tailscale profile {a} has no auth key, so the L3 bridge cannot start it.'**
+  String engineText0388(String a);
+
+  /// No description provided for @engineText0389.
+  ///
+  /// In en, this message translates to:
+  /// **'stop failed: {a}'**
+  String engineText0389(String a);
+
+  /// No description provided for @engineText0390.
+  ///
+  /// In en, this message translates to:
+  /// **'bridgeState state unavailable'**
+  String get engineText0390;
+
+  /// No description provided for @engineText0391.
+  ///
+  /// In en, this message translates to:
+  /// **'invalid IPv4 address'**
+  String get engineText0391;
+
+  /// No description provided for @engineText0392.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve {a} profiles'**
+  String engineText0392(String a);
+
+  /// No description provided for @engineText0393.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no server address'**
+  String get engineText0393;
+
+  /// No description provided for @engineText0394.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no valid server port'**
+  String get engineText0394;
+
+  /// No description provided for @engineText0395.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a finalMask Concord cannot apply'**
+  String get engineText0395;
+
+  /// No description provided for @engineText0396.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a dial mode Concord cannot apply'**
+  String get engineText0396;
+
+  /// No description provided for @engineText0397.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries VLESS encryption Concord cannot apply'**
+  String get engineText0397;
+
+  /// No description provided for @engineText0398.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TLS certificate pin Concord cannot apply'**
+  String get engineText0398;
+
+  /// No description provided for @engineText0399.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries TLS certificate pins Concord cannot apply'**
+  String get engineText0399;
+
+  /// No description provided for @engineText0400.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries REALITY PQ verification Concord cannot apply'**
+  String get engineText0400;
+
+  /// No description provided for @engineText0401.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries an XDNS/XICMP mask Concord cannot apply'**
+  String get engineText0401;
+
+  /// No description provided for @engineText0402.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile dials the network gateway, which Concord cannot resolve'**
+  String get engineText0402;
+
+  /// No description provided for @engineText0403.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries anti-filter shaping Concord cannot apply'**
+  String get engineText0403;
+
+  /// No description provided for @engineText0404.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile is dialed through a desync hop Concord cannot apply'**
+  String get engineText0404;
+
+  /// No description provided for @engineText0405.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile forces mux, which Concord cannot apply'**
+  String get engineText0405;
+
+  /// No description provided for @engineText0406.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries TLS cipher suites Concord cannot apply'**
+  String get engineText0406;
+
+  /// No description provided for @engineText0407.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a REALITY spiderX Concord cannot apply'**
+  String get engineText0407;
+
+  /// No description provided for @engineText0408.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a gRPC authority Concord cannot apply'**
+  String get engineText0408;
+
+  /// No description provided for @engineText0409.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries ECH settings Concord cannot apply'**
+  String get engineText0409;
+
+  /// No description provided for @engineText0410.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TLS fingerprint Concord cannot apply'**
+  String get engineText0410;
+
+  /// No description provided for @engineText0411.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries ALPN settings Concord cannot apply'**
+  String get engineText0411;
+
+  /// No description provided for @engineText0412.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the \"{a}\" security layer'**
+  String engineText0412(String a);
+
+  /// No description provided for @engineText0413.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve REALITY for {a} profiles'**
+  String engineText0413(String a);
+
+  /// No description provided for @engineText0414.
+  ///
+  /// In en, this message translates to:
+  /// **'a REALITY profile needs its public key'**
+  String get engineText0414;
+
+  /// No description provided for @engineText0415.
+  ///
+  /// In en, this message translates to:
+  /// **'the REALITY public key is not one Concord can apply'**
+  String get engineText0415;
+
+  /// No description provided for @engineText0416.
+  ///
+  /// In en, this message translates to:
+  /// **'the REALITY short ID is not one Concord can apply'**
+  String get engineText0416;
+
+  /// No description provided for @engineText0417.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve REALITY over the \"{a}\" transport'**
+  String engineText0417(String a);
+
+  /// No description provided for @engineText0418.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve a TLS layer for {a} profiles'**
+  String engineText0418(String a);
+
+  /// No description provided for @engineText0419.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the \"{a}\" transport'**
+  String engineText0419(String a);
+
+  /// No description provided for @engineText0420.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the \"{a}\" transport for Trojan'**
+  String engineText0420(String a);
+
+  /// No description provided for @engineText0421.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries an h2 transport without TLS Concord cannot apply'**
+  String get engineText0421;
+
+  /// No description provided for @engineText0422.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a header camouflage type Concord cannot apply'**
+  String get engineText0422;
+
+  /// No description provided for @engineText0423.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries transport headers Concord cannot apply'**
+  String get engineText0423;
+
+  /// No description provided for @engineText0424.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries WebSocket early data Concord cannot apply'**
+  String get engineText0424;
+
+  /// No description provided for @engineText0425.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries XHTTP extra settings Concord cannot apply'**
+  String get engineText0425;
+
+  /// No description provided for @engineText0426.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries XHTTP extra settings ({a}) Concord cannot apply'**
+  String engineText0426(String a);
+
+  /// No description provided for @engineText0427.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries an XHTTP mode Concord cannot apply'**
+  String get engineText0427;
+
+  /// No description provided for @engineText0428.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a gRPC mode Concord cannot apply'**
+  String get engineText0428;
+
+  /// No description provided for @engineText0429.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a gRPC service name Concord cannot apply'**
+  String get engineText0429;
+
+  /// No description provided for @engineText0430.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a transport mode Concord cannot apply'**
+  String get engineText0430;
+
+  /// No description provided for @engineText0431.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the \"{a}\" transport for Mieru'**
+  String engineText0431(String a);
+
+  /// No description provided for @engineText0432.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the \"{a}\" transport for {b}'**
+  String engineText0432(String a, String b);
+
+  /// No description provided for @engineText0433.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a flow Concord cannot apply'**
+  String get engineText0433;
+
+  /// No description provided for @engineText0434.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a vision flow without TLS Concord cannot apply'**
+  String get engineText0434;
+
+  /// No description provided for @engineText0435.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve a vision flow over the \"{a}\" transport'**
+  String engineText0435(String a);
+
+  /// No description provided for @engineText0436.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no UUID'**
+  String get engineText0436;
+
+  /// No description provided for @engineText0437.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile UUID is not one Concord can apply'**
+  String get engineText0437;
+
+  /// No description provided for @engineText0438.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a VMess cipher Concord cannot apply'**
+  String get engineText0438;
+
+  /// No description provided for @engineText0439.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no password'**
+  String get engineText0439;
+
+  /// No description provided for @engineText0440.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no TUIC password'**
+  String get engineText0440;
+
+  /// No description provided for @engineText0441.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TUIC congestion choice Concord cannot apply'**
+  String get engineText0441;
+
+  /// No description provided for @engineText0442.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TUIC UDP relay mode Concord cannot apply'**
+  String get engineText0442;
+
+  /// No description provided for @engineText0443.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TUIC heartbeat Concord cannot apply'**
+  String get engineText0443;
+
+  /// No description provided for @engineText0444.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no Shadowsocks method'**
+  String get engineText0444;
+
+  /// No description provided for @engineText0445.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Shadowsocks cipher \"{a}\"'**
+  String engineText0445(String a);
+
+  /// No description provided for @engineText0446.
+  ///
+  /// In en, this message translates to:
+  /// **'the WireGuard profile has no key pair'**
+  String get engineText0446;
+
+  /// No description provided for @engineText0447.
+  ///
+  /// In en, this message translates to:
+  /// **'the WireGuard keys are not ones Concord can apply'**
+  String get engineText0447;
+
+  /// No description provided for @engineText0448.
+  ///
+  /// In en, this message translates to:
+  /// **'the SSH profile has no password or private key'**
+  String get engineText0448;
+
+  /// No description provided for @engineText0449.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile has no username'**
+  String get engineText0449;
+
+  /// No description provided for @engineText0450.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Hysteria2 obfs \"{a}\"'**
+  String engineText0450(String a);
+
+  /// No description provided for @engineText0451.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries Hysteria2 obfs without a password Concord cannot apply'**
+  String get engineText0451;
+
+  /// No description provided for @engineText0452.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries gecko packet sizes Concord cannot apply'**
+  String get engineText0452;
+
+  /// No description provided for @engineText0453.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a Hysteria2 congestion choice Concord cannot apply'**
+  String get engineText0453;
+
+  /// No description provided for @engineText0454.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a Hysteria2 port range Concord cannot apply'**
+  String get engineText0454;
+
+  /// No description provided for @engineText0455.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve Snell version {a}'**
+  String engineText0455(String a);
+
+  /// No description provided for @engineText0456.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Snell obfs \"{a}\"'**
+  String engineText0456(String a);
+
+  /// No description provided for @engineText0457.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries NaiveProxy options (insecure_concurrency) Concord cannot apply'**
+  String get engineText0457;
+
+  /// No description provided for @engineText0458.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries NaiveProxy options ({a}) Concord cannot apply'**
+  String engineText0458(String a);
+
+  /// No description provided for @engineText0459.
+  ///
+  /// In en, this message translates to:
+  /// **'the Shadowsocks shadow-tls plugin has no host or password Concord can apply'**
+  String get engineText0459;
+
+  /// No description provided for @engineText0460.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord cannot apply the Shadowsocks plugin option \"{a}\"'**
+  String engineText0460(String a);
+
+  /// No description provided for @engineText0461.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Shadowsocks plugin \"{a}\"'**
+  String engineText0461(String a);
+
+  /// No description provided for @engineText0462.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Shadowsocks plugin mode \"{a}\"'**
+  String engineText0462(String a);
+
+  /// No description provided for @engineText0463.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the Shadowsocks obfs mode \"{a}\"'**
+  String engineText0463(String a);
+
+  /// No description provided for @engineText0464.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries WireGuard fallback endpoints the plain-WireGuard walk dials and Concord cannot'**
+  String get engineText0464;
+
+  /// No description provided for @engineText0465.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries WireGuard interface extras Concord cannot apply'**
+  String get engineText0465;
+
+  /// No description provided for @engineText0466.
+  ///
+  /// In en, this message translates to:
+  /// **'the WireGuard local address is not one Concord can apply'**
+  String get engineText0466;
+
+  /// No description provided for @engineText0467.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries WireGuard local addresses Concord cannot apply'**
+  String get engineText0467;
+
+  /// No description provided for @engineText0468.
+  ///
+  /// In en, this message translates to:
+  /// **'the WireGuard allowed IPs are not ones Concord can apply'**
+  String get engineText0468;
+
+  /// No description provided for @engineText0469.
+  ///
+  /// In en, this message translates to:
+  /// **'the WireGuard reserved bytes are not ones Concord can apply'**
+  String get engineText0469;
+
+  /// No description provided for @engineText0470.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries AmneziaWG parameters Concord cannot apply'**
+  String get engineText0470;
+
+  /// No description provided for @engineText0471.
+  ///
+  /// In en, this message translates to:
+  /// **'protocol not supported by the core: {a}'**
+  String engineText0471(String a);
+
+  /// No description provided for @engineText0472.
+  ///
+  /// In en, this message translates to:
+  /// **'Invalid JSON: {a}'**
+  String engineText0472(String a);
+
+  /// No description provided for @engineText0473.
+  ///
+  /// In en, this message translates to:
+  /// **'Top level must be a JSON object: \"key\": ...'**
+  String get engineText0473;
+
+  /// No description provided for @engineText0474.
+  ///
+  /// In en, this message translates to:
+  /// **'Another VPN ({a}) is active right now and holds the tunnel — Ember cannot connect until it is disconnected.'**
+  String engineText0474(String a);
+
+  /// No description provided for @engineText0475.
+  ///
+  /// In en, this message translates to:
+  /// **'Another VPN is active right now and holds the tunnel — Ember cannot connect until it is disconnected.'**
+  String get engineText0475;
+
+  /// No description provided for @engineText0476.
+  ///
+  /// In en, this message translates to:
+  /// **'An always-on VPN with lockdown is set in the system settings: the system blocks all traffic outside that VPN and will keep reclaiming the tunnel from Ember.'**
+  String get engineText0476;
+
+  /// No description provided for @engineText0477.
+  ///
+  /// In en, this message translates to:
+  /// **'An always-on VPN is set in the system settings: the system may reclaim the tunnel from Ember whenever that VPN restarts.'**
+  String get engineText0477;
+
+  /// No description provided for @engineText0478.
+  ///
+  /// In en, this message translates to:
+  /// **'Another VPN ({a}) is installed and may fight Ember for the tunnel.'**
+  String engineText0478(String a);
+
+  /// No description provided for @engineText0479.
+  ///
+  /// In en, this message translates to:
+  /// **'The STUN test itself could not run, so the NAT type is unknown — this says nothing about whether UDP is blocked on this path.'**
+  String get engineText0479;
+
+  /// No description provided for @engineText0480.
+  ///
+  /// In en, this message translates to:
+  /// **'Cone NAT — every STUN server saw the same mapped port, so inbound mappings are reusable ({a}).'**
+  String engineText0480(String a);
+
+  /// No description provided for @engineText0481.
+  ///
+  /// In en, this message translates to:
+  /// **'Symmetric NAT — each STUN server saw a different mapped port, so a new mapping is made per destination ({a}).'**
+  String engineText0481(String a);
+
+  /// No description provided for @engineText0482.
+  ///
+  /// In en, this message translates to:
+  /// **'No STUN server answered over UDP — UDP appears blocked or filtered on this path.'**
+  String get engineText0482;
+
+  /// No description provided for @engineText0483.
+  ///
+  /// In en, this message translates to:
+  /// **'Only one STUN server answered ({a}) — not enough to tell cone from symmetric NAT.'**
+  String engineText0483(String a);
+
+  /// No description provided for @engineText0484.
+  ///
+  /// In en, this message translates to:
+  /// **'Server answers a plain connection'**
+  String get engineText0484;
+
+  /// No description provided for @engineText0485.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}:{b} answered in {c} ms.'**
+  String engineText0485(String a, String b, String c);
+
+  /// No description provided for @engineText0486.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS handshake answers'**
+  String get engineText0486;
+
+  /// No description provided for @engineText0487.
+  ///
+  /// In en, this message translates to:
+  /// **'The server completed a TLS handshake with this profile\'s name.'**
+  String get engineText0487;
+
+  /// No description provided for @engineText0488.
+  ///
+  /// In en, this message translates to:
+  /// **'The TLS handshake was reset or timed out — on a filtered network this is the classic sign the server\'s name is being blocked. A fragment or ECH shape may get through.'**
+  String get engineText0488;
+
+  /// No description provided for @engineText0489.
+  ///
+  /// In en, this message translates to:
+  /// **'A real request crosses'**
+  String get engineText0489;
+
+  /// No description provided for @engineText0490.
+  ///
+  /// In en, this message translates to:
+  /// **'A request through this profile answered in {a} ms, resolved by the core itself.'**
+  String engineText0490(String a);
+
+  /// No description provided for @engineText0491.
+  ///
+  /// In en, this message translates to:
+  /// **'The entry point may answer, but no real request came back through the profile. The server may be full or dead, or the session is being frozen after the handshake.'**
+  String get engineText0491;
+
+  /// No description provided for @engineText0492.
+  ///
+  /// In en, this message translates to:
+  /// **'NAT type (STUN)'**
+  String get engineText0492;
+
+  /// No description provided for @engineText0493.
+  ///
+  /// In en, this message translates to:
+  /// **'L3 bridge'**
+  String get engineText0493;
+
+  /// No description provided for @engineText0494.
+  ///
+  /// In en, this message translates to:
+  /// **'L3 bridge session is up'**
+  String get engineText0494;
+
+  /// No description provided for @engineText0495.
+  ///
+  /// In en, this message translates to:
+  /// **'The live session runs through the {a} bridge tunnel; it has no local proxy port to probe.'**
+  String engineText0495(String a);
+
+  /// No description provided for @engineText0496.
+  ///
+  /// In en, this message translates to:
+  /// **'Traffic crosses inside the tunnel'**
+  String get engineText0496;
+
+  /// No description provided for @engineText0497.
+  ///
+  /// In en, this message translates to:
+  /// **'The bridge has reported traffic flowing through the tunnel — the data plane is proven.'**
+  String get engineText0497;
+
+  /// No description provided for @engineText0498.
+  ///
+  /// In en, this message translates to:
+  /// **'The bridge is up but no traffic has proven through it yet, so names and data inside the tunnel are not verified.'**
+  String get engineText0498;
+
+  /// No description provided for @engineText0499.
+  ///
+  /// In en, this message translates to:
+  /// **'Local proxy port is open'**
+  String get engineText0499;
+
+  /// No description provided for @engineText0500.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel core is listening on {a}:{b}.'**
+  String engineText0500(String a, String b);
+
+  /// No description provided for @engineText0501.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing is listening on {a}:{b} — the tunnel core is not running.'**
+  String engineText0501(String a, String b);
+
+  /// No description provided for @engineText0502.
+  ///
+  /// In en, this message translates to:
+  /// **'Names resolve and data crosses inside the tunnel'**
+  String get engineText0502;
+
+  /// No description provided for @engineText0503.
+  ///
+  /// In en, this message translates to:
+  /// **'A request by name answered through the tunnel in {a} ms — DNS inside the tunnel works.'**
+  String engineText0503(String a);
+
+  /// No description provided for @engineText0504.
+  ///
+  /// In en, this message translates to:
+  /// **'The port is open but a request by name did not come back: either DNS inside the tunnel is failing or the data path is frozen.'**
+  String get engineText0504;
+
+  /// No description provided for @engineText0505.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit identity'**
+  String get engineText0505;
+
+  /// No description provided for @engineText0506.
+  ///
+  /// In en, this message translates to:
+  /// **'Control D'**
+  String get engineText0506;
+
+  /// No description provided for @engineText0507.
+  ///
+  /// In en, this message translates to:
+  /// **'dnsttState state unavailable'**
+  String get engineText0507;
+
+  /// No description provided for @engineText0508.
+  ///
+  /// In en, this message translates to:
+  /// **'Stock'**
+  String get engineText0508;
+
+  /// No description provided for @engineText0509.
+  ///
+  /// In en, this message translates to:
+  /// **'The config exactly as stored — the baseline a connect dials today.'**
+  String get engineText0509;
+
+  /// No description provided for @engineText0510.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS fragment (F12)'**
+  String get engineText0510;
+
+  /// No description provided for @engineText0511.
+  ///
+  /// In en, this message translates to:
+  /// **'The ClientHello in 75-byte records, 15 ms apart.'**
+  String get engineText0511;
+
+  /// No description provided for @engineText0512.
+  ///
+  /// In en, this message translates to:
+  /// **'Unsafe fingerprint + cipher suites'**
+  String get engineText0512;
+
+  /// No description provided for @engineText0513.
+  ///
+  /// In en, this message translates to:
+  /// **'The unfilter cipher-suite order with the unsafe fingerprint. The fingerprint half does nothing on KCP transports.'**
+  String get engineText0513;
+
+  /// No description provided for @engineText0514.
+  ///
+  /// In en, this message translates to:
+  /// **'dialMode urgent byte (oob.0)'**
+  String get engineText0514;
+
+  /// No description provided for @engineText0515.
+  ///
+  /// In en, this message translates to:
+  /// **'An urgent byte appended to the first write.'**
+  String get engineText0515;
+
+  /// No description provided for @engineText0516.
+  ///
+  /// In en, this message translates to:
+  /// **'Mirage ClientHello split'**
+  String get engineText0516;
+
+  /// No description provided for @engineText0517.
+  ///
+  /// In en, this message translates to:
+  /// **'A zero-length record, a 104-byte record, then 1-byte records.'**
+  String get engineText0517;
+
+  /// No description provided for @engineText0518.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment: first byte alone'**
+  String get engineText0518;
+
+  /// No description provided for @engineText0519.
+  ///
+  /// In en, this message translates to:
+  /// **'The first ClientHello byte travels in its own record.'**
+  String get engineText0519;
+
+  /// No description provided for @engineText0520.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F2: first two bytes, then rest'**
+  String get engineText0520;
+
+  /// No description provided for @engineText0521.
+  ///
+  /// In en, this message translates to:
+  /// **'The first two ClientHello bytes each travel in their own record, then the rest goes whole.'**
+  String get engineText0521;
+
+  /// No description provided for @engineText0522.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F3: small head, big tail'**
+  String get engineText0522;
+
+  /// No description provided for @engineText0523.
+  ///
+  /// In en, this message translates to:
+  /// **'A 5-byte first record, then the remainder in one large record.'**
+  String get engineText0523;
+
+  /// No description provided for @engineText0524.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F6: many medium cuts'**
+  String get engineText0524;
+
+  /// No description provided for @engineText0525.
+  ///
+  /// In en, this message translates to:
+  /// **'The ClientHello cut into a run of 64-byte records.'**
+  String get engineText0525;
+
+  /// No description provided for @engineText0526.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F7: progressive cuts'**
+  String get engineText0526;
+
+  /// No description provided for @engineText0527.
+  ///
+  /// In en, this message translates to:
+  /// **'Records grow as they go — 10, 50, 100, then 200 bytes each.'**
+  String get engineText0527;
+
+  /// No description provided for @engineText0528.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F8: record-pair chop'**
+  String get engineText0528;
+
+  /// No description provided for @engineText0529.
+  ///
+  /// In en, this message translates to:
+  /// **'The head of the ClientHello cut two bytes at a time.'**
+  String get engineText0529;
+
+  /// No description provided for @engineText0530.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F9: SNI-length probe'**
+  String get engineText0530;
+
+  /// No description provided for @engineText0531.
+  ///
+  /// In en, this message translates to:
+  /// **'Even 24-byte records across the name region.'**
+  String get engineText0531;
+
+  /// No description provided for @engineText0532.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F13: slow drip'**
+  String get engineText0532;
+
+  /// No description provided for @engineText0533.
+  ///
+  /// In en, this message translates to:
+  /// **'8-byte records sent 50 ms apart, so the hello arrives as a slow drip.'**
+  String get engineText0533;
+
+  /// No description provided for @engineText0534.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F14: big first record'**
+  String get engineText0534;
+
+  /// No description provided for @engineText0535.
+  ///
+  /// In en, this message translates to:
+  /// **'A 512-byte first record, then a 64-byte one.'**
+  String get engineText0535;
+
+  /// No description provided for @engineText0536.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment F15: two-record split'**
+  String get engineText0536;
+
+  /// No description provided for @engineText0537.
+  ///
+  /// In en, this message translates to:
+  /// **'The hello split into two 100-byte records.'**
+  String get engineText0537;
+
+  /// No description provided for @engineText0538.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret multisplit'**
+  String get engineText0538;
+
+  /// No description provided for @engineText0539.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret-style desync: the ClientHello cut at 2, 5, 10 and 18 bytes, so no single record boundary reveals the whole name.'**
+  String get engineText0539;
+
+  /// No description provided for @engineText0540.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret multisplit, randomized'**
+  String get engineText0540;
+
+  /// No description provided for @engineText0541.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret-style desync with per-connection random cut positions around the multisplit geometry — the pattern changes every time it connects.'**
+  String get engineText0541;
+
+  /// No description provided for @engineText0542.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret split, fine records'**
+  String get engineText0542;
+
+  /// No description provided for @engineText0543.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret-style desync: cuts at 1, 3 and 7 bytes, then the rest travels whole.'**
+  String get engineText0543;
+
+  /// No description provided for @engineText0544.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret feint, then splits'**
+  String get engineText0544;
+
+  /// No description provided for @engineText0545.
+  ///
+  /// In en, this message translates to:
+  /// **'A zero-length first record — the fragmenter\'s stand-in for Zapret\'s fake first packet — then splits at 2 and 104 bytes.'**
+  String get engineText0545;
+
+  /// No description provided for @engineText0546.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret multisplit, delayed'**
+  String get engineText0546;
+
+  /// No description provided for @engineText0547.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret-style desync: the multisplit cuts at 2, 5, 10 and 18 bytes, with a 10 ms pause between segments so each cut leaves as its own TCP segment instead of merging into one write.'**
+  String get engineText0547;
+
+  /// No description provided for @engineText0548.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret multisplit, dense cuts'**
+  String get engineText0548;
+
+  /// No description provided for @engineText0549.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret-style desync: cuts repeated across the whole name — at 1, 3, 6, 10, 15, 21, 28 and 36 bytes — so no small reassembly window holds the whole SNI.'**
+  String get engineText0549;
+
+  /// No description provided for @engineText0550.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: SNI multisplit'**
+  String get engineText0550;
+
+  /// No description provided for @engineText0551.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret desync engine (ciadpi) as a local proxy: the server dial crosses it, and it cuts the ClientHello into segments at SNI+2 and SNI+5.'**
+  String get engineText0551;
+
+  /// No description provided for @engineText0552.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: TLS record split'**
+  String get engineText0552;
+
+  /// No description provided for @engineText0553.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret engine splits the ClientHello into separate TLS records inside the SNI (at SNI+3) — valid TLS layering the filter cannot join.'**
+  String get engineText0553;
+
+  /// No description provided for @engineText0554.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: fake first packet'**
+  String get engineText0554;
+
+  /// No description provided for @engineText0555.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret engine sends a fake first segment carrying a decoy name (www.google.com) with a dying TTL, then the real handshake — the filter reads the decoy, the segment never arrives.'**
+  String get engineText0555;
+
+  /// No description provided for @engineText0556.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: disorder'**
+  String get engineText0556;
+
+  /// No description provided for @engineText0557.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret engine sends the segment under the SNI cut last; the stack restores the order, the filter\'s window closes first.'**
+  String get engineText0557;
+
+  /// No description provided for @engineText0558.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: out-of-band byte'**
+  String get engineText0558;
+
+  /// No description provided for @engineText0559.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret engine sends one byte at the SNI cut as TCP urgent (out-of-band) data, which stream reassemblers on the path drop.'**
+  String get engineText0559;
+
+  /// No description provided for @engineText0560.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret engine: disorder + OOB'**
+  String get engineText0560;
+
+  /// No description provided for @engineText0561.
+  ///
+  /// In en, this message translates to:
+  /// **'The Zapret engine combines disorder with the out-of-band byte at the SNI cut.'**
+  String get engineText0561;
+
+  /// No description provided for @engineText0562.
+  ///
+  /// In en, this message translates to:
+  /// **'Mixed-case SNI'**
+  String get engineText0562;
+
+  /// No description provided for @engineText0563.
+  ///
+  /// In en, this message translates to:
+  /// **'The server name sent in MiXeD case, which byte-exact filters miss.'**
+  String get engineText0563;
+
+  /// No description provided for @engineText0564.
+  ///
+  /// In en, this message translates to:
+  /// **'Encrypted ClientHello, using Cloudflare\'s public ECH keys.'**
+  String get engineText0564;
+
+  /// No description provided for @engineText0565.
+  ///
+  /// In en, this message translates to:
+  /// **'Unfilter shape'**
+  String get engineText0565;
+
+  /// No description provided for @engineText0566.
+  ///
+  /// In en, this message translates to:
+  /// **'The unfilter fingerprint, cipher order and hello mask together.'**
+  String get engineText0566;
+
+  /// No description provided for @engineText0567.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP noise'**
+  String get engineText0567;
+
+  /// No description provided for @engineText0568.
+  ///
+  /// In en, this message translates to:
+  /// **'Freedom noise packets ahead of UDP traffic — in this core they are sent only for UDP destinations, so a TCP profile sees no change from this strategy.'**
+  String get engineText0568;
+
+  /// No description provided for @engineText0569.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed answered HTTP {a} — try again later.'**
+  String engineText0569(String a);
+
+  /// No description provided for @engineText0570.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed is too large to accept safely.'**
+  String get engineText0570;
+
+  /// No description provided for @engineText0571.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the strategy feed — check your connection and try again.'**
+  String get engineText0571;
+
+  /// No description provided for @engineText0572.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed is not valid JSON.'**
+  String get engineText0572;
+
+  /// No description provided for @engineText0573.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed is not a strategy document.'**
+  String get engineText0573;
+
+  /// No description provided for @engineText0574.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed uses format version {a}, which this build cannot read — update the app to receive new strategies.'**
+  String engineText0574(String a);
+
+  /// No description provided for @engineText0575.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy feed is missing its strategy list.'**
+  String get engineText0575;
+
+  /// No description provided for @engineText0576.
+  ///
+  /// In en, this message translates to:
+  /// **'No profiles to choose from.'**
+  String get engineText0576;
+
+  /// No description provided for @engineText0577.
+  ///
+  /// In en, this message translates to:
+  /// **'No delay-test results on this network yet — run a delay test first.'**
+  String get engineText0577;
+
+  /// No description provided for @engineText0578.
+  ///
+  /// In en, this message translates to:
+  /// **'Every tested profile failed its last delay tests on this network — no safe pick.'**
+  String get engineText0578;
+
+  /// No description provided for @engineText0579.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} ({b}/{c}) is the fastest stable on this network — {d} good tests, about {e} ms.'**
+  String engineText0579(String a, String b, String c, String d, String e);
+
+  /// No description provided for @engineText0580.
+  ///
+  /// In en, this message translates to:
+  /// **'builder output'**
+  String get engineText0580;
+
+  /// No description provided for @engineText0581.
+  ///
+  /// In en, this message translates to:
+  /// **'stream-settings completion'**
+  String get engineText0581;
+
+  /// No description provided for @engineText0582.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS injection'**
+  String get engineText0582;
+
+  /// No description provided for @engineText0583.
+  ///
+  /// In en, this message translates to:
+  /// **'mux application'**
+  String get engineText0583;
+
+  /// No description provided for @engineText0584.
+  ///
+  /// In en, this message translates to:
+  /// **'fragment application'**
+  String get engineText0584;
+
+  /// No description provided for @engineText0585.
+  ///
+  /// In en, this message translates to:
+  /// **'balancer wrap'**
+  String get engineText0585;
+
+  /// No description provided for @engineText0586.
+  ///
+  /// In en, this message translates to:
+  /// **'underlay/dialerProxy chaining'**
+  String get engineText0586;
+
+  /// No description provided for @engineText0587.
+  ///
+  /// In en, this message translates to:
+  /// **'stats section'**
+  String get engineText0587;
+
+  /// No description provided for @engineText0588.
+  ///
+  /// In en, this message translates to:
+  /// **'server-name resolve stamp'**
+  String get engineText0588;
+
+  /// No description provided for @engineText0589.
+  ///
+  /// In en, this message translates to:
+  /// **'(effective config unavailable)'**
+  String get engineText0589;
+
+  /// No description provided for @engineText0590.
+  ///
+  /// In en, this message translates to:
+  /// **'(effective config has no dns/routing/sniffing sections)'**
+  String get engineText0590;
+
+  /// No description provided for @engineText0591.
+  ///
+  /// In en, this message translates to:
+  /// **'No engine in Ember serves {a} yet.'**
+  String engineText0591(String a);
+
+  /// No description provided for @engineText0592.
+  ///
+  /// In en, this message translates to:
+  /// **'Its Shadowsocks plugin ({a}) cannot be applied by the bundled core.'**
+  String engineText0592(String a);
+
+  /// No description provided for @engineText0593.
+  ///
+  /// In en, this message translates to:
+  /// **'Default source 1'**
+  String get engineText0593;
+
+  /// No description provided for @engineText0594.
+  ///
+  /// In en, this message translates to:
+  /// **'Default source 2'**
+  String get engineText0594;
+
+  /// No description provided for @engineText0595.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: endpoint {b} is a local/private address — it cannot be a public server.'**
+  String engineText0595(String a, String b);
+
+  /// No description provided for @engineText0596.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: endpoint {b} is a public DNS resolver address — a known DNS-carriage trap shape.'**
+  String engineText0596(String a, String b);
+
+  /// No description provided for @engineText0597.
+  ///
+  /// In en, this message translates to:
+  /// **'A link carries a \"{a}\" parameter — a device identifier payload; it was not imported into any field.'**
+  String engineText0597(String a);
+
+  /// No description provided for @engineText0598.
+  ///
+  /// In en, this message translates to:
+  /// **'DNS does not resolve — try the managed DNS-over-TCP / DNSCrypt shapes in Settings, or the DPI Lab.'**
+  String get engineText0598;
+
+  /// No description provided for @engineText0599.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP never connects — the endpoint is unreachable or reset; try another config, or the SNI scan for a whitelisted front.'**
+  String get engineText0599;
+
+  /// No description provided for @engineText0600.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS is reset mid-handshake — the classic SNI filter signature; run the DPI Lab or enable a scanned SNI front.'**
+  String get engineText0600;
+
+  /// No description provided for @engineText0601.
+  ///
+  /// In en, this message translates to:
+  /// **'Handshake answers, then freezes — the carrier handshake-then-freeze signature; run the DPI Lab and try its winning shape, or lower the tunnel MTU.'**
+  String get engineText0601;
+
+  /// No description provided for @engineText0602.
+  ///
+  /// In en, this message translates to:
+  /// **'Small requests pass but bulk stalls — likely MTU black-holing; enable Auto MTU discovery or set 1400/1280.'**
+  String get engineText0602;
+
+  /// No description provided for @engineText0603.
+  ///
+  /// In en, this message translates to:
+  /// **'No specific signature matched — see the session journal.'**
+  String get engineText0603;
+
+  /// No description provided for @engineText0604.
+  ///
+  /// In en, this message translates to:
+  /// **'the connect-config answer is too large to import safely'**
+  String get engineText0604;
+
+  /// No description provided for @engineText0605.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern server at {a} did not answer in time. Check your connection and try again.'**
+  String engineText0605(String a);
+
+  /// No description provided for @engineText0606.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS handshake with the Lantern server at {a}:{b} failed, so the config could not be fetched securely.'**
+  String engineText0606(String a, String b);
+
+  /// No description provided for @engineText0607.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not fetch the config from the Lantern server at {a}:{b}: {c}'**
+  String engineText0607(String a, String b, String c);
+
+  /// No description provided for @engineText0608.
+  ///
+  /// In en, this message translates to:
+  /// **'The server rejected this link\'s access token (HTTP {a}). These links expire — get a fresh one and try again.'**
+  String engineText0608(String a);
+
+  /// No description provided for @engineText0609.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern server answered HTTP {a}; no config was imported.'**
+  String engineText0609(String a);
+
+  /// No description provided for @engineText0610.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern server returned a response that was not valid JSON; no config was imported.'**
+  String get engineText0610;
+
+  /// No description provided for @engineText0611.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern server returned an unexpected response; no config was imported.'**
+  String get engineText0611;
+
+  /// No description provided for @engineText0612.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern server response has no outbounds; no config was imported.'**
+  String get engineText0612;
+
+  /// No description provided for @engineText0613.
+  ///
+  /// In en, this message translates to:
+  /// **'The Shadowsocks config from this Lantern server is incomplete (missing server, method or password); nothing was imported.'**
+  String get engineText0613;
+
+  /// No description provided for @engineText0614.
+  ///
+  /// In en, this message translates to:
+  /// **'This Lantern server did not return a Shadowsocks config, so it cannot be imported into the V2Ray engine.'**
+  String get engineText0614;
+
+  /// No description provided for @engineText0615.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.'**
+  String engineText0615(String a);
+
+  /// No description provided for @engineText0616.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a Mieru config.'**
+  String get engineText0616;
+
+  /// No description provided for @engineText0617.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mieru config has no server.'**
+  String get engineText0617;
+
+  /// No description provided for @engineText0618.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mieru config has no valid server port.'**
+  String get engineText0618;
+
+  /// No description provided for @engineText0619.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mieru config has transport \"{a}\"; the client speaks tcp or udp.'**
+  String engineText0619(String a);
+
+  /// No description provided for @engineText0620.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mieru config has no username.'**
+  String get engineText0620;
+
+  /// No description provided for @engineText0621.
+  ///
+  /// In en, this message translates to:
+  /// **'This Mieru config has no password.'**
+  String get engineText0621;
+
+  /// No description provided for @engineText0622.
+  ///
+  /// In en, this message translates to:
+  /// **'olcrtcState state unavailable'**
+  String get engineText0622;
+
+  /// No description provided for @engineText0623.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider DNS bootstrap target {a} stayed silent for its share of the lookup budget; trying the next address.'**
+  String engineText0623(String a);
+
+  /// No description provided for @engineText0624.
+  ///
+  /// In en, this message translates to:
+  /// **'provider DNS answer too large'**
+  String get engineText0624;
+
+  /// No description provided for @engineText0625.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill switch on — traffic is blocked. Reconnecting in '**
+  String get engineText0625;
+
+  /// No description provided for @engineText0626.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection dropped — reconnecting in '**
+  String get engineText0626;
+
+  /// No description provided for @engineText0627.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}s (attempt {b} of {c}).'**
+  String engineText0627(String a, String b, String c);
+
+  /// No description provided for @engineText0628.
+  ///
+  /// In en, this message translates to:
+  /// **'Auto-reconnect gave up after {a} attempts — tap Connect to try again.'**
+  String engineText0628(String a);
+
+  /// No description provided for @engineText0629.
+  ///
+  /// In en, this message translates to:
+  /// **' Traffic stays blocked until you disconnect.'**
+  String get engineText0629;
+
+  /// No description provided for @engineText0630.
+  ///
+  /// In en, this message translates to:
+  /// **'Xray path: per-rule HTTPS/SVCB blocking is not expressible — the vendored XTLS v26.11.1 DNS server entries carry no query-type field (config_builder.dart _dnsSection) and the only qtype knob, the dns outbound nonIPQuery, is global. The flag compiles on the sing-box DNS path only.'**
+  String get engineText0630;
+
+  /// No description provided for @engineText0631.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule \"{a}\": a branch with no conditions would match everything and was not emitted.'**
+  String engineText0631(String a);
+
+  /// No description provided for @engineText0632.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule \"{a}\": {b}'**
+  String engineText0632(String a, String b);
+
+  /// No description provided for @engineText0633.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule \"{a}\": HTTPS/SVCB blocking skips the negated domain \"{b}\" — a negated domain has no finite scope.'**
+  String engineText0633(String a, String b);
+
+  /// No description provided for @engineText0634.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule \"{a}\": HTTPS/SVCB blocking skips \"{b}\" — only plain domains can be scoped.'**
+  String engineText0634(String a, String b);
+
+  /// No description provided for @engineText0635.
+  ///
+  /// In en, this message translates to:
+  /// **'A condition group nested deeper than one level was dropped — the builder nests one level only.'**
+  String get engineText0635;
+
+  /// No description provided for @engineText0636.
+  ///
+  /// In en, this message translates to:
+  /// **'Two \"{a}\" conditions in one AND group cannot both be expressed (a field list is an OR in the core rule); the branch was dropped.'**
+  String engineText0636(String a);
+
+  /// No description provided for @engineText0637.
+  ///
+  /// In en, this message translates to:
+  /// **'A NOT network condition covering both tcp and udp matches nothing.'**
+  String get engineText0637;
+
+  /// No description provided for @engineText0638.
+  ///
+  /// In en, this message translates to:
+  /// **'A NOT protocol condition covering every sniffed protocol matches nothing.'**
+  String get engineText0638;
+
+  /// No description provided for @engineText0639.
+  ///
+  /// In en, this message translates to:
+  /// **'A NOT {a} condition cannot be expressed — the core rule has no negation and the complement is not a finite list. The branch was dropped.'**
+  String engineText0639(String a);
+
+  /// No description provided for @engineText0640.
+  ///
+  /// In en, this message translates to:
+  /// **'A NOT ip condition over \"{a}\" cannot be expressed — only plain IPv4 addresses and CIDRs have a finite complement. The branch was dropped.'**
+  String engineText0640(String a);
+
+  /// No description provided for @engineText0641.
+  ///
+  /// In en, this message translates to:
+  /// **'rule #{a}: {b}'**
+  String engineText0641(String a, String b);
+
+  /// No description provided for @engineText0642.
+  ///
+  /// In en, this message translates to:
+  /// **'the document holds no rule list (expected a JSON array, or an object with a \"rules\" list)'**
+  String get engineText0642;
+
+  /// No description provided for @engineText0643.
+  ///
+  /// In en, this message translates to:
+  /// **'the entry is not a JSON object'**
+  String get engineText0643;
+
+  /// No description provided for @engineText0644.
+  ///
+  /// In en, this message translates to:
+  /// **'rule type \"{a}\" is not a field rule'**
+  String engineText0644(String a);
+
+  /// No description provided for @engineText0645.
+  ///
+  /// In en, this message translates to:
+  /// **'balancer rules have no Ember equivalent'**
+  String get engineText0645;
+
+  /// No description provided for @engineText0646.
+  ///
+  /// In en, this message translates to:
+  /// **'the rule names no outboundTag'**
+  String get engineText0646;
+
+  /// No description provided for @engineText0647.
+  ///
+  /// In en, this message translates to:
+  /// **'outbound \"{a}\" is not one of Ember’s direct / proxy / block rule targets'**
+  String engineText0647(String a);
+
+  /// No description provided for @engineText0648.
+  ///
+  /// In en, this message translates to:
+  /// **'the rule carries no domains or IPs'**
+  String get engineText0648;
+
+  /// No description provided for @engineText0649.
+  ///
+  /// In en, this message translates to:
+  /// **'the rule mixes domains and IPs in one entry; Ember keeps them in separate lists — split it in the source and import again'**
+  String get engineText0649;
+
+  /// No description provided for @engineText0650.
+  ///
+  /// In en, this message translates to:
+  /// **'IP rules can only target direct in Ember (there is no proxy/block IP list)'**
+  String get engineText0650;
+
+  /// No description provided for @engineText0651.
+  ///
+  /// In en, this message translates to:
+  /// **'That rule-set is not valid JSON — check the link or the pasted text.'**
+  String get engineText0651;
+
+  /// No description provided for @engineText0652.
+  ///
+  /// In en, this message translates to:
+  /// **'That rule-set is too large — a routing rule-set is a small JSON document, so this answer was refused instead of being read into memory.'**
+  String get engineText0652;
+
+  /// No description provided for @engineText0653.
+  ///
+  /// In en, this message translates to:
+  /// **'Sandbox test passed'**
+  String get engineText0653;
+
+  /// No description provided for @engineText0654.
+  ///
+  /// In en, this message translates to:
+  /// **'Sandbox test failed'**
+  String get engineText0654;
+
+  /// No description provided for @engineText0655.
+  ///
+  /// In en, this message translates to:
+  /// **'The config did not answer.'**
+  String get engineText0655;
+
+  /// No description provided for @engineText0656.
+  ///
+  /// In en, this message translates to:
+  /// **'The config answered, but the connection did not hold for 5 seconds — it may drop under filtering.'**
+  String get engineText0656;
+
+  /// No description provided for @engineText0657.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay, hold and exit all checked out in the isolated test.'**
+  String get engineText0657;
+
+  /// No description provided for @engineText0658.
+  ///
+  /// In en, this message translates to:
+  /// **'This scan connects directly, outside the tunnel: your network can see the server addresses and names being tested.'**
+  String get engineText0658;
+
+  /// No description provided for @engineText0659.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Play'**
+  String get engineText0659;
+
+  /// No description provided for @engineText0660.
+  ///
+  /// In en, this message translates to:
+  /// **'Store pages, app downloads and Play services.'**
+  String get engineText0660;
+
+  /// No description provided for @engineText0661.
+  ///
+  /// In en, this message translates to:
+  /// **'Video pages and thumbnails.'**
+  String get engineText0661;
+
+  /// No description provided for @engineText0662.
+  ///
+  /// In en, this message translates to:
+  /// **'The Instagram web and app endpoints named in-tree.'**
+  String get engineText0662;
+
+  /// No description provided for @engineText0663.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram web domains. The apps mostly use IP endpoints, which a domain rule cannot cover.'**
+  String get engineText0663;
+
+  /// No description provided for @engineText0664.
+  ///
+  /// In en, this message translates to:
+  /// **'Google search and the main Google site.'**
+  String get engineText0664;
+
+  /// No description provided for @engineText0665.
+  ///
+  /// In en, this message translates to:
+  /// **'GitHub web and its main host.'**
+  String get engineText0665;
+
+  /// No description provided for @engineText0666.
+  ///
+  /// In en, this message translates to:
+  /// **'The X web endpoint named in-tree.'**
+  String get engineText0666;
+
+  /// No description provided for @engineText0667.
+  ///
+  /// In en, this message translates to:
+  /// **'Session froze after {a} s'**
+  String engineText0667(String a);
+
+  /// No description provided for @engineText0668.
+  ///
+  /// In en, this message translates to:
+  /// **'Small traffic passed, then nothing came back — the classic MTU black-hole sign. Retry with a lowered MTU ({a} instead of {b}).'**
+  String engineText0668(String a, String b);
+
+  /// No description provided for @engineText0669.
+  ///
+  /// In en, this message translates to:
+  /// **'unsafe fingerprint + cipher suites'**
+  String get engineText0669;
+
+  /// No description provided for @engineText0670.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} state unavailable'**
+  String engineText0670(String a);
+
+  /// No description provided for @engineText0671.
+  ///
+  /// In en, this message translates to:
+  /// **'This {a} config has no valid server port.'**
+  String engineText0671(String a);
+
+  /// No description provided for @engineText0672.
+  ///
+  /// In en, this message translates to:
+  /// **'This TUIC config has no UUID.'**
+  String get engineText0672;
+
+  /// No description provided for @engineText0673.
+  ///
+  /// In en, this message translates to:
+  /// **'This TUIC config has no server.'**
+  String get engineText0673;
+
+  /// No description provided for @engineText0674.
+  ///
+  /// In en, this message translates to:
+  /// **'This AnyTLS config has no password.'**
+  String get engineText0674;
+
+  /// No description provided for @engineText0675.
+  ///
+  /// In en, this message translates to:
+  /// **'This AnyTLS config has no server.'**
+  String get engineText0675;
+
+  /// No description provided for @engineText0676.
+  ///
+  /// In en, this message translates to:
+  /// **'This Snell config has no key (PSK).'**
+  String get engineText0676;
+
+  /// No description provided for @engineText0677.
+  ///
+  /// In en, this message translates to:
+  /// **'This Snell config has no server.'**
+  String get engineText0677;
+
+  /// No description provided for @engineText0678.
+  ///
+  /// In en, this message translates to:
+  /// **'This Snell config has version {a}; the engine loads versions 1-4.'**
+  String engineText0678(String a);
+
+  /// No description provided for @engineText0679.
+  ///
+  /// In en, this message translates to:
+  /// **'This Snell config has obfs \"{a}\"; the engine loads http or tls.'**
+  String engineText0679(String a);
+
+  /// No description provided for @engineText0680.
+  ///
+  /// In en, this message translates to:
+  /// **'This Snell config has an obfs host but no obfs mode.'**
+  String get engineText0680;
+
+  /// No description provided for @engineText0681.
+  ///
+  /// In en, this message translates to:
+  /// **'This NaiveProxy config has no server.'**
+  String get engineText0681;
+
+  /// No description provided for @engineText0682.
+  ///
+  /// In en, this message translates to:
+  /// **'This Shadowsocks config has no ShadowTLS plugin.'**
+  String get engineText0682;
+
+  /// No description provided for @engineText0683.
+  ///
+  /// In en, this message translates to:
+  /// **'This Shadowsocks config has no server.'**
+  String get engineText0683;
+
+  /// No description provided for @engineText0684.
+  ///
+  /// In en, this message translates to:
+  /// **'This Shadowsocks config has no method.'**
+  String get engineText0684;
+
+  /// No description provided for @engineText0685.
+  ///
+  /// In en, this message translates to:
+  /// **'This ShadowTLS config has no handshake host (the plugin\'s host= value).'**
+  String get engineText0685;
+
+  /// No description provided for @engineText0686.
+  ///
+  /// In en, this message translates to:
+  /// **'This ShadowTLS config has no password (the plugin\'s password= value).'**
+  String get engineText0686;
+
+  /// No description provided for @engineText0687.
+  ///
+  /// In en, this message translates to:
+  /// **'This Hysteria2 config has no server.'**
+  String get engineText0687;
+
+  /// No description provided for @engineText0688.
+  ///
+  /// In en, this message translates to:
+  /// **'This Tailscale config has no auth key. Add one in the editor.'**
+  String get engineText0688;
+
+  /// No description provided for @engineText0689.
+  ///
+  /// In en, this message translates to:
+  /// **'This OpenConnect config has no server.'**
+  String get engineText0689;
+
+  /// No description provided for @engineText0690.
+  ///
+  /// In en, this message translates to:
+  /// **'This OpenConnect config has no username.'**
+  String get engineText0690;
+
+  /// No description provided for @engineText0691.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH config has no server.'**
+  String get engineText0691;
+
+  /// No description provided for @engineText0692.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH config has no credential. Add a password or a private key in the editor.'**
+  String get engineText0692;
+
+  /// No description provided for @engineText0693.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} is not a sing-box protocol.'**
+  String engineText0693(String a);
+
+  /// No description provided for @engineText0694.
+  ///
+  /// In en, this message translates to:
+  /// **'fingerprint \"{a}\" (not one the engine accepts)'**
+  String engineText0694(String a);
+
+  /// No description provided for @engineText0695.
+  ///
+  /// In en, this message translates to:
+  /// **'ech (query form; the engine takes a base64 list)'**
+  String get engineText0695;
+
+  /// No description provided for @engineText0696.
+  ///
+  /// In en, this message translates to:
+  /// **'Name contains “{a}”'**
+  String engineText0696(String a);
+
+  /// No description provided for @engineText0697.
+  ///
+  /// In en, this message translates to:
+  /// **'Server contains “{a}”'**
+  String engineText0697(String a);
+
+  /// No description provided for @engineText0698.
+  ///
+  /// In en, this message translates to:
+  /// **'Latency ≤ {a} ms'**
+  String engineText0698(String a);
+
+  /// No description provided for @engineText0699.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription address could not be found — this network may be blocking name lookups.'**
+  String get engineText0699;
+
+  /// No description provided for @engineText0700.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the link for typos, or try again after connecting. If it keeps failing, pin the host under Settings → Custom DNS hosts.'**
+  String get engineText0700;
+
+  /// No description provided for @engineText0701.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server’s certificate is not trusted — it may be self-signed, expired, or issued for another name.'**
+  String get engineText0701;
+
+  /// No description provided for @engineText0702.
+  ///
+  /// In en, this message translates to:
+  /// **'If you trust this panel, use “trust this certificate” on the add sheet to pin it for this subscription only, then refresh again.'**
+  String get engineText0702;
+
+  /// No description provided for @engineText0703.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server took too long to answer.'**
+  String get engineText0703;
+
+  /// No description provided for @engineText0704.
+  ///
+  /// In en, this message translates to:
+  /// **'The network may be slow or blocking the connection. Try again after connecting, or enable the resilient download so the refresh can ride the running tunnel.'**
+  String get engineText0704;
+
+  /// No description provided for @engineText0705.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server is having trouble (HTTP {a}) — the link itself is probably fine.'**
+  String engineText0705(String a);
+
+  /// No description provided for @engineText0706.
+  ///
+  /// In en, this message translates to:
+  /// **'Wait a little and refresh again.'**
+  String get engineText0706;
+
+  /// No description provided for @engineText0707.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server refused the link (HTTP {a}) — it may be wrong, expired or revoked.'**
+  String engineText0707(String a);
+
+  /// No description provided for @engineText0708.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy a fresh subscription link from your panel and update the stored one, then refresh.'**
+  String get engineText0708;
+
+  /// No description provided for @engineText0709.
+  ///
+  /// In en, this message translates to:
+  /// **'The server answered, but what came back was not a readable subscription.'**
+  String get engineText0709;
+
+  /// No description provided for @engineText0710.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the panel’s subscription (/sub/) link rather than a Clash or sing-box link, then refresh again.'**
+  String get engineText0710;
+
+  /// No description provided for @engineText0711.
+  ///
+  /// In en, this message translates to:
+  /// **'That is not a subscription link.'**
+  String get engineText0711;
+
+  /// No description provided for @engineText0712.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server could not be reached — the network may be blocking it.'**
+  String get engineText0712;
+
+  /// No description provided for @engineText0713.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again after connecting, or enable the resilient download so the refresh can ride the running tunnel.'**
+  String get engineText0713;
+
+  /// No description provided for @engineText0714.
+  ///
+  /// In en, this message translates to:
+  /// **'No tunnel is running, so the resilient download has no tunnel to ride.'**
+  String get engineText0714;
+
+  /// No description provided for @engineText0715.
+  ///
+  /// In en, this message translates to:
+  /// **'fetchSubscriptionResilient needs a transport'**
+  String get engineText0715;
+
+  /// No description provided for @engineText0716.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription server answered with an empty body.'**
+  String get engineText0716;
+
+  /// No description provided for @engineText0717.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned a web page, not a subscription — the link may be expired or need a sign-in. Check the link.'**
+  String get engineText0717;
+
+  /// No description provided for @engineText0718.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned a Clash config. Ember reads link subscriptions — use the panel’s subscription (/sub/) link instead of the Clash one.'**
+  String get engineText0718;
+
+  /// No description provided for @engineText0719.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned a sing-box config. Ember reads link subscriptions — use the panel’s subscription (/sub/) link instead of the sing-box one.'**
+  String get engineText0719;
+
+  /// No description provided for @engineText0720.
+  ///
+  /// In en, this message translates to:
+  /// **'The server returned JSON Ember cannot read as a subscription — use the panel’s subscription (/sub/) link.'**
+  String get engineText0720;
+
+  /// No description provided for @engineText0721.
+  ///
+  /// In en, this message translates to:
+  /// **'The subscription held no configs Ember can read.'**
+  String get engineText0721;
+
+  /// No description provided for @engineText0722.
+  ///
+  /// In en, this message translates to:
+  /// **'The certificate of {a} is not trusted — it is self-signed, expired, or issued for another name.'**
+  String engineText0722(String a);
+
+  /// No description provided for @engineText0723.
+  ///
+  /// In en, this message translates to:
+  /// **'The server at {a} took too long to answer.'**
+  String engineText0723(String a);
+
+  /// No description provided for @engineText0724.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not resolve {a} on this network — check the address, or pin the host under Settings → Custom DNS hosts.'**
+  String engineText0724(String a);
+
+  /// No description provided for @engineText0725.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach {a}: {b}'**
+  String engineText0725(String a, String b);
+
+  /// No description provided for @engineText0726.
+  ///
+  /// In en, this message translates to:
+  /// **'Fetch from {a} failed: {b}'**
+  String engineText0726(String a, String b);
+
+  /// No description provided for @engineText0727.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscription fetch failed: {a}'**
+  String engineText0727(String a);
+
+  /// No description provided for @engineText0728.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {a}: write headers as \"Name: value\" — this line has no colon.'**
+  String engineText0728(String a);
+
+  /// No description provided for @engineText0729.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {a}: \"{b}\" is not a valid header name.'**
+  String engineText0729(String a, String b);
+
+  /// No description provided for @engineText0730.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {a}: User-Agent is set by the app and cannot be changed here.'**
+  String engineText0730(String a);
+
+  /// No description provided for @engineText0731.
+  ///
+  /// In en, this message translates to:
+  /// **'Line {a}: \"{b}\" has no value after the colon.'**
+  String engineText0731(String a, String b);
+
+  /// No description provided for @engineText0732.
+  ///
+  /// In en, this message translates to:
+  /// **'At most 10 extra headers — remove some lines.'**
+  String get engineText0732;
+
+  /// No description provided for @engineText0733.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — All verified'**
+  String get engineText0733;
+
+  /// No description provided for @engineText0734.
+  ///
+  /// In en, this message translates to:
+  /// **'Every config that passed the publisher’s last hourly live test.'**
+  String get engineText0734;
+
+  /// No description provided for @engineText0735.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — Cloudflare only'**
+  String get engineText0735;
+
+  /// No description provided for @engineText0736.
+  ///
+  /// In en, this message translates to:
+  /// **'Only configs whose endpoint is a Cloudflare address.'**
+  String get engineText0736;
+
+  /// No description provided for @engineText0737.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — VLESS only'**
+  String get engineText0737;
+
+  /// No description provided for @engineText0738.
+  ///
+  /// In en, this message translates to:
+  /// **'The verified pool, VLESS configs only.'**
+  String get engineText0738;
+
+  /// No description provided for @engineText0739.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — VMess only'**
+  String get engineText0739;
+
+  /// No description provided for @engineText0740.
+  ///
+  /// In en, this message translates to:
+  /// **'The verified pool, VMess configs only.'**
+  String get engineText0740;
+
+  /// No description provided for @engineText0741.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — Trojan only'**
+  String get engineText0741;
+
+  /// No description provided for @engineText0742.
+  ///
+  /// In en, this message translates to:
+  /// **'The verified pool, Trojan configs only.'**
+  String get engineText0742;
+
+  /// No description provided for @engineText0743.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — Shadowsocks only'**
+  String get engineText0743;
+
+  /// No description provided for @engineText0744.
+  ///
+  /// In en, this message translates to:
+  /// **'The verified pool, Shadowsocks configs only.'**
+  String get engineText0744;
+
+  /// No description provided for @engineText0745.
+  ///
+  /// In en, this message translates to:
+  /// **'v2go — Hysteria2 only'**
+  String get engineText0745;
+
+  /// No description provided for @engineText0746.
+  ///
+  /// In en, this message translates to:
+  /// **'The verified pool, Hysteria2 configs only.'**
+  String get engineText0746;
+
+  /// No description provided for @engineText0747.
+  ///
+  /// In en, this message translates to:
+  /// **'That address is plain http and was not confirmed for cleartext — the fetch was refused before any request was sent.'**
+  String get engineText0747;
+
+  /// No description provided for @engineText0748.
+  ///
+  /// In en, this message translates to:
+  /// **'The server answered a redirect (HTTP {a}) with no destination — the link may be wrong or expired.'**
+  String engineText0748(String a);
+
+  /// No description provided for @engineText0749.
+  ///
+  /// In en, this message translates to:
+  /// **'The server redirected too many times — the link may be wrong or expired.'**
+  String get engineText0749;
+
+  /// No description provided for @engineText0750.
+  ///
+  /// In en, this message translates to:
+  /// **'The server answered a redirect (HTTP {a}) that would turn this {b} into a GET — that was refused rather than silently changing the request.'**
+  String engineText0750(String a, String b);
+
+  /// No description provided for @engineText0751.
+  ///
+  /// In en, this message translates to:
+  /// **'That subscription is too large to import safely (over 16 MB of configs).'**
+  String get engineText0751;
+
+  /// No description provided for @engineText0752.
+  ///
+  /// In en, this message translates to:
+  /// **'confirmation-retested {a} failed'**
+  String engineText0752(String a);
+
+  /// No description provided for @engineText0753.
+  ///
+  /// In en, this message translates to:
+  /// **'deleted {a} dead'**
+  String engineText0753(String a);
+
+  /// No description provided for @engineText0754.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not resolve {a} — the profile keeps its hostname and resolves at connect time.'**
+  String engineText0754(String a);
+
+  /// No description provided for @engineText0755.
+  ///
+  /// In en, this message translates to:
+  /// **'not a Sudoku profile'**
+  String get engineText0755;
+
+  /// No description provided for @engineText0756.
+  ///
+  /// In en, this message translates to:
+  /// **'A Sudoku profile needs a server address.'**
+  String get engineText0756;
+
+  /// No description provided for @engineText0757.
+  ///
+  /// In en, this message translates to:
+  /// **'A Sudoku profile needs a valid server port.'**
+  String get engineText0757;
+
+  /// No description provided for @engineText0758.
+  ///
+  /// In en, this message translates to:
+  /// **'A Sudoku profile needs its key (a password or a keypair).'**
+  String get engineText0758;
+
+  /// No description provided for @engineText0759.
+  ///
+  /// In en, this message translates to:
+  /// **'Sudoku AEAD method \"{a}\" is not one the engine accepts (chacha20-poly1305, aes-128-gcm, none).'**
+  String engineText0759(String a);
+
+  /// No description provided for @engineText0760.
+  ///
+  /// In en, this message translates to:
+  /// **'Sudoku table type \"{a}\" is not one the engine accepts.'**
+  String engineText0760(String a);
+
+  /// No description provided for @engineText0761.
+  ///
+  /// In en, this message translates to:
+  /// **'Sudoku padding minimum is above its maximum.'**
+  String get engineText0761;
+
+  /// No description provided for @engineText0762.
+  ///
+  /// In en, this message translates to:
+  /// **'not a TrustTunnel profile'**
+  String get engineText0762;
+
+  /// No description provided for @engineText0763.
+  ///
+  /// In en, this message translates to:
+  /// **'A TrustTunnel profile needs a server address.'**
+  String get engineText0763;
+
+  /// No description provided for @engineText0764.
+  ///
+  /// In en, this message translates to:
+  /// **'A TrustTunnel profile needs a valid server port.'**
+  String get engineText0764;
+
+  /// No description provided for @engineText0765.
+  ///
+  /// In en, this message translates to:
+  /// **'A TrustTunnel profile needs a username.'**
+  String get engineText0765;
+
+  /// No description provided for @engineText0766.
+  ///
+  /// In en, this message translates to:
+  /// **'A TrustTunnel profile needs a password.'**
+  String get engineText0766;
+
+  /// No description provided for @engineText0767.
+  ///
+  /// In en, this message translates to:
+  /// **'A TrustTunnel profile addressed by IP needs a server name (SNI) — the endpoint routes by it.'**
+  String get engineText0767;
+
+  /// No description provided for @engineText0768.
+  ///
+  /// In en, this message translates to:
+  /// **'TrustTunnel QUIC congestion control \"{a}\" is not one the engine accepts (bbr, cubic, reno).'**
+  String engineText0768(String a);
+
+  /// No description provided for @engineText0769.
+  ///
+  /// In en, this message translates to:
+  /// **'subscription_url (not fetched)'**
+  String get engineText0769;
+
+  /// No description provided for @engineText0770.
+  ///
+  /// In en, this message translates to:
+  /// **'anti_dpi (no effect on HTTP/3)'**
+  String get engineText0770;
+
+  /// No description provided for @engineText0771.
+  ///
+  /// In en, this message translates to:
+  /// **'quic_congestion_control (HTTP/2 session)'**
+  String get engineText0771;
+
+  /// No description provided for @engineText0772.
+  ///
+  /// In en, this message translates to:
+  /// **'skip_verification + certificate both set (contradictory)'**
+  String get engineText0772;
+
+  /// No description provided for @engineText0773.
+  ///
+  /// In en, this message translates to:
+  /// **'fingerprint (no uTLS on HTTP/3)'**
+  String get engineText0773;
+
+  /// No description provided for @engineText0774.
+  ///
+  /// In en, this message translates to:
+  /// **'fingerprint \"{a}\" (not one the engine accepts; chrome used)'**
+  String engineText0774(String a);
+
+  /// No description provided for @engineText0775.
+  ///
+  /// In en, this message translates to:
+  /// **'warpState state unavailable'**
+  String get engineText0775;
+
+  /// No description provided for @engineText0776.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: preparing its identity failed; its scan was still tried'**
+  String engineText0776(String a);
+
+  /// No description provided for @engineText0777.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: pinned {b}'**
+  String engineText0777(String a, String b);
+
+  /// No description provided for @engineText0778.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: the scan was interrupted, so its previous result was not pinned'**
+  String engineText0778(String a);
+
+  /// No description provided for @engineText0779.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: the scan found no endpoint'**
+  String engineText0779(String a);
+
+  /// No description provided for @engineText0780.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: the scan could not run'**
+  String engineText0780(String a);
+
+  /// No description provided for @engineText0781.
+  ///
+  /// In en, this message translates to:
+  /// **'WireGuard leg: pinned {a}'**
+  String engineText0781(String a);
+
+  /// No description provided for @engineText0782.
+  ///
+  /// In en, this message translates to:
+  /// **'WireGuard leg: no endpoint answered'**
+  String get engineText0782;
+
+  /// No description provided for @engineText0783.
+  ///
+  /// In en, this message translates to:
+  /// **'WireGuard leg: the scan could not run'**
+  String get engineText0783;
+
+  /// No description provided for @engineText0784.
+  ///
+  /// In en, this message translates to:
+  /// **'no [Interface] section'**
+  String get engineText0784;
+
+  /// No description provided for @engineText0785.
+  ///
+  /// In en, this message translates to:
+  /// **'the [Interface] section has no PrivateKey'**
+  String get engineText0785;
+
+  /// No description provided for @engineText0786.
+  ///
+  /// In en, this message translates to:
+  /// **'no [Peer] section'**
+  String get engineText0786;
+
+  /// No description provided for @engineText0787.
+  ///
+  /// In en, this message translates to:
+  /// **'no usable [Peer] (each needs PublicKey and Endpoint)'**
+  String get engineText0787;
+
+  /// No description provided for @engineText0788.
+  ///
+  /// In en, this message translates to:
+  /// **'empty signature value'**
+  String get engineText0788;
+
+  /// No description provided for @engineText0789.
+  ///
+  /// In en, this message translates to:
+  /// **'expected a <tag>'**
+  String get engineText0789;
+
+  /// No description provided for @engineText0790.
+  ///
+  /// In en, this message translates to:
+  /// **'unterminated tag'**
+  String get engineText0790;
+
+  /// No description provided for @engineText0791.
+  ///
+  /// In en, this message translates to:
+  /// **'<b> needs a 0x hex value'**
+  String get engineText0791;
+
+  /// No description provided for @engineText0792.
+  ///
+  /// In en, this message translates to:
+  /// **'<b> value is not hex'**
+  String get engineText0792;
+
+  /// No description provided for @engineText0793.
+  ///
+  /// In en, this message translates to:
+  /// **'<r> needs a size up to 1000'**
+  String get engineText0793;
+
+  /// No description provided for @engineText0794.
+  ///
+  /// In en, this message translates to:
+  /// **'<t> takes no parameter'**
+  String get engineText0794;
+
+  /// No description provided for @engineText0795.
+  ///
+  /// In en, this message translates to:
+  /// **'<c> takes no parameter'**
+  String get engineText0795;
+
+  /// No description provided for @engineText0796.
+  ///
+  /// In en, this message translates to:
+  /// **'<wt> needs up to 5000 ms'**
+  String get engineText0796;
+
+  /// No description provided for @engineText0797.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown tag <{a}>'**
+  String engineText0797(String a);
+
+  /// No description provided for @engineText0798.
+  ///
+  /// In en, this message translates to:
+  /// **'not a WireGuard key'**
+  String get engineText0798;
+
+  /// No description provided for @engineText0799.
+  ///
+  /// In en, this message translates to:
+  /// **'a WireGuard key is 32 bytes'**
+  String get engineText0799;
+
+  /// No description provided for @engineText0800.
+  ///
+  /// In en, this message translates to:
+  /// **'wstunnelState state unavailable'**
+  String get engineText0800;
+
+  /// No description provided for @engineText0801.
+  ///
+  /// In en, this message translates to:
+  /// **'cannot grow a Profile list by length'**
+  String get engineText0801;
+
+  /// No description provided for @engineText0802.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed {a} times on this network (build 2147 quarantine)'**
+  String engineText0802(String a);
+
+  /// No description provided for @engineText0803.
+  ///
+  /// In en, this message translates to:
+  /// **'The disconnect could not be confirmed, so {a} was not done — the session may still be live. Disconnect manually, then try again.'**
+  String engineText0803(String a);
+
+  /// No description provided for @engineText0804.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider DNS did not pin {a} — the subscription carries no DNS.'**
+  String engineText0804(String a);
+
+  /// No description provided for @engineText0805.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider DNS did not pin {a} — connected through the tunnel DNS instead.'**
+  String engineText0805(String a);
+
+  /// No description provided for @engineText0806.
+  ///
+  /// In en, this message translates to:
+  /// **'server name lookup'**
+  String get engineText0806;
+
+  /// No description provided for @engineText0807.
+  ///
+  /// In en, this message translates to:
+  /// **'the on-device lookup failed twice'**
+  String get engineText0807;
+
+  /// No description provided for @engineText0808.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved data was damaged and could not be read, so this section started fresh.'**
+  String get engineText0808;
+
+  /// No description provided for @engineText0809.
+  ///
+  /// In en, this message translates to:
+  /// **'Your saved data was written by a newer build of Ember. This build will not overwrite it — update the app to use it.'**
+  String get engineText0809;
+
+  /// No description provided for @engineText0810.
+  ///
+  /// In en, this message translates to:
+  /// **'The saved data was not in the expected format, so this section started fresh. The original file was left untouched.'**
+  String get engineText0810;
+
+  /// No description provided for @engineText0811.
+  ///
+  /// In en, this message translates to:
+  /// **'the previous session ended without a clean disconnect'**
+  String get engineText0811;
+
+  /// No description provided for @engineText0812.
+  ///
+  /// In en, this message translates to:
+  /// **'no usable config in the pasted text'**
+  String get engineText0812;
+
+  /// No description provided for @engineText0813.
+  ///
+  /// In en, this message translates to:
+  /// **'That rule-set link is not a valid URL.'**
+  String get engineText0813;
+
+  /// No description provided for @engineText0814.
+  ///
+  /// In en, this message translates to:
+  /// **'The rule-set server answered HTTP {a}.'**
+  String engineText0814(String a);
+
+  /// No description provided for @engineText0815.
+  ///
+  /// In en, this message translates to:
+  /// **'Rule-set import failed: {a}'**
+  String engineText0815(String a);
+
+  /// No description provided for @engineText0816.
+  ///
+  /// In en, this message translates to:
+  /// **'That text looks like a WireGuard config, but it is not valid — nothing was imported'**
+  String get engineText0816;
+
+  /// No description provided for @engineText0817.
+  ///
+  /// In en, this message translates to:
+  /// **'Lantern import failed: {a}'**
+  String engineText0817(String a);
+
+  /// No description provided for @engineText0818.
+  ///
+  /// In en, this message translates to:
+  /// **'A subscription link was skipped: it uses unencrypted http. Add it from the Subscriptions tab if you want to confirm it there.'**
+  String get engineText0818;
+
+  /// No description provided for @engineText0819.
+  ///
+  /// In en, this message translates to:
+  /// **'the subscription server'**
+  String get engineText0819;
+
+  /// No description provided for @engineText0820.
+  ///
+  /// In en, this message translates to:
+  /// **'A subscription link could not be fetched.'**
+  String get engineText0820;
+
+  /// No description provided for @engineText0821.
+  ///
+  /// In en, this message translates to:
+  /// **'1 duplicate was skipped (already in the list)'**
+  String get engineText0821;
+
+  /// No description provided for @engineText0822.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} duplicates were skipped (already in the list)'**
+  String engineText0822(String a);
+
+  /// No description provided for @engineText0823.
+  ///
+  /// In en, this message translates to:
+  /// **'1 line could not be read: {a}'**
+  String engineText0823(String a);
+
+  /// No description provided for @engineText0824.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} lines could not be read (first: {b})'**
+  String engineText0824(String a, String b);
+
+  /// No description provided for @engineText0825.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping sweep: no answer in {a} consecutive sweeps'**
+  String engineText0825(String a);
+
+  /// No description provided for @engineText0826.
+  ///
+  /// In en, this message translates to:
+  /// **'A connection is starting from this subscription — wait for it to finish, then refresh.'**
+  String get engineText0826;
+
+  /// No description provided for @engineText0827.
+  ///
+  /// In en, this message translates to:
+  /// **'a subscription'**
+  String get engineText0827;
+
+  /// No description provided for @engineText0828.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste the account’s API key first.'**
+  String get engineText0828;
+
+  /// No description provided for @engineText0829.
+  ///
+  /// In en, this message translates to:
+  /// **'The API key could not be stored in the device vault.'**
+  String get engineText0829;
+
+  /// No description provided for @engineText0830.
+  ///
+  /// In en, this message translates to:
+  /// **'the account removal'**
+  String get engineText0830;
+
+  /// No description provided for @engineText0831.
+  ///
+  /// In en, this message translates to:
+  /// **'No API key is stored for this account — remove it and add it again with its key.'**
+  String get engineText0831;
+
+  /// No description provided for @engineText0832.
+  ///
+  /// In en, this message translates to:
+  /// **'A connection is starting from this account — wait for it to finish, then refresh.'**
+  String get engineText0832;
+
+  /// No description provided for @engineText0833.
+  ///
+  /// In en, this message translates to:
+  /// **'the proxy deletion'**
+  String get engineText0833;
+
+  /// No description provided for @engineText0834.
+  ///
+  /// In en, this message translates to:
+  /// **'the subscription deletion'**
+  String get engineText0834;
+
+  /// No description provided for @engineText0835.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile deletion'**
+  String get engineText0835;
+
+  /// No description provided for @engineText0836.
+  ///
+  /// In en, this message translates to:
+  /// **'The proxy ports were reset to {a}/{b} (the backup pair was not usable).'**
+  String engineText0836(String a, String b);
+
+  /// No description provided for @engineText0837.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel MTU was clamped to {a}.'**
+  String engineText0837(String a);
+
+  /// No description provided for @engineText0838.
+  ///
+  /// In en, this message translates to:
+  /// **'the session has not answered a proof yet (dialer: {a})'**
+  String engineText0838(String a);
+
+  /// No description provided for @engineText0839.
+  ///
+  /// In en, this message translates to:
+  /// **'the session has not answered a proof yet (failed at the {a} stage, dialer: {b})'**
+  String engineText0839(String a, String b);
+
+  /// No description provided for @engineText0840.
+  ///
+  /// In en, this message translates to:
+  /// **'state read timed out'**
+  String get engineText0840;
+
+  /// No description provided for @engineText0841.
+  ///
+  /// In en, this message translates to:
+  /// **'DNSCrypt proxy'**
+  String get engineText0841;
+
+  /// No description provided for @engineText0842.
+  ///
+  /// In en, this message translates to:
+  /// **'Zapret desync proxy'**
+  String get engineText0842;
+
+  /// No description provided for @engineText0843.
+  ///
+  /// In en, this message translates to:
+  /// **'Adaptive failover gave up after 3 switches — the tunnel is still not answering.'**
+  String get engineText0843;
+
+  /// No description provided for @engineText0844.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: the tunnel stopped answering and no profile is available to switch to.'**
+  String get engineText0844;
+
+  /// No description provided for @engineText0845.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: the tunnel stopped answering and no other member in its group — or anywhere else — is available to switch to.'**
+  String get engineText0845;
+
+  /// No description provided for @engineText0846.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: switching to {a} failed.'**
+  String engineText0846(String a);
+
+  /// No description provided for @engineText0847.
+  ///
+  /// In en, this message translates to:
+  /// **'The previous engine did not stop, so the new connection was not started. Disconnect it first, then connect again.'**
+  String get engineText0847;
+
+  /// No description provided for @engineText0848.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel did not stop, so the lowered-MTU retry was not started.'**
+  String get engineText0848;
+
+  /// No description provided for @engineText0849.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority failover: recovered to {a}, earlier in the group list.'**
+  String engineText0849(String a);
+
+  /// No description provided for @engineText0850.
+  ///
+  /// In en, this message translates to:
+  /// **'No direct baseline yet — the leak check cannot compare this session. It is captured when no session runs.'**
+  String get engineText0850;
+
+  /// No description provided for @engineText0851.
+  ///
+  /// In en, this message translates to:
+  /// **'The exit address ({a}) is the same as your direct connection — traffic may be escaping the tunnel.'**
+  String engineText0851(String a);
+
+  /// No description provided for @engineText0852.
+  ///
+  /// In en, this message translates to:
+  /// **'the session exit equals the direct address'**
+  String get engineText0852;
+
+  /// No description provided for @engineText0853.
+  ///
+  /// In en, this message translates to:
+  /// **'the TLS handshake was reset or timed out'**
+  String get engineText0853;
+
+  /// No description provided for @engineText0854.
+  ///
+  /// In en, this message translates to:
+  /// **'Underlay set to Psiphon: the next V2Ray session will run over a Psiphon tunnel.'**
+  String get engineText0854;
+
+  /// No description provided for @engineText0855.
+  ///
+  /// In en, this message translates to:
+  /// **'Underlay set to Warp: the next V2Ray session will run over the EmberWarp core.'**
+  String get engineText0855;
+
+  /// No description provided for @engineText0856.
+  ///
+  /// In en, this message translates to:
+  /// **'Underlay set to DNSTT: the next V2Ray session will run over the DNS tunnel.'**
+  String get engineText0856;
+
+  /// No description provided for @engineText0857.
+  ///
+  /// In en, this message translates to:
+  /// **'Underlay set to OLCRTC: the next V2Ray session will run over a WebRTC video-call tunnel.'**
+  String get engineText0857;
+
+  /// No description provided for @engineText0858.
+  ///
+  /// In en, this message translates to:
+  /// **'Underlay off: the next V2Ray session connects directly.'**
+  String get engineText0858;
+
+  /// No description provided for @engineText0859.
+  ///
+  /// In en, this message translates to:
+  /// **'start-failed: {a}'**
+  String engineText0859(String a);
+
+  /// No description provided for @engineText0860.
+  ///
+  /// In en, this message translates to:
+  /// **'The AmneziaWG session for {a} ended before it carried traffic — this session runs as plain WireGuard, without obfuscation.'**
+  String engineText0860(String a);
+
+  /// No description provided for @engineText0861.
+  ///
+  /// In en, this message translates to:
+  /// **'A switch is already in progress.'**
+  String get engineText0861;
+
+  /// No description provided for @engineText0862.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} cannot connect.'**
+  String engineText0862(String a);
+
+  /// No description provided for @engineText0863.
+  ///
+  /// In en, this message translates to:
+  /// **'The session is served by the sing-box sidecar — switching needs a full reconnect.'**
+  String get engineText0863;
+
+  /// No description provided for @engineText0864.
+  ///
+  /// In en, this message translates to:
+  /// **'The live session runs on the L3 bridge — switching needs a full reconnect.'**
+  String get engineText0864;
+
+  /// No description provided for @engineText0865.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no live session to switch.'**
+  String get engineText0865;
+
+  /// No description provided for @engineText0866.
+  ///
+  /// In en, this message translates to:
+  /// **'Already on {a}.'**
+  String engineText0866(String a);
+
+  /// No description provided for @engineText0867.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel is not running — a switch needs a live session.'**
+  String get engineText0867;
+
+  /// No description provided for @engineText0868.
+  ///
+  /// In en, this message translates to:
+  /// **'The session is a standalone WARP session — switching needs a full reconnect.'**
+  String get engineText0868;
+
+  /// No description provided for @engineText0869.
+  ///
+  /// In en, this message translates to:
+  /// **'The network gateway is unavailable — the switch to {a} cannot dial.'**
+  String engineText0869(String a);
+
+  /// No description provided for @engineText0870.
+  ///
+  /// In en, this message translates to:
+  /// **'The switch needs a different ByeDPI hop — a full reconnect restarts it.'**
+  String get engineText0870;
+
+  /// No description provided for @engineText0871.
+  ///
+  /// In en, this message translates to:
+  /// **'A DPI Lab run is active — the automatic switch stands down until it finishes.'**
+  String get engineText0871;
+
+  /// No description provided for @engineText0872.
+  ///
+  /// In en, this message translates to:
+  /// **'The core did not take the new config for {a}.'**
+  String engineText0872(String a);
+
+  /// No description provided for @engineText0873.
+  ///
+  /// In en, this message translates to:
+  /// **'The session state could not be read while proving the switch to {a}.'**
+  String engineText0873(String a);
+
+  /// No description provided for @engineText0874.
+  ///
+  /// In en, this message translates to:
+  /// **'The core stopped while proving the switch to {a}.'**
+  String engineText0874(String a);
+
+  /// No description provided for @engineText0875.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to {a} — connection kept.'**
+  String engineText0875(String a);
+
+  /// No description provided for @engineText0876.
+  ///
+  /// In en, this message translates to:
+  /// **'Switched to {a} — not answering yet.'**
+  String engineText0876(String a);
+
+  /// No description provided for @engineText0877.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {a} failed ({b}); falling back to a full reconnect.'**
+  String engineText0877(String a, String b);
+
+  /// No description provided for @engineText0878.
+  ///
+  /// In en, this message translates to:
+  /// **'Switch to {a} failed; the tunnel did not start.'**
+  String engineText0878(String a);
+
+  /// No description provided for @engineText0879.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: confirmed — the real check loaded YouTube through the strategy in {b} ms (quick test {c} ms, probes {d} / {e} / {f} ms).'**
+  String engineText0879(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  );
+
+  /// No description provided for @engineText0880.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: answered the quick test ({b} ms) but the real check could not run — nothing is proven about this strategy.'**
+  String engineText0880(String a, String b);
+
+  /// No description provided for @engineText0881.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: answered in {b} ms but the session froze (probes {c} / {d} / {e} ms).'**
+  String engineText0881(String a, String b, String c, String d, String e);
+
+  /// No description provided for @engineText0882.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: answered in {b} ms but the confirmation round could not run — nothing is proven about this strategy.'**
+  String engineText0882(String a, String b);
+
+  /// No description provided for @engineText0883.
+  ///
+  /// In en, this message translates to:
+  /// **'{a}: no answer.'**
+  String engineText0883(String a);
+
+  /// No description provided for @engineText0884.
+  ///
+  /// In en, this message translates to:
+  /// **'froze in confirmation'**
+  String get engineText0884;
+
+  /// No description provided for @engineText0885.
+  ///
+  /// In en, this message translates to:
+  /// **'failed the real check'**
+  String get engineText0885;
+
+  /// No description provided for @engineText0886.
+  ///
+  /// In en, this message translates to:
+  /// **'its real check could not run'**
+  String get engineText0886;
+
+  /// No description provided for @engineText0887.
+  ///
+  /// In en, this message translates to:
+  /// **'its confirmation could not run'**
+  String get engineText0887;
+
+  /// No description provided for @engineText0888.
+  ///
+  /// In en, this message translates to:
+  /// **'Strategy updates wait until the Lab run finishes.'**
+  String get engineText0888;
+
+  /// No description provided for @engineText0889.
+  ///
+  /// In en, this message translates to:
+  /// **'The feed carried no usable strategies — your {a} installed ones were kept.'**
+  String engineText0889(String a);
+
+  /// No description provided for @engineText0890.
+  ///
+  /// In en, this message translates to:
+  /// **'The feed validated but carries no strategies yet.'**
+  String get engineText0890;
+
+  /// No description provided for @engineText0891.
+  ///
+  /// In en, this message translates to:
+  /// **'The strategy update failed — try again later.'**
+  String get engineText0891;
+
+  /// No description provided for @engineText0892.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: {a} failed, connected via {b}.'**
+  String engineText0892(String a, String b);
+
+  /// No description provided for @engineText0893.
+  ///
+  /// In en, this message translates to:
+  /// **'Fallback group: {a} failed and no other member in its group connected.'**
+  String engineText0893(String a);
+
+  /// No description provided for @engineText0894.
+  ///
+  /// In en, this message translates to:
+  /// **'The {a} start was superseded.'**
+  String engineText0894(String a);
+
+  /// No description provided for @engineText0895.
+  ///
+  /// In en, this message translates to:
+  /// **'The {a} stopped while starting.'**
+  String engineText0895(String a);
+
+  /// No description provided for @engineText0896.
+  ///
+  /// In en, this message translates to:
+  /// **'the sidecar did not open its listener in time'**
+  String get engineText0896;
+
+  /// No description provided for @engineText0897.
+  ///
+  /// In en, this message translates to:
+  /// **'The {a} did not open its listener in time.'**
+  String engineText0897(String a);
+
+  /// No description provided for @engineText0898.
+  ///
+  /// In en, this message translates to:
+  /// **'The Concord engine could not start.'**
+  String get engineText0898;
+
+  /// No description provided for @engineText0899.
+  ///
+  /// In en, this message translates to:
+  /// **'The Sudoku engine could not start.'**
+  String get engineText0899;
+
+  /// No description provided for @engineText0900.
+  ///
+  /// In en, this message translates to:
+  /// **'The TrustTunnel engine could not start.'**
+  String get engineText0900;
+
+  /// No description provided for @engineText0901.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mieru client could not start.'**
+  String get engineText0901;
+
+  /// No description provided for @engineText0902.
+  ///
+  /// In en, this message translates to:
+  /// **'The sing-box engine could not start.'**
+  String get engineText0902;
+
+  /// No description provided for @engineText0903.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} runs on its sidecar engine, so this session does not chain through the {b} underlay.'**
+  String engineText0903(String a, String b);
+
+  /// No description provided for @engineText0904.
+  ///
+  /// In en, this message translates to:
+  /// **'the chained underlay never became ready'**
+  String get engineText0904;
+
+  /// No description provided for @engineText0905.
+  ///
+  /// In en, this message translates to:
+  /// **'the connect attempt failed'**
+  String get engineText0905;
+
+  /// No description provided for @engineText0906.
+  ///
+  /// In en, this message translates to:
+  /// **'the connect attempt failed ({a})'**
+  String engineText0906(String a);
+
+  /// No description provided for @engineText0907.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel did not stop — it may still be running. Try Disconnect again.'**
+  String get engineText0907;
+
+  /// No description provided for @engineText0908.
+  ///
+  /// In en, this message translates to:
+  /// **'A helper engine did not stop — it may still be running. Try Disconnect again.'**
+  String get engineText0908;
+
+  /// No description provided for @engineText0909.
+  ///
+  /// In en, this message translates to:
+  /// **'no engine in the app serves this protocol yet'**
+  String get engineText0909;
+
+  /// No description provided for @engineText0910.
+  ///
+  /// In en, this message translates to:
+  /// **'the sandbox test did not answer'**
+  String get engineText0910;
+
+  /// No description provided for @engineText0911.
+  ///
+  /// In en, this message translates to:
+  /// **'the service check did not answer'**
+  String get engineText0911;
+
+  /// No description provided for @engineText0912.
+  ///
+  /// In en, this message translates to:
+  /// **'V2Ray profile'**
+  String get engineText0912;
+
+  /// No description provided for @engineText0913.
+  ///
+  /// In en, this message translates to:
+  /// **'(no profile connected or selected)'**
+  String get engineText0913;
+
+  /// No description provided for @engineText0914.
+  ///
+  /// In en, this message translates to:
+  /// **'live domain probe'**
+  String get engineText0914;
+
+  /// No description provided for @engineText0915.
+  ///
+  /// In en, this message translates to:
+  /// **'the live tunnel answers some services but not others'**
+  String get engineText0915;
+
+  /// No description provided for @engineText0916.
+  ///
+  /// In en, this message translates to:
+  /// **'(none yet)'**
+  String get engineText0916;
+
+  /// No description provided for @engineText0917.
+  ///
+  /// In en, this message translates to:
+  /// **'an HTTP proxy with no encryption'**
+  String get engineText0917;
+
+  /// No description provided for @engineText0918.
+  ///
+  /// In en, this message translates to:
+  /// **'a SOCKS proxy with no encryption'**
+  String get engineText0918;
+
+  /// No description provided for @engineText0919.
+  ///
+  /// In en, this message translates to:
+  /// **'Shadowsocks with the \"none\" method — no encryption'**
+  String get engineText0919;
+
+  /// No description provided for @engineText0920.
+  ///
+  /// In en, this message translates to:
+  /// **'SOCKS port must be between 1 and 65535.'**
+  String get engineText0920;
+
+  /// No description provided for @engineText0921.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP port must be between 1 and 65535.'**
+  String get engineText0921;
+
+  /// No description provided for @engineText0922.
+  ///
+  /// In en, this message translates to:
+  /// **'SOCKS and HTTP ports must be different.'**
+  String get engineText0922;
+
+  /// No description provided for @engineText0923.
+  ///
+  /// In en, this message translates to:
+  /// **'SOCKS port must be 60535 or below — the stats port is SOCKS + 5000 and must stay below 65536.'**
+  String get engineText0923;
+
+  /// No description provided for @engineText0924.
+  ///
+  /// In en, this message translates to:
+  /// **'SOCKS port {a} is already used by another engine — pick a different one.'**
+  String engineText0924(String a);
+
+  /// No description provided for @engineText0925.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP port {a} is already used by another engine — pick a different one.'**
+  String engineText0925(String a);
+
+  /// No description provided for @engineText0926.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP port must not be the stats port (SOCKS + 5000 = {a}).'**
+  String engineText0926(String a);
+
+  /// No description provided for @engineText0927.
+  ///
+  /// In en, this message translates to:
+  /// **'This tunnel carries no IPv6 — the \"IPv6 route\" setting is off (the v2rayNG default), so IPv6 is captured and dropped inside the tunnel (never sent direct) and apps fall back to IPv4 through it. Turn the setting on to carry IPv6.'**
+  String get engineText0927;
+
+  /// No description provided for @engineText0928.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read that file'**
+  String get engineText0928;
+
+  /// No description provided for @engineText0929.
+  ///
+  /// In en, this message translates to:
+  /// **'xray state unavailable'**
+  String get engineText0929;
+
+  /// No description provided for @engineText0930.
+  ///
+  /// In en, this message translates to:
+  /// **'config validation unavailable: {a}'**
+  String engineText0930(String a);
+
+  /// No description provided for @engineText0931.
+  ///
+  /// In en, this message translates to:
+  /// **'not a zap candidate: {a}'**
+  String engineText0931(String a);
+
+  /// No description provided for @engineText0932.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing answered at {a}:{b}. The address may be blocked on this network, or the server is down.'**
+  String engineText0932(String a, String b);
+
+  /// No description provided for @engineText0933.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill switch on — traffic is blocked. Reconnecting in {a}s (attempt {b} of {c}).'**
+  String engineText0933(String a, String b, String c);
+
+  /// No description provided for @engineText0934.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill switch on — traffic is blocked. Reconnecting in {a}s (attempt {b} of {c}). Traffic stays blocked until you disconnect.'**
+  String engineText0934(String a, String b, String c);
+
+  /// No description provided for @engineText0935.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection dropped — reconnecting in {a}s (attempt {b} of {c}).'**
+  String engineText0935(String a, String b, String c);
+
+  /// No description provided for @engineText0936.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection dropped — reconnecting in {a}s (attempt {b} of {c}). Traffic stays blocked until you disconnect.'**
+  String engineText0936(String a, String b, String c);
+
+  /// No description provided for @engineText0937.
+  ///
+  /// In en, this message translates to:
+  /// **'Unstable connection'**
+  String get engineText0937;
+
+  /// No description provided for @engineText0938.
+  ///
+  /// In en, this message translates to:
+  /// **'session age unknown'**
+  String get engineText0938;
+
+  /// No description provided for @engineText0939.
+  ///
+  /// In en, this message translates to:
+  /// **'session age {a} min'**
+  String engineText0939(String a);
+
+  /// No description provided for @engineText0940.
+  ///
+  /// In en, this message translates to:
+  /// **'the pass is already past its expiry'**
+  String get engineText0940;
+
+  /// No description provided for @engineText0941.
+  ///
+  /// In en, this message translates to:
+  /// **'pass expires in {a} min'**
+  String engineText0941(String a);
+
+  /// No description provided for @engineText0942.
+  ///
+  /// In en, this message translates to:
+  /// **'Mozilla pass renewed — {a}; {b}.'**
+  String engineText0942(String a, String b);
+
+  /// No description provided for @engineText0943.
+  ///
+  /// In en, this message translates to:
+  /// **'A filtering app ({a}) is installed and may fight Ember for the tunnel or filter its traffic.'**
+  String engineText0943(String a);
+
+  /// No description provided for @engineText0944.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel carried the request, but the exit did not identify itself.'**
+  String get engineText0944;
+
+  /// No description provided for @engineText0945.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} ({b}/{c}) is the best available on this network — about {d} ms across {e} good test(s).'**
+  String engineText0945(String a, String b, String c, String d, String e);
+
+  /// No description provided for @engineText0946.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} ({b}/{c}) is the best available on this network — about {d} ms across {e} good test(s), with {f} failed test(s) counted against it.'**
+  String engineText0946(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  );
+
+  /// No description provided for @engineText0947.
+  ///
+  /// In en, this message translates to:
+  /// **'the rule is conditioned on {a}, which Ember’s custom rule lists cannot express'**
+  String engineText0947(String a);
+
+  /// No description provided for @engineText0948.
+  ///
+  /// In en, this message translates to:
+  /// **'The server tried to redirect this fetch to an address that is not http(s) — it was refused.'**
+  String get engineText0948;
+
+  /// No description provided for @engineText0949.
+  ///
+  /// In en, this message translates to:
+  /// **'The DNS for {a} ({b}) does not match this tunnel\'s address families — the engine would drop every server and leave the tunnel with no resolver at all. Using {c} inside the tunnel instead.'**
+  String engineText0949(String a, String b, String c);
+
+  /// No description provided for @engineText0950.
+  ///
+  /// In en, this message translates to:
+  /// **'The tunnel DNS ({a}) is IPv6-only, but this session\'s TUN carries no IPv6 (the IPv6 route setting is off) — the engine would drop every server and leave the tunnel with no resolver at all. Using 1.1.1.1 inside the tunnel instead.'**
+  String engineText0950(String a);
+
+  /// No description provided for @engineText0951.
+  ///
+  /// In en, this message translates to:
+  /// **'extra endpoints ({a} not dialed)'**
+  String engineText0951(String a);
+
+  /// No description provided for @engineText0952.
+  ///
+  /// In en, this message translates to:
+  /// **'already up to date'**
+  String get engineText0952;
+
+  /// No description provided for @engineText0953.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline failed — nothing deleted.'**
+  String get engineText0953;
+
+  /// No description provided for @engineText0954.
+  ///
+  /// In en, this message translates to:
+  /// **'Update pipeline failed while applying results.'**
+  String get engineText0954;
+
+  /// No description provided for @engineText0955.
+  ///
+  /// In en, this message translates to:
+  /// **'The L3 bridge would not start'**
+  String get engineText0955;
+
+  /// No description provided for @engineText0956.
+  ///
+  /// In en, this message translates to:
+  /// **'The L3 bridge would not start: {a}'**
+  String engineText0956(String a);
+
+  /// No description provided for @engineText0957.
+  ///
+  /// In en, this message translates to:
+  /// **'The L3 bridge started but no traffic proved through it within 30 s — the session runs on the normal path instead.'**
+  String get engineText0957;
+
+  /// No description provided for @engineText0958.
+  ///
+  /// In en, this message translates to:
+  /// **'The session is AmneziaWG — switching needs a full reconnect.'**
+  String get engineText0958;
+
+  /// No description provided for @engineText0959.
+  ///
+  /// In en, this message translates to:
+  /// **'The session rides a wstunnel forwarder bound to the current peer — switching needs a full reconnect.'**
+  String get engineText0959;
+
+  /// No description provided for @engineText0960.
+  ///
+  /// In en, this message translates to:
+  /// **'The session is chained under {a} — switching needs a full reconnect.'**
+  String engineText0960(String a);
+
+  /// No description provided for @engineText0961.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} community strategy installed.'**
+  String engineText0961(String a);
+
+  /// No description provided for @engineText0962.
+  ///
+  /// In en, this message translates to:
+  /// **'{a} community strategies installed.'**
+  String engineText0962(String a);
+
+  /// No description provided for @engineText0963.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the KV namespace'**
+  String get engineText0963;
+
+  /// No description provided for @engineText0964.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not create the D1 database'**
+  String get engineText0964;
+
+  /// No description provided for @engineText0965.
+  ///
+  /// In en, this message translates to:
+  /// **'Worker setup failed ({a}).'**
+  String engineText0965(String a);
+
+  /// No description provided for @engineText0966.
+  ///
+  /// In en, this message translates to:
+  /// **'The Lantern core did not take the smart-routing change.'**
+  String get engineText0966;
+
+  /// No description provided for @engineText0967.
+  ///
+  /// In en, this message translates to:
+  /// **'the sandbox test did not answer: {a}'**
+  String engineText0967(String a);
+
+  /// No description provided for @engineText0968.
+  ///
+  /// In en, this message translates to:
+  /// **'the service check did not answer: {a}'**
+  String engineText0968(String a);
+
+  /// No description provided for @engineText0969.
+  ///
+  /// In en, this message translates to:
+  /// **'EmberWarp (no V2Ray profile)'**
+  String get engineText0969;
+
+  /// No description provided for @engineText0970.
+  ///
+  /// In en, this message translates to:
+  /// **'DPI Lab run cancelled: another engine connected while the run was measuring, so the network changed under the run.'**
+  String get engineText0970;
+
+  /// No description provided for @engineText0971.
+  ///
+  /// In en, this message translates to:
+  /// **'DPI Lab run cancelled: another app\'s VPN connected while the run was measuring, so the network changed under the run.'**
+  String get engineText0971;
+
+  /// No description provided for @engineText0972.
+  ///
+  /// In en, this message translates to:
+  /// **'DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.'**
+  String get engineText0972;
+
+  /// No description provided for @cfDoctorStepIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'idle'**
+  String get cfDoctorStepIdle;
+
+  /// No description provided for @cfDoctorStepTriage.
+  ///
+  /// In en, this message translates to:
+  /// **'triage'**
+  String get cfDoctorStepTriage;
+
+  /// No description provided for @cfDoctorStepAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'account'**
+  String get cfDoctorStepAccount;
+
+  /// No description provided for @cfDoctorStepPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'panel'**
+  String get cfDoctorStepPanel;
+
+  /// No description provided for @cfDoctorStepScanner.
+  ///
+  /// In en, this message translates to:
+  /// **'scanner'**
+  String get cfDoctorStepScanner;
+
+  /// No description provided for @cfDoctorStepConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'config'**
+  String get cfDoctorStepConfig;
+
+  /// No description provided for @cfDoctorStepMethods.
+  ///
+  /// In en, this message translates to:
+  /// **'methods'**
+  String get cfDoctorStepMethods;
+
+  /// No description provided for @cfDoctorStepVariants.
+  ///
+  /// In en, this message translates to:
+  /// **'variants'**
+  String get cfDoctorStepVariants;
+
+  /// No description provided for @cfDoctorStepDone.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get cfDoctorStepDone;
+
+  /// No description provided for @cfDoctorVerdictPass.
+  ///
+  /// In en, this message translates to:
+  /// **'PASS'**
+  String get cfDoctorVerdictPass;
+
+  /// No description provided for @cfDoctorVerdictDegraded.
+  ///
+  /// In en, this message translates to:
+  /// **'DEGRADED'**
+  String get cfDoctorVerdictDegraded;
+
+  /// No description provided for @cfDoctorVerdictFail.
+  ///
+  /// In en, this message translates to:
+  /// **'FAIL'**
+  String get cfDoctorVerdictFail;
+
+  /// No description provided for @cfDoctorVerdictSkipped.
+  ///
+  /// In en, this message translates to:
+  /// **'SKIPPED'**
+  String get cfDoctorVerdictSkipped;
 }
 
 class _AppLocalizationsDelegate

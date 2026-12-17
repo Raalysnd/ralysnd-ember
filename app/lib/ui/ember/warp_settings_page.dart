@@ -23,6 +23,7 @@ import 'ember_theme.dart';
 import 'cloudflare_page.dart';
 import 'map_widgets.dart';
 import 'warp_country_page.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openWarpSettings(
   BuildContext context,
@@ -180,7 +181,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
           // of overflowing the row at 320–360dp widths.
           Expanded(
             child: Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: Ember.dimStyle,
               overflow: TextOverflow.ellipsis,
             ),
@@ -197,7 +198,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                 for (final (v, name) in options)
                   DropdownMenuItem(
                     value: v,
-                    child: Text(name, overflow: TextOverflow.ellipsis),
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (name),
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
               ],
               onChanged: (v) {
@@ -215,7 +222,12 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
         padding: const EdgeInsets.only(bottom: 11),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: Ember.body)),
+            Expanded(
+              child: Text(
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
+                style: Ember.body,
+              ),
+            ),
             EmberToggle(
               label: label,
               value: value,
@@ -240,7 +252,10 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
       children: [
         // Build 2144 (reskin): section titles are the
         // samples' tracked orange micro-labels.
-        Text(title, style: Ember.microLabelOrange),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
+          style: Ember.microLabelOrange,
+        ),
         const SizedBox(height: 13),
         ...children,
         const Divider(color: MapUi.line, height: 1, thickness: 1),
@@ -433,8 +448,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   // MASQUE pins.
                   if (_w.protocol == 'wg') ...[
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWarpSettingsPageKnownEndpoints,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWarpSettingsPageKnownEndpoints),
+                      ),
                       style: Ember.body,
                     ),
                     const SizedBox(height: 6),
@@ -447,7 +465,10 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                         // and the shared ≥48dp tappable-chip hit area.
                         for (final ep in kKnownWarpEndpoints)
                           EmberChip(
-                            label: ep,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (ep),
+                            ),
                             selected: _v('peer') == ep,
                             onTap: () {
                               _fields['peer']?.text = _v('peer') == ep
@@ -460,8 +481,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWarpSettingsPagePinningSetsTheGateway,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWarpSettingsPagePinningSetsTheGateway),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -592,8 +616,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             .emberWarpSettingsPageEchLookupResolverDoh,
                       ),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWarpSettingsPageWithEchOnThe,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWarpSettingsPageWithEchOnThe),
+                      ),
                       style: Ember.caption,
                     ),
                   ]),
@@ -617,14 +644,19 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             onTap: () => widget.xray.setUnderlay('none'),
                           ),
                           EmberChip(
-                            label: AppLocalizations.of(context)
-                                .emberPsiphonPagesPsiphon,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberPsiphonPagesPsiphon),
+                            ),
                             selected: underlay == 'psiphon',
                             onTap: () => widget.xray.setUnderlay('psiphon'),
                           ),
                           EmberChip(
-                            label: AppLocalizations.of(context)
-                                .emberHomeEmberwarp,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context).emberHomeEmberwarp),
+                            ),
                             selected: underlay == 'warp',
                             onTap: () => widget.xray.setUnderlay('warp'),
                           ),
@@ -644,8 +676,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberWarpSettingsPageTheUnderlayEveryV2ray,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWarpSettingsPageTheUnderlayEveryV2ray),
+                    ),
                     style: Ember.caption,
                   ),
                 ]),
@@ -664,19 +699,25 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                           .emberWarpSettingsPageExitFinalmaskJson,
                     ),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWarpSettingsPageTheseTwoShapeThe,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWarpSettingsPageTheseTwoShapeThe),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
                 ),
                 _section(AppLocalizations.of(context).emberLabelIdentity, [
                   Text(
-                    ws.identityPresent
-                        ? AppLocalizations.of(context)
-                              .emberWarpSettingsPageAWarpIdentityIs
-                        : AppLocalizations.of(context)
-                              .emberWarpSettingsPageNoIdentityYetThe,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (ws.identityPresent
+                          ? AppLocalizations.of(context)
+                                .emberWarpSettingsPageAWarpIdentityIs
+                          : AppLocalizations.of(context)
+                                .emberWarpSettingsPageNoIdentityYetThe),
+                    ),
                     style: Ember.dimStyle,
                   ),
                   const SizedBox(height: 12),
@@ -688,10 +729,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                     runSpacing: 8,
                     children: [
                       EmberChip(
-                        label: _renewing
-                            ? AppLocalizations.of(context).busyRenewing
-                            : AppLocalizations.of(context)
-                                  .emberHomeRenewWarpKey,
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_renewing
+                              ? AppLocalizations.of(context).busyRenewing
+                              : AppLocalizations.of(context)
+                                    .emberHomeRenewWarpKey),
+                        ),
                         onTap: _renewing
                             ? null
                             : () async {
@@ -721,10 +765,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                               },
                       ),
                       EmberChip(
-                        label: _resetting
-                            ? AppLocalizations.of(context).busyResetting
-                            : AppLocalizations.of(context)
-                                  .emberWarpSettingsPageResetIdentity,
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_resetting
+                              ? AppLocalizations.of(context).busyResetting
+                              : AppLocalizations.of(context)
+                                    .emberWarpSettingsPageResetIdentity),
+                        ),
                         // Build 2092 (item 27): the reset
                         // discards the saved identity — it
                         // confirms first and shows busy.
@@ -756,7 +803,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                   ),
                   if (_renewNote != null) ...[
                     const SizedBox(height: 10),
-                    Text(_renewNote!, style: Ember.caption),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_renewNote!),
+                      ),
+                      style: Ember.caption,
+                    ),
                   ],
                   if (ws.logTail.isNotEmpty) ...[
                     const SizedBox(height: 12),
@@ -774,8 +827,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    AppLocalizations.of(context)
-                                        .emberWarpSettingsPageCoreLogTail,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberWarpSettingsPageCoreLogTail),
+                                    ),
                                     style: Ember.caption,
                                   ),
                                 ),
@@ -805,9 +861,12 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                             ),
                             const SizedBox(height: 6),
                             SelectableText(
-                              clipped
-                                  ? lines.skip(lines.length - 14).join('\n')
-                                  : ws.logTail,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (clipped
+                                    ? lines.skip(lines.length - 14).join('\n')
+                                    : ws.logTail),
+                              ),
                               style: Ember.caption,
                             ),
                           ],

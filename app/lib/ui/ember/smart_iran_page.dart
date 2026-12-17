@@ -56,6 +56,7 @@ import '../../l10n/app_localizations.dart';
 import '../../smart_iran/smart_iran.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The page. [prefs] is injectable for tests; when null the
 /// page owns one backed by `<filesDir>/smart_iran.json`
@@ -269,8 +270,11 @@ class _SmartIranPageState extends State<SmartIranPage> {
             ),
             const SizedBox(height: 8),
             Text(
-              '${l10n.smartIranOutsideCount(outsideCount.toString())} '
-              '${l10n.smartIranAppsNote}',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ('${l10n.smartIranOutsideCount(outsideCount.toString())} '
+                    '${l10n.smartIranAppsNote}'),
+              ),
               style: Ember.caption,
             ),
           ],
@@ -334,7 +338,10 @@ class _AppRow extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    app.label,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (app.label),
+                    ),
                     style: Ember.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -343,7 +350,10 @@ class _AppRow extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          app.package,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (app.package),
+                          ),
                           style: Ember.caption,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

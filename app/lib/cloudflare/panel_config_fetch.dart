@@ -35,9 +35,13 @@ import 'dart:typed_data';
 
 import 'package:pointycastle/digests/md5.dart';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'cloud_account.dart';
 import 'cloud_groups.dart';
 import '../arena/panel_error.dart';
+import '../xray/sub_fetcher.dart'
+    show openRedirectCheckedRequest, setCheckedRedirectHeaders;
 
 /// One panel HTTP answer. [setCookies] holds every `Set-Cookie`
 /// header's `name=value` part (donor Nova joins all of them; donor
@@ -57,30 +61,58 @@ class PanelFetchResponse {
 /// A panel HTTP call: method + URL, headers, optional body. The
 /// caller sets `Content-Type` itself (JSON for Gozargah, form for
 /// Nova) — the transport never guesses.
-typedef PanelFetchHttp =
-    Future<PanelFetchResponse> Function(
-      String method,
-      Uri url, {
-      Map<String, String>? headers,
-      String? body,
-    });
+typedef PanelFetchHttp = Future<PanelFetchResponse> Function(
+  String method,
+  Uri url, {
+  Map<String, String>? headers,
+  String? body,
+});
 
 /// The real transport: dart:io HttpClient, one client per call
 /// (donor: per-call OkHttp clients on the panel path; connect 15 s,
 /// read 30 s — the donor `UpdateNet.client(context, 15, 30)`).
+///
+/// Build 2208 round 3 (rescan LB8R2-1): redirects are followed
+/// MANUALLY with every hop checked, cleartext refused. The
+/// panel bodies are config material (UUIDs, subTokens,
+/// subscription links); an https workers.dev panel answering
+/// 302 to plain http used to be fetched cleartext under
+/// dart:io's automatic following and its body believed. An
+/// https→https hop serves exactly as before (the donor OkHttp
+/// method shape: a login POST 302 converts to GET), credential
+/// headers ride only same-origin hops, and a downgrade is
+/// refused before any socket to the target opens — the
+/// refusal's plain words reach the panel row as the error.
 Future<PanelFetchResponse> defaultPanelFetchHttp(
   String method,
   Uri url, {
   Map<String, String>? headers,
   String? body,
+  @visibleForTesting HttpClient? clientForTest,
 }) async {
-  final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+  final client = clientForTest ?? HttpClient();
+  client.connectionTimeout = const Duration(seconds: 15);
   try {
-    final req = await client.openUrl(method, url).timeout(const Duration(seconds: 15));
-    headers?.forEach(req.headers.set);
-    if (body != null) req.write(body);
-    final resp = await req.close().timeout(const Duration(seconds: 30));
-    final text = await resp.transform(utf8.decoder).join().timeout(const Duration(seconds: 30));
+    final resp = await openRedirectCheckedRequest(
+      client,
+      url,
+      method: method,
+      bodyBytes: body == null ? null : utf8.encode(body),
+      allowCleartext: false,
+      responseTimeout: const Duration(seconds: 30),
+      decorate: (req, headersMayRide, uri, hopMethod, hop) =>
+          setCheckedRedirectHeaders(
+            req,
+            headers,
+            original: url,
+            uri: uri,
+            hop: hop,
+          ),
+    );
+    final text = await resp
+        .transform(utf8.decoder)
+        .join()
+        .timeout(const Duration(seconds: 30));
     final cookies = <String>[];
     final raw = resp.headers[HttpHeaders.setCookieHeader];
     if (raw != null) {
@@ -89,7 +121,11 @@ Future<PanelFetchResponse> defaultPanelFetchHttp(
         if (pair.isNotEmpty) cookies.add(pair);
       }
     }
-    return PanelFetchResponse(status: resp.statusCode, body: text, setCookies: cookies);
+    return PanelFetchResponse(
+      status: resp.statusCode,
+      body: text,
+      setCookies: cookies,
+    );
   } finally {
     client.close(force: true);
   }
@@ -196,16 +232,19 @@ String gatewayVlessLink({
   final dial = (address?.isNotEmpty ?? false) ? address! : host;
   final target = dial.contains(':') && !dial.startsWith('[') ? '[$dial]' : dial;
   final pathValue = early > 0 ? '$wsPath?ed=$early' : wsPath;
-  final q = <(String, String)>[
-    ('encryption', 'none'),
-    ('security', 'tls'),
-    ('type', 'ws'),
-    ('host', host),
-    ('sni', host),
-    ('fp', fp),
-    ('alpn', 'http/1.1'),
-    ('path', pathValue),
-  ].map((e) => '${_gatewayFormEncode(e.$1)}=${_gatewayFormEncode(e.$2)}').join('&');
+  final q =
+      <(String, String)>[
+            ('encryption', 'none'),
+            ('security', 'tls'),
+            ('type', 'ws'),
+            ('host', host),
+            ('sni', host),
+            ('fp', fp),
+            ('alpn', 'http/1.1'),
+            ('path', pathValue),
+          ]
+          .map((e) => '${_gatewayFormEncode(e.$1)}=${_gatewayFormEncode(e.$2)}')
+          .join('&');
   return 'vless://$uuid@$target:$port?$q#${gatewayEncodeURIComponent(name)}';
 }
 
@@ -245,8 +284,7 @@ List<String> buildGatewayConfigs({
       if (!seen.add('${a.address}|$port')) continue;
       final kind = _gatewayKindNames[a.kind] ?? 'Domain';
       final tail =
-          (same ? '' : '-${a.address}') +
-          (usePorts.length > 1 ? '-$port' : '');
+          (same ? '' : '-${a.address}') + (usePorts.length > 1 ? '-$port' : '');
       out.add(
         gatewayVlessLink(
           uuid: uuid,
@@ -314,16 +352,19 @@ String applySniCamouflage(String uri, [Random? random]) {
   final base = withoutHash.substring(0, queryIdx);
   final query = withoutHash.substring(queryIdx + 1);
   final rnd = random ?? Random();
-  final params = query.split('&').map((param) {
-    final eq = param.indexOf('=');
-    if (eq == -1) return param;
-    final key = param.substring(0, eq);
-    final value = param.substring(eq + 1);
-    if (key == 'sni' || key == 'host') {
-      return '$key=${_mixedCaseSni(value, rnd)}';
-    }
-    return param;
-  }).join('&');
+  final params = query
+      .split('&')
+      .map((param) {
+        final eq = param.indexOf('=');
+        if (eq == -1) return param;
+        final key = param.substring(0, eq);
+        final value = param.substring(eq + 1);
+        if (key == 'sni' || key == 'host') {
+          return '$key=${_mixedCaseSni(value, rnd)}';
+        }
+        return param;
+      })
+      .join('&');
   return '$base?$params$fragment';
 }
 
@@ -366,9 +407,8 @@ List<String> novaSubscriptionLinks(String text) => text
 /// and the name is `Spider-<remark>` with spaces as `%20`.
 String spiderLink(String host, String uuid, String remark) {
   final path = Uri.encodeQueryComponent('/ws/$uuid');
-  final name = Uri.encodeQueryComponent(
-    'Spider-$remark',
-  ).replaceAll('+', '%20');
+  final name = Uri.encodeQueryComponent('Spider-$remark')
+      .replaceAll('+', '%20');
   return 'vless://$uuid@$host:443?encryption=none&security=tls&sni=$host'
       '&fp=chrome&type=ws&host=$host&path=$path#$name';
 }
@@ -503,17 +543,14 @@ class PanelConfigFetcher {
     // sanitised on the error, so the race can show it instead
     // of a bare status. The Cloud tab shows the same words.
     final detail = sanitizePanelErrorBody(body);
-    throw StateError(
-      detail.isEmpty ? 'HTTP $status' : 'HTTP $status: $detail',
-    );
+    throw StateError(detail.isEmpty ? 'HTTP $status' : 'HTTP $status: $detail');
   }
 
   String _trimUrl(String url) =>
       url.endsWith('/') ? url.substring(0, url.length - 1) : url;
 
-  List<(String, String)> _named(List<String> uris) => uris
-      .map((u) => (groupNodeNameOf(u), u))
-      .toList();
+  List<(String, String)> _named(List<String> uris) =>
+      uris.map((u) => (groupNodeNameOf(u), u)).toList();
 
   /// Donor `NetraPanel.configs`: GET `{url}/{subPath}/sub/raw?app=xray`,
   /// no auth, base64-decode if possible else raw, keep vless + trojan,
@@ -570,10 +607,7 @@ class PanelConfigFetcher {
     final r = await _http(
       method,
       Uri.parse(url),
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookie,
-      },
+      headers: {'Content-Type': 'application/json', 'Cookie': cookie},
       body: body == null ? null : jsonEncode(body),
     );
     if (r.status < 200 || r.status >= 300) _throwHttp(r.status, r.body);
@@ -597,9 +631,7 @@ class PanelConfigFetcher {
         subPath.isEmpty ||
         password == null ||
         password.isEmpty) {
-      throw StateError(
-        'The Gozargah panel is not installed on this account.',
-      );
+      throw StateError('The Gozargah panel is not installed on this account.');
     }
     final base = _trimUrl(url);
     final cookie = await _gozargahLogin(base, panelPath, password);
@@ -625,10 +657,7 @@ class PanelConfigFetcher {
     }
     final token = (user['subToken'] as String?) ?? '';
     if (token.isEmpty) throw StateError('Gozargah gave no subscription token.');
-    final r = await _http(
-      'GET',
-      Uri.parse('$base/$subPath/$token?app=v2ray'),
-    );
+    final r = await _http('GET', Uri.parse('$base/$subPath/$token?app=v2ray'));
     if (r.status < 200 || r.status >= 300) _throwHttp(r.status, r.body);
     final links = subscriptionLinks(decodeSubscriptionBody(r.body));
     if (links.isEmpty) {
@@ -722,7 +751,9 @@ class PanelConfigFetcher {
     if (url == null || url.isEmpty || token == null || token.isEmpty) {
       throw StateError('The Spider panel is not installed on this account.');
     }
-    final host = _trimUrl(url).replaceFirst('https://', '').replaceFirst('http://', '');
+    final host = _trimUrl(url)
+        .replaceFirst('https://', '')
+        .replaceFirst('http://', '');
     final r = await _http(
       'GET',
       Uri.parse('${_trimUrl(url)}/api/users'),

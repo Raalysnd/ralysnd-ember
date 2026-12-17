@@ -26,6 +26,7 @@ import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'qr_pages.dart';
 import 'sandbox_test_sheet.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openProfileEditor(
   BuildContext context,
@@ -749,7 +750,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     if (numericError != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(numericError),
+          content: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (numericError)),
+          ),
           duration: const Duration(seconds: 6),
         ),
       );
@@ -780,8 +783,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberProfileEditorAWireguardConfigNeeds,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberProfileEditorAWireguardConfigNeeds),
+            ),
           ),
           duration: Duration(seconds: 6),
         ),
@@ -855,7 +861,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     if (csFinding != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(csFinding),
+          content: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (csFinding)),
+          ),
           duration: const Duration(seconds: 6),
         ),
       );
@@ -871,8 +879,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberProfileEditorVlessEncryptionMustLook,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberProfileEditorVlessEncryptionMustLook),
+            ),
           ),
           duration: Duration(seconds: 6),
         ),
@@ -906,7 +917,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     if (pinFinding != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(pinFinding),
+          content: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (pinFinding)),
+          ),
           duration: const Duration(seconds: 6),
         ),
       );
@@ -1011,8 +1024,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                AppLocalizations.of(context)
-                    .emberProfileEditorTheCoreRejectedThis,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberProfileEditorTheCoreRejectedThis),
+                ),
               ),
               duration: Duration(seconds: 6),
             ),
@@ -1099,7 +1115,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         // Build 2056: a long label wraps to two lines
         // instead of truncating mid-word.
         label: Text(
-          label,
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Ember.faint, fontSize: Ember.fontBody),
@@ -1138,7 +1154,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           // (u…" at one line in its third of the row.
           Flexible(
             child: Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: Ember.dimStyle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -1155,7 +1171,15 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
               style: Ember.body,
               items: [
                 for (final (v, name) in options)
-                  DropdownMenuItem(value: v, child: Text(name)),
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (name),
+                      ),
+                    ),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) onChanged(v);
@@ -1172,7 +1196,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         padding: const EdgeInsets.only(bottom: 11),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: Ember.body)),
+            Expanded(
+              child: Text(
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
+                style: Ember.body,
+              ),
+            ),
             EmberToggle(
               label: label,
               value: value,
@@ -1195,7 +1224,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Ember.dimStyle),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: Ember.dimStyle,
+        ),
         const SizedBox(height: 7),
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -1203,7 +1235,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             children: [
               for (final (v, name) in options) ...[
                 EmberChip(
-                  label: name,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (name),
+                  ),
                   selected: v == current,
                   onTap: () => onPick(v),
                 ),
@@ -1269,9 +1304,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              e.message == 'wg-all-peers-failed'
-                  ? AppLocalizations.of(context).emberShellNoPeerOfThis
-                  : e.message,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e.message == 'wg-all-peers-failed'
+                    ? AppLocalizations.of(context).emberShellNoPeerOfThis
+                    : e.message),
+              ),
             ),
           ),
         );
@@ -1296,7 +1334,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+          ),
           const SizedBox(height: 13),
           ...children,
         ],
@@ -1319,8 +1360,19 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SizedBox(width: 92, child: Text(label, style: Ember.caption)),
-          Expanded(child: Text(value, style: Ember.body)),
+          SizedBox(
+            width: 92,
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              style: Ember.caption,
+            ),
+          ),
+          Expanded(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (value)),
+              style: Ember.body,
+            ),
+          ),
         ],
       ),
     );
@@ -1411,8 +1463,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           ),
           const SizedBox(height: 4),
           Text(
-            AppLocalizations.of(context)
-                .emberProfileEditorFromThisConfigu2019sGenerated,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberProfileEditorFromThisConfigu2019sGenerated),
+            ),
             style: Ember.caption,
           ),
           const SizedBox(height: 8),
@@ -1438,7 +1493,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                   children: [
                     Flexible(
                       child: Text(
-                        server,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (server),
+                        ),
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           fontSize: Ember.fontSmall,
@@ -1450,7 +1508,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                     if (dnsPresetNameFor(server) != null) ...[
                       const SizedBox(width: 8),
                       Text(
-                        dnsPresetNameFor(server)!,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (dnsPresetNameFor(server)!),
+                        ),
                         style: Ember.caption.copyWith(color: Ember.orange),
                       ),
                     ],
@@ -1458,7 +1519,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       const SizedBox(width: 8),
                       if (saved.dnsPingMs[server]! >= 0)
                         Text(
-                          '${latDigits(saved.dnsPingMs[server]!)} ms',
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('${latDigits(saved.dnsPingMs[server]!)} ms'),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontSmall,
                             fontWeight: FontWeight.w600,
@@ -1483,28 +1547,31 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           if (saved.dnsPingAtMs > 0) ...[
             const SizedBox(height: 2),
             Text(
-              AppLocalizations.of(context)
-                  .emberProfileEditorPerServerPingThrough(
-                    (DateTime.fromMillisecondsSinceEpoch(
-                      saved.dnsPingAtMs,
-                    ).year).toString(),
-                    (two(
-                      DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
-                          .month,
-                    )).toString(),
-                    (two(
-                      DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
-                          .day,
-                    )).toString(),
-                    (two(
-                      DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
-                          .hour,
-                    )).toString(),
-                    (two(
-                      DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
-                          .minute,
-                    )).toString(),
-                  ),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberProfileEditorPerServerPingThrough(
+                      (DateTime.fromMillisecondsSinceEpoch(
+                        saved.dnsPingAtMs,
+                      ).year).toString(),
+                      (two(
+                        DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
+                            .month,
+                      )).toString(),
+                      (two(
+                        DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
+                            .day,
+                      )).toString(),
+                      (two(
+                        DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
+                            .hour,
+                      )).toString(),
+                      (two(
+                        DateTime.fromMillisecondsSinceEpoch(saved.dnsPingAtMs)
+                            .minute,
+                      )).toString(),
+                    )),
+              ),
               style: Ember.caption,
             ),
           ],
@@ -1544,7 +1611,13 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           ),
           if (_dnsVerdict.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Text(_dnsVerdict, style: Ember.caption),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_dnsVerdict),
+              ),
+              style: Ember.caption,
+            ),
           ],
           const SizedBox(height: 6),
           Text(
@@ -1613,7 +1686,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           // in this configuration, so a scrim there never
           // reaches the scrolled content it exists to dim.
           title: Text(
-            widget.existing == null ? l.addManual : l.editProfile,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (widget.existing == null ? l.addManual : l.editProfile),
+            ),
             style: Ember.heading,
           ),
           actions: [
@@ -1701,8 +1777,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberProfileEditorTuicConnectsThroughThe,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(
+                                    context,
+                                  ).emberProfileEditorTuicConnectsThroughThe),
+                                ),
                                 style: Ember.dimStyle,
                               ),
                             ),
@@ -1724,8 +1804,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberProfileEditorAnytlsConnectsThroughThe,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(
+                                    context,
+                                  ).emberProfileEditorAnytlsConnectsThroughThe),
+                                ),
                                 style: Ember.dimStyle,
                               ),
                             ),
@@ -1750,13 +1834,16 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 11),
                         child: Text(
-                          _p.localName.isEmpty
-                              ? AppLocalizations.of(context)
-                                    .emberProfileEditorYourOwnLabelFor
-                              : AppLocalizations.of(context)
-                                    .emberProfileEditorServerNameYourLabel(
-                                      (_p.name).toString(),
-                                    ),
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (_p.localName.isEmpty
+                                ? AppLocalizations.of(context)
+                                      .emberProfileEditorYourOwnLabelFor
+                                : AppLocalizations.of(context)
+                                      .emberProfileEditorServerNameYourLabel(
+                                        (_p.name).toString(),
+                                      )),
+                          ),
                           style: Ember.dimStyle,
                         ),
                       ),
@@ -1824,8 +1911,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       Padding(
                         padding: EdgeInsets.only(bottom: 11),
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorTheDnsAboveTravels,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorTheDnsAboveTravels),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontSmall,
                             color: Ember.dim,
@@ -1847,15 +1937,19 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           Padding(
                             padding: EdgeInsets.only(bottom: 11),
                             child: Text(
-                              // Fix round (W-6): the credential
-                              // warning rides the same note — in
-                              // gateway mode the profile's SOCKS
-                              // username/password are sent to
-                              // whatever host the network claims is
-                              // its gateway, so a rogue access point
-                              // could harvest them.
-                              AppLocalizations.of(context)
-                                  .emberProfileEditorAddressTheCurrentNetwork,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ( // Fix round (W-6): the credential
+                                // warning rides the same note — in
+                                // gateway mode the profile's SOCKS
+                                // username/password are sent to
+                                // whatever host the network claims is
+                                // its gateway, so a rogue access point
+                                // could harvest them.
+                                AppLocalizations.of(
+                                  context,
+                                ).emberProfileEditorAddressTheCurrentNetwork),
+                              ),
                               style: TextStyle(
                                 fontSize: Ember.fontSmall,
                                 color: Ember.dim,
@@ -1887,7 +1981,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                     if (proto == Protocol.snell)
                       _text('cred', 'PSK', multiline: true, mono: true),
                     // Build 2127 (H2): Sudoku's key — a password
-                    // or a keypair, exactly what the server gave.
+                    // or a keypair)), exactly what the server gave.
                     if (proto == Protocol.sudoku)
                       _text(
                         'cred',
@@ -1959,7 +2053,10 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 11),
                           child: Text(
-                            _pluginNote(context),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (_pluginNote(context)),
+                            ),
                             style: Ember.dimStyle,
                           ),
                         ),
@@ -2010,8 +2107,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 11),
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorEmptyUsernameAndPassword,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorEmptyUsernameAndPassword),
+                          ),
                           style: Ember.caption,
                         ),
                       ),
@@ -2251,9 +2351,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  AppLocalizations.of(
-                                    context,
-                                  ).emberProfileEditorNoEncryptionThisConnection,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(
+                                      context,
+                                    ).emberProfileEditorNoEncryptionThisConnection),
+                                  ),
                                   style: Ember.dimStyle,
                                 ),
                               ),
@@ -2347,11 +2450,15 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 ? null
                                 : () => unawaited(_pinCurrent()),
                             child: Text(
-                              _pinning
-                                  ? AppLocalizations.of(context).busyReadingCaps
-                                  : AppLocalizations.of(
-                                      context,
-                                    ).emberProfileEditorPinCurrentCertificate,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (_pinning
+                                    ? AppLocalizations.of(context)
+                                          .busyReadingCaps
+                                    : AppLocalizations.of(
+                                        context,
+                                      ).emberProfileEditorPinCurrentCertificate),
+                              ),
                             ),
                           ),
                         ),
@@ -2381,7 +2488,13 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                         ),
                                         const SizedBox(width: 8),
                                         Expanded(
-                                          child: Text(f, style: Ember.dimStyle),
+                                          child: Text(
+                                            localizeEngineMessage(
+                                              AppLocalizations.of(context),
+                                              (f),
+                                            ),
+                                            style: Ember.dimStyle,
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -2419,8 +2532,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         // trust a specific certificate, set its
                         // SHA-256 pin above.
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorCertificateCheckCannotBe,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorCertificateCheckCannotBe),
+                          ),
                           style: Ember.caption,
                         ),
                     ]),
@@ -2476,8 +2592,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           Padding(
                             padding: const EdgeInsets.only(bottom: 11),
                             child: Text(
-                              AppLocalizations.of(context)
-                                  .emberProfileEditorTlsShapingNeedsSecurity,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberProfileEditorTlsShapingNeedsSecurity),
+                              ),
                               style: Ember.caption,
                             ),
                           ),
@@ -2488,8 +2607,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           (v) => _p.afTcpNoise = v,
                         ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorShapedConfigsAreChecked,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorShapedConfigsAreChecked),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -2521,14 +2643,20 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 'oob.0,_,12',
                               ])
                                 EmberChip(
-                                  label: preset,
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (preset),
+                                  ),
                                   onTap: () => setState(
                                     () => _fields['dialMode']?.text = preset,
                                   ),
                                 ),
                               EmberChip(
-                                label: AppLocalizations.of(context)
-                                    .emberMozillaBootstrapOff,
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberMozillaBootstrapOff),
+                                ),
                                 onTap: () => setState(
                                   () => _fields['dialMode']?.text = '',
                                 ),
@@ -2549,8 +2677,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             spacing: 8,
                             children: [
                               EmberChip(
-                                label: AppLocalizations.of(context)
-                                    .emberProfileEditorMergePreset,
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberProfileEditorMergePreset),
+                                ),
                                 onTap: () => setState(
                                   () => _fields['finalMask']?.text =
                                       '{"tcp":[{"type":"merge","settings":'
@@ -2558,8 +2689,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 ),
                               ),
                               EmberChip(
-                                label: AppLocalizations.of(context)
-                                    .emberSettingsClear,
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberSettingsClear),
+                                ),
                                 onTap: () => setState(
                                   () => _fields['finalMask']?.text = '',
                                 ),
@@ -2568,8 +2702,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           ),
                         ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorDialModeAppendsOne,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorDialModeAppendsOne),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -2617,8 +2754,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         (v) => setState(() => _p.hyCongestion = v),
                       ),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberProfileEditorHowTheQuicHandshake,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberProfileEditorHowTheQuicHandshake),
+                        ),
                         style: Ember.caption,
                       ),
                       if (_p.obfs.isNotEmpty)
@@ -2691,10 +2831,13 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       ),
                       if (anyTlsUnappliedFields(_p).isNotEmpty)
                         Text(
-                          AppLocalizations.of(context)
-                              .profileNotAppliedByEngine(
-                                anyTlsUnappliedFields(_p).join(', '),
-                              ),
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .profileNotAppliedByEngine(
+                                  anyTlsUnappliedFields(_p).join(', '),
+                                )),
+                          ),
                           style: Ember.caption,
                         ),
                     ]),
@@ -2816,19 +2959,25 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             .emberProfileEditorJ3ControlledJunkPacket,
                       ),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberProfileEditorTheseShapeTheWireguard,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberProfileEditorTheseShapeTheWireguard),
+                        ),
                         style: Ember.caption,
                       ),
                       Text(
-                        // Build 2106 (verification iteration 1, M2):
-                        // the blanket claim above does not hold for
-                        // J1–J3 — the WG Tunnel engine has no slot
-                        // for them. The editor is where J values are
-                        // deliberately entered, so it is where the
-                        // exception must be stated.
-                        AppLocalizations.of(context)
-                            .emberProfileEditorExceptionJ1J3Are,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ( // Build 2106 (verification iteration 1, M2):
+                          // the blanket claim above does not hold for
+                          // J1–J3 — the WG Tunnel engine has no slot
+                          // for them. The editor is where J values are
+                          // deliberately entered, so it is where the
+                          // exception must be stated.
+                          AppLocalizations.of(context)
+                              .emberProfileEditorExceptionJ1J3Are),
+                        ),
                         style: Ember.caption,
                       ),
                     ]),
@@ -2880,8 +3029,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 .emberProfileEditorObfsHost,
                           ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorVersion4IsWhat,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorVersion4IsWhat),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -2923,8 +3075,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             style: Ember.caption,
                           ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorLeaveSniEmptyTo,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorLeaveSniEmptyTo),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -2939,8 +3094,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             setState(() => _fields['mieruTransport']?.text = v),
                       ),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberProfileEditorServedByTheBundled,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberProfileEditorServedByTheBundled),
+                        ),
                         style: Ember.caption,
                       ),
                     ]),
@@ -2957,8 +3115,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           mono: true,
                         ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorNoServerIsNeeded,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorNoServerIsNeeded),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -2969,8 +3130,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           .emberProfileEditorOpenconnectViaSingBox,
                       [
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorTheServerAndPort,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorTheServerAndPort),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -3010,8 +3174,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           mono: true,
                         ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorSshTunnelsTcpOnly,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorSshTunnelsTcpOnly),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -3059,8 +3226,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             (v) => setState(() => _xicmpDgramMode = v),
                           ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorXdnsNeedsADomain,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorXdnsNeedsADomain),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -3102,20 +3272,29 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         )
                       else
                         Text(
-                          AppLocalizations.of(context)
-                              .profileTrustTunnelAntiDpiHttp3,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .profileTrustTunnelAntiDpiHttp3),
+                          ),
                           style: Ember.caption,
                         ),
                       Text(
-                        AppLocalizations.of(context)
-                            .profileTrustTunnelServedNote,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .profileTrustTunnelServedNote),
+                        ),
                         style: Ember.caption,
                       ),
                       // Build 2198: the start-up probe is
                       // disclosed where the profile is made.
                       Text(
-                        AppLocalizations.of(context)
-                            .profileTrustTunnelProbeNote,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .profileTrustTunnelProbeNote),
+                        ),
                         style: Ember.caption,
                       ),
                     ]),
@@ -3238,8 +3417,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           ),
                         ],
                         Text(
-                          AppLocalizations.of(context)
-                              .emberProfileEditorServedByTheBundled2,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberProfileEditorServedByTheBundled2),
+                          ),
                           style: Ember.caption,
                         ),
                       ],
@@ -3313,27 +3495,34 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                             const SizedBox(width: 9),
                             Expanded(
                               child: Text(
-                                !saved
-                                    ? AppLocalizations.of(context)
-                                          .emberProfileEditorSaveTheNodeTo
-                                    : connectedThis
-                                    ? AppLocalizations.of(
-                                        context,
-                                      ).emberProfileEditorConnectedViaThisNode
-                                    : selectedThis
-                                    ? AppLocalizations.of(
-                                        context,
-                                      ).emberProfileEditorSelectedNotConnected
-                                    : AppLocalizations.of(context)
-                                          .emberShellNotConnected,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (!saved
+                                      ? AppLocalizations.of(context)
+                                            .emberProfileEditorSaveTheNodeTo
+                                      : connectedThis
+                                      ? AppLocalizations.of(
+                                          context,
+                                        ).emberProfileEditorConnectedViaThisNode
+                                      : selectedThis
+                                      ? AppLocalizations.of(
+                                          context,
+                                        ).emberProfileEditorSelectedNotConnected
+                                      : AppLocalizations.of(context)
+                                            .emberShellNotConnected),
+                                ),
                                 style: Ember.body,
                               ),
                             ),
                             EmberChip(
-                              label: connectedThis
-                                  ? AppLocalizations.of(context)
-                                        .emberProfileRowDisconnect
-                                  : AppLocalizations.of(context).connectAction,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (connectedThis
+                                    ? AppLocalizations.of(context)
+                                          .emberProfileRowDisconnect
+                                    : AppLocalizations.of(context)
+                                          .connectAction),
+                              ),
                               selected: connectedThis,
                               // Build 2092 (item 42): inert while a
                               // connect cycle is in flight.

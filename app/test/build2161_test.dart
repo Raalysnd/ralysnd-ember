@@ -269,9 +269,7 @@ Set<String> _discoverFilesDirEntries() {
 Set<String> _discoverPrefNames() {
   final found = <String>{};
   final literal = RegExp(r'getSharedPreferences\(\s*"([^"]+)"');
-  final constRe = RegExp(
-    r'const val (?:PREFS|PREFS_NAME)\s*=\s*"([^"]+)"',
-  );
+  final constRe = RegExp(r'const val (?:PREFS|PREFS_NAME)\s*=\s*"([^"]+)"');
   for (final entity in Directory(_ktDir).listSync(recursive: true)) {
     if (entity is! File || !entity.path.endsWith('.kt')) continue;
     final src = entity.readAsStringSync();
@@ -420,9 +418,7 @@ void main() {
         if (disp != 'exclude') return;
         for (final xml in sections) {
           expect(
-            xml.contains(
-              '<exclude domain="sharedpref" path="$name.xml" />',
-            ),
+            xml.contains('<exclude domain="sharedpref" path="$name.xml" />'),
             isTrue,
             reason: 'sharedpref $name.xml must be excluded',
           );
@@ -1084,11 +1080,26 @@ void _checkpoint4Tests() {
       expect(c, contains('if (!settings.sidecarInPlaceRestart'));
       expect(c, contains('_sidecarInPlaceRestartUsed = true'));
       // Both supervision triggers route through it.
-      expect('if (!await _trySidecarInPlaceRestart())'.allMatches(c).length, 2);
+      // PIN UPDATED 2208r3: 2208r2 A4 made the restart
+      // tri-state (SidecarRestartOutcome) so a superseded
+      // restart never recovery-stops the new session —
+      // both triggers now capture the outcome and gate
+      // the recovery stop on sidecarRecoveryStopDue.
+      // One restart attempt per trigger, as before.
+      expect(
+        'final outcome = await _trySidecarInPlaceRestart();'
+            .allMatches(c)
+            .length,
+        2,
+      );
+      expect('if (!sidecarRecoveryStopDue('.allMatches(c).length, 2);
       // The restart reuses the session's own start path and
       // demands the session's own port back.
       expect(c, contains('final port = await _startSidecarFor(p);'));
-      expect(c, contains('if (port != sessionPort)')); // PIN UPDATED 2208 L4 generation guard
+      expect(
+        c,
+        contains('if (port != sessionPort)'),
+      ); // PIN UPDATED 2208 L4 generation guard
       // A fresh session re-arms the one restart.
       expect(c, contains('_sidecarInPlaceRestartUsed = false;'));
     });

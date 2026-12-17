@@ -42,6 +42,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_dialogs.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2116 (AB-05): assembles the backup's other-engine
 /// sections from whichever engine controllers the caller
@@ -581,14 +582,20 @@ class _SyncPageState extends State<SyncPage> {
             ),
             children: [
               Text(
-                AppLocalizations.of(context)
-                    .emberSyncYourConfigsSubscriptionsAnd,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberSyncYourConfigsSubscriptionsAnd),
+                ),
                 style: Ember.body.copyWith(color: Ember.dim),
               ),
               const SizedBox(height: 8),
               Text(
-                AppLocalizations.of(context)
-                    .emberSyncOpenvpnProfilesPsiphonSettings,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberSyncOpenvpnProfilesPsiphonSettings),
+                ),
                 style: Ember.body.copyWith(color: Ember.dim),
               ),
               const SizedBox(height: 16),
@@ -601,8 +608,11 @@ class _SyncPageState extends State<SyncPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalizations.of(context)
-                          .emberSyncGithubTokenGistScope,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberSyncGithubTokenGistScope),
+                      ),
                       style: Ember.body,
                     ),
                     const SizedBox(height: 8),
@@ -628,8 +638,11 @@ class _SyncPageState extends State<SyncPage> {
                     if (_tokenVaultFailed) ...[
                       const SizedBox(height: 8),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberSyncTheSecureVaultRefused,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberSyncTheSecureVaultRefused),
+                        ),
                         style: Ember.body.copyWith(color: Ember.red),
                       ),
                     ],
@@ -818,7 +831,10 @@ class _SyncPageState extends State<SyncPage> {
                     if (_status.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(
-                        _status,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_status),
+                        ),
                         style: Ember.body.copyWith(
                           color: _statusError ? Ember.red : Ember.dim,
                         ),

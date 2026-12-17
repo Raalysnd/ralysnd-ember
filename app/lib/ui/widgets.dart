@@ -13,6 +13,7 @@ import 'country_names.dart';
 import 'ember/ember_theme.dart';
 import 'ember/map_widgets.dart';
 import 'local_country_names.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// Where a Firefox Account is made: Mozilla's site.
 const firefoxAccountSignUpUrl = 'https://accounts.firefox.com/';
@@ -378,7 +379,10 @@ class CountryFlag extends StatelessWidget {
       alignment: Alignment.center,
       color: scheme.secondaryContainer,
       child: Text(
-        code.toUpperCase(),
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (code.toUpperCase()),
+        ),
         style: TextStyle(
           fontSize: height * 0.45,
           fontWeight: FontWeight.w700,
@@ -503,7 +507,10 @@ class PageTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => OwnTopBar.of(context)
       ? const SizedBox.shrink()
-      : Text(text, style: Theme.of(context).textTheme.headlineSmall);
+      : Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+          style: Theme.of(context).textTheme.headlineSmall,
+        );
 }
 
 /// A titled card section.
@@ -553,7 +560,10 @@ class Panel extends StatelessWidget {
                 ],
                 Expanded(
                   child: Text(
-                    title!,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (title!),
+                    ),
                     style: emberHosted
                         ? Ember.body.copyWith(
                             fontWeight: FontWeight.w700,
@@ -628,8 +638,10 @@ class QuotaBar extends StatelessWidget {
                 top: -3,
                 bottom: -3,
                 child: Tooltip(
-                  message: AppLocalizations.of(context)
-                      .switchAt(threshold.round()),
+                  message: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context).switchAt(threshold.round())),
+                  ),
                   child: Container(width: 2, color: scheme.onSurfaceVariant),
                 ),
               ),
@@ -666,7 +678,7 @@ class Pill extends StatelessWidget {
             const SizedBox(width: 5),
           ],
           Text(
-            text,
+            localizeEngineMessage(AppLocalizations.of(context), (text)),
             style: Theme.of(context).textTheme.labelMedium?.copyWith(color: c),
           ),
         ],
@@ -702,7 +714,9 @@ void showError(BuildContext context, String message) {
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
-        content: Text(message),
+        content: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (message)),
+        ),
         behavior: SnackBarBehavior.floating,
         width: 520,
       ),
@@ -722,22 +736,28 @@ PopupMenuItem<void> checkMenuItem({
   // icon-only, invisible to TalkBack. Carry it (and the
   // name) in semantics; the visual row is excluded so
   // the name is not announced twice.
-  child: Semantics(
-    label: label,
-    checked: checked,
-    excludeSemantics: true,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          checked
-              ? Icons.check_box_rounded
-              : Icons.check_box_outline_blank_rounded,
-          size: 22,
-        ),
-        const SizedBox(width: 12),
-        Flexible(child: Text(label)),
-      ],
+  child: Builder(
+    builder: (context) => Semantics(
+      label: localizeEngineMessage(AppLocalizations.of(context), (label)),
+      checked: checked,
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            checked
+                ? Icons.check_box_rounded
+                : Icons.check_box_outline_blank_rounded,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+            ),
+          ),
+        ],
+      ),
     ),
   ),
 );
@@ -766,14 +786,22 @@ class LabeledSwitch extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           // A narrow phone, or a long name: the name gives way.
-          Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+          Flexible(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
           const SizedBox(width: 4),
           Transform.scale(
             scale: 0.75,
             // Build 2207 (C-1): the name beside the raw
             // Switch is a separate node; label the switch.
             child: Semantics(
-              label: label,
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (label),
+              ),
               child: Switch(value: value, onChanged: onChanged),
             ),
           ),

@@ -52,14 +52,11 @@ class WgEndpointWinner {
     'provenAtMs': provenAtMs,
   };
 
-  factory WgEndpointWinner.fromJson(Map<String, dynamic> j) =>
-      WgEndpointWinner(
-        endpoint: (j['endpoint'] as String?) ?? '',
-        networkKey: persistedNetworkKey(
-          (j['networkKey'] as String?) ?? '',
-        ),
-        provenAtMs: (j['provenAtMs'] as num?)?.toInt() ?? 0,
-      );
+  factory WgEndpointWinner.fromJson(Map<String, dynamic> j) => WgEndpointWinner(
+    endpoint: (j['endpoint'] as String?) ?? '',
+    networkKey: persistedNetworkKey((j['networkKey'] as String?) ?? ''),
+    provenAtMs: (j['provenAtMs'] as num?)?.toInt() ?? 0,
+  );
 }
 
 /// One demotion: [endpoint] refused data on the network
@@ -85,9 +82,7 @@ class WgEndpointDemotion {
   factory WgEndpointDemotion.fromJson(Map<String, dynamic> j) =>
       WgEndpointDemotion(
         endpoint: (j['endpoint'] as String?) ?? '',
-        networkKey: persistedNetworkKey(
-          (j['networkKey'] as String?) ?? '',
-        ),
+        networkKey: persistedNetworkKey((j['networkKey'] as String?) ?? ''),
         untilMs: (j['untilMs'] as num?)?.toInt() ?? 0,
       );
 }
@@ -96,8 +91,17 @@ class WgEndpointMemory {
   WgEndpointMemory({
     List<WgEndpointWinner>? winners,
     List<WgEndpointDemotion>? demotions,
+    this.migratedLegacyKeys = false,
   }) : winners = winners ?? <WgEndpointWinner>[],
        demotions = demotions ?? <WgEndpointDemotion>[];
+
+  /// Build 2208 round 3 (LB8R2-2): [fromJson] decoded at
+  /// least one legacy raw-SSID network key (hashed in
+  /// memory). The owning controller rewrites the file in
+  /// the same load when this is set, so the plaintext
+  /// SSID does not stay on disk until the next proof or
+  /// refusal record — possibly forever.
+  final bool migratedLegacyKeys;
 
   /// Build 2164 (WS-2(c)): how long a data-refusing
   /// endpoint stays demoted — 30 minutes, persistent
@@ -117,10 +121,7 @@ class WgEndpointMemory {
   bool isDemoted(String endpoint, String networkKey, int nowMs) {
     final key = persistedNetworkKey(networkKey);
     return demotions.any(
-      (d) =>
-          d.endpoint == endpoint &&
-          d.networkKey == key &&
-          d.untilMs > nowMs,
+      (d) => d.endpoint == endpoint && d.networkKey == key && d.untilMs > nowMs,
     );
   }
 
@@ -202,6 +203,12 @@ class WgEndpointMemory {
       return d.endpoint.isEmpty ? null : d;
     }
 
+    bool legacyKey(Object? e) {
+      if (e is! Map) return false;
+      final raw = e['networkKey'];
+      return raw is String && persistedNetworkKey(raw) != raw;
+    }
+
     return WgEndpointMemory(
       winners: [
         for (final e in (j['winners'] as List?) ?? const [])
@@ -211,6 +218,9 @@ class WgEndpointMemory {
         for (final e in (j['demotions'] as List?) ?? const [])
           if (demotion(e) != null) demotion(e)!,
       ],
+      migratedLegacyKeys:
+          ((j['winners'] as List?) ?? const []).any(legacyKey) ||
+          ((j['demotions'] as List?) ?? const []).any(legacyKey),
     );
   }
 }

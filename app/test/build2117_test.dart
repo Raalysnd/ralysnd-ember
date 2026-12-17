@@ -132,7 +132,27 @@ void main() {
     'emberWidgetsTiNgViT',
     'emberOverviewPageText',
     'emberFilteringProbeSniName',
-  };
+      // Build 2208 round 3 (lane C): Psiphon transport proper
+    // names (SSH/QUIC/Conjure) and engineText templates whose
+    // only text is a protocol/product proper noun or format
+    // token (HTTP/GraphQL/VIP/RegionHop/SOCKS/Control D/
+    // Google Play/Config Studio) — identical by design.
+    'psiphonTransportSsh',
+    'psiphonTransportQuic',
+    'psiphonTransportConjure',
+    'engineText0020',
+    'engineText0057',
+    'engineText0112',
+    'engineText0120',
+    'engineText0198',
+    'engineText0209',
+    'engineText0328',
+    'engineText0346',
+    'engineText0347',
+    'engineText0348',
+    'engineText0506',
+    'engineText0659',
+};
 
   Set<String> placeholders(String s) => RegExp(r'\{([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|\})')
       .allMatches(s)

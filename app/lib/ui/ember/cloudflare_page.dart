@@ -43,6 +43,7 @@ import 'arena_page.dart';
 import 'cloud_group_page.dart';
 import 'cloud_received_module.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openCloudflarePage(BuildContext context, {XrayController? xray}) =>
     Navigator.of(context)
@@ -386,7 +387,13 @@ class _CloudflarePageState extends State<CloudflarePage> {
       e is StateError ? e.message : e.toString();
 
   void _toast(String text) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+        ),
+      ),
+    );
   }
 
   Future<void> _deployGst() async {
@@ -446,7 +453,13 @@ class _CloudflarePageState extends State<CloudflarePage> {
                   borderRadius: BorderRadius.circular(Ember.radiusControl),
                   border: Border.all(color: Ember.orange),
                 ),
-                child: Text(_error!, style: Ember.body),
+                child: Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_error!),
+                  ),
+                  style: Ember.body,
+                ),
               ),
             _section(l10n.cloudflareAccounts, [
               if (_list.isEmpty)
@@ -459,7 +472,12 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     for (final a in _list)
                       DropdownMenuItem(
                         value: a,
-                        child: Text('${a.name} — ${a.accountId}'),
+                        child: Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('${a.name} — ${a.accountId}'),
+                          ),
+                        ),
                       ),
                   ],
                   onChanged: (a) {
@@ -476,26 +494,41 @@ class _CloudflarePageState extends State<CloudflarePage> {
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Text(
-                    '${l10n.cloudflareScheme}: ${_selected!.authScheme ?? l10n.cloudflareUnknown} · '
-                    '${_selected!.isEmailVerified ? l10n.cloudflareVerified : l10n.cloudflareUnverified}',
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ('${l10n.cloudflareScheme}: ${_selected!.authScheme ?? l10n.cloudflareUnknown} · '
+                          '${_selected!.isEmailVerified ? l10n.cloudflareVerified : l10n.cloudflareUnverified}'),
+                    ),
                     style: Ember.caption,
                   ),
                 ),
             ]),
             _section(l10n.cloudflareRelayTitle, [
               Text(
-                _relayUrl ?? l10n.cloudflareRelayNotDeployed,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_relayUrl ?? l10n.cloudflareRelayNotDeployed),
+                ),
                 style: Ember.body,
               ),
               if (_relayUrl != null)
                 Text(
-                  '${l10n.cloudflareVersion}: $_relayVersion',
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ('${l10n.cloudflareVersion}: $_relayVersion'),
+                  ),
                   style: Ember.caption,
                 ),
               if (_deployStep != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(_deployStep!, style: Ember.caption),
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_deployStep!),
+                    ),
+                    style: Ember.caption,
+                  ),
                 ),
               const SizedBox(height: 8),
               FilledButton(
@@ -584,9 +617,14 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     return Padding(
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        AppLocalizations.of(
-                          context,
-                        ).cloudflareErrorsLast24('$total', worstHour, '$worst'),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context).cloudflareErrorsLast24(
+                            '$total',
+                            worstHour,
+                            '$worst',
+                          )),
+                        ),
                         style: Ember.caption,
                       ),
                     );
@@ -704,11 +742,14 @@ class _CloudflarePageState extends State<CloudflarePage> {
                   TextButton(
                     onPressed: _busy ? null : () => _deploy(deployer),
                     child: Text(
-                      installed
-                          ? AppLocalizations.of(context)
-                                .cloudflareUpdateOnCloudflare
-                          : AppLocalizations.of(context)
-                                .cloudflareInstallOnCloudflare,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (installed
+                            ? AppLocalizations.of(context)
+                                  .cloudflareUpdateOnCloudflare
+                            : AppLocalizations.of(context)
+                                  .cloudflareInstallOnCloudflare),
+                      ),
                     ),
                   ),
                   // Build 2178: the last deploy failure, on the row
@@ -718,7 +759,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 8),
                       child: Text(
-                        _deployErrors[deployer.engine]!,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_deployErrors[deployer.engine]!),
+                        ),
                         style: Ember.body,
                       ),
                     ),
@@ -740,11 +784,14 @@ class _CloudflarePageState extends State<CloudflarePage> {
                             const SizedBox(width: 12),
                             Expanded(
                               child: Text(
-                                fetching
-                                    ? AppLocalizations.of(context)
-                                          .cloudflareGettingConfigs
-                                    : AppLocalizations.of(context)
-                                          .cloudflareGetConfigs,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (fetching
+                                      ? AppLocalizations.of(context)
+                                            .cloudflareGettingConfigs
+                                      : AppLocalizations.of(context)
+                                            .cloudflareGetConfigs),
+                                ),
                                 style: Ember.body,
                               ),
                             ),
@@ -794,10 +841,29 @@ class _CloudflarePageState extends State<CloudflarePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: Ember.body),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (title),
+                      ),
+                      style: Ember.body,
+                    ),
                     if (url != null && url.isNotEmpty)
-                      Text(url, style: Ember.caption),
-                    if (trailing != null) Text(trailing, style: Ember.caption),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (url),
+                        ),
+                        style: Ember.caption,
+                      ),
+                    if (trailing != null)
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (trailing),
+                        ),
+                        style: Ember.caption,
+                      ),
                   ],
                 ),
               ),
@@ -815,7 +881,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading,
+          ),
           const SizedBox(height: 8),
           ...children,
         ],

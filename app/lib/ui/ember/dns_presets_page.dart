@@ -31,6 +31,7 @@ import '../../xray/xray_platform.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Which DNS field the picker fills — the value a preset
 /// contributes differs per field (see [DnsPreset]).
@@ -106,10 +107,16 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
+          style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+        ),
         if (caption != null) ...[
           const SizedBox(height: 4),
-          Text(caption, style: Ember.caption),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (caption)),
+            style: Ember.caption,
+          ),
         ],
         const SizedBox(height: 10),
         MapGlass(
@@ -151,7 +158,10 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                     children: [
                       Flexible(
                         child: Text(
-                          p.name,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (p.name),
+                          ),
                           style: const TextStyle(
                             fontSize: Ember.fontTitle,
                             fontWeight: FontWeight.w500,
@@ -186,7 +196,10 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    p.addressLine,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (p.addressLine),
+                    ),
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: Ember.fontSmall,
@@ -198,7 +211,10 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                   if (fillLine != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      fillLine,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (fillLine),
+                      ),
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: Ember.fontSmall,
@@ -218,7 +234,10 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
               const SizedBox(width: 10),
               if (result >= 0)
                 Text(
-                  '${latDigits(result)} ms',
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ('${latDigits(result)} ms'),
+                  ),
                   style: TextStyle(
                     fontSize: Ember.fontSmall,
                     fontWeight: FontWeight.w600,
@@ -270,10 +289,14 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
           padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
           children: [
             Text(
-              remote
-                  ? AppLocalizations.of(context).emberDnsPresetsPageTapAPresetTo
-                  : AppLocalizations.of(context)
-                        .emberDnsPresetsPageTapAPresetTo2,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (remote
+                    ? AppLocalizations.of(context)
+                          .emberDnsPresetsPageTapAPresetTo
+                    : AppLocalizations.of(context)
+                          .emberDnsPresetsPageTapAPresetTo2),
+              ),
               style: Ember.caption,
             ),
             const SizedBox(height: 12),
@@ -290,18 +313,21 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    // 2208 (L1): an adopted Bridge session is
-                    // up but has no SOCKS port, so the probe
-                    // still goes direct — the caption says
-                    // both halves instead of "no connection".
-                    widget.xray?.bridgeSessionActive == true
-                        ? AppLocalizations.of(context)
-                              .emberDnsPresetsPageProbedDirectlyBridgeUp
-                        : widget.xray?.state.running == true
-                        ? AppLocalizations.of(context)
-                              .emberDnsPresetsPageProbedThroughTheCurrent
-                        : AppLocalizations.of(context)
-                              .emberDnsPresetsPageProbedDirectlyNoConnection,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ( // 2208 (L1): an adopted Bridge session is
+                      // up but has no SOCKS port, so the probe
+                      // still goes direct — the caption says
+                      // both halves instead of "no connection".
+                      widget.xray?.bridgeSessionActive == true
+                          ? AppLocalizations.of(context)
+                                .emberDnsPresetsPageProbedDirectlyBridgeUp
+                          : widget.xray?.state.running == true
+                          ? AppLocalizations.of(context)
+                                .emberDnsPresetsPageProbedThroughTheCurrent
+                          : AppLocalizations.of(context)
+                                .emberDnsPresetsPageProbedDirectlyNoConnection),
+                    ),
                     style: Ember.caption,
                   ),
                 ),

@@ -36,6 +36,7 @@ import 'ember_sync.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'qr_pages.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Characters of sealed payload per QR code — small
 /// enough for a phone camera to read across a room.
@@ -278,8 +279,11 @@ class _PairingExportPageState extends State<PairingExportPage> {
           ),
           children: [
             Text(
-              AppLocalizations.of(context)
-                  .emberPairingYourConfigsAndSubscriptions,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberPairingYourConfigsAndSubscriptions),
+              ),
               style: Ember.body,
             ),
             const SizedBox(height: 14),
@@ -296,7 +300,13 @@ class _PairingExportPageState extends State<PairingExportPage> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
-                Text(_error!, style: Ember.caption.copyWith(color: Ember.red)),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_error!),
+                  ),
+                  style: Ember.caption.copyWith(color: Ember.red),
+                ),
               ],
               const SizedBox(height: 12),
               EmberButton(
@@ -500,27 +510,30 @@ class _PairingImportPageState extends State<PairingImportPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(
-                context,
-              ).emberPairingTransferredConfigsSubscriptions(
-                (result.profiles).toString(),
-                (result.subscriptions).toString(),
-                (result.skipped > 0
-                        ? AppLocalizations.of(context)
-                              .emberPairingSkippedSuffix(
-                                (result.skipped).toString(),
-                              )
-                        : '')
-                    .toString(),
-                (result.notes.isNotEmpty ? ' ${result.notes.join(' ')}' : '')
-                    .toString(),
-                (engineFailures.isEmpty
-                        ? ''
-                        : AppLocalizations.of(context)
-                              .emberPairingSectionsNotApplied(
-                                (engineFailures.join(', ')).toString(),
-                              ))
-                    .toString(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(
+                  context,
+                ).emberPairingTransferredConfigsSubscriptions(
+                  (result.profiles).toString(),
+                  (result.subscriptions).toString(),
+                  (result.skipped > 0
+                          ? AppLocalizations.of(context)
+                                .emberPairingSkippedSuffix(
+                                  (result.skipped).toString(),
+                                )
+                          : '')
+                      .toString(),
+                  (result.notes.isNotEmpty ? ' ${result.notes.join(' ')}' : '')
+                      .toString(),
+                  (engineFailures.isEmpty
+                          ? ''
+                          : AppLocalizations.of(context)
+                                .emberPairingSectionsNotApplied(
+                                  (engineFailures.join(', ')).toString(),
+                                ))
+                      .toString(),
+                )),
               ),
             ),
           ),
@@ -573,7 +586,10 @@ class _PairingImportPageState extends State<PairingImportPage> {
                   ),
                 ),
               const SizedBox(height: 12),
-              Text(_status, style: Ember.body),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (_status)),
+                style: Ember.body,
+              ),
               if (!complete) ...[
                 const SizedBox(height: 10),
                 Row(

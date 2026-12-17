@@ -400,7 +400,14 @@ class AetherController extends ChangeNotifier {
     _wgMemoryLoaded = true;
     try {
       final doc = await (await _wgMemoryAtomicStore()).read();
-      if (doc != null) _wgMemory = WgEndpointMemory.fromJson(doc);
+      if (doc != null) {
+        _wgMemory = WgEndpointMemory.fromJson(doc);
+        // Build 2208 round 3 (LB8R2-2): a legacy raw-SSID
+        // key was hashed on decode — rewrite the file in
+        // this same load so the plaintext leaves disk
+        // now, not at the next proof/refusal record.
+        if (_wgMemory.migratedLegacyKeys) await _saveWgMemory();
+      }
     } catch (_) {
       // Best-effort: an unreadable memory is an empty one.
     }

@@ -5,9 +5,11 @@
 /// build 2074 (audit item 8/18 family).
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The app's one confirmation dialog: [title], a plain [message]
 /// (callers name the thing being acted on), a dim Cancel and an
@@ -33,17 +35,29 @@ Future<bool> showEmberConfirm(
         borderRadius: BorderRadius.circular(Ember.radiusPanel),
         side: const BorderSide(color: Ember.line),
       ),
-      title: Text(title, style: Ember.heading),
-      content: Text(message, style: Ember.dimStyle),
+      title: Text(
+        localizeEngineMessage(AppLocalizations.of(context), (title)),
+        style: Ember.heading,
+      ),
+      content: Text(
+        localizeEngineMessage(AppLocalizations.of(context), (message)),
+        style: Ember.dimStyle,
+      ),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
-          child: Text(cancelLabel ?? AppLocalizations.of(context).emberShellCancel, style: const TextStyle(color: Ember.dim)),
+          child: Text(
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (cancelLabel ?? AppLocalizations.of(context).emberShellCancel),
+            ),
+            style: const TextStyle(color: Ember.dim),
+          ),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: Text(
-            confirmLabel,
+            localizeEngineMessage(AppLocalizations.of(context), (confirmLabel)),
             style: const TextStyle(color: Ember.orange),
           ),
         ),
@@ -72,7 +86,10 @@ Future<T?> showEmberFormDialog<T>(
       borderRadius: BorderRadius.circular(Ember.radiusPanel),
       side: const BorderSide(color: Ember.line),
     ),
-    title: Text(title, style: Ember.heading),
+    title: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (title)),
+      style: Ember.heading,
+    ),
     scrollable: true,
     content: content,
     actions: actions,

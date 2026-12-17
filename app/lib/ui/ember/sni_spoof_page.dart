@@ -14,6 +14,7 @@ import '../../l10n/app_localizations.dart';
 import '../../xray/sni_spoof.dart';
 import '../../xray/xray_controller.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class SniSpoofPage extends StatefulWidget {
   const SniSpoofPage({super.key, required this.xray});
@@ -104,20 +105,27 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  rules[i].label,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (rules[i].label),
+                                  ),
                                   style: Ember.heading.copyWith(
                                     fontSize: Ember.fontBody,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  rules[i].method.isEmpty
-                                      ? AppLocalizations.of(context)
-                                            .emberSniSpoofPageCoreDefaultMethod
-                                      : AppLocalizations.of(context)
-                                            .emberSniSpoofPageMethod(
-                                              (rules[i].method).toString(),
-                                            ),
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (rules[i].method.isEmpty
+                                        ? AppLocalizations.of(
+                                            context,
+                                          ).emberSniSpoofPageCoreDefaultMethod
+                                        : AppLocalizations.of(context)
+                                              .emberSniSpoofPageMethod(
+                                                (rules[i].method).toString(),
+                                              )),
+                                  ),
                                   style: Ember.body,
                                 ),
                               ],
@@ -125,8 +133,11 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
                           ),
                           Semantics(
                             button: true,
-                            label: AppLocalizations.of(context)
-                                .emberSniSpoofPageEditRule,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberSniSpoofPageEditRule),
+                            ),
                             onTap: () => _editRule(rules[i]),
                             excludeSemantics: true,
                             child: IconButton(
@@ -142,8 +153,11 @@ class _SniSpoofPageState extends State<SniSpoofPage> {
                           ),
                           Semantics(
                             button: true,
-                            label: AppLocalizations.of(context)
-                                .emberSniSpoofPageDeleteRule,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberSniSpoofPageDeleteRule),
+                            ),
                             onTap: () => _deleteRule(rules[i]),
                             excludeSemantics: true,
                             child: IconButton(
@@ -228,9 +242,12 @@ class _RuleDialogState extends State<_RuleDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(
-        widget.existing == null
-            ? AppLocalizations.of(context).emberSniSpoofPageAddARule
-            : AppLocalizations.of(context).emberSniSpoofPageEditRule,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (widget.existing == null
+              ? AppLocalizations.of(context).emberSniSpoofPageAddARule
+              : AppLocalizations.of(context).emberSniSpoofPageEditRule),
+        ),
         style: Ember.heading,
       ),
       content: Column(
@@ -260,15 +277,20 @@ class _RuleDialogState extends State<_RuleDialog> {
             runSpacing: 7,
             children: [
               EmberChip(
-                label: AppLocalizations.of(context)
-                    .emberSniSpoofPageCoreDefault,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context).emberSniSpoofPageCoreDefault),
+                ),
                 compact: true,
                 selected: _method.isEmpty,
                 onTap: () => setState(() => _method = ''),
               ),
               for (final m in sniSpoofMethods)
                 EmberChip(
-                  label: m,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (m),
+                  ),
                   compact: true,
                   selected: _method == m,
                   onTap: () => setState(() => _method = m),

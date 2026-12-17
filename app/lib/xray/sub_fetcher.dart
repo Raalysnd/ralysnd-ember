@@ -694,8 +694,62 @@ Future<HttpClientResponse> openRedirectCheckedGet(
   required Duration responseTimeout,
   required void Function(HttpClientRequest request, bool headersMayRide)
   decorate,
+}) => openRedirectCheckedRequest(
+  client,
+  original,
+  method: 'GET',
+  allowCleartext: allowCleartext,
+  responseTimeout: responseTimeout,
+  decorate: (request, headersMayRide, uri, method, hop) =>
+      decorate(request, headersMayRide),
+);
+
+/// Build 2208 round 3 (rescan LB8R2-1): the same checked
+/// manual-redirect shape for the trusted-body transports
+/// that are not plain GETs — provider DoH (POST), the
+/// panel config fetch and the Cloudflare/deployer HTTP
+/// layer (GET/POST/PUT). dart:io's automatic following
+/// re-validated nothing, so an https panel/resolver that
+/// answered 302 to plain http was fetched cleartext and
+/// its body (DNS answers pinned into the config, panel
+/// UUIDs/subTokens/subscription links) believed.
+///
+/// Method handling is the donor OkHttp shape: 307/308
+/// preserve method + body; 303 converts to GET (HEAD
+/// stays HEAD); 301/302 convert a non-GET/HEAD method
+/// to GET and drop the body. A caller whose call must
+/// never silently become a GET (a Cloudflare API create,
+/// a worker upload, a DoH query whose body IS the
+/// question) passes [allowMethodChange] false and a
+/// method-changing redirect is refused instead — dart:io
+/// never followed those for non-GET methods either, it
+/// handed the 3xx back, so refusing keeps the failure
+/// visible rather than inventing a success.
+///
+/// [decorate] runs per hop with the hop's URI, method
+/// and index (0 = the original request): headersMayRide
+/// is the same-host verdict, and a caller carrying
+/// credentials tightens it to same-origin itself.
+Future<HttpClientResponse> openRedirectCheckedRequest(
+  HttpClient client,
+  Uri original, {
+  required String method,
+  List<int>? bodyBytes,
+  bool allowMethodChange = true,
+  required bool allowCleartext,
+  required Duration responseTimeout,
+  required void Function(
+    HttpClientRequest request,
+    bool headersMayRide,
+    Uri uri,
+    String method,
+    int hop,
+  )
+  decorate,
 }) async {
   var current = original;
+  var currentMethod = method.toUpperCase();
+  var currentBody = bodyBytes;
   for (var hop = 0; hop <= 5; hop++) {
     if (!redirectHopAllowed(
       original: original,
@@ -709,12 +763,16 @@ Future<HttpClientResponse> openRedirectCheckedGet(
         'request was sent.',
       );
     }
-    final request = await client.getUrl(current);
+    final request = await client.openUrl(currentMethod, current);
     request.followRedirects = false;
     decorate(
       request,
       redirectHeadersMayRide(original: original, next: current),
+      current,
+      currentMethod,
+      hop,
     );
+    if (currentBody != null) request.add(currentBody);
     final response = await request.close().timeout(responseTimeout);
     final status = response.statusCode;
     if (status != 301 &&
@@ -770,12 +828,62 @@ Future<HttpClientResponse> openRedirectCheckedGet(
         statusCode: status,
       );
     }
+    // Build 2208 round 3 (LB8R2-1): the method the next
+    // hop would run, per the shape in the doc comment.
+    final converts =
+        (status == 303 && currentMethod != 'HEAD') ||
+        ((status == 301 || status == 302) &&
+            currentMethod != 'GET' &&
+            currentMethod != 'HEAD');
+    if (converts && !allowMethodChange) {
+      throw CheckedRedirectRefusal(
+        'The server answered a redirect (HTTP $status) that '
+        'would turn this $currentMethod into a GET — that '
+        'was refused rather than silently changing the '
+        'request.',
+        statusCode: status,
+      );
+    }
+    if (converts) {
+      currentMethod = 'GET';
+      currentBody = null;
+    }
     current = next;
   }
   throw const CheckedRedirectRefusal(
     'The server redirected too many times — the link '
     'may be wrong or expired.',
   );
+}
+
+/// Build 2208 round 3 (rescan LB8R2-1): sets [headers]
+/// on one hop of [openRedirectCheckedRequest]. The
+/// original request (hop 0) and same-origin hops carry
+/// every header, exactly as the unchecked transport
+/// sent them; a hop to another origin carries only
+/// Accept/Content-Type — Authorization, Cookie and
+/// panel/API token headers never ride to a host the
+/// caller did not name (dart:io stripped Authorization
+/// cross-origin itself but re-sent everything else).
+void setCheckedRedirectHeaders(
+  HttpClientRequest request,
+  Map<String, String>? headers, {
+  required Uri original,
+  required Uri uri,
+  required int hop,
+}) {
+  if (headers == null) return;
+  final sameOrigin =
+      hop == 0 ||
+      (original.scheme == uri.scheme &&
+          original.host.toLowerCase() == uri.host.toLowerCase() &&
+          original.port == uri.port);
+  headers.forEach((name, value) {
+    final lower = name.toLowerCase();
+    if (sameOrigin || lower == 'accept' || lower == 'content-type') {
+      request.headers.set(name, value);
+    }
+  });
 }
 
 /// Scheme + host validation BEFORE any socket opens (audit

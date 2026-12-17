@@ -65,31 +65,31 @@ class CfStat {
   });
 
   factory CfStat.fromJson(Map<String, dynamic> json) => CfStat(
-        success: (json['s'] as num?)?.toInt() ?? 0,
-        fail: (json['f'] as num?)?.toInt() ?? 0,
-        lastSuccess: (json['ls'] as num?)?.toInt() ?? 0,
-        lastFail: (json['lf'] as num?)?.toInt() ?? 0,
-        latencyEwmaMs: (json['lat'] as num?)?.toInt() ?? 0,
-        lastFailure: (json['lc'] as String?) != null
-            ? FailureClass.values.firstWhere(
-                (e) => e.name == json['lc'],
-                orElse: () => FailureClass.unknown,
-              )
-            : null,
-        recent: (json['r'] as num?)?.toDouble() ?? cfConfUnknown,
-        sig: json['g'] as String? ?? '',
-      );
+    success: (json['s'] as num?)?.toInt() ?? 0,
+    fail: (json['f'] as num?)?.toInt() ?? 0,
+    lastSuccess: (json['ls'] as num?)?.toInt() ?? 0,
+    lastFail: (json['lf'] as num?)?.toInt() ?? 0,
+    latencyEwmaMs: (json['lat'] as num?)?.toInt() ?? 0,
+    lastFailure: (json['lc'] as String?) != null
+        ? FailureClass.values.firstWhere(
+            (e) => e.name == json['lc'],
+            orElse: () => FailureClass.unknown,
+          )
+        : null,
+    recent: (json['r'] as num?)?.toDouble() ?? cfConfUnknown,
+    sig: json['g'] as String? ?? '',
+  );
 
   Map<String, dynamic> toJson() => {
-        's': success,
-        'f': fail,
-        'ls': lastSuccess,
-        'lf': lastFail,
-        'lat': latencyEwmaMs,
-        'lc': lastFailure?.name,
-        'r': recent,
-        'g': sig,
-      };
+    's': success,
+    'f': fail,
+    'ls': lastSuccess,
+    'lf': lastFail,
+    'lat': latencyEwmaMs,
+    'lc': lastFailure?.name,
+    'r': recent,
+    'g': sig,
+  };
 
   int success;
   int fail;
@@ -113,7 +113,11 @@ class CfStat {
   /// with the recent-outcomes EWMA, then drifts back toward the
   /// midpoint as the last outcome ages past the half-life; [aged]
   /// doubles the effective age for a network whose signature changed.
-  double confidence(int now, {int halfLifeMs = cfConfHalfLifeMs, bool aged = false}) {
+  double confidence(
+    int now, {
+    int halfLifeMs = cfConfHalfLifeMs,
+    bool aged = false,
+  }) {
     final total = success + fail;
     if (total == 0) return cfConfUnknown;
     final rate = (success + 1.0) / (total + 2.0); // Laplace-smoothed
@@ -129,15 +133,15 @@ class CfStat {
   bool get lastWasFailure => lastFail > lastSuccess;
 
   CfStat copy() => CfStat(
-        success: success,
-        fail: fail,
-        lastSuccess: lastSuccess,
-        lastFail: lastFail,
-        latencyEwmaMs: latencyEwmaMs,
-        lastFailure: lastFailure,
-        recent: recent,
-        sig: sig,
-      );
+    success: success,
+    fail: fail,
+    lastSuccess: lastSuccess,
+    lastFail: lastFail,
+    latencyEwmaMs: latencyEwmaMs,
+    lastFailure: lastFailure,
+    recent: recent,
+    sig: sig,
+  );
 }
 
 /// The learned store, keyed by network. The network profile is the
@@ -145,9 +149,11 @@ class CfStat {
 /// plus a signature string the caller supplies (families / DNS sanity
 /// — empty when unknown).
 class StrategyStore {
-  StrategyStore({Future<File>? file, int engineVersion = cfStrategyEngineVersion})
-      : _file = file,
-        _engineVersion = engineVersion;
+  StrategyStore({
+    Future<File>? file,
+    int engineVersion = cfStrategyEngineVersion,
+  }) : _file = file,
+       _engineVersion = engineVersion;
 
   final Future<File>? _file;
   final int _engineVersion;
@@ -159,15 +165,20 @@ class StrategyStore {
     return File('$filesDir/cfnet/strategy_store.json');
   }
 
-  Future<File> _resolveFile() async => _file != null ? await _file : await defaultFile();
+  Future<File> _resolveFile() async =>
+      _file != null ? await _file : await defaultFile();
 
   String _key(CfStage stage, String strategyId) => '${stage.key}|$strategyId';
 
   Future<void> _load() async {
     if (_loaded) return;
     _loaded = true;
+    File? mainFile;
+    var migratedLegacyKey = false;
     try {
-      var f = await _resolveFile();
+      final resolved = await _resolveFile();
+      mainFile = resolved;
+      var f = resolved;
       // Donor: a missing main file falls back to its `.bak` sibling.
       if (!await f.exists()) {
         final bak = File('${f.path}.bak');
@@ -176,38 +187,115 @@ class StrategyStore {
       }
       final text = await f.readAsString();
       final root = jsonDecode(text);
-      if (root is! Map<String, dynamic>) return;
-      if ((root['v'] as num?)?.toInt() != _engineVersion) return;
-      final nets = root['nets'];
-      if (nets is Map<String, dynamic>) {
-        for (final entry in nets.entries) {
-          final book = <String, CfStat>{};
-          final raw = entry.value;
-          // Donor shape: each network holds a `stats` object.
-          final stats = raw is Map<String, dynamic> ? raw['stats'] : null;
-          if (stats is Map<String, dynamic>) {
-            for (final s in stats.entries) {
-              if (s.value is Map<String, dynamic>) {
-                book[s.key] = CfStat.fromJson(s.value as Map<String, dynamic>);
+      // Build 2208 round 3 (LB8R2-2): a version-mismatched
+      // document is still not loaded (a newer build's
+      // store is never wiped by this one), but its legacy
+      // raw-SSID keys are scrubbed in place below,
+      // preserving the document and its version.
+      if (root is Map<String, dynamic> &&
+          (root['v'] as num?)?.toInt() == _engineVersion) {
+        final nets = root['nets'];
+        if (nets is Map<String, dynamic>) {
+          for (final entry in nets.entries) {
+            final book = <String, CfStat>{};
+            final raw = entry.value;
+            // Donor shape: each network holds a `stats` object.
+            final stats = raw is Map<String, dynamic> ? raw['stats'] : null;
+            if (stats is Map<String, dynamic>) {
+              for (final s in stats.entries) {
+                if (s.value is Map<String, dynamic>) {
+                  book[s.key] = CfStat.fromJson(
+                    s.value as Map<String, dynamic>,
+                  );
+                }
               }
             }
-          }
-          // Build 2208 round 2 (LB8-2): legacy raw SSID
-          // network keys hash on load (callers now hand
-          // the hashed form); the next persist rewrites
-          // the file without the SSID.
-          final key = persistedNetworkKey(entry.key);
-          final existing = _nets[key];
-          if (existing == null) {
-            _nets[key] = book;
-          } else {
-            existing.addAll(book);
+            // Build 2208 round 2 (LB8-2): legacy raw SSID
+            // network keys hash on load (callers now hand
+            // the hashed form). Round 3 (LB8R2-2): the
+            // file is rewritten in this same load below —
+            // the plaintext SSID no longer waits for the
+            // next record, which might never come.
+            final key = persistedNetworkKey(entry.key);
+            if (key != entry.key) migratedLegacyKey = true;
+            final existing = _nets[key];
+            if (existing == null) {
+              _nets[key] = book;
+            } else {
+              existing.addAll(book);
+            }
           }
         }
       }
     } catch (_) {
       _nets = {};
+      // The migration persist must not wipe the file with
+      // the empty book after a mid-parse failure; the
+      // in-place scrub below still removes the plaintext
+      // while preserving the document.
+      migratedLegacyKey = false;
     }
+    if (migratedLegacyKey) await _persist();
+    // Build 2208 round 3 (LB8R2-2): the `.bak` sibling is
+    // the same plaintext class — when the main file was
+    // the load source, a stale `.bak` could keep the raw
+    // SSID indefinitely, and when the `.bak` was the
+    // source the persist above wrote the main file but
+    // left the `.bak` plaintext. Scrub both in place
+    // (a no-op read when no legacy key is present); this
+    // also covers the version-mismatched document.
+    final main = mainFile;
+    if (main != null) {
+      await _scrubLegacyKeysInPlace(main);
+      await _scrubLegacyKeysInPlace(File('${main.path}.bak'));
+    }
+  }
+
+  /// Build 2208 round 3 (LB8R2-2): rewrites [file] with
+  /// its `nets` keys hashed, preserving every other
+  /// field (including a foreign engine version) and
+  /// merging a raw key into its hashed twin when both
+  /// exist. Best-effort and silent: a missing, damaged
+  /// or already-hashed file is left exactly as found.
+  Future<void> _scrubLegacyKeysInPlace(File file) async {
+    try {
+      if (!await file.exists()) return;
+      final root = jsonDecode(await file.readAsString());
+      if (root is! Map<String, dynamic>) return;
+      final nets = root['nets'];
+      if (nets is! Map<String, dynamic>) return;
+      if (!nets.keys.any((k) => persistedNetworkKey(k) != k)) return;
+      final scrubbed = <String, dynamic>{};
+      for (final entry in nets.entries) {
+        final key = persistedNetworkKey(entry.key);
+        final value = entry.value;
+        final existing = scrubbed[key];
+        if (existing == null) {
+          scrubbed[key] = value;
+        } else if (existing is Map && value is Map) {
+          // Both the raw and hashed shapes were present:
+          // merge, stats per strategy, the later entry
+          // winning a shared strategy key.
+          final merged = Map<String, dynamic>.from(
+            existing.map((k, v) => MapEntry(k.toString(), v)),
+          );
+          final stats = <String, dynamic>{};
+          for (final source in [existing, value]) {
+            final rawStats = source['stats'];
+            if (rawStats is Map) {
+              rawStats.forEach((k, v) => stats[k.toString()] = v);
+            }
+          }
+          value.forEach((k, v) {
+            if (k.toString() != 'stats') merged[k.toString()] = v;
+          });
+          if (stats.isNotEmpty) merged['stats'] = stats;
+          scrubbed[key] = merged;
+        }
+      }
+      final doc = Map<String, dynamic>.from(root)..['nets'] = scrubbed;
+      await AtomicJsonStore(file).write(doc);
+    } catch (_) {}
   }
 
   Future<void> _persist() async {
@@ -217,8 +305,8 @@ class StrategyStore {
         'v': _engineVersion,
         'nets': _nets.map(
           (net, book) => MapEntry(net, {
-                'stats': book.map((k, s) => MapEntry(k, s.toJson())),
-              }),
+            'stats': book.map((k, s) => MapEntry(k, s.toJson())),
+          }),
         ),
       };
       await AtomicJsonStore(f).write(root);
@@ -230,7 +318,8 @@ class StrategyStore {
     return _nets.putIfAbsent(persistedNetworkKey(network), () => {});
   }
 
-  bool _aged(CfStat s, String signature) => s.sig.isNotEmpty && s.sig != signature;
+  bool _aged(CfStat s, String signature) =>
+      s.sig.isNotEmpty && s.sig != signature;
 
   /// Record one outcome. Evidence recorded under a different network
   /// signature is treated as older and is never a fast-path winner —
@@ -280,7 +369,16 @@ class StrategyStore {
     final now = nowMs ?? DateTime.now().millisecondsSinceEpoch;
     final scored = <({CfStrategy s, double score})>[];
     for (final st in candidates) {
-      scored.add((s: st, score: await score(network, stage, st, signature: signature, nowMs: now)));
+      scored.add((
+        s: st,
+        score: await score(
+          network,
+          stage,
+          st,
+          signature: signature,
+          nowMs: now,
+        ),
+      ));
     }
     scored.sort((a, b) => b.score.compareTo(a.score));
     return scored.map((e) => e.s).toList();
@@ -300,7 +398,8 @@ class StrategyStore {
     final n = s.success + s.fail;
     final w = n / (n + 3.0); // trust the learned value more as evidence grows
     final c = s.confidence(now, aged: _aged(s, signature));
-    final freshFailure = s.lastWasFailure && now - s.lastFail < cfFreshFailureMs;
+    final freshFailure =
+        s.lastWasFailure && now - s.lastFail < cfFreshFailureMs;
     return (w * c + (1 - w) * strategy.prior) -
         strategy.cost * 0.01 -
         (freshFailure ? cfFreshFailurePenalty : 0.0);

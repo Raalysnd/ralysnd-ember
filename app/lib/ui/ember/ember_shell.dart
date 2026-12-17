@@ -59,6 +59,7 @@ import 'psiphon_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'wireguard_pages.dart';
 import 'world_map.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2083: which Xray section a session lights. WireGuard
 /// is a section over the shared Xray core (build 2032), so both
@@ -1313,8 +1314,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(
-                  verdict.message ??
-                      AppLocalizations.of(context).emberShellBootstrapFailed,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (verdict.message ??
+                        AppLocalizations.of(context).emberShellBootstrapFailed),
+                  ),
                 ),
               ),
             );
@@ -1531,7 +1535,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         title: Text(
           AppLocalizations.of(context).emberShellPossibleInterference,
         ),
-        content: Text(warnings.map((w) => w.text).join('\n\n')),
+        content: Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (warnings.map((w) => w.text).join('\n\n')),
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(),
@@ -1598,8 +1607,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ).emberShellTheZapretDesyncProxy,
         _ => l.startFailed,
       };
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (message)),
+          ),
+        ),
+      );
       _offerAlternative(context, 1, e.message);
     } catch (e) {
       if (context.mounted && _showVpnDenied(context, e)) return;
@@ -1632,7 +1646,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            message.length > 160 ? '${message.substring(0, 160)}…' : message,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (message.length > 160
+                  ? '${message.substring(0, 160)}…'
+                  : message),
+            ),
           ),
         ),
       );
@@ -1670,7 +1689,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            message.length > 160 ? '${message.substring(0, 160)}…' : message,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (message.length > 160
+                  ? '${message.substring(0, 160)}…'
+                  : message),
+            ),
           ),
         ),
       );
@@ -1701,7 +1725,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            message.length > 160 ? '${message.substring(0, 160)}…' : message,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (message.length > 160
+                  ? '${message.substring(0, 160)}…'
+                  : message),
+            ),
           ),
         ),
       );
@@ -1760,9 +1789,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              e.message == 'wg-all-peers-failed'
-                  ? AppLocalizations.of(context).emberShellNoPeerOfThis
-                  : l.startFailed,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e.message == 'wg-all-peers-failed'
+                    ? AppLocalizations.of(context).emberShellNoPeerOfThis
+                    : l.startFailed),
+              ),
             ),
           ),
         );
@@ -1822,7 +1854,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            message.length > 160 ? '${message.substring(0, 160)}…' : message,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (message.length > 160
+                  ? '${message.substring(0, 160)}…'
+                  : message),
+            ),
           ),
         ),
       );
@@ -1863,7 +1900,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              message.length > 160 ? '${message.substring(0, 160)}…' : message,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (message.length > 160
+                    ? '${message.substring(0, 160)}…'
+                    : message),
+              ),
             ),
           ),
         );
@@ -2573,8 +2615,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                AppLocalizations.of(context)
-                    .emberShellDataBudgetReachedDisconnecting,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberShellDataBudgetReachedDisconnecting),
+                ),
               ),
             ),
           );
@@ -2633,7 +2678,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         ),
         duration: const Duration(seconds: 8),
         action: SnackBarAction(
-          label: label,
+          label: localizeEngineMessage(AppLocalizations.of(context), (label)),
           onPressed: () {
             _chipTap(altMode);
             unawaited(_powerToggle(context, altMode));
@@ -2707,7 +2752,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           ),
           content: ValueListenableBuilder<String>(
             valueListenable: progress,
-            builder: (_, v, _) => Text(v, style: Ember.body),
+            builder: (_, v, _) => Text(
+              localizeEngineMessage(AppLocalizations.of(context), (v)),
+              style: Ember.body,
+            ),
           ),
           actions: [
             TextButton(
@@ -3998,7 +4046,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   void _showSwitchFallbackReason() {
     final reason = _xray.switchFailureReason;
     if (reason.isEmpty || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(reason)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (reason)),
+        ),
+      ),
+    );
   }
 
   /// An .ovpn file opened with / shared to Ember (build 2085,
@@ -4122,7 +4176,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            ovpnIntakeErrorText(file.error!, AppLocalizations.of(context)),
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (ovpnIntakeErrorText(file.error!, AppLocalizations.of(context))),
+            ),
           ),
         ),
       );
@@ -4621,8 +4678,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               child: ValueListenableBuilder<int>(
                 valueListenable: _pauseTick,
                 builder: (context, _, _) => Text(
-                  AppLocalizations.of(context)
-                      .emberShellPausedResumesIn((_pauseCountdown).toString()),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(
+                      context,
+                    ).emberShellPausedResumesIn((_pauseCountdown).toString())),
+                  ),
                   style: Ember.caption.copyWith(color: Ember.text),
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
@@ -4708,7 +4769,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                   size: 18,
                   color: Ember.orange,
                 ),
-                title: Text(label, style: Ember.body),
+                title: Text(
+                  localizeEngineMessage(AppLocalizations.of(context), (label)),
+                  style: Ember.body,
+                ),
                 onTap: () => Navigator.of(sheetContext).pop(dur),
               ),
           ],
@@ -5484,7 +5548,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(headerWord, style: Ember.microLabel),
+              Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (headerWord),
+                ),
+                style: Ember.microLabel,
+              ),
               // Fidelity repair (post-batch-3, widget_test):
               // R1's header recomposition retired the legacy
               // header wholesale, and with it the Mozilla
@@ -5557,7 +5627,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       Widget name(int k) => Semantics(
         button: true,
         selected: _homeEngineOrder[k] == mode,
-        label: _engineNames[_homeEngineOrder[k]],
+        label: localizeEngineMessage(
+          AppLocalizations.of(context),
+          (_engineNames[_homeEngineOrder[k]]),
+        ),
         excludeSemantics: true,
         onTap: () => _chipTap(_homeEngineOrder[k]),
         child: InkWell(
@@ -5566,7 +5639,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
             child: Text(
-              _engineNames[_homeEngineOrder[k]],
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_engineNames[_homeEngineOrder[k]]),
+              ),
               style: TextStyle(
                 fontSize: Ember.fontMicro,
                 letterSpacing: -0.4,
@@ -5620,7 +5696,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     Widget chip(int i) => Semantics(
       button: true,
       selected: i == mode,
-      label: _engineNames[i],
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        (_engineNames[i]),
+      ),
       excludeSemantics: true,
       onTap: () => _chipTap(i),
       child: Material(
@@ -5638,7 +5717,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               border: Border.all(color: i == mode ? Ember.orange : MapUi.line),
             ),
             child: Text(
-              _engineNames[i],
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_engineNames[i]),
+              ),
               style: TextStyle(
                 fontSize: Ember.fontSmall,
                 color: i == mode ? Ember.orange : MapUi.dim,
@@ -5934,10 +6016,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 6),
                                 child: Tooltip(
-                                  message: _chainStatus,
+                                  message: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (_chainStatus),
+                                  ),
                                   child: Semantics(
                                     button: true,
-                                    label: _chainStatus,
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (_chainStatus),
+                                    ),
                                     excludeSemantics: true,
                                     onTap: () {
                                       showModalBottomSheet<void>(
@@ -5952,7 +6040,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                               18,
                                             ),
                                             child: Text(
-                                              _chainStatus,
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                (_chainStatus),
+                                              ),
                                               style: Ember.body,
                                             ),
                                           ),
@@ -5974,7 +6065,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                                     18,
                                                   ),
                                               child: Text(
-                                                _chainStatus,
+                                                localizeEngineMessage(
+                                                  AppLocalizations.of(context),
+                                                  (_chainStatus),
+                                                ),
                                                 style: Ember.body,
                                               ),
                                             ),
@@ -5982,7 +6076,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                         );
                                       },
                                       child: Text(
-                                        _chainStatus,
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          (_chainStatus),
+                                        ),
                                         style: Ember.caption,
                                         textAlign: TextAlign.center,
                                         maxLines: 2,
@@ -6027,8 +6124,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                             ),
                                             const SizedBox(width: 6),
                                             Text(
-                                              AppLocalizations.of(context)
-                                                  .emberShellEmergencyConnect,
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                (AppLocalizations.of(
+                                                  context,
+                                                ).emberShellEmergencyConnect),
+                                              ),
                                               style: Ember.microLabelOrange,
                                             ),
                                           ],
@@ -6188,28 +6289,30 @@ class _ShellControlBar extends StatelessWidget {
     required IconData icon,
     required String tooltip,
     required VoidCallback onTap,
-  }) => Tooltip(
-    message: tooltip,
-    // Round-2 (scan 92): icon-only controls announce
-    // their tooltip as a button label, not silence.
-    child: Semantics(
-      button: true,
-      label: tooltip,
-      excludeSemantics: true,
-      onTap: onTap,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          customBorder: const CircleBorder(),
-          child: Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: MapUi.line),
+  }) => Builder(
+    builder: (context) => Tooltip(
+      message: localizeEngineMessage(AppLocalizations.of(context), (tooltip)),
+      // Round-2 (scan 92): icon-only controls announce
+      // their tooltip as a button label, not silence.
+      child: Semantics(
+        button: true,
+        label: localizeEngineMessage(AppLocalizations.of(context), (tooltip)),
+        excludeSemantics: true,
+        onTap: onTap,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            customBorder: const CircleBorder(),
+            child: Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: MapUi.line),
+              ),
+              child: Icon(icon, size: 20, color: MapUi.dim),
             ),
-            child: Icon(icon, size: 20, color: MapUi.dim),
           ),
         ),
       ),
@@ -6295,7 +6398,10 @@ class _ShellControlBar extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                stateWord,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (stateWord),
+                ),
                 style: Ember.microLabel.copyWith(color: MapUi.text),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -6303,7 +6409,7 @@ class _ShellControlBar extends StatelessWidget {
             ),
             const SizedBox(width: 8),
             Text(
-              microLine,
+              localizeEngineMessage(AppLocalizations.of(context), (microLine)),
               textAlign: TextAlign.right,
               style: const TextStyle(
                 fontSize: Ember.fontMicro,
@@ -6332,7 +6438,10 @@ class _ShellControlBar extends StatelessWidget {
               child: Semantics(
                 button: true,
                 enabled: !busy,
-                label: _actionWord(context),
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_actionWord(context)),
+                ),
                 excludeSemantics: true,
                 onTap: busy ? null : onToggle,
                 child: Material(
@@ -6384,7 +6493,10 @@ class _ShellControlBar extends StatelessWidget {
                           ],
                           Flexible(
                             child: Text(
-                              _actionWord(context),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (_actionWord(context)),
+                              ),
                               style: TextStyle(
                                 fontSize: Ember.fontBody,
                                 fontWeight: FontWeight.w600,
@@ -6439,7 +6551,7 @@ class _ShellControlBar extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 5, right: 8),
           child: Text(
-            microLine,
+            localizeEngineMessage(AppLocalizations.of(context), (microLine)),
             textAlign: TextAlign.right,
             style: const TextStyle(
               fontSize: Ember.fontMicro,
@@ -6465,7 +6577,10 @@ class _ShellControlBar extends StatelessWidget {
               child: Semantics(
                 button: true,
                 enabled: !busy,
-                label: _actionWord(context),
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_actionWord(context)),
+                ),
                 excludeSemantics: true,
                 onTap: busy ? null : onToggle,
                 child: Material(
@@ -6527,14 +6642,17 @@ class _ShellControlBar extends StatelessWidget {
                           ],
                           Flexible(
                             child: Text(
-                              // Build 2149 (audit A48-01): the
-                              // action word, as the slim bar —
-                              // DISCONNECT on the connected pill,
-                              // not the state word 'Connected'.
-                              // Caveat words ('Connected — not
-                              // answering') still render verbatim
-                              // via _actionWord's fall-through.
-                              _actionWord(context),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ( // Build 2149 (audit A48-01): the
+                                // action word, as the slim bar —
+                                // DISCONNECT on the connected pill,
+                                // not the state word 'Connected'.
+                                // Caveat words ('Connected — not
+                                // answering') still render verbatim
+                                // via _actionWord's fall-through.
+                                _actionWord(context)),
+                              ),
                               style: TextStyle(
                                 fontSize: Ember.fontTitle,
                                 fontWeight: FontWeight.w600,

@@ -9,6 +9,7 @@ import '../l10n/app_localizations.dart';
 import 'ember/ember_theme.dart';
 import 'ember/map_widgets.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The first run: the user picks a language and a country, and the
 /// country's sites go directly (the core's routing region).
@@ -129,7 +130,10 @@ class _WelcomePageState extends State<WelcomePage> {
                           DropdownMenuItem(
                             value: code,
                             child: Text(
-                              languageNames[code]!,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (languageNames[code]!),
+                              ),
                               style: languageStyle(code),
                             ),
                           ),
@@ -144,7 +148,12 @@ class _WelcomePageState extends State<WelcomePage> {
                         for (final r in AppSettings.regions)
                           DropdownMenuItem(
                             value: r,
-                            child: Text(regionName(l, r)),
+                            child: Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (regionName(l, r)),
+                              ),
+                            ),
                           ),
                       ],
                       onChanged: (v) => setState(() {
@@ -177,37 +186,39 @@ class _WelcomePageState extends State<WelcomePage> {
     required List<DropdownMenuItem<String>> items,
     required ValueChanged<String?> onChanged,
     String? helper,
-  }) =>
-      Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Ember.dimStyle),
-          const SizedBox(height: 7),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-            decoration: BoxDecoration(
-              color: Ember.field,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Ember.line),
-            ),
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              dropdownColor: Ember.card,
-              underline: const SizedBox.shrink(),
-              style: Ember.body,
-              icon: const Icon(
-                Icons.keyboard_arrow_down_rounded,
-                color: Ember.dim,
-              ),
-              items: items,
-              onChanged: onChanged,
-            ),
-          ),
-          if (helper != null) ...[
-            const SizedBox(height: 7),
-            Text(helper, style: Ember.caption),
-          ],
-        ],
-      );
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        localizeEngineMessage(AppLocalizations.of(context), (label)),
+        style: Ember.dimStyle,
+      ),
+      const SizedBox(height: 7),
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        decoration: BoxDecoration(
+          color: Ember.field,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Ember.line),
+        ),
+        child: DropdownButton<String>(
+          value: value,
+          isExpanded: true,
+          dropdownColor: Ember.card,
+          underline: const SizedBox.shrink(),
+          style: Ember.body,
+          icon: const Icon(Icons.keyboard_arrow_down_rounded, color: Ember.dim),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
+      if (helper != null) ...[
+        const SizedBox(height: 7),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (helper)),
+          style: Ember.caption,
+        ),
+      ],
+    ],
+  );
 }

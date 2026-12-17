@@ -24,6 +24,7 @@ import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'rule_builder_page.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class XrayLogsPage extends StatefulWidget {
   const XrayLogsPage({super.key, required this.xray});
@@ -252,8 +253,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    AppLocalizations.of(context)
-                        .emberXrayLogsPageRuleSavedVisualRules,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberXrayLogsPageRuleSavedVisualRules),
+                    ),
                   ),
                 ),
               );
@@ -289,8 +293,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
             if (widget.xray.settings.visualRulesEnabled)
               Semantics(
                 button: true,
-                label: AppLocalizations.of(context)
-                    .emberXrayLogsPageRuleFromLogLine,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberXrayLogsPageRuleFromLogLine),
+                ),
                 onTap: () => unawaited(_ruleFromLogLine()),
                 excludeSemantics: true,
                 child: IconButton(
@@ -319,10 +326,13 @@ class _XrayLogsPageState extends State<XrayLogsPage>
             // Build 2092 (item 51): the wrap toggle.
             Semantics(
               button: true,
-              label: _wrap
-                  ? AppLocalizations.of(context)
-                        .emberXrayLogsPageScrollLongLinesSideways
-                  : AppLocalizations.of(context).emberXrayLogsPageWrapLines,
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_wrap
+                    ? AppLocalizations.of(context)
+                          .emberXrayLogsPageScrollLongLinesSideways
+                    : AppLocalizations.of(context).emberXrayLogsPageWrapLines),
+              ),
               onTap: () => setState(() => _wrap = !_wrap),
               excludeSemantics: true,
               child: IconButton(
@@ -368,8 +378,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                 Row(
                   children: [
                     Text(
-                      AppLocalizations.of(context)
-                          .emberXrayLogsPageCoreLogLevel,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberXrayLogsPageCoreLogLevel),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(width: 10),
@@ -382,7 +395,10 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                       ('debug', AppLocalizations.of(context).emberLabelDebug),
                     ]) ...[
                       EmberChip(
-                        label: label,
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (label),
+                        ),
                         selected: widget.xray.settings.logLevel == value,
                         onTap: () async {
                           // Build 2205 (scan 21): info/debug
@@ -399,8 +415,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: Text(
-                    AppLocalizations.of(context)
-                        .emberXrayLogsPageAppliesOnTheNext,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberXrayLogsPageAppliesOnTheNext),
+                    ),
                     style: Ember.caption,
                   ),
                 ),
@@ -495,8 +514,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                           : _failed
                           ? Center(
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberXrayLogsPageTheLogsCouldNot,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberXrayLogsPageTheLogsCouldNot),
+                                ),
                                 style: Ember.dimStyle,
                                 textAlign: TextAlign.center,
                               ),
@@ -504,8 +526,11 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                           : empty
                           ? Center(
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberXrayLogsPageNoLogsYet,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberXrayLogsPageNoLogsYet),
+                                ),
                                 style: Ember.dimStyle,
                               ),
                             )
@@ -518,7 +543,10 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                           ? SingleChildScrollView(
                               controller: _scroll,
                               child: SelectableText(
-                                text,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (text),
+                                ),
                                 textDirection: TextDirection.ltr,
                                 style: const TextStyle(
                                   fontFamily: 'monospace',
@@ -533,7 +561,10 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                               child: SingleChildScrollView(
                                 controller: _scroll,
                                 child: SelectableText(
-                                  text,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (text),
+                                  ),
                                   textDirection: TextDirection.ltr,
                                   style: const TextStyle(
                                     fontFamily: 'monospace',

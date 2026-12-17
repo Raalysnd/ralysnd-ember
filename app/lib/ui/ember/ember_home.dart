@@ -33,6 +33,7 @@ import 'psiphon_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'warp_settings_page.dart';
 import 'wireguard_pages.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class EmberHome extends StatefulWidget {
   const EmberHome({
@@ -217,7 +218,10 @@ class _NoticeCard extends StatelessWidget {
                   const SizedBox(width: 7),
                   Expanded(
                     child: Text(
-                      title,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (title),
+                      ),
                       style: Ember.heading,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -226,7 +230,10 @@ class _NoticeCard extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 8),
-              Text(body, style: Ember.caption),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (body)),
+                style: Ember.caption,
+              ),
               if (action != null) ...[const SizedBox(height: 12), action!],
             ],
           ),
@@ -304,8 +311,11 @@ class _MozillaHome extends StatelessWidget {
                   // it had no Expanded/ellipsis.
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberHomeMozillaNeedsAnAccount,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberHomeMozillaNeedsAnAccount),
+                      ),
                       style: Ember.heading,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -407,7 +417,10 @@ class _V2rayHome extends StatelessWidget {
         // wrapped height.
         TextPainter measure(String text, TextStyle style, {double? maxW}) {
           final tp = TextPainter(
-            text: TextSpan(text: text, style: style),
+            text: TextSpan(
+              text: localizeEngineMessage(AppLocalizations.of(context), (text)),
+              style: style,
+            ),
             textScaler: textScaler,
             textDirection: Directionality.of(context),
           );
@@ -580,9 +593,12 @@ class _V2rayHome extends StatelessWidget {
             // block for the detail section's throughput panel.
             Semantics(
               button: true,
-              label: p == null
-                  ? l.noProfileSelected
-                  : '${l.emberHomeV2raySelectedConfig}: ${p.displayName}',
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (p == null
+                    ? l.noProfileSelected
+                    : '${l.emberHomeV2raySelectedConfig}: ${p.displayName}'),
+              ),
               hint: l.navServers,
               // Build 2208 (LC-2): the button node itself
               // must carry the tap for TalkBack activation.
@@ -608,10 +624,13 @@ class _V2rayHome extends StatelessWidget {
                           const SizedBox(width: 10),
                           Expanded(
                             child: Text(
-                              on
-                                  ? AppLocalizations.of(context)
-                                        .emberHomeConnectedTheRunningConfig
-                                  : l.noProfileSelected,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (on
+                                    ? AppLocalizations.of(context)
+                                          .emberHomeConnectedTheRunningConfig
+                                    : l.noProfileSelected),
+                              ),
                               style: Ember.body,
                             ),
                           ),
@@ -625,8 +644,11 @@ class _V2rayHome extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            AppLocalizations.of(context)
-                                .emberHomeV2raySelectedConfig,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberHomeV2raySelectedConfig),
+                            ),
                             style: Ember.microLabelOrange,
                           ),
                           const SizedBox(height: 10),
@@ -639,7 +661,10 @@ class _V2rayHome extends StatelessWidget {
                           // The failed-delay wording stays under the
                           // meta line, as before.
                           Text(
-                            p.displayName,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (p.displayName),
+                            ),
                             style: const TextStyle(
                               fontSize: Ember.fontDisplay,
                               fontWeight: FontWeight.w300,
@@ -650,7 +675,10 @@ class _V2rayHome extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            _configMetaLine(p),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (_configMetaLine(p)),
+                            ),
                             style: Ember.caption.copyWith(
                               fontFamily: 'monospace',
                             ),
@@ -659,8 +687,11 @@ class _V2rayHome extends StatelessWidget {
                           if (p.delayFailed) ...[
                             const SizedBox(height: 4),
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberHomeFailed((l.pingLabel).toString()),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberHomeFailed((l.pingLabel).toString())),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -684,13 +715,19 @@ class _V2rayHome extends StatelessWidget {
                                 if (xray.servedViaSidecar(p) &&
                                     !p.protocol.servedByMieru)
                                   EmberChip(
-                                    label: AppLocalizations.of(context)
-                                        .emberHomeViaSingBox,
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberHomeViaSingBox),
+                                    ),
                                   )
                                 else if (p.protocol.servedByMieru)
                                   EmberChip(
-                                    label: AppLocalizations.of(context)
-                                        .emberHomeViaMieru,
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberHomeViaMieru),
+                                    ),
                                   )
                                 else if (!p.protocol.supportedByCore)
                                   EmberChip(
@@ -710,8 +747,11 @@ class _V2rayHome extends StatelessWidget {
                                 if (p.hasUnsupportedPlugin &&
                                     !xray.shadowTlsServed(p))
                                   EmberChip(
-                                    label: AppLocalizations.of(context)
-                                        .emberHomePluginNotApplied,
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberHomePluginNotApplied),
+                                    ),
                                     dot: Ember.warn,
                                   ),
                               ],
@@ -729,7 +769,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.exitInfo!.line,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.exitInfo!.line),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -755,16 +798,20 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.state.awgHandshakeAgeSec >= 0
-                                        ? AppLocalizations.of(context)
-                                              .emberHomeAmneziawgHandshakeSAgo(
-                                                (latDigits(
-                                                  xray.state.awgHandshakeAgeSec,
-                                                )).toString(),
-                                              )
-                                        : AppLocalizations.of(
-                                            context,
-                                          ).emberHomeAmneziawgWaitingForHandshake,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.state.awgHandshakeAgeSec >= 0
+                                          ? AppLocalizations.of(
+                                              context,
+                                            ).emberHomeAmneziawgHandshakeSAgo(
+                                              (latDigits(
+                                                xray.state.awgHandshakeAgeSec,
+                                              )).toString(),
+                                            )
+                                          : AppLocalizations.of(
+                                              context,
+                                            ).emberHomeAmneziawgWaitingForHandshake),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -786,14 +833,18 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.state.coreProblem.isNotEmpty
-                                        ? xray.state.coreProblem
-                                        : AppLocalizations.of(
-                                            context,
-                                          ).emberHomeCoreRestartedThisSession(
-                                            (latDigits(xray.state.coreRestarts))
-                                                .toString(),
-                                          ),
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.state.coreProblem.isNotEmpty
+                                          ? xray.state.coreProblem
+                                          : AppLocalizations.of(
+                                              context,
+                                            ).emberHomeCoreRestartedThisSession(
+                                              (latDigits(
+                                                xray.state.coreRestarts,
+                                              )).toString(),
+                                            )),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -814,7 +865,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.adaptiveNotice,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.adaptiveNotice),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -835,7 +889,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.switchNotice,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.switchNotice),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -892,7 +949,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.switchFailureReason,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.switchFailureReason),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -917,7 +977,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.providerDnsNotice,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.providerDnsNotice),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -947,7 +1010,10 @@ class _V2rayHome extends StatelessWidget {
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    xray.reconnectNotice,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (xray.reconnectNotice),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                     maxLines: 2,
@@ -969,7 +1035,10 @@ class _V2rayHome extends StatelessWidget {
                                 Directionality(
                                   textDirection: TextDirection.ltr,
                                   child: Text(
-                                    fmtProfileTotals(p),
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (fmtProfileTotals(p)),
+                                    ),
                                     style: Ember.caption,
                                     overflow: TextOverflow.ellipsis,
                                   ),
@@ -1002,25 +1071,28 @@ class _V2rayHome extends StatelessWidget {
               const SizedBox(height: 18),
               Center(
                 child: Text(
-                  [
-                    // 2208 (LC-1): the strip's status word is
-                    // the hero's own proof word, localized —
-                    // sessionUp alone (an unproven adopted
-                    // Bridge included) never prints a bare
-                    // Connected the hero contradicts.
-                    (xraySessionProven(xray)
-                            ? l.emberHomeConnected
-                            : xray.connecting
-                            ? l.emberShellConnecting
-                            : l.emberShellConnectedNotAnswering)
-                        .toUpperCase(),
-                    if (xray.exitInfo != null &&
-                        xray.exitInfo!.displayName.isNotEmpty)
-                      xray.exitInfo!.displayName.toUpperCase(),
-                    if (p.delayMs >= 0)
-                      AppLocalizations.of(context)
-                          .emberHomeMs((latDigits(p.delayMs)).toString()),
-                  ].join(' · '),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ([
+                      // 2208 (LC-1): the strip's status word is
+                      // the hero's own proof word, localized —
+                      // sessionUp alone (an unproven adopted
+                      // Bridge included) never prints a bare
+                      // Connected the hero contradicts.
+                      (xraySessionProven(xray)
+                              ? l.emberHomeConnected
+                              : xray.connecting
+                              ? l.emberShellConnecting
+                              : l.emberShellConnectedNotAnswering)
+                          .toUpperCase(),
+                      if (xray.exitInfo != null &&
+                          xray.exitInfo!.displayName.isNotEmpty)
+                        xray.exitInfo!.displayName.toUpperCase(),
+                      if (p.delayMs >= 0)
+                        AppLocalizations.of(context)
+                            .emberHomeMs((latDigits(p.delayMs)).toString()),
+                    ].join(' · ')),
+                  ),
                   style: Ember.microLabel.copyWith(color: Ember.text),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1185,7 +1257,13 @@ class _UnderlayCard extends StatelessWidget {
                 style: Ember.microLabel,
               ),
               const Spacer(),
-              Text(valueName, style: Ember.dimStyle),
+              Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (valueName),
+                ),
+                style: Ember.dimStyle,
+              ),
             ],
           ),
           const SizedBox(height: 10),
@@ -1224,33 +1302,37 @@ class _UnderlayCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            live
-                ? AppLocalizations.of(context).emberHomeThisSessionIsRunning(
-                    (sessionUnderlay == 'warp'
-                            ? AppLocalizations.of(context).emberHomeEmberwarp
-                            : sessionUnderlay == 'dnstt'
-                            ? 'DNSTT'
-                            : sessionUnderlay == 'olcrtc'
-                            ? 'OLCRTC'
-                            : sessionUnderlay == 'psiphon'
-                            ? 'Psiphon'
-                            : AppLocalizations.of(context)
-                                  .emberHomeAnUnderlayTunnel)
-                        .toString(),
-                  )
-                : underlay == 'psiphon'
-                ? AppLocalizations.of(context)
-                      .emberHomeV2raySessionsWillConnect2
-                : underlay == 'warp'
-                ? AppLocalizations.of(context)
-                      .emberHomeV2raySessionsWillConnect4
-                : underlay == 'dnstt'
-                ? AppLocalizations.of(context).emberHomeV2raySessionsWillConnect
-                : underlay == 'olcrtc'
-                ? AppLocalizations.of(context)
-                      .emberHomeV2raySessionsWillConnect3
-                : AppLocalizations.of(context)
-                      .emberHomeV2raySessionsConnectDirectly,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (live
+                  ? AppLocalizations.of(context).emberHomeThisSessionIsRunning(
+                      (sessionUnderlay == 'warp'
+                              ? AppLocalizations.of(context).emberHomeEmberwarp
+                              : sessionUnderlay == 'dnstt'
+                              ? 'DNSTT'
+                              : sessionUnderlay == 'olcrtc'
+                              ? 'OLCRTC'
+                              : sessionUnderlay == 'psiphon'
+                              ? 'Psiphon'
+                              : AppLocalizations.of(context)
+                                    .emberHomeAnUnderlayTunnel)
+                          .toString(),
+                    )
+                  : underlay == 'psiphon'
+                  ? AppLocalizations.of(context)
+                        .emberHomeV2raySessionsWillConnect2
+                  : underlay == 'warp'
+                  ? AppLocalizations.of(context)
+                        .emberHomeV2raySessionsWillConnect4
+                  : underlay == 'dnstt'
+                  ? AppLocalizations.of(context)
+                        .emberHomeV2raySessionsWillConnect
+                  : underlay == 'olcrtc'
+                  ? AppLocalizations.of(context)
+                        .emberHomeV2raySessionsWillConnect3
+                  : AppLocalizations.of(context)
+                        .emberHomeV2raySessionsConnectDirectly),
+            ),
             style: Ember.caption,
           ),
           // Build 2161 (one-tap chain, second direction):
@@ -1269,9 +1351,12 @@ class _UnderlayCard extends StatelessWidget {
               ),
               const Spacer(),
               Text(
-                (live ? sessionOverlay : overlay) == 'warp'
-                    ? AppLocalizations.of(context).emberHomeEmberwarp
-                    : AppLocalizations.of(context).regionNone,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ((live ? sessionOverlay : overlay) == 'warp'
+                      ? AppLocalizations.of(context).emberHomeEmberwarp
+                      : AppLocalizations.of(context).regionNone),
+                ),
                 style: Ember.dimStyle,
               ),
             ],
@@ -1295,13 +1380,17 @@ class _UnderlayCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            live && sessionOverlay == 'warp'
-                ? AppLocalizations.of(context).emberHomeThisSessionLeavesThrough
-                : overlay == 'warp'
-                ? AppLocalizations.of(context)
-                      .emberHomeV2raySessionsWillConnect5
-                : AppLocalizations.of(context)
-                      .emberHomeV2raySessionsLeaveThrough,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (live && sessionOverlay == 'warp'
+                  ? AppLocalizations.of(context)
+                        .emberHomeThisSessionLeavesThrough
+                  : overlay == 'warp'
+                  ? AppLocalizations.of(context)
+                        .emberHomeV2raySessionsWillConnect5
+                  : AppLocalizations.of(context)
+                        .emberHomeV2raySessionsLeaveThrough),
+            ),
             style: Ember.caption,
           ),
           if (underlay == 'dnstt') ...[
@@ -1338,8 +1427,11 @@ class _UnderlayCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    AppLocalizations.of(context)
-                        .emberHomeLeakWarning((xray.leakWarning).toString()),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberHomeLeakWarning((xray.leakWarning).toString())),
+                    ),
                     style: const TextStyle(
                       fontSize: Ember.fontSmall,
                       height: 1.35,
@@ -1369,7 +1461,10 @@ class _UnderlayCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    xray.leakBaselineNote,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (xray.leakBaselineNote),
+                    ),
                     style: const TextStyle(
                       fontSize: Ember.fontSmall,
                       height: 1.35,
@@ -1425,7 +1520,10 @@ class _UnderlayCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     AppLocalizations.of(context).emberHomeLastSessionEnded(
-                      (xray.lastTeardownReason).toString(),
+                      (localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        xray.lastTeardownReason,
+                      )).toString(),
                     ),
                     style: Ember.caption,
                     maxLines: 3,
@@ -1448,7 +1546,10 @@ class _UnderlayCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    xray.chainNotice,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (xray.chainNotice),
+                    ),
                     style: Ember.caption,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
@@ -1554,9 +1655,12 @@ class _WarpCard extends StatelessWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  xray.lastError ??
-                                      AppLocalizations.of(context)
-                                          .emberHomeTheEmberwarpSessionCould,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (xray.lastError ??
+                                        AppLocalizations.of(context)
+                                            .emberHomeTheEmberwarpSessionCould),
+                                  ),
                                 ),
                               ),
                             );
@@ -1567,7 +1671,10 @@ class _WarpCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(status, style: Ember.caption),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (status)),
+            style: Ember.caption,
+          ),
           if (xray.reconnectNotice.isNotEmpty) ...[
             const SizedBox(height: 10),
             Row(
@@ -1580,7 +1687,10 @@ class _WarpCard extends StatelessWidget {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    xray.reconnectNotice,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (xray.reconnectNotice),
+                    ),
                     style: Ember.caption,
                     overflow: TextOverflow.ellipsis,
                     maxLines: 2,
@@ -1657,11 +1767,14 @@ class _ConnectionCheckCard extends StatelessWidget {
           if (stages.isEmpty && !xray.checking) ...[
             const SizedBox(height: 8),
             Text(
-              // 2208r2 (A2): a Bridge session counts as live.
-              xray.sessionUp
-                  ? AppLocalizations.of(context).emberHomeWalksTheLiveTunnel
-                  : AppLocalizations.of(context)
-                        .emberHomeChecksTheSelectedServer,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ( // 2208r2 (A2): a Bridge session counts as live.
+                xray.sessionUp
+                    ? AppLocalizations.of(context).emberHomeWalksTheLiveTunnel
+                    : AppLocalizations.of(context)
+                          .emberHomeChecksTheSelectedServer),
+              ),
               style: Ember.caption,
             ),
           ],
@@ -1680,8 +1793,20 @@ class _ConnectionCheckCard extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(stage.title, style: Ember.body),
-                      Text(stage.detail, style: Ember.caption),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (stage.title),
+                        ),
+                        style: Ember.body,
+                      ),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (stage.detail),
+                        ),
+                        style: Ember.caption,
+                      ),
                     ],
                   ),
                 ),
@@ -1747,15 +1872,17 @@ class _PsiphonHome extends StatelessWidget {
             Semantics(
               button: true,
               enabled: onPowerTap != null,
-              label:
-                  (on && psiphon.trafficProven
-                      ? l.emberHomeConnected
-                      : on
-                      ? l.emberShellTunnelUpNotProven
-                      : state.running
-                      ? l.emberShellConnecting
-                      : l.emberHomeDisconnected) +
-                  (on && exit != null ? ', ${exit.line}' : ''),
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                ((on && psiphon.trafficProven
+                        ? l.emberHomeConnected
+                        : on
+                        ? l.emberShellTunnelUpNotProven
+                        : state.running
+                        ? l.emberShellConnecting
+                        : l.emberHomeDisconnected) +
+                    (on && exit != null ? ', ${exit.line}' : '')),
+              ),
               hint: on ? l.tapToDisconnectPhone : l.tapToConnectPhone,
               excludeSemantics: true,
               onTap: onPowerTap,
@@ -1766,24 +1893,31 @@ class _PsiphonHome extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      // Build 2205 (scan 25): never bare
-                      // 'Connected' on the engine's word.
-                      // Round-2: the controller's proof flag
-                      // upgrades the hero, like the bar.
-                      on && psiphon.trafficProven
-                          ? AppLocalizations.of(context).emberHomeConnected
-                          : on
-                          ? AppLocalizations.of(context)
-                                .emberShellTunnelUpNotProven
-                          : state.running
-                          ? AppLocalizations.of(context).emberShellConnecting
-                          : AppLocalizations.of(context).emberHomeDisconnected,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ( // Build 2205 (scan 25): never bare
+                        // 'Connected' on the engine's word.
+                        // Round-2: the controller's proof flag
+                        // upgrades the hero, like the bar.
+                        on && psiphon.trafficProven
+                            ? AppLocalizations.of(context).emberHomeConnected
+                            : on
+                            ? AppLocalizations.of(context)
+                                  .emberShellTunnelUpNotProven
+                            : state.running
+                            ? AppLocalizations.of(context).emberShellConnecting
+                            : AppLocalizations.of(context)
+                                  .emberHomeDisconnected),
+                      ),
                       style: Ember.hero,
                     ),
                     if (on && exit != null) ...[
                       const SizedBox(height: 4),
                       Text(
-                        exit.line,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (exit.line),
+                        ),
                         style: Ember.dimStyle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -1822,7 +1956,10 @@ class _PsiphonHome extends StatelessWidget {
                     // Build 2074 (audit item 27): both local-proxy
                     // ports route through latDigits.
                     Text(
-                      'SOCKS  127.0.0.1:${latDigits(PsiphonPlatform.socksPort)}',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('SOCKS  127.0.0.1:${latDigits(PsiphonPlatform.socksPort)}'),
+                      ),
                       style: Ember.body,
                     ),
                     // Build 2095 (third-pass audit 7-2): the
@@ -1879,17 +2016,20 @@ class _ConnectedHero extends StatelessWidget {
         // WireGuard session no longer auto-proves on
         // running alone.
         Text(
-          xraySessionProven(xray)
-              ? AppLocalizations.of(context).emberHomeConnected
-              : xray.connecting
-              ? AppLocalizations.of(context).emberShellConnecting
-              : AppLocalizations.of(context).emberShellConnectedNotAnswering,
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (xraySessionProven(xray)
+                ? AppLocalizations.of(context).emberHomeConnected
+                : xray.connecting
+                ? AppLocalizations.of(context).emberShellConnecting
+                : AppLocalizations.of(context).emberShellConnectedNotAnswering),
+          ),
           style: Ember.hero,
         ),
         if (exit != null) ...[
           const SizedBox(height: 4),
           Text(
-            exit.line,
+            localizeEngineMessage(AppLocalizations.of(context), (exit.line)),
             style: Ember.dimStyle,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -1913,9 +2053,12 @@ class _ConnectedHero extends StatelessWidget {
                       // only at extreme scale/width pairs.
                       Flexible(
                         child: Text(
-                          profile.delayMs >= 0
-                              ? latDigits(profile.delayMs)
-                              : '\u2014',
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (profile.delayMs >= 0
+                                ? latDigits(profile.delayMs)
+                                : '\u2014'),
+                          ),
                           // Build 2147 (#22): the connected delay
                           // numeral wears the 2116 health colour
                           // (no reading → faint, via pingColor's
@@ -1947,7 +2090,10 @@ class _ConnectedHero extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _fmtSessionAge(xray.state.sinceMs, now: xray.nowForUi()),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_fmtSessionAge(xray.state.sinceMs, now: xray.nowForUi())),
+                  ),
                   style: const TextStyle(
                     fontSize: Ember.fontDisplay,
                     fontWeight: FontWeight.w300,
@@ -1960,7 +2106,10 @@ class _ConnectedHero extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  fmtBytes(profile.totalUpBytes + profile.totalDownBytes),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (fmtBytes(profile.totalUpBytes + profile.totalDownBytes)),
+                  ),
                   style: const TextStyle(
                     fontSize: Ember.fontDisplay,
                     fontWeight: FontWeight.w300,
@@ -2024,7 +2173,13 @@ class _SummaryLine extends StatelessWidget {
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox(width: 58, child: Text(label, style: Ember.microLabel)),
+        SizedBox(
+          width: 58,
+          child: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.microLabel,
+          ),
+        ),
         if (dot != null) ...[
           Padding(
             padding: const EdgeInsets.only(top: 5),
@@ -2038,7 +2193,7 @@ class _SummaryLine extends StatelessWidget {
         ],
         Expanded(
           child: Text(
-            value,
+            localizeEngineMessage(AppLocalizations.of(context), (value)),
             style: Ember.body,
             overflow: TextOverflow.ellipsis,
             maxLines: 2,
@@ -2155,7 +2310,10 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
               // Build 2144 (reskin, pro5 detail sample): the
               // SESSION panel's big light value.
               Text(
-                _fmtSessionAge(xray.state.sinceMs, now: xray.nowForUi()),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_fmtSessionAge(xray.state.sinceMs, now: xray.nowForUi())),
+                ),
                 style: const TextStyle(
                   fontSize: Ember.fontDisplay,
                   fontWeight: FontWeight.w300,
@@ -2209,12 +2367,15 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
                 EmberChip(
                   // Build 2095 (audit 5-7): an unrated
                   // verdict shows no score.
-                  label: _quality!.flagsKnown
-                      ? AppLocalizations.of(context).emberHome100(
-                          (_quality!.label).toString(),
-                          (latDigits(_quality!.score)).toString(),
-                        )
-                      : _quality!.label,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_quality!.flagsKnown
+                        ? AppLocalizations.of(context).emberHome100(
+                            (_quality!.label).toString(),
+                            (latDigits(_quality!.score)).toString(),
+                          )
+                        : _quality!.label),
+                  ),
                   dot: !_quality!.flagsKnown
                       ? Ember.faint
                       : _quality!.score >= 80
@@ -2268,11 +2429,14 @@ class _SessionSummaryCardState extends State<_SessionSummaryCard> {
 Widget _labOfferRow(BuildContext context, XrayController xray) {
   return Semantics(
     button: true,
-    label: xray.dpiLabOfferProfile != null
-        ? AppLocalizations.of(
-            context,
-          ).emberHomeTheConnectionToFailed(xray.dpiLabOfferProfile!.displayName)
-        : AppLocalizations.of(context).emberHomeAConnectionFailedRun,
+    label: localizeEngineMessage(
+      AppLocalizations.of(context),
+      (xray.dpiLabOfferProfile != null
+          ? AppLocalizations.of(context).emberHomeTheConnectionToFailed(
+              xray.dpiLabOfferProfile!.displayName,
+            )
+          : AppLocalizations.of(context).emberHomeAConnectionFailedRun),
+    ),
     excludeSemantics: true,
     onTap: () => Navigator.of(context).push(
       MaterialPageRoute(
@@ -2296,20 +2460,25 @@ Widget _labOfferRow(BuildContext context, XrayController xray) {
           const SizedBox(width: 6),
           Expanded(
             child: Text(
-              // The offer is set for ANY
-              // terminal connect failure, not
-              // only a proven block — the text
-              // offers a test, it does not
-              // assert a cause (build 2107,
-              // verification iteration 1). It
-              // names the config that failed,
-              // which is not necessarily the
-              // config this card shows.
-              xray.dpiLabOfferProfile != null
-                  ? AppLocalizations.of(context).emberHomeTheConnectionToFailed(
-                      (xray.dpiLabOfferProfile!.displayName).toString(),
-                    )
-                  : AppLocalizations.of(context).emberHomeAConnectionFailedRun,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ( // The offer is set for ANY
+                // terminal connect failure, not
+                // only a proven block — the text
+                // offers a test, it does not
+                // assert a cause (build 2107,
+                // verification iteration 1). It
+                // names the config that failed,
+                // which is not necessarily the
+                // config this card shows.
+                xray.dpiLabOfferProfile != null
+                    ? AppLocalizations.of(context)
+                          .emberHomeTheConnectionToFailed(
+                            (xray.dpiLabOfferProfile!.displayName).toString(),
+                          )
+                    : AppLocalizations.of(context)
+                          .emberHomeAConnectionFailedRun),
+              ),
               style: Ember.caption,
               overflow: TextOverflow.ellipsis,
               maxLines: 2,
@@ -2565,7 +2734,10 @@ class _ConnectingLadder extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    stages[i].$1,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (stages[i].$1),
+                    ),
                     style: stages[i].$2 || i == active
                         ? Ember.body
                         : Ember.dimStyle,
@@ -2675,7 +2847,7 @@ class _RateColumn extends StatelessWidget {
           children: [
             Flexible(
               child: Text(
-                figure,
+                localizeEngineMessage(AppLocalizations.of(context), (figure)),
                 style: Ember.hero,
                 maxLines: 1,
                 softWrap: false,
@@ -2684,12 +2856,18 @@ class _RateColumn extends StatelessWidget {
             ),
             if (unit.isNotEmpty) ...[
               const SizedBox(width: 6),
-              Text(unit, style: Ember.dimStyle),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (unit)),
+                style: Ember.dimStyle,
+              ),
             ],
           ],
         ),
         const SizedBox(height: 2),
-        Text(label, style: Ember.microLabelOrange),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: Ember.microLabelOrange,
+        ),
       ],
     );
   }

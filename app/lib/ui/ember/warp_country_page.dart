@@ -32,6 +32,7 @@ import '../../warp_country/warp_probe_identity.dart';
 import '../../xray/xray_controller.dart';
 import 'ember_theme.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Country codes whose flag SVG is bundled under assets/flags/.
 /// The catalogue's HK / LT / SI flags are NOT bundled — those rows
@@ -340,8 +341,13 @@ class _WarpCountryPageState extends State<WarpCountryPage>
     } catch (e) {
       if (!mounted) return;
       setState(() => _applyNote = null);
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(e.toString())));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (e.toString())),
+          ),
+        ),
+      );
     } finally {
       if (widget.cfwarp == null) cfwarp.dispose();
       if (widget.masque == null) masque.dispose();
@@ -376,7 +382,15 @@ class _WarpCountryPageState extends State<WarpCountryPage>
         color: Ember.cardSoft,
         shape: BoxShape.circle,
       ),
-      child: Center(child: Text(code.toUpperCase(), style: Ember.dimStyle)),
+      child: Center(
+        child: Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (code.toUpperCase()),
+          ),
+          style: Ember.dimStyle,
+        ),
+      ),
     );
   }
 
@@ -405,20 +419,29 @@ class _WarpCountryPageState extends State<WarpCountryPage>
               button: true,
               selected: selected,
               enabled: onTap != null,
-              label: subtitle.isEmpty ? title : '$title, $subtitle',
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (subtitle.isEmpty ? title : '$title, $subtitle'),
+              ),
               excludeSemantics: true,
               onTap: onTap,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (title),
+                    ),
                     style: Ember.body,
                     overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    subtitle,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (subtitle),
+                    ),
                     style: Ember.caption,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -489,7 +512,10 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _error!,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_error!),
+                        ),
                         style: Ember.dimStyle,
                         textAlign: TextAlign.center,
                       ),
@@ -522,9 +548,12 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                   ],
                   if (_effectivePeer.isNotEmpty) ...[
                     Text(
-                      _peerIsCustom
-                          ? '${l.warpCountryExit}: ${l.warpCountryCustomGateway}'
-                          : '${l.warpCountryExit}: $_effectivePeer',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_peerIsCustom
+                            ? '${l.warpCountryExit}: ${l.warpCountryCustomGateway}'
+                            : '${l.warpCountryExit}: $_effectivePeer'),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 12),
@@ -573,7 +602,13 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Text('$_pingDone/$_pingTotal', style: Ember.caption),
+                        Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('$_pingDone/$_pingTotal'),
+                          ),
+                          style: Ember.caption,
+                        ),
                         const SizedBox(width: 10),
                         EmberChip(
                           label: l.cancel,
@@ -583,9 +618,12 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      _pingCountryCode.isEmpty
-                          ? l.warpCountryPinging
-                          : '${l.warpCountryPinging} · ${_pingCountryCode.toUpperCase()}',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_pingCountryCode.isEmpty
+                            ? l.warpCountryPinging
+                            : '${l.warpCountryPinging} · ${_pingCountryCode.toUpperCase()}'),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 10),
@@ -595,7 +633,15 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                   // the owner's standing order. Each country
                   // row below carries its own ping action.
                   if (_pingError != null && !_pinging) ...[
-                    GlassCard(child: Text(_pingError!, style: Ember.dimStyle)),
+                    GlassCard(
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_pingError!),
+                        ),
+                        style: Ember.dimStyle,
+                      ),
+                    ),
                     const SizedBox(height: 12),
                   ],
                   for (final country in _countries)
@@ -621,7 +667,10 @@ class _WarpCountryPageState extends State<WarpCountryPage>
                   if (_applyNote != null) ...[
                     const SizedBox(height: 6),
                     Text(
-                      '${l.warpCountryExit}: $_applyNote',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${l.warpCountryExit}: $_applyNote'),
+                      ),
                       style: Ember.caption,
                     ),
                   ],

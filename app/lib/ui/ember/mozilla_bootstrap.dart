@@ -34,6 +34,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The outcome of a bootstrap handoff attempt.
 class BootstrapVerdict {
@@ -816,7 +817,10 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
           ),
         ),
         child: Text(
-          MozillaBootstrap.donorName(choice, AppLocalizations.of(context)),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (MozillaBootstrap.donorName(choice, AppLocalizations.of(context))),
+          ),
           style: Ember.body.copyWith(
             color: on ? Ember.text : Ember.dim,
             fontSize: Ember.fontBody,
@@ -856,8 +860,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
               ),
               const SizedBox(height: 4),
               Text(
-                AppLocalizations.of(context)
-                    .emberMozillaBootstrapWhenMozillaIsBlocked,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberMozillaBootstrapWhenMozillaIsBlocked),
+                ),
                 style: Ember.caption,
               ),
               const SizedBox(height: 12),
@@ -880,7 +887,15 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     color: Ember.faint,
                   ),
                   const SizedBox(width: 6),
-                  Expanded(child: Text(line, style: Ember.dimStyle)),
+                  Expanded(
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (line),
+                      ),
+                      style: Ember.dimStyle,
+                    ),
+                  ),
                 ],
               ),
               // Build 2095 (whole-app journey audit #52): a
@@ -910,9 +925,12 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(
-                                    context,
-                                  ).emberMozillaBootstrapPassReadyU2014Mozilla,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(
+                                      context,
+                                    ).emberMozillaBootstrapPassReadyU2014Mozilla),
+                                  ),
                                 ),
                               ),
                             );
@@ -920,9 +938,13 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  verdict.message ??
-                                      AppLocalizations.of(context)
-                                          .emberMozillaBootstrapBootstrapFailed,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (verdict.message ??
+                                        AppLocalizations.of(
+                                          context,
+                                        ).emberMozillaBootstrapBootstrapFailed),
+                                  ),
                                 ),
                                 duration: const Duration(seconds: 6),
                               ),
@@ -934,8 +956,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
               if (_b.donor == 'relay') ...[
                 const SizedBox(height: 14),
                 Text(
-                  AppLocalizations.of(context)
-                      .emberMozillaBootstrapControlPlaneRelay,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberMozillaBootstrapControlPlaneRelay),
+                  ),
                   style: Ember.body,
                 ),
                 const SizedBox(height: 8),
@@ -1006,8 +1031,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        AppLocalizations.of(context)
-                            .emberMozillaBootstrapOnlyMozillaSignIn,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberMozillaBootstrapOnlyMozillaSignIn),
+                        ),
                         style: Ember.caption,
                       ),
                     ),
@@ -1015,7 +1043,13 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                 ),
                 if (_relayNote != null) ...[
                   const SizedBox(height: 6),
-                  Text(_relayNote!, style: Ember.caption),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_relayNote!),
+                    ),
+                    style: Ember.caption,
+                  ),
                 ],
                 // Build 2181 (F1): the relay-connectivity test —
                 // the core's staged test (DNS → connect →
@@ -1039,11 +1073,14 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          _testResult!.ok
-                              ? AppLocalizations.of(context)
-                                    .emberMozillaBootstrapRelayTestPassed
-                              : AppLocalizations.of(context)
-                                    .emberMozillaBootstrapRelayTestFailed,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (_testResult!.ok
+                                ? AppLocalizations.of(context)
+                                      .emberMozillaBootstrapRelayTestPassed
+                                : AppLocalizations.of(context)
+                                      .emberMozillaBootstrapRelayTestFailed),
+                          ),
                           style: Ember.caption.copyWith(
                             color: _testResult!.ok
                                 ? Ember.orange
@@ -1078,9 +1115,12 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              step.detail.isEmpty
-                                  ? '${step.stage}: ${step.status}'
-                                  : '${step.stage}: ${step.status} — ${step.detail}',
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (step.detail.isEmpty
+                                    ? '${step.stage}: ${step.status}'
+                                    : '${step.stage}: ${step.status} — ${localizeEngineMessage(AppLocalizations.of(context), step.detail)}'),
+                              ),
                               style: Ember.caption,
                             ),
                           ),
@@ -1098,8 +1138,11 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            AppLocalizations.of(context)
-                                .emberMozillaBootstrapReportCopied,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberMozillaBootstrapReportCopied),
+                            ),
                           ),
                         ),
                       );

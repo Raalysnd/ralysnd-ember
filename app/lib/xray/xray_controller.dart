@@ -1103,6 +1103,38 @@ class XrayController extends ChangeNotifier {
   bool _bridgePollInFlight = false;
   int _bridgeSessionEpoch = 0;
 
+  /// 2208r3 (rescan r2 lane A G1): Bridge counter
+  /// baselines. The native snapshot's cumulative
+  /// up/down fold into [state] on every Bridge poll
+  /// (transfer row, shell rates, data-cap verdict);
+  /// the rate baseline measures upRate/downRate and
+  /// the stats baseline feeds profile totals through
+  /// [_pollStats] (the AWG shape). Both are keyed to
+  /// [_bridgeSessionEpoch]: a baseline from a dead or
+  /// replaced session never measures (or double-counts)
+  /// the next one, and an adopted session baselines on
+  /// its first poll instead of accruing bytes a prior
+  /// process may already have counted. -1 = no sample.
+  int _lastBridgeUp = -1;
+  int _lastBridgeDown = -1;
+  DateTime? _lastBridgeSampleAt;
+  int _lastBridgeRateEpoch = -1;
+  int _lastBridgeStatsUp = -1;
+  int _lastBridgeStatsDown = -1;
+  int _lastBridgeStatsEpoch = -1;
+
+  void _resetBridgeCounters() {
+    _lastBridgeUp = -1;
+    _lastBridgeDown = -1;
+    _lastBridgeSampleAt = null;
+    _lastBridgeRateEpoch = -1;
+    _lastBridgeStatsUp = -1;
+    _lastBridgeStatsDown = -1;
+    _lastBridgeStatsEpoch = -1;
+    upRate = 0;
+    downRate = 0;
+  }
+
   /// Build 2095 (V2Ray journey audit #5): the periodic
   /// subscription auto-update cadence (see load()).
   Timer? _subAutoTimer;
@@ -3476,6 +3508,10 @@ class XrayController extends ChangeNotifier {
     bridgeSessionActive = true;
     if (kind.isNotEmpty) bridgeSessionKind = kind;
     bridgeSessionProven = proven;
+    // 2208r3 (G1): adopted counters baseline on the
+    // first poll — pre-adoption bytes are not accrued
+    // a second time.
+    _resetBridgeCounters();
     if (_connectedProfileId.isEmpty && name.isNotEmpty) {
       final sel = selected;
       final want = bridgeSessionKind == 'wireguard'
@@ -3542,11 +3578,24 @@ class XrayController extends ChangeNotifier {
         return;
       }
       if (bridgeSnapshotPositivelyDead(st)) {
+        // 2208r3 (G1): the dead snapshot still carries
+        // the session's final counters — accrue the
+        // tail into the profile totals before the claim
+        // ends (forced past the stats cadence gate; the
+        // epoch key must still name this session).
+        if (st.upBytes != state.upBytes || st.downBytes != state.downBytes) {
+          state = state.withCounters(st.upBytes, st.downBytes);
+        }
+        await _pollStats(force: true);
+        if (_disposed || epoch != _bridgeSessionEpoch || !bridgeSessionActive) {
+          return;
+        }
         _bridgeSessionEpoch++;
         _stopBridgePolling();
         bridgeSessionActive = false;
         bridgeSessionKind = '';
         bridgeSessionProven = false;
+        _resetBridgeCounters();
         _expectRunning = false;
         _connectedProfileId = '';
         _helperSupervisionEpoch++;
@@ -3581,6 +3630,62 @@ class XrayController extends ChangeNotifier {
         // proven (the adoption shape).
         bridgeSessionProven = false;
         changed = true;
+      }
+      // 2208r3 (G1): fold the snapshot counters + rates
+      // into state like _pollTick does for Xray — the
+      // transfer row, shell rate readouts and the
+      // session data-cap verdict all read state/upRate,
+      // and the Bridge-exempt Xray poll never updates
+      // them, so they sat frozen at the connect stamp.
+      if (st.running) {
+        final now = DateTime.now();
+        if (_lastBridgeRateEpoch != epoch) {
+          _lastBridgeUp = -1;
+          _lastBridgeDown = -1;
+          _lastBridgeSampleAt = null;
+          _lastBridgeRateEpoch = epoch;
+        }
+        final lastAt = _lastBridgeSampleAt;
+        if (_lastBridgeUp >= 0 && lastAt != null) {
+          final dt = now.difference(lastAt).inMilliseconds / 1000.0;
+          if (dt > 0) {
+            final up = ((st.upBytes - _lastBridgeUp) / dt).round().clamp(
+              0,
+              1 << 62,
+            );
+            final down = ((st.downBytes - _lastBridgeDown) / dt).round().clamp(
+              0,
+              1 << 62,
+            );
+            if (up != upRate || down != downRate) changed = true;
+            upRate = up;
+            downRate = down;
+          }
+        }
+        _lastBridgeUp = st.upBytes;
+        _lastBridgeDown = st.downBytes;
+        _lastBridgeSampleAt = now;
+        if (st.upBytes != state.upBytes || st.downBytes != state.downBytes) {
+          state = state.withCounters(st.upBytes, st.downBytes);
+          changed = true;
+          // Profile totals accrue the same deltas (the
+          // AWG branch of _pollStats); its cadence gate
+          // bounds the sidecar ride, cumulative counters
+          // lose nothing between reads.
+          unawaited(_pollStats());
+        }
+      } else if (st.killSwitchHeld) {
+        // Held TUN carries nothing: rates read zero and
+        // the rate baseline clears, so the first live
+        // sample after the hold measures fresh traffic
+        // (the Xray pause shape). The stats baseline
+        // stands — the delta into the hold still accrues.
+        if (upRate != 0 || downRate != 0) changed = true;
+        upRate = 0;
+        downRate = 0;
+        _lastBridgeUp = -1;
+        _lastBridgeDown = -1;
+        _lastBridgeSampleAt = null;
       }
       if (changed) notifyListeners();
     } finally {
@@ -3626,6 +3731,7 @@ class XrayController extends ChangeNotifier {
     bridgeSessionActive = false;
     bridgeSessionKind = '';
     bridgeSessionProven = false;
+    _resetBridgeCounters();
     notifyListeners();
   }
 
@@ -9463,8 +9569,17 @@ class XrayController extends ChangeNotifier {
     // convention applies: a disposed controller is never
     // mutated or notified.
     if (_disposed) return;
+    final bridgeUpBefore = state.upBytes;
+    final bridgeDownBefore = state.downBytes;
     state = _stampVerified(await XrayPlatform.state());
     if (_disposed) return;
+    // 2208r3 (G1): the Xray sample knows no Bridge
+    // counters — a refresh over a live Bridge session
+    // must not zero the folded counters (transfer row
+    // / data cap) until the next Bridge poll.
+    if (bridgeSessionActive && !state.running) {
+      state = state.withCounters(bridgeUpBefore, bridgeDownBefore);
+    }
     // A standalone WARP session reports under its own name
     // (build 2030): the card's state follows the service, not
     // a local flag, so an app restart mid-session reads true.
@@ -9735,8 +9850,13 @@ class XrayController extends ChangeNotifier {
   /// query no longer resets anything), so each call accounts
   /// exactly the bytes since the previous successful one; a call
   /// that fails loses nothing.
-  Future<void> _pollStats() async {
-    if (_statsBusy || !state.running) return;
+  Future<void> _pollStats({bool force = false}) async {
+    // 2208r3 (G1): an adopted Bridge session stamps no
+    // state.running, yet its counters accrue like any
+    // session's. [force] is the session-tail accrual
+    // (Bridge death / teardown): it bypasses the
+    // cadence gate below, never the busy guard.
+    if (_statsBusy || (!state.running && !bridgeSessionActive)) return;
     // Build 2123 (audit B-01): the sub-cadence gate — see
     // _lastStatsQueryMs. A skipped tick loses nothing (the
     // counters keep accumulating until the next read); a
@@ -9747,7 +9867,7 @@ class XrayController extends ChangeNotifier {
     final queryNowMs = DateTime.now().millisecondsSinceEpoch;
     final statsPeriodMs = xrayStatsQueryPeriod(foreground: _foreground)
         .inMilliseconds;
-    if (queryNowMs - _lastStatsQueryMs < statsPeriodMs) return;
+    if (!force && queryNowMs - _lastStatsQueryMs < statsPeriodMs) return;
     _lastStatsQueryMs = queryNowMs;
     _statsBusy = true;
     try {
@@ -9758,7 +9878,32 @@ class XrayController extends ChangeNotifier {
       // before. Either way the attribution below is the same.
       int up;
       int down;
-      if (awgSession) {
+      if (bridgeSessionActive) {
+        // 2208r3 (G1): Bridge deltas come from the
+        // folded snapshot counters in state (the AWG
+        // shape below) — no stats API exists to ask.
+        if (_lastBridgeStatsEpoch != _bridgeSessionEpoch) {
+          _lastBridgeStatsUp = -1;
+          _lastBridgeStatsDown = -1;
+          _lastBridgeStatsEpoch = _bridgeSessionEpoch;
+        }
+        if (_lastBridgeStatsUp < 0 || _lastBridgeStatsDown < 0) {
+          _lastBridgeStatsUp = state.upBytes;
+          _lastBridgeStatsDown = state.downBytes;
+          return;
+        }
+        up = (state.upBytes - _lastBridgeStatsUp).clamp(0, 1 << 62);
+        down = (state.downBytes - _lastBridgeStatsDown).clamp(0, 1 << 62);
+        _lastBridgeStatsUp = state.upBytes;
+        _lastBridgeStatsDown = state.downBytes;
+        // Identity-unrestored adopted Bridge: no profile
+        // can honestly take these bytes (the selection
+        // may name another profile entirely) — consumed
+        // and dropped, never held under an empty id or
+        // misattributed. State counters + cap still read
+        // the session truth.
+        if (_connectedProfileId.isEmpty) return;
+      } else if (awgSession) {
         final rx = state.awgRxBytes;
         final tx = state.awgTxBytes;
         if (_lastAwgRx < 0 || _lastAwgTx < 0) {
@@ -11123,7 +11268,17 @@ class XrayController extends ChangeNotifier {
       _helperReadySinceMs.remove(tag);
       final next = (_helperUnreadyTicks[tag] ?? 0) + 1;
       _helperUnreadyTicks[tag] = next;
-      if (readError != null) {
+      if (readError != null && next <= 2) {
+        // 2208r3 (rescan r2 lane D G1): journal only the
+        // first two unready checks of a streak. A wedged
+        // read that keeps failing after the F1 budget
+        // exhausts used to journal + append to
+        // diagnostics.log on EVERY supervision check
+        // forever (~6/min, turning the 600-entry ring
+        // over in ~100 min) — the exhausted arm below
+        // already journals the give-up once per window,
+        // and each restart cycle (budget-bounded) earns
+        // its own first-two lines when ticks reset.
         diagnostics.add(
           tag,
           'The $label state read failed ($readError); '
@@ -13634,6 +13789,7 @@ class XrayController extends ChangeNotifier {
               ? 'tailscale'
               : 'wireguard';
           bridgeSessionProven = false; // 2207 N1: unproven, worded so
+          _resetBridgeCounters(); // 2208r3 G1: baseline on first poll
           _startBridgePolling(); // 2208r2 A1: supervised while kept
           throw StateError('bridge-stop-failed');
         }
@@ -13647,6 +13803,17 @@ class XrayController extends ChangeNotifier {
           ? 'tailscale'
           : 'wireguard';
       bridgeSessionProven = true; // 2207 N1: proof above is the stamp
+      // 2208r3 (G1): baselines start at the proof stamp,
+      // so the first poll's rate and the totals delta
+      // measure from proven traffic, not from zero.
+      _resetBridgeCounters();
+      _lastBridgeUp = upBytes;
+      _lastBridgeDown = downBytes;
+      _lastBridgeSampleAt = DateTime.now();
+      _lastBridgeRateEpoch = _bridgeSessionEpoch;
+      _lastBridgeStatsUp = upBytes;
+      _lastBridgeStatsDown = downBytes;
+      _lastBridgeStatsEpoch = _bridgeSessionEpoch;
       state = XrayState(
         running: true,
         name: p.name,
@@ -20788,8 +20955,15 @@ class XrayController extends ChangeNotifier {
     // session; any stop ends its claim.
     wgExitUnverified = false;
     // Count the tail of the session while the core is still up.
-    if (state.running) {
-      await _teardownStep('stats', _pollStats);
+    // 2208r3 (G1): a Bridge session's tail is its last
+    // folded counters — accrued forced (adopted sessions
+    // stamp no state.running, so the old gate skipped
+    // them entirely).
+    if (state.running || bridgeSessionActive) {
+      await _teardownStep(
+        'stats',
+        () => _pollStats(force: bridgeSessionActive),
+      );
     }
     await _teardownStep('xray-stop', XrayPlatform.stop);
     // Build 2205 (scan 4): the native stop can block

@@ -142,8 +142,12 @@ void main() {
       // three minHeight-48 constraints in the page (the
       // tick zone, the two select actions share the shape,
       // and the solo action).
+      // Build 2208 round 3 (lane C): dart format split some
+      // BoxConstraints across lines, so count the minHeight
+      // constraint itself, not one exact formatting of it.
+      // The 48 dp requirement is unchanged.
       expect(
-        'BoxConstraints(minHeight: 48)'.allMatches(page).length,
+        'minHeight: 48'.allMatches(page).length,
         greaterThanOrEqualTo(3),
       );
     });

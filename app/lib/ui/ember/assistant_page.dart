@@ -21,7 +21,9 @@
 library;
 
 import 'dart:convert';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -30,6 +32,7 @@ import '../../app_settings.dart';
 import '../../assistant/assistant_functions.dart';
 import '../../net/probe.dart' as probe;
 import '../../xray/xray_controller.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2159 (B11): builds the live AssistantFunctions over
 /// [xray]'s seams and [settings]' opt-ins. Top-level so the
@@ -44,10 +47,8 @@ AssistantFunctions buildAssistantFunctions({
       changesAllowed: settings.assistantChangesAllowed,
     ),
     dnsProbe: (host) async => await probe.resolveFirstIp(host) != null,
-    tcpProbe: (host, port) async =>
-        (await probe.tcpProbe(host, port)).ok,
-    tlsProbe: (host, port) async =>
-        (await probe.tlsProbe(host, host)).ok,
+    tcpProbe: (host, port) async => (await probe.tcpProbe(host, port)).ok,
+    tlsProbe: (host, port) async => (await probe.tlsProbe(host, host)).ok,
     httpProbe: (host) async {
       final client = HttpClient();
       try {
@@ -190,26 +191,41 @@ class _AssistantPageState extends State<AssistantPage> {
     final reads = widget.settings.assistantReadsAllowed;
     final changes = widget.settings.assistantChangesAllowed;
     return Scaffold(
-      appBar: AppBar(title:  Text(AppLocalizations.of(context).emberSettingsAssistantDiagnostics)),
+      appBar: AppBar(
+        title: Text(
+          AppLocalizations.of(context).emberSettingsAssistantDiagnostics,
+        ),
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
           Text(
-            reads
-                ? AppLocalizations.of(context).emberAssistantPageAssistantReadsAreOn
-                : AppLocalizations.of(context).emberAssistantPageAssistantReadsAreOff,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (reads
+                  ? AppLocalizations.of(context)
+                        .emberAssistantPageAssistantReadsAreOn
+                  : AppLocalizations.of(context)
+                        .emberAssistantPageAssistantReadsAreOff),
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            changes
-                ? AppLocalizations.of(context).emberAssistantPageAssistantChangesAreOn
-                : AppLocalizations.of(context).emberAssistantPageAssistantChangesAreOff,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (changes
+                  ? AppLocalizations.of(context)
+                        .emberAssistantPageAssistantChangesAreOn
+                  : AppLocalizations.of(context)
+                        .emberAssistantPageAssistantChangesAreOff),
+            ),
           ),
           const SizedBox(height: 16),
           TextField(
             controller: _host,
-            decoration:  InputDecoration(
-              labelText: AppLocalizations.of(context).emberAssistantPageHostToCheck,
+            decoration: InputDecoration(
+              labelText: AppLocalizations.of(context)
+                  .emberAssistantPageHostToCheck,
               border: OutlineInputBorder(),
             ),
           ),
@@ -227,29 +243,45 @@ class _AssistantPageState extends State<AssistantPage> {
                         );
                         return check.summary;
                       }),
-                child:  Text(AppLocalizations.of(context).emberAssistantPageCheckAddress),
+                child: Text(
+                  AppLocalizations.of(context).emberAssistantPageCheckAddress,
+                ),
               ),
               OutlinedButton(
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
-                        final both = await _functions
-                            .exitInfoBothDirections();
+                        final both = await _functions.exitInfoBothDirections();
                         final proxy = both.proxy;
                         final direct = both.direct;
                         return [
-                          AppLocalizations.of(context).emberAssistantPageThroughTheTunnel((proxy?.line ?? AppLocalizations.of(context).emberAssistantPageNotMeasured).toString()),
-                          AppLocalizations.of(context).emberAssistantPageDirect((direct?.line ?? AppLocalizations.of(context).emberAssistantPageNotMeasured).toString()),
+                          AppLocalizations.of(context)
+                              .emberAssistantPageThroughTheTunnel(
+                                (proxy?.line ??
+                                        AppLocalizations.of(context)
+                                            .emberAssistantPageNotMeasured)
+                                    .toString(),
+                              ),
+                          AppLocalizations.of(context).emberAssistantPageDirect(
+                            (direct?.line ??
+                                    AppLocalizations.of(context)
+                                        .emberAssistantPageNotMeasured)
+                                .toString(),
+                          ),
                         ].join('\n');
                       }),
-                child:  Text(AppLocalizations.of(context).emberAssistantPageExitInfo),
+                child: Text(
+                  AppLocalizations.of(context).emberAssistantPageExitInfo,
+                ),
               ),
               OutlinedButton(
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
                         final exits = await _functions.listExits();
-                        if (exits.isEmpty) return AppLocalizations.of(context).emberAssistantPageNoExits;
+                        if (exits.isEmpty)
+                          return AppLocalizations.of(context)
+                              .emberAssistantPageNoExits;
                         return exits
                             .map(
                               (e) =>
@@ -257,13 +289,17 @@ class _AssistantPageState extends State<AssistantPage> {
                             )
                             .join('\n');
                       }),
-                child:  Text(AppLocalizations.of(context).emberAssistantPageListExits),
+                child: Text(
+                  AppLocalizations.of(context).emberAssistantPageListExits,
+                ),
               ),
             ],
           ),
           if (_output.isNotEmpty) ...[
             const SizedBox(height: 16),
-            SelectableText(_output),
+            SelectableText(
+              localizeEngineMessage(AppLocalizations.of(context), (_output)),
+            ),
           ],
         ],
       ),

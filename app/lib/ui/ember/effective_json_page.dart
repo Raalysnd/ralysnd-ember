@@ -15,12 +15,14 @@
 library;
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/config_builder.dart' show prettyJson;
 import '../../xray/effective_json.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2159 (B8): which side of the comparison the JSON
 /// pane shows.
@@ -64,7 +66,10 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberProfileEditorEffectiveJson, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberProfileEditorEffectiveJson,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListView(
@@ -76,14 +81,18 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
           ),
           children: [
             Text(
-              widget.profile.name.isEmpty
-                  ? widget.profile.id
-                  : widget.profile.name,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (widget.profile.name.isEmpty
+                    ? widget.profile.id
+                    : widget.profile.name),
+              ),
               style: Ember.body,
             ),
             const SizedBox(height: 4),
             Text(
-              AppLocalizations.of(context).emberEffectiveJsonPageWhatTheCoreActually,
+              AppLocalizations.of(context)
+                  .emberEffectiveJsonPageWhatTheCoreActually,
               style: Ember.caption,
             ),
             const SizedBox(height: 14),
@@ -107,24 +116,37 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
             const SizedBox(height: 16),
             // Build 2159 (B8): the change list, above the JSON.
             Text(
-              _changes.isEmpty
-                  ? AppLocalizations.of(context).emberEffectiveJsonPageChangesNone
-                  : AppLocalizations.of(context).emberEffectiveJsonPageChanges((_changes.length).toString()),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_changes.isEmpty
+                    ? AppLocalizations.of(context)
+                          .emberEffectiveJsonPageChangesNone
+                    : AppLocalizations.of(context)
+                          .emberEffectiveJsonPageChanges(
+                            (_changes.length).toString(),
+                          )),
+              ),
               style: Ember.heading,
             ),
             const SizedBox(height: 8),
             if (_changes.isEmpty)
               Text(
-                AppLocalizations.of(context).emberEffectiveJsonPageTheEffectiveConfigMatches,
+                AppLocalizations.of(context)
+                    .emberEffectiveJsonPageTheEffectiveConfigMatches,
                 style: Ember.caption,
               )
             else
               for (final change in _changes) _changeRow(change),
             const SizedBox(height: 16),
             Text(
-              _view == EffectiveJsonView.effective
-                  ? AppLocalizations.of(context).emberEffectiveJsonPageEffectiveConfig
-                  : AppLocalizations.of(context).emberEffectiveJsonPageStoredProfileJson,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_view == EffectiveJsonView.effective
+                    ? AppLocalizations.of(context)
+                          .emberEffectiveJsonPageEffectiveConfig
+                    : AppLocalizations.of(context)
+                          .emberEffectiveJsonPageStoredProfileJson),
+              ),
               style: Ember.heading,
             ),
             const SizedBox(height: 8),
@@ -137,7 +159,10 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
                 border: Border.all(color: Ember.line),
               ),
               child: SelectableText(
-                prettyJson(shown),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (prettyJson(shown)),
+                ),
                 style: const TextStyle(
                   fontFamily: 'monospace',
                   fontSize: Ember.fontSmall,
@@ -165,13 +190,19 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
           Row(
             children: [
               Text(
-                kindLabel,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (kindLabel),
+                ),
                 style: Ember.caption.copyWith(color: Ember.orange),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  change.path,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (change.path),
+                  ),
                   style: const TextStyle(
                     fontFamily: 'monospace',
                     fontSize: Ember.fontSmall,
@@ -183,15 +214,27 @@ class _EffectiveJsonPageState extends State<EffectiveJsonPage> {
           ),
           if (change.kind != EffectiveChangeKind.added)
             Text(
-              AppLocalizations.of(context).emberEffectiveJsonPageFrom((summarizeChangeValue(change.from)).toString()),
+              AppLocalizations.of(context).emberEffectiveJsonPageFrom(
+                (summarizeChangeValue(change.from)).toString(),
+              ),
               style: Ember.caption,
             ),
           if (change.kind != EffectiveChangeKind.removed)
             Text(
-              AppLocalizations.of(context).emberEffectiveJsonPageTo((summarizeChangeValue(change.to)).toString()),
+              AppLocalizations.of(context).emberEffectiveJsonPageTo(
+                (summarizeChangeValue(change.to)).toString(),
+              ),
               style: Ember.caption,
             ),
-          Text(AppLocalizations.of(context).emberEffectiveJsonPageReason((change.reason).toString()), style: Ember.caption),
+          Text(
+            AppLocalizations.of(context).emberEffectiveJsonPageReason(
+              (localizeEngineMessage(
+                AppLocalizations.of(context),
+                change.reason,
+              )).toString(),
+            ),
+            style: Ember.caption,
+          ),
         ],
       ),
     );

@@ -256,6 +256,7 @@ class WarpLearning {
 
   Future<void> load() async {
     _records.clear();
+    var migratedLegacyKey = false;
     try {
       final raw = await store.read();
       if (raw != null && raw.isNotEmpty) {
@@ -266,9 +267,13 @@ class WarpLearning {
             if (r.networkKey.isEmpty) continue;
             // Build 2208 round 2 (LB8-2): legacy raw SSID
             // keys hash on load, merging into any record
-            // already under the hashed key; the next save
-            // rewrites the file without the SSID.
+            // already under the hashed key. Round 3
+            // (LB8R2-2): the file is rewritten below, in
+            // this same load — until then the plaintext
+            // SSID sat on disk indefinitely for a user who
+            // never recorded another WARP outcome.
             final key = persistedNetworkKey(r.networkKey);
+            if (key != r.networkKey) migratedLegacyKey = true;
             final existing = _records[key];
             if (existing == null) {
               _records[key] = WarpNetworkRecord(
@@ -284,8 +289,21 @@ class WarpLearning {
     } catch (_) {
       // A damaged learning file starts empty — learned hints are
       // an optimisation, never state the connect depends on.
+      // The migration rewrite must not persist a partial
+      // book over the file in that case.
+      migratedLegacyKey = false;
     }
     _loaded = true;
+    if (migratedLegacyKey) {
+      // Build 2208 round 3 (LB8R2-2): one migration
+      // rewrite on load, so the raw SSID leaves disk now
+      // rather than at the next record. Best-effort: a
+      // failed rewrite keeps the in-memory hashed book
+      // and the next save still rewrites the file.
+      try {
+        await _save();
+      } catch (_) {}
+    }
   }
 
   Future<void> _save() async {
@@ -307,8 +325,9 @@ class WarpLearning {
   /// is required in effect: omitting it returns null
   /// (build 2198 fail-closed, see [WarpNetworkRecord]).
   WarpParamStats? winnerFor(String networkKey, {String engine = ''}) {
-    final w = _records[persistedNetworkKey(networkKey)]
-        ?.winnerForEngine(engine);
+    final w = _records[persistedNetworkKey(networkKey)]?.winnerForEngine(
+      engine,
+    );
     if (w == null) return null;
     final ageMs = _now().millisecondsSinceEpoch - w.lastWinMs;
     if (ageMs > staleAfter.inMilliseconds) return null;
@@ -316,8 +335,9 @@ class WarpLearning {
   }
 
   bool isStaleWinner(String networkKey, {String engine = ''}) {
-    final w = _records[persistedNetworkKey(networkKey)]
-        ?.winnerForEngine(engine);
+    final w = _records[persistedNetworkKey(networkKey)]?.winnerForEngine(
+      engine,
+    );
     return w != null && winnerFor(networkKey, engine: engine) == null;
   }
 

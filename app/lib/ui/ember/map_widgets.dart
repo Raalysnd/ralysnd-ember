@@ -18,6 +18,7 @@ import 'package:flutter/services.dart';
 import '../../core/android_core.dart';
 import 'ember_theme.dart';
 import 'world_map.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The baked backdrop alone (base gradient + the offline dot
 /// raster), positioned through the shared [MapViewTransform] so
@@ -618,7 +619,10 @@ class MapBrandPanel extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                versionLine.toUpperCase(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (versionLine.toUpperCase()),
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
@@ -772,7 +776,10 @@ class MapEngineChip extends StatelessWidget {
                       ],
                       Expanded(
                         child: Text(
-                          name,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (name),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontMicro,
                             fontWeight: highlight
@@ -868,7 +875,7 @@ class MapNavPill extends StatelessWidget {
               Icon(icon, size: 15, color: Ember.orange),
               const SizedBox(width: 7),
               Text(
-                label,
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
                 style: const TextStyle(
                   fontSize: Ember.fontSmall,
                   fontWeight: FontWeight.w600,
@@ -944,7 +951,10 @@ class MapGhostButton extends StatelessWidget {
                     Icon(icon, size: 13, color: color),
                   const SizedBox(width: 4),
                   Text(
-                    label,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
                     style: TextStyle(
                       fontSize: Ember.fontMicro,
                       fontWeight: FontWeight.w700,
@@ -1032,7 +1042,10 @@ class MapActionPill extends StatelessWidget {
                 const SizedBox(width: 4),
                 Flexible(
                   child: Text(
-                    label,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
                     style: TextStyle(
                       fontSize: Ember.fontMicro,
                       fontWeight: FontWeight.w700,
@@ -1068,7 +1081,7 @@ class MapPanelHeader extends StatelessWidget {
     children: [
       Expanded(
         child: Text(
-          title,
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
           style: const TextStyle(
             fontSize: Ember.fontTitle,
             // Build 2150 (engine appearance audit E49-11):
@@ -1165,7 +1178,7 @@ class MapValueChip extends StatelessWidget {
         border: Border.all(color: lit ? Colors.transparent : MapUi.line),
       ),
       child: Text(
-        text,
+        localizeEngineMessage(AppLocalizations.of(context), (text)),
         style: TextStyle(
           fontSize: Ember.fontMicro,
           fontWeight: FontWeight.w700,
@@ -1181,7 +1194,7 @@ class MapValueChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected ?? false,
-      label: text,
+      label: localizeEngineMessage(AppLocalizations.of(context), (text)),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -1223,7 +1236,13 @@ class MapSettingsPanel extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title.toUpperCase(), style: Ember.microLabelOrange),
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (title.toUpperCase()),
+          ),
+          style: Ember.microLabelOrange,
+        ),
         const SizedBox(height: 6),
         ...children,
       ],
@@ -1295,7 +1314,10 @@ class MapSettingRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    label,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
                     style: const TextStyle(
                       fontSize: Ember.fontBody,
                       fontWeight: FontWeight.w500,
@@ -1305,7 +1327,10 @@ class MapSettingRow extends StatelessWidget {
                   if (subtitle != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      subtitle!,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (subtitle!),
+                      ),
                       style: const TextStyle(
                         // Build 2092 (UI audit item 38): row
                         // subtitles carry real explanations —
@@ -1367,9 +1392,12 @@ class MapBarCell extends StatelessWidget {
       // Past two lines the ellipsis returns, with the
       // full text on long-press.
       Tooltip(
-        message: label,
+        message: localizeEngineMessage(AppLocalizations.of(context), (label)),
         child: Text(
-          label.toUpperCase(),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (label.toUpperCase()),
+          ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -1382,9 +1410,9 @@ class MapBarCell extends StatelessWidget {
       ),
       const SizedBox(height: 2),
       Tooltip(
-        message: value,
+        message: localizeEngineMessage(AppLocalizations.of(context), (value)),
         child: Text(
-          value,
+          localizeEngineMessage(AppLocalizations.of(context), (value)),
           style: const TextStyle(
             fontSize: 11.5,
             fontWeight: FontWeight.w600,
@@ -1483,7 +1511,10 @@ class MobileMapBar extends StatelessWidget {
                         const SizedBox(width: 9),
                         Flexible(
                           child: Text(
-                            stateWord,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (stateWord),
+                            ),
                             style: TextStyle(
                               // 2027 (v7 audit): 12.5 -> 11.5 so the
                               // longest state word, "Connected via
@@ -1526,7 +1557,7 @@ class MobileMapBar extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.only(top: 5, right: 8),
         child: Text(
-          microLine,
+          localizeEngineMessage(AppLocalizations.of(context), (microLine)),
           textAlign: TextAlign.right,
           style: const TextStyle(
             // Build 2058 (audit §5 micro-type): 8 px floored at

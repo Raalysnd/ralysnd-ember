@@ -31,7 +31,13 @@
 /// own address and port, with a cryptographic-random query ID,
 /// the response bit set and the question matching what was
 /// asked — anything else is ignored while the query waits. DoH
-/// rides TLS to the named host. One limit remains: a resolver
+/// rides TLS to the named host, and its redirects are checked
+/// hop by hop (build 2208 round 3, LB8R2-1): an https resolver
+/// answering 302 to plain http used to be followed cleartext
+/// by dart:io and its answers pinned — the exact poisoned-
+/// network trust TLS was supposed to provide. A downgrade is
+/// now refused before any socket to the target opens and the
+/// family simply yields no pin. One limit remains: a resolver
 /// given as a bare HOSTNAME is itself looked up through the
 /// system resolver, so only an IP or a DoH URL fully avoids the
 /// local resolver for the bootstrap.
@@ -39,6 +45,11 @@
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
+import 'sub_fetcher.dart'
+    show drainDiscardedBodyBounded, openRedirectCheckedRequest;
 
 /// Build 2139 (A34-02 re-fix): whether [host] names a literal
 /// IP server, in the forms a stored profile address actually
@@ -89,6 +100,7 @@ Future<List<String>> resolveViaProviderDns(
   // target that consumed its whole share of the deadline
   // in silence, which used to pass unrecorded.
   void Function(String note)? onNote,
+  @visibleForTesting HttpClient? clientForTest,
 }) async {
   var name = host.trim().toLowerCase();
   // A trailing-dot FQDN is the same name; the wire form drops
@@ -119,7 +131,12 @@ Future<List<String>> resolveViaProviderDns(
 
   try {
     if (resolver.startsWith('https://')) {
-      return await _resolveDoH(name, resolver, left);
+      return await _resolveDoH(
+        name,
+        resolver,
+        left,
+        clientForTest: clientForTest,
+      );
     }
     return await _resolveUdp(name, resolver, left, onNote: onNote);
   } catch (_) {
@@ -319,9 +336,11 @@ Future<List<String>> _queryUdpTarget(
 Future<List<String>> _resolveDoH(
   String host,
   String url,
-  Duration Function() left,
-) async {
-  final client = HttpClient()..connectionTimeout = left();
+  Duration Function() left, {
+  HttpClient? clientForTest,
+}) async {
+  final client = clientForTest ?? HttpClient();
+  client.connectionTimeout = left();
   try {
     final out = <String>[];
     for (final qtype in const [1, 28]) {
@@ -330,19 +349,34 @@ Future<List<String>> _resolveDoH(
       // that times out must not discard the other's answers.
       try {
         final id = Random.secure().nextInt(0x10000);
-        final request = await client.postUrl(Uri.parse(url)).timeout(left());
-        request.headers.set('content-type', 'application/dns-message');
-        request.headers.set('accept', 'application/dns-message');
-        request.add(buildDnsQuery(id, host, qtype));
-        final response = await request.close().timeout(left());
+        // Build 2208 round 3 (LB8R2-1): checked manual
+        // redirects, cleartext refused. allowMethodChange
+        // is false: the POST body IS the question, so a
+        // 301/302/303 converting it to a bodyless GET
+        // could only yield a meaningless answer — refuse
+        // it (no pin) instead. 307/308 re-send the query.
+        // The outer timeout keeps the family's share of
+        // the one deadline across however many hops.
+        final response = await openRedirectCheckedRequest(
+          client,
+          Uri.parse(url),
+          method: 'POST',
+          bodyBytes: buildDnsQuery(id, host, qtype),
+          allowMethodChange: false,
+          allowCleartext: false,
+          responseTimeout: left(),
+          decorate: (request, headersMayRide, uri, method, hop) {
+            request.headers.set('content-type', 'application/dns-message');
+            request.headers.set('accept', 'application/dns-message');
+          },
+        ).timeout(left());
         if (response.statusCode != 200) {
           // Drain the refused response so its connection is
           // released now, not at the client's force-close.
-          try {
-            await response.drain<void>().timeout(left());
-          } catch (_) {
-            // Bounded by the force-close in the finally.
-          }
+          // Byte-capped as well as time-capped (the F2
+          // shape): a refused answer streaming full-rate
+          // must not burn the connect's budget.
+          await drainDiscardedBodyBounded(response, timeout: left());
           continue;
         }
         // The body is size-capped as it accumulates: a DNS

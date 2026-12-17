@@ -28,6 +28,7 @@ import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'recycle_bin_page.dart';
 import 'wireguard_pages.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class EmberServers extends StatelessWidget {
   const EmberServers({
@@ -506,7 +507,10 @@ class _SubRow extends StatelessWidget {
       button: true,
       selected: selected,
       enabled: onTap != null,
-      label: semanticsLabel,
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        (semanticsLabel!),
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: row,
@@ -544,13 +548,13 @@ class _LocationRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                primary,
+                localizeEngineMessage(AppLocalizations.of(context), (primary)),
                 style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
                 overflow: TextOverflow.ellipsis,
               ),
               if (location.city.isNotEmpty)
                 Text(
-                  name,
+                  localizeEngineMessage(AppLocalizations.of(context), (name)),
                   style: Ember.caption,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -564,7 +568,10 @@ class _LocationRow extends StatelessWidget {
         // location and a bold numeral for an answered one).
         if (ms > 0) ...[
           Text(
-            '${latDigits(ms)} ${l.msUnit}',
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ('${latDigits(ms)} ${l.msUnit}'),
+            ),
             style: TextStyle(fontSize: Ember.fontBody, color: mapPingColor(ms)),
           ),
         ] else if (location.pingError.isNotEmpty) ...[
@@ -603,7 +610,10 @@ class _LocationRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: false,
-      label: semanticsLabel,
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        (semanticsLabel),
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: Column(
@@ -806,8 +816,13 @@ class _V2rayServersState extends State<_V2rayServers> {
     if (mounted) {
       setState(_multiSel.clear);
       if (abortWord != null) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(abortWord)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (abortWord)),
+            ),
+          ),
+        );
       }
     }
   }
@@ -1054,14 +1069,18 @@ class _V2rayServersState extends State<_V2rayServers> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            // Build 2074 (audit item 27): the count routes
-            // through latDigits.
-            removed > 0
-                ? AppLocalizations.of(context).emberServersRemovedFailedConfig(
-                    (latDigits(removed)).toString(),
-                    (removed == 1 ? '' : 's').toString(),
-                  )
-                : AppLocalizations.of(context).emberServersNothingToRemove,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ( // Build 2074 (audit item 27): the count routes
+              // through latDigits.
+              removed > 0
+                  ? AppLocalizations.of(context)
+                        .emberServersRemovedFailedConfig(
+                          (latDigits(removed)).toString(),
+                          (removed == 1 ? '' : 's').toString(),
+                        )
+                  : AppLocalizations.of(context).emberServersNothingToRemove),
+            ),
           ),
         ),
       );
@@ -1098,10 +1117,13 @@ class _V2rayServersState extends State<_V2rayServers> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            // Build 2074 (audit item 27): latDigits.
-            AppLocalizations.of(context).emberServersRemovedSlowerConfig(
-              (latDigits(removed)).toString(),
-              (removed == 1 ? '' : 's').toString(),
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ( // Build 2074 (audit item 27): latDigits.
+              AppLocalizations.of(context).emberServersRemovedSlowerConfig(
+                (latDigits(removed)).toString(),
+                (removed == 1 ? '' : 's').toString(),
+              )),
             ),
           ),
         ),
@@ -1164,8 +1186,11 @@ class _V2rayServersState extends State<_V2rayServers> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                AppLocalizations.of(context)
-                    .emberServersStoppingPreviousScanTapAgain,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberServersStoppingPreviousScanTapAgain),
+                ),
               ),
             ),
           );
@@ -1237,13 +1262,16 @@ class _V2rayServersState extends State<_V2rayServers> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  title,
+                  localizeEngineMessage(AppLocalizations.of(context), (title)),
                   style: Ember.body,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  summary,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (summary),
+                  ),
                   style: Ember.caption,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -1261,7 +1289,12 @@ class _V2rayServersState extends State<_V2rayServers> {
                 minimumSize: const Size(48, 48),
               ),
               child: Text(
-                _pingGroupKey == keyName ? l.emberServersStopPing : l.pingLabel,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_pingGroupKey == keyName
+                      ? l.emberServersStopPing
+                      : l.pingLabel),
+                ),
                 style: _headerActionStyle,
               ),
             ),
@@ -1410,8 +1443,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                                         ),
                                         const SizedBox(width: 6),
                                         Text(
-                                          AppLocalizations.of(context)
-                                              .emberShellBack,
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (AppLocalizations.of(context)
+                                                .emberShellBack),
+                                          ),
                                           style: Ember.microLabelOrange,
                                         ),
                                       ],
@@ -1430,7 +1466,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              stripWord,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (stripWord),
+                              ),
                               style: const TextStyle(
                                 fontSize: Ember.fontMicro,
                                 color: MapUi.body,
@@ -1582,16 +1621,22 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 // Build 2208 (LC-3): checked state
                                 // was icon-only (checkMenuItem shape).
                                 child: Semantics(
-                                  label: AppLocalizations.of(context)
-                                      .emberServersByCountry,
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberServersByCountry),
+                                  ),
                                   checked: _groupByCountry,
                                   excludeSemantics: true,
                                   child: Row(
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          AppLocalizations.of(context)
-                                              .emberServersByCountry,
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (AppLocalizations.of(context)
+                                                .emberServersByCountry),
+                                          ),
                                         ),
                                       ),
                                       if (_groupByCountry)
@@ -1608,8 +1653,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 PopupMenuItem(
                                   value: 'keepWorking',
                                   child: Text(
-                                    AppLocalizations.of(context)
-                                        .emberServersKeepWorkingOnly,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberServersKeepWorkingOnly),
+                                    ),
                                   ),
                                 ),
                               // Build 2170 (F2): profile-scoped
@@ -1621,8 +1669,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 PopupMenuItem(
                                   value: 'keepFastest',
                                   child: Text(
-                                    AppLocalizations.of(context)
-                                        .emberServersKeepFastestN,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberServersKeepFastestN),
+                                    ),
                                   ),
                                 ),
                               // Build 2170 (F2): the
@@ -1714,8 +1765,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                         child: Row(
                           children: [
                             EmberChip(
-                              label:
-                                  '${l.filterAll} · ${latDigits(xray.profiles.length)}',
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ('${l.filterAll} · ${latDigits(xray.profiles.length)}'),
+                              ),
                               selected: _groupSel == null,
                               onTap: () => setState(() => _groupSel = null),
                             ),
@@ -1738,8 +1791,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                             ],
                             if (_looseCache.isNotEmpty)
                               EmberChip(
-                                label:
-                                    '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  ('${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}'),
+                                ),
                                 selected: _groupSel == _manualGroupKey,
                                 onTap: () => setState(() {
                                   _groupSel = _manualGroupKey;
@@ -1831,7 +1886,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                             const SizedBox(width: 6),
                             for (final proto in Protocol.values) ...[
                               EmberChip(
-                                label: proto.label,
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (proto.label),
+                                ),
                                 selected: _filter == proto,
                                 compact: true,
                                 onTap: () => setState(() => _filter = proto),
@@ -1844,8 +1902,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                             // inside the Sort menu, where a
                             // toggle does not belong.
                             EmberChip(
-                              label: AppLocalizations.of(context)
-                                  .emberServersByCountry,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberServersByCountry),
+                              ),
                               selected: _groupByCountry,
                               compact: true,
                               onTap: () => setState(() {
@@ -1964,8 +2025,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                             ),
                             Semantics(
                               button: true,
-                              label: AppLocalizations.of(context)
-                                  .emberServersClearSelection,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberServersClearSelection),
+                              ),
                               onTap: () => setState(_multiSel.clear),
                               excludeSemantics: true,
                               child: IconButton(
@@ -1993,7 +2057,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  _scanProgressText(),
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (_scanProgressText()),
+                                  ),
                                   style: const TextStyle(
                                     fontSize: Ember.fontMicro,
                                     color: MapUi.dim,
@@ -2040,7 +2107,10 @@ class _V2rayServersState extends State<_V2rayServers> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              _scanProgressText(),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (_scanProgressText()),
+                              ),
                               style: const TextStyle(
                                 fontSize: Ember.fontMicro,
                                 color: MapUi.dim,
@@ -2125,10 +2195,13 @@ class _V2rayServersState extends State<_V2rayServers> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                subFailureText2159(
-                  e,
-                  resilient: xray.settings.subResilientDownload,
-                  fallback: l.subUpdateFailed,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (subFailureText2159(
+                    e,
+                    resilient: xray.settings.subResilientDownload,
+                    fallback: l.subUpdateFailed,
+                  )),
                 ),
               ),
               duration: const Duration(seconds: 6),
@@ -2143,14 +2216,17 @@ class _V2rayServersState extends State<_V2rayServers> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              r.failed == 0
-                  ? l.emberAccountsAllSubscriptionsUpdated(
-                      (latDigits(r.updated)).toString(),
-                    )
-                  : l.emberAccountsUpdatedFailed(
-                      (latDigits(r.updated)).toString(),
-                      (latDigits(r.failed)).toString(),
-                    ),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (r.failed == 0
+                    ? l.emberAccountsAllSubscriptionsUpdated(
+                        (latDigits(r.updated)).toString(),
+                      )
+                    : l.emberAccountsUpdatedFailed(
+                        (latDigits(r.updated)).toString(),
+                        (latDigits(r.failed)).toString(),
+                      )),
+              ),
             ),
           ),
         );
@@ -2174,11 +2250,14 @@ class _V2rayServersState extends State<_V2rayServers> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              subFailureText2159(
-                e,
-                resilient: xray.settings.subResilientDownload,
-                fallback: l.subUpdateFailed,
-                host: Uri.tryParse(sub.url)?.host ?? '',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (subFailureText2159(
+                  e,
+                  resilient: xray.settings.subResilientDownload,
+                  fallback: l.subUpdateFailed,
+                  host: Uri.tryParse(sub.url)?.host ?? '',
+                )),
               ),
             ),
             duration: const Duration(seconds: 6),
@@ -2271,7 +2350,10 @@ class _GroupHeader extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              title.toUpperCase(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (title.toUpperCase()),
+              ),
               style: const TextStyle(
                 // Build 2136 (visual review V-30): the 11sp
                 // floor applies to group titles too.
@@ -2285,7 +2367,10 @@ class _GroupHeader extends StatelessWidget {
           ],
         ),
       ),
-      Text(latDigits(count), style: Ember.caption),
+      Text(
+        localizeEngineMessage(AppLocalizations.of(context), (latDigits(count))),
+        style: Ember.caption,
+      ),
     ],
   );
 }
@@ -2341,7 +2426,10 @@ class _StatusStrip extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              detail.toString(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (detail.toString()),
+              ),
               style: const TextStyle(
                 fontSize: Ember.fontSmall,
                 fontWeight: FontWeight.w600,
@@ -2387,7 +2475,15 @@ class _ServersItemWidget extends StatelessWidget {
           children: [
             const Icon(Icons.cloud_off_rounded, size: 15, color: Ember.orange),
             const SizedBox(width: 7),
-            Expanded(child: Text(item.text, style: Ember.body)),
+            Expanded(
+              child: Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (item.text),
+                ),
+                style: Ember.body,
+              ),
+            ),
           ],
         ),
       );

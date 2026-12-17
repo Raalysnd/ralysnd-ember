@@ -17,6 +17,7 @@ import '../../xray/xray_controller.dart';
 import '../format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2205 (scan 61): ranking/quality pages build rows
 /// lazily — they used to construct a widget per profile
@@ -27,32 +28,39 @@ Widget _lazyShell({
   required int itemCount,
   required Widget Function(BuildContext, int) itemBuilder,
 }) {
-  return Scaffold(
-    extendBodyBehindAppBar: true,
-    backgroundColor: Ember.bg,
-    appBar: AppBar(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      foregroundColor: Ember.text,
-      centerTitle: true,
-      title: Text(
-        title,
-        style: Ember.heading.copyWith(fontSize: Ember.fontHeadline),
+  return Builder(
+    builder: (context) => Scaffold(
+      extendBodyBehindAppBar: true,
+      backgroundColor: Ember.bg,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        foregroundColor: Ember.text,
+        centerTitle: true,
+        title: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
+          style: Ember.heading.copyWith(fontSize: Ember.fontHeadline),
+        ),
       ),
-    ),
-    body: EmberBackground(
-      child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
-        itemCount: itemCount,
-        itemBuilder: itemBuilder,
+      body: EmberBackground(
+        child: ListView.builder(
+          padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
+          itemCount: itemCount,
+          itemBuilder: itemBuilder,
+        ),
       ),
     ),
   );
 }
 
-Widget _empty(String text) => Padding(
-  padding: const EdgeInsets.symmetric(vertical: 24),
-  child: Text(text, style: Ember.caption),
+Widget _empty(String text) => Builder(
+  builder: (context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 24),
+    child: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (text)),
+      style: Ember.caption,
+    ),
+  ),
 );
 
 // ------------------------------------------------------------------
@@ -160,7 +168,10 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
                   : Padding(
                       padding: const EdgeInsets.only(top: 12, bottom: 6),
                       child: Text(
-                        l.ember2196UsageRanking.toUpperCase(),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (l.ember2196UsageRanking.toUpperCase()),
+                        ),
                         style: Ember.microLabelOrange,
                       ),
                     );
@@ -173,7 +184,10 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
                   'up ${formatBytes(r.upBytes)} · '
                   'down ${formatBytes(r.downBytes)}',
               trailing: MapValueChip(
-                text: '${(r.share * 100).toStringAsFixed(1)}%',
+                text: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ('${(r.share * 100).toStringAsFixed(1)}%'),
+                ),
               ),
             );
           },
@@ -239,7 +253,10 @@ class _OutboundQualityPage2196State extends State<OutboundQualityPage2196> {
               return Padding(
                 padding: const EdgeInsets.only(bottom: 6),
                 child: Text(
-                  l.ember2196OutboundQuality.toUpperCase(),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (l.ember2196OutboundQuality.toUpperCase()),
+                  ),
                   style: Ember.microLabelOrange,
                 ),
               );
@@ -255,9 +272,12 @@ class _OutboundQualityPage2196State extends State<OutboundQualityPage2196> {
                 q.jitterMs?.toString() ?? '—',
               ),
               trailing: MapValueChip(
-                text: q.successRate == null
-                    ? '—'
-                    : '${(q.successRate! * 100).round()}%',
+                text: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (q.successRate == null
+                      ? '—'
+                      : '${(q.successRate! * 100).round()}%'),
+                ),
               ),
             );
           },
@@ -293,7 +313,10 @@ class ImportQuarantinePage2196 extends StatelessWidget {
             () => Padding(
               padding: const EdgeInsets.only(bottom: 6),
               child: Text(
-                l.ember2196ImportQuarantine.toUpperCase(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (l.ember2196ImportQuarantine.toUpperCase()),
+                ),
                 style: Ember.microLabelOrange,
               ),
             ),
@@ -308,7 +331,10 @@ class ImportQuarantinePage2196 extends StatelessWidget {
             () => Padding(
               padding: const EdgeInsets.only(top: 14, bottom: 6),
               child: Text(
-                l.emberLabelQuarantine.toUpperCase(),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (l.emberLabelQuarantine.toUpperCase()),
+                ),
                 style: Ember.microLabelOrange,
               ),
             ),

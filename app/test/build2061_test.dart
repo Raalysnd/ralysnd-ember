@@ -46,9 +46,9 @@ const _l10nDelegates = [
 ];
 
 String dartSrc(String rel) => File('lib/$rel').readAsStringSync();
-String ktSrc(String rel) => File(
-  'android/app/src/main/kotlin/com/ralysnd/ember/$rel',
-).readAsStringSync();
+String ktSrc(String rel) =>
+    File('android/app/src/main/kotlin/com/ralysnd/ember/$rel')
+        .readAsStringSync();
 
 void main() {
   group('SandboxTestResult.fromMap', () {
@@ -219,9 +219,18 @@ void main() {
       // value of every build ≤2108).
       expect(src, contains('await XrayPlatform.sandboxTest('));
       expect(src, contains('timeoutMs: settings.delayTestTimeoutMs,'));
-      expect(src, contains('final (config, started) = await _testConfigFor(p);'));
+      expect(
+        src,
+        contains('final (config, started) = await _testConfigFor(p);'),
+      );
       expect(src, contains('p.delayMs = r.delayMs;'));
-      expect(src, contains("p.exitIp = r.exitIp;"));
+      // PIN UPDATED 2208r3: the exit stamp goes through
+      // _stampExitIdentity (2208r2 LB8-3 — it writes
+      // p.exitIp/p.exitCountryCode and marks the id for
+      // the vault ride; the direct p.exitIp assignment
+      // left the fresh exit unvaulted). The stored
+      // result is the same.
+      expect(src, contains('_stampExitIdentity(p, r.exitIp, r.countryCode);'));
     });
 
     test('the servers menu offers the sandbox test first', () {
@@ -233,7 +242,10 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): the menu label is
       // localized — ARB key emberProfileRowSandboxTest (en
       // text preserved in app_en.arb: 'Sandbox test').
-      expect(src, contains('AppLocalizations.of(context).emberProfileRowSandboxTest'));
+      expect(
+        src,
+        contains('AppLocalizations.of(context).emberProfileRowSandboxTest'),
+      );
       expect(src, contains('case \'sandbox\':'));
       expect(src, contains('xray.sandboxTest(profile)'));
       expect(src, contains('showSandboxTestSheet('));
@@ -303,12 +315,12 @@ void main() {
       expect(find.text('Close'), findsOneWidget);
     });
 
-    testWidgets('a failed test shows the error and no Connect', (
-      tester,
-    ) async {
+    testWidgets('a failed test shows the error and no Connect', (tester) async {
       await pumpSheet(
         tester,
-        SandboxTestResult.failed('the config did not answer through the tunnel'),
+        SandboxTestResult.failed(
+          'the config did not answer through the tunnel',
+        ),
         onConnect: () async {},
       );
       expect(find.text('Sandbox test failed'), findsOneWidget);

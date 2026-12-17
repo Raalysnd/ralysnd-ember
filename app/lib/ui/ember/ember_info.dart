@@ -12,6 +12,7 @@ import 'ember_updater.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'licenses_page.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class EmberInfoPage extends StatelessWidget {
   const EmberInfoPage({super.key});
@@ -32,7 +33,12 @@ class EmberInfoPage extends StatelessWidget {
       // (default AppBar, no background).
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 14, 18, 18),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 14,
+            18,
+            18,
+          ),
           children: [
             GlassCard(
               child: Column(
@@ -51,18 +57,31 @@ class EmberInfoPage extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text(AppLocalizations.of(context).appTitle, style: Ember.heading),
                   Text(
-                    // Build 2095 (whole-app journey audit
-                    // #59 + §9 minor): the build number shows
-                    // here too — support answers start with it.
-                    AppLocalizations.of(context).emberInfoVersionBuild((l.versionRow).toString(), (latDigits(appVersion)).toString(), (latDigits(appBuildNumber)).toString()),
+                    AppLocalizations.of(context).appTitle,
+                    style: Ember.heading,
+                  ),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ( // Build 2095 (whole-app journey audit
+                      // #59 + §9 minor): the build number shows
+                      // here too — support answers start with it.
+                      AppLocalizations.of(context).emberInfoVersionBuild(
+                        (l.versionRow).toString(),
+                        (latDigits(appVersion)).toString(),
+                        (latDigits(appBuildNumber)).toString(),
+                      )),
+                    ),
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 8),
-                   Text(
+                  Text(
                     AppLocalizations.of(context).emberBuiltBy,
-                    style: TextStyle(fontSize: Ember.fontBody, color: Ember.dim),
+                    style: TextStyle(
+                      fontSize: Ember.fontBody,
+                      color: Ember.dim,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -78,20 +97,16 @@ class EmberInfoPage extends StatelessWidget {
             // repo link and the update check fold into Info —
             // they used to live only behind other doors.
             GlassCard(
-              onTap: () => AndroidCore.openUrl(
-                'https://github.com/$githubRepo',
-              ),
+              onTap: () =>
+                  AndroidCore.openUrl('https://github.com/$githubRepo'),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.code_rounded,
-                    size: 19,
-                    color: Ember.dim,
-                  ),
+                  const Icon(Icons.code_rounded, size: 19, color: Ember.dim),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context).emberInfoSourceGithub((githubRepo).toString()),
+                      AppLocalizations.of(context)
+                          .emberInfoSourceGithub((githubRepo).toString()),
                       style: Ember.body,
                     ),
                   ),
@@ -121,19 +136,26 @@ class EmberInfoPage extends StatelessWidget {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            u.state == EmberUpdateState.available
-                                ? AppLocalizations.of(context).emberInfoUpdateAvailable((latDigits('${u.release!.build}')).toString())
-                                : u.state == EmberUpdateState.upToDate
-                                ? AppLocalizations.of(context).emberInfoLatestBuild
-                                : AppLocalizations.of(context).emberInfoCheckUpdates,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (u.state == EmberUpdateState.available
+                                  ? AppLocalizations.of(context)
+                                        .emberInfoUpdateAvailable(
+                                          (latDigits('${u.release!.build}'))
+                                              .toString(),
+                                        )
+                                  : u.state == EmberUpdateState.upToDate
+                                  ? AppLocalizations.of(context)
+                                        .emberInfoLatestBuild
+                                  : AppLocalizations.of(context)
+                                        .emberInfoCheckUpdates),
+                            ),
                             style: Ember.body,
                           ),
                         ),
                         EmberButton(
                           label: AppLocalizations.of(context).emberCheck,
-                          onTap: u.busy
-                              ? null
-                              : () => u.check(manual: true),
+                          onTap: u.busy ? null : () => u.check(manual: true),
                         ),
                       ],
                     ),
@@ -158,13 +180,16 @@ class EmberInfoPage extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: Text(AppLocalizations.of(context).emberInfoLicenses, style: Ember.body),
+                    child: Text(
+                      AppLocalizations.of(context).emberInfoLicenses,
+                      style: Ember.body,
+                    ),
                   ),
                   // Build 2092 (item 55): one navigation
                   // target — the card itself. The chip is a
                   // visual affordance now, not a second
                   // nested tap target to the same page.
-                   EmberChip(label: AppLocalizations.of(context).emberView),
+                  EmberChip(label: AppLocalizations.of(context).emberView),
                 ],
               ),
             ),

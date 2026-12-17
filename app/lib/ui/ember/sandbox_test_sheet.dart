@@ -6,6 +6,7 @@
 /// runs in a throwaway core on a free port.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/sandbox_test.dart';
@@ -13,6 +14,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Connects [profile] the way the editor's status card does:
 /// select, then the profile's own engine path (WireGuard
@@ -106,7 +108,10 @@ class SandboxTestSheet extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    result.title,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (result.title),
+                    ),
                     style: Ember.heading.copyWith(fontSize: Ember.fontHeadline),
                   ),
                 ),
@@ -116,7 +121,10 @@ class SandboxTestSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 32),
               child: Text(
-                profile.displayName,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (profile.displayName),
+                ),
                 style: Ember.body.copyWith(color: Ember.dim),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -129,16 +137,24 @@ class SandboxTestSheet extends StatelessWidget {
                   _Row(
                     label: AppLocalizations.of(context).emberLabelDelay,
                     value: result.delayMs >= 0
-                        ? AppLocalizations.of(context).emberSandboxTestSheetMs((latDigits(result.delayMs)).toString())
+                        ? AppLocalizations.of(context).emberSandboxTestSheetMs(
+                            (latDigits(result.delayMs)).toString(),
+                          )
                         : '—',
                   ),
                   const SizedBox(height: 10),
                   _Row(
-                    label: AppLocalizations.of(context).emberSandboxTestSheetConnectionHold,
+                    label: AppLocalizations.of(context)
+                        .emberSandboxTestSheetConnectionHold,
                     value: result.ok
-                        ? AppLocalizations.of(context).emberSandboxTestSheet3Probes((latDigits(result.heldProbes)).toString())
+                        ? AppLocalizations.of(context)
+                              .emberSandboxTestSheet3Probes(
+                                (latDigits(result.heldProbes)).toString(),
+                              )
                         : '—',
-                    caption: result.ok ? _probeTimes(result, AppLocalizations.of(context)) : null,
+                    caption: result.ok
+                        ? _probeTimes(result, AppLocalizations.of(context))
+                        : null,
                   ),
                   const SizedBox(height: 10),
                   _Row(
@@ -146,12 +162,22 @@ class SandboxTestSheet extends StatelessWidget {
                     value: result.exitIp.isNotEmpty ? result.exitIp : '—',
                   ),
                   const SizedBox(height: 10),
-                  _Row(label: AppLocalizations.of(context).emberLeakTestPageExitCountry, value: _exitCountry(result)),
+                  _Row(
+                    label: AppLocalizations.of(context)
+                        .emberLeakTestPageExitCountry,
+                    value: _exitCountry(result),
+                  ),
                 ],
               ),
             ),
             const SizedBox(height: 12),
-            Text(result.detail, style: Ember.body),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (result.detail),
+              ),
+              style: Ember.body,
+            ),
             const SizedBox(height: 16),
             if (onConnect != null && verdict != SandboxVerdict.failed)
               EmberButton(
@@ -178,7 +204,11 @@ class SandboxTestSheet extends StatelessWidget {
 
   static String _probeTimes(SandboxTestResult r, AppLocalizations l) {
     String ms(int v) => v >= 0 ? latDigits(v) : '—';
-    return l.emberSandboxTestSheetMs2((ms(r.p0)).toString(), (ms(r.p1)).toString(), (ms(r.p2)).toString());
+    return l.emberSandboxTestSheetMs2(
+      (ms(r.p0)).toString(),
+      (ms(r.p1)).toString(),
+      (ms(r.p2)).toString(),
+    );
   }
 
   static String _exitCountry(SandboxTestResult r) {
@@ -203,7 +233,10 @@ class _Row extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       Expanded(
-        child: Text(label, style: Ember.body.copyWith(color: Ember.dim)),
+        child: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: Ember.body.copyWith(color: Ember.dim),
+        ),
       ),
       const SizedBox(width: 12),
       Flexible(
@@ -212,7 +245,7 @@ class _Row extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              value,
+              localizeEngineMessage(AppLocalizations.of(context), (value)),
               style: Ember.body,
               textAlign: TextAlign.right,
               maxLines: 2,
@@ -220,8 +253,11 @@ class _Row extends StatelessWidget {
             ),
             if (caption != null)
               Text(
-                caption!,
-                style: Ember.body.copyWith(color: Ember.dim, fontSize: Ember.fontSmall),
+                localizeEngineMessage(AppLocalizations.of(context), (caption!)),
+                style: Ember.body.copyWith(
+                  color: Ember.dim,
+                  fontSize: Ember.fontSmall,
+                ),
                 textAlign: TextAlign.right,
                 maxLines: 4,
                 overflow: TextOverflow.ellipsis,

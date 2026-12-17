@@ -13,6 +13,7 @@ import 'browser_signin_page.dart';
 import 'ember/ember_theme.dart';
 import 'format.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// Adds an account, or signs one in again: the core runs the sign-in and
 /// the dialog shows whatever Mozilla asks for (codes, CAPTCHA, a link).
@@ -319,9 +320,12 @@ class _SignInDialogState extends State<_SignInDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  s == null
-                      ? l.addAccount
-                      : (s.email.isEmpty ? l.signInTitle : ltr(s.email)),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (s == null
+                        ? l.addAccount
+                        : (s.email.isEmpty ? l.signInTitle : ltr(s.email))),
+                  ),
                   style: Ember.heading,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -364,8 +368,11 @@ class _SignInDialogState extends State<_SignInDialog> {
                           size: 19,
                         ),
                         label: Text(
-                          AppLocalizations.of(context)
-                              .emberSigninDialogSignInWithBrowser2,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSigninDialogSignInWithBrowser2),
+                          ),
                         ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Ember.orange,
@@ -398,7 +405,12 @@ class _SignInDialogState extends State<_SignInDialog> {
                   TextButton(
                     onPressed: _close,
                     style: TextButton.styleFrom(foregroundColor: Ember.dim),
-                    child: Text(failed ? l.close : l.cancel),
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (failed ? l.close : l.cancel),
+                      ),
+                    ),
                   ),
                 ],
               ],
@@ -464,8 +476,11 @@ class _SignInDialogState extends State<_SignInDialog> {
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 10),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberSigninDialogOrWithYourPassword,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberSigninDialogOrWithYourPassword),
+                      ),
                       style: Ember.dimStyle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -520,7 +535,10 @@ class _SignInDialogState extends State<_SignInDialog> {
                 floatingLabelStyle: const TextStyle(color: Ember.orange),
                 suffixIcon: Semantics(
                   button: true,
-                  label: _showPassword ? l.hide : l.show,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_showPassword ? l.hide : l.show),
+                  ),
                   onTap: () => setState(() => _showPassword = !_showPassword),
                   excludeSemantics: true,
                   child: IconButton(
@@ -657,11 +675,22 @@ class _SignInDialogState extends State<_SignInDialog> {
                 ),
               ),
               const SizedBox(width: 16),
-              Expanded(child: Text(instruction, style: Ember.body)),
+              Expanded(
+                child: Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (instruction),
+                  ),
+                  style: Ember.body,
+                ),
+              ),
             ],
           )
         else if (instruction.isNotEmpty)
-          Text(instruction, style: Ember.body),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (instruction)),
+            style: Ember.body,
+          ),
         if (s.step == SignInStep.needBrowser) ...[
           const SizedBox(height: 16),
           _EmberFilledButton(
@@ -803,7 +832,10 @@ class _ErrorBox extends StatelessWidget {
       color: Ember.red.withValues(alpha: 0.12),
       borderRadius: BorderRadius.circular(18),
     ),
-    child: Text(message, style: Ember.body.copyWith(color: Ember.red)),
+    child: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (message)),
+      style: Ember.body.copyWith(color: Ember.red),
+    ),
   );
 }
 
@@ -848,7 +880,7 @@ class _EmberFilledButton extends StatelessWidget {
               color: Color(0xFF1A1206),
             ),
           )
-        : Text(label);
+        : Text(localizeEngineMessage(AppLocalizations.of(context), (label)));
     if (icon == null) {
       return FilledButton(onPressed: onPressed, style: style, child: child);
     }
@@ -856,7 +888,7 @@ class _EmberFilledButton extends StatelessWidget {
       onPressed: onPressed,
       style: style,
       icon: Icon(icon, size: 18),
-      label: Text(label),
+      label: Text(localizeEngineMessage(AppLocalizations.of(context), (label))),
     );
   }
 }

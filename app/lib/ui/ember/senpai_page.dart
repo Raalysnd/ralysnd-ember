@@ -41,6 +41,7 @@ import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class SenpaiPage extends StatefulWidget {
   const SenpaiPage({super.key, required this.xray});
@@ -383,8 +384,11 @@ class _SenpaiPageState extends State<SenpaiPage>
                     children: [
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsSenpaiScanner,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsSenpaiScanner),
+                          ),
                           style: Ember.heading,
                         ),
                       ),
@@ -403,8 +407,11 @@ class _SenpaiPageState extends State<SenpaiPage>
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberSenpaiPageOffByDefaultWhen,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberSenpaiPageOffByDefaultWhen),
+                    ),
                     style: Ember.body,
                   ),
                 ],
@@ -550,37 +557,47 @@ class _SenpaiPageState extends State<SenpaiPage>
           ),
           const SizedBox(height: 6),
           Text(
-            s.available
-                ? AppLocalizations.of(context)
-                      .emberSenpaiPageStageTestedHealthyResults(
-                        (s.stage).toString(),
-                        (phaseLabel.isEmpty ? '' : ' · $phaseLabel').toString(),
-                        (s.tested).toString(),
-                        (s.total).toString(),
-                        (s.healthy).toString(),
-                        (s.rowsTotal).toString(),
-                        (s.resumable
-                                ? AppLocalizations.of(context)
-                                      .emberSenpaiPageResumableSuffix
-                                : '')
-                            .toString(),
-                        (s.cancelled
-                                ? AppLocalizations.of(context)
-                                      .emberSenpaiPageStoppedByYouSuffix
-                                : '')
-                            .toString(),
-                      )
-                : AppLocalizations.of(context)
-                      .emberSenpaiPageTheScannerBinaryIs,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (s.available
+                  ? AppLocalizations.of(
+                      context,
+                    ).emberSenpaiPageStageTestedHealthyResults(
+                      (s.stage).toString(),
+                      (phaseLabel.isEmpty ? '' : ' · $phaseLabel').toString(),
+                      (s.tested).toString(),
+                      (s.total).toString(),
+                      (s.healthy).toString(),
+                      (s.rowsTotal).toString(),
+                      (s.resumable
+                              ? AppLocalizations.of(context)
+                                    .emberSenpaiPageResumableSuffix
+                              : '')
+                          .toString(),
+                      (s.cancelled
+                              ? AppLocalizations.of(context)
+                                    .emberSenpaiPageStoppedByYouSuffix
+                              : '')
+                          .toString(),
+                    )
+                  : AppLocalizations.of(context)
+                        .emberSenpaiPageTheScannerBinaryIs),
+            ),
             style: Ember.body,
           ),
           if (s.error.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(s.error, style: Ember.caption),
+            Text(
+              localizeEngineMessage(AppLocalizations.of(context), (s.error)),
+              style: Ember.caption,
+            ),
           ],
           if (_note.isNotEmpty) ...[
             const SizedBox(height: 6),
-            Text(_note, style: Ember.caption),
+            Text(
+              localizeEngineMessage(AppLocalizations.of(context), (_note)),
+              style: Ember.caption,
+            ),
           ],
         ],
       ),
@@ -602,8 +619,11 @@ class _SenpaiPageState extends State<SenpaiPage>
           ),
           const SizedBox(height: 6),
           Text(
-            AppLocalizations.of(context)
-                .emberSenpaiPageMeasuredByTheScanneru2019s,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberSenpaiPageMeasuredByTheScanneru2019s),
+            ),
             style: Ember.caption,
           ),
           const SizedBox(height: 8),
@@ -614,7 +634,10 @@ class _SenpaiPageState extends State<SenpaiPage>
                 children: [
                   Expanded(
                     child: Text(
-                      row.endpoint,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (row.endpoint),
+                      ),
                       style: Ember.body.copyWith(color: Ember.text),
                     ),
                   ),
@@ -665,7 +688,13 @@ class _SenpaiPageState extends State<SenpaiPage>
                 for (final p in _templates)
                   DropdownMenuItem(
                     value: p.id,
-                    child: Text(p.name, style: Ember.body),
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (p.name),
+                      ),
+                      style: Ember.body,
+                    ),
                   ),
               ],
               onChanged: (v) => setState(() => _templateId = v ?? ''),
@@ -687,24 +716,30 @@ class _SenpaiPageState extends State<SenpaiPage>
                   children: [
                     Expanded(
                       child: Text(
-                        p.name,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (p.name),
+                        ),
                         style: Ember.body.copyWith(color: Ember.text),
                       ),
                     ),
                     Text(
-                      !_verdicts.containsKey(p.id)
-                          ? AppLocalizations.of(context)
-                                .emberSenpaiPageRealCheckPending
-                          : _verdicts[p.id] == null
-                          ? AppLocalizations.of(context)
-                                .emberSenpaiPageRealCheckCouldNot
-                          : _verdicts[p.id]!.passed
-                          ? AppLocalizations.of(context)
-                                .emberSenpaiPageRealCheckMs(
-                                  (_verdicts[p.id]!.ms).toString(),
-                                )
-                          : AppLocalizations.of(context)
-                                .emberSenpaiPageRealCheckFailed,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (!_verdicts.containsKey(p.id)
+                            ? AppLocalizations.of(context)
+                                  .emberSenpaiPageRealCheckPending
+                            : _verdicts[p.id] == null
+                            ? AppLocalizations.of(context)
+                                  .emberSenpaiPageRealCheckCouldNot
+                            : _verdicts[p.id]!.passed
+                            ? AppLocalizations.of(context)
+                                  .emberSenpaiPageRealCheckMs(
+                                    (_verdicts[p.id]!.ms).toString(),
+                                  )
+                            : AppLocalizations.of(context)
+                                  .emberSenpaiPageRealCheckFailed),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -744,7 +779,12 @@ class _SenpaiPageState extends State<SenpaiPage>
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(
           children: [
-            Expanded(child: Text(label, style: Ember.body)),
+            Expanded(
+              child: Text(
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
+                style: Ember.body,
+              ),
+            ),
             MapToggle(
               label: label,
               value: value,
@@ -759,7 +799,7 @@ class _SenpaiPageState extends State<SenpaiPage>
     return Semantics(
       button: true,
       enabled: onTap != null,
-      label: label,
+      label: localizeEngineMessage(AppLocalizations.of(context), (label)),
       excludeSemantics: true,
       onTap: onTap,
       child: GestureDetector(
@@ -781,7 +821,7 @@ class _SenpaiPageState extends State<SenpaiPage>
               ),
               const SizedBox(width: 8),
               Text(
-                label,
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
                 style: Ember.body.copyWith(
                   color: enabledBtn ? Colors.white : Ember.dim,
                 ),

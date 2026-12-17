@@ -9,6 +9,7 @@ import '../core/updates.dart';
 import '../l10n/app_localizations.dart';
 import '../platform.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The versions, the update check, the source link, and the data folder.
 class AboutPage extends StatefulWidget {
@@ -79,7 +80,7 @@ class _AboutPageState extends State<AboutPage> {
               Text(l.unofficialNote, style: muted, textAlign: TextAlign.center),
               const SizedBox(height: 8),
               // The maker's credit, asked for by name: Ralysnd Ember build.
-               Text(
+              Text(
                 AppLocalizations.of(context).emberBuiltBy,
                 style: TextStyle(fontWeight: FontWeight.w600),
                 textAlign: TextAlign.center,
@@ -107,7 +108,12 @@ class _AboutPageState extends State<AboutPage> {
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : const Icon(Icons.update_rounded, size: 18),
-                    label: Text(_checking ? l.checkingUpdates : l.checkUpdates),
+                    label: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_checking ? l.checkingUpdates : l.checkUpdates),
+                      ),
+                    ),
                   ),
                 ],
               ),
@@ -115,7 +121,13 @@ class _AboutPageState extends State<AboutPage> {
                 const SizedBox(height: 8),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(_result!, style: muted),
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_result!),
+                    ),
+                    style: muted,
+                  ),
                 ),
               ],
               if (_release case final release?) ...[
@@ -132,7 +144,10 @@ class _AboutPageState extends State<AboutPage> {
                         Text(l.sourceCode, style: theme.textTheme.titleSmall),
                         const SizedBox(height: 2),
                         Text(
-                          github.isEmpty ? l.repoNotSet : github,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (github.isEmpty ? l.repoNotSet : github),
+                          ),
                           style: muted,
                         ),
                       ],
@@ -141,7 +156,9 @@ class _AboutPageState extends State<AboutPage> {
                   OutlinedButton.icon(
                     onPressed: github.isEmpty ? null : () => openUrl(github),
                     icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                    label:  Text(AppLocalizations.of(context).emberAboutPageGithub),
+                    label: Text(
+                      AppLocalizations.of(context).emberAboutPageGithub,
+                    ),
                   ),
                 ],
               ),
@@ -165,8 +182,11 @@ class _AboutPageState extends State<AboutPage> {
                     OutlinedButton.icon(
                       onPressed: () => runShowingErrors(
                         context,
-                        () async =>
-                            openUrl(AppLocalizations.of(context).emberAboutPageText((await widget.core.dashboardLink()).toString())),
+                        () async => openUrl(
+                          AppLocalizations.of(context).emberAboutPageText(
+                            (await widget.core.dashboardLink()).toString(),
+                          ),
+                        ),
                       ),
                       icon: const Icon(Icons.open_in_new_rounded, size: 18),
                       label: Text(l.webDashboardOpen),
@@ -189,7 +209,10 @@ class _AboutPageState extends State<AboutPage> {
                           Text(l.dataFolder, style: theme.textTheme.titleSmall),
                           const SizedBox(height: 2),
                           Text(
-                            status.dataDir,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (status.dataDir),
+                            ),
                             style: muted,
                             textDirection: TextDirection.ltr,
                           ),
@@ -236,7 +259,9 @@ class _UpdateAction extends StatelessWidget {
             child: FilledButton.icon(
               onPressed: onPressed,
               icon: Icon(icon, size: 18),
-              label: Text(label),
+              label: Text(
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
+              ),
             ),
           );
       if (update == null) {
@@ -254,9 +279,12 @@ class _UpdateAction extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              update.downloading
-                  ? l.updateDownloading(release.version)
-                  : l.updateInstalling(release.version),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (update.downloading
+                    ? l.updateDownloading(release.version)
+                    : l.updateInstalling(release.version)),
+              ),
               style: muted,
             ),
             const SizedBox(height: 8),
@@ -274,7 +302,10 @@ class _UpdateAction extends StatelessWidget {
         children: [
           if (failure != null) ...[
             Tooltip(
-              message: failure,
+              message: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (failure),
+              ),
               child: Text(l.updateFailed(release.version), style: muted),
             ),
             const SizedBox(height: 8),
@@ -303,9 +334,14 @@ class _Line extends StatelessWidget {
     final theme = Theme.of(context);
     return Row(
       children: [
-        Expanded(child: Text(label, style: theme.textTheme.titleSmall)),
+        Expanded(
+          child: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: theme.textTheme.titleSmall,
+          ),
+        ),
         Text(
-          value,
+          localizeEngineMessage(AppLocalizations.of(context), (value)),
           style: theme.textTheme.bodyMedium,
           textDirection: TextDirection.ltr,
         ),

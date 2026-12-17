@@ -31,6 +31,7 @@ import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'sandbox_test_sheet.dart';
 import 'service_check_sheet.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class DenseProfileRow extends StatelessWidget {
   const DenseProfileRow({
@@ -88,7 +89,10 @@ class DenseProfileRow extends StatelessWidget {
           textBaseline: TextBaseline.alphabetic,
           children: [
             Text(
-              latDigits(profile.delayMs),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (latDigits(profile.delayMs)),
+              ),
               style: TextStyle(
                 fontSize: Ember.fontTitle,
                 fontWeight: FontWeight.w800,
@@ -254,11 +258,14 @@ class DenseProfileRow extends StatelessWidget {
               PopupMenuItem(
                 value: 'star',
                 child: Text(
-                  profile.starred
-                      ? AppLocalizations.of(context)
-                            .emberProfileRowRemoveFromFavorites
-                      : AppLocalizations.of(context)
-                            .emberProfileRowAddToFavorites,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (profile.starred
+                        ? AppLocalizations.of(context)
+                              .emberProfileRowRemoveFromFavorites
+                        : AppLocalizations.of(context)
+                              .emberProfileRowAddToFavorites),
+                  ),
                 ),
               ),
               PopupMenuItem(value: 'duplicate', child: Text(l.duplicate)),
@@ -268,8 +275,11 @@ class DenseProfileRow extends StatelessWidget {
               PopupMenuItem(
                 value: 'protected',
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberProfileRowCopyProtectedLinku2026,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberProfileRowCopyProtectedLinku2026),
+                  ),
                 ),
               ),
               PopupMenuItem(
@@ -291,8 +301,11 @@ class DenseProfileRow extends StatelessWidget {
             children: [
               Flexible(
                 child: Text(
-                  // Build 2045: the name the user sees.
-                  profile.displayName,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ( // Build 2045: the name the user sees.
+                    profile.displayName),
+                  ),
                   style: const TextStyle(
                     fontSize: Ember.fontRowName,
                     color: MapUi.text,
@@ -316,7 +329,10 @@ class DenseProfileRow extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  segment,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (segment),
+                  ),
                   style: const TextStyle(
                     fontSize: Ember.fontRowMeta,
                     color: MapUi.faint,
@@ -360,10 +376,13 @@ class DenseProfileRow extends StatelessWidget {
                 // Profile.insecureProxyReason).
                 if (profile.isInsecureProxy) ...[
                   Tooltip(
-                    message: AppLocalizations.of(context)
-                        .emberProfileRowNotSecureThisIs(
-                          (profile.insecureProxyReason).toString(),
-                        ),
+                    message: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberProfileRowNotSecureThisIs(
+                            (profile.insecureProxyReason).toString(),
+                          )),
+                    ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -390,7 +409,10 @@ class DenseProfileRow extends StatelessWidget {
                     child: Directionality(
                       textDirection: TextDirection.ltr,
                       child: Text(
-                        metaText,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (metaText),
+                        ),
                         style: TextStyle(
                           fontSize: Ember.fontMicro,
                           color: metaIsFailedTcpOnly ? Ember.red : MapUi.dim,
@@ -495,7 +517,7 @@ class _DensePill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Text(
-    text,
+    localizeEngineMessage(AppLocalizations.of(context), (text)),
     style: TextStyle(
       fontSize: Ember.fontSmall,
       fontWeight: FontWeight.w800,
@@ -594,13 +616,16 @@ Future<void> actOnProfile(
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              ms >= 0
-                  ? AppLocalizations.of(context).emberProfileRowText(
-                      (l.delayTest).toString(),
-                      (latDigits(ms)).toString(),
-                      (l.msUnit).toString(),
-                    )
-                  : l.testFailed,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (ms >= 0
+                    ? AppLocalizations.of(context).emberProfileRowText(
+                        (l.delayTest).toString(),
+                        (latDigits(ms)).toString(),
+                        (l.msUnit).toString(),
+                      )
+                    : l.testFailed),
+              ),
             ),
           ),
         );
@@ -618,12 +643,15 @@ Future<void> actOnProfile(
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              ms >= 0
-                  ? AppLocalizations.of(
-                      context,
-                    ).emberProfileRowTcpConnectMs2((latDigits(ms)).toString())
-                  : AppLocalizations.of(context)
-                        .emberProfileRowTcpConnectFailedThe,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (ms >= 0
+                    ? AppLocalizations.of(
+                        context,
+                      ).emberProfileRowTcpConnectMs2((latDigits(ms)).toString())
+                    : AppLocalizations.of(context)
+                          .emberProfileRowTcpConnectFailedThe),
+              ),
             ),
           ),
         );
@@ -637,24 +665,27 @@ Future<void> actOnProfile(
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              bps >= 0
-                  ? AppLocalizations.of(context).emberProfileRowDown(
-                      (l.speedTest).toString(),
-                      (profile.delayMs >= 0
-                              ? '${latDigits(profile.delayMs)} ms · '
-                              : '')
-                          .toString(),
-                      (fmtRate(bps)).toString(),
-                      (profile.lastSpeedUpBps >= 0
-                              ? AppLocalizations.of(context)
-                                    .emberProfileRowUpRate(
-                                      (fmtRate(profile.lastSpeedUpBps))
-                                          .toString(),
-                                    )
-                              : '')
-                          .toString(),
-                    )
-                  : l.testFailed,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (bps >= 0
+                    ? AppLocalizations.of(context).emberProfileRowDown(
+                        (l.speedTest).toString(),
+                        (profile.delayMs >= 0
+                                ? '${latDigits(profile.delayMs)} ms · '
+                                : '')
+                            .toString(),
+                        (fmtRate(bps)).toString(),
+                        (profile.lastSpeedUpBps >= 0
+                                ? AppLocalizations.of(context)
+                                      .emberProfileRowUpRate(
+                                        (fmtRate(profile.lastSpeedUpBps))
+                                            .toString(),
+                                      )
+                                : '')
+                            .toString(),
+                      )
+                    : l.testFailed),
+              ),
             ),
           ),
         );
@@ -704,8 +735,16 @@ Future<void> actOnProfile(
           await xray.deleteProfile(profile);
         } on StateError catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context)
-                .showSnackBar(SnackBar(content: Text(e.message)));
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (e.message),
+                  ),
+                ),
+              ),
+            );
           }
         }
       }
@@ -727,13 +766,17 @@ Future<void> connectFromTest(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            // Build 2092 (item 19): only the known code
-            // gets its sentence; any other StateError
-            // message is raw internals (the wireguard_pages
-            // pattern).
-            e.message == 'wg-all-peers-failed'
-                ? AppLocalizations.of(context).emberShellNoPeerOfThis
-                : AppLocalizations.of(context).emberProfileRowTheTunnelDidNot,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ( // Build 2092 (item 19): only the known code
+              // gets its sentence; any other StateError
+              // message is raw internals (the wireguard_pages
+              // pattern).
+              e.message == 'wg-all-peers-failed'
+                  ? AppLocalizations.of(context).emberShellNoPeerOfThis
+                  : AppLocalizations.of(context)
+                        .emberProfileRowTheTunnelDidNot),
+            ),
           ),
         ),
       );

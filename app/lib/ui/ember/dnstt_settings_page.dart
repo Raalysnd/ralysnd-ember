@@ -23,6 +23,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openDnsttSettings(BuildContext context, XrayController xray) =>
     Navigator.of(context)
@@ -101,8 +102,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberDnsttSettingsPageFillInTheResolver,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberDnsttSettingsPageFillInTheResolver),
+            ),
           ),
         ),
       );
@@ -158,7 +162,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
       ),
       child: Row(
         children: [
-          Text(label, style: Ember.dimStyle),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.dimStyle,
+          ),
           const SizedBox(width: 12),
           // Build 2092 (item 21): the dropdown flexes with
           // the row instead of overflowing it at 320 dp or
@@ -172,7 +179,15 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
               style: Ember.body,
               items: [
                 for (final (v, name) in options)
-                  DropdownMenuItem(value: v, child: Text(name)),
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (name),
+                      ),
+                    ),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) onChanged(v);
@@ -195,7 +210,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+          ),
           const SizedBox(height: 13),
           ...children,
         ],
@@ -285,10 +303,13 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                     .emberDnsttSettingsPageHowDnsttWorks,
                 [
                   Text(
-                    AppLocalizations.of(context)
-                        .emberDnsttSettingsPageDnsttTunnelsThroughDns(
-                          (latDigits(dnsttListenPort)).toString(),
-                        ),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberDnsttSettingsPageDnsttTunnelsThroughDns(
+                            (latDigits(dnsttListenPort)).toString(),
+                          )),
+                    ),
                     style: Ember.caption,
                   ),
                 ],
@@ -344,14 +365,17 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                       .emberDnsttSettingsPage64HexDigitsFrom,
                 ),
                 Text(
-                  _v('pubkey').isEmpty
-                      ? AppLocalizations.of(context)
-                            .emberDnsttSettingsPageThePublicKeyIs
-                      : pubkeyOk
-                      ? AppLocalizations.of(context)
-                            .emberDnsttSettingsPagePublicKeyLooksValid
-                      : AppLocalizations.of(context)
-                            .emberDnsttSettingsPageNotAValidKey,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_v('pubkey').isEmpty
+                        ? AppLocalizations.of(context)
+                              .emberDnsttSettingsPageThePublicKeyIs
+                        : pubkeyOk
+                        ? AppLocalizations.of(context)
+                              .emberDnsttSettingsPagePublicKeyLooksValid
+                        : AppLocalizations.of(context)
+                              .emberDnsttSettingsPageNotAValidKey),
+                  ),
                   style: Ember.caption.copyWith(
                     color: _v('pubkey').isNotEmpty && !pubkeyOk
                         ? Ember.orange
@@ -363,7 +387,15 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text(stateLine, style: Ember.caption)),
+                    Expanded(
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (stateLine),
+                        ),
+                        style: Ember.caption,
+                      ),
+                    ),
                     // Build 2074 (DNSTT audit c): the refresh shows
                     // its loading state while the state is read.
                     if (_refreshing)
@@ -404,7 +436,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                   // end hidden — it expands, and it can be copied,
                   // like the app's other log surfaces.
                   Text(
-                    _state.logTail,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_state.logTail),
+                    ),
                     style: Ember.caption,
                     maxLines: _logExpanded ? null : 6,
                     overflow: _logExpanded
@@ -426,8 +461,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(context)
-                                      .emberDnsttSettingsPageClientLogCopied,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberDnsttSettingsPageClientLogCopied),
+                                  ),
                                 ),
                               ),
                             );
@@ -439,8 +477,11 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           color: Ember.dim,
                         ),
                         label: Text(
-                          AppLocalizations.of(context)
-                              .emberDnsttSettingsPageCopy,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberDnsttSettingsPageCopy),
+                          ),
                           style: Ember.caption,
                         ),
                       ),
@@ -459,11 +500,14 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                           color: Ember.dim,
                         ),
                         label: Text(
-                          _logExpanded
-                              ? AppLocalizations.of(context)
-                                    .emberSettingsShowLess
-                              : AppLocalizations.of(context)
-                                    .emberSettingsShowMore,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (_logExpanded
+                                ? AppLocalizations.of(context)
+                                      .emberSettingsShowLess
+                                : AppLocalizations.of(context)
+                                      .emberSettingsShowMore),
+                          ),
                           style: Ember.caption,
                         ),
                       ),
@@ -472,11 +516,14 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                 ],
                 const SizedBox(height: 4),
                 Text(
-                  complete
-                      ? AppLocalizations.of(context)
-                            .emberDnsttSettingsPageReadyTheNextV2ray
-                      : AppLocalizations.of(context)
-                            .emberDnsttSettingsPageFillInAllThree,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (complete
+                        ? AppLocalizations.of(context)
+                              .emberDnsttSettingsPageReadyTheNextV2ray
+                        : AppLocalizations.of(context)
+                              .emberDnsttSettingsPageFillInAllThree),
+                  ),
                   style: Ember.caption,
                 ),
               ]),

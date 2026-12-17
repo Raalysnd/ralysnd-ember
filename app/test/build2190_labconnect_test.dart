@@ -1403,7 +1403,12 @@ void main() {
       );
       // PIN UPDATED 2208 L3: post-await recheck merged with sessionUp.
       expect(_count(health, 'if (_dpiLabRunning) return false;'), 1);
-      expect(health, contains('if (_dpiLabRunning || sessionUp || scanRunning || connecting)'));
+      expect(
+        health,
+        contains(
+          'if (_dpiLabRunning || sessionUp || scanRunning || connecting)',
+        ),
+      );
       final housekeeping = _region(
         controller,
         'Future<void> _housekeepingTick2147()',
@@ -1661,7 +1666,11 @@ void main() {
         'await _bootstrap.prepareIfNeeded(',
         'if (_labRunStartedAfterAction) {',
       );
-      _before(mozilla, 'if (_labRunStartedAfterAction) {', 'if (!await stopXray()) {');
+      _before(
+        mozilla,
+        'if (_labRunStartedAfterAction) {',
+        'if (!await stopXray()) {',
+      );
       final backup = _region(
         shell,
         'Future<void> _toggleMozillaWithWarpBackup(',
@@ -3777,7 +3786,10 @@ void main() {
       // wait loop is deleted with the TUN borrow, so
       // the check region drops to zero raw reads and
       // the controller total drops by one.
-      expect(_count(flat, 'XrayPlatform.state()'), 16); // 2205: one raw read converted to strict/fresh
+      expect(
+        _count(flat, 'XrayPlatform.state()'),
+        16,
+      ); // 2205: one raw read converted to strict/fresh
       final regions = <String, (String, String, int)>{
         'per-probe': (
           'Future<void> _checkLabNativeStopSeq()',
@@ -3866,8 +3878,16 @@ void main() {
           "logTail: m['logTail'] as String? ?? '', "
           "trafficProven: m['trafficProven'] as bool? "
           '?? false, '
-          "upBytes: m['upBytes'] as int? ?? 0, "
-          "downBytes: m['downBytes'] as int? ?? 0, "
+          // PIN UPDATED 2208r3 (rescan r2 lane A G1):
+          // the native snapshot publishes 'up'/'down'
+          // (Long) — Dart reading 'upBytes'/'downBytes'
+          // froze every Bridge counter at zero. The
+          // parse now reads the native keys, legacy
+          // keys as fallback only.
+          "upBytes: (m['up'] as num?)?.toInt() ?? "
+          "(m['upBytes'] as num?)?.toInt() ?? 0, "
+          "downBytes: (m['down'] as num?)?.toInt() ?? "
+          "(m['downBytes'] as num?)?.toInt() ?? 0, "
           "name: m['name'] as String? ?? '', "
           "kind: m['kind'] as String? ?? '', "
           "killSwitchHeld: m['killSwitchHeld'] as bool? "

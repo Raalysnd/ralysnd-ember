@@ -49,6 +49,7 @@ import '../../cloudflare/warp_id_relay.dart';
 import '../../l10n/app_localizations.dart';
 import '../../warp/warp_learning_runtime.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openCfDoctorPage(BuildContext context) =>
     Navigator.of(context)
@@ -205,7 +206,10 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
               LinearProgressIndicator(value: _state.fraction),
               const SizedBox(height: 6),
               Text(
-                '${_stepName(_state.step)} · ${(_state.fraction * 100).round()}%',
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ('${_stepName(l10n, _state.step)} · ${(_state.fraction * 100).round()}%'),
+                ),
                 style: Ember.caption,
               ),
             ],
@@ -216,17 +220,29 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Text(
-                      '${entry.key}: ${_verdictName(entry.value)}',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${_stageKeyName(l10n, entry.key)}: ${_verdictName(l10n, entry.value)}'),
+                      ),
                       style: Ember.body,
                     ),
                   ),
                 const SizedBox(height: 8),
-                Text(_report!.advice, style: Ember.body),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_report!.advice),
+                  ),
+                  style: Ember.body,
+                ),
                 if (_network.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(
-                      '${l10n.cfnetNetwork}: $_network',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${l10n.cfnetNetwork}: $_network'),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -239,7 +255,10 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 2),
                       child: Text(
-                        '${row.id} ${row.route} ${row.code} http=${row.http} ${row.elapsedMs}ms',
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('${row.id} ${row.route} ${row.code} http=${row.http} ${row.elapsedMs}ms'),
+                        ),
                         style: Ember.caption,
                       ),
                     ),
@@ -272,8 +291,11 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 2),
                     child: Text(
-                      '${entry.key}: ${entry.value.success}/${entry.value.fail} '
-                      '${(entry.value.confidence(DateTime.now().millisecondsSinceEpoch) * 100).round()}%',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${entry.key}: ${entry.value.success}/${entry.value.fail} '
+                            '${(entry.value.confidence(DateTime.now().millisecondsSinceEpoch) * 100).round()}%'),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -294,41 +316,43 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
     return entries;
   }
 
-  String _stepName(DoctorStep step) {
-    switch (step) {
-      case DoctorStep.idle:
-        return 'idle';
-      case DoctorStep.triage:
-        return 'triage';
-      case DoctorStep.account:
-        return 'account';
-      case DoctorStep.panel:
-        return 'panel';
-      case DoctorStep.scanner:
-        return 'scanner';
-      case DoctorStep.config:
-        return 'config';
-      case DoctorStep.methods:
-        return 'methods';
-      case DoctorStep.variants:
-        return 'variants';
-      case DoctorStep.done:
-        return 'done';
-    }
-  }
+  // Build 2208 round 3 (lane C, LE-2): stage/verdict words are
+  // structured kinds rendered localized at the UI boundary;
+  // the English values are byte-identical to the old literals.
+  String _stepName(AppLocalizations l, DoctorStep step) => switch (step) {
+    DoctorStep.idle => l.cfDoctorStepIdle,
+    DoctorStep.triage => l.cfDoctorStepTriage,
+    DoctorStep.account => l.cfDoctorStepAccount,
+    DoctorStep.panel => l.cfDoctorStepPanel,
+    DoctorStep.scanner => l.cfDoctorStepScanner,
+    DoctorStep.config => l.cfDoctorStepConfig,
+    DoctorStep.methods => l.cfDoctorStepMethods,
+    DoctorStep.variants => l.cfDoctorStepVariants,
+    DoctorStep.done => l.cfDoctorStepDone,
+  };
 
-  String _verdictName(DoctorVerdict verdict) {
-    switch (verdict) {
-      case DoctorVerdict.pass:
-        return 'PASS';
-      case DoctorVerdict.degraded:
-        return 'DEGRADED';
-      case DoctorVerdict.fail:
-        return 'FAIL';
-      case DoctorVerdict.skipped:
-        return 'SKIPPED';
-    }
-  }
+  /// The verdict map is keyed by the canonical stage word;
+  /// render the same localized stage name, unknown keys raw.
+  String _stageKeyName(AppLocalizations l, String key) => switch (key) {
+    'idle' => l.cfDoctorStepIdle,
+    'triage' => l.cfDoctorStepTriage,
+    'account' => l.cfDoctorStepAccount,
+    'panel' => l.cfDoctorStepPanel,
+    'scanner' => l.cfDoctorStepScanner,
+    'config' => l.cfDoctorStepConfig,
+    'methods' => l.cfDoctorStepMethods,
+    'variants' => l.cfDoctorStepVariants,
+    'done' => l.cfDoctorStepDone,
+    _ => key,
+  };
+
+  String _verdictName(AppLocalizations l, DoctorVerdict verdict) =>
+      switch (verdict) {
+        DoctorVerdict.pass => l.cfDoctorVerdictPass,
+        DoctorVerdict.degraded => l.cfDoctorVerdictDegraded,
+        DoctorVerdict.fail => l.cfDoctorVerdictFail,
+        DoctorVerdict.skipped => l.cfDoctorVerdictSkipped,
+      };
 
   Widget _section(String title, List<Widget> children) {
     return Padding(
@@ -336,7 +360,10 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading,
+          ),
           const SizedBox(height: 8),
           ...children,
         ],

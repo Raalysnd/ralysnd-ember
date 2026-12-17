@@ -14,6 +14,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' show Random;
 
+import '../xray/sub_fetcher.dart'
+    show openRedirectCheckedRequest, setCheckedRedirectHeaders;
+
 /// A Cloudflare-side failure, with the pieces the UI needs: the HTTP
 /// status, Cloudflare's own error code when one came back, and a
 /// readable message. [isRateLimited] is true for HTTP 429 and for
@@ -92,9 +95,15 @@ Future<T> withTransportRetry<T>(
 }) async {
   final waitFor = delay ?? ((n) => Duration(milliseconds: 500 * n));
   final attempts = maxAttempts < 1 ? 1 : maxAttempts;
-  final idempotent = method == null ||
-      const {'GET', 'PUT', 'DELETE', 'HEAD', 'OPTIONS'}
-          .contains(method.toUpperCase());
+  final idempotent =
+      method == null ||
+      const {
+        'GET',
+        'PUT',
+        'DELETE',
+        'HEAD',
+        'OPTIONS',
+      }.contains(method.toUpperCase());
   Object? lastError;
   for (var n = 1; n <= attempts; n++) {
     try {
@@ -129,7 +138,8 @@ abstract interface class CloudflareHttp {
     Uri url, {
     required Map<String, String> headers,
     required String metadataJson,
-    required List<({String filename, String contentType, String content})> files,
+    required List<({String filename, String contentType, String content})>
+    files,
     Duration timeout,
   });
 }
@@ -157,17 +167,47 @@ class DartCloudflareHttp implements CloudflareHttp {
   }) async {
     final client = _newClient();
     final owned = _client == null;
+    if (owned) client.connectionTimeout = timeout;
     try {
       return await withTransportRetry(
         () async {
-          final req = await client.openUrl(method, url).timeout(timeout);
-          headers?.forEach(req.headers.set);
-          if (body != null) {
-            req.headers.contentType = ContentType.json;
-            req.write(body);
-          }
-          final resp = await req.close().timeout(timeout);
-          final text = await resp.transform(utf8.decoder).join().timeout(timeout);
+          // Build 2208 round 3 (rescan LB8R2-1): checked
+          // manual redirects, cleartext refused. This
+          // transport also carries the deployer panel
+          // path, whose bodies are config material; an
+          // https panel/API answering 302 to plain http
+          // used to be fetched cleartext and believed.
+          // allowMethodChange is false: an API create
+          // must never silently become a GET (dart:io
+          // handed the 3xx back for non-GET methods), so
+          // a method-changing redirect is refused in
+          // plain words instead. Credential headers ride
+          // only same-origin hops.
+          final resp = await openRedirectCheckedRequest(
+            client,
+            url,
+            method: method,
+            bodyBytes: body == null ? null : utf8.encode(body),
+            allowMethodChange: false,
+            allowCleartext: false,
+            responseTimeout: timeout,
+            decorate: (req, headersMayRide, uri, hopMethod, hop) {
+              setCheckedRedirectHeaders(
+                req,
+                headers,
+                original: url,
+                uri: uri,
+                hop: hop,
+              );
+              if (body != null && hopMethod != 'GET' && hopMethod != 'HEAD') {
+                req.headers.contentType = ContentType.json;
+              }
+            },
+          );
+          final text = await resp
+              .transform(utf8.decoder)
+              .join()
+              .timeout(timeout);
           return (status: resp.statusCode, body: text);
         },
         method: method,
@@ -183,21 +223,46 @@ class DartCloudflareHttp implements CloudflareHttp {
     Uri url, {
     required Map<String, String> headers,
     required String metadataJson,
-    required List<({String filename, String contentType, String content})> files,
+    required List<({String filename, String contentType, String content})>
+    files,
     Duration timeout = const Duration(seconds: 60),
   }) async {
     final built = buildMultipartBody(metadataJson: metadataJson, files: files);
     final client = _newClient();
     final owned = _client == null;
+    if (owned) client.connectionTimeout = timeout;
     try {
       return await withTransportRetry(
         () async {
-          final req = await client.openUrl('PUT', url).timeout(timeout);
-          headers.forEach(req.headers.set);
-          req.headers.set('Content-Type', built.contentType);
-          req.add(built.bytes);
-          final resp = await req.close().timeout(timeout);
-          final text = await resp.transform(utf8.decoder).join().timeout(timeout);
+          // Build 2208 round 3 (LB8R2-1 sibling): the
+          // upload rides the same checked shape — a
+          // downgrade hop is refused, 307/308 re-send
+          // the PUT + body, and a method-changing
+          // redirect is refused rather than turning the
+          // upload into a GET that could read as success.
+          final resp = await openRedirectCheckedRequest(
+            client,
+            url,
+            method: 'PUT',
+            bodyBytes: built.bytes,
+            allowMethodChange: false,
+            allowCleartext: false,
+            responseTimeout: timeout,
+            decorate: (req, headersMayRide, uri, hopMethod, hop) {
+              setCheckedRedirectHeaders(
+                req,
+                headers,
+                original: url,
+                uri: uri,
+                hop: hop,
+              );
+              req.headers.set('Content-Type', built.contentType);
+            },
+          );
+          final text = await resp
+              .transform(utf8.decoder)
+              .join()
+              .timeout(timeout);
           return (status: resp.statusCode, body: text);
         },
         method: 'PUT',
@@ -217,12 +282,15 @@ class DartCloudflareHttp implements CloudflareHttp {
   required String metadataJson,
   required List<({String filename, String contentType, String content})> files,
 }) {
-  final boundary = '----ember${Random.secure().nextInt(1 << 32).toRadixString(16)}'
+  final boundary =
+      '----ember${Random.secure().nextInt(1 << 32).toRadixString(16)}'
       '${DateTime.now().microsecondsSinceEpoch.toRadixString(16)}';
   final out = StringBuffer();
   void part(String name, String filename, String contentType, String content) {
     out.write('--$boundary\r\n');
-    out.write('Content-Disposition: form-data; name="$name"; filename="$filename"\r\n');
+    out.write(
+      'Content-Disposition: form-data; name="$name"; filename="$filename"\r\n',
+    );
     out.write('Content-Type: $contentType\r\n\r\n');
     out.write(content);
     out.write('\r\n');

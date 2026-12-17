@@ -26,6 +26,7 @@ import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openOlcrtcSettings(BuildContext context, XrayController xray) =>
     Navigator.of(
@@ -147,8 +148,11 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          AppLocalizations.of(context)
-              .emberOlcrtcSettingsPageLinkAppliedReviewAnd,
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (AppLocalizations.of(context)
+                .emberOlcrtcSettingsPageLinkAppliedReviewAnd),
+          ),
         ),
       ),
     );
@@ -192,8 +196,11 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberOlcrtcSettingsPageOlcrtcLinkCopied,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberOlcrtcSettingsPageOlcrtcLinkCopied),
+            ),
           ),
         ),
       );
@@ -279,7 +286,10 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       ),
       child: Row(
         children: [
-          Text(label, style: Ember.dimStyle),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.dimStyle,
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: DropdownButton<String>(
@@ -290,7 +300,15 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
               style: Ember.body,
               items: [
                 for (final (v, name) in options)
-                  DropdownMenuItem(value: v, child: Text(name)),
+                  DropdownMenuItem(
+                    value: v,
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (name),
+                      ),
+                    ),
+                  ),
               ],
               onChanged: (v) {
                 if (v != null) onChanged(v);
@@ -310,7 +328,10 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+          ),
           const SizedBox(height: 13),
           ...children,
         ],
@@ -400,10 +421,13 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                       .emberOlcrtcSettingsPageHowOlcrtcWorks,
                   [
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOlcrtcSettingsPageOlcrtcHidesTheTunnel(
-                            (latDigits(olcrtcListenPort)).toString(),
-                          ),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageOlcrtcHidesTheTunnel(
+                              (latDigits(olcrtcListenPort)).toString(),
+                            )),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -431,8 +455,11 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                             color: Ember.dim,
                           ),
                           label: Text(
-                            AppLocalizations.of(context)
-                                .emberOlcrtcSettingsPageApplyLink,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberOlcrtcSettingsPageApplyLink),
+                            ),
                             style: Ember.caption,
                           ),
                         ),
@@ -447,16 +474,22 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                             color: Ember.dim,
                           ),
                           label: Text(
-                            AppLocalizations.of(context)
-                                .emberOlcrtcSettingsPageCopyMyLink,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberOlcrtcSettingsPageCopyMyLink),
+                            ),
                             style: Ember.caption,
                           ),
                         ),
                       ],
                     ),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOlcrtcSettingsPageCopyBuildsTheLink,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOlcrtcSettingsPageCopyBuildsTheLink),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -516,14 +549,17 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                         .emberOlcrtcSettingsPage64HexDigitsSame,
                   ),
                   Text(
-                    _v('key').isEmpty
-                        ? AppLocalizations.of(context)
-                              .emberOlcrtcSettingsPageTheSharedKeyIs
-                        : keyOk
-                        ? AppLocalizations.of(context)
-                              .emberOlcrtcSettingsPageSharedKeyLooksValid
-                        : AppLocalizations.of(context)
-                              .emberDnsttSettingsPageNotAValidKey,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_v('key').isEmpty
+                          ? AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageTheSharedKeyIs
+                          : keyOk
+                          ? AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageSharedKeyLooksValid
+                          : AppLocalizations.of(context)
+                                .emberDnsttSettingsPageNotAValidKey),
+                    ),
                     style: Ember.caption.copyWith(
                       color: _v('key').isNotEmpty && !keyOk
                           ? Ember.orange
@@ -641,7 +677,15 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(child: Text(stateLine, style: Ember.caption)),
+                      Expanded(
+                        child: Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (stateLine),
+                          ),
+                          style: Ember.caption,
+                        ),
+                      ),
                       if (_refreshing)
                         const Padding(
                           padding: EdgeInsets.all(12),
@@ -676,7 +720,10 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                   if (_state.logTail.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      _state.logTail,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_state.logTail),
+                      ),
                       style: Ember.caption,
                       maxLines: _logExpanded ? null : 6,
                       overflow: _logExpanded
@@ -697,8 +744,12 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    AppLocalizations.of(context)
-                                        .emberDnsttSettingsPageClientLogCopied,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(
+                                        context,
+                                      ).emberDnsttSettingsPageClientLogCopied),
+                                    ),
                                   ),
                                 ),
                               );
@@ -710,8 +761,11 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                             color: Ember.dim,
                           ),
                           label: Text(
-                            AppLocalizations.of(context)
-                                .emberDnsttSettingsPageCopy,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDnsttSettingsPageCopy),
+                            ),
                             style: Ember.caption,
                           ),
                         ),
@@ -729,11 +783,14 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                             color: Ember.dim,
                           ),
                           label: Text(
-                            _logExpanded
-                                ? AppLocalizations.of(context)
-                                      .emberSettingsShowLess
-                                : AppLocalizations.of(context)
-                                      .emberSettingsShowMore,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (_logExpanded
+                                  ? AppLocalizations.of(context)
+                                        .emberSettingsShowLess
+                                  : AppLocalizations.of(context)
+                                        .emberSettingsShowMore),
+                            ),
                             style: Ember.caption,
                           ),
                         ),
@@ -742,11 +799,14 @@ class _OlcrtcSettingsPageState extends State<OlcrtcSettingsPage> {
                   ],
                   const SizedBox(height: 4),
                   Text(
-                    complete
-                        ? AppLocalizations.of(context)
-                              .emberOlcrtcSettingsPageReadyTheNextV2ray
-                        : AppLocalizations.of(context)
-                              .emberOlcrtcSettingsPageFillInTheRoom3,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (complete
+                          ? AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageReadyTheNextV2ray
+                          : AppLocalizations.of(context)
+                                .emberOlcrtcSettingsPageFillInTheRoom3),
+                    ),
                     style: Ember.caption,
                   ),
                 ]),

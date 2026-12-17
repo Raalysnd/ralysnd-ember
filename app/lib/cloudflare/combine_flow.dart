@@ -65,6 +65,7 @@ import '../xray/xray_controller.dart';
 import 'clean_ip.dart';
 import 'cloud_groups.dart';
 import 'combine_engine.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The localized diagnosis sentence for a [CombineDiagnosis]
 /// kind (LD-2). Counts ride as Latin-digit strings, like every
@@ -104,7 +105,10 @@ Future<void> openCombineFlow(
         side: const BorderSide(color: Ember.line),
       ),
       title: Text(
-        AppLocalizations.of(dialogContext).combineOfferTitle,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (AppLocalizations.of(dialogContext).combineOfferTitle),
+        ),
         style: const TextStyle(
           color: Ember.text,
           fontSize: Ember.fontHeadline,
@@ -112,7 +116,10 @@ Future<void> openCombineFlow(
         ),
       ),
       content: Text(
-        AppLocalizations.of(dialogContext).combineOfferBody,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (AppLocalizations.of(dialogContext).combineOfferBody),
+        ),
         style: const TextStyle(
           color: Ember.dim,
           fontSize: Ember.fontBody,
@@ -123,14 +130,20 @@ Future<void> openCombineFlow(
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(false),
           child: Text(
-            AppLocalizations.of(dialogContext).notNow,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(dialogContext).notNow),
+            ),
             style: const TextStyle(color: Ember.dim),
           ),
         ),
         TextButton(
           onPressed: () => Navigator.of(dialogContext).pop(true),
           child: Text(
-            AppLocalizations.of(dialogContext).combineYesStart,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(dialogContext).combineYesStart),
+            ),
             style: const TextStyle(
               color: Ember.orange,
               fontWeight: FontWeight.w700,
@@ -481,7 +494,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  widget.group.title,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (widget.group.title),
+                  ),
                   style: const TextStyle(
                     color: Ember.text,
                     fontSize: Ember.fontHeadline,
@@ -553,7 +569,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                         width: 56,
                         alignment: Alignment.center,
                         child: Text(
-                          '$_wantIps',
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('$_wantIps'),
+                          ),
                           style: const TextStyle(
                             color: Ember.text,
                             fontSize: Ember.fontDisplay,
@@ -605,7 +624,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    _status,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_status),
+                    ),
                     style: const TextStyle(
                       color: Ember.text,
                       fontSize: Ember.fontBody,
@@ -683,7 +705,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  h.node.name,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (h.node.name),
+                                  ),
                                   style: const TextStyle(
                                     color: Ember.dim,
                                     fontSize: Ember.fontBody,
@@ -766,7 +791,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    outcome.failureReason ?? l.combineFailedStatus,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (outcome.failureReason ?? l.combineFailedStatus),
+                    ),
                     style: const TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontBody,
@@ -807,7 +835,10 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  steps[i],
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (steps[i]),
+                  ),
                   style: TextStyle(
                     color: i <= _stepIndex ? Ember.text : Ember.dim,
                     fontSize: Ember.fontMicro,
@@ -833,7 +864,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
         children: [
           Expanded(
             child: Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: const TextStyle(
                 color: Ember.dim,
                 fontSize: Ember.fontBody,
@@ -841,7 +872,7 @@ class _CombineFlowPageState extends State<CombineFlowPage> {
             ),
           ),
           Text(
-            value,
+            localizeEngineMessage(AppLocalizations.of(context), (value)),
             style: const TextStyle(
               color: Ember.text,
               fontSize: Ember.fontBody,

@@ -402,6 +402,11 @@ void main() {
       // seamless-switch TARGET (tracked only in
       // switchingProfileId), and a mid-switch delete let
       // the switch complete onto a removed profile.
+      // PIN UPDATED 2208r3: 2208r2 A3 added the
+      // identity-unrestored adopted-Bridge disjunct
+      // (bridgeIdentityUnrestored && isBridgeKindProfile)
+      // — the connecting/switching guards pinned here
+      // are unchanged, the guard only widened.
       final xray = File('lib/xray/xray_controller.dart').readAsStringSync();
       expect(
         xray,
@@ -410,7 +415,13 @@ void main() {
           '        (sessionProfile?.id == p.id ||\n'
           '            _connectedProfileId == p.id ||\n'
           '            _connectingProfileId == p.id ||\n'
-          '            switchingProfileId == p.id)',
+          '            switchingProfileId == p.id ||\n'
+          '            // 2208r2 (A3): identity-unrestored adopted\n'
+          '            // Bridge — this profile may BE the live one\n'
+          '            // (selection drifted off it, so sessionProfile\n'
+          '            // names the selection, not it). Disconnect\n'
+          '            // first, as for a named live profile.\n'
+          '            (bridgeIdentityUnrestored && isBridgeKindProfile(p))))',
         ),
       );
       final ovpn = File('lib/openvpn/openvpn_controller.dart')

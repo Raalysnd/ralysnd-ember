@@ -8,6 +8,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -15,12 +16,14 @@ import 'package:flutter/services.dart' show rootBundle;
 
 import '../../core/android_core.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 const _aetherSourceUrl = 'https://github.com/patterniha/Aether';
 const _psiphonSourceUrl = 'https://github.com/Psiphon-Labs/psiphon-tunnel-core';
 const _senpaiSourceUrl = 'https://github.com/matinsenpai/senpaiscanner';
 const _geoipSourceUrl = 'https://github.com/v2fly/geoip';
-const _shiroSourceUrl = 'https://github.com/shirokhorshid/shirokhorshid-android';
+const _shiroSourceUrl =
+    'https://github.com/shirokhorshid/shirokhorshid-android';
 const _xraySourceUrl = 'https://github.com/XTLS/Xray-core';
 const _openVpnSourceUrl = 'https://github.com/OpenVPN/openvpn3';
 const _dnsttSourceUrl = 'https://github.com/Mygod/dnstt';
@@ -41,18 +44,27 @@ class LicensesPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberInfoLicenses, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberInfoLicenses,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+          padding: EdgeInsets.fromLTRB(
+            18,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+            18,
+            24,
+          ),
           children: [
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageEmberwarpCore,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageEmberwarpCore,
               license: AppLocalizations.of(context).emberLicensesPageGnuAgpl30,
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheWarpEngineIs,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheWarpEngineIs,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheAgpl3,
@@ -63,7 +75,8 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourcePatternihaAether,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourcePatternihaAether,
                   () {
                     unawaited(AndroidCore.openUrl(_aetherSourceUrl));
                   },
@@ -77,8 +90,7 @@ class LicensesPage extends StatelessWidget {
               // engine-copy ruling — credited by name).
               title: 'Warp country list and per-country ping',
               license: 'GNU GPL-3.0',
-              body:
-                  'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.',
+              body: 'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.',
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -106,10 +118,10 @@ class LicensesPage extends StatelessWidget {
               // Build 2179: Arena race repair — panel error
               // surfacing + redeploy, IPv6 clean-IP pool
               // (CfFamily), registry enumeration + install-as-prep.
-              title: 'Cloudflare components (Warp relay, deployers, CFNet/Doctor)',
+              title:
+                  'Cloudflare components (Warp relay, deployers, CFNet/Doctor)',
               license: 'GNU GPL-3.0',
-              body:
-                  'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.',
+              body: 'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.',
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -125,8 +137,8 @@ class LicensesPage extends StatelessWidget {
               context,
               title: AppLocalizations.of(context).emberLicensesPagePsiphonCore,
               license: AppLocalizations.of(context).emberLicensesPageGnuGpl30,
-              body:
-                  AppLocalizations.of(context).emberLicensesPageThePsiphonEngineu2019sTunnel,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageThePsiphonEngineu2019sTunnel,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -137,7 +149,8 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourcePsiphonLabsPsiphon,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourcePsiphonLabsPsiphon,
                   () {
                     unawaited(AndroidCore.openUrl(_psiphonSourceUrl));
                   },
@@ -146,7 +159,8 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageShirokhorshidBootstrap,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageShirokhorshidBootstrap,
               license: AppLocalizations.of(context).emberLicensesPageGnuGpl302,
               // Build 2129 (Leg 2): the optional Shiro
               // bootstrap (Psiphon settings, default OFF)
@@ -156,8 +170,8 @@ class LicensesPage extends StatelessWidget {
               // server list (whose lineage also credits
               // MehrON\u2019s public list) and its fronting
               // overrides.
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheOptionalShiroBootstrap,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheOptionalShiroBootstrap,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -168,7 +182,8 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceShirokhorshidShirokhorshidAndroid,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceShirokhorshidShirokhorshidAndroid,
                   () {
                     unawaited(AndroidCore.openUrl(_shiroSourceUrl));
                   },
@@ -182,19 +197,22 @@ class LicensesPage extends StatelessWidget {
               // Build 2129 (Leg 3): the vendored scanner
               // binary in the DPI Lab, with its MIT text
               // bundled (assets/licenses/senpai-mit.txt).
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheSenpaiEndpointScanner,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheSenpaiEndpointScanner,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheMitText,
                   () {
                     Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const _SenpaiMitTextPage()),
+                      MaterialPageRoute(
+                        builder: (_) => const _SenpaiMitTextPage(),
+                      ),
                     );
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceMatinsenpaiSenpaiscanner,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceMatinsenpaiSenpaiscanner,
                   () {
                     unawaited(AndroidCore.openUrl(_senpaiSourceUrl));
                   },
@@ -203,7 +221,8 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageOfflineCountryDataV2fly,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageOfflineCountryDataV2fly,
               license: AppLocalizations.of(context).emberLicensesPageCcBySa4,
               // Build 2129 (Leg 6): the offline IP→country
               // range tables behind the exit-country
@@ -211,11 +230,12 @@ class LicensesPage extends StatelessWidget {
               // 202610050438 (which in turn credits DB-IP,
               // CC BY 4.0). The notice and the full
               // CC BY-SA 4.0 text ship as assets.
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheOfflineCountryTables,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheOfflineCountryTables,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageReadTheDataNotice,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageReadTheDataNotice,
                   () {
                     Navigator.of(context).push(
                       MaterialPageRoute(
@@ -235,7 +255,8 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceV2flyGeoip,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceV2flyGeoip,
                   () {
                     unawaited(AndroidCore.openUrl(_geoipSourceUrl));
                   },
@@ -244,13 +265,16 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageXrayCorePatched,
-              license: AppLocalizations.of(context).emberLicensesPageMozillaPublicLicense2,
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheV2rayEngineWith,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageXrayCorePatched,
+              license: AppLocalizations.of(context)
+                  .emberLicensesPageMozillaPublicLicense2,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheV2rayEngineWith,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceXtlsXrayCore,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceXtlsXrayCore,
                   () {
                     unawaited(AndroidCore.openUrl(_xraySourceUrl));
                   },
@@ -263,11 +287,14 @@ class LicensesPage extends StatelessWidget {
               // Build 2095 (whole-app journey audit, §9
               // minor): OpenVPN3 is AGPL-3.0 — it was
               // mislabelled MPL 2.0 here.
-              license: AppLocalizations.of(context).emberLicensesPageGnuAfferoGeneralPublic,
-              body: AppLocalizations.of(context).emberLicensesPageTheOpenvpnEngineS,
+              license: AppLocalizations.of(context)
+                  .emberLicensesPageGnuAfferoGeneralPublic,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheOpenvpnEngineS,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceOpenvpnOpenvpn3,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceOpenvpnOpenvpn3,
                   () {
                     unawaited(AndroidCore.openUrl(_openVpnSourceUrl));
                   },
@@ -277,12 +304,14 @@ class LicensesPage extends StatelessWidget {
             _entry(
               context,
               title: AppLocalizations.of(context).emberLicensesPageDnsttClient,
-              license: AppLocalizations.of(context).emberLicensesPagePublicDomainCc0,
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheDnsttUnderlayu2019sTunnel,
+              license: AppLocalizations.of(context)
+                  .emberLicensesPagePublicDomainCc0,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheDnsttUnderlayu2019sTunnel,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceMygodDnstt,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceMygodDnstt,
                   () {
                     unawaited(AndroidCore.openUrl(_dnsttSourceUrl));
                   },
@@ -291,13 +320,15 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageWstunnelClient,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageWstunnelClient,
               license: 'MIT',
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheWireguardOverWebsocket,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheWireguardOverWebsocket,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceErebeWstunnel,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceErebeWstunnel,
                   () {
                     unawaited(AndroidCore.openUrl(_wstunnelSourceUrl));
                   },
@@ -306,7 +337,8 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              title: AppLocalizations.of(context).emberLicensesPageWgTunnelBackend,
+              title: AppLocalizations.of(context)
+                  .emberLicensesPageWgTunnelBackend,
               license: 'MIT',
               // Build 2104: the AmneziaWG engine IS WG
               // Tunnel's backend (com.wgtunnel:backend,
@@ -327,21 +359,21 @@ class LicensesPage extends StatelessWidget {
               // macOS) firewall and router components, which
               // the Android artifacts do not contain
               // (iteration 3, L5).
-              body:
-                  AppLocalizations.of(context).emberLicensesPageTheAmneziawgEngineThe,
+              body: AppLocalizations.of(context)
+                  .emberLicensesPageTheAmneziawgEngineThe,
               links: [
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceWgtunnelAndroid,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceWgtunnelAndroid,
                   () {
                     unawaited(AndroidCore.openUrl(_wgTunnelSourceUrl));
                   },
                 ),
                 (
-                  AppLocalizations.of(context).emberLicensesPageSourceWgtunnelCore,
+                  AppLocalizations.of(context)
+                      .emberLicensesPageSourceWgtunnelCore,
                   () {
-                    unawaited(
-                      AndroidCore.openUrl(_wgTunnelCoreSourceUrl),
-                    );
+                    unawaited(AndroidCore.openUrl(_wgTunnelCoreSourceUrl));
                   },
                 ),
               ],
@@ -399,7 +431,7 @@ class LicensesPage extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  title,
+                  localizeEngineMessage(AppLocalizations.of(context), (title)),
                   style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
                 ),
               ),
@@ -408,7 +440,7 @@ class LicensesPage extends StatelessWidget {
               // shape is reserved for the tappable Source
               // links below, which it used to imitate exactly.
               Text(
-                license,
+                localizeEngineMessage(AppLocalizations.of(context), (license)),
                 style: const TextStyle(
                   fontSize: Ember.fontSmall,
                   fontWeight: FontWeight.w600,
@@ -419,14 +451,23 @@ class LicensesPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 8),
-          Text(body, style: Ember.dimStyle),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (body)),
+            style: Ember.dimStyle,
+          ),
           const SizedBox(height: 10),
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final (label, onTap) in links)
-                EmberChip(label: label, onTap: onTap),
+                EmberChip(
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (label),
+                  ),
+                  onTap: onTap,
+                ),
             ],
           ),
         ],
@@ -458,7 +499,10 @@ class _GeoIpNoticeTextPageState extends State<_GeoIpNoticeTextPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLicensesPageGeoipDataNotice, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLicensesPageGeoipDataNotice,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: FutureBuilder<String>(
@@ -469,7 +513,8 @@ class _GeoIpNoticeTextPageState extends State<_GeoIpNoticeTextPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberLicensesPageTheNoticeTextCould,
+                    AppLocalizations.of(context)
+                        .emberLicensesPageTheNoticeTextCould,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -482,10 +527,18 @@ class _GeoIpNoticeTextPageState extends State<_GeoIpNoticeTextPage> {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 SelectableText(
-                  snap.data!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (snap.data!),
+                  ),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -520,7 +573,10 @@ class _GeoIpLicenseTextPageState extends State<_GeoIpLicenseTextPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLicensesPageCcBySa4, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLicensesPageCcBySa4,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: FutureBuilder<String>(
@@ -531,7 +587,8 @@ class _GeoIpLicenseTextPageState extends State<_GeoIpLicenseTextPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberLicensesPageTheLicenseTextCould,
+                    AppLocalizations.of(context)
+                        .emberLicensesPageTheLicenseTextCould,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -544,10 +601,18 @@ class _GeoIpLicenseTextPageState extends State<_GeoIpLicenseTextPage> {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 SelectableText(
-                  snap.data!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (snap.data!),
+                  ),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -582,7 +647,10 @@ class _SenpaiMitTextPageState extends State<_SenpaiMitTextPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLicensesPageMitLicense, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLicensesPageMitLicense,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: FutureBuilder<String>(
@@ -593,7 +661,8 @@ class _SenpaiMitTextPageState extends State<_SenpaiMitTextPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberLicensesPageTheLicenseTextCould,
+                    AppLocalizations.of(context)
+                        .emberLicensesPageTheLicenseTextCould,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -606,10 +675,18 @@ class _SenpaiMitTextPageState extends State<_SenpaiMitTextPage> {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 SelectableText(
-                  snap.data!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (snap.data!),
+                  ),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -644,7 +721,10 @@ class _GplTextPageState extends State<_GplTextPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLicensesPageGnuGpl30, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLicensesPageGnuGpl30,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: FutureBuilder<String>(
@@ -655,7 +735,8 @@ class _GplTextPageState extends State<_GplTextPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberLicensesPageTheLicenseTextCould,
+                    AppLocalizations.of(context)
+                        .emberLicensesPageTheLicenseTextCould,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -668,10 +749,18 @@ class _GplTextPageState extends State<_GplTextPage> {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 SelectableText(
-                  snap.data!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (snap.data!),
+                  ),
                   style: Ember.dimStyle.copyWith(height: 1.5),
                 ),
               ],
@@ -709,7 +798,10 @@ class _AgplTextPageState extends State<_AgplTextPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLicensesPageGnuAgpl30, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLicensesPageGnuAgpl30,
+          style: Ember.heading,
+        ),
       ),
       // Build 2092 (item 55): the page sits on the shared
       // Ember background like the other pushed pages.
@@ -722,7 +814,8 @@ class _AgplTextPageState extends State<_AgplTextPage> {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Text(
-                    AppLocalizations.of(context).emberLicensesPageTheLicenseTextCould,
+                    AppLocalizations.of(context)
+                        .emberLicensesPageTheLicenseTextCould,
                     style: Ember.dimStyle,
                     textAlign: TextAlign.center,
                   ),
@@ -735,10 +828,18 @@ class _AgplTextPageState extends State<_AgplTextPage> {
               );
             }
             return ListView(
-              padding: EdgeInsets.fromLTRB(18, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 18, 24),
+              padding: EdgeInsets.fromLTRB(
+                18,
+                MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+                18,
+                24,
+              ),
               children: [
                 SelectableText(
-                  snap.data!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (snap.data!),
+                  ),
                   // Build 2092 (item 55): body-size text
                   // for the full license text (was caption).
                   style: Ember.dimStyle.copyWith(height: 1.5),

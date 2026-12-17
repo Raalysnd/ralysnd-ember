@@ -12,6 +12,7 @@ import 'ember/ember_theme.dart';
 import 'ember/visible_poll.dart';
 import 'format.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The proxy's connections, as the core lists them (memory only): the open
 /// ones and the last closed ones, in the order they started (new ones at
@@ -212,7 +213,12 @@ class _ConnectionsViewState extends State<ConnectionsView>
                       value: !hidden.contains(c.key),
                       closeOnActivate: false,
                       onChanged: (_) => _toggle(c.key),
-                      child: Text(_title(l, c.key)),
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_title(l, c.key)),
+                        ),
+                      ),
                     ),
               ],
               builder: (context, menu, _) => Semantics(
@@ -341,8 +347,14 @@ Widget _ltrRow(
   ),
 );
 
-Text _oneLine(String text, TextStyle? style) =>
-    Text(text, maxLines: 1, overflow: TextOverflow.ellipsis, style: style);
+Widget _oneLine(String text, TextStyle? style) => Builder(
+  builder: (context) => Text(
+    localizeEngineMessage(AppLocalizations.of(context), (text)),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: style,
+  ),
+);
 
 class _Header extends StatelessWidget {
   const _Header({required this.columns, required this.widths});
@@ -468,7 +480,10 @@ class _Row extends StatelessWidget {
         ],
       ),
       _ => Tooltip(
-        message: c.client,
+        message: localizeEngineMessage(
+          AppLocalizations.of(context),
+          (c.client),
+        ),
         child: _oneLine(
           c.target,
           _mono.copyWith(

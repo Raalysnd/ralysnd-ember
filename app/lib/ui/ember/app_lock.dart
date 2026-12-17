@@ -35,6 +35,7 @@ import '../../core/android_core.dart';
 import '../../xray/sha256.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The PBKDF2 round count for the stored PIN hash
 /// (build 2149). A verify runs at every typed length
@@ -466,8 +467,11 @@ class _AppLockPageState extends State<AppLockPage> {
                             // text scale instead of rendering
                             // smaller than they chose.
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberAppLockRalysndEmberIsLocked,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberAppLockRalysndEmberIsLocked),
+                              ),
                               // 34 (not hero 54): one line at
                               // normal scale like the sample,
                               // wraps at large text scale.
@@ -478,22 +482,25 @@ class _AppLockPageState extends State<AppLockPage> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              // Build 2095 (audit #45): during a
-                              // cooldown the caption counts it down.
-                              _inCooldown
-                                  ? AppLocalizations.of(context)
-                                        .emberAppLockTooManyWrongPins(
-                                          (_cooldownLeft).toString(),
-                                        )
-                                  : _wrong
-                                  ? AppLocalizations.of(context)
-                                        .emberAppLockWrongPinTryAgain
-                                  // Build 2092 (item 1): the dot row
-                                  // cannot show the PIN's length (the
-                                  // hash does not record it), so the
-                                  // caption carries the 4–6 range.
-                                  : AppLocalizations.of(context)
-                                        .emberAppLockEnterYourPin4,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ( // Build 2095 (audit #45): during a
+                                // cooldown the caption counts it down.
+                                _inCooldown
+                                    ? AppLocalizations.of(context)
+                                          .emberAppLockTooManyWrongPins(
+                                            (_cooldownLeft).toString(),
+                                          )
+                                    : _wrong
+                                    ? AppLocalizations.of(context)
+                                          .emberAppLockWrongPinTryAgain
+                                    // Build 2092 (item 1): the dot row
+                                    // cannot show the PIN's length (the
+                                    // hash does not record it), so the
+                                    // caption carries the 4–6 range.
+                                    : AppLocalizations.of(context)
+                                          .emberAppLockEnterYourPin4),
+                              ),
                               style: Ember.body.copyWith(
                                 color: _inCooldown || _wrong
                                     ? Ember.red
@@ -553,16 +560,19 @@ class _AppLockPageState extends State<AppLockPage> {
                                         height: 68,
                                         child: Semantics(
                                           button: true,
-                                          label: key == '<'
-                                              ? AppLocalizations.of(context)
-                                                    .appLockBackspace
-                                              : key == '='
-                                              ? AppLocalizations.of(context)
-                                                    .emberAppLockConfirmPin
-                                              : AppLocalizations.of(context)
-                                                    .emberAppLockDigit(
-                                                      (key).toString(),
-                                                    ),
+                                          label: localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (key == '<'
+                                                ? AppLocalizations.of(context)
+                                                      .appLockBackspace
+                                                : key == '='
+                                                ? AppLocalizations.of(context)
+                                                      .emberAppLockConfirmPin
+                                                : AppLocalizations.of(context)
+                                                      .emberAppLockDigit(
+                                                        (key).toString(),
+                                                      )),
+                                          ),
                                           child: TextButton(
                                             style: TextButton.styleFrom(
                                               // Build 2144 (reskin): bare
@@ -589,7 +599,12 @@ class _AppLockPageState extends State<AppLockPage> {
                                                     color: Ember.orange,
                                                   )
                                                 : Text(
-                                                    key,
+                                                    localizeEngineMessage(
+                                                      AppLocalizations.of(
+                                                        context,
+                                                      ),
+                                                      (key),
+                                                    ),
                                                     // Build 2144 (reskin): the
                                                     // samples' bare keypad
                                                     // numerals are the hero
@@ -620,8 +635,11 @@ class _AppLockPageState extends State<AppLockPage> {
                               if (_bioFailed) ...[
                                 const SizedBox(height: 12),
                                 Text(
-                                  AppLocalizations.of(context)
-                                      .emberAppLockBiometricDidnTMatch,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberAppLockBiometricDidnTMatch),
+                                  ),
                                   style: Ember.body.copyWith(color: Ember.dim),
                                   textAlign: TextAlign.center,
                                 ),
@@ -634,8 +652,11 @@ class _AppLockPageState extends State<AppLockPage> {
                                   horizontal: 40,
                                 ),
                                 child: Text(
-                                  AppLocalizations.of(context)
-                                      .emberAppLockIfYouForgetThe,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberAppLockIfYouForgetThe),
+                                  ),
                                   style: Ember.caption,
                                   textAlign: TextAlign.center,
                                 ),
@@ -814,10 +835,13 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       const SizedBox(height: 16),
                     ],
                     Text(
-                      locked
-                          ? AppLocalizations.of(context).emberAppLockNewPin46
-                          : AppLocalizations.of(context)
-                                .emberAppLockPin46Digits,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (locked
+                            ? AppLocalizations.of(context).emberAppLockNewPin46
+                            : AppLocalizations.of(context)
+                                  .emberAppLockPin46Digits),
+                      ),
                       style: Ember.body,
                     ),
                     const SizedBox(height: 8),
@@ -920,7 +944,10 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                     if (_status.isNotEmpty) ...[
                       const SizedBox(height: 14),
                       Text(
-                        _status,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_status),
+                        ),
                         style: Ember.body.copyWith(
                           color: _statusError ? Ember.red : Ember.dim,
                         ),
@@ -949,8 +976,11 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              AppLocalizations.of(context)
-                                  .emberAppLockBiometricUnlock,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberAppLockBiometricUnlock),
+                              ),
                               style: Ember.body,
                             ),
                           ),
@@ -971,14 +1001,17 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        _bioAvailable == null
-                            ? AppLocalizations.of(context)
-                                  .emberAppLockCheckingThisDevice
-                            : _bioAvailable == true
-                            ? AppLocalizations.of(context)
-                                  .emberAppLockFingerprintOrFaceInstead
-                            : AppLocalizations.of(context)
-                                  .emberAppLockBiometricsArenTAvailable,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_bioAvailable == null
+                              ? AppLocalizations.of(context)
+                                    .emberAppLockCheckingThisDevice
+                              : _bioAvailable == true
+                              ? AppLocalizations.of(context)
+                                    .emberAppLockFingerprintOrFaceInstead
+                              : AppLocalizations.of(context)
+                                    .emberAppLockBiometricsArenTAvailable),
+                        ),
                         style: Ember.body.copyWith(color: Ember.dim),
                       ),
                     ],

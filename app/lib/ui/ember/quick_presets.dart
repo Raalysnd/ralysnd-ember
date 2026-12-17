@@ -16,6 +16,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
 import 'sandbox_test_sheet.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The best measured config, or null when nothing in
 /// [pool] has a successful delay measurement.
@@ -110,8 +111,11 @@ class QuickPresetsCard extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberQuickPresetsNoConfigYetRun((what).toString()),
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberQuickPresetsNoConfigYetRun((what).toString())),
+            ),
           ),
         ),
       );
@@ -128,7 +132,12 @@ class QuickPresetsCard extends StatelessWidget {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(presetFailureText(e, AppLocalizations.of(context))),
+            content: Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (presetFailureText(e, AppLocalizations.of(context))),
+              ),
+            ),
           ),
         );
       }
@@ -147,7 +156,10 @@ class QuickPresetsCard extends StatelessWidget {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            presetFailureText(lastError, AppLocalizations.of(context)),
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (presetFailureText(lastError, AppLocalizations.of(context))),
+            ),
           ),
         ),
       );

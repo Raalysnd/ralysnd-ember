@@ -10,6 +10,7 @@
 /// is dismissed. Raw logs are never served.
 
 import 'dart:async';
+
 import 'map_widgets.dart' show OverlayGuard;
 import '../../l10n/app_localizations.dart';
 
@@ -22,6 +23,7 @@ import '../../xray/diagnostics_qr.dart';
 import '../../xray/problem_report.dart';
 import '../../xray/xray_controller.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> showDiagnosticsQrPullDialog(
   BuildContext context,
@@ -54,7 +56,11 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
     final host = await lanAddress();
     if (!mounted) return;
     if (host == null) {
-      setState(() => _error = AppLocalizations.of(context).emberDiagnosticsQrDialogNoLocalNetworkAddress);
+      setState(
+        () =>
+            _error = AppLocalizations.of(context)
+                .emberDiagnosticsQrDialogNoLocalNetworkAddress,
+      );
       return;
     }
     try {
@@ -74,7 +80,11 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
       setState(() => _server = server);
     } catch (_) {
       if (mounted) {
-        setState(() => _error = AppLocalizations.of(context).emberDiagnosticsQrDialogTheDiagnosticsServerCould);
+        setState(
+          () =>
+              _error = AppLocalizations.of(context)
+                  .emberDiagnosticsQrDialogTheDiagnosticsServerCould,
+        );
       }
     }
   }
@@ -92,54 +102,71 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
   @override
   Widget build(BuildContext context) {
     final server = _server;
-    return OverlayGuard(child: AlertDialog(
-      title: Text(AppLocalizations.of(context).emberDiagnosticsQrDialogPullDiagnostics, style: Ember.heading),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(
-            // Fix round (W-6): the copy must not overclaim
-            // anonymity — the report contains profile names
-            // and failure reasons, and it travels the local
-            // network in clear text. It also stops being
-            // served after a few downloads or a few minutes,
-            // even if this dialog stays open.
-            AppLocalizations.of(context).emberDiagnosticsQrDialogScanThisCodeFrom,
-            style: Ember.caption,
-          ),
-          const SizedBox(height: 14),
-          if (_error != null)
-            Text(_error!, style: Ember.body)
-          else if (server == null)
-            const CircularProgressIndicator(color: Ember.orange)
-          else ...[
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(18),
+    return OverlayGuard(
+      child: AlertDialog(
+        title: Text(
+          AppLocalizations.of(context).emberDiagnosticsQrDialogPullDiagnostics,
+          style: Ember.heading,
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ( // Fix round (W-6): the copy must not overclaim
+                // anonymity — the report contains profile names
+                // and failure reasons, and it travels the local
+                // network in clear text. It also stops being
+                // served after a few downloads or a few minutes,
+                // even if this dialog stays open.
+                AppLocalizations.of(context)
+                    .emberDiagnosticsQrDialogScanThisCodeFrom),
               ),
-              child: QrImageView(
-                data: server.url,
-                version: QrVersions.auto,
-                size: 220,
+              style: Ember.caption,
+            ),
+            const SizedBox(height: 14),
+            if (_error != null)
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (_error!)),
+                style: Ember.body,
+              )
+            else if (server == null)
+              const CircularProgressIndicator(color: Ember.orange)
+            else ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: QrImageView(
+                  data: server.url,
+                  version: QrVersions.auto,
+                  size: 220,
+                ),
               ),
-            ),
-            const SizedBox(height: 12),
-            SelectableText(
-              server.url,
-              style: Ember.caption.copyWith(fontFamily: 'monospace'),
-              textAlign: TextAlign.center,
-            ),
+              const SizedBox(height: 12),
+              SelectableText(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (server.url),
+                ),
+                style: Ember.caption.copyWith(fontFamily: 'monospace'),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              AppLocalizations.of(context).emberDiagnosticsQrDialogClose,
+            ),
+          ),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child:  Text(AppLocalizations.of(context).emberDiagnosticsQrDialogClose),
-        ),
-      ],
-    ));
+    );
   }
 }

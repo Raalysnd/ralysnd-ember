@@ -39,6 +39,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'cloud_received_module.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The dedupe key for a stored profile: the fields that identify
 /// the endpoint + credential. See the file doc for the parity gap
@@ -205,7 +206,10 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
     final remaining = _group.nodes.length - shownNodes.length;
     return Scaffold(
       appBar: AppBar(
-        title: Text(_group.title, style: Ember.heading),
+        title: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (_group.title)),
+          style: Ember.heading,
+        ),
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
@@ -233,7 +237,10 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
                   Text(l10n.cloudGroupConfigs, style: Ember.microLabel),
                   const SizedBox(height: 4),
                   Text(
-                    '${_group.nodes.length}',
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ('${_group.nodes.length}'),
+                    ),
                     style: const TextStyle(
                       color: Ember.text,
                       fontSize: Ember.fontDisplay,
@@ -259,7 +266,10 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
                             borderRadius: BorderRadius.circular(5),
                           ),
                           child: Text(
-                            _group.date,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (_group.date),
+                            ),
                             style: const TextStyle(
                               color: Ember.dim,
                               fontSize: Ember.fontMicro,
@@ -312,7 +322,13 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
               if (_sendResult != null)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 18),
-                  child: Text(_sendResult!, style: Ember.caption),
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_sendResult!),
+                    ),
+                    style: Ember.caption,
+                  ),
                 )
               else
                 const SizedBox(height: 18),
@@ -372,7 +388,7 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              node.name,
+              localizeEngineMessage(AppLocalizations.of(context), (node.name)),
               style: Ember.body,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -385,7 +401,10 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
               borderRadius: BorderRadius.circular(5),
             ),
             child: Text(
-              node.type.toUpperCase(),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (node.type.toUpperCase()),
+              ),
               style: const TextStyle(
                 color: Ember.dim,
                 fontSize: Ember.fontRowMeta,
@@ -438,8 +457,21 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: Ember.body),
-                    if (subtitle != null) Text(subtitle, style: Ember.caption),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (title),
+                      ),
+                      style: Ember.body,
+                    ),
+                    if (subtitle != null)
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (subtitle),
+                        ),
+                        style: Ember.caption,
+                      ),
                   ],
                 ),
               ),
@@ -458,7 +490,10 @@ class _CloudGroupPageState extends State<CloudGroupPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: Ember.heading),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: Ember.heading,
+          ),
           const SizedBox(height: 8),
           ...children,
         ],

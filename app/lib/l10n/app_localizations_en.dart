@@ -11486,4 +11486,3887 @@ class AppLocalizationsEn extends AppLocalizations {
   String combineDiagNoneHealthy(String count) {
     return '$count combinations were built, but none answered. The base config itself probably does not work on this line — check it, then try again.';
   }
+
+  @override
+  String engineText0001(String a) {
+    return 'State refresh failed: $a';
+  }
+
+  @override
+  String get engineText0002 =>
+      'Another engine did not stop, so this engine was not started. Disconnect it first, then connect again.';
+
+  @override
+  String get engineText0003 =>
+      'all WARP protocols were recently blocked on this network; try again later';
+
+  @override
+  String get engineText0004 =>
+      'a WARP identity could not be made on this network';
+
+  @override
+  String get engineText0005 => 'the engine did not connect in time';
+
+  @override
+  String get engineText0006 => 'the engine could not start';
+
+  @override
+  String get engineText0007 =>
+      'the engine said this tunnel was validated, but no data passed this app\'s own check and the exit check never answered — the connection was not started';
+
+  @override
+  String get engineText0008 => 'the VPN tunnel did not come up';
+
+  @override
+  String engineText0009(String a) {
+    return '$a — the saved identity was refused; use Reset identity on this page to register a fresh one.';
+  }
+
+  @override
+  String engineText0010(String a) {
+    return 'the engine failed ($a)';
+  }
+
+  @override
+  String get engineText0011 => 'the engine exited before connecting';
+
+  @override
+  String get engineText0012 =>
+      'the tunnel answered, but not through WARP (warp=off)';
+
+  @override
+  String get engineText0013 =>
+      'the engine exited before its data could be proven';
+
+  @override
+  String engineText0014(String a) {
+    return 'The VPN tunnel did not stop: $a';
+  }
+
+  @override
+  String engineText0015(String a) {
+    return 'The engine did not stop: $a';
+  }
+
+  @override
+  String get engineText0016 =>
+      'Disconnect did not finish — the session may still be running. Try Disconnect again.';
+
+  @override
+  String get engineText0017 => 'disconnect before scanning';
+
+  @override
+  String get engineText0018 => 'aether state unavailable';
+
+  @override
+  String engineText0019(String a) {
+    return 'version $a is not published yet';
+  }
+
+  @override
+  String engineText0020(String a) {
+    return 'HTTP $a';
+  }
+
+  @override
+  String get engineText0021 =>
+      'The settings file could not be read, so the restore was not applied.';
+
+  @override
+  String get engineText0022 =>
+      'settings file unreadable — saves are paused so the original is not overwritten';
+
+  @override
+  String engineText0023(String a) {
+    return 'Pinging $a Cloudflare IPs…';
+  }
+
+  @override
+  String engineText0024(String a) {
+    return 'Real test of $a IPs with the base config…';
+  }
+
+  @override
+  String engineText0025(String a) {
+    return 'Speed of the top $a…';
+  }
+
+  @override
+  String get engineText0026 => 'Installing…';
+
+  @override
+  String get engineText0027 => 'Getting configs…';
+
+  @override
+  String get engineText0028 => 'Retrying…';
+
+  @override
+  String get engineText0029 => 'Config fetch failed.';
+
+  @override
+  String engineText0030(String a) {
+    return '$a configs';
+  }
+
+  @override
+  String get engineText0031 =>
+      'No config answered on the clean IP; everyone races on their own address.';
+
+  @override
+  String get engineText0032 => 'Finding a clean IP…';
+
+  @override
+  String get engineText0033 => 'Choosing a test config…';
+
+  @override
+  String get engineText0034 =>
+      'No clean IP held steady; each panel races on its own address.';
+
+  @override
+  String get engineText0035 => 'Qualifying…';
+
+  @override
+  String get engineText0036 => 'Could not be installed';
+
+  @override
+  String get engineText0037 => 'Gave no config';
+
+  @override
+  String get engineText0038 => 'Invalid configuration';
+
+  @override
+  String get engineText0039 => 'Server unreachable';
+
+  @override
+  String get engineText0040 => 'TLS handshake refused';
+
+  @override
+  String get engineText0041 => 'No response through the tunnel';
+
+  @override
+  String get engineText0042 => 'Not testable in this build';
+
+  @override
+  String get engineText0043 => 'Best overall';
+
+  @override
+  String get engineText0044 => 'Lowest latency';
+
+  @override
+  String get engineText0045 => 'Most stable';
+
+  @override
+  String get engineText0046 => 'Best reach';
+
+  @override
+  String get engineText0047 => 'No answer from the race plugin.';
+
+  @override
+  String get engineText0048 => 'Deploy failed.';
+
+  @override
+  String get engineText0049 =>
+      'No MLM worker on this account — deploy MLM first.';
+
+  @override
+  String get engineText0050 =>
+      'MLM is not deployed as a full panel on this account.';
+
+  @override
+  String get engineText0051 => 'The MLM panel did not answer.';
+
+  @override
+  String get engineText0052 => 'Config Studio is not set up on this account.';
+
+  @override
+  String get engineText0053 =>
+      'Config Studio: not_configured — no API key on this account.';
+
+  @override
+  String get engineText0054 => 'Config Studio: malformed_response.';
+
+  @override
+  String get engineText0055 =>
+      'Config Studio: no config made for the arena user.';
+
+  @override
+  String get engineText0056 =>
+      'Config Studio: the arena user’s subscription had no config.';
+
+  @override
+  String engineText0057(String a) {
+    return 'Config Studio: http_$a.';
+  }
+
+  @override
+  String get engineText0058 =>
+      'Config Studio: network — the worker did not answer.';
+
+  @override
+  String engineText0059(String a) {
+    return 'The MLM panel answered HTTP $a.';
+  }
+
+  @override
+  String get engineText0060 => 'The MLM panel refused the arena user.';
+
+  @override
+  String get engineText0061 => 'The MLM panel gave the arena user no config.';
+
+  @override
+  String get engineText0062 => 'Unknown panel.';
+
+  @override
+  String engineText0063(String a) {
+    return 'No $a worker on this account.';
+  }
+
+  @override
+  String get engineText0064 =>
+      'No BPB worker or subscription path on this account.';
+
+  @override
+  String engineText0065(String a) {
+    return 'Subscription answered HTTP $a.';
+  }
+
+  @override
+  String get engineText0066 => 'Subscription fetch failed.';
+
+  @override
+  String get engineText0067 => 'No Edge worker or UUID on this account.';
+
+  @override
+  String get engineText0068 => 'No Nahan worker on this account.';
+
+  @override
+  String get engineText0069 =>
+      'No Netra worker or subscription path on this account.';
+
+  @override
+  String engineText0070(String a) {
+    return '$a is reachable: DNS, TCP, TLS and HTTP all passed.';
+  }
+
+  @override
+  String engineText0071(String a, String b, String c) {
+    return '$a failed at the $b stage: $c';
+  }
+
+  @override
+  String engineText0072(String a) {
+    return 'The assistant is not allowed to read Ember\'s state. Turn on \"Assistant can check\" in Settings to allow $a.';
+  }
+
+  @override
+  String engineText0073(String a) {
+    return 'The assistant is not allowed to change Ember\'s connection. Turn on \"Assistant can switch exits\" in Settings to allow $a.';
+  }
+
+  @override
+  String get engineText0074 => 'the name resolves';
+
+  @override
+  String get engineText0075 => 'the name does not resolve';
+
+  @override
+  String engineText0076(String a) {
+    return 'a TCP connection to port $a opens';
+  }
+
+  @override
+  String engineText0077(String a) {
+    return 'no TCP connection to port $a';
+  }
+
+  @override
+  String get engineText0078 => 'the TLS handshake completes';
+
+  @override
+  String get engineText0079 => 'the TLS handshake fails';
+
+  @override
+  String engineText0080(String a) {
+    return 'the server answers HTTP $a';
+  }
+
+  @override
+  String get engineText0081 => 'no HTTP response arrives';
+
+  @override
+  String engineText0082(String a) {
+    return 'Switched the exit to $a.';
+  }
+
+  @override
+  String engineText0083(String a) {
+    return 'The engine did not accept the switch to $a.';
+  }
+
+  @override
+  String get engineText0084 =>
+      'Could not save to disk — changes are kept only until the app closes.';
+
+  @override
+  String get engineText0085 =>
+      'The saved data was damaged and could not be read, so this section started fresh. The damaged file was kept aside.';
+
+  @override
+  String get engineText0086 =>
+      'The saved data could not be read, so changes are kept in memory only — the original file is not overwritten.';
+
+  @override
+  String get engineText0087 =>
+      'The device vault could not store your credentials, so changes are not being saved to disk (no unencrypted fallback). Saving again will retry the vault.';
+
+  @override
+  String engineText0088(String a, String b) {
+    return 'bad DNS query: $a/$b';
+  }
+
+  @override
+  String engineText0089(String a) {
+    return 'bad DNS label: $a';
+  }
+
+  @override
+  String get engineText0090 => 'bad DNS name';
+
+  @override
+  String get engineText0091 => 'bad DNS pointer';
+
+  @override
+  String get engineText0092 => 'bad DNS label';
+
+  @override
+  String get engineText0093 =>
+      'No connectivity at all on this network — check the line before Cloudflare.';
+
+  @override
+  String get engineText0094 =>
+      'DNS answers look poisoned here — a clean resolver or a proven edge may help.';
+
+  @override
+  String get engineText0095 =>
+      'The server name is filtered — split ClientHello / fragment routes are the ones to try.';
+
+  @override
+  String get engineText0096 =>
+      'Cloudflare addresses do not answer from here — try a tunnel first, then the panel deploy.';
+
+  @override
+  String get engineText0097 =>
+      'The Cloudflare credential was rejected — check the token in the Cloud tab.';
+
+  @override
+  String get engineText0098 =>
+      'Cloudflare is reachable but something on the path fails — see the stage verdicts.';
+
+  @override
+  String get engineText0099 =>
+      'Cloudflare mostly works here; the degraded stages name what is flaky.';
+
+  @override
+  String get engineText0100 => 'Cloudflare looks fine from here.';
+
+  @override
+  String get engineText0101 => 'account gone';
+
+  @override
+  String get engineText0102 =>
+      'CONTROL strategy must carry a RouteSpec and nothing else';
+
+  @override
+  String get engineText0103 =>
+      'DATA strategy must carry a ShapeSpec and nothing else';
+
+  @override
+  String get engineText0104 => 'a result is ok iff it has no failure class';
+
+  @override
+  String get engineText0105 => 'no account added';
+
+  @override
+  String get engineText0106 => 'no workers.dev subdomain';
+
+  @override
+  String get engineText0107 => 'config is not an object';
+
+  @override
+  String get engineText0108 => 'config does not parse';
+
+  @override
+  String get engineText0109 =>
+      'DATA stages need a core measure, not a CONTROL validator';
+
+  @override
+  String get engineText0110 => 'no DATA measure wired';
+
+  @override
+  String get engineText0111 =>
+      'CFNet is off (build 2176: diagnosis only, DEFAULT OFF)';
+
+  @override
+  String engineText0112(String a) {
+    return 'GraphQL: $a';
+  }
+
+  @override
+  String get engineText0113 => 'This account has no workers.dev subdomain yet.';
+
+  @override
+  String get engineText0114 =>
+      'Could not create a workers.dev subdomain. Create one in the Cloudflare dashboard.';
+
+  @override
+  String engineText0115(String a, String b) {
+    return '$a for \"$b\".';
+  }
+
+  @override
+  String engineText0116(String a, String b, String c) {
+    return '$a for \"$b\" ($c).';
+  }
+
+  @override
+  String engineText0117(String a, String b) {
+    return 'Could not write the KV value (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0118(String a, String b) {
+    return 'Uploading the Worker failed (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0119(String a) {
+    return 'Could not enable the Worker address (HTTP $a)';
+  }
+
+  @override
+  String engineText0120(String a, String b) {
+    return 'HTTP $a: $b';
+  }
+
+  @override
+  String get engineText0121 => 'Token is empty';
+
+  @override
+  String get engineText0122 =>
+      'Cloudflare could not be reached reliably. This network may be blocked or slow.';
+
+  @override
+  String get engineText0123 =>
+      'The credentials were rejected. If you entered a Global API Key, add the account email too.';
+
+  @override
+  String get engineText0124 =>
+      'The credentials were rejected. Check the token and try again.';
+
+  @override
+  String get engineText0125 =>
+      'No Cloudflare account was found for these credentials.';
+
+  @override
+  String get engineText0126 => 'This Cloudflare account is already added.';
+
+  @override
+  String get engineText0127 => 'Secure device storage is unavailable.';
+
+  @override
+  String engineText0128(String a) {
+    return 'Cloudflare error $a';
+  }
+
+  @override
+  String engineText0129(String a, String b) {
+    return 'Could not fetch $a (HTTP $b).';
+  }
+
+  @override
+  String engineText0130(String a, String b) {
+    return 'Response from $a is larger than the $b-byte cap.';
+  }
+
+  @override
+  String engineText0131(String a, String b, String c) {
+    return 'No commits for $a/$b $c.';
+  }
+
+  @override
+  String engineText0132(String a, String b, String c) {
+    return 'The latest $a/$b release has no $c.';
+  }
+
+  @override
+  String engineText0133(String a) {
+    return 'no asset loader for $a';
+  }
+
+  @override
+  String engineText0134(String a, String b) {
+    return 'Your Cloudflare account has reached its D1 database limit (max 10 on the Free plan), and none of the existing ones belong to $a, so a new one can\'t be created.\n\nExisting databases on this account:\n$b\n\nDelete one you don\'t need at dash.cloudflare.com -> Workers & Pages -> D1, then try deploying again.';
+  }
+
+  @override
+  String get engineText0135 =>
+      'This MLM panel is managed by Config Studio; deploy it from Studio, not here.';
+
+  @override
+  String engineText0136(String a) {
+    return 'Spider\'s new code no longer has a place for $a — not installed.';
+  }
+
+  @override
+  String get engineText0137 => 'The code received is not Spider\'s Worker.';
+
+  @override
+  String get engineText0138 => 'The code received is not Nova.';
+
+  @override
+  String get engineText0139 =>
+      'Nova\'s code does not match the developer\'s own SHA-256; not installed.';
+
+  @override
+  String engineText0140(String a) {
+    return 'Nova did not take a password after the install ($a)';
+  }
+
+  @override
+  String get engineText0141 => 'The code received is not Netra.';
+
+  @override
+  String get engineText0142 => 'The code received is not Gozargah.';
+
+  @override
+  String engineText0143(String a) {
+    return 'Gozargah did not answer after the install. ($a)';
+  }
+
+  @override
+  String engineText0144(String a) {
+    return 'Could not secure the Gozargah panel (HTTP $a).';
+  }
+
+  @override
+  String get engineText0145 => 'Could not upload the Gemini exit worker.';
+
+  @override
+  String engineText0146(String a) {
+    return 'Could not upload the Gemini exit worker ($a).';
+  }
+
+  @override
+  String get engineText0147 => 'The gateway id is not valid.';
+
+  @override
+  String get engineText0148 => 'The Worker address is not valid.';
+
+  @override
+  String get engineText0149 => 'The tunnel path is not valid.';
+
+  @override
+  String get engineText0150 => 'The port is not valid.';
+
+  @override
+  String get engineText0151 => 'The gateway is not installed on this account.';
+
+  @override
+  String get engineText0152 =>
+      'Zeus has no deployer in Ember, so there is no install to fetch configs from.';
+
+  @override
+  String engineText0153(String a) {
+    return 'No config fetch for panel $a.';
+  }
+
+  @override
+  String engineText0154(String a) {
+    return 'Gateway fetch is blocked: Ember holds no shared gateway record (no registry key GW, no wsPath, no connected-panel ids), so the donor pull that builds $a links has nothing to read.';
+  }
+
+  @override
+  String get engineText0155 => 'No configs came back.';
+
+  @override
+  String get engineText0156 =>
+      'The Netra panel is not installed on this account.';
+
+  @override
+  String get engineText0157 => 'Netra\'s subscription was empty.';
+
+  @override
+  String get engineText0158 => 'Gozargah returned no session cookie.';
+
+  @override
+  String get engineText0159 =>
+      'The Gozargah panel is not installed on this account.';
+
+  @override
+  String get engineText0160 => 'The arena user could not be made in Gozargah.';
+
+  @override
+  String get engineText0161 => 'Gozargah gave no subscription token.';
+
+  @override
+  String get engineText0162 => 'Gozargah\'s subscription was empty.';
+
+  @override
+  String engineText0163(String a) {
+    return 'Could not sign in to Nova (HTTP $a).';
+  }
+
+  @override
+  String get engineText0164 =>
+      'The Nova panel is not installed on this account.';
+
+  @override
+  String get engineText0165 => 'Nova\'s subscription was empty.';
+
+  @override
+  String get engineText0166 =>
+      'The Spider panel is not installed on this account.';
+
+  @override
+  String engineText0167(String a, String b) {
+    return 'Registry read failed (HTTP $a): $b';
+  }
+
+  @override
+  String get engineText0168 => 'Could not create the panel registry namespace.';
+
+  @override
+  String engineText0169(String a, String b) {
+    return 'Registry write failed (HTTP $a): $b';
+  }
+
+  @override
+  String engineText0170(String a) {
+    return 'unknown account URL field: $a';
+  }
+
+  @override
+  String get engineText0171 => 'Checking the subdomain…';
+
+  @override
+  String get engineText0172 => 'Uploading the worker…';
+
+  @override
+  String engineText0173(String a) {
+    return 'Uploading the worker failed (HTTP $a).';
+  }
+
+  @override
+  String get engineText0174 => 'Enabling the address…';
+
+  @override
+  String engineText0175(String a) {
+    return 'Could not enable the worker address (HTTP $a).';
+  }
+
+  @override
+  String get engineText0176 =>
+      'Ready. From now on the WireGuard, WARP-in-WARP and MASQUE identity is made through your own worker.';
+
+  @override
+  String engineText0177(String a) {
+    return 'Cloudflare rate-limited this request (HTTP $a). Try again in a minute.';
+  }
+
+  @override
+  String get engineText0178 => 'Worker setup failed.';
+
+  @override
+  String get engineText0179 => 'Bad answer from the WARP API';
+
+  @override
+  String get engineText0180 => 'no device id in the answer';
+
+  @override
+  String get engineText0181 => 'no token in the answer';
+
+  @override
+  String get engineText0182 => 'no config in the answer';
+
+  @override
+  String get engineText0183 => 'no peer in the answer';
+
+  @override
+  String get engineText0184 =>
+      'Cloudflare rate-limits WARP registration through Workers (error 1015), and the direct route is filtered here';
+
+  @override
+  String get engineText0185 => 'the core did not start';
+
+  @override
+  String get engineText0186 => 'settings without config';
+
+  @override
+  String get engineText0187 => 'no sign-in link';
+
+  @override
+  String get engineText0188 => 'the TUN mode is not available here';
+
+  @override
+  String get engineText0189 => 'Mozilla could not connect.';
+
+  @override
+  String engineText0190(String a) {
+    return 'Mozilla did not reach a running state (phase: $a).';
+  }
+
+  @override
+  String engineText0191(String a) {
+    return 'mozilla setOn(false) timed out in phase $a';
+  }
+
+  @override
+  String get engineText0192 => 'connection test did not answer';
+
+  @override
+  String engineText0193(String a, String b) {
+    return 'Mozilla session running — $a; $b.';
+  }
+
+  @override
+  String engineText0194(String a) {
+    return '$a is missing';
+  }
+
+  @override
+  String engineText0195(String a) {
+    return 'exit code $a';
+  }
+
+  @override
+  String get engineText0196 =>
+      'Lantern did not connect in four minutes. Try again a little later — the first server list is needed only once, and later connects take seconds.';
+
+  @override
+  String engineText0197(String a) {
+    return 'Smart routing could not be changed: $a';
+  }
+
+  @override
+  String engineText0198(String a) {
+    return 'VIP · $a';
+  }
+
+  @override
+  String engineText0199(String a) {
+    return 'Switching the Lantern server failed: $a';
+  }
+
+  @override
+  String engineText0200(String a) {
+    return 'Adding your private server failed: $a';
+  }
+
+  @override
+  String get engineText0201 =>
+      'Your private server was not confirmed by the Lantern core — check the key and try again.';
+
+  @override
+  String get engineText0202 =>
+      'Another engine did not stop, so Lantern was not started. Disconnect it first, then connect again.';
+
+  @override
+  String get engineText0203 =>
+      'Lantern connected, but no traffic has moved yet — the session is unproven.';
+
+  @override
+  String engineText0204(String a) {
+    return 'Lantern did not stop: $a';
+  }
+
+  @override
+  String get engineText0205 =>
+      'Lantern did not stop — the session may still be running. Try Disconnect again.';
+
+  @override
+  String get engineText0206 => 'Starting the core…';
+
+  @override
+  String get engineText0207 => 'Tunnel up — traffic not proven';
+
+  @override
+  String get engineText0208 => 'lantern state unavailable';
+
+  @override
+  String engineText0209(String a) {
+    return 'Config Studio: $a.';
+  }
+
+  @override
+  String engineText0210(String a, String b, String c) {
+    return 'Could not reach the Lantern server at $a:$b ($c). Check your connection and try again.';
+  }
+
+  @override
+  String engineText0211(String a, String b) {
+    return 'Could not reach the Lantern server at $a:$b. Check your connection and try again.';
+  }
+
+  @override
+  String get engineText0212 => 'Domain';
+
+  @override
+  String engineText0213(String a) {
+    return 'Fallback group: switched to $a (another group).';
+  }
+
+  @override
+  String engineText0214(String a) {
+    return 'Fallback group: switched to $a (same group).';
+  }
+
+  @override
+  String engineText0215(String a) {
+    return 'Import warning: $a. The rest of the subscription imported normally.';
+  }
+
+  @override
+  String get engineText0216 => 'Inbound tag';
+
+  @override
+  String get engineText0217 => 'Installed';
+
+  @override
+  String get engineText0218 =>
+      'Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker';
+
+  @override
+  String engineText0219(String a) {
+    return 'Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker ($a)';
+  }
+
+  @override
+  String get engineText0220 =>
+      'Making a WARP identity is filtered on this network.';
+
+  @override
+  String get engineText0221 => 'Network';
+
+  @override
+  String get engineText0222 => 'Port';
+
+  @override
+  String get engineText0223 => 'Protocol';
+
+  @override
+  String engineText0224(String a, String b, String c) {
+    return 'Rule-set imported: $a rule value(s) from $b of $c entries added to the custom routing lists.';
+  }
+
+  @override
+  String engineText0225(String a, String b, String c, String d, String e) {
+    return 'Rule-set imported: $a rule value(s) from $b of $c entries added to the custom routing lists; $d entries were skipped ($e).';
+  }
+
+  @override
+  String engineText0226(String a, String b, String c, String d, String e) {
+    return 'Rule-set imported: $a rule value(s) from $b of $c entries added to the custom routing lists; $d entry was skipped ($e).';
+  }
+
+  @override
+  String engineText0227(String a) {
+    return 'Switching the Lantern server was not confirmed — the session is still on $a.';
+  }
+
+  @override
+  String get engineText0228 => 'The WARP identity could not be made';
+
+  @override
+  String engineText0229(String a) {
+    return 'The WARP identity could not be made ($a)';
+  }
+
+  @override
+  String engineText0230(String a) {
+    return 'The Warp ping identity could not be made ($a) — Ping-all needs one before it can measure. Check the connection and try again.';
+  }
+
+  @override
+  String get engineText0231 =>
+      'The Warp ping identity could not be made — Ping-all needs one before it can measure. Check the connection and try again.';
+
+  @override
+  String engineText0232(String a, String b, String c) {
+    return 'The server answered HTTP $a ($b) for $c — the link may be wrong or expired.';
+  }
+
+  @override
+  String engineText0233(String a, String b) {
+    return 'The server answered HTTP $a for $b — the link may be wrong or expired.';
+  }
+
+  @override
+  String engineText0234(String a) {
+    return 'This config points at external files ($a) that are not inside it. Re-export it with the certificates and keys inlined (<ca>, <cert>, <key> blocks) and import that file.';
+  }
+
+  @override
+  String engineText0235(String a, String b) {
+    return 'Traffic leaves through $a ($b).';
+  }
+
+  @override
+  String engineText0236(String a) {
+    return 'Traffic leaves through $a.';
+  }
+
+  @override
+  String engineText0237(String a) {
+    return 'Unsupported protocol scheme skipped: $a — no engine in Ember serves them.';
+  }
+
+  @override
+  String engineText0238(String a) {
+    return 'Unsupported protocol schemes skipped: $a — no engine in Ember serves them.';
+  }
+
+  @override
+  String engineText0239(String a) {
+    return 'Update pipeline: $a, sorted by delay.';
+  }
+
+  @override
+  String engineText0240(String a, String b) {
+    return 'Update pipeline: $a, sorted by delay; $b.';
+  }
+
+  @override
+  String engineText0241(String a) {
+    return 'Update pipeline: $a.';
+  }
+
+  @override
+  String engineText0242(String a, String b) {
+    return 'Update pipeline: $a; $b.';
+  }
+
+  @override
+  String get engineText0243 => 'core-rejected:validator-unavailable';
+
+  @override
+  String engineText0244(String a) {
+    return 'core-rejected:$a';
+  }
+
+  @override
+  String get engineText0245 => 'its previous server';
+
+  @override
+  String engineText0246(String a) {
+    return 'kept $a';
+  }
+
+  @override
+  String engineText0247(String a) {
+    return 'removed $a duplicate';
+  }
+
+  @override
+  String engineText0248(String a) {
+    return 'removed $a duplicates';
+  }
+
+  @override
+  String engineText0249(String a) {
+    return 'tested $a';
+  }
+
+  @override
+  String engineText0250(String a, String b) {
+    return 'tested $a of $b';
+  }
+
+  @override
+  String get engineText0251 =>
+      'the core did not answer the start request in time';
+
+  @override
+  String get engineText0252 =>
+      'the core did not answer the stop request in time';
+
+  @override
+  String engineText0253(String a) {
+    return 'the engine answered, but real data did not pass through it ($a) — the connection was not started';
+  }
+
+  @override
+  String get engineText0254 =>
+      'the engine answered, but real data did not pass through it — the connection was not started';
+
+  @override
+  String engineText0255(String a) {
+    return 'the engine did not connect in time — most probes failed with: $a';
+  }
+
+  @override
+  String engineText0256(String a) {
+    return '$a Clash entries were skipped (a type Ember does not serve)';
+  }
+
+  @override
+  String engineText0257(String a) {
+    return '$a Clash entry was skipped (a type Ember does not serve)';
+  }
+
+  @override
+  String engineText0258(String a) {
+    return '$a arrived during the run and was left untouched';
+  }
+
+  @override
+  String engineText0259(String a) {
+    return '$a arrived during the run and were left untouched';
+  }
+
+  @override
+  String engineText0260(String a) {
+    return '$a config has a protocol this build does not know and was read as VLESS.';
+  }
+
+  @override
+  String engineText0261(String a) {
+    return '$a config quarantined — the core cannot run it as fetched';
+  }
+
+  @override
+  String engineText0262(String a) {
+    return '$a configs have a protocol this build does not know and was read as VLESS.';
+  }
+
+  @override
+  String engineText0263(String a) {
+    return '$a configs quarantined — the core cannot run them as fetched';
+  }
+
+  @override
+  String engineText0264(String a) {
+    return '$a duplicate WireGuard config was skipped (already in the list)';
+  }
+
+  @override
+  String engineText0265(String a) {
+    return '$a duplicate WireGuard configs were skipped (already in the list)';
+  }
+
+  @override
+  String engineText0266(String a) {
+    return '$a from the start of the run was no longer in the subscription';
+  }
+
+  @override
+  String engineText0267(String a) {
+    return '$a from the start of the run were no longer in the subscription';
+  }
+
+  @override
+  String engineText0268(String a, String b) {
+    return '$a unreadable config line set aside ($b)';
+  }
+
+  @override
+  String engineText0269(String a, String b) {
+    return '$a unreadable config lines set aside ($b)';
+  }
+
+  @override
+  String engineText0270(String a, String b) {
+    return '$a unsupported protocol scheme set aside ($b)';
+  }
+
+  @override
+  String engineText0271(String a, String b) {
+    return '$a unsupported protocol schemes set aside ($b)';
+  }
+
+  @override
+  String get engineText0272 =>
+      'Proxy and hosting flags are not reported by this source';
+
+  @override
+  String get engineText0273 => 'Flagged as a proxy';
+
+  @override
+  String get engineText0274 => 'Datacenter / hosting address';
+
+  @override
+  String get engineText0275 => 'Mobile carrier address';
+
+  @override
+  String get engineText0276 => 'No proxy or hosting flags';
+
+  @override
+  String get engineText0277 => 'checked just now';
+
+  @override
+  String engineText0278(String a) {
+    return 'checked $a min ago';
+  }
+
+  @override
+  String engineText0279(String a) {
+    return 'checked $a h ago';
+  }
+
+  @override
+  String get engineText0280 => 'The check did not run.';
+
+  @override
+  String engineText0281(String a) {
+    return 'All $a services answered through this node.';
+  }
+
+  @override
+  String get engineText0282 =>
+      'No service answered — the node may be dead, or its exit blocks these sites.';
+
+  @override
+  String engineText0283(String a, String b) {
+    return '$a of $b services answered through this node.';
+  }
+
+  @override
+  String get engineText0284 =>
+      'Could not save the OpenVPN profile securely (device vault unavailable) — nothing was written unencrypted.';
+
+  @override
+  String get engineText0285 => 'Imported profile';
+
+  @override
+  String get engineText0286 =>
+      'Another engine did not stop, so OpenVPN was not started. Disconnect it first, then connect again.';
+
+  @override
+  String engineText0287(String a) {
+    return 'OpenVPN did not stop: $a';
+  }
+
+  @override
+  String get engineText0288 =>
+      'OpenVPN did not stop — the session may still be running. Try Disconnect again.';
+
+  @override
+  String engineText0289(String a) {
+    return 'auth-user-pass file ($a)';
+  }
+
+  @override
+  String engineText0290(String a, String b) {
+    return '$a file ($b)';
+  }
+
+  @override
+  String get engineText0291 => 'Verifying the tunnel…';
+
+  @override
+  String get engineText0292 => 'openvpn state unavailable';
+
+  @override
+  String engineText0293(String a) {
+    return 'Found $a reachable edge(s).';
+  }
+
+  @override
+  String get engineText0294 =>
+      'No CDN edge answered — every candidate failed its TLS handshake.';
+
+  @override
+  String engineText0295(String a) {
+    return 'Only $a edge(s) answered before the list ran out.';
+  }
+
+  @override
+  String get engineText0296 =>
+      'No CDN edge answered within the scan time budget.';
+
+  @override
+  String engineText0297(String a) {
+    return 'Scan time budget ran out with $a reachable edge(s).';
+  }
+
+  @override
+  String get engineText0298 => 'No CDN edges are configured to scan.';
+
+  @override
+  String get engineText0299 => 'TLS Obfuscated SSH';
+
+  @override
+  String get engineText0300 => 'Meek (fronted HTTP)';
+
+  @override
+  String get engineText0301 => 'Meek (fronted QUIC)';
+
+  @override
+  String get engineText0302 => 'Meek (unfronted HTTPS)';
+
+  @override
+  String get engineText0303 => 'Meek (unfronted, session ticket)';
+
+  @override
+  String get engineText0304 =>
+      'Your saved data was written by a newer build of Ember — this build will not overwrite it.';
+
+  @override
+  String get engineText0305 =>
+      'Another engine did not stop, so Psiphon was not started. Disconnect it first, then connect again.';
+
+  @override
+  String get engineText0306 =>
+      'The previous Psiphon session did not stop, so the new one was not started.';
+
+  @override
+  String get engineText0307 =>
+      'Clean IP needs CDN fronting on — enable it in Psiphon settings, then run CDN edges → Test all.';
+
+  @override
+  String get engineText0308 =>
+      'Clean IP needs at least one reachable CDN edge — open Psiphon settings → CDN edges and run Test all.';
+
+  @override
+  String get engineText0309 =>
+      'Proxy server method needs an upstream proxy address.';
+
+  @override
+  String engineText0310(String a) {
+    return 'connect-timeout — the Psiphon log tail:\n$a';
+  }
+
+  @override
+  String get engineText0311 =>
+      'Psiphon reported connected, but no traffic passed through it — the connection was not started.';
+
+  @override
+  String get engineText0312 =>
+      'Psiphon did not stop — the session may still be running. Try Disconnect again.';
+
+  @override
+  String get engineText0313 =>
+      'Psiphon got stuck while starting and its process was restarted. Tap Connect to try again.';
+
+  @override
+  String engineText0314(String a) {
+    return 'running past ${a}s with no tunnel; the session log tail follows.';
+  }
+
+  @override
+  String get engineText0315 => '(the session log wrote nothing)';
+
+  @override
+  String get engineText0316 => 'psiphon state unavailable';
+
+  @override
+  String get engineText0317 => 'Direct (all protocols)';
+
+  @override
+  String get engineText0318 => 'Conduit (via other users)';
+
+  @override
+  String get engineText0319 =>
+      'Panel unreachable — check the server and the panel URL.';
+
+  @override
+  String get engineText0320 =>
+      'Panel not found at this address — paste the full panel URL, including its path.';
+
+  @override
+  String get engineText0321 => 'Panel login failed — check the password.';
+
+  @override
+  String get engineText0322 =>
+      'Too many failed logins — the panel locks for 5 minutes. Wait, then try once.';
+
+  @override
+  String get engineText0323 => 'The panel answered in an unexpected way.';
+
+  @override
+  String get engineText0324 => 'status payload is not a list';
+
+  @override
+  String get engineText0325 => 'status row is not an object';
+
+  @override
+  String get engineText0326 => 'status row name is not a panel name';
+
+  @override
+  String get engineText0327 => 'probe payload is not an object';
+
+  @override
+  String engineText0328(String a) {
+    return 'RegionHop · $a';
+  }
+
+  @override
+  String get engineText0329 =>
+      'URnetwork did not connect in four minutes. Try again a little later.';
+
+  @override
+  String get engineText0330 => 'The location list could not be loaded.';
+
+  @override
+  String get engineText0331 =>
+      'This account has no saved key — remove the account and add it again.';
+
+  @override
+  String get engineText0332 =>
+      'The device session could not be saved to the vault.';
+
+  @override
+  String get engineText0333 =>
+      'Add a URnetwork account first — Settings → URnetwork holds the accounts this engine connects with.';
+
+  @override
+  String get engineText0334 =>
+      'Another engine did not stop, so URnetwork was not started. Disconnect it first, then connect again.';
+
+  @override
+  String get engineText0335 =>
+      'The previous URnetwork session did not stop, so the new one was not started. Try Disconnect, then connect again.';
+
+  @override
+  String get engineText0336 => 'URnetwork could not be started.';
+
+  @override
+  String get engineText0337 =>
+      'URnetwork connected, but no traffic has moved yet — the session is unproven.';
+
+  @override
+  String get engineText0338 =>
+      'URnetwork did not stop — the session is still running. Try Disconnect again.';
+
+  @override
+  String get engineText0339 => 'ur state unavailable';
+
+  @override
+  String get engineText0340 =>
+      'URnetwork refused the API key — check the key for this account.';
+
+  @override
+  String get engineText0341 =>
+      'URnetwork is unreachable — check the connection and try again.';
+
+  @override
+  String get engineText0342 => 'URnetwork answered in an unexpected way.';
+
+  @override
+  String get engineText0343 => 'balance is not an object';
+
+  @override
+  String get engineText0344 => 'proxies payload is not an object';
+
+  @override
+  String get engineText0345 => 'locations payload is not an object';
+
+  @override
+  String engineText0346(String a) {
+    return '$a · SOCKS';
+  }
+
+  @override
+  String engineText0347(String a) {
+    return '$a · HTTP';
+  }
+
+  @override
+  String engineText0348(String a) {
+    return '$a · HTTPS';
+  }
+
+  @override
+  String get engineText0349 => 'createProxy needs a country or bestAvailable';
+
+  @override
+  String get engineText0350 =>
+      'The normal search connected — no deep search needed.';
+
+  @override
+  String get engineText0351 => 'A deep search already ran for this attempt.';
+
+  @override
+  String get engineText0352 =>
+      'The normal search found candidates but none connected — a longer search would find the same candidates.';
+
+  @override
+  String get engineText0353 =>
+      'The normal search found nothing — a deep search (up to 3 minutes) scans more endpoints.';
+
+  @override
+  String engineText0354(String a) {
+    return 'Could not resolve an endpoint for $a — the previous peer is still in force. Check the connection and try again.';
+  }
+
+  @override
+  String get engineText0355 =>
+      'Cloudflare did not enable WARP for this account.';
+
+  @override
+  String get engineText0356 => 'Cloudflare answered without a usable identity.';
+
+  @override
+  String get engineText0357 => 'Mirage · ClientHello split';
+
+  @override
+  String get engineText0358 => 'F1 · First byte alone';
+
+  @override
+  String get engineText0359 => 'F2 · Split after 5 bytes';
+
+  @override
+  String get engineText0360 => 'F3 · Split at 5, then 1-byte records';
+
+  @override
+  String get engineText0361 => 'F6 · 16-byte records, 10 ms apart';
+
+  @override
+  String get engineText0362 => 'F7 · 32-byte records, 50 ms apart';
+
+  @override
+  String get engineText0363 => 'F8 · Two records, split in the middle';
+
+  @override
+  String get engineText0364 => 'F9 · 300-byte record, then 32-byte records';
+
+  @override
+  String get engineText0365 => 'F12 · 75-byte records, 15 ms apart';
+
+  @override
+  String get engineText0366 => 'F13 · 150-byte records, 15 ms apart';
+
+  @override
+  String get engineText0367 => 'F14 · 1-byte records, 1 ms apart';
+
+  @override
+  String get engineText0368 =>
+      'F15 · Split at 5, then 1-byte records, 1 ms apart';
+
+  @override
+  String get engineText0369 => 'Z1 · Zapret multisplit (2 / 5 / 10 / 18)';
+
+  @override
+  String get engineText0370 => 'Z1R · Zapret multisplit, randomized band';
+
+  @override
+  String get engineText0371 => 'Z2 · Zapret split, fine records (1 / 3 / 7)';
+
+  @override
+  String get engineText0372 => 'Z3 · Zapret feint, then splits';
+
+  @override
+  String get engineText0373 => 'Z4 · Zapret multisplit, delayed segments';
+
+  @override
+  String get engineText0374 => 'Z5 · Zapret multisplit, dense cuts';
+
+  @override
+  String get engineText0375 =>
+      'Cipher suites are set, but the core only honours them with the \"unsafe\" fingerprint. Set the fingerprint to unsafe, or clear the cipher suites.';
+
+  @override
+  String engineText0376(String a) {
+    return 'This transport usually needs ALPN http/1.1 (the profile currently offers $a).';
+  }
+
+  @override
+  String get engineText0377 =>
+      'Fingerprint looks like a certificate pin (64 hex characters) — put it in the Certificate pin field instead.';
+
+  @override
+  String engineText0378(String a) {
+    return 'pool definition names unknown node: $a';
+  }
+
+  @override
+  String engineText0379(String a) {
+    return 'unknown pool node: $a';
+  }
+
+  @override
+  String get engineText0380 => 'node quarantined';
+
+  @override
+  String get engineText0381 => 'balancer needs at least two servable members';
+
+  @override
+  String engineText0382(String a) {
+    return 'L3 bridge applies only to WireGuard / Tailscale profiles — $a runs on the normal path.';
+  }
+
+  @override
+  String engineText0383(String a) {
+    return 'The WireGuard profile $a has no private key, so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0384(String a) {
+    return 'The WireGuard profile $a has no assigned address, so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0385(String a) {
+    return 'The WireGuard profile $a has no peer, so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0386(String a) {
+    return 'The WireGuard profile $a has no valid peer port, so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0387(String a, String b) {
+    return 'The WireGuard profile $a has an invalid AllowedIPs entry ($b), so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0388(String a) {
+    return 'The Tailscale profile $a has no auth key, so the L3 bridge cannot start it.';
+  }
+
+  @override
+  String engineText0389(String a) {
+    return 'stop failed: $a';
+  }
+
+  @override
+  String get engineText0390 => 'bridgeState state unavailable';
+
+  @override
+  String get engineText0391 => 'invalid IPv4 address';
+
+  @override
+  String engineText0392(String a) {
+    return 'Concord does not serve $a profiles';
+  }
+
+  @override
+  String get engineText0393 => 'the profile has no server address';
+
+  @override
+  String get engineText0394 => 'the profile has no valid server port';
+
+  @override
+  String get engineText0395 =>
+      'the profile carries a finalMask Concord cannot apply';
+
+  @override
+  String get engineText0396 =>
+      'the profile carries a dial mode Concord cannot apply';
+
+  @override
+  String get engineText0397 =>
+      'the profile carries VLESS encryption Concord cannot apply';
+
+  @override
+  String get engineText0398 =>
+      'the profile carries a TLS certificate pin Concord cannot apply';
+
+  @override
+  String get engineText0399 =>
+      'the profile carries TLS certificate pins Concord cannot apply';
+
+  @override
+  String get engineText0400 =>
+      'the profile carries REALITY PQ verification Concord cannot apply';
+
+  @override
+  String get engineText0401 =>
+      'the profile carries an XDNS/XICMP mask Concord cannot apply';
+
+  @override
+  String get engineText0402 =>
+      'the profile dials the network gateway, which Concord cannot resolve';
+
+  @override
+  String get engineText0403 =>
+      'the profile carries anti-filter shaping Concord cannot apply';
+
+  @override
+  String get engineText0404 =>
+      'the profile is dialed through a desync hop Concord cannot apply';
+
+  @override
+  String get engineText0405 =>
+      'the profile forces mux, which Concord cannot apply';
+
+  @override
+  String get engineText0406 =>
+      'the profile carries TLS cipher suites Concord cannot apply';
+
+  @override
+  String get engineText0407 =>
+      'the profile carries a REALITY spiderX Concord cannot apply';
+
+  @override
+  String get engineText0408 =>
+      'the profile carries a gRPC authority Concord cannot apply';
+
+  @override
+  String get engineText0409 =>
+      'the profile carries ECH settings Concord cannot apply';
+
+  @override
+  String get engineText0410 =>
+      'the profile carries a TLS fingerprint Concord cannot apply';
+
+  @override
+  String get engineText0411 =>
+      'the profile carries ALPN settings Concord cannot apply';
+
+  @override
+  String engineText0412(String a) {
+    return 'Concord does not serve the \"$a\" security layer';
+  }
+
+  @override
+  String engineText0413(String a) {
+    return 'Concord does not serve REALITY for $a profiles';
+  }
+
+  @override
+  String get engineText0414 => 'a REALITY profile needs its public key';
+
+  @override
+  String get engineText0415 =>
+      'the REALITY public key is not one Concord can apply';
+
+  @override
+  String get engineText0416 =>
+      'the REALITY short ID is not one Concord can apply';
+
+  @override
+  String engineText0417(String a) {
+    return 'Concord does not serve REALITY over the \"$a\" transport';
+  }
+
+  @override
+  String engineText0418(String a) {
+    return 'Concord does not serve a TLS layer for $a profiles';
+  }
+
+  @override
+  String engineText0419(String a) {
+    return 'Concord does not serve the \"$a\" transport';
+  }
+
+  @override
+  String engineText0420(String a) {
+    return 'Concord does not serve the \"$a\" transport for Trojan';
+  }
+
+  @override
+  String get engineText0421 =>
+      'the profile carries an h2 transport without TLS Concord cannot apply';
+
+  @override
+  String get engineText0422 =>
+      'the profile carries a header camouflage type Concord cannot apply';
+
+  @override
+  String get engineText0423 =>
+      'the profile carries transport headers Concord cannot apply';
+
+  @override
+  String get engineText0424 =>
+      'the profile carries WebSocket early data Concord cannot apply';
+
+  @override
+  String get engineText0425 =>
+      'the profile carries XHTTP extra settings Concord cannot apply';
+
+  @override
+  String engineText0426(String a) {
+    return 'the profile carries XHTTP extra settings ($a) Concord cannot apply';
+  }
+
+  @override
+  String get engineText0427 =>
+      'the profile carries an XHTTP mode Concord cannot apply';
+
+  @override
+  String get engineText0428 =>
+      'the profile carries a gRPC mode Concord cannot apply';
+
+  @override
+  String get engineText0429 =>
+      'the profile carries a gRPC service name Concord cannot apply';
+
+  @override
+  String get engineText0430 =>
+      'the profile carries a transport mode Concord cannot apply';
+
+  @override
+  String engineText0431(String a) {
+    return 'Concord does not serve the \"$a\" transport for Mieru';
+  }
+
+  @override
+  String engineText0432(String a, String b) {
+    return 'Concord does not serve the \"$a\" transport for $b';
+  }
+
+  @override
+  String get engineText0433 =>
+      'the profile carries a flow Concord cannot apply';
+
+  @override
+  String get engineText0434 =>
+      'the profile carries a vision flow without TLS Concord cannot apply';
+
+  @override
+  String engineText0435(String a) {
+    return 'Concord does not serve a vision flow over the \"$a\" transport';
+  }
+
+  @override
+  String get engineText0436 => 'the profile has no UUID';
+
+  @override
+  String get engineText0437 => 'the profile UUID is not one Concord can apply';
+
+  @override
+  String get engineText0438 =>
+      'the profile carries a VMess cipher Concord cannot apply';
+
+  @override
+  String get engineText0439 => 'the profile has no password';
+
+  @override
+  String get engineText0440 => 'the profile has no TUIC password';
+
+  @override
+  String get engineText0441 =>
+      'the profile carries a TUIC congestion choice Concord cannot apply';
+
+  @override
+  String get engineText0442 =>
+      'the profile carries a TUIC UDP relay mode Concord cannot apply';
+
+  @override
+  String get engineText0443 =>
+      'the profile carries a TUIC heartbeat Concord cannot apply';
+
+  @override
+  String get engineText0444 => 'the profile has no Shadowsocks method';
+
+  @override
+  String engineText0445(String a) {
+    return 'Concord does not serve the Shadowsocks cipher \"$a\"';
+  }
+
+  @override
+  String get engineText0446 => 'the WireGuard profile has no key pair';
+
+  @override
+  String get engineText0447 =>
+      'the WireGuard keys are not ones Concord can apply';
+
+  @override
+  String get engineText0448 => 'the SSH profile has no password or private key';
+
+  @override
+  String get engineText0449 => 'the profile has no username';
+
+  @override
+  String engineText0450(String a) {
+    return 'Concord does not serve the Hysteria2 obfs \"$a\"';
+  }
+
+  @override
+  String get engineText0451 =>
+      'the profile carries Hysteria2 obfs without a password Concord cannot apply';
+
+  @override
+  String get engineText0452 =>
+      'the profile carries gecko packet sizes Concord cannot apply';
+
+  @override
+  String get engineText0453 =>
+      'the profile carries a Hysteria2 congestion choice Concord cannot apply';
+
+  @override
+  String get engineText0454 =>
+      'the profile carries a Hysteria2 port range Concord cannot apply';
+
+  @override
+  String engineText0455(String a) {
+    return 'Concord does not serve Snell version $a';
+  }
+
+  @override
+  String engineText0456(String a) {
+    return 'Concord does not serve the Snell obfs \"$a\"';
+  }
+
+  @override
+  String get engineText0457 =>
+      'the profile carries NaiveProxy options (insecure_concurrency) Concord cannot apply';
+
+  @override
+  String engineText0458(String a) {
+    return 'the profile carries NaiveProxy options ($a) Concord cannot apply';
+  }
+
+  @override
+  String get engineText0459 =>
+      'the Shadowsocks shadow-tls plugin has no host or password Concord can apply';
+
+  @override
+  String engineText0460(String a) {
+    return 'Concord cannot apply the Shadowsocks plugin option \"$a\"';
+  }
+
+  @override
+  String engineText0461(String a) {
+    return 'Concord does not serve the Shadowsocks plugin \"$a\"';
+  }
+
+  @override
+  String engineText0462(String a) {
+    return 'Concord does not serve the Shadowsocks plugin mode \"$a\"';
+  }
+
+  @override
+  String engineText0463(String a) {
+    return 'Concord does not serve the Shadowsocks obfs mode \"$a\"';
+  }
+
+  @override
+  String get engineText0464 =>
+      'the profile carries WireGuard fallback endpoints the plain-WireGuard walk dials and Concord cannot';
+
+  @override
+  String get engineText0465 =>
+      'the profile carries WireGuard interface extras Concord cannot apply';
+
+  @override
+  String get engineText0466 =>
+      'the WireGuard local address is not one Concord can apply';
+
+  @override
+  String get engineText0467 =>
+      'the profile carries WireGuard local addresses Concord cannot apply';
+
+  @override
+  String get engineText0468 =>
+      'the WireGuard allowed IPs are not ones Concord can apply';
+
+  @override
+  String get engineText0469 =>
+      'the WireGuard reserved bytes are not ones Concord can apply';
+
+  @override
+  String get engineText0470 =>
+      'the profile carries AmneziaWG parameters Concord cannot apply';
+
+  @override
+  String engineText0471(String a) {
+    return 'protocol not supported by the core: $a';
+  }
+
+  @override
+  String engineText0472(String a) {
+    return 'Invalid JSON: $a';
+  }
+
+  @override
+  String get engineText0473 => 'Top level must be a JSON object: \"key\": ...';
+
+  @override
+  String engineText0474(String a) {
+    return 'Another VPN ($a) is active right now and holds the tunnel — Ember cannot connect until it is disconnected.';
+  }
+
+  @override
+  String get engineText0475 =>
+      'Another VPN is active right now and holds the tunnel — Ember cannot connect until it is disconnected.';
+
+  @override
+  String get engineText0476 =>
+      'An always-on VPN with lockdown is set in the system settings: the system blocks all traffic outside that VPN and will keep reclaiming the tunnel from Ember.';
+
+  @override
+  String get engineText0477 =>
+      'An always-on VPN is set in the system settings: the system may reclaim the tunnel from Ember whenever that VPN restarts.';
+
+  @override
+  String engineText0478(String a) {
+    return 'Another VPN ($a) is installed and may fight Ember for the tunnel.';
+  }
+
+  @override
+  String get engineText0479 =>
+      'The STUN test itself could not run, so the NAT type is unknown — this says nothing about whether UDP is blocked on this path.';
+
+  @override
+  String engineText0480(String a) {
+    return 'Cone NAT — every STUN server saw the same mapped port, so inbound mappings are reusable ($a).';
+  }
+
+  @override
+  String engineText0481(String a) {
+    return 'Symmetric NAT — each STUN server saw a different mapped port, so a new mapping is made per destination ($a).';
+  }
+
+  @override
+  String get engineText0482 =>
+      'No STUN server answered over UDP — UDP appears blocked or filtered on this path.';
+
+  @override
+  String engineText0483(String a) {
+    return 'Only one STUN server answered ($a) — not enough to tell cone from symmetric NAT.';
+  }
+
+  @override
+  String get engineText0484 => 'Server answers a plain connection';
+
+  @override
+  String engineText0485(String a, String b, String c) {
+    return '$a:$b answered in $c ms.';
+  }
+
+  @override
+  String get engineText0486 => 'TLS handshake answers';
+
+  @override
+  String get engineText0487 =>
+      'The server completed a TLS handshake with this profile\'s name.';
+
+  @override
+  String get engineText0488 =>
+      'The TLS handshake was reset or timed out — on a filtered network this is the classic sign the server\'s name is being blocked. A fragment or ECH shape may get through.';
+
+  @override
+  String get engineText0489 => 'A real request crosses';
+
+  @override
+  String engineText0490(String a) {
+    return 'A request through this profile answered in $a ms, resolved by the core itself.';
+  }
+
+  @override
+  String get engineText0491 =>
+      'The entry point may answer, but no real request came back through the profile. The server may be full or dead, or the session is being frozen after the handshake.';
+
+  @override
+  String get engineText0492 => 'NAT type (STUN)';
+
+  @override
+  String get engineText0493 => 'L3 bridge';
+
+  @override
+  String get engineText0494 => 'L3 bridge session is up';
+
+  @override
+  String engineText0495(String a) {
+    return 'The live session runs through the $a bridge tunnel; it has no local proxy port to probe.';
+  }
+
+  @override
+  String get engineText0496 => 'Traffic crosses inside the tunnel';
+
+  @override
+  String get engineText0497 =>
+      'The bridge has reported traffic flowing through the tunnel — the data plane is proven.';
+
+  @override
+  String get engineText0498 =>
+      'The bridge is up but no traffic has proven through it yet, so names and data inside the tunnel are not verified.';
+
+  @override
+  String get engineText0499 => 'Local proxy port is open';
+
+  @override
+  String engineText0500(String a, String b) {
+    return 'The tunnel core is listening on $a:$b.';
+  }
+
+  @override
+  String engineText0501(String a, String b) {
+    return 'Nothing is listening on $a:$b — the tunnel core is not running.';
+  }
+
+  @override
+  String get engineText0502 =>
+      'Names resolve and data crosses inside the tunnel';
+
+  @override
+  String engineText0503(String a) {
+    return 'A request by name answered through the tunnel in $a ms — DNS inside the tunnel works.';
+  }
+
+  @override
+  String get engineText0504 =>
+      'The port is open but a request by name did not come back: either DNS inside the tunnel is failing or the data path is frozen.';
+
+  @override
+  String get engineText0505 => 'Exit identity';
+
+  @override
+  String get engineText0506 => 'Control D';
+
+  @override
+  String get engineText0507 => 'dnsttState state unavailable';
+
+  @override
+  String get engineText0508 => 'Stock';
+
+  @override
+  String get engineText0509 =>
+      'The config exactly as stored — the baseline a connect dials today.';
+
+  @override
+  String get engineText0510 => 'TLS fragment (F12)';
+
+  @override
+  String get engineText0511 =>
+      'The ClientHello in 75-byte records, 15 ms apart.';
+
+  @override
+  String get engineText0512 => 'Unsafe fingerprint + cipher suites';
+
+  @override
+  String get engineText0513 =>
+      'The unfilter cipher-suite order with the unsafe fingerprint. The fingerprint half does nothing on KCP transports.';
+
+  @override
+  String get engineText0514 => 'dialMode urgent byte (oob.0)';
+
+  @override
+  String get engineText0515 => 'An urgent byte appended to the first write.';
+
+  @override
+  String get engineText0516 => 'Mirage ClientHello split';
+
+  @override
+  String get engineText0517 =>
+      'A zero-length record, a 104-byte record, then 1-byte records.';
+
+  @override
+  String get engineText0518 => 'Fragment: first byte alone';
+
+  @override
+  String get engineText0519 =>
+      'The first ClientHello byte travels in its own record.';
+
+  @override
+  String get engineText0520 => 'Fragment F2: first two bytes, then rest';
+
+  @override
+  String get engineText0521 =>
+      'The first two ClientHello bytes each travel in their own record, then the rest goes whole.';
+
+  @override
+  String get engineText0522 => 'Fragment F3: small head, big tail';
+
+  @override
+  String get engineText0523 =>
+      'A 5-byte first record, then the remainder in one large record.';
+
+  @override
+  String get engineText0524 => 'Fragment F6: many medium cuts';
+
+  @override
+  String get engineText0525 =>
+      'The ClientHello cut into a run of 64-byte records.';
+
+  @override
+  String get engineText0526 => 'Fragment F7: progressive cuts';
+
+  @override
+  String get engineText0527 =>
+      'Records grow as they go — 10, 50, 100, then 200 bytes each.';
+
+  @override
+  String get engineText0528 => 'Fragment F8: record-pair chop';
+
+  @override
+  String get engineText0529 =>
+      'The head of the ClientHello cut two bytes at a time.';
+
+  @override
+  String get engineText0530 => 'Fragment F9: SNI-length probe';
+
+  @override
+  String get engineText0531 => 'Even 24-byte records across the name region.';
+
+  @override
+  String get engineText0532 => 'Fragment F13: slow drip';
+
+  @override
+  String get engineText0533 =>
+      '8-byte records sent 50 ms apart, so the hello arrives as a slow drip.';
+
+  @override
+  String get engineText0534 => 'Fragment F14: big first record';
+
+  @override
+  String get engineText0535 => 'A 512-byte first record, then a 64-byte one.';
+
+  @override
+  String get engineText0536 => 'Fragment F15: two-record split';
+
+  @override
+  String get engineText0537 => 'The hello split into two 100-byte records.';
+
+  @override
+  String get engineText0538 => 'Zapret multisplit';
+
+  @override
+  String get engineText0539 =>
+      'Zapret-style desync: the ClientHello cut at 2, 5, 10 and 18 bytes, so no single record boundary reveals the whole name.';
+
+  @override
+  String get engineText0540 => 'Zapret multisplit, randomized';
+
+  @override
+  String get engineText0541 =>
+      'Zapret-style desync with per-connection random cut positions around the multisplit geometry — the pattern changes every time it connects.';
+
+  @override
+  String get engineText0542 => 'Zapret split, fine records';
+
+  @override
+  String get engineText0543 =>
+      'Zapret-style desync: cuts at 1, 3 and 7 bytes, then the rest travels whole.';
+
+  @override
+  String get engineText0544 => 'Zapret feint, then splits';
+
+  @override
+  String get engineText0545 =>
+      'A zero-length first record — the fragmenter\'s stand-in for Zapret\'s fake first packet — then splits at 2 and 104 bytes.';
+
+  @override
+  String get engineText0546 => 'Zapret multisplit, delayed';
+
+  @override
+  String get engineText0547 =>
+      'Zapret-style desync: the multisplit cuts at 2, 5, 10 and 18 bytes, with a 10 ms pause between segments so each cut leaves as its own TCP segment instead of merging into one write.';
+
+  @override
+  String get engineText0548 => 'Zapret multisplit, dense cuts';
+
+  @override
+  String get engineText0549 =>
+      'Zapret-style desync: cuts repeated across the whole name — at 1, 3, 6, 10, 15, 21, 28 and 36 bytes — so no small reassembly window holds the whole SNI.';
+
+  @override
+  String get engineText0550 => 'Zapret engine: SNI multisplit';
+
+  @override
+  String get engineText0551 =>
+      'The Zapret desync engine (ciadpi) as a local proxy: the server dial crosses it, and it cuts the ClientHello into segments at SNI+2 and SNI+5.';
+
+  @override
+  String get engineText0552 => 'Zapret engine: TLS record split';
+
+  @override
+  String get engineText0553 =>
+      'The Zapret engine splits the ClientHello into separate TLS records inside the SNI (at SNI+3) — valid TLS layering the filter cannot join.';
+
+  @override
+  String get engineText0554 => 'Zapret engine: fake first packet';
+
+  @override
+  String get engineText0555 =>
+      'The Zapret engine sends a fake first segment carrying a decoy name (www.google.com) with a dying TTL, then the real handshake — the filter reads the decoy, the segment never arrives.';
+
+  @override
+  String get engineText0556 => 'Zapret engine: disorder';
+
+  @override
+  String get engineText0557 =>
+      'The Zapret engine sends the segment under the SNI cut last; the stack restores the order, the filter\'s window closes first.';
+
+  @override
+  String get engineText0558 => 'Zapret engine: out-of-band byte';
+
+  @override
+  String get engineText0559 =>
+      'The Zapret engine sends one byte at the SNI cut as TCP urgent (out-of-band) data, which stream reassemblers on the path drop.';
+
+  @override
+  String get engineText0560 => 'Zapret engine: disorder + OOB';
+
+  @override
+  String get engineText0561 =>
+      'The Zapret engine combines disorder with the out-of-band byte at the SNI cut.';
+
+  @override
+  String get engineText0562 => 'Mixed-case SNI';
+
+  @override
+  String get engineText0563 =>
+      'The server name sent in MiXeD case, which byte-exact filters miss.';
+
+  @override
+  String get engineText0564 =>
+      'Encrypted ClientHello, using Cloudflare\'s public ECH keys.';
+
+  @override
+  String get engineText0565 => 'Unfilter shape';
+
+  @override
+  String get engineText0566 =>
+      'The unfilter fingerprint, cipher order and hello mask together.';
+
+  @override
+  String get engineText0567 => 'TCP noise';
+
+  @override
+  String get engineText0568 =>
+      'Freedom noise packets ahead of UDP traffic — in this core they are sent only for UDP destinations, so a TCP profile sees no change from this strategy.';
+
+  @override
+  String engineText0569(String a) {
+    return 'The strategy feed answered HTTP $a — try again later.';
+  }
+
+  @override
+  String get engineText0570 =>
+      'The strategy feed is too large to accept safely.';
+
+  @override
+  String get engineText0571 =>
+      'Could not reach the strategy feed — check your connection and try again.';
+
+  @override
+  String get engineText0572 => 'The strategy feed is not valid JSON.';
+
+  @override
+  String get engineText0573 => 'The strategy feed is not a strategy document.';
+
+  @override
+  String engineText0574(String a) {
+    return 'The strategy feed uses format version $a, which this build cannot read — update the app to receive new strategies.';
+  }
+
+  @override
+  String get engineText0575 =>
+      'The strategy feed is missing its strategy list.';
+
+  @override
+  String get engineText0576 => 'No profiles to choose from.';
+
+  @override
+  String get engineText0577 =>
+      'No delay-test results on this network yet — run a delay test first.';
+
+  @override
+  String get engineText0578 =>
+      'Every tested profile failed its last delay tests on this network — no safe pick.';
+
+  @override
+  String engineText0579(String a, String b, String c, String d, String e) {
+    return '$a ($b/$c) is the fastest stable on this network — $d good tests, about $e ms.';
+  }
+
+  @override
+  String get engineText0580 => 'builder output';
+
+  @override
+  String get engineText0581 => 'stream-settings completion';
+
+  @override
+  String get engineText0582 => 'DNS injection';
+
+  @override
+  String get engineText0583 => 'mux application';
+
+  @override
+  String get engineText0584 => 'fragment application';
+
+  @override
+  String get engineText0585 => 'balancer wrap';
+
+  @override
+  String get engineText0586 => 'underlay/dialerProxy chaining';
+
+  @override
+  String get engineText0587 => 'stats section';
+
+  @override
+  String get engineText0588 => 'server-name resolve stamp';
+
+  @override
+  String get engineText0589 => '(effective config unavailable)';
+
+  @override
+  String get engineText0590 =>
+      '(effective config has no dns/routing/sniffing sections)';
+
+  @override
+  String engineText0591(String a) {
+    return 'No engine in Ember serves $a yet.';
+  }
+
+  @override
+  String engineText0592(String a) {
+    return 'Its Shadowsocks plugin ($a) cannot be applied by the bundled core.';
+  }
+
+  @override
+  String get engineText0593 => 'Default source 1';
+
+  @override
+  String get engineText0594 => 'Default source 2';
+
+  @override
+  String engineText0595(String a, String b) {
+    return '$a: endpoint $b is a local/private address — it cannot be a public server.';
+  }
+
+  @override
+  String engineText0596(String a, String b) {
+    return '$a: endpoint $b is a public DNS resolver address — a known DNS-carriage trap shape.';
+  }
+
+  @override
+  String engineText0597(String a) {
+    return 'A link carries a \"$a\" parameter — a device identifier payload; it was not imported into any field.';
+  }
+
+  @override
+  String get engineText0598 =>
+      'DNS does not resolve — try the managed DNS-over-TCP / DNSCrypt shapes in Settings, or the DPI Lab.';
+
+  @override
+  String get engineText0599 =>
+      'TCP never connects — the endpoint is unreachable or reset; try another config, or the SNI scan for a whitelisted front.';
+
+  @override
+  String get engineText0600 =>
+      'TLS is reset mid-handshake — the classic SNI filter signature; run the DPI Lab or enable a scanned SNI front.';
+
+  @override
+  String get engineText0601 =>
+      'Handshake answers, then freezes — the carrier handshake-then-freeze signature; run the DPI Lab and try its winning shape, or lower the tunnel MTU.';
+
+  @override
+  String get engineText0602 =>
+      'Small requests pass but bulk stalls — likely MTU black-holing; enable Auto MTU discovery or set 1400/1280.';
+
+  @override
+  String get engineText0603 =>
+      'No specific signature matched — see the session journal.';
+
+  @override
+  String get engineText0604 =>
+      'the connect-config answer is too large to import safely';
+
+  @override
+  String engineText0605(String a) {
+    return 'The Lantern server at $a did not answer in time. Check your connection and try again.';
+  }
+
+  @override
+  String engineText0606(String a, String b) {
+    return 'TLS handshake with the Lantern server at $a:$b failed, so the config could not be fetched securely.';
+  }
+
+  @override
+  String engineText0607(String a, String b, String c) {
+    return 'Could not fetch the config from the Lantern server at $a:$b: $c';
+  }
+
+  @override
+  String engineText0608(String a) {
+    return 'The server rejected this link\'s access token (HTTP $a). These links expire — get a fresh one and try again.';
+  }
+
+  @override
+  String engineText0609(String a) {
+    return 'The Lantern server answered HTTP $a; no config was imported.';
+  }
+
+  @override
+  String get engineText0610 =>
+      'The Lantern server returned a response that was not valid JSON; no config was imported.';
+
+  @override
+  String get engineText0611 =>
+      'The Lantern server returned an unexpected response; no config was imported.';
+
+  @override
+  String get engineText0612 =>
+      'The Lantern server response has no outbounds; no config was imported.';
+
+  @override
+  String get engineText0613 =>
+      'The Shadowsocks config from this Lantern server is incomplete (missing server, method or password); nothing was imported.';
+
+  @override
+  String get engineText0614 =>
+      'This Lantern server did not return a Shadowsocks config, so it cannot be imported into the V2Ray engine.';
+
+  @override
+  String engineText0615(String a) {
+    return '$a imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.';
+  }
+
+  @override
+  String get engineText0616 => 'Not a Mieru config.';
+
+  @override
+  String get engineText0617 => 'This Mieru config has no server.';
+
+  @override
+  String get engineText0618 => 'This Mieru config has no valid server port.';
+
+  @override
+  String engineText0619(String a) {
+    return 'This Mieru config has transport \"$a\"; the client speaks tcp or udp.';
+  }
+
+  @override
+  String get engineText0620 => 'This Mieru config has no username.';
+
+  @override
+  String get engineText0621 => 'This Mieru config has no password.';
+
+  @override
+  String get engineText0622 => 'olcrtcState state unavailable';
+
+  @override
+  String engineText0623(String a) {
+    return 'Provider DNS bootstrap target $a stayed silent for its share of the lookup budget; trying the next address.';
+  }
+
+  @override
+  String get engineText0624 => 'provider DNS answer too large';
+
+  @override
+  String get engineText0625 =>
+      'Kill switch on — traffic is blocked. Reconnecting in ';
+
+  @override
+  String get engineText0626 => 'Connection dropped — reconnecting in ';
+
+  @override
+  String engineText0627(String a, String b, String c) {
+    return '${a}s (attempt $b of $c).';
+  }
+
+  @override
+  String engineText0628(String a) {
+    return 'Auto-reconnect gave up after $a attempts — tap Connect to try again.';
+  }
+
+  @override
+  String get engineText0629 => ' Traffic stays blocked until you disconnect.';
+
+  @override
+  String get engineText0630 =>
+      'Xray path: per-rule HTTPS/SVCB blocking is not expressible — the vendored XTLS v26.11.1 DNS server entries carry no query-type field (config_builder.dart _dnsSection) and the only qtype knob, the dns outbound nonIPQuery, is global. The flag compiles on the sing-box DNS path only.';
+
+  @override
+  String engineText0631(String a) {
+    return 'Rule \"$a\": a branch with no conditions would match everything and was not emitted.';
+  }
+
+  @override
+  String engineText0632(String a, String b) {
+    return 'Rule \"$a\": $b';
+  }
+
+  @override
+  String engineText0633(String a, String b) {
+    return 'Rule \"$a\": HTTPS/SVCB blocking skips the negated domain \"$b\" — a negated domain has no finite scope.';
+  }
+
+  @override
+  String engineText0634(String a, String b) {
+    return 'Rule \"$a\": HTTPS/SVCB blocking skips \"$b\" — only plain domains can be scoped.';
+  }
+
+  @override
+  String get engineText0635 =>
+      'A condition group nested deeper than one level was dropped — the builder nests one level only.';
+
+  @override
+  String engineText0636(String a) {
+    return 'Two \"$a\" conditions in one AND group cannot both be expressed (a field list is an OR in the core rule); the branch was dropped.';
+  }
+
+  @override
+  String get engineText0637 =>
+      'A NOT network condition covering both tcp and udp matches nothing.';
+
+  @override
+  String get engineText0638 =>
+      'A NOT protocol condition covering every sniffed protocol matches nothing.';
+
+  @override
+  String engineText0639(String a) {
+    return 'A NOT $a condition cannot be expressed — the core rule has no negation and the complement is not a finite list. The branch was dropped.';
+  }
+
+  @override
+  String engineText0640(String a) {
+    return 'A NOT ip condition over \"$a\" cannot be expressed — only plain IPv4 addresses and CIDRs have a finite complement. The branch was dropped.';
+  }
+
+  @override
+  String engineText0641(String a, String b) {
+    return 'rule #$a: $b';
+  }
+
+  @override
+  String get engineText0642 =>
+      'the document holds no rule list (expected a JSON array, or an object with a \"rules\" list)';
+
+  @override
+  String get engineText0643 => 'the entry is not a JSON object';
+
+  @override
+  String engineText0644(String a) {
+    return 'rule type \"$a\" is not a field rule';
+  }
+
+  @override
+  String get engineText0645 => 'balancer rules have no Ember equivalent';
+
+  @override
+  String get engineText0646 => 'the rule names no outboundTag';
+
+  @override
+  String engineText0647(String a) {
+    return 'outbound \"$a\" is not one of Ember’s direct / proxy / block rule targets';
+  }
+
+  @override
+  String get engineText0648 => 'the rule carries no domains or IPs';
+
+  @override
+  String get engineText0649 =>
+      'the rule mixes domains and IPs in one entry; Ember keeps them in separate lists — split it in the source and import again';
+
+  @override
+  String get engineText0650 =>
+      'IP rules can only target direct in Ember (there is no proxy/block IP list)';
+
+  @override
+  String get engineText0651 =>
+      'That rule-set is not valid JSON — check the link or the pasted text.';
+
+  @override
+  String get engineText0652 =>
+      'That rule-set is too large — a routing rule-set is a small JSON document, so this answer was refused instead of being read into memory.';
+
+  @override
+  String get engineText0653 => 'Sandbox test passed';
+
+  @override
+  String get engineText0654 => 'Sandbox test failed';
+
+  @override
+  String get engineText0655 => 'The config did not answer.';
+
+  @override
+  String get engineText0656 =>
+      'The config answered, but the connection did not hold for 5 seconds — it may drop under filtering.';
+
+  @override
+  String get engineText0657 =>
+      'Delay, hold and exit all checked out in the isolated test.';
+
+  @override
+  String get engineText0658 =>
+      'This scan connects directly, outside the tunnel: your network can see the server addresses and names being tested.';
+
+  @override
+  String get engineText0659 => 'Google Play';
+
+  @override
+  String get engineText0660 => 'Store pages, app downloads and Play services.';
+
+  @override
+  String get engineText0661 => 'Video pages and thumbnails.';
+
+  @override
+  String get engineText0662 =>
+      'The Instagram web and app endpoints named in-tree.';
+
+  @override
+  String get engineText0663 =>
+      'Telegram web domains. The apps mostly use IP endpoints, which a domain rule cannot cover.';
+
+  @override
+  String get engineText0664 => 'Google search and the main Google site.';
+
+  @override
+  String get engineText0665 => 'GitHub web and its main host.';
+
+  @override
+  String get engineText0666 => 'The X web endpoint named in-tree.';
+
+  @override
+  String engineText0667(String a) {
+    return 'Session froze after $a s';
+  }
+
+  @override
+  String engineText0668(String a, String b) {
+    return 'Small traffic passed, then nothing came back — the classic MTU black-hole sign. Retry with a lowered MTU ($a instead of $b).';
+  }
+
+  @override
+  String get engineText0669 => 'unsafe fingerprint + cipher suites';
+
+  @override
+  String engineText0670(String a) {
+    return '$a state unavailable';
+  }
+
+  @override
+  String engineText0671(String a) {
+    return 'This $a config has no valid server port.';
+  }
+
+  @override
+  String get engineText0672 => 'This TUIC config has no UUID.';
+
+  @override
+  String get engineText0673 => 'This TUIC config has no server.';
+
+  @override
+  String get engineText0674 => 'This AnyTLS config has no password.';
+
+  @override
+  String get engineText0675 => 'This AnyTLS config has no server.';
+
+  @override
+  String get engineText0676 => 'This Snell config has no key (PSK).';
+
+  @override
+  String get engineText0677 => 'This Snell config has no server.';
+
+  @override
+  String engineText0678(String a) {
+    return 'This Snell config has version $a; the engine loads versions 1-4.';
+  }
+
+  @override
+  String engineText0679(String a) {
+    return 'This Snell config has obfs \"$a\"; the engine loads http or tls.';
+  }
+
+  @override
+  String get engineText0680 =>
+      'This Snell config has an obfs host but no obfs mode.';
+
+  @override
+  String get engineText0681 => 'This NaiveProxy config has no server.';
+
+  @override
+  String get engineText0682 =>
+      'This Shadowsocks config has no ShadowTLS plugin.';
+
+  @override
+  String get engineText0683 => 'This Shadowsocks config has no server.';
+
+  @override
+  String get engineText0684 => 'This Shadowsocks config has no method.';
+
+  @override
+  String get engineText0685 =>
+      'This ShadowTLS config has no handshake host (the plugin\'s host= value).';
+
+  @override
+  String get engineText0686 =>
+      'This ShadowTLS config has no password (the plugin\'s password= value).';
+
+  @override
+  String get engineText0687 => 'This Hysteria2 config has no server.';
+
+  @override
+  String get engineText0688 =>
+      'This Tailscale config has no auth key. Add one in the editor.';
+
+  @override
+  String get engineText0689 => 'This OpenConnect config has no server.';
+
+  @override
+  String get engineText0690 => 'This OpenConnect config has no username.';
+
+  @override
+  String get engineText0691 => 'This SSH config has no server.';
+
+  @override
+  String get engineText0692 =>
+      'This SSH config has no credential. Add a password or a private key in the editor.';
+
+  @override
+  String engineText0693(String a) {
+    return '$a is not a sing-box protocol.';
+  }
+
+  @override
+  String engineText0694(String a) {
+    return 'fingerprint \"$a\" (not one the engine accepts)';
+  }
+
+  @override
+  String get engineText0695 =>
+      'ech (query form; the engine takes a base64 list)';
+
+  @override
+  String engineText0696(String a) {
+    return 'Name contains “$a”';
+  }
+
+  @override
+  String engineText0697(String a) {
+    return 'Server contains “$a”';
+  }
+
+  @override
+  String engineText0698(String a) {
+    return 'Latency ≤ $a ms';
+  }
+
+  @override
+  String get engineText0699 =>
+      'The subscription address could not be found — this network may be blocking name lookups.';
+
+  @override
+  String get engineText0700 =>
+      'Check the link for typos, or try again after connecting. If it keeps failing, pin the host under Settings → Custom DNS hosts.';
+
+  @override
+  String get engineText0701 =>
+      'The subscription server’s certificate is not trusted — it may be self-signed, expired, or issued for another name.';
+
+  @override
+  String get engineText0702 =>
+      'If you trust this panel, use “trust this certificate” on the add sheet to pin it for this subscription only, then refresh again.';
+
+  @override
+  String get engineText0703 =>
+      'The subscription server took too long to answer.';
+
+  @override
+  String get engineText0704 =>
+      'The network may be slow or blocking the connection. Try again after connecting, or enable the resilient download so the refresh can ride the running tunnel.';
+
+  @override
+  String engineText0705(String a) {
+    return 'The subscription server is having trouble (HTTP $a) — the link itself is probably fine.';
+  }
+
+  @override
+  String get engineText0706 => 'Wait a little and refresh again.';
+
+  @override
+  String engineText0707(String a) {
+    return 'The subscription server refused the link (HTTP $a) — it may be wrong, expired or revoked.';
+  }
+
+  @override
+  String get engineText0708 =>
+      'Copy a fresh subscription link from your panel and update the stored one, then refresh.';
+
+  @override
+  String get engineText0709 =>
+      'The server answered, but what came back was not a readable subscription.';
+
+  @override
+  String get engineText0710 =>
+      'Use the panel’s subscription (/sub/) link rather than a Clash or sing-box link, then refresh again.';
+
+  @override
+  String get engineText0711 => 'That is not a subscription link.';
+
+  @override
+  String get engineText0712 =>
+      'The subscription server could not be reached — the network may be blocking it.';
+
+  @override
+  String get engineText0713 =>
+      'Try again after connecting, or enable the resilient download so the refresh can ride the running tunnel.';
+
+  @override
+  String get engineText0714 =>
+      'No tunnel is running, so the resilient download has no tunnel to ride.';
+
+  @override
+  String get engineText0715 => 'fetchSubscriptionResilient needs a transport';
+
+  @override
+  String get engineText0716 =>
+      'The subscription server answered with an empty body.';
+
+  @override
+  String get engineText0717 =>
+      'The server returned a web page, not a subscription — the link may be expired or need a sign-in. Check the link.';
+
+  @override
+  String get engineText0718 =>
+      'The server returned a Clash config. Ember reads link subscriptions — use the panel’s subscription (/sub/) link instead of the Clash one.';
+
+  @override
+  String get engineText0719 =>
+      'The server returned a sing-box config. Ember reads link subscriptions — use the panel’s subscription (/sub/) link instead of the sing-box one.';
+
+  @override
+  String get engineText0720 =>
+      'The server returned JSON Ember cannot read as a subscription — use the panel’s subscription (/sub/) link.';
+
+  @override
+  String get engineText0721 =>
+      'The subscription held no configs Ember can read.';
+
+  @override
+  String engineText0722(String a) {
+    return 'The certificate of $a is not trusted — it is self-signed, expired, or issued for another name.';
+  }
+
+  @override
+  String engineText0723(String a) {
+    return 'The server at $a took too long to answer.';
+  }
+
+  @override
+  String engineText0724(String a) {
+    return 'Could not resolve $a on this network — check the address, or pin the host under Settings → Custom DNS hosts.';
+  }
+
+  @override
+  String engineText0725(String a, String b) {
+    return 'Could not reach $a: $b';
+  }
+
+  @override
+  String engineText0726(String a, String b) {
+    return 'Fetch from $a failed: $b';
+  }
+
+  @override
+  String engineText0727(String a) {
+    return 'Subscription fetch failed: $a';
+  }
+
+  @override
+  String engineText0728(String a) {
+    return 'Line $a: write headers as \"Name: value\" — this line has no colon.';
+  }
+
+  @override
+  String engineText0729(String a, String b) {
+    return 'Line $a: \"$b\" is not a valid header name.';
+  }
+
+  @override
+  String engineText0730(String a) {
+    return 'Line $a: User-Agent is set by the app and cannot be changed here.';
+  }
+
+  @override
+  String engineText0731(String a, String b) {
+    return 'Line $a: \"$b\" has no value after the colon.';
+  }
+
+  @override
+  String get engineText0732 => 'At most 10 extra headers — remove some lines.';
+
+  @override
+  String get engineText0733 => 'v2go — All verified';
+
+  @override
+  String get engineText0734 =>
+      'Every config that passed the publisher’s last hourly live test.';
+
+  @override
+  String get engineText0735 => 'v2go — Cloudflare only';
+
+  @override
+  String get engineText0736 =>
+      'Only configs whose endpoint is a Cloudflare address.';
+
+  @override
+  String get engineText0737 => 'v2go — VLESS only';
+
+  @override
+  String get engineText0738 => 'The verified pool, VLESS configs only.';
+
+  @override
+  String get engineText0739 => 'v2go — VMess only';
+
+  @override
+  String get engineText0740 => 'The verified pool, VMess configs only.';
+
+  @override
+  String get engineText0741 => 'v2go — Trojan only';
+
+  @override
+  String get engineText0742 => 'The verified pool, Trojan configs only.';
+
+  @override
+  String get engineText0743 => 'v2go — Shadowsocks only';
+
+  @override
+  String get engineText0744 => 'The verified pool, Shadowsocks configs only.';
+
+  @override
+  String get engineText0745 => 'v2go — Hysteria2 only';
+
+  @override
+  String get engineText0746 => 'The verified pool, Hysteria2 configs only.';
+
+  @override
+  String get engineText0747 =>
+      'That address is plain http and was not confirmed for cleartext — the fetch was refused before any request was sent.';
+
+  @override
+  String engineText0748(String a) {
+    return 'The server answered a redirect (HTTP $a) with no destination — the link may be wrong or expired.';
+  }
+
+  @override
+  String get engineText0749 =>
+      'The server redirected too many times — the link may be wrong or expired.';
+
+  @override
+  String engineText0750(String a, String b) {
+    return 'The server answered a redirect (HTTP $a) that would turn this $b into a GET — that was refused rather than silently changing the request.';
+  }
+
+  @override
+  String get engineText0751 =>
+      'That subscription is too large to import safely (over 16 MB of configs).';
+
+  @override
+  String engineText0752(String a) {
+    return 'confirmation-retested $a failed';
+  }
+
+  @override
+  String engineText0753(String a) {
+    return 'deleted $a dead';
+  }
+
+  @override
+  String engineText0754(String a) {
+    return 'Could not resolve $a — the profile keeps its hostname and resolves at connect time.';
+  }
+
+  @override
+  String get engineText0755 => 'not a Sudoku profile';
+
+  @override
+  String get engineText0756 => 'A Sudoku profile needs a server address.';
+
+  @override
+  String get engineText0757 => 'A Sudoku profile needs a valid server port.';
+
+  @override
+  String get engineText0758 =>
+      'A Sudoku profile needs its key (a password or a keypair).';
+
+  @override
+  String engineText0759(String a) {
+    return 'Sudoku AEAD method \"$a\" is not one the engine accepts (chacha20-poly1305, aes-128-gcm, none).';
+  }
+
+  @override
+  String engineText0760(String a) {
+    return 'Sudoku table type \"$a\" is not one the engine accepts.';
+  }
+
+  @override
+  String get engineText0761 => 'Sudoku padding minimum is above its maximum.';
+
+  @override
+  String get engineText0762 => 'not a TrustTunnel profile';
+
+  @override
+  String get engineText0763 => 'A TrustTunnel profile needs a server address.';
+
+  @override
+  String get engineText0764 =>
+      'A TrustTunnel profile needs a valid server port.';
+
+  @override
+  String get engineText0765 => 'A TrustTunnel profile needs a username.';
+
+  @override
+  String get engineText0766 => 'A TrustTunnel profile needs a password.';
+
+  @override
+  String get engineText0767 =>
+      'A TrustTunnel profile addressed by IP needs a server name (SNI) — the endpoint routes by it.';
+
+  @override
+  String engineText0768(String a) {
+    return 'TrustTunnel QUIC congestion control \"$a\" is not one the engine accepts (bbr, cubic, reno).';
+  }
+
+  @override
+  String get engineText0769 => 'subscription_url (not fetched)';
+
+  @override
+  String get engineText0770 => 'anti_dpi (no effect on HTTP/3)';
+
+  @override
+  String get engineText0771 => 'quic_congestion_control (HTTP/2 session)';
+
+  @override
+  String get engineText0772 =>
+      'skip_verification + certificate both set (contradictory)';
+
+  @override
+  String get engineText0773 => 'fingerprint (no uTLS on HTTP/3)';
+
+  @override
+  String engineText0774(String a) {
+    return 'fingerprint \"$a\" (not one the engine accepts; chrome used)';
+  }
+
+  @override
+  String get engineText0775 => 'warpState state unavailable';
+
+  @override
+  String engineText0776(String a) {
+    return '$a: preparing its identity failed; its scan was still tried';
+  }
+
+  @override
+  String engineText0777(String a, String b) {
+    return '$a: pinned $b';
+  }
+
+  @override
+  String engineText0778(String a) {
+    return '$a: the scan was interrupted, so its previous result was not pinned';
+  }
+
+  @override
+  String engineText0779(String a) {
+    return '$a: the scan found no endpoint';
+  }
+
+  @override
+  String engineText0780(String a) {
+    return '$a: the scan could not run';
+  }
+
+  @override
+  String engineText0781(String a) {
+    return 'WireGuard leg: pinned $a';
+  }
+
+  @override
+  String get engineText0782 => 'WireGuard leg: no endpoint answered';
+
+  @override
+  String get engineText0783 => 'WireGuard leg: the scan could not run';
+
+  @override
+  String get engineText0784 => 'no [Interface] section';
+
+  @override
+  String get engineText0785 => 'the [Interface] section has no PrivateKey';
+
+  @override
+  String get engineText0786 => 'no [Peer] section';
+
+  @override
+  String get engineText0787 =>
+      'no usable [Peer] (each needs PublicKey and Endpoint)';
+
+  @override
+  String get engineText0788 => 'empty signature value';
+
+  @override
+  String get engineText0789 => 'expected a <tag>';
+
+  @override
+  String get engineText0790 => 'unterminated tag';
+
+  @override
+  String get engineText0791 => '<b> needs a 0x hex value';
+
+  @override
+  String get engineText0792 => '<b> value is not hex';
+
+  @override
+  String get engineText0793 => '<r> needs a size up to 1000';
+
+  @override
+  String get engineText0794 => '<t> takes no parameter';
+
+  @override
+  String get engineText0795 => '<c> takes no parameter';
+
+  @override
+  String get engineText0796 => '<wt> needs up to 5000 ms';
+
+  @override
+  String engineText0797(String a) {
+    return 'unknown tag <$a>';
+  }
+
+  @override
+  String get engineText0798 => 'not a WireGuard key';
+
+  @override
+  String get engineText0799 => 'a WireGuard key is 32 bytes';
+
+  @override
+  String get engineText0800 => 'wstunnelState state unavailable';
+
+  @override
+  String get engineText0801 => 'cannot grow a Profile list by length';
+
+  @override
+  String engineText0802(String a) {
+    return 'Failed $a times on this network (build 2147 quarantine)';
+  }
+
+  @override
+  String engineText0803(String a) {
+    return 'The disconnect could not be confirmed, so $a was not done — the session may still be live. Disconnect manually, then try again.';
+  }
+
+  @override
+  String engineText0804(String a) {
+    return 'Provider DNS did not pin $a — the subscription carries no DNS.';
+  }
+
+  @override
+  String engineText0805(String a) {
+    return 'Provider DNS did not pin $a — connected through the tunnel DNS instead.';
+  }
+
+  @override
+  String get engineText0806 => 'server name lookup';
+
+  @override
+  String get engineText0807 => 'the on-device lookup failed twice';
+
+  @override
+  String get engineText0808 =>
+      'The saved data was damaged and could not be read, so this section started fresh.';
+
+  @override
+  String get engineText0809 =>
+      'Your saved data was written by a newer build of Ember. This build will not overwrite it — update the app to use it.';
+
+  @override
+  String get engineText0810 =>
+      'The saved data was not in the expected format, so this section started fresh. The original file was left untouched.';
+
+  @override
+  String get engineText0811 =>
+      'the previous session ended without a clean disconnect';
+
+  @override
+  String get engineText0812 => 'no usable config in the pasted text';
+
+  @override
+  String get engineText0813 => 'That rule-set link is not a valid URL.';
+
+  @override
+  String engineText0814(String a) {
+    return 'The rule-set server answered HTTP $a.';
+  }
+
+  @override
+  String engineText0815(String a) {
+    return 'Rule-set import failed: $a';
+  }
+
+  @override
+  String get engineText0816 =>
+      'That text looks like a WireGuard config, but it is not valid — nothing was imported';
+
+  @override
+  String engineText0817(String a) {
+    return 'Lantern import failed: $a';
+  }
+
+  @override
+  String get engineText0818 =>
+      'A subscription link was skipped: it uses unencrypted http. Add it from the Subscriptions tab if you want to confirm it there.';
+
+  @override
+  String get engineText0819 => 'the subscription server';
+
+  @override
+  String get engineText0820 => 'A subscription link could not be fetched.';
+
+  @override
+  String get engineText0821 => '1 duplicate was skipped (already in the list)';
+
+  @override
+  String engineText0822(String a) {
+    return '$a duplicates were skipped (already in the list)';
+  }
+
+  @override
+  String engineText0823(String a) {
+    return '1 line could not be read: $a';
+  }
+
+  @override
+  String engineText0824(String a, String b) {
+    return '$a lines could not be read (first: $b)';
+  }
+
+  @override
+  String engineText0825(String a) {
+    return 'Ping sweep: no answer in $a consecutive sweeps';
+  }
+
+  @override
+  String get engineText0826 =>
+      'A connection is starting from this subscription — wait for it to finish, then refresh.';
+
+  @override
+  String get engineText0827 => 'a subscription';
+
+  @override
+  String get engineText0828 => 'Paste the account’s API key first.';
+
+  @override
+  String get engineText0829 =>
+      'The API key could not be stored in the device vault.';
+
+  @override
+  String get engineText0830 => 'the account removal';
+
+  @override
+  String get engineText0831 =>
+      'No API key is stored for this account — remove it and add it again with its key.';
+
+  @override
+  String get engineText0832 =>
+      'A connection is starting from this account — wait for it to finish, then refresh.';
+
+  @override
+  String get engineText0833 => 'the proxy deletion';
+
+  @override
+  String get engineText0834 => 'the subscription deletion';
+
+  @override
+  String get engineText0835 => 'the profile deletion';
+
+  @override
+  String engineText0836(String a, String b) {
+    return 'The proxy ports were reset to $a/$b (the backup pair was not usable).';
+  }
+
+  @override
+  String engineText0837(String a) {
+    return 'The tunnel MTU was clamped to $a.';
+  }
+
+  @override
+  String engineText0838(String a) {
+    return 'the session has not answered a proof yet (dialer: $a)';
+  }
+
+  @override
+  String engineText0839(String a, String b) {
+    return 'the session has not answered a proof yet (failed at the $a stage, dialer: $b)';
+  }
+
+  @override
+  String get engineText0840 => 'state read timed out';
+
+  @override
+  String get engineText0841 => 'DNSCrypt proxy';
+
+  @override
+  String get engineText0842 => 'Zapret desync proxy';
+
+  @override
+  String get engineText0843 =>
+      'Adaptive failover gave up after 3 switches — the tunnel is still not answering.';
+
+  @override
+  String get engineText0844 =>
+      'Fallback group: the tunnel stopped answering and no profile is available to switch to.';
+
+  @override
+  String get engineText0845 =>
+      'Fallback group: the tunnel stopped answering and no other member in its group — or anywhere else — is available to switch to.';
+
+  @override
+  String engineText0846(String a) {
+    return 'Fallback group: switching to $a failed.';
+  }
+
+  @override
+  String get engineText0847 =>
+      'The previous engine did not stop, so the new connection was not started. Disconnect it first, then connect again.';
+
+  @override
+  String get engineText0848 =>
+      'The tunnel did not stop, so the lowered-MTU retry was not started.';
+
+  @override
+  String engineText0849(String a) {
+    return 'Priority failover: recovered to $a, earlier in the group list.';
+  }
+
+  @override
+  String get engineText0850 =>
+      'No direct baseline yet — the leak check cannot compare this session. It is captured when no session runs.';
+
+  @override
+  String engineText0851(String a) {
+    return 'The exit address ($a) is the same as your direct connection — traffic may be escaping the tunnel.';
+  }
+
+  @override
+  String get engineText0852 => 'the session exit equals the direct address';
+
+  @override
+  String get engineText0853 => 'the TLS handshake was reset or timed out';
+
+  @override
+  String get engineText0854 =>
+      'Underlay set to Psiphon: the next V2Ray session will run over a Psiphon tunnel.';
+
+  @override
+  String get engineText0855 =>
+      'Underlay set to Warp: the next V2Ray session will run over the EmberWarp core.';
+
+  @override
+  String get engineText0856 =>
+      'Underlay set to DNSTT: the next V2Ray session will run over the DNS tunnel.';
+
+  @override
+  String get engineText0857 =>
+      'Underlay set to OLCRTC: the next V2Ray session will run over a WebRTC video-call tunnel.';
+
+  @override
+  String get engineText0858 =>
+      'Underlay off: the next V2Ray session connects directly.';
+
+  @override
+  String engineText0859(String a) {
+    return 'start-failed: $a';
+  }
+
+  @override
+  String engineText0860(String a) {
+    return 'The AmneziaWG session for $a ended before it carried traffic — this session runs as plain WireGuard, without obfuscation.';
+  }
+
+  @override
+  String get engineText0861 => 'A switch is already in progress.';
+
+  @override
+  String engineText0862(String a) {
+    return '$a cannot connect.';
+  }
+
+  @override
+  String get engineText0863 =>
+      'The session is served by the sing-box sidecar — switching needs a full reconnect.';
+
+  @override
+  String get engineText0864 =>
+      'The live session runs on the L3 bridge — switching needs a full reconnect.';
+
+  @override
+  String get engineText0865 => 'There is no live session to switch.';
+
+  @override
+  String engineText0866(String a) {
+    return 'Already on $a.';
+  }
+
+  @override
+  String get engineText0867 =>
+      'The tunnel is not running — a switch needs a live session.';
+
+  @override
+  String get engineText0868 =>
+      'The session is a standalone WARP session — switching needs a full reconnect.';
+
+  @override
+  String engineText0869(String a) {
+    return 'The network gateway is unavailable — the switch to $a cannot dial.';
+  }
+
+  @override
+  String get engineText0870 =>
+      'The switch needs a different ByeDPI hop — a full reconnect restarts it.';
+
+  @override
+  String get engineText0871 =>
+      'A DPI Lab run is active — the automatic switch stands down until it finishes.';
+
+  @override
+  String engineText0872(String a) {
+    return 'The core did not take the new config for $a.';
+  }
+
+  @override
+  String engineText0873(String a) {
+    return 'The session state could not be read while proving the switch to $a.';
+  }
+
+  @override
+  String engineText0874(String a) {
+    return 'The core stopped while proving the switch to $a.';
+  }
+
+  @override
+  String engineText0875(String a) {
+    return 'Switched to $a — connection kept.';
+  }
+
+  @override
+  String engineText0876(String a) {
+    return 'Switched to $a — not answering yet.';
+  }
+
+  @override
+  String engineText0877(String a, String b) {
+    return 'Switch to $a failed ($b); falling back to a full reconnect.';
+  }
+
+  @override
+  String engineText0878(String a) {
+    return 'Switch to $a failed; the tunnel did not start.';
+  }
+
+  @override
+  String engineText0879(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  ) {
+    return '$a: confirmed — the real check loaded YouTube through the strategy in $b ms (quick test $c ms, probes $d / $e / $f ms).';
+  }
+
+  @override
+  String engineText0880(String a, String b) {
+    return '$a: answered the quick test ($b ms) but the real check could not run — nothing is proven about this strategy.';
+  }
+
+  @override
+  String engineText0881(String a, String b, String c, String d, String e) {
+    return '$a: answered in $b ms but the session froze (probes $c / $d / $e ms).';
+  }
+
+  @override
+  String engineText0882(String a, String b) {
+    return '$a: answered in $b ms but the confirmation round could not run — nothing is proven about this strategy.';
+  }
+
+  @override
+  String engineText0883(String a) {
+    return '$a: no answer.';
+  }
+
+  @override
+  String get engineText0884 => 'froze in confirmation';
+
+  @override
+  String get engineText0885 => 'failed the real check';
+
+  @override
+  String get engineText0886 => 'its real check could not run';
+
+  @override
+  String get engineText0887 => 'its confirmation could not run';
+
+  @override
+  String get engineText0888 =>
+      'Strategy updates wait until the Lab run finishes.';
+
+  @override
+  String engineText0889(String a) {
+    return 'The feed carried no usable strategies — your $a installed ones were kept.';
+  }
+
+  @override
+  String get engineText0890 =>
+      'The feed validated but carries no strategies yet.';
+
+  @override
+  String get engineText0891 => 'The strategy update failed — try again later.';
+
+  @override
+  String engineText0892(String a, String b) {
+    return 'Fallback group: $a failed, connected via $b.';
+  }
+
+  @override
+  String engineText0893(String a) {
+    return 'Fallback group: $a failed and no other member in its group connected.';
+  }
+
+  @override
+  String engineText0894(String a) {
+    return 'The $a start was superseded.';
+  }
+
+  @override
+  String engineText0895(String a) {
+    return 'The $a stopped while starting.';
+  }
+
+  @override
+  String get engineText0896 => 'the sidecar did not open its listener in time';
+
+  @override
+  String engineText0897(String a) {
+    return 'The $a did not open its listener in time.';
+  }
+
+  @override
+  String get engineText0898 => 'The Concord engine could not start.';
+
+  @override
+  String get engineText0899 => 'The Sudoku engine could not start.';
+
+  @override
+  String get engineText0900 => 'The TrustTunnel engine could not start.';
+
+  @override
+  String get engineText0901 => 'The Mieru client could not start.';
+
+  @override
+  String get engineText0902 => 'The sing-box engine could not start.';
+
+  @override
+  String engineText0903(String a, String b) {
+    return '$a runs on its sidecar engine, so this session does not chain through the $b underlay.';
+  }
+
+  @override
+  String get engineText0904 => 'the chained underlay never became ready';
+
+  @override
+  String get engineText0905 => 'the connect attempt failed';
+
+  @override
+  String engineText0906(String a) {
+    return 'the connect attempt failed ($a)';
+  }
+
+  @override
+  String get engineText0907 =>
+      'The tunnel did not stop — it may still be running. Try Disconnect again.';
+
+  @override
+  String get engineText0908 =>
+      'A helper engine did not stop — it may still be running. Try Disconnect again.';
+
+  @override
+  String get engineText0909 => 'no engine in the app serves this protocol yet';
+
+  @override
+  String get engineText0910 => 'the sandbox test did not answer';
+
+  @override
+  String get engineText0911 => 'the service check did not answer';
+
+  @override
+  String get engineText0912 => 'V2Ray profile';
+
+  @override
+  String get engineText0913 => '(no profile connected or selected)';
+
+  @override
+  String get engineText0914 => 'live domain probe';
+
+  @override
+  String get engineText0915 =>
+      'the live tunnel answers some services but not others';
+
+  @override
+  String get engineText0916 => '(none yet)';
+
+  @override
+  String get engineText0917 => 'an HTTP proxy with no encryption';
+
+  @override
+  String get engineText0918 => 'a SOCKS proxy with no encryption';
+
+  @override
+  String get engineText0919 =>
+      'Shadowsocks with the \"none\" method — no encryption';
+
+  @override
+  String get engineText0920 => 'SOCKS port must be between 1 and 65535.';
+
+  @override
+  String get engineText0921 => 'HTTP port must be between 1 and 65535.';
+
+  @override
+  String get engineText0922 => 'SOCKS and HTTP ports must be different.';
+
+  @override
+  String get engineText0923 =>
+      'SOCKS port must be 60535 or below — the stats port is SOCKS + 5000 and must stay below 65536.';
+
+  @override
+  String engineText0924(String a) {
+    return 'SOCKS port $a is already used by another engine — pick a different one.';
+  }
+
+  @override
+  String engineText0925(String a) {
+    return 'HTTP port $a is already used by another engine — pick a different one.';
+  }
+
+  @override
+  String engineText0926(String a) {
+    return 'HTTP port must not be the stats port (SOCKS + 5000 = $a).';
+  }
+
+  @override
+  String get engineText0927 =>
+      'This tunnel carries no IPv6 — the \"IPv6 route\" setting is off (the v2rayNG default), so IPv6 is captured and dropped inside the tunnel (never sent direct) and apps fall back to IPv4 through it. Turn the setting on to carry IPv6.';
+
+  @override
+  String get engineText0928 => 'Could not read that file';
+
+  @override
+  String get engineText0929 => 'xray state unavailable';
+
+  @override
+  String engineText0930(String a) {
+    return 'config validation unavailable: $a';
+  }
+
+  @override
+  String engineText0931(String a) {
+    return 'not a zap candidate: $a';
+  }
+
+  @override
+  String engineText0932(String a, String b) {
+    return 'Nothing answered at $a:$b. The address may be blocked on this network, or the server is down.';
+  }
+
+  @override
+  String engineText0933(String a, String b, String c) {
+    return 'Kill switch on — traffic is blocked. Reconnecting in ${a}s (attempt $b of $c).';
+  }
+
+  @override
+  String engineText0934(String a, String b, String c) {
+    return 'Kill switch on — traffic is blocked. Reconnecting in ${a}s (attempt $b of $c). Traffic stays blocked until you disconnect.';
+  }
+
+  @override
+  String engineText0935(String a, String b, String c) {
+    return 'Connection dropped — reconnecting in ${a}s (attempt $b of $c).';
+  }
+
+  @override
+  String engineText0936(String a, String b, String c) {
+    return 'Connection dropped — reconnecting in ${a}s (attempt $b of $c). Traffic stays blocked until you disconnect.';
+  }
+
+  @override
+  String get engineText0937 => 'Unstable connection';
+
+  @override
+  String get engineText0938 => 'session age unknown';
+
+  @override
+  String engineText0939(String a) {
+    return 'session age $a min';
+  }
+
+  @override
+  String get engineText0940 => 'the pass is already past its expiry';
+
+  @override
+  String engineText0941(String a) {
+    return 'pass expires in $a min';
+  }
+
+  @override
+  String engineText0942(String a, String b) {
+    return 'Mozilla pass renewed — $a; $b.';
+  }
+
+  @override
+  String engineText0943(String a) {
+    return 'A filtering app ($a) is installed and may fight Ember for the tunnel or filter its traffic.';
+  }
+
+  @override
+  String get engineText0944 =>
+      'The tunnel carried the request, but the exit did not identify itself.';
+
+  @override
+  String engineText0945(String a, String b, String c, String d, String e) {
+    return '$a ($b/$c) is the best available on this network — about $d ms across $e good test(s).';
+  }
+
+  @override
+  String engineText0946(
+    String a,
+    String b,
+    String c,
+    String d,
+    String e,
+    String f,
+  ) {
+    return '$a ($b/$c) is the best available on this network — about $d ms across $e good test(s), with $f failed test(s) counted against it.';
+  }
+
+  @override
+  String engineText0947(String a) {
+    return 'the rule is conditioned on $a, which Ember’s custom rule lists cannot express';
+  }
+
+  @override
+  String get engineText0948 =>
+      'The server tried to redirect this fetch to an address that is not http(s) — it was refused.';
+
+  @override
+  String engineText0949(String a, String b, String c) {
+    return 'The DNS for $a ($b) does not match this tunnel\'s address families — the engine would drop every server and leave the tunnel with no resolver at all. Using $c inside the tunnel instead.';
+  }
+
+  @override
+  String engineText0950(String a) {
+    return 'The tunnel DNS ($a) is IPv6-only, but this session\'s TUN carries no IPv6 (the IPv6 route setting is off) — the engine would drop every server and leave the tunnel with no resolver at all. Using 1.1.1.1 inside the tunnel instead.';
+  }
+
+  @override
+  String engineText0951(String a) {
+    return 'extra endpoints ($a not dialed)';
+  }
+
+  @override
+  String get engineText0952 => 'already up to date';
+
+  @override
+  String get engineText0953 => 'Update pipeline failed — nothing deleted.';
+
+  @override
+  String get engineText0954 => 'Update pipeline failed while applying results.';
+
+  @override
+  String get engineText0955 => 'The L3 bridge would not start';
+
+  @override
+  String engineText0956(String a) {
+    return 'The L3 bridge would not start: $a';
+  }
+
+  @override
+  String get engineText0957 =>
+      'The L3 bridge started but no traffic proved through it within 30 s — the session runs on the normal path instead.';
+
+  @override
+  String get engineText0958 =>
+      'The session is AmneziaWG — switching needs a full reconnect.';
+
+  @override
+  String get engineText0959 =>
+      'The session rides a wstunnel forwarder bound to the current peer — switching needs a full reconnect.';
+
+  @override
+  String engineText0960(String a) {
+    return 'The session is chained under $a — switching needs a full reconnect.';
+  }
+
+  @override
+  String engineText0961(String a) {
+    return '$a community strategy installed.';
+  }
+
+  @override
+  String engineText0962(String a) {
+    return '$a community strategies installed.';
+  }
+
+  @override
+  String get engineText0963 => 'Could not create the KV namespace';
+
+  @override
+  String get engineText0964 => 'Could not create the D1 database';
+
+  @override
+  String engineText0965(String a) {
+    return 'Worker setup failed ($a).';
+  }
+
+  @override
+  String get engineText0966 =>
+      'The Lantern core did not take the smart-routing change.';
+
+  @override
+  String engineText0967(String a) {
+    return 'the sandbox test did not answer: $a';
+  }
+
+  @override
+  String engineText0968(String a) {
+    return 'the service check did not answer: $a';
+  }
+
+  @override
+  String get engineText0969 => 'EmberWarp (no V2Ray profile)';
+
+  @override
+  String get engineText0970 =>
+      'DPI Lab run cancelled: another engine connected while the run was measuring, so the network changed under the run.';
+
+  @override
+  String get engineText0971 =>
+      'DPI Lab run cancelled: another app\'s VPN connected while the run was measuring, so the network changed under the run.';
+
+  @override
+  String get engineText0972 =>
+      'DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.';
+
+  @override
+  String get cfDoctorStepIdle => 'idle';
+
+  @override
+  String get cfDoctorStepTriage => 'triage';
+
+  @override
+  String get cfDoctorStepAccount => 'account';
+
+  @override
+  String get cfDoctorStepPanel => 'panel';
+
+  @override
+  String get cfDoctorStepScanner => 'scanner';
+
+  @override
+  String get cfDoctorStepConfig => 'config';
+
+  @override
+  String get cfDoctorStepMethods => 'methods';
+
+  @override
+  String get cfDoctorStepVariants => 'variants';
+
+  @override
+  String get cfDoctorStepDone => 'done';
+
+  @override
+  String get cfDoctorVerdictPass => 'PASS';
+
+  @override
+  String get cfDoctorVerdictDegraded => 'DEGRADED';
+
+  @override
+  String get cfDoctorVerdictFail => 'FAIL';
+
+  @override
+  String get cfDoctorVerdictSkipped => 'SKIPPED';
 }

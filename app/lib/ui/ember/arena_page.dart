@@ -74,6 +74,7 @@ import '../../xray/xray_models.dart';
 import '../../l10n/app_localizations.dart';
 import 'ember_theme.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openArenaPage(BuildContext context, {XrayController? xray}) =>
     Navigator.of(context).push(
@@ -745,9 +746,12 @@ class _ArenaPageState extends State<ArenaPage>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              missing.isNotEmpty
-                  ? AppLocalizations.of(context).arenaWillInstall
-                  : AppLocalizations.of(context).arenaWillUpdate,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (missing.isNotEmpty
+                    ? AppLocalizations.of(context).arenaWillInstall
+                    : AppLocalizations.of(context).arenaWillUpdate),
+              ),
               style: Ember.body,
             ),
             const SizedBox(height: 8),
@@ -948,8 +952,11 @@ class _ArenaPageState extends State<ArenaPage>
             if (_lastWinner != null) ...[
               const SizedBox(height: 6),
               Text(
-                AppLocalizations.of(context)
-                    .arenaLastWinner(arenaPanelName(_lastWinner!)),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .arenaLastWinner(arenaPanelName(_lastWinner!))),
+                ),
                 style: Ember.caption,
               ),
             ],
@@ -958,18 +965,24 @@ class _ArenaPageState extends State<ArenaPage>
               children: [
                 Expanded(
                   child: Text(
-                    _fullRace
-                        ? AppLocalizations.of(context).arenaFullRace
-                        : AppLocalizations.of(context).arenaQuickRace,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_fullRace
+                          ? AppLocalizations.of(context).arenaFullRace
+                          : AppLocalizations.of(context).arenaQuickRace),
+                    ),
                     style: Ember.body,
                   ),
                 ),
                 // Build 2207 (C-1): name the raw Switch with
                 // the race-mode text beside it.
                 Semantics(
-                  label: _fullRace
-                      ? AppLocalizations.of(context).arenaFullRace
-                      : AppLocalizations.of(context).arenaQuickRace,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_fullRace
+                        ? AppLocalizations.of(context).arenaFullRace
+                        : AppLocalizations.of(context).arenaQuickRace),
+                  ),
                   child: Switch(
                     value: _fullRace,
                     activeThumbColor: Ember.orange,
@@ -996,20 +1009,32 @@ class _ArenaPageState extends State<ArenaPage>
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
-              Text(_error!, style: Ember.body),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (_error!)),
+                style: Ember.body,
+              ),
             ],
             if (running) ...[
               const SizedBox(height: 12),
               LinearProgressIndicator(value: _state.progress),
               const SizedBox(height: 6),
               Text(
-                '${_phaseName(AppLocalizations.of(context), _state.phase)} · '
-                '${(_state.progress * 100).round()}%',
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ('${_phaseName(AppLocalizations.of(context), _state.phase)} · '
+                      '${(_state.progress * 100).round()}%'),
+                ),
                 style: Ember.caption,
               ),
               if (_state.cleanNote != null) ...[
                 const SizedBox(height: 4),
-                Text(_state.cleanNote!, style: Ember.caption),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_state.cleanNote!),
+                  ),
+                  style: Ember.caption,
+                ),
               ],
             ],
             if (_state.lanes.isNotEmpty) ...[
@@ -1057,30 +1082,51 @@ class _ArenaPageState extends State<ArenaPage>
             children: [
               Expanded(
                 child: Text(
-                  isWinner
-                      ? AppLocalizations.of(context)
-                            .arenaWinnerSuffix(lane.name)
-                      : lane.name,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (isWinner
+                        ? AppLocalizations.of(context)
+                              .arenaWinnerSuffix(lane.name)
+                        : lane.name),
+                  ),
                   style: Ember.body,
                 ),
               ),
               Text(
-                _laneName(AppLocalizations.of(context), lane.lane),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_laneName(AppLocalizations.of(context), lane.lane)),
+                ),
                 style: Ember.caption,
               ),
             ],
           ),
           if (lane.note != null) ...[
             const SizedBox(height: 2),
-            Text(lane.note!, style: Ember.caption),
+            Text(
+              localizeEngineMessage(AppLocalizations.of(context), (lane.note!)),
+              style: Ember.caption,
+            ),
           ],
           if (e.fail != null) ...[
             const SizedBox(height: 2),
-            Text(e.fail!.label, style: Ember.caption),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e.fail!.label),
+              ),
+              style: Ember.caption,
+            ),
           ],
           if (e.failDetail != null && e.failDetail != lane.note) ...[
             const SizedBox(height: 2),
-            Text(e.failDetail!, style: Ember.caption),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e.failDetail!),
+              ),
+              style: Ember.caption,
+            ),
           ],
           // Build 2179: a lane whose worker answered HTTP 500 is
           // not a dead end — its deployed worker is broken (no D1
@@ -1102,19 +1148,35 @@ class _ArenaPageState extends State<ArenaPage>
                     ? null
                     : () => _redeploy(lane.panelId),
                 child: Text(
-                  _redeploying.contains(lane.panelId)
-                      ? AppLocalizations.of(context).arenaRedeploying
-                      : AppLocalizations.of(context).arenaRedeploy(lane.name),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_redeploying.contains(lane.panelId)
+                        ? AppLocalizations.of(context).arenaRedeploying
+                        : AppLocalizations.of(context)
+                              .arenaRedeploy(lane.name)),
+                  ),
                 ),
               ),
             if (_redeployErrors[lane.panelId] != null) ...[
               const SizedBox(height: 2),
-              Text(_redeployErrors[lane.panelId]!, style: Ember.caption),
+              Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_redeployErrors[lane.panelId]!),
+                ),
+                style: Ember.caption,
+              ),
             ],
           ],
           if (numbers.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(numbers.join(' · '), style: Ember.caption),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (numbers.join(' · ')),
+              ),
+              style: Ember.caption,
+            ),
           ],
         ],
       ),
@@ -1157,15 +1219,18 @@ class _ArenaPageState extends State<ArenaPage>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  AppLocalizations.of(context).arenaScore(
-                        board.standings.first.total.round().toString(),
-                      ) +
-                      (winner.latencyMedian != null
-                          ? AppLocalizations.of(
-                              context,
-                            ).arenaMedianSuffix(winner.latencyMedian.toString())
-                          : '') +
-                      '${winner.mbps != null ? ' · ${winner.mbps!.toStringAsFixed(1)} Mbit/s' : ''}',
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context).arenaScore(
+                          board.standings.first.total.round().toString(),
+                        ) +
+                        (winner.latencyMedian != null
+                            ? AppLocalizations.of(context).arenaMedianSuffix(
+                                winner.latencyMedian.toString(),
+                              )
+                            : '') +
+                        '${winner.mbps != null ? ' · ${winner.mbps!.toStringAsFixed(1)} Mbit/s' : ''}'),
+                  ),
                   style: Ember.body,
                 ),
               ],
@@ -1177,11 +1242,14 @@ class _ArenaPageState extends State<ArenaPage>
               FilledButton(
                 onPressed: _connecting ? null : _connectWinner,
                 child: Text(
-                  widget.xray == null
-                      ? AppLocalizations.of(context).arenaCopyWinnerConfig
-                      : _connecting
-                      ? AppLocalizations.of(context).stateConnecting
-                      : AppLocalizations.of(context).arenaSaveWinnerConnect,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (widget.xray == null
+                        ? AppLocalizations.of(context).arenaCopyWinnerConfig
+                        : _connecting
+                        ? AppLocalizations.of(context).stateConnecting
+                        : AppLocalizations.of(context).arenaSaveWinnerConnect),
+                  ),
                 ),
               ),
               if (_winnerSaved) ...[
@@ -1202,7 +1270,13 @@ class _ArenaPageState extends State<ArenaPage>
           ),
           if (_connectError != null) ...[
             const SizedBox(height: 6),
-            Text(_connectError!, style: Ember.caption),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_connectError!),
+              ),
+              style: Ember.caption,
+            ),
           ],
           const SizedBox(height: 12),
         ] else ...[
@@ -1213,8 +1287,11 @@ class _ArenaPageState extends State<ArenaPage>
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 2),
             child: Text(
-              '${arenaPanelName(standing.panelId)}: '
-              '${standing.total.round()} / 100',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ('${arenaPanelName(standing.panelId)}: '
+                    '${standing.total.round()} / 100'),
+              ),
               style: Ember.body,
             ),
           ),
@@ -1224,7 +1301,10 @@ class _ArenaPageState extends State<ArenaPage>
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 2),
               child: Text(
-                '${entry.key.label}: ${arenaPanelName(entry.value)}',
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ('${localizeEngineMessage(AppLocalizations.of(context), entry.key.label)}: ${arenaPanelName(entry.value)}'),
+                ),
                 style: Ember.caption,
               ),
             ),

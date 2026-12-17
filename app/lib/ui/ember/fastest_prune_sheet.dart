@@ -16,6 +16,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Shows the keep-fastest sheet for [scope] (the group or the
 /// visible list the Test All just covered) and returns how many
@@ -110,8 +111,11 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberFastestPruneSheetKeepOnlyTheFastest,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberFastestPruneSheetKeepOnlyTheFastest),
+                      ),
                       style: Ember.heading.copyWith(
                         fontSize: Ember.fontHeadline,
                       ),
@@ -138,7 +142,10 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                 children: [
                   for (final n in const [3, 5, 10])
                     EmberChip(
-                      label: latDigits(n),
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (latDigits(n)),
+                      ),
                       compact: true,
                       selected: _n == n,
                       onTap: () => setState(() => _n = n),
@@ -295,11 +302,14 @@ class _ReadyBody extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberFastestPruneSheetIsTheActiveConfig(
-                        (plan.activeKeptOutsideN!.displayName).toString(),
-                        (latDigits(plan.n)).toString(),
-                      ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberFastestPruneSheetIsTheActiveConfig(
+                          (plan.activeKeptOutsideN!.displayName).toString(),
+                          (latDigits(plan.n)).toString(),
+                        )),
+                  ),
                   style: Ember.body,
                 ),
               ),
@@ -308,10 +318,13 @@ class _ReadyBody extends StatelessWidget {
         ],
         const SizedBox(height: 12),
         Text(
-          AppLocalizations.of(context)
-              .emberFastestPruneSheetThisDeletesTheRemoved(
-                (restoreNote == null ? '' : ' $restoreNote').toString(),
-              ),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (AppLocalizations.of(context)
+                .emberFastestPruneSheetThisDeletesTheRemoved(
+                  (restoreNote == null ? '' : ' $restoreNote').toString(),
+                )),
+          ),
           style: Ember.body,
         ),
         const SizedBox(height: 16),
@@ -341,7 +354,12 @@ class _NotReadyBody extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      GlassCard(child: Text(text, style: Ember.body)),
+      GlassCard(
+        child: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+          style: Ember.body,
+        ),
+      ),
       if (onRunTestAll != null) ...[
         const SizedBox(height: 16),
         EmberButton(
@@ -371,17 +389,26 @@ class _Row extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
-          child: Text(label, style: Ember.body.copyWith(color: Ember.dim)),
+          child: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.body.copyWith(color: Ember.dim),
+          ),
         ),
         Flexible(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(value, style: Ember.body),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (value)),
+                style: Ember.body,
+              ),
               if (caption != null)
                 Text(
-                  caption!,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (caption!),
+                  ),
                   style: Ember.body.copyWith(
                     color: Ember.dim,
                     fontSize: Ember.fontSmall,

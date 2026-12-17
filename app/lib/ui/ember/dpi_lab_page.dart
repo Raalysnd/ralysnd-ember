@@ -34,6 +34,7 @@ import 'ember_theme.dart';
 // Batch 5: the map_widgets import retired with the last
 // MapGlass on this page — MapUi lives in ember_theme.dart.
 import 'senpai_page.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class DpiLabPage extends StatefulWidget {
   const DpiLabPage({super.key, required this.xray, this.initialProfileId});
@@ -197,8 +198,11 @@ class _DpiLabPageState extends State<DpiLabPage> {
                           ),
                         ),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberDpiLabPageChooseAConfig,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberDpiLabPageChooseAConfig),
+                          ),
                           style: Ember.title.copyWith(color: Ember.text),
                         ),
                       ],
@@ -217,11 +221,17 @@ class _DpiLabPageState extends State<DpiLabPage> {
                               size: 19,
                             ),
                             title: Text(
-                              p.displayName,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (p.displayName),
+                              ),
                               style: Ember.body.copyWith(color: Ember.text),
                             ),
                             subtitle: Text(
-                              '${p.protocol.label} · ${p.address}:${p.port}',
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ('${localizeEngineMessage(AppLocalizations.of(context), p.protocol.label)} · ${p.address}:${p.port}'),
+                              ),
                               style: Ember.caption,
                             ),
                             selected: p.id == _profileId,
@@ -386,10 +396,14 @@ class _DpiLabPageState extends State<DpiLabPage> {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
-                _stop
-                    ? AppLocalizations.of(context)
-                          .emberDpiLabPageTheRunWasStopped
-                    : AppLocalizations.of(context).emberDpiLabPageTheRunDidNot,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (_stop
+                      ? AppLocalizations.of(context)
+                            .emberDpiLabPageTheRunWasStopped
+                      : AppLocalizations.of(context)
+                            .emberDpiLabPageTheRunDidNot),
+                ),
               ),
             ),
           );
@@ -607,12 +621,15 @@ class _DpiLabPageState extends State<DpiLabPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            xray.connectedProfileId.isNotEmpty &&
-                    xray.connectedProfileId == p.id
-                ? AppLocalizations.of(context)
-                      .emberDpiLabPageAlreadyConnectedToThis
-                : AppLocalizations.of(context)
-                      .emberDpiLabPageAnotherEngineSessionIs,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (xray.connectedProfileId.isNotEmpty &&
+                      xray.connectedProfileId == p.id
+                  ? AppLocalizations.of(context)
+                        .emberDpiLabPageAlreadyConnectedToThis
+                  : AppLocalizations.of(context)
+                        .emberDpiLabPageAnotherEngineSessionIs),
+            ),
           ),
         ),
       );
@@ -641,8 +658,11 @@ class _DpiLabPageState extends State<DpiLabPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)
-                  .emberDpiLabPageAlreadyConnectedToThis,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberDpiLabPageAlreadyConnectedToThis),
+              ),
             ),
           ),
         );
@@ -666,8 +686,11 @@ class _DpiLabPageState extends State<DpiLabPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)
-                  .emberDpiLabPageAnotherEngineSessionIs,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberDpiLabPageAnotherEngineSessionIs),
+              ),
             ),
           ),
         );
@@ -717,8 +740,11 @@ class _DpiLabPageState extends State<DpiLabPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberDpiLabPageTheConnectionWasCancelled,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberDpiLabPageTheConnectionWasCancelled),
+            ),
           ),
         ),
       );
@@ -811,8 +837,13 @@ class _DpiLabPageState extends State<DpiLabPage> {
   /// instead of swallowing the tap silently.
   void _explainMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (message)),
+        ),
+      ),
+    );
   }
 
   void _forgetWin(String key) {
@@ -927,7 +958,7 @@ class _LabAction extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  label,
+                  localizeEngineMessage(AppLocalizations.of(context), (label)),
                   style: TextStyle(
                     fontSize: Ember.fontBody,
                     fontWeight: FontWeight.w700,
@@ -1133,15 +1164,21 @@ class _LabPageView extends StatelessWidget {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberDpiLabPageTestResultsForThe,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberDpiLabPageTestResultsForThe),
+                      ),
                       style: Ember.dimStyle,
                     ),
                     if (profile != null) ...[
                       const SizedBox(height: 10),
                       Text(
                         AppLocalizations.of(context).emberDpiLabPageTarget(
-                          (profile.protocol.label).toString(),
+                          (localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            profile.protocol.label,
+                          )).toString(),
                           (profile.address).toString(),
                           (latDigits(profile.port)).toString(),
                         ),
@@ -1170,8 +1207,11 @@ class _LabPageView extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberDpiLabPageIntroShort,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberDpiLabPageIntroShort),
+                                ),
                                 style: Ember.body,
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
@@ -1179,26 +1219,38 @@ class _LabPageView extends StatelessWidget {
                             ),
                             Semantics(
                               button: true,
-                              label: AppLocalizations.of(context)
-                                  .emberDpiLabPageAboutTheLab,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberDpiLabPageAboutTheLab),
+                              ),
                               onTap: () => showDialog<void>(
                                 context: context,
                                 builder: (context) => AlertDialog(
                                   title: Text(
-                                    AppLocalizations.of(context)
-                                        .emberDpiLabPageAboutTheLab,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberDpiLabPageAboutTheLab),
+                                    ),
                                   ),
                                   content: Text(
-                                    AppLocalizations.of(context)
-                                        .emberDpiLabPageIntroFull,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberDpiLabPageIntroFull),
+                                    ),
                                   ),
                                   actions: [
                                     TextButton(
                                       onPressed: () =>
                                           Navigator.of(context).pop(),
                                       child: Text(
-                                        AppLocalizations.of(context)
-                                            .emberDpiLabPageClose,
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          (AppLocalizations.of(context)
+                                              .emberDpiLabPageClose),
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -1221,20 +1273,29 @@ class _LabPageView extends StatelessWidget {
                                   context: context,
                                   builder: (context) => AlertDialog(
                                     title: Text(
-                                      AppLocalizations.of(context)
-                                          .emberDpiLabPageAboutTheLab,
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (AppLocalizations.of(context)
+                                            .emberDpiLabPageAboutTheLab),
+                                      ),
                                     ),
                                     content: Text(
-                                      AppLocalizations.of(context)
-                                          .emberDpiLabPageIntroFull,
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (AppLocalizations.of(context)
+                                            .emberDpiLabPageIntroFull),
+                                      ),
                                     ),
                                     actions: [
                                       TextButton(
                                         onPressed: () =>
                                             Navigator.of(context).pop(),
                                         child: Text(
-                                          AppLocalizations.of(context)
-                                              .emberDpiLabPageClose,
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (AppLocalizations.of(context)
+                                                .emberDpiLabPageClose),
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -1254,11 +1315,14 @@ class _LabPageView extends StatelessWidget {
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberDpiLabPageNetwork(
-                                    (dpiLabNetworkLabel(xray.networkFp))
-                                        .toString(),
-                                  ),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberDpiLabPageNetwork(
+                                      (dpiLabNetworkLabel(xray.networkFp))
+                                          .toString(),
+                                    )),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -1268,8 +1332,11 @@ class _LabPageView extends StatelessWidget {
                         if (xray.sessionUp) ...[
                           const SizedBox(height: 6),
                           Text(
-                            AppLocalizations.of(context)
-                                .emberDpiLabPageASessionIsLive,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDpiLabPageASessionIsLive),
+                            ),
                             style: Ember.caption,
                           ),
                         ],
@@ -1282,16 +1349,22 @@ class _LabPageView extends StatelessWidget {
                         if (xray.dpiLabPhaseOpen) ...[
                           const SizedBox(height: 8),
                           Text(
-                            AppLocalizations.of(context)
-                                .emberDpiLabPageRealCheckPhase,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDpiLabPageRealCheckPhase),
+                            ),
                             style: Ember.caption.copyWith(color: Ember.orange),
                           ),
                         ],
                         if (xray.scanRunning) ...[
                           const SizedBox(height: 6),
                           Text(
-                            AppLocalizations.of(context)
-                                .emberDpiLabPageABulkDelayTest,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDpiLabPageABulkDelayTest),
+                            ),
                             style: Ember.caption,
                           ),
                         ],
@@ -1304,15 +1377,21 @@ class _LabPageView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppLocalizations.of(context)
-                              .emberDpiLabPageConfigToTest,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberDpiLabPageConfigToTest),
+                          ),
                           style: Ember.microLabelOrange,
                         ),
                         const SizedBox(height: 8),
                         if (profile == null && eligible.isEmpty) ...[
                           Text(
-                            AppLocalizations.of(context)
-                                .emberDpiLabPageNoConfigTheLab,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDpiLabPageNoConfigTheLab),
+                            ),
                             style: Ember.body,
                           ),
                           // A run whose config was deleted mid-flight
@@ -1329,18 +1408,24 @@ class _LabPageView extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberDpiLabPageTestsRunOneAt,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberDpiLabPageTestsRunOneAt),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
                         ] else ...[
                           Semantics(
                             button: true,
-                            label: profile == null
-                                ? AppLocalizations.of(context)
-                                      .emberDpiLabPageChooseAConfig
-                                : '${profile.displayName}, ${profile.protocol.label} · ${profile.address}:${profile.port}',
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (profile == null
+                                  ? AppLocalizations.of(context)
+                                        .emberDpiLabPageChooseAConfig
+                                  : '${profile.displayName}, ${localizeEngineMessage(AppLocalizations.of(context), profile.protocol.label)} · ${profile.address}:${profile.port}'),
+                            ),
                             excludeSemantics: true,
                             onTap: (running || acting)
                                 ? () => onExplainMessage(
@@ -1368,20 +1453,27 @@ class _LabPageView extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          profile?.displayName ??
-                                              AppLocalizations.of(context)
-                                                  .emberDpiLabPageChooseAConfig,
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (profile?.displayName ??
+                                                AppLocalizations.of(
+                                                  context,
+                                                ).emberDpiLabPageChooseAConfig),
+                                          ),
                                           style: Ember.body.copyWith(
                                             color: Ember.text,
                                           ),
                                         ),
                                         Text(
-                                          profile != null
-                                              ? '${profile.protocol.label} · '
-                                                    '${profile.address}:${profile.port}'
-                                              : AppLocalizations.of(
-                                                  context,
-                                                ).emberDpiLabPageThePreviousConfigIs,
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (profile != null
+                                                ? '${localizeEngineMessage(AppLocalizations.of(context), profile.protocol.label)} · '
+                                                      '${profile.address}:${profile.port}'
+                                                : AppLocalizations.of(
+                                                    context,
+                                                  ).emberDpiLabPageThePreviousConfigIs),
+                                          ),
                                           style: Ember.caption,
                                         ),
                                       ],
@@ -1399,11 +1491,14 @@ class _LabPageView extends StatelessWidget {
                           if (excluded > 0) ...[
                             const SizedBox(height: 8),
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberDpiLabPageConfigNotListedWireguard(
-                                    (excluded).toString(),
-                                    (excluded == 1 ? '' : 's').toString(),
-                                  ),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberDpiLabPageConfigNotListedWireguard(
+                                      (excluded).toString(),
+                                      (excluded == 1 ? '' : 's').toString(),
+                                    )),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -1419,8 +1514,11 @@ class _LabPageView extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              AppLocalizations.of(context)
-                                  .emberDpiLabPageTestsRunOneAt,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberDpiLabPageTestsRunOneAt),
+                              ),
                               style: Ember.caption,
                             ),
                           ] else if (profile != null) ...[
@@ -1436,20 +1534,24 @@ class _LabPageView extends StatelessWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              labTicked == 0
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageTickAtLeastOne
-                                  : labTicked == labCandidates.length
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageTestsAllStrategiesBelow(
-                                          (labCandidates.length).toString(),
-                                        )
-                                  : AppLocalizations.of(
-                                      context,
-                                    ).emberDpiLabPageTestsOfStrategiesUnticked(
-                                      (labTicked).toString(),
-                                      (labCandidates.length).toString(),
-                                    ),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (labTicked == 0
+                                    ? AppLocalizations.of(context)
+                                          .emberDpiLabPageTickAtLeastOne
+                                    : labTicked == labCandidates.length
+                                    ? AppLocalizations.of(
+                                        context,
+                                      ).emberDpiLabPageTestsAllStrategiesBelow(
+                                        (labCandidates.length).toString(),
+                                      )
+                                    : AppLocalizations.of(
+                                        context,
+                                      ).emberDpiLabPageTestsOfStrategiesUnticked(
+                                        (labTicked).toString(),
+                                        (labCandidates.length).toString(),
+                                      )),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -1466,8 +1568,11 @@ class _LabPageView extends StatelessWidget {
                       const Divider(color: Ember.line, height: 1, thickness: 1),
                       const SizedBox(height: 14),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberDpiLabPageStrategiesOnThisNetwork,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberDpiLabPageStrategiesOnThisNetwork),
+                        ),
                         style: Ember.microLabelOrange,
                       ),
                       // Build 2149 (audit A48-03): the two
@@ -1479,8 +1584,11 @@ class _LabPageView extends StatelessWidget {
                       // under the head. The copy is unchanged.
                       const SizedBox(height: 4),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberDpiLabPageSortedByPing,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberDpiLabPageSortedByPing),
+                        ),
                         style: Ember.caption,
                       ),
                       const SizedBox(height: 6),
@@ -1531,8 +1639,11 @@ class _LabPageView extends StatelessWidget {
                                   alignment: Alignment.centerLeft,
                                   widthFactor: 1,
                                   child: Text(
-                                    AppLocalizations.of(context)
-                                        .emberDpiLabPageSelectAll,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberDpiLabPageSelectAll),
+                                    ),
                                     style: Ember.caption.copyWith(
                                       color:
                                           (running ||
@@ -1550,8 +1661,11 @@ class _LabPageView extends StatelessWidget {
                           Semantics(
                             button: true,
                             enabled: (running || acting) || labTicked != 0,
-                            label: AppLocalizations.of(context)
-                                .emberDpiLabPageSelectNone,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberDpiLabPageSelectNone),
+                            ),
                             excludeSemantics: true,
                             onTap: (running || acting)
                                 ? () => onExplainMessage(
@@ -1579,8 +1693,11 @@ class _LabPageView extends StatelessWidget {
                                   alignment: Alignment.centerLeft,
                                   widthFactor: 1,
                                   child: Text(
-                                    AppLocalizations.of(context)
-                                        .emberDpiLabPageSelectNone,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .emberDpiLabPageSelectNone),
+                                    ),
                                     style: Ember.caption.copyWith(
                                       color:
                                           (running || acting || labTicked == 0)
@@ -1635,8 +1752,11 @@ class _LabPageView extends StatelessWidget {
                     if (labProfile != null) ...[
                       const SizedBox(height: 10),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberDpiLabPageTickTheStrategiesA,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberDpiLabPageTickTheStrategiesA),
+                        ),
                         style: Ember.caption,
                       ),
                       const SizedBox(height: 6),
@@ -1646,8 +1766,11 @@ class _LabPageView extends StatelessWidget {
                       // packet-forging half is root-bound on
                       // Android and is not claimed anywhere.
                       Text(
-                        AppLocalizations.of(context)
-                            .emberDpiLabPageTheZapretEngineRows,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberDpiLabPageTheZapretEngineRows),
+                        ),
                         style: Ember.caption,
                       ),
                     ],
@@ -1663,43 +1786,53 @@ class _LabPageView extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                winner.candidate.id == 's0'
-                                    ? AppLocalizations.of(context)
-                                          .emberDpiLabPageNoEvasionNeededHere
-                                    : AppLocalizations.of(context)
-                                          .emberDpiLabPageWhatWorksHere(
-                                            (winner.candidate.label).toString(),
-                                          ),
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (winner.candidate.id == 's0'
+                                      ? AppLocalizations.of(context)
+                                            .emberDpiLabPageNoEvasionNeededHere
+                                      : AppLocalizations.of(
+                                          context,
+                                        ).emberDpiLabPageWhatWorksHere(
+                                          (winner.candidate.label).toString(),
+                                        )),
+                                ),
                                 style: Ember.heading,
                               ),
                               const SizedBox(height: 6),
                               Text(
-                                AppLocalizations.of(context)
-                                    .emberDpiLabPageConfirmedWithAReal(
-                                      (winner.candidate.detail).toString(),
-                                      (winner.realMs).toString(),
-                                      (winner.exitCountry.isEmpty
-                                              ? ''
-                                              : AppLocalizations.of(context)
-                                                    .emberDpiLabPageWithExit(
-                                                      (winner.exitCountry)
-                                                          .toString(),
-                                                    ))
-                                          .toString(),
-                                      (winner.ms).toString(),
-                                      (winner.p0).toString(),
-                                      (winner.p1).toString(),
-                                      (winner.p2).toString(),
-                                    ),
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberDpiLabPageConfirmedWithAReal(
+                                        (winner.candidate.detail).toString(),
+                                        (winner.realMs).toString(),
+                                        (winner.exitCountry.isEmpty
+                                                ? ''
+                                                : AppLocalizations.of(context)
+                                                      .emberDpiLabPageWithExit(
+                                                        (winner.exitCountry)
+                                                            .toString(),
+                                                      ))
+                                            .toString(),
+                                        (winner.ms).toString(),
+                                        (winner.p0).toString(),
+                                        (winner.p1).toString(),
+                                        (winner.p2).toString(),
+                                      )),
+                                ),
                                 style: Ember.body,
                               ),
                               const SizedBox(height: 14),
                               if (remembered) ...[
                                 Text(
-                                  AppLocalizations.of(context)
-                                      .emberDpiLabPageRememberedForConnectsOn(
-                                        (filedLabel).toString(),
-                                      ),
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberDpiLabPageRememberedForConnectsOn(
+                                          (filedLabel).toString(),
+                                        )),
+                                  ),
                                   style: Ember.caption,
                                 ),
                                 const SizedBox(height: 10),
@@ -1749,29 +1882,36 @@ class _LabPageView extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              stoppedRun
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageRunStopped
-                                  : soloRunLabel != null
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageSoloNoTrafficHeading
-                                  : AppLocalizations.of(
-                                      context,
-                                    ).emberDpiLabPageNoStrategyCarriedTraffic,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (stoppedRun
+                                    ? AppLocalizations.of(context)
+                                          .emberDpiLabPageRunStopped
+                                    : soloRunLabel != null
+                                    ? AppLocalizations.of(context)
+                                          .emberDpiLabPageSoloNoTrafficHeading
+                                    : AppLocalizations.of(
+                                        context,
+                                      ).emberDpiLabPageNoStrategyCarriedTraffic),
+                              ),
                               style: Ember.heading,
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              stoppedRun
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageTheRunWasStopped2
-                                  : soloRunLabel != null
-                                  ? AppLocalizations.of(context)
-                                        .emberDpiLabPageSoloNoTrafficBody(
-                                          soloRunLabel!,
-                                        )
-                                  : AppLocalizations.of(context)
-                                        .emberDpiLabPageNothingTestedHerePassed,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (stoppedRun
+                                    ? AppLocalizations.of(context)
+                                          .emberDpiLabPageTheRunWasStopped2
+                                    : soloRunLabel != null
+                                    ? AppLocalizations.of(context)
+                                          .emberDpiLabPageSoloNoTrafficBody(
+                                            soloRunLabel!,
+                                          )
+                                    : AppLocalizations.of(
+                                        context,
+                                      ).emberDpiLabPageNothingTestedHerePassed),
+                              ),
                               style: Ember.body,
                             ),
                           ],
@@ -1788,15 +1928,21 @@ class _LabPageView extends StatelessWidget {
                             children: [
                               Expanded(
                                 child: Text(
-                                  AppLocalizations.of(context)
-                                      .emberDpiLabPageRememberedNetworks,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberDpiLabPageRememberedNetworks),
+                                  ),
                                   style: Ember.microLabelOrange,
                                 ),
                               ),
                               Semantics(
                                 button: true,
-                                label: AppLocalizations.of(context)
-                                    .emberDpiLabPageForgetAll,
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberDpiLabPageForgetAll),
+                                ),
                                 excludeSemantics: true,
                                 onTap: acting
                                     ? () => onExplainMessage(
@@ -1826,8 +1972,11 @@ class _LabPageView extends StatelessWidget {
                                       alignment: Alignment.centerRight,
                                       widthFactor: 1,
                                       child: Text(
-                                        AppLocalizations.of(context)
-                                            .emberDpiLabPageForgetAll,
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          (AppLocalizations.of(context)
+                                              .emberDpiLabPageForgetAll),
+                                        ),
                                         style: Ember.caption.copyWith(
                                           color: acting
                                               ? Ember.faint
@@ -1852,24 +2001,30 @@ class _LabPageView extends StatelessWidget {
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          dpiLabNetworkLabel(e.key),
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (dpiLabNetworkLabel(e.key)),
+                                          ),
                                           style: Ember.body.copyWith(
                                             color: Ember.text,
                                           ),
                                         ),
                                         Text(
-                                          AppLocalizations.of(
-                                            context,
-                                          ).emberDpiLabPageCandidateLine(
-                                            (dpiLabCandidateById(
-                                                      e.value.candidateId,
-                                                    )?.label ??
-                                                    e.value.candidateId)
-                                                .toString(),
-                                            (e.value.ms).toString(),
-                                            (e.value.profileName).toString(),
-                                            (ageLabel(e.value.verifiedMs))
-                                                .toString(),
+                                          localizeEngineMessage(
+                                            AppLocalizations.of(context),
+                                            (AppLocalizations.of(
+                                              context,
+                                            ).emberDpiLabPageCandidateLine(
+                                              (dpiLabCandidateById(
+                                                        e.value.candidateId,
+                                                      )?.label ??
+                                                      e.value.candidateId)
+                                                  .toString(),
+                                              (e.value.ms).toString(),
+                                              (e.value.profileName).toString(),
+                                              (ageLabel(e.value.verifiedMs))
+                                                  .toString(),
+                                            )),
                                           ),
                                           style: Ember.caption,
                                         ),
@@ -1878,10 +2033,13 @@ class _LabPageView extends StatelessWidget {
                                   ),
                                   Semantics(
                                     button: true,
-                                    label: AppLocalizations.of(context)
-                                        .dpiForgetNetwork(
-                                          dpiLabNetworkLabel(e.key),
-                                        ),
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (AppLocalizations.of(context)
+                                          .dpiForgetNetwork(
+                                            dpiLabNetworkLabel(e.key),
+                                          )),
+                                    ),
                                     excludeSemantics: true,
                                     onTap: acting
                                         ? () => onExplainMessage(
@@ -1923,49 +2081,65 @@ class _LabPageView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppLocalizations.of(context)
-                              .emberDpiLabPageStrategyUpdates,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberDpiLabPageStrategyUpdates),
+                          ),
                           style: Ember.microLabelOrange,
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          // Build 2119 (audit F-17): the empty state
-                          // trimmed from 196 chars; the installed
-                          // branch keeps its count + age and drops
-                          // the repeated Lab-on qualification to one
-                          // short clause.
-                          xray.dpiRemoteStrategies.isEmpty
-                              ? AppLocalizations.of(
-                                  context,
-                                ).emberDpiLabPageNoCommunityStrategiesInstalled
-                              : AppLocalizations.of(
-                                  context,
-                                ).emberDpiLabPageCommunityStrategInstalledListed(
-                                  (xray.dpiRemoteStrategies.length).toString(),
-                                  (xray.dpiRemoteStrategies.length == 1
-                                          ? 'y'
-                                          : 'ies')
-                                      .toString(),
-                                  (xray.dpiRemoteUpdatedMs > 0
-                                          ? AppLocalizations.of(context)
-                                                .emberDpiLabPageUpdatedSuffix(
-                                                  (ageLabel(
-                                                    xray.dpiRemoteUpdatedMs,
-                                                  )).toString(),
-                                                )
-                                          : '')
-                                      .toString(),
-                                ),
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ( // Build 2119 (audit F-17): the empty state
+                            // trimmed from 196 chars; the installed
+                            // branch keeps its count + age and drops
+                            // the repeated Lab-on qualification to one
+                            // short clause.
+                            xray.dpiRemoteStrategies.isEmpty
+                                ? AppLocalizations.of(
+                                    context,
+                                  ).emberDpiLabPageNoCommunityStrategiesInstalled
+                                : AppLocalizations.of(
+                                    context,
+                                  ).emberDpiLabPageCommunityStrategInstalledListed(
+                                    (xray.dpiRemoteStrategies.length)
+                                        .toString(),
+                                    (xray.dpiRemoteStrategies.length == 1
+                                            ? 'y'
+                                            : 'ies')
+                                        .toString(),
+                                    (xray.dpiRemoteUpdatedMs > 0
+                                            ? AppLocalizations.of(context)
+                                                  .emberDpiLabPageUpdatedSuffix(
+                                                    (ageLabel(
+                                                      xray.dpiRemoteUpdatedMs,
+                                                    )).toString(),
+                                                  )
+                                            : '')
+                                        .toString(),
+                                  )),
+                          ),
                           style: Ember.body,
                         ),
                         for (final s in xray.dpiRemoteStrategies) ...[
                           const SizedBox(height: 8),
                           Text(
-                            s.candidate.label,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (s.candidate.label),
+                            ),
                             style: Ember.body.copyWith(color: Ember.text),
                           ),
                           if (s.candidate.detail.isNotEmpty)
-                            Text(s.candidate.detail, style: Ember.caption),
+                            Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (s.candidate.detail),
+                              ),
+                              style: Ember.caption,
+                            ),
                         ],
                         const SizedBox(height: 12),
                         _LabAction(
@@ -1986,7 +2160,13 @@ class _LabPageView extends StatelessWidget {
                         ),
                         if (strategyNote.isNotEmpty) ...[
                           const SizedBox(height: 8),
-                          Text(strategyNote, style: Ember.caption),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (strategyNote),
+                            ),
+                            style: Ember.caption,
+                          ),
                         ],
                       ],
                     ),
@@ -2003,14 +2183,20 @@ class _LabPageView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsSenpaiScanner,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsSenpaiScanner),
+                          ),
                           style: Ember.microLabelOrange,
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberDpiLabPageFindWorkingEndpointsOn,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberDpiLabPageFindWorkingEndpointsOn),
+                          ),
                           style: Ember.body,
                         ),
                         const SizedBox(height: 12),
@@ -2300,7 +2486,10 @@ class _ResultRow extends StatelessWidget {
                 // Build 2192: checkbox-only tick, 48 dp.
                 Semantics(
                   checked: !excluded,
-                  label: candidate.label,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (candidate.label),
+                  ),
                   excludeSemantics: true,
                   onTap: (running || acting)
                       ? () => onExplainMessage(
@@ -2350,9 +2539,12 @@ class _ResultRow extends StatelessWidget {
                   child: Semantics(
                     button: true,
                     selected: pickedId == candidate.id,
-                    label: isWinner
-                        ? '${candidate.label}, ${l.dpiBestCaps}, $verdict'
-                        : '${candidate.label}, $verdict',
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (isWinner
+                          ? '${localizeEngineMessage(AppLocalizations.of(context), candidate.label)}, ${l.dpiBestCaps}, $verdict'
+                          : '${localizeEngineMessage(AppLocalizations.of(context), candidate.label)}, $verdict'),
+                    ),
                     excludeSemantics: true,
                     onTap: selectRow,
                     child: GestureDetector(
@@ -2367,7 +2559,10 @@ class _ResultRow extends StatelessWidget {
                               children: [
                                 Flexible(
                                   child: Text(
-                                    candidate.label,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (candidate.label),
+                                    ),
                                     style: TextStyle(
                                       fontSize: Ember.fontTitle,
                                       fontWeight: FontWeight.w500,
@@ -2401,7 +2596,10 @@ class _ResultRow extends StatelessWidget {
                               ],
                             ),
                             Text(
-                              verdict,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (verdict),
+                              ),
                               style: Ember.caption.copyWith(color: color),
                             ),
                             if (saved != null && result == null)
@@ -2427,7 +2625,10 @@ class _ResultRow extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        latDigits(numeralMs),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (latDigits(numeralMs)),
+                        ),
                         style: TextStyle(
                           fontSize: Ember.fontTitle,
                           color: mapPingColor(numeralMs),
@@ -2435,7 +2636,10 @@ class _ResultRow extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        numeralIsQuick ? l.dpiQuickMs : l.msUnit,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (numeralIsQuick ? l.dpiQuickMs : l.msUnit),
+                        ),
                         style: Ember.caption,
                       ),
                     ],
@@ -2473,8 +2677,10 @@ class _ResultRow extends StatelessWidget {
                           )
                         : Semantics(
                             button: true,
-                            label:
-                                '${l.emberDpiLabPageUseThis}: ${candidate.label}',
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              ('${l.emberDpiLabPageUseThis}: ${localizeEngineMessage(AppLocalizations.of(context), candidate.label)}'),
+                            ),
                             excludeSemantics: true,
                             onTap: selectRow,
                             child: GestureDetector(
@@ -2508,7 +2714,10 @@ class _ResultRow extends StatelessWidget {
               padding: const EdgeInsets.only(left: 75, top: 2),
               child: Semantics(
                 button: true,
-                label: '${l.emberDpiLabPageTestOnlyThis}: ${candidate.label}',
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ('${l.emberDpiLabPageTestOnlyThis}: ${localizeEngineMessage(AppLocalizations.of(context), candidate.label)}'),
+                ),
                 excludeSemantics: true,
                 onTap: (running || acting)
                     ? () => onExplainMessage(

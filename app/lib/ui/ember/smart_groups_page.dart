@@ -14,6 +14,7 @@ import '../../xray/smart_groups.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class SmartGroupsPage extends StatefulWidget {
   const SmartGroupsPage({super.key, required this.xray});
@@ -92,8 +93,11 @@ class _SmartGroupsPageState extends State<SmartGroupsPage> {
           ),
           children: [
             Text(
-              AppLocalizations.of(context)
-                  .emberSmartGroupsPageASmartGroupGathers,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberSmartGroupsPageASmartGroupGathers),
+              ),
               style: Ember.body,
             ),
             const SizedBox(height: 14),
@@ -120,19 +124,26 @@ class _SmartGroupsPageState extends State<SmartGroupsPage> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  rules[i].label,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (rules[i].label),
+                                  ),
                                   style: Ember.heading.copyWith(
                                     fontSize: Ember.fontBody,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  AppLocalizations.of(context)
-                                      .emberSmartGroupsPageConfig(
-                                        (_memberCount(rules[i])).toString(),
-                                        (_memberCount(rules[i]) == 1 ? '' : 's')
-                                            .toString(),
-                                      ),
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(
+                                      context,
+                                    ).emberSmartGroupsPageConfig(
+                                      (_memberCount(rules[i])).toString(),
+                                      (_memberCount(rules[i]) == 1 ? '' : 's')
+                                          .toString(),
+                                    )),
+                                  ),
                                   style: Ember.body,
                                 ),
                               ],
@@ -140,8 +151,11 @@ class _SmartGroupsPageState extends State<SmartGroupsPage> {
                           ),
                           Semantics(
                             button: true,
-                            label: AppLocalizations.of(context)
-                                .emberSniSpoofPageEditRule,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberSniSpoofPageEditRule),
+                            ),
                             onTap: () => _editRule(rules[i]),
                             excludeSemantics: true,
                             child: IconButton(
@@ -157,8 +171,11 @@ class _SmartGroupsPageState extends State<SmartGroupsPage> {
                           ),
                           Semantics(
                             button: true,
-                            label: AppLocalizations.of(context)
-                                .emberSniSpoofPageDeleteRule,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberSniSpoofPageDeleteRule),
+                            ),
                             onTap: () => _deleteRule(rules[i]),
                             excludeSemantics: true,
                             child: IconButton(
@@ -250,9 +267,12 @@ class _RuleDialogState extends State<_RuleDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: Text(
-        widget.existing == null
-            ? AppLocalizations.of(context).emberSniSpoofPageAddARule
-            : AppLocalizations.of(context).emberSniSpoofPageEditRule,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (widget.existing == null
+              ? AppLocalizations.of(context).emberSniSpoofPageAddARule
+              : AppLocalizations.of(context).emberSniSpoofPageEditRule),
+        ),
         style: Ember.heading,
       ),
       content: Column(
@@ -277,7 +297,10 @@ class _RuleDialogState extends State<_RuleDialog> {
             children: [
               for (final f in SmartGroupRule.fields)
                 EmberChip(
-                  label: _fieldLabel(f),
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_fieldLabel(f)),
+                  ),
                   compact: true,
                   selected: _field == f,
                   onTap: () => setState(() => _field = f),

@@ -14,6 +14,7 @@ import '../../net/filtering_probe.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// The engine names the chain editor shows, by mode number.
 String emberEngineLabel(int m, [AppLocalizations? l]) => switch (m) {
@@ -29,16 +30,21 @@ String emberEngineLabel(int m, [AppLocalizations? l]) => switch (m) {
   _ => l?.emberAutomationPagesEngine((m).toString()) ?? 'Engine $m',
 };
 
-Widget _pageShell(String title, Widget child) => Scaffold(
-  extendBodyBehindAppBar: true,
-  backgroundColor: Ember.bg,
-  appBar: AppBar(
-    backgroundColor: Colors.transparent,
-    elevation: 0,
-    foregroundColor: Ember.text,
-    title: Text(title, style: Ember.heading),
+Widget _pageShell(String title, Widget child) => Builder(
+  builder: (context) => Scaffold(
+    extendBodyBehindAppBar: true,
+    backgroundColor: Ember.bg,
+    appBar: AppBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      foregroundColor: Ember.text,
+      title: Text(
+        localizeEngineMessage(AppLocalizations.of(context), (title)),
+        style: Ember.heading,
+      ),
+    ),
+    body: EmberBackground(child: child),
   ),
-  body: EmberBackground(child: child),
 );
 
 // ------------------------------------------------------------ chain
@@ -125,8 +131,11 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              AppLocalizations.of(context)
-                  .emberAutomationPagesTheChainOnlyAdvances,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberAutomationPagesTheChainOnlyAdvances),
+              ),
               style: Ember.caption,
             ),
           ),
@@ -153,8 +162,11 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                             button: true,
                             enabled:
                                 (i == 0 ? null : () => _move(i, -1)) != null,
-                            label: AppLocalizations.of(context)
-                                .emberAutomationPagesMoveUp,
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberAutomationPagesMoveUp),
+                            ),
                             onTap: i == 0 ? null : () => _move(i, -1),
                             excludeSemantics: true,
                             child: IconButton(
@@ -224,9 +236,12 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                                     ? 0.5
                                     : 1,
                                 child: EmberChip(
-                                  label: emberEngineLabel(
-                                    m,
+                                  label: localizeEngineMessage(
                                     AppLocalizations.of(context),
+                                    (emberEngineLabel(
+                                      m,
+                                      AppLocalizations.of(context),
+                                    )),
                                   ),
                                   selected: s.fallbackChain.contains(m),
                                   onTap:
@@ -244,8 +259,11 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                         if (s.fallbackChain.length <= 1) ...[
                           const SizedBox(height: 8),
                           Text(
-                            AppLocalizations.of(context)
-                                .emberAutomationPagesAtLeastOneEngine,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberAutomationPagesAtLeastOneEngine),
+                            ),
                             style: Ember.caption,
                           ),
                         ],
@@ -537,8 +555,11 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppLocalizations.of(context)
-                      .emberAutomationPagesMeasuresHowThisNetwork,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberAutomationPagesMeasuresHowThisNetwork),
+                  ),
                   style: Ember.caption,
                 ),
                 const SizedBox(height: 12),
@@ -555,7 +576,10 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
                 if (_error != null) ...[
                   const SizedBox(height: 10),
                   Text(
-                    _error!,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_error!),
+                    ),
                     style: Ember.caption.copyWith(color: Ember.red),
                   ),
                 ],
@@ -573,7 +597,10 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
                     subtitle: _checks[i].detail,
                     divider: i < _checks.length - 1,
                     trailing: Text(
-                      _verdictLabel(context, _checks[i].verdict),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_verdictLabel(context, _checks[i].verdict)),
+                      ),
                       style: TextStyle(
                         fontSize: Ember.fontSmall,
                         fontWeight: FontWeight.w700,

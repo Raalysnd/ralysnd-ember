@@ -24,6 +24,7 @@ import 'ember_dialogs.dart';
 import 'wireguard_pages.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 String profileLinkOf(Profile p) => profileToLink(p);
 
@@ -51,8 +52,11 @@ void _showImportResult(
   // Build 2195 (L4): no debugPrint of import errors.
   final subNote = result.subscriptions
       .map(
-        (s) =>
-            AppLocalizations.of(context).emberQrPagesSubscriptionAddedConfig((s.name).toString(), (s.configs).toString(), (s.configs == 1 ? '' : 's').toString()),
+        (s) => AppLocalizations.of(context).emberQrPagesSubscriptionAddedConfig(
+          (s.name).toString(),
+          (s.configs).toString(),
+          (s.configs == 1 ? '' : 's').toString(),
+        ),
       )
       .join(' ');
   // Build 2095 (V2Ray journey audit #8): the controller's
@@ -64,13 +68,16 @@ void _showImportResult(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        result.added > 0
-            ? '${l.importedCount(result.added)}'
-                  '${subNote.isEmpty ? '' : ' $subNote'}'
-                  '${errorNote.isEmpty ? '' : ' $errorNote'}'
-            : failed
-            ? errorNote
-            : l.nothingImported,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (result.added > 0
+              ? '${l.importedCount(result.added)}'
+                    '${subNote.isEmpty ? '' : ' $subNote'}'
+                    '${errorNote.isEmpty ? '' : ' $errorNote'}'
+              : failed
+              ? errorNote
+              : l.nothingImported),
+        ),
       ),
       duration: failed || errorNote.isNotEmpty
           ? const Duration(seconds: 6)
@@ -107,7 +114,10 @@ Future<String?> _unlockIfNeeded(BuildContext context, String text) async {
           obscureText: true,
           autofocus: true,
           style: Ember.body,
-          decoration: emberField(context, AppLocalizations.of(context).password),
+          decoration: emberField(
+            context,
+            AppLocalizations.of(context).password,
+          ),
           onSubmitted: (v) => Navigator.of(context).pop(v),
         ),
       ],
@@ -115,11 +125,11 @@ Future<String?> _unlockIfNeeded(BuildContext context, String text) async {
     actions: [
       TextButton(
         onPressed: () => Navigator.of(context).pop(),
-        child:  Text(AppLocalizations.of(context).emberShellCancel),
+        child: Text(AppLocalizations.of(context).emberShellCancel),
       ),
       TextButton(
         onPressed: () => Navigator.of(context).pop(controller.text),
-        child:  Text(AppLocalizations.of(context).emberQrPagesUnlock),
+        child: Text(AppLocalizations.of(context).emberQrPagesUnlock),
       ),
     ],
   );
@@ -134,8 +144,10 @@ Future<String?> _unlockIfNeeded(BuildContext context, String text) async {
   if (unlocked == null) {
     if (context.mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
-          content: Text(AppLocalizations.of(context).emberQrPagesThatPasswordDidNot),
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context).emberQrPagesThatPasswordDidNot,
+          ),
           duration: Duration(seconds: 5),
         ),
       );
@@ -144,10 +156,8 @@ Future<String?> _unlockIfNeeded(BuildContext context, String text) async {
   }
   if (expired && context.mounted) {
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(
-        content: Text(
-          AppLocalizations.of(context).emberQrPagesNoteThisLinkWas,
-        ),
+      SnackBar(
+        content: Text(AppLocalizations.of(context).emberQrPagesNoteThisLinkWas),
         duration: Duration(seconds: 5),
       ),
     );
@@ -191,7 +201,11 @@ Future<void> _importWithFeedback(
   if (!context.mounted) return;
   if (result == null) {
     ScaffoldMessenger.of(context).showSnackBar(
-       SnackBar(content: Text(AppLocalizations.of(context).emberQrPagesCouldNotImportThat)),
+      SnackBar(
+        content: Text(
+          AppLocalizations.of(context).emberQrPagesCouldNotImportThat,
+        ),
+      ),
     );
     return;
   }
@@ -266,21 +280,19 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                           }
                           return;
                         }
-                        final result = await _runGuardedImport(
-                          xray,
-                          unlocked,
-                        );
+                        final result = await _runGuardedImport(xray, unlocked);
                         if (!sheetContext.mounted) return;
                         if (result == null) {
                           // Build 2101 (S4/I2): the sheet
                           // un-busies and says so, instead of
                           // spinning forever.
                           setSheetState(() => busy = false);
-                          ScaffoldMessenger.of(
-                            sheetContext,
-                          ).showSnackBar(
-                             SnackBar(
-                              content: Text(AppLocalizations.of(context).emberQrPagesCouldNotImportThat),
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                AppLocalizations.of(context)
+                                    .emberQrPagesCouldNotImportThat,
+                              ),
                             ),
                           );
                           return;
@@ -310,12 +322,11 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                           picked = await XrayPlatform.pickTextFile();
                         } catch (_) {
                           if (sheetContext.mounted) {
-                            ScaffoldMessenger.of(
-                              sheetContext,
-                            ).showSnackBar(
-                               SnackBar(
+                            ScaffoldMessenger.of(sheetContext).showSnackBar(
+                              SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(context).emberQrPagesCouldNotReadThat,
+                                  AppLocalizations.of(context)
+                                      .emberQrPagesCouldNotReadThat,
                                 ),
                               ),
                             );
@@ -338,20 +349,18 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                           }
                           return;
                         }
-                        final result = await _runGuardedImport(
-                          xray,
-                          unlocked,
-                        );
+                        final result = await _runGuardedImport(xray, unlocked);
                         if (!sheetContext.mounted) return;
                         if (result == null) {
                           // Build 2101 (S4/I2): as on the paste
                           // button above — un-busy and say so.
                           setSheetState(() => busy = false);
-                          ScaffoldMessenger.of(
-                            sheetContext,
-                          ).showSnackBar(
-                             SnackBar(
-                              content: Text(AppLocalizations.of(context).emberQrPagesCouldNotImportThat),
+                          ScaffoldMessenger.of(sheetContext).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                AppLocalizations.of(context)
+                                    .emberQrPagesCouldNotImportThat,
+                              ),
                             ),
                           );
                           return;
@@ -362,7 +371,9 @@ Future<void> showPasteSheet(BuildContext context, XrayController xray) async {
                         }
                       },
                 icon: const Icon(Icons.folder_open_rounded, size: 17),
-                label:  Text(AppLocalizations.of(context).emberQrPagesImportFromAFile),
+                label: Text(
+                  AppLocalizations.of(context).emberQrPagesImportFromAFile,
+                ),
               ),
               if (busy) ...[
                 const SizedBox(height: 12),
@@ -451,9 +462,10 @@ Future<void> importScannedCode(
           context.mounted) {
         final ok = await showEmberConfirm(
           context,
-          title: AppLocalizations.of(context).emberAccountsUnencryptedSubscription,
-          message:
-              AppLocalizations.of(context).emberQrPagesThisSubscriptionAddressUses,
+          title: AppLocalizations.of(context)
+              .emberAccountsUnencryptedSubscription,
+          message: AppLocalizations.of(context)
+              .emberQrPagesThisSubscriptionAddressUses,
           confirmLabel: AppLocalizations.of(context).emberAccountsAddAnyway,
         );
         if (ok == true && context.mounted) {
@@ -468,11 +480,14 @@ Future<void> importScannedCode(
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    subFailureText2159(
-                      e2,
-                      resilient: xray.settings.subResilientDownload,
-                      fallback: l.subUpdateFailed,
-                      host: Uri.tryParse(code)?.host ?? '',
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (subFailureText2159(
+                        e2,
+                        resilient: xray.settings.subResilientDownload,
+                        fallback: l.subUpdateFailed,
+                        host: Uri.tryParse(code)?.host ?? '',
+                      )),
                     ),
                   ),
                   duration: const Duration(seconds: 6),
@@ -488,11 +503,14 @@ Future<void> importScannedCode(
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              subFailureText2159(
-                e,
-                resilient: xray.settings.subResilientDownload,
-                fallback: l.subUpdateFailed,
-                host: Uri.tryParse(code)?.host ?? '',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (subFailureText2159(
+                  e,
+                  resilient: xray.settings.subResilientDownload,
+                  fallback: l.subUpdateFailed,
+                  host: Uri.tryParse(code)?.host ?? '',
+                )),
               ),
             ),
             duration: const Duration(seconds: 6),
@@ -597,56 +615,61 @@ class _ScannerPageState extends State<_ScannerPage> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        AppLocalizations.of(context).emberQrPagesPointTheCameraAt,
+                        AppLocalizations.of(context)
+                            .emberQrPagesPointTheCameraAt,
                         style: Ember.caption,
                         textAlign: TextAlign.center,
                       ),
-                    const SizedBox(height: 12),
-                    MapActionPill(
-                      icon: _torch
-                          ? Icons.flashlight_off_rounded
-                          : Icons.flashlight_on_rounded,
-                      label: _torch ? AppLocalizations.of(context).emberQrPagesTorchOff : AppLocalizations.of(context).emberQrPagesTorchOn,
-                      onTap: () async {
-                        await _controller.toggleTorch();
-                        if (mounted) setState(() => _torch = !_torch);
-                      },
-                    ),
-                    const SizedBox(height: 8),
-                    // Build 2095 (feature 6): decode a QR
-                    // from a gallery image — the decoded
-                    // value returns through the exact same
-                    // pop path as a camera detection, so
-                    // every import route applies unchanged.
-                    MapActionPill(
-                      icon: Icons.photo_library_rounded,
-                      label: AppLocalizations.of(context).emberPairingFromGallery,
-                      onTap: () async {
-                        final path = await XrayPlatform.pickImageFile();
-                        if (path == null) return;
-                        if (!mounted) {
-                          // Build 2189 (P-1): never strand the
-                          // credential cache copy on unmount.
-                          await deleteQrPickCopy(path);
-                          return;
-                        }
-                        final value = (await decodeQrValuesFromImageFile(
-                          path,
-                        )).firstOrNull;
-                        if (value != null && value.isNotEmpty && mounted) {
-                          _done = true;
-                          Navigator.of(context).pop(value);
-                        } else if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                             SnackBar(
-                              content: Text(
-                                AppLocalizations.of(context).emberQrPagesNoQrCodeFound,
+                      const SizedBox(height: 12),
+                      MapActionPill(
+                        icon: _torch
+                            ? Icons.flashlight_off_rounded
+                            : Icons.flashlight_on_rounded,
+                        label: _torch
+                            ? AppLocalizations.of(context).emberQrPagesTorchOff
+                            : AppLocalizations.of(context).emberQrPagesTorchOn,
+                        onTap: () async {
+                          await _controller.toggleTorch();
+                          if (mounted) setState(() => _torch = !_torch);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      // Build 2095 (feature 6): decode a QR
+                      // from a gallery image — the decoded
+                      // value returns through the exact same
+                      // pop path as a camera detection, so
+                      // every import route applies unchanged.
+                      MapActionPill(
+                        icon: Icons.photo_library_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberPairingFromGallery,
+                        onTap: () async {
+                          final path = await XrayPlatform.pickImageFile();
+                          if (path == null) return;
+                          if (!mounted) {
+                            // Build 2189 (P-1): never strand the
+                            // credential cache copy on unmount.
+                            await deleteQrPickCopy(path);
+                            return;
+                          }
+                          final value = (await decodeQrValuesFromImageFile(
+                            path,
+                          )).firstOrNull;
+                          if (value != null && value.isNotEmpty && mounted) {
+                            _done = true;
+                            Navigator.of(context).pop(value);
+                          } else if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  AppLocalizations.of(context)
+                                      .emberQrPagesNoQrCodeFound,
+                                ),
                               ),
-                            ),
-                          );
-                        }
-                      },
-                    ),
+                            );
+                          }
+                        },
+                      ),
                     ],
                   ),
                 ),
@@ -732,10 +755,11 @@ Future<void> showProfileQr(BuildContext context, Profile profile) =>
 Future<void> showSubscriptionQr(BuildContext context, Subscription sub) =>
     _showQrDialog(
       context,
-      title: sub.name.isEmpty ? AppLocalizations.of(context).emberLabelSubscription : sub.name,
+      title: sub.name.isEmpty
+          ? AppLocalizations.of(context).emberLabelSubscription
+          : sub.name,
       data: sub.url,
-      hint:
-          AppLocalizations.of(context).emberQrPagesScanWithEmberOn,
+      hint: AppLocalizations.of(context).emberQrPagesScanWithEmberOn,
     );
 
 Future<void> _showQrDialog(
@@ -754,7 +778,7 @@ Future<void> _showQrDialog(
         // profile/subscription name — ellipsis, never overflow; the
         // dialog shape/background come from the app theme now.
         title: Text(
-          title,
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
           style: Ember.heading,
           overflow: TextOverflow.ellipsis,
           maxLines: 1,
@@ -793,7 +817,10 @@ Future<void> _showQrDialog(
             ),
             const SizedBox(height: 12),
             Text(
-              hint ?? l.shareQrHint,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (hint ?? l.shareQrHint),
+              ),
               style: Ember.caption,
               textAlign: TextAlign.center,
             ),

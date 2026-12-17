@@ -19,6 +19,7 @@ import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 String regionName(String code) => englishCountryNames[code] ?? code;
 
@@ -131,7 +132,10 @@ class PsiphonRegionsPanel extends StatelessWidget {
       return Semantics(
         button: true,
         selected: on,
-        label: (on && chainUnderlay) ? '$label, ${l.psiphonProxyOnly}' : label,
+        label: localizeEngineMessage(
+          AppLocalizations.of(context),
+          ((on && chainUnderlay) ? '$label, ${l.psiphonProxyOnly}' : label),
+        ),
         excludeSemantics: true,
         onTap: () => _pick(code),
         child: InkWell(
@@ -149,7 +153,10 @@ class PsiphonRegionsPanel extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        label,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (label),
+                        ),
                         style: TextStyle(
                           // Batch 4 (pro6-psiphon): the sample's
                           // typographic row scale (was fontDisplay).
@@ -398,14 +405,17 @@ class PsiphonAboutView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        state.connected && psiphon.trafficProven
-                            ? l.statusConnected
-                            : state.connected
-                            ? AppLocalizations.of(context)
-                                  .emberShellTunnelUpNotProven
-                            : state.running
-                            ? l.stateConnecting
-                            : l.statusDisconnected,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.connected && psiphon.trafficProven
+                              ? l.statusConnected
+                              : state.connected
+                              ? AppLocalizations.of(context)
+                                    .emberShellTunnelUpNotProven
+                              : state.running
+                              ? l.stateConnecting
+                              : l.statusDisconnected),
+                        ),
                         style: Ember.heading,
                       ),
                     ],
@@ -413,13 +423,22 @@ class PsiphonAboutView extends StatelessWidget {
                   if (state.region.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      '${l.psiphonExitRegion}: ${regionName(state.region)}',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${l.psiphonExitRegion}: ${regionName(state.region)}'),
+                      ),
                       style: Ember.body,
                     ),
                   ],
                   if (exit != null) ...[
                     const SizedBox(height: 6),
-                    Text(exit.line, style: Ember.body),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (exit.line),
+                      ),
+                      style: Ember.body,
+                    ),
                   ],
                   if (state.upBytes > 0 || state.downBytes > 0) ...[
                     const SizedBox(height: 6),
@@ -434,7 +453,13 @@ class PsiphonAboutView extends StatelessWidget {
                             color: Ember.dim,
                           ),
                           const SizedBox(width: 3),
-                          Text(fmtBytes(state.downBytes), style: Ember.body),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (fmtBytes(state.downBytes)),
+                            ),
+                            style: Ember.body,
+                          ),
                           const SizedBox(width: 10),
                           const Icon(
                             Icons.arrow_upward_rounded,
@@ -442,7 +467,13 @@ class PsiphonAboutView extends StatelessWidget {
                             color: Ember.dim,
                           ),
                           const SizedBox(width: 3),
-                          Text(fmtBytes(state.upBytes), style: Ember.body),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (fmtBytes(state.upBytes)),
+                            ),
+                            style: Ember.body,
+                          ),
                         ],
                       ),
                     ),
@@ -450,12 +481,16 @@ class PsiphonAboutView extends StatelessWidget {
                   if (!state.vpnMode && state.running) ...[
                     const SizedBox(height: 8),
                     Text(
-                      // Build 2095 (whole-app journey audit
-                      // #30): SOCKS only — the HTTP proxy half
-                      // of this line named a port the bundled
-                      // core does not serve.
-                      AppLocalizations.of(context).emberPsiphonPagesSocks12700(
-                        (latDigits(PsiphonPlatform.socksPort)).toString(),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ( // Build 2095 (whole-app journey audit
+                        // #30): SOCKS only — the HTTP proxy half
+                        // of this line named a port the bundled
+                        // core does not serve.
+                        AppLocalizations.of(context)
+                            .emberPsiphonPagesSocks12700(
+                              (latDigits(PsiphonPlatform.socksPort)).toString(),
+                            )),
                       ),
                       style: Ember.caption,
                     ),
@@ -467,8 +502,11 @@ class PsiphonAboutView extends StatelessWidget {
                   if (state.killSwitchHeld) ...[
                     const SizedBox(height: 8),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesKillSwitchHoldingThe,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesKillSwitchHoldingThe),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -744,7 +782,10 @@ class _PsiphonSettingsPageState extends State<PsiphonSettingsPage> {
                                   ),
                                   alignment: Alignment.centerLeft,
                                   child: Text(
-                                    labels[m]!,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (labels[m]!),
+                                    ),
                                     style: Ember.body.copyWith(
                                       color: settings.bridgeMode == m
                                           ? Ember.orange
@@ -886,8 +927,14 @@ class _SwitchRow extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(label, style: Ember.body),
-              Text(hint, style: Ember.caption),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
+                style: Ember.body,
+              ),
+              Text(
+                localizeEngineMessage(AppLocalizations.of(context), (hint)),
+                style: Ember.caption,
+              ),
             ],
           ),
         ),
@@ -924,14 +971,19 @@ class _SettingsRow extends StatelessWidget {
         children: [
           Icon(icon, size: 20, color: Ember.orange),
           const SizedBox(width: 11),
-          Expanded(child: Text(label, style: Ember.body)),
+          Expanded(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              style: Ember.body,
+            ),
+          ),
           if (value != null) ...[
             // Build 2074 (audit item 16): the value is bounded
             // — a long region/method name ellipsizes instead
             // of overflowing the row.
             Flexible(
               child: Text(
-                value!,
+                localizeEngineMessage(AppLocalizations.of(context), (value!)),
                 style: Ember.dimStyle,
                 overflow: TextOverflow.ellipsis,
                 maxLines: 1,
@@ -984,10 +1036,13 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
           ),
           children: [
             Text(
-              selected.isEmpty
-                  ? l.psiphonTransportsAuto
-                  : '${latDigits(selected.length)} / '
-                        '${latDigits(psiphonTransports.length)}',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (selected.isEmpty
+                    ? l.psiphonTransportsAuto
+                    : '${latDigits(selected.length)} / '
+                          '${latDigits(psiphonTransports.length)}'),
+              ),
               style: Ember.caption,
             ),
             const SizedBox(height: 10),
@@ -1000,7 +1055,10 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                     if (i > 0) const Divider(color: Ember.line, height: 1),
                     Semantics(
                       checked: selected.contains(psiphonTransports[i].value),
-                      label: psiphonTransportLabel(l, psiphonTransports[i]),
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (psiphonTransportLabel(l, psiphonTransports[i])),
+                      ),
                       excludeSemantics: true,
                       onTap: () async {
                         final t = psiphonTransports[i];
@@ -1033,9 +1091,12 @@ class _PsiphonTransportsPageState extends State<PsiphonTransportsPage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  psiphonTransportLabel(
-                                    l,
-                                    psiphonTransports[i],
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (psiphonTransportLabel(
+                                      l,
+                                      psiphonTransports[i],
+                                    )),
                                   ),
                                   style: Ember.body,
                                 ),
@@ -1176,8 +1237,11 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                     blur: false,
                     padding: const EdgeInsets.all(13),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesTheLogsCouldNot,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesTheLogsCouldNot),
+                      ),
                       style: Ember.body,
                     ),
                   ),
@@ -1221,7 +1285,10 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                   blur: false,
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    text.isEmpty ? l.noLogs : text,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (text.isEmpty ? l.noLogs : text),
+                    ),
                     style: Ember.caption.copyWith(fontFamily: 'monospace'),
                   ),
                 ),
@@ -1334,10 +1401,13 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Text(
-                  AppLocalizations.of(
-                    context,
-                  ).emberPsiphonPagesLastWinnerOnThis(
-                    psiphonMethodLabel(AppLocalizations.of(context), winner),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(
+                      context,
+                    ).emberPsiphonPagesLastWinnerOnThis(
+                      psiphonMethodLabel(AppLocalizations.of(context), winner),
+                    )),
                   ),
                   style: Ember.caption,
                 ),
@@ -1357,9 +1427,11 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
                       button: true,
                       selected:
                           settings.method == psiphonMethods.keys.elementAt(i),
-                      label:
-                          '${psiphonMethodLabel(AppLocalizations.of(context), psiphonMethods.keys.elementAt(i))}, '
-                          '${_hintsFor(AppLocalizations.of(context))[psiphonMethods.keys.elementAt(i)] ?? ''}',
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${psiphonMethodLabel(AppLocalizations.of(context), psiphonMethods.keys.elementAt(i))}, '
+                            '${_hintsFor(AppLocalizations.of(context))[psiphonMethods.keys.elementAt(i)] ?? ''}'),
+                      ),
                       excludeSemantics: true,
                       onTap: () => _pick(psiphonMethods.keys.elementAt(i)),
                       child: InkWell(
@@ -1373,17 +1445,25 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      psiphonMethodLabel(
+                                      localizeEngineMessage(
                                         AppLocalizations.of(context),
-                                        psiphonMethods.keys.elementAt(i),
+                                        (psiphonMethodLabel(
+                                          AppLocalizations.of(context),
+                                          psiphonMethods.keys.elementAt(i),
+                                        )),
                                       ),
                                       style: Ember.body,
                                     ),
                                     Text(
-                                      _hintsFor(
-                                            AppLocalizations.of(context),
-                                          )[psiphonMethods.keys.elementAt(i)] ??
-                                          '',
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (_hintsFor(
+                                              AppLocalizations.of(context),
+                                            )[psiphonMethods.keys.elementAt(
+                                              i,
+                                            )] ??
+                                            ''),
+                                      ),
                                       style: Ember.caption,
                                     ),
                                   ],
@@ -1412,21 +1492,28 @@ class _PsiphonMethodPageState extends State<PsiphonMethodPage> {
             ),
             const SizedBox(height: 18),
             Text(
-              AppLocalizations.of(context)
-                  .emberPsiphonPagesPersonalConduitPairing,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberPsiphonPagesPersonalConduitPairing),
+              ),
               style: Ember.heading,
             ),
             const SizedBox(height: 6),
             Text(
-              settings.compartmentId.isEmpty
-                  ? AppLocalizations.of(context).emberPsiphonPagesPasteAFriendS
-                  : AppLocalizations.of(context).emberPsiphonPagesPaired(
-                      (settings.compartmentName.isEmpty
-                              ? AppLocalizations.of(context)
-                                    .emberPsiphonPagesAStation
-                              : settings.compartmentName)
-                          .toString(),
-                    ),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (settings.compartmentId.isEmpty
+                    ? AppLocalizations.of(context)
+                          .emberPsiphonPagesPasteAFriendS
+                    : AppLocalizations.of(context).emberPsiphonPagesPaired(
+                        (settings.compartmentName.isEmpty
+                                ? AppLocalizations.of(context)
+                                      .emberPsiphonPagesAStation
+                                : settings.compartmentName)
+                            .toString(),
+                      )),
+              ),
               style: Ember.caption,
             ),
             const SizedBox(height: 10),
@@ -1584,8 +1671,11 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
               ),
               children: [
                 Text(
-                  AppLocalizations.of(context)
-                      .emberPsiphonPagesEachEntryIsTested,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberPsiphonPagesEachEntryIsTested),
+                  ),
                   style: Ember.caption,
                 ),
                 const SizedBox(height: 10),
@@ -1634,8 +1724,11 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberPsiphonPagesNoEdgesYetThe,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberPsiphonPagesNoEdgesYetThe),
+                            ),
                             style: Ember.caption,
                           ),
                         ),
@@ -1650,23 +1743,29 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      ranked[i].address,
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (ranked[i].address),
+                                      ),
                                       style: Ember.body,
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     Text(
-                                      ranked[i].provider == 'custom'
-                                          ? AppLocalizations.of(
-                                              context,
-                                            ).emberPsiphonPagesCustomTestOnlySni(
-                                              (ranked[i].sni).toString(),
-                                            )
-                                          : AppLocalizations.of(
-                                              context,
-                                            ).emberPsiphonPagesSni(
-                                              (ranked[i].provider).toString(),
-                                              (ranked[i].sni).toString(),
-                                            ),
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (ranked[i].provider == 'custom'
+                                            ? AppLocalizations.of(
+                                                context,
+                                              ).emberPsiphonPagesCustomTestOnlySni(
+                                                (ranked[i].sni).toString(),
+                                              )
+                                            : AppLocalizations.of(
+                                                context,
+                                              ).emberPsiphonPagesSni(
+                                                (ranked[i].provider).toString(),
+                                                (ranked[i].sni).toString(),
+                                              )),
+                                      ),
                                       style: Ember.caption,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -1674,13 +1773,16 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                                 ),
                               ),
                               Text(
-                                ranked[i].lastTestAtMs == 0
-                                    ? AppLocalizations.of(context)
-                                          .emberProfileEditorNotTested
-                                    : ranked[i].lastOk
-                                    ? '${latDigits('${ranked[i].lastMs}')} ms'
-                                    : AppLocalizations.of(context)
-                                          .emberServersFailed,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (ranked[i].lastTestAtMs == 0
+                                      ? AppLocalizations.of(context)
+                                            .emberProfileEditorNotTested
+                                      : ranked[i].lastOk
+                                      ? '${latDigits('${ranked[i].lastMs}')} ms'
+                                      : AppLocalizations.of(context)
+                                            .emberServersFailed),
+                                ),
                                 style: ranked[i].lastOk
                                     ? Ember.body
                                     : Ember.caption,

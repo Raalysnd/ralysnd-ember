@@ -11,6 +11,7 @@
 /// plainly if it is opened with no history behind it.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/traffic_history.dart';
@@ -18,6 +19,7 @@ import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import '../format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class TrafficHistoryPage extends StatefulWidget {
   const TrafficHistoryPage({super.key, required this.xray});
@@ -132,95 +134,132 @@ class _TrafficHistoryPageState extends State<TrafficHistoryPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberSettingsTrafficHistory, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsTrafficHistory,
+          style: Ember.heading,
+        ),
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-        children: [
-          if (store == null)
-            // Build 2116 (AP-17): the shared loading
-            // treatment — orange spinner + caption. These
-            // were the only two pages with a bare text.
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: Center(
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
+          ),
+          children: [
+            if (store == null)
+              // Build 2116 (AP-17): the shared loading
+              // treatment — orange spinner + caption. These
+              // were the only two pages with a bare text.
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
+                child: Center(
+                  child: Column(
+                    children: [
+                      const CircularProgressIndicator(color: Ember.orange),
+                      const SizedBox(height: 12),
+                      Text(
+                        AppLocalizations.of(context).emberBatteryReportLoading,
+                        style: Ember.caption,
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else if (ids.isEmpty)
+              GlassCard(
+                child: Text(
+                  AppLocalizations.of(context)
+                      .emberTrafficHistoryPageNothingRecordedYetTraffic,
+                  style: Ember.body,
+                ),
+              )
+            else ...[
+              Wrap(
+                spacing: 7,
+                runSpacing: 7,
+                children: [
+                  for (final id in ids)
+                    EmberChip(
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (_profile(id)?.name ??
+                            AppLocalizations.of(context)
+                                .emberTrafficHistoryPageDeletedConfig),
+                      ),
+                      selected: id == selected,
+                      onTap: () => setState(() => _profileId = id),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 7,
+                children: [
+                  for (final r in _Range.values)
+                    EmberChip(
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (r.label(AppLocalizations.of(context))),
+                      ),
+                      selected: r == _range,
+                      onTap: () => setState(() => _range = r),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              GlassCard(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const CircularProgressIndicator(color: Ember.orange),
-                    const SizedBox(height: 12),
-                    Text(AppLocalizations.of(context).emberBatteryReportLoading, style: Ember.caption),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberTrafficHistoryPageInTheLast(
+                            (formatBytes(totals.up + totals.down)).toString(),
+                            (_range.label(AppLocalizations.of(context)))
+                                .toString(),
+                          ),
+                      style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberTrafficHistoryPageUpDown(
+                            (formatBytes(totals.up)).toString(),
+                            (formatBytes(totals.down)).toString(),
+                          ),
+                      style: Ember.body,
+                    ),
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      height: 140,
+                      child: CustomPaint(
+                        painter: _TrafficBarsPainter(bars),
+                        size: Size.infinite,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        _legend(
+                          Ember.orange,
+                          AppLocalizations.of(context).download,
+                        ),
+                        const SizedBox(width: 16),
+                        _legend(
+                          Ember.amber,
+                          AppLocalizations.of(context).emberLabelUpload,
+                        ),
+                      ],
+                    ),
                   ],
                 ),
               ),
-            )
-          else if (ids.isEmpty)
-            GlassCard(
-              child: Text(
-                AppLocalizations.of(context).emberTrafficHistoryPageNothingRecordedYetTraffic,
-                style: Ember.body,
-              ),
-            )
-          else ...[
-            Wrap(
-              spacing: 7,
-              runSpacing: 7,
-              children: [
-                for (final id in ids)
-                  EmberChip(
-                    label: _profile(id)?.name ?? AppLocalizations.of(context).emberTrafficHistoryPageDeletedConfig,
-                    selected: id == selected,
-                    onTap: () => setState(() => _profileId = id),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 7,
-              children: [
-                for (final r in _Range.values)
-                  EmberChip(
-                    label: r.label(AppLocalizations.of(context)),
-                    selected: r == _range,
-                    onTap: () => setState(() => _range = r),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            GlassCard(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppLocalizations.of(context).emberTrafficHistoryPageInTheLast((formatBytes(totals.up + totals.down)).toString(), (_range.label(AppLocalizations.of(context))).toString()),
-                    style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    AppLocalizations.of(context).emberTrafficHistoryPageUpDown((formatBytes(totals.up)).toString(), (formatBytes(totals.down)).toString()),
-                    style: Ember.body,
-                  ),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 140,
-                    child: CustomPaint(
-                      painter: _TrafficBarsPainter(bars),
-                      size: Size.infinite,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _legend(Ember.orange, AppLocalizations.of(context).download),
-                      const SizedBox(width: 16),
-                      _legend(Ember.amber, AppLocalizations.of(context).emberLabelUpload),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+            ],
           ],
-        ],
-      )),
+        ),
+      ),
     );
   }
 
@@ -237,7 +276,10 @@ class _TrafficHistoryPageState extends State<TrafficHistoryPage> {
           ),
         ),
         const SizedBox(width: 6),
-        Text(label, style: Ember.caption),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: Ember.caption,
+        ),
       ],
     );
   }

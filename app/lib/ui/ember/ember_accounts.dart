@@ -29,6 +29,7 @@ import 'map_widgets.dart';
 import 'mozilla_bootstrap.dart';
 import 'profile_row.dart';
 import 'qr_pages.dart' show showSubscriptionQr;
+import '../../l10n/engine_message_localizer.dart';
 
 class EmberAccounts extends StatelessWidget {
   const EmberAccounts({
@@ -138,7 +139,10 @@ class _MozillaAccounts extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: Text(
-                    l.modeMozilla.isEmpty ? '?' : l.modeMozilla[0],
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (l.modeMozilla.isEmpty ? '?' : l.modeMozilla[0]),
+                    ),
                     style: Ember.hero.copyWith(color: Ember.orange),
                   ),
                 ),
@@ -299,7 +303,10 @@ void _accountActionFailed(BuildContext context, Object e) {
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(
-        text.length > 160 ? '${text.substring(0, 160)}\u2026' : text,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (text.length > 160 ? '${text.substring(0, 160)}\u2026' : text),
+        ),
       ),
       duration: const Duration(seconds: 5),
     ),
@@ -459,7 +466,10 @@ class _AccountCard extends StatelessWidget {
                     const SizedBox(width: 14),
                     Expanded(
                       child: Text(
-                        maskEmail(label),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (maskEmail(label)),
+                        ),
                         style: Ember.heading.copyWith(
                           fontSize: Ember.fontTitle,
                         ),
@@ -559,11 +569,14 @@ class _AccountCard extends StatelessWidget {
                           PopupMenuItem(
                             value: account.enabled ? 'disable' : 'enable',
                             child: Text(
-                              account.enabled
-                                  ? AppLocalizations.of(context)
-                                        .emberAccountsTurnOff
-                                  : AppLocalizations.of(context)
-                                        .emberAccountsTurnOn,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (account.enabled
+                                    ? AppLocalizations.of(context)
+                                          .emberAccountsTurnOff
+                                    : AppLocalizations.of(context)
+                                          .emberAccountsTurnOn),
+                              ),
                             ),
                           ),
                           PopupMenuItem(
@@ -580,8 +593,11 @@ class _AccountCard extends StatelessWidget {
                             vertical: 14,
                           ),
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberAccountsManageLabel,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberAccountsManageLabel),
+                            ),
                             style: Ember.microLabelOrange,
                           ),
                         ),
@@ -611,7 +627,15 @@ class _AccountCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(statusText, style: Ember.body)),
+                    Expanded(
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (statusText),
+                        ),
+                        style: Ember.body,
+                      ),
+                    ),
                   ],
                 ),
                 if (account.needsSignIn) ...[
@@ -695,11 +719,20 @@ class _AccountCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.baseline,
                       textBaseline: TextBaseline.alphabetic,
                       children: [
-                        Text(remainingParts.first, style: Ember.numeral),
+                        Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (remainingParts.first),
+                          ),
+                          style: Ember.numeral,
+                        ),
                         if (remainingParts.length > 1) ...[
                           const SizedBox(width: 6),
                           Text(
-                            remainingParts.sublist(1).join(' '),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (remainingParts.sublist(1).join(' ')),
+                            ),
                             style: Ember.heading.copyWith(
                               fontWeight: FontWeight.w300,
                             ),
@@ -709,8 +742,11 @@ class _AccountCard extends StatelessWidget {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberAccountsRemainingLabel,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberAccountsRemainingLabel),
+                            ),
                             style: Ember.microLabel,
                           ),
                         ),
@@ -833,8 +869,11 @@ class _V2raySubsState extends State<_V2raySubs> {
       builder: (dialogContext) => AlertDialog(
         title: Text(l.deleteSubscription, style: Ember.heading),
         content: Text(
-          AppLocalizations.of(context)
-              .emberAccountsDeleteAndRemoveIts((sub.name).toString()),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (AppLocalizations.of(context)
+                .emberAccountsDeleteAndRemoveIts((sub.name).toString())),
+          ),
           style: Ember.body,
         ),
         actions: [
@@ -859,8 +898,13 @@ class _V2raySubsState extends State<_V2raySubs> {
       await xray.deleteSubscription(sub);
     } on StateError catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (e.message)),
+            ),
+          ),
+        );
       }
     }
   }
@@ -878,11 +922,14 @@ class _V2raySubsState extends State<_V2raySubs> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              subFailureText2159(
-                e,
-                resilient: xray.settings.subResilientDownload,
-                fallback: l.subUpdateFailed,
-                host: Uri.tryParse(sub.url)?.host ?? '',
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (subFailureText2159(
+                  e,
+                  resilient: xray.settings.subResilientDownload,
+                  fallback: l.subUpdateFailed,
+                  host: Uri.tryParse(sub.url)?.host ?? '',
+                )),
               ),
             ),
             duration: const Duration(seconds: 6),
@@ -914,8 +961,11 @@ class _V2raySubsState extends State<_V2raySubs> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)
-                  .emberServersStoppingPreviousScanTapAgain,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberServersStoppingPreviousScanTapAgain),
+              ),
             ),
           ),
         );
@@ -1067,7 +1117,10 @@ class _V2raySubsState extends State<_V2raySubs> {
                 () => Padding(
                   padding: const EdgeInsets.fromLTRB(0, 4, 0, 12),
                   child: Text(
-                    subEmptyStateText2170(l, sub, 0) ?? l.noProfilesYet,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (subEmptyStateText2170(l, sub, 0) ?? l.noProfilesYet),
+                    ),
                     style: Ember.caption,
                   ),
                 )
@@ -1163,19 +1216,23 @@ class _V2raySubsState extends State<_V2raySubs> {
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      r.failed == 0
-                                          ? AppLocalizations.of(
-                                              context,
-                                            ).emberAccountsAllSubscriptionsUpdated(
-                                              (latDigits(r.updated)).toString(),
-                                            )
-                                          : AppLocalizations.of(context)
-                                                .emberAccountsUpdatedFailed(
-                                                  (latDigits(r.updated))
-                                                      .toString(),
-                                                  (latDigits(r.failed))
-                                                      .toString(),
-                                                ),
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (r.failed == 0
+                                            ? AppLocalizations.of(
+                                                context,
+                                              ).emberAccountsAllSubscriptionsUpdated(
+                                                (latDigits(r.updated))
+                                                    .toString(),
+                                              )
+                                            : AppLocalizations.of(context)
+                                                  .emberAccountsUpdatedFailed(
+                                                    (latDigits(r.updated))
+                                                        .toString(),
+                                                    (latDigits(r.failed))
+                                                        .toString(),
+                                                  )),
+                                      ),
                                     ),
                                   ),
                                 );
@@ -1200,8 +1257,10 @@ class _V2raySubsState extends State<_V2raySubs> {
                           children: [
                             for (final sub in subs) ...[
                               EmberChip(
-                                label:
-                                    '${sub.name} · ${latDigits(xray.profileCountOf(sub))}',
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  ('${sub.name} · ${latDigits(xray.profileCountOf(sub))}'),
+                                ),
                                 selected: sel != null && sub.id == sel.id,
                                 onTap: () =>
                                     setState(() => _selectedSubId = sub.id),
@@ -1209,8 +1268,10 @@ class _V2raySubsState extends State<_V2raySubs> {
                               const SizedBox(width: 6),
                             ],
                             EmberChip(
-                              label: AppLocalizations.of(context)
-                                  .emberAccountsAdd,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context).emberAccountsAdd),
+                              ),
                               onTap: () =>
                                   showAddSubscriptionSheet(context, xray),
                             ),
@@ -1445,14 +1506,20 @@ class _SubBandState extends State<_SubBand> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalizations.of(sheetContext)
-                          .emberAccountsBalancerReserves,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(sheetContext)
+                            .emberAccountsBalancerReserves),
+                      ),
                       style: Ember.heading,
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      AppLocalizations.of(sheetContext)
-                          .emberAccountsBalancerReservesSub,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(sheetContext)
+                            .emberAccountsBalancerReservesSub),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 10),
@@ -1490,12 +1557,18 @@ class _SubBandState extends State<_SubBand> {
                                   }
                                 : null,
                             title: Text(
-                              p.displayName,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (p.displayName),
+                              ),
                               style: Ember.body,
                               overflow: TextOverflow.ellipsis,
                             ),
                             subtitle: Text(
-                              '${p.address}:${latDigits(p.port)}',
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ('${p.address}:${latDigits(p.port)}'),
+                              ),
                               style: Ember.caption,
                               overflow: TextOverflow.ellipsis,
                             ),
@@ -1561,7 +1634,10 @@ class _SubBandState extends State<_SubBand> {
               children: [
                 Expanded(
                   child: Text(
-                    sub.name,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (sub.name),
+                    ),
                     style: const TextStyle(
                       fontSize: Ember.fontHeadline,
                       color: MapUi.text,
@@ -1570,8 +1646,11 @@ class _SubBandState extends State<_SubBand> {
                   ),
                 ),
                 Text(
-                  AppLocalizations.of(context)
-                      .emberAccountsNodes((latDigits(count)).toString()),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberAccountsNodes((latDigits(count)).toString())),
+                  ),
                   style: Ember.caption,
                 ),
                 const SizedBox(width: 4),
@@ -1595,36 +1674,51 @@ class _SubBandState extends State<_SubBand> {
                       PopupMenuItem(
                         value: 'fastest',
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberAccountsKeepOnlyTheFastestu2026,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberAccountsKeepOnlyTheFastestu2026),
+                          ),
                         ),
                       ),
                       PopupMenuItem(
                         value: 'qr',
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberAccountsShareAsQrCode,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberAccountsShareAsQrCode),
+                          ),
                         ),
                       ),
                       PopupMenuItem(
                         value: 'edit',
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberAccountsEditSubscriptionu2026,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberAccountsEditSubscriptionu2026),
+                          ),
                         ),
                       ),
                       PopupMenuItem(
                         value: 'copyurl',
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberAccountsCopySubscriptionUrl,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberAccountsCopySubscriptionUrl),
+                          ),
                         ),
                       ),
                       PopupMenuItem(
                         value: 'export',
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberAccountsExportThisGroup,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberAccountsExportThisGroup),
+                          ),
                         ),
                       ),
                       PopupMenuItem(
@@ -1669,22 +1763,31 @@ class _SubBandState extends State<_SubBand> {
                     TextSpan(
                       children: [
                         if (ago.isNotEmpty)
-                          TextSpan(text: ago, style: Ember.caption),
+                          TextSpan(
+                            text: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (ago),
+                            ),
+                            style: Ember.caption,
+                          ),
                         if (health.tested > 0) ...[
                           if (ago.isNotEmpty)
                             TextSpan(text: ' · ', style: Ember.caption),
                           TextSpan(
-                            text: health.dead
-                                ? AppLocalizations.of(context)
-                                      .emberAccountsNoWorkingNodesEvery
-                                // Build 2096 (post-2095 audit
-                                // L9): the denominator is the
-                                // TESTED count.
-                                : AppLocalizations.of(context)
-                                      .emberAccountsOfTestedNodesWorking(
-                                        (latDigits(health.alive)).toString(),
-                                        (latDigits(health.tested)).toString(),
-                                      ),
+                            text: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (health.dead
+                                  ? AppLocalizations.of(context)
+                                        .emberAccountsNoWorkingNodesEvery
+                                  // Build 2096 (post-2095 audit
+                                  // L9): the denominator is the
+                                  // TESTED count.
+                                  : AppLocalizations.of(context)
+                                        .emberAccountsOfTestedNodesWorking(
+                                          (latDigits(health.alive)).toString(),
+                                          (latDigits(health.tested)).toString(),
+                                        )),
+                            ),
                             style: Ember.caption.copyWith(
                               color: health.dead ? Ember.red : MapUi.pingGreen,
                             ),
@@ -1697,12 +1800,15 @@ class _SubBandState extends State<_SubBand> {
                 ),
                 if (sub.expireEpochSec > 0)
                   Text(
-                    expired
-                        ? AppLocalizations.of(context).emberLabelExpired
-                        : daysLeft > 0
-                        ? l.daysLeft(latDigits(daysLeft))
-                        : AppLocalizations.of(context)
-                              .emberAccountsExpiresToday,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (expired
+                          ? AppLocalizations.of(context).emberLabelExpired
+                          : daysLeft > 0
+                          ? l.daysLeft(latDigits(daysLeft))
+                          : AppLocalizations.of(context)
+                                .emberAccountsExpiresToday),
+                    ),
                     style: Ember.caption.copyWith(
                       color: sub.quotaLow ? Ember.red : null,
                     ),
@@ -1808,8 +1914,11 @@ class _SubBandState extends State<_SubBand> {
                                 ),
                               )
                             : Text(
-                                AppLocalizations.of(context)
-                                    .emberAccountsUpdate,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberAccountsUpdate),
+                                ),
                                 style: TextStyle(
                                   fontSize: Ember.fontSmall,
                                   fontWeight: FontWeight.w700,
@@ -1824,9 +1933,12 @@ class _SubBandState extends State<_SubBand> {
                           minimumSize: const Size(48, 48),
                         ),
                         child: Text(
-                          widget.pinging
-                              ? AppLocalizations.of(context).emberLabelStop
-                              : AppLocalizations.of(context).pingLabel,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (widget.pinging
+                                ? AppLocalizations.of(context).emberLabelStop
+                                : AppLocalizations.of(context).pingLabel),
+                          ),
                           style: actionStyle,
                         ),
                       ),
@@ -1872,13 +1984,16 @@ class _SubBandState extends State<_SubBand> {
                 children: [
                   Expanded(
                     child: Text(
-                      reserveCount == 0
-                          ? AppLocalizations.of(context)
-                                .emberAccountsReservesNone
-                          : AppLocalizations.of(context)
-                                .emberAccountsReservesHeldBack(
-                                  latDigits(reserveCount).toString(),
-                                ),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (reserveCount == 0
+                            ? AppLocalizations.of(context)
+                                  .emberAccountsReservesNone
+                            : AppLocalizations.of(context)
+                                  .emberAccountsReservesHeldBack(
+                                    latDigits(reserveCount).toString(),
+                                  )),
+                      ),
                       style: Ember.caption,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -1908,15 +2023,18 @@ class _SubBandState extends State<_SubBand> {
             // never read by any UI until now.
             const SizedBox(height: 8),
             Text(
-              pingSummaryText(
-                l,
-                sub.bestPingName,
-                sub.bestPingMs,
-                sub.lastPingMs,
-                // Build 2184 (Low 6): the same profiles the
-                // rows/health line read, so the summary can
-                // never say "Not tested yet" over tested rows.
-                profiles: profiles,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (pingSummaryText(
+                  l,
+                  sub.bestPingName,
+                  sub.bestPingMs,
+                  sub.lastPingMs,
+                  // Build 2184 (Low 6): the same profiles the
+                  // rows/health line read, so the summary can
+                  // never say "Not tested yet" over tested rows.
+                  profiles: profiles,
+                )),
               ),
               style: Ember.caption,
               overflow: TextOverflow.ellipsis,
@@ -1928,7 +2046,10 @@ class _SubBandState extends State<_SubBand> {
             if (sub.lastImportWarning.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
-                sub.lastImportWarning,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (sub.lastImportWarning),
+                ),
                 style: Ember.caption.copyWith(color: Ember.orange),
               ),
             ],
@@ -2108,10 +2229,13 @@ Future<void> showAddSubscriptionSheet(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  editing
-                      ? AppLocalizations.of(context)
-                            .emberAccountsEditSubscription
-                      : l.addSubscription,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (editing
+                        ? AppLocalizations.of(context)
+                              .emberAccountsEditSubscription
+                        : l.addSubscription),
+                  ),
                   style: Ember.heading,
                 ),
                 const SizedBox(height: 13),
@@ -2137,11 +2261,14 @@ Future<void> showAddSubscriptionSheet(
                         : () =>
                               setSheetState(() => showAdvanced = !showAdvanced),
                     child: Text(
-                      showAdvanced
-                          ? AppLocalizations.of(context)
-                                .emberAccountsAdvancedU25b4
-                          : AppLocalizations.of(context)
-                                .emberAccountsAdvancedU25be,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (showAdvanced
+                            ? AppLocalizations.of(context)
+                                  .emberAccountsAdvancedU25b4
+                            : AppLocalizations.of(context)
+                                  .emberAccountsAdvancedU25be),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.orange),
                     ),
                   ),
@@ -2222,7 +2349,10 @@ Future<void> showAddSubscriptionSheet(
                       ),
                     ),
                     child: Text(
-                      errorText!,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (errorText!),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.text),
                     ),
                   ),
@@ -2230,9 +2360,13 @@ Future<void> showAddSubscriptionSheet(
                 if (offeredPin != null) ...[
                   const SizedBox(height: 10),
                   Text(
-                    AppLocalizations.of(
-                      context,
-                    ).emberAccountsCertificateSha256((offeredPin).toString()),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberAccountsCertificateSha256(
+                            (offeredPin).toString(),
+                          )),
+                    ),
                     style: Ember.caption,
                     textDirection: TextDirection.ltr,
                   ),
@@ -2307,11 +2441,14 @@ Future<void> showAddSubscriptionSheet(
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
                                     content: Text(
-                                      editing
-                                          ? AppLocalizations.of(
-                                              context,
-                                            ).emberAccountsSubscriptionUpdated
-                                          : l.subAdded,
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (editing
+                                            ? AppLocalizations.of(
+                                                context,
+                                              ).emberAccountsSubscriptionUpdated
+                                            : l.subAdded),
+                                      ),
                                     ),
                                   ),
                                 );
@@ -2344,14 +2481,20 @@ Future<void> showAddSubscriptionSheet(
                 if (!editing) ...[
                   const SizedBox(height: 14),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberAccountsFreeVerifiedPoolsV2go,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberAccountsFreeVerifiedPoolsV2go),
+                    ),
                     style: Ember.heading,
                   ),
                   const SizedBox(height: 5),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberAccountsPublicConfigsTheV2go,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberAccountsPublicConfigsTheV2go),
+                    ),
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 9),
@@ -2361,9 +2504,13 @@ Future<void> showAddSubscriptionSheet(
                     children: [
                       for (final preset in v2goPresets)
                         EmberChip(
-                          label: preset.name.replaceFirst(
-                            AppLocalizations.of(context).emberAccountsV2goU2014,
-                            '',
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (preset.name.replaceFirst(
+                              AppLocalizations.of(context)
+                                  .emberAccountsV2goU2014,
+                              '',
+                            )),
                           ),
                           onTap: busy
                               ? null
@@ -2455,10 +2602,14 @@ Future<void> showAddSubscriptionSheet(
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text(
-                                    editing
-                                        ? AppLocalizations.of(context)
-                                              .emberAccountsSubscriptionUpdated
-                                        : l.subAdded,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (editing
+                                          ? AppLocalizations.of(
+                                              context,
+                                            ).emberAccountsSubscriptionUpdated
+                                          : l.subAdded),
+                                    ),
                                   ),
                                 ),
                               );
@@ -2538,7 +2689,10 @@ class _BusyRefreshButtonState extends State<_BusyRefreshButton> {
     child: Semantics(
       button: true,
       enabled: (_busy ? null : () => unawaited(_tap())) != null,
-      label: widget.tooltip,
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        (widget.tooltip),
+      ),
       onTap: _busy ? null : () => unawaited(_tap()),
       excludeSemantics: true,
       child: IconButton(

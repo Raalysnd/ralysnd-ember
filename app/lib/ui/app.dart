@@ -21,6 +21,7 @@ import 'servers_page.dart';
 import 'settings_page.dart';
 import 'welcome_page.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 ThemeData _theme(Brightness brightness, Locale locale) {
   final scheme = ColorScheme.fromSeed(
@@ -244,8 +245,11 @@ class _ShellState extends State<Shell> {
       Widget accountsIcon(IconData icon) => Badge(
         isLabelVisible: needsAttention > 0,
         label: Text(
-          AppLocalizations.of(context)
-              .emberAppText((needsAttention).toString()),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (AppLocalizations.of(context)
+                .emberAppText((needsAttention).toString())),
+          ),
         ),
         child: Icon(icon),
       );
@@ -370,7 +374,12 @@ class _ShellState extends State<Shell> {
                   NavigationRailDestination(
                     icon: icon,
                     selectedIcon: selected,
-                    label: Text(label),
+                    label: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (label),
+                      ),
+                    ),
                   ),
               ],
               // The traffic at the bottom of the menu; in a short window the
@@ -456,7 +465,10 @@ class _TrafficCard extends StatelessWidget {
       children: [
         Icon(icon, size: 14, color: color),
         const Spacer(),
-        Text(text, style: value),
+        Text(
+          localizeEngineMessage(AppLocalizations.of(context), (text)),
+          style: value,
+        ),
       ],
     );
     return Container(
@@ -469,7 +481,10 @@ class _TrafficCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: theme.textTheme.labelMedium),
+          Text(
+            localizeEngineMessage(AppLocalizations.of(context), (title)),
+            style: theme.textTheme.labelMedium,
+          ),
           const SizedBox(height: 4),
           line(Icons.arrow_upward_rounded, StatusColors.good, up),
           line(Icons.arrow_downward_rounded, theme.colorScheme.primary, down),
@@ -591,7 +606,10 @@ class _NoCore extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                describeProblem(l, problem),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (describeProblem(l, problem)),
+                ),
                 textAlign: TextAlign.center,
                 style: emberHosted
                     ? Ember.dimStyle

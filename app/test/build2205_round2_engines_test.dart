@@ -164,8 +164,17 @@ void main() {
     test('supervision time-based, aux supervised (37/N9)', () {
       final c = _read('lib/xray/xray_controller.dart');
       expect(c, contains('superviseDue'));
-      expect(c, contains('_dnsCryptUnreadyTicks'));
-      expect(c, contains('_zapretUnreadyTicks'));
+      // PIN UPDATED 2208r3: 2208r2 A5/F1 unified the
+      // per-helper tick counters into the supervision-
+      // owned _helperUnreadyTicks map (an overlapping
+      // tick could overwrite a newer count with its
+      // stale caller-assigned one) — both aux helpers
+      // still supervise through _superviseHelper with
+      // their own tags, two unready checks to restart.
+      expect(c, contains('_helperUnreadyTicks'));
+      expect(c, contains("tag: 'dnscrypt'"));
+      expect(c, contains("tag: 'zapret'"));
+      expect('_superviseHelper('.allMatches(c).length, greaterThanOrEqualTo(2));
     });
   });
 }

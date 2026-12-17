@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../core/ports.dart';
 import '../l10n/app_localizations.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// Asks for a port: in place of [taken], with a free one filled in, or to
 /// change the [current] one, starting from it. The chosen port, or null
@@ -100,7 +101,12 @@ class _PortDialogState extends State<_PortDialog> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
-              _changing ? l.portChangeBody : l.portDialogBody('$_takenPort'),
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_changing
+                    ? l.portChangeBody
+                    : l.portDialogBody('$_takenPort')),
+              ),
             ),
             const SizedBox(height: 16),
             TextField(
@@ -111,7 +117,10 @@ class _PortDialogState extends State<_PortDialog> {
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: InputDecoration(
                 labelText: l.portLabel,
-                errorText: _error,
+                errorText: localizeEngineMessageOrNull(
+                  AppLocalizations.of(context),
+                  (_error),
+                ),
                 border: const OutlineInputBorder(),
               ),
               onChanged: (_) => setState(() => _error = null),

@@ -9,6 +9,7 @@ import '../core/models.dart';
 import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The server list, one choice in one list: Recommended and Fastest, which
 /// the app picks, then the locations with their real delay. A tap on a row
@@ -198,13 +199,21 @@ class _ServersPageState extends State<ServersPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.speed_rounded, size: 18),
-            label: Text(_testing ? l.testingDelay : l.testDelay),
+            label: Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_testing ? l.testingDelay : l.testDelay),
+              ),
+            ),
           ),
         ),
         if (delayLine != null)
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
-            child: Text(delayLine, style: muted),
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (delayLine)),
+              style: muted,
+            ),
           ),
         // Build 2183: a failed server-list refresh is shown here, in
         // plain words, instead of living only in the core's journal.
@@ -213,7 +222,10 @@ class _ServersPageState extends State<ServersPage> {
           Padding(
             padding: const EdgeInsetsDirectional.fromSTEB(4, 0, 4, 8),
             child: Text(
-              _fetchError,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_fetchError),
+              ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.error,
               ),
@@ -267,7 +279,7 @@ class _SectionHeader extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              title,
+              localizeEngineMessage(AppLocalizations.of(context), (title)),
               style: theme.textTheme.labelLarge?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
@@ -357,11 +369,14 @@ class _ChoiceRow extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: [
-        title,
-        if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
-        if (delayLabel != null && delayLabel!.isNotEmpty) delayLabel!,
-      ].join(', '),
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        ([
+          title,
+          if (subtitle != null && subtitle!.isNotEmpty) subtitle!,
+          if (delayLabel != null && delayLabel!.isNotEmpty) delayLabel!,
+        ].join(', ')),
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -381,7 +396,10 @@ class _ChoiceRow extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        title,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (title),
+                        ),
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: selected
                               ? FontWeight.w700
@@ -392,7 +410,10 @@ class _ChoiceRow extends StatelessWidget {
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
                         Text(
-                          subtitle!,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (subtitle!),
+                          ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: scheme.onSurfaceVariant,
                           ),
@@ -469,7 +490,7 @@ class _Delay extends StatelessWidget {
               child: CircularProgressIndicator(strokeWidth: 1.5, color: muted),
             )
           : Text(
-              text,
+              localizeEngineMessage(AppLocalizations.of(context), (text)),
               style: theme.textTheme.labelMedium?.copyWith(
                 color: color,
                 fontWeight: FontWeight.w700,

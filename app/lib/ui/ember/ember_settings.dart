@@ -78,6 +78,7 @@ import 'warp_settings_page.dart';
 import 'aether_pages.dart';
 import 'wireguard_pages.dart';
 import 'xray_logs_page.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2207 (rescan 2206 D4): lazy first build +
 /// hidden cache for the Settings tab; see
@@ -453,7 +454,10 @@ class EmberSettings extends StatelessWidget {
               chips: [
                 for (final n in const [1280, 1400, 1420, 1500])
                   EmberChip(
-                    label: '$n',
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ('$n'),
+                    ),
                     compact: true,
                     selected: xray.settings.tunnelMtu == n,
                     onTap: () async {
@@ -499,7 +503,10 @@ class EmberSettings extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(left: 6),
                   child: EmberChip(
-                    label: label,
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
                     compact: true,
                     selected: settings.sessionBudgetMb == mb,
                     onTap: () => settings.update(sessionBudgetMb: mb),
@@ -723,8 +730,11 @@ class EmberSettings extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              AppLocalizations.of(context)
-                                  .emberSettingsTheNotificationSettingDid,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberSettingsTheNotificationSettingDid),
+                              ),
                             ),
                           ),
                         );
@@ -881,13 +891,16 @@ const _navChevron = Icon(
 /// never the stock empty AppBar the "All settings" / "Language"
 /// rows used to push.
 Route<T> _emberPageRoute<T>(String title, Widget child) => MaterialPageRoute<T>(
-  builder: (_) => Scaffold(
+  builder: (context) => Scaffold(
     backgroundColor: Ember.bg,
     appBar: AppBar(
       backgroundColor: Colors.transparent,
       elevation: 0,
       foregroundColor: Ember.text,
-      title: Text(title, style: Ember.heading),
+      title: Text(
+        localizeEngineMessage(AppLocalizations.of(context), (title)),
+        style: Ember.heading,
+      ),
     ),
     // Build 2147 (strict-audit F1): the short, faint band.
     body: EmberBackground(bandShort: true, child: child),
@@ -1085,7 +1098,14 @@ class _PerAppRowState extends State<_PerAppRow> {
   Widget build(BuildContext context) {
     return MapSettingRow(
       label: widget.label,
-      trailing: _value == null ? _navChevron : MapValueChip(text: _value!),
+      trailing: _value == null
+          ? _navChevron
+          : MapValueChip(
+              text: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_value!),
+              ),
+            ),
       onTap: () async {
         // Build 2092 (item 41): the per-app page brings its
         // OWN Scaffold and AppBar — wrapping it in
@@ -1105,21 +1125,27 @@ class _PerAppRowState extends State<_PerAppRow> {
 /// value capsule carries the current value (round 3: the pill
 /// replaces the trailing chevron on rows that have a value;
 /// pure navigation rows keep the chevron).
-Widget _valueTrailing(String value) => MapValueChip(text: value);
+Widget _valueTrailing(String value) => Builder(
+  builder: (context) => MapValueChip(
+    text: localizeEngineMessage(AppLocalizations.of(context), (value)),
+  ),
+);
 
 /// Build 2074 (audit item 7): a value on a row that does NOT
 /// act — the WireGuard "Engine" and WARP "Endpoint" rows have
 /// no onTap, so the tappable-looking capsule lied about them.
 /// Non-actionable values render as plain dim text instead.
-Widget _plainValueTrailing(String value) => Text(
-  value,
-  style: const TextStyle(
-    fontSize: Ember.fontSmall,
-    fontWeight: FontWeight.w600,
-    color: MapUi.dim,
+Widget _plainValueTrailing(String value) => Builder(
+  builder: (context) => Text(
+    localizeEngineMessage(AppLocalizations.of(context), (value)),
+    style: const TextStyle(
+      fontSize: Ember.fontSmall,
+      fontWeight: FontWeight.w600,
+      color: MapUi.dim,
+    ),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
   ),
-  maxLines: 1,
-  overflow: TextOverflow.ellipsis,
 );
 
 /// Build 2074 (audit item 16): a chip group as a full-width
@@ -1151,7 +1177,7 @@ class _ChipGroupRow extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: const TextStyle(
                 fontSize: Ember.fontBody,
                 fontWeight: FontWeight.w500,
@@ -1161,7 +1187,10 @@ class _ChipGroupRow extends StatelessWidget {
             if (subtitle != null) ...[
               const SizedBox(height: 2),
               Text(
-                subtitle!,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (subtitle!),
+                ),
                 // Build 2092 (item 38): the micro-type
                 // floor — 11 sp at dim.
                 style: const TextStyle(
@@ -1693,14 +1722,17 @@ class _MozillaSectionState extends State<_MozillaSection> {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        verdict.proceed
-                                            ? AppLocalizations.of(
-                                                context,
-                                              ).emberSettingsTheGuardianPassIs
-                                            : verdict.message ??
-                                                  AppLocalizations.of(
-                                                    context,
-                                                  ).emberSettingsThePassCouldNot,
+                                        localizeEngineMessage(
+                                          AppLocalizations.of(context),
+                                          (verdict.proceed
+                                              ? AppLocalizations.of(
+                                                  context,
+                                                ).emberSettingsTheGuardianPassIs
+                                              : verdict.message ??
+                                                    AppLocalizations.of(
+                                                      context,
+                                                    ).emberSettingsThePassCouldNot),
+                                        ),
                                       ),
                                     ),
                                   );
@@ -1883,8 +1915,11 @@ class _MozillaSectionState extends State<_MozillaSection> {
           Padding(
             padding: const EdgeInsets.only(bottom: 7),
             child: Text(
-              AppLocalizations.of(context)
-                  .emberSettingsExperimentalMozillaSServers,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberSettingsExperimentalMozillaSServers),
+              ),
               style: TextStyle(fontSize: Ember.fontSmall, color: MapUi.dim),
             ),
           ),
@@ -2157,9 +2192,13 @@ class _XraySection extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 6),
               child: EmberChip(
-                label: tag == 'proxy'
-                    ? AppLocalizations.of(context).modeProxy
-                    : AppLocalizations.of(context).emberMozillaBootstrapDirect,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (tag == 'proxy'
+                      ? AppLocalizations.of(context).modeProxy
+                      : AppLocalizations.of(context)
+                            .emberMozillaBootstrapDirect),
+                ),
                 compact: true,
                 selected: pick.outboundTag == tag,
                 onTap: () async => _saveServicePick(
@@ -2270,7 +2309,10 @@ class _XraySection extends StatelessWidget {
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: Text(
-                AppLocalizations.of(dialogContext).closeAction,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(dialogContext).closeAction),
+                ),
                 style: const TextStyle(color: Ember.dim),
               ),
             ),
@@ -2413,15 +2455,18 @@ class _XraySection extends StatelessWidget {
                       children: [
                         for (final preset in RoutingPreset.values)
                           EmberChip(
-                            label: switch (preset) {
-                              RoutingPreset.global => l.presetGlobal,
-                              RoutingPreset.bypassLan => l.presetBypassLan,
-                              RoutingPreset.bypassIran => l.presetBypassIran,
-                              RoutingPreset.bypassChina => AppLocalizations.of(
-                                context,
-                              ).emberSettingsBypassChina,
-                              RoutingPreset.directAll => l.presetDirectAll,
-                            },
+                            label: localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (switch (preset) {
+                                RoutingPreset.global => l.presetGlobal,
+                                RoutingPreset.bypassLan => l.presetBypassLan,
+                                RoutingPreset.bypassIran => l.presetBypassIran,
+                                RoutingPreset.bypassChina =>
+                                  AppLocalizations.of(context)
+                                      .emberSettingsBypassChina,
+                                RoutingPreset.directAll => l.presetDirectAll,
+                              }),
+                            ),
                             selected: s.routingPreset == preset,
                             onTap: () async {
                               s.routingPreset = preset;
@@ -2836,7 +2881,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [1, 2, 4, 8, 16])
                       EmberChip(
-                        label: '$n',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('$n'),
+                        ),
                         compact: true,
                         selected: s.muxConcurrency == n,
                         onTap: () async {
@@ -2861,7 +2909,10 @@ class _XraySection extends StatelessWidget {
                 chips: [
                   for (final n in const [2, 4, 6, 8, 16])
                     EmberChip(
-                      label: '$n',
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('$n'),
+                      ),
                       compact: true,
                       selected: s.testAllConcurrency == n,
                       onTap: () async {
@@ -2887,7 +2938,10 @@ class _XraySection extends StatelessWidget {
                 chips: [
                   for (final n in const [3, 5, 8, 10, 15, 20])
                     EmberChip(
-                      label: '${n}s',
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${n}s'),
+                      ),
                       compact: true,
                       selected: s.delayTestTimeoutSec == n,
                       onTap: () async {
@@ -2936,7 +2990,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final p in const ['tlshello', '1-1', '1-3', '1-5'])
                       EmberChip(
-                        label: p,
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (p),
+                        ),
                         compact: true,
                         selected: s.fragmentPackets == p,
                         onTap: () async {
@@ -2954,7 +3011,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [50, 100, 200, 500])
                       EmberChip(
-                        label: '$n',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('$n'),
+                        ),
                         compact: true,
                         selected: s.fragmentLength == n,
                         onTap: () async {
@@ -2972,7 +3032,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [10, 20, 50, 100])
                       EmberChip(
-                        label: '$n',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('$n'),
+                        ),
                         compact: true,
                         selected: s.fragmentInterval == n,
                         onTap: () async {
@@ -3212,8 +3275,10 @@ class _XraySection extends StatelessWidget {
                     },
                   ),
                   EmberChip(
-                    label: AppLocalizations.of(context)
-                        .emberSettingsLegacyTunlink,
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context).emberSettingsLegacyTunlink),
+                    ),
                     compact: true,
                     selected: s.v2rayBridge == 'tunlink',
                     onTap: () async {
@@ -3277,15 +3342,20 @@ class _XraySection extends StatelessWidget {
                     .emberSettingsDialThroughTheByedpi,
                 chips: [
                   EmberChip(
-                    label: AppLocalizations.of(context)
-                        .emberMozillaBootstrapOff,
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context).emberMozillaBootstrapOff),
+                    ),
                     compact: true,
                     selected: s.byedpiHop.isEmpty,
                     onTap: () => xray.setByedpiHop(''),
                   ),
                   for (final id in zapretCandidateIds)
                     EmberChip(
-                      label: zapretStrategyLabels[id]!,
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (zapretStrategyLabels[id]!),
+                      ),
                       compact: true,
                       selected: s.byedpiHop == id,
                       onTap: () => xray.setByedpiHop(id),
@@ -3364,23 +3434,26 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final preset in RoutingPreset.values)
                       EmberChip(
-                        label: switch (preset) {
-                          RoutingPreset.global => AppLocalizations.of(
-                            context,
-                          ).presetGlobal,
-                          RoutingPreset.bypassLan => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassLan,
-                          RoutingPreset.bypassIran => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassIran,
-                          RoutingPreset.bypassChina => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassChina,
-                          RoutingPreset.directAll => AppLocalizations.of(
-                            context,
-                          ).emberSettingsDirectAll,
-                        },
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (switch (preset) {
+                            RoutingPreset.global => AppLocalizations.of(
+                              context,
+                            ).presetGlobal,
+                            RoutingPreset.bypassLan => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassLan,
+                            RoutingPreset.bypassIran => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassIran,
+                            RoutingPreset.bypassChina => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassChina,
+                            RoutingPreset.directAll => AppLocalizations.of(
+                              context,
+                            ).emberSettingsDirectAll,
+                          }),
+                        ),
                         compact: true,
                         selected: s.routingPresetWifi == preset,
                         onTap: () async {
@@ -3399,23 +3472,26 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final preset in RoutingPreset.values)
                       EmberChip(
-                        label: switch (preset) {
-                          RoutingPreset.global => AppLocalizations.of(
-                            context,
-                          ).presetGlobal,
-                          RoutingPreset.bypassLan => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassLan,
-                          RoutingPreset.bypassIran => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassIran,
-                          RoutingPreset.bypassChina => AppLocalizations.of(
-                            context,
-                          ).emberSettingsBypassChina,
-                          RoutingPreset.directAll => AppLocalizations.of(
-                            context,
-                          ).emberSettingsDirectAll,
-                        },
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (switch (preset) {
+                            RoutingPreset.global => AppLocalizations.of(
+                              context,
+                            ).presetGlobal,
+                            RoutingPreset.bypassLan => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassLan,
+                            RoutingPreset.bypassIran => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassIran,
+                            RoutingPreset.bypassChina => AppLocalizations.of(
+                              context,
+                            ).emberSettingsBypassChina,
+                            RoutingPreset.directAll => AppLocalizations.of(
+                              context,
+                            ).emberSettingsDirectAll,
+                          }),
+                        ),
                         compact: true,
                         selected: s.routingPresetMobile == preset,
                         onTap: () async {
@@ -3480,7 +3556,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [5, 10, 20, 30])
                       EmberChip(
-                        label: '${n}s',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('${n}s'),
+                        ),
                         compact: true,
                         selected: s.reconnectDelaySeconds == n,
                         onTap: () async {
@@ -3500,7 +3579,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [3, 5, 10])
                       EmberChip(
-                        label: '$n',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('$n'),
+                        ),
                         compact: true,
                         selected: s.reconnectMaxAttempts == n,
                         onTap: () async {
@@ -3606,7 +3688,10 @@ class _XraySection extends StatelessWidget {
                   chips: [
                     for (final n in const [6, 12, 24])
                       EmberChip(
-                        label: '${n}h',
+                        label: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ('${n}h'),
+                        ),
                         compact: true,
                         selected: s.subHealthIntervalHours == n,
                         onTap: () async {
@@ -3647,8 +3732,11 @@ class _XraySection extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberSettingsAppliesAtNextConnect,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberSettingsAppliesAtNextConnect),
+                  ),
                   style: Ember.caption,
                 ),
               ),
@@ -3751,8 +3839,11 @@ class _XraySection extends StatelessWidget {
                           },
                         ),
                         EmberChip(
-                          label: AppLocalizations.of(context)
-                              .emberSettingsDoqQuicDirect,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsDoqQuicDirect),
+                          ),
                           selected: s.remoteDnsProto == 'doq',
                           onTap: () async {
                             s.remoteDnsProto = 'doq';
@@ -3760,8 +3851,11 @@ class _XraySection extends StatelessWidget {
                           },
                         ),
                         EmberChip(
-                          label: AppLocalizations.of(context)
-                              .emberSettingsTcpPort53,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsTcpPort53),
+                          ),
                           selected: s.remoteDnsProto == 'tcp',
                           onTap: () async {
                             s.remoteDnsProto = 'tcp';
@@ -3785,45 +3879,51 @@ class _XraySection extends StatelessWidget {
                     ),
                     const SizedBox(height: 7),
                     Text(
-                      // Build 2056 named the 2049 built-in
-                      // fallback here when it rode the default
-                      // shape; build 2101 removes that fallback
-                      // (owner order 2026-11-18 — v2rayNG's
-                      // shape carries none), so the line names
-                      // only what the config really holds.
-                      // Build 2053 (audit F-H4): the core speaks
-                      // ONLY quic+local for DoQ, and +local is
-                      // local egress — the query leaves the device
-                      // directly, not through the tunnel — so the
-                      // "never the local one" line must not be
-                      // claimed for DoQ.
-                      AppLocalizations.of(context).emberSettingsResolutionOrder(
-                            (primaryResolver(s)).toString(),
-                            (s.dnsGroup
-                                    ? AppLocalizations.of(context)
-                                          .emberSettingsDnsGroupPrefix(
-                                            dnsGroupMembers
-                                                .map(
-                                                  (m) => resolverUnderTransport(
-                                                    m,
-                                                    s.remoteDnsProto,
-                                                  ),
-                                                )
-                                                .join(' → '),
-                                          )
-                                    : s.dnsFallback
-                                    ? ' → ${resolverUnderTransport(s.fallbackDns.trim(), s.remoteDnsProto)}'
-                                    : '')
-                                .toString(),
-                          ) +
-                          (s.remoteDnsProto == 'doq'
-                              ? AppLocalizations.of(context)
-                                    .emberSettingsDnsDoqSuffix
-                              : s.remoteDnsProto == 'dnscrypt'
-                              ? AppLocalizations.of(context)
-                                    .emberSettingsDnsCryptSuffix
-                              : AppLocalizations.of(context)
-                                    .emberSettingsDnsProviderSuffix),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ( // Build 2056 named the 2049 built-in
+                        // fallback here when it rode the default
+                        // shape; build 2101 removes that fallback
+                        // (owner order 2026-11-18 — v2rayNG's
+                        // shape carries none), so the line names
+                        // only what the config really holds.
+                        // Build 2053 (audit F-H4): the core speaks
+                        // ONLY quic+local for DoQ, and +local is
+                        // local egress — the query leaves the device
+                        // directly, not through the tunnel — so the
+                        // "never the local one" line must not be
+                        // claimed for DoQ.
+                        AppLocalizations.of(
+                              context,
+                            ).emberSettingsResolutionOrder(
+                              (primaryResolver(s)).toString(),
+                              (s.dnsGroup
+                                      ? AppLocalizations.of(context)
+                                            .emberSettingsDnsGroupPrefix(
+                                              dnsGroupMembers
+                                                  .map(
+                                                    (m) =>
+                                                        resolverUnderTransport(
+                                                          m,
+                                                          s.remoteDnsProto,
+                                                        ),
+                                                  )
+                                                  .join(' → '),
+                                            )
+                                      : s.dnsFallback
+                                      ? ' → ${resolverUnderTransport(s.fallbackDns.trim(), s.remoteDnsProto)}'
+                                      : '')
+                                  .toString(),
+                            ) +
+                            (s.remoteDnsProto == 'doq'
+                                ? AppLocalizations.of(context)
+                                      .emberSettingsDnsDoqSuffix
+                                : s.remoteDnsProto == 'dnscrypt'
+                                ? AppLocalizations.of(context)
+                                      .emberSettingsDnsCryptSuffix
+                                : AppLocalizations.of(context)
+                                      .emberSettingsDnsProviderSuffix)),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -4020,7 +4120,12 @@ class _XraySection extends StatelessWidget {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(problem),
+                          content: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (problem),
+                            ),
+                          ),
                           duration: const Duration(seconds: 6),
                         ),
                       );
@@ -4049,7 +4154,12 @@ class _XraySection extends StatelessWidget {
                     if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(problem),
+                          content: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (problem),
+                            ),
+                          ),
                           duration: const Duration(seconds: 6),
                         ),
                       );
@@ -4114,8 +4224,11 @@ class _XraySection extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                AppLocalizations.of(context)
-                                    .emberSettingsEnterAUsername,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberSettingsEnterAUsername),
+                                ),
                               ),
                               duration: Duration(seconds: 6),
                             ),
@@ -4138,8 +4251,11 @@ class _XraySection extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                AppLocalizations.of(context)
-                                    .emberSettingsEnterAPassword,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberSettingsEnterAPassword),
+                                ),
                               ),
                               duration: Duration(seconds: 6),
                             ),
@@ -4156,11 +4272,14 @@ class _XraySection extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      // Build 2205 (scan 47): auth off fails
-                      // closed to loopback — never claim the
-                      // LAN can use an open proxy.
-                      AppLocalizations.of(context)
-                          .emberSettingsEnterAUsernameAnd2,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ( // Build 2205 (scan 47): auth off fails
+                        // closed to loopback — never claim the
+                        // LAN can use an open proxy.
+                        AppLocalizations.of(context)
+                            .emberSettingsEnterAUsernameAnd2),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -4168,8 +4287,11 @@ class _XraySection extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberSettingsEnterAUsernameAnd2,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberSettingsEnterAUsernameAnd2),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -4209,8 +4331,11 @@ class _XraySection extends StatelessWidget {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content: Text(
-                              AppLocalizations.of(context)
-                                  .emberSettingsEnterAPortBetween,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberSettingsEnterAPortBetween),
+                              ),
                             ),
                             duration: Duration(seconds: 6),
                           ),
@@ -4266,8 +4391,11 @@ class _XraySection extends StatelessWidget {
                   Padding(
                     padding: EdgeInsets.symmetric(vertical: 8),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberSettingsEnterAUsernameAnd,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberSettingsEnterAUsernameAnd),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -4454,7 +4582,10 @@ class _XraySection extends StatelessWidget {
                 chips: [
                   for (final n in const [6, 12, 24, 48, 72])
                     EmberChip(
-                      label: '${n}h',
+                      label: localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${n}h'),
+                      ),
                       compact: true,
                       selected: s.subAutoUpdateHours == n,
                       onTap: () async {
@@ -4521,8 +4652,11 @@ class _XraySection extends StatelessWidget {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  AppLocalizations.of(context)
-                                      .emberSettingsDeviceIdCopied,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberSettingsDeviceIdCopied),
+                                  ),
                                 ),
                               ),
                             );
@@ -4759,9 +4893,12 @@ class _XraySection extends StatelessWidget {
                 return Padding(
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    xray.storeError ??
-                        AppLocalizations.of(context)
-                            .emberSettingsTheBackupCouldNot,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (xray.storeError ??
+                          AppLocalizations.of(context)
+                              .emberSettingsTheBackupCouldNot),
+                    ),
                     style: const TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontBody,
@@ -4794,8 +4931,11 @@ class _XraySection extends StatelessWidget {
                   // is the GitHub sync seal's, with its
                   // password) — neither is invented here.
                   Text(
-                    'ember-backup.json · '
-                    '${latDigits('${(utf8.encode(snap.data!).length / 1024).round()}')} KB',
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ('ember-backup.json · '
+                          '${latDigits('${(utf8.encode(snap.data!).length / 1024).round()}')} KB'),
+                    ),
                     style: const TextStyle(
                       fontFamily: 'monospace',
                       fontSize: Ember.fontSmall,
@@ -4807,8 +4947,11 @@ class _XraySection extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsProfilesInside,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsProfilesInside),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontBody,
                             color: MapUi.text,
@@ -4816,7 +4959,10 @@ class _XraySection extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        latDigits('${xray.profiles.length}'),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (latDigits('${xray.profiles.length}')),
+                        ),
                         style: const TextStyle(
                           fontSize: Ember.fontBody,
                           fontWeight: FontWeight.w600,
@@ -4830,8 +4976,11 @@ class _XraySection extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsSubscriptionsInside,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsSubscriptionsInside),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontBody,
                             color: MapUi.text,
@@ -4839,7 +4988,10 @@ class _XraySection extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        latDigits('${xray.subscriptions.length}'),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (latDigits('${xray.subscriptions.length}')),
+                        ),
                         style: const TextStyle(
                           fontSize: Ember.fontBody,
                           fontWeight: FontWeight.w600,
@@ -4876,11 +5028,14 @@ class _XraySection extends StatelessWidget {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                saved
-                                    ? AppLocalizations.of(context)
-                                          .emberSettingsBackupSavedToA
-                                    : AppLocalizations.of(context)
-                                          .emberSettingsSaveCancelled,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (saved
+                                      ? AppLocalizations.of(context)
+                                            .emberSettingsBackupSavedToA
+                                      : AppLocalizations.of(context)
+                                            .emberSettingsSaveCancelled),
+                                ),
                               ),
                             ),
                           );
@@ -4909,7 +5064,10 @@ class _XraySection extends StatelessWidget {
                   ),
                   const SizedBox(height: 14),
                   SelectableText(
-                    snap.data!,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (snap.data!),
+                    ),
                     textDirection: TextDirection.ltr,
                     // Build 2092 (item 38): the data text meets
                     // the 11 sp floor (was 10.5).
@@ -4926,8 +5084,11 @@ class _XraySection extends StatelessWidget {
                   // surface showed the data with no word
                   // about what is NOT in it.
                   Text(
-                    AppLocalizations.of(context)
-                        .emberSettingsWhatNeverTravelsIn,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberSettingsWhatNeverTravelsIn),
+                    ),
                     style: TextStyle(
                       color: Ember.dim,
                       fontSize: Ember.fontSmall,
@@ -5009,8 +5170,11 @@ class _XraySection extends StatelessWidget {
                 );
               },
               child: Text(
-                AppLocalizations.of(context)
-                    .emberSettingsTransferToAnotherDevice,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberSettingsTransferToAnotherDevice),
+                ),
               ),
             ),
           TextButton(
@@ -5078,8 +5242,11 @@ class _XraySection extends StatelessWidget {
                         );
                       },
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberSettingsReceiveFromAnotherDevice,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberSettingsReceiveFromAnotherDevice),
+                  ),
                 ),
               ),
             TextButton(
@@ -5142,53 +5309,56 @@ class _XraySection extends StatelessWidget {
                             // to report plain success while
                             // configs vanished.
                             content: Text(
-                              result == null || settingsFailed
-                                  ? l.restoreFailed
-                                  : result.skipped > 0
-                                  ? AppLocalizations.of(
-                                      context,
-                                    ).emberSettingsDamagedSkippedFull(
-                                      (l.restoreOk).toString(),
-                                      (result.skipped).toString(),
-                                      (result.skipped == 1
-                                              ? AppLocalizations.of(context)
-                                                    .emberSettingsEntryWas
-                                              : AppLocalizations.of(context)
-                                                    .emberSettingsEntriesWere)
-                                          .toString(),
-                                      // Build 2095 (audit 4a-3):
-                                      // transform notes ride along.
-                                      (result.notes.isEmpty
-                                              ? ''
-                                              : ' ${result.notes.join(' ')}')
-                                          .toString(),
-                                      // Build 2125 (A25-07):
-                                      // unapplied engine
-                                      // sections are named.
-                                      (engineFailures.isEmpty
-                                              ? ''
-                                              : ' ${AppLocalizations.of(context).emberSettingsSectionsNotApplied(engineFailures.join(', '))}')
-                                          .toString(),
-                                    )
-                                  : result.notes.isNotEmpty
-                                  ? AppLocalizations.of(
-                                      context,
-                                    ).emberSettingsText(
-                                      (l.restoreOk).toString(),
-                                      (result.notes.join(' ')).toString(),
-                                      (engineFailures.isEmpty
-                                              ? ''
-                                              : ' ${AppLocalizations.of(context).emberSettingsSectionsNotApplied(engineFailures.join(', '))}')
-                                          .toString(),
-                                    )
-                                  : engineFailures.isNotEmpty
-                                  ? AppLocalizations.of(context)
-                                        .emberSettingsTheseSectionsCouldNot(
-                                          (l.restoreOk).toString(),
-                                          (engineFailures.join(', '))
-                                              .toString(),
-                                        )
-                                  : l.restoreOk,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (result == null || settingsFailed
+                                    ? l.restoreFailed
+                                    : result.skipped > 0
+                                    ? AppLocalizations.of(
+                                        context,
+                                      ).emberSettingsDamagedSkippedFull(
+                                        (l.restoreOk).toString(),
+                                        (result.skipped).toString(),
+                                        (result.skipped == 1
+                                                ? AppLocalizations.of(context)
+                                                      .emberSettingsEntryWas
+                                                : AppLocalizations.of(context)
+                                                      .emberSettingsEntriesWere)
+                                            .toString(),
+                                        // Build 2095 (audit 4a-3):
+                                        // transform notes ride along.
+                                        (result.notes.isEmpty
+                                                ? ''
+                                                : ' ${result.notes.join(' ')}')
+                                            .toString(),
+                                        // Build 2125 (A25-07):
+                                        // unapplied engine
+                                        // sections are named.
+                                        (engineFailures.isEmpty
+                                                ? ''
+                                                : ' ${AppLocalizations.of(context).emberSettingsSectionsNotApplied(engineFailures.join(', '))}')
+                                            .toString(),
+                                      )
+                                    : result.notes.isNotEmpty
+                                    ? AppLocalizations.of(
+                                        context,
+                                      ).emberSettingsText(
+                                        (l.restoreOk).toString(),
+                                        (result.notes.join(' ')).toString(),
+                                        (engineFailures.isEmpty
+                                                ? ''
+                                                : ' ${AppLocalizations.of(context).emberSettingsSectionsNotApplied(engineFailures.join(', '))}')
+                                            .toString(),
+                                      )
+                                    : engineFailures.isNotEmpty
+                                    ? AppLocalizations.of(context)
+                                          .emberSettingsTheseSectionsCouldNot(
+                                            (l.restoreOk).toString(),
+                                            (engineFailures.join(', '))
+                                                .toString(),
+                                          )
+                                    : l.restoreOk),
+                              ),
                             ),
                           ),
                         );
@@ -5290,8 +5460,19 @@ class _LanAddressRow extends StatelessWidget {
     padding: const EdgeInsets.symmetric(vertical: 7),
     child: Row(
       children: [
-        SizedBox(width: 64, child: Text(label, style: Ember.body)),
-        Expanded(child: SelectableText(url, style: Ember.body)),
+        SizedBox(
+          width: 64,
+          child: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.body,
+          ),
+        ),
+        Expanded(
+          child: SelectableText(
+            localizeEngineMessage(AppLocalizations.of(context), (url)),
+            style: Ember.body,
+          ),
+        ),
         Semantics(
           button: true,
           label: AppLocalizations.of(context).copyAll,
@@ -5370,7 +5551,10 @@ class _DnsProviderRow extends StatelessWidget {
                         children: [
                           Flexible(
                             child: Text(
-                              label,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (label),
+                              ),
                               style: const TextStyle(
                                 fontSize: Ember.fontTitle,
                                 fontWeight: FontWeight.w500,
@@ -5391,8 +5575,11 @@ class _DnsProviderRow extends StatelessWidget {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberSettingsSelected,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberSettingsSelected),
+                                ),
                                 style: TextStyle(
                                   fontSize: Ember.fontMicro,
                                   fontWeight: FontWeight.w700,
@@ -5406,7 +5593,10 @@ class _DnsProviderRow extends StatelessWidget {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        url,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (url),
+                        ),
                         style: const TextStyle(
                           fontFamily: 'monospace',
                           fontSize: Ember.fontSmall,
@@ -5459,7 +5649,10 @@ class _TextRow extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
-          title: Text(label, style: Ember.heading),
+          title: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.heading,
+          ),
           content: TextField(
             controller: controller,
             autofocus: true,
@@ -5494,17 +5687,25 @@ class _TextRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: Ember.body)),
+          Expanded(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              style: Ember.body,
+            ),
+          ),
           Flexible(
             child: MapValueChip(
               // Build 2074 (audit item 26): a fixed-length mask
               // — '•' * length disclosed the exact password
               // length on the settings screen.
-              text: obscure
-                  ? (initial.isEmpty ? '' : '••••••••')
-                  : initial.length > 40
-                  ? '${initial.substring(0, 40)}…'
-                  : initial,
+              text: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (obscure
+                    ? (initial.isEmpty ? '' : '••••••••')
+                    : initial.length > 40
+                    ? '${initial.substring(0, 40)}…'
+                    : initial),
+              ),
             ),
           ),
           const SizedBox(width: 6),
@@ -5540,7 +5741,10 @@ class _ListRow extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(24),
           ),
-          title: Text(label, style: Ember.heading),
+          title: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.heading,
+          ),
           content: TextField(
             controller: controller,
             autofocus: true,
@@ -5582,8 +5786,18 @@ class _ListRow extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 13),
       child: Row(
         children: [
-          Expanded(child: Text(label, style: Ember.body)),
-          MapValueChip(text: latDigits(values.length)),
+          Expanded(
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              style: Ember.body,
+            ),
+          ),
+          MapValueChip(
+            text: localizeEngineMessage(
+              AppLocalizations.of(context),
+              (latDigits(values.length)),
+            ),
+          ),
         ],
       ),
     ),
@@ -5645,7 +5859,10 @@ class _HostsRow extends StatelessWidget {
                   if (error != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      error!,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (error!),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.red),
                     ),
                   ],
@@ -5696,7 +5913,12 @@ class _HostsRow extends StatelessWidget {
               style: Ember.body,
             ),
           ),
-          MapValueChip(text: latDigits(hosts.length)),
+          MapValueChip(
+            text: localizeEngineMessage(
+              AppLocalizations.of(context),
+              (latDigits(hosts.length)),
+            ),
+          ),
         ],
       ),
     ),
@@ -5746,8 +5968,11 @@ class _MixinsRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalizations.of(context)
-                          .emberSettingsYourOwnJsonMerged,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberSettingsYourOwnJsonMerged),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 8),
@@ -5766,7 +5991,10 @@ class _MixinsRow extends StatelessWidget {
                     if (error != null) ...[
                       const SizedBox(height: 8),
                       Text(
-                        error!,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (error!),
+                        ),
                         style: Ember.caption.copyWith(color: Ember.red),
                       ),
                     ],
@@ -5821,10 +6049,13 @@ class _MixinsRow extends StatelessWidget {
               ),
             ),
             MapValueChip(
-              text: keyCount == 0
-                  ? AppLocalizations.of(context).emberMozillaBootstrapOff
-                  : AppLocalizations.of(context)
-                        .emberSettingsKeys((latDigits(keyCount)).toString()),
+              text: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (keyCount == 0
+                    ? AppLocalizations.of(context).emberMozillaBootstrapOff
+                    : AppLocalizations.of(context)
+                          .emberSettingsKeys((latDigits(keyCount)).toString())),
+              ),
             ),
           ],
         ),
@@ -5873,7 +6104,10 @@ Future<void> _pickConnectionColumns(
                     hidden.add(key);
                   }
                 }),
-                title: Text(label, style: Ember.body),
+                title: Text(
+                  localizeEngineMessage(AppLocalizations.of(context), (label)),
+                  style: Ember.body,
+                ),
                 controlAffinity: ListTileControlAffinity.leading,
                 contentPadding: EdgeInsets.zero,
                 dense: true,
@@ -5993,8 +6227,11 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsCurrentVersion,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsCurrentVersion),
+                          ),
                           style: const TextStyle(
                             fontSize: Ember.fontBody,
                             fontWeight: FontWeight.w500,
@@ -6003,11 +6240,14 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberSettingsRalysndEmberBuild(
-                                (appVersion).toString(),
-                                (latDigits(appBuildNumber)).toString(),
-                              ),
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberSettingsRalysndEmberBuild(
+                                  (appVersion).toString(),
+                                  (latDigits(appBuildNumber)).toString(),
+                                )),
+                          ),
                           style: const TextStyle(
                             fontSize: Ember.fontMicro,
                             color: MapUi.dim,
@@ -6090,7 +6330,13 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(u.release!.name, style: Ember.body),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (u.release!.name),
+                      ),
+                      style: Ember.body,
+                    ),
                     if (u.release!.notes.trim().isNotEmpty) ...[
                       const SizedBox(height: 6),
                       // Build 2092 (item 58): the notes are
@@ -6102,7 +6348,10 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              u.release!.notes.trim(),
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (u.release!.notes.trim()),
+                              ),
                               style: Ember.caption,
                               maxLines: _notesExpanded ? null : 8,
                               overflow: _notesExpanded
@@ -6111,11 +6360,14 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              _notesExpanded
-                                  ? AppLocalizations.of(context)
-                                        .emberSettingsShowLess
-                                  : AppLocalizations.of(context)
-                                        .emberSettingsShowMore,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (_notesExpanded
+                                    ? AppLocalizations.of(context)
+                                          .emberSettingsShowLess
+                                    : AppLocalizations.of(context)
+                                          .emberSettingsShowMore),
+                              ),
                               style: Ember.caption.copyWith(
                                 color: Ember.orange,
                               ),
@@ -6252,7 +6504,9 @@ class _IranFeatures2147PanelState extends State<_IranFeatures2147Panel> {
     final value = await showDialog<int>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
+        title: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
+        ),
         content: TextField(
           controller: controller,
           keyboardType: TextInputType.number,

@@ -75,8 +75,18 @@ BridgeState _stateFrom(Map<String, dynamic>? m) {
     error: m['error'] as String? ?? '',
     logTail: m['logTail'] as String? ?? '',
     trafficProven: m['trafficProven'] as bool? ?? false,
-    upBytes: m['upBytes'] as int? ?? 0,
-    downBytes: m['downBytes'] as int? ?? 0,
+    // 2208r3 (rescan r2 lane A G1): the native snapshot
+    // publishes the counters as 'up'/'down' (Long,
+    // BridgeVpnService.publishState/parsePublishedState
+    // — the Lantern/Psiphon/UR shape); Dart read
+    // 'upBytes'/'downBytes', keys the map never carries,
+    // so every Bridge snapshot's counters were frozen
+    // zero. Read the native keys (num-tolerant: a Long
+    // crosses the channel as int), legacy keys as
+    // fallback only.
+    upBytes: (m['up'] as num?)?.toInt() ?? (m['upBytes'] as num?)?.toInt() ?? 0,
+    downBytes:
+        (m['down'] as num?)?.toInt() ?? (m['downBytes'] as num?)?.toInt() ?? 0,
     name: m['name'] as String? ?? '',
     kind: m['kind'] as String? ?? '',
     killSwitchHeld: m['killSwitchHeld'] as bool? ?? false,

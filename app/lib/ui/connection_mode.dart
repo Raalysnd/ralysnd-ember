@@ -6,6 +6,7 @@ import '../core/models.dart';
 import '../core/tun_service.dart';
 import '../l10n/app_localizations.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 // The computer's connection mode (system_proxy.mode): proxy only, the
 // system proxy, or TUN. TUN needs its service, which the app installs when
@@ -139,7 +140,7 @@ class TunNote extends StatelessWidget {
       return Padding(
         padding: const EdgeInsets.only(top: 10),
         child: Text(
-          note.text,
+          localizeEngineMessage(AppLocalizations.of(context), (note.text)),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodyMedium?.copyWith(
             color: StatusColors.busy,
@@ -160,7 +161,12 @@ class TunNote extends StatelessWidget {
             TextButton.icon(
               onPressed: busy ? null : () => installTunService(context, core),
               icon: const Icon(Icons.download_rounded, size: 18),
-              label: Text(note.again ? l.tunInstallAgain : l.tunInstall),
+              label: Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (note.again ? l.tunInstallAgain : l.tunInstall),
+                ),
+              ),
             ),
           ],
         ],

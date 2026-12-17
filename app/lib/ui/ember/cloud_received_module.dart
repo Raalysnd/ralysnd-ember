@@ -23,6 +23,7 @@ import '../../cloudflare/cloud_account.dart';
 import '../../cloudflare/cloud_groups.dart';
 import '../../l10n/app_localizations.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Donor `CloudReceivedModule` limit, verbatim.
 const int receivedGroupsLimit = 8;
@@ -121,7 +122,10 @@ class PanelBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(5),
       ),
       child: Text(
-        panelTitles[engine] ?? engine,
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (panelTitles[engine] ?? engine),
+        ),
         style: TextStyle(
           color: tint,
           fontSize: Ember.fontRowMeta,
@@ -170,7 +174,10 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${l10n.cloudGroupReceivedConfigs} · ${widget.groups.length}',
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ('${l10n.cloudGroupReceivedConfigs} · ${widget.groups.length}'),
+            ),
             style: Ember.heading,
           ),
           const SizedBox(height: 8),
@@ -183,8 +190,7 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
             child: Column(
               children: [
                 for (var i = 0; i < shown.length; i++) ...[
-                  if (i > 0)
-                    Container(height: 1, color: MapUi.line),
+                  if (i > 0) Container(height: 1, color: MapUi.line),
                   _groupRow(context, shown[i]),
                 ],
                 if (widget.groups.length > receivedGroupsLimit) ...[
@@ -199,9 +205,12 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
                         vertical: 12,
                       ),
                       child: Text(
-                        _showAll
-                            ? l10n.cloudGroupShowLess
-                            : l10n.cloudGroupShowAll(widget.groups.length),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (_showAll
+                              ? l10n.cloudGroupShowLess
+                              : l10n.cloudGroupShowAll(widget.groups.length)),
+                        ),
                         style: const TextStyle(
                           color: Ember.orange,
                           fontSize: Ember.fontSmall,
@@ -248,7 +257,10 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
               ),
               alignment: Alignment.center,
               child: Text(
-                panelMonogram(engine),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (panelMonogram(engine)),
+                ),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: Ember.fontRowMeta,
@@ -262,7 +274,10 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    group.title,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (group.title),
+                    ),
                     style: Ember.body,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -271,8 +286,7 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
                   Row(
                     children: [
                       PanelBadge(engine),
-                      if (widget.accounts.length > 1 &&
-                          accountIndex >= 0) ...[
+                      if (widget.accounts.length > 1 && accountIndex >= 0) ...[
                         const SizedBox(width: 6),
                         Container(
                           width: 7,
@@ -289,20 +303,28 @@ class _CloudReceivedModuleState extends State<CloudReceivedModule> {
                       // the date, so the date is forced LTR.
                       Directionality(
                         textDirection: TextDirection.ltr,
-                        child: Text(group.date, style: Ember.caption),
+                        child: Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (group.date),
+                          ),
+                          style: Ember.caption,
+                        ),
                       ),
                     ],
                   ),
                 ],
               ),
             ),
-            Text('${group.nodes.length}', style: Ember.caption),
-            const SizedBox(width: 6),
-            const Icon(
-              Icons.chevron_right_rounded,
-              color: Ember.dim,
-              size: 17,
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ('${group.nodes.length}'),
+              ),
+              style: Ember.caption,
             ),
+            const SizedBox(width: 6),
+            const Icon(Icons.chevron_right_rounded, color: Ember.dim, size: 17),
           ],
         ),
       ),

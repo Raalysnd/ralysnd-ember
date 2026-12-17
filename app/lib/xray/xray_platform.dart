@@ -275,6 +275,41 @@ class XrayState {
     verified: value,
   );
 
+  /// A copy with the session byte counters replaced
+  /// (2208r3, rescan r2 lane A G1): the Bridge poll
+  /// folds the native snapshot's counters into the
+  /// stamped state without disturbing its identity,
+  /// proof or sequence fields.
+  XrayState withCounters(int up, int down) => XrayState(
+    running: running,
+    name: name,
+    sinceMs: sinceMs,
+    upBytes: up,
+    downBytes: down,
+    coreRestarts: coreRestarts,
+    coreProblem: coreProblem,
+    coreProblemSeq: coreProblemSeq,
+    chainUnderlay: chainUnderlay,
+    chainProblem: chainProblem,
+    awg: awg,
+    awgHandshakeAgeSec: awgHandshakeAgeSec,
+    awgRxBytes: awgRxBytes,
+    awgTxBytes: awgTxBytes,
+    awgProblemSeq: awgProblemSeq,
+    awgUserStopSeq: awgUserStopSeq,
+    rotationGen: rotationGen,
+    killSwitchHeld: killSwitchHeld,
+    paused: paused,
+    userStopped: userStopped,
+    xrayUserStopSeq: xrayUserStopSeq,
+    labUserStopSeq: labUserStopSeq,
+    bridgeRunning: bridgeRunning,
+    vpnTransportUp: vpnTransportUp,
+    vpnTransportIdentity: vpnTransportIdentity,
+    awgTunnelPresent: awgTunnelPresent,
+    verified: verified,
+  );
+
   /// Build 2190 (LC4-2): the failed-sample shape — the
   /// stop sequences are -1, never 0, so a failed state
   /// read is distinguishable from a real sample whose

@@ -30,6 +30,7 @@ import 'map_widgets.dart';
 import 'profile_editor.dart';
 import 'qr_pages.dart';
 import 'wg_scan_page.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 List<Profile> wgProfilesOf(XrayController xray) =>
     xray.profiles.where((p) => p.protocol == Protocol.wireguard).toList();
@@ -188,12 +189,16 @@ Future<void> importWgConfFile(BuildContext context, XrayController xray) async {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            // Build 2092 (item 19): the platform's raw
-            // message stays out of the SnackBar.
-            e.message == 'file-too-large'
-                ? AppLocalizations.of(context).emberWireguardPagesThatFileIsToo
-                : AppLocalizations.of(context)
-                      .emberWireguardPagesCouldNotReadThat,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              ( // Build 2092 (item 19): the platform's raw
+              // message stays out of the SnackBar.
+              e.message == 'file-too-large'
+                  ? AppLocalizations.of(context)
+                        .emberWireguardPagesThatFileIsToo
+                  : AppLocalizations.of(context)
+                        .emberWireguardPagesCouldNotReadThat),
+            ),
           ),
         ),
       );
@@ -248,7 +253,7 @@ Future<String?> _askWgName(BuildContext context, String initial) {
 /// action (build 2095, found by the audit-3 8-2 widget
 /// test): the previous shape disposed the field's
 /// controller in a finally block the moment the dialog
-/// future completed, while the dialog's exit animation
+/// future completed)), while the dialog's exit animation
 /// still had the field mounted — "used after being
 /// disposed" in debug builds. The field's State now owns
 /// the controller and disposes it when the route is gone;
@@ -464,7 +469,13 @@ class _WgDataRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(flex: 4, child: Text(label, style: Ember.microLabel)),
+              Expanded(
+                flex: 4,
+                child: Text(
+                  localizeEngineMessage(AppLocalizations.of(context), (label)),
+                  style: Ember.microLabel,
+                ),
+              ),
               Expanded(flex: 6, child: value),
             ],
           ),
@@ -477,33 +488,43 @@ class _WgDataRow extends StatelessWidget {
 
 /// A mono data value for the session table (the pro6
 /// sample's monospace data column).
-Widget _wgMono(String text, {Color? color}) => Text(
-  text,
-  style: Ember.body.copyWith(fontFamily: 'monospace', color: color),
-  overflow: TextOverflow.ellipsis,
+Widget _wgMono(String text, {Color? color}) => Builder(
+  builder: (context) => Text(
+    localizeEngineMessage(AppLocalizations.of(context), (text)),
+    style: Ember.body.copyWith(fontFamily: 'monospace', color: color),
+    overflow: TextOverflow.ellipsis,
+  ),
 );
 
 /// The transfer row's value: the down/up totals with the
 /// arrow icons the About view already uses.
-Widget _wgTransferValue(int downBytes, int upBytes) => Directionality(
-  textDirection: TextDirection.ltr,
-  child: Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      const Icon(Icons.arrow_downward_rounded, size: 14, color: Ember.dim),
-      const SizedBox(width: 3),
-      Text(
-        fmtBytes(downBytes),
-        style: Ember.body.copyWith(fontFamily: 'monospace'),
-      ),
-      const SizedBox(width: 10),
-      const Icon(Icons.arrow_upward_rounded, size: 14, color: Ember.dim),
-      const SizedBox(width: 3),
-      Text(
-        fmtBytes(upBytes),
-        style: Ember.body.copyWith(fontFamily: 'monospace'),
-      ),
-    ],
+Widget _wgTransferValue(int downBytes, int upBytes) => Builder(
+  builder: (context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.arrow_downward_rounded, size: 14, color: Ember.dim),
+        const SizedBox(width: 3),
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (fmtBytes(downBytes)),
+          ),
+          style: Ember.body.copyWith(fontFamily: 'monospace'),
+        ),
+        const SizedBox(width: 10),
+        const Icon(Icons.arrow_upward_rounded, size: 14, color: Ember.dim),
+        const SizedBox(width: 3),
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (fmtBytes(upBytes)),
+          ),
+          style: Ember.body.copyWith(fontFamily: 'monospace'),
+        ),
+      ],
+    ),
   ),
 );
 
@@ -635,7 +656,10 @@ class _WgAppRoutingLineState extends State<_WgAppRoutingLine> {
   Widget build(BuildContext context) {
     final line = _line;
     if (line == null) return const SizedBox.shrink();
-    return Text(line, style: Ember.caption);
+    return Text(
+      localizeEngineMessage(AppLocalizations.of(context), (line)),
+      style: Ember.caption,
+    );
   }
 }
 
@@ -688,8 +712,10 @@ class WireGuardHomePage extends StatelessWidget {
           // configurations panel (the same onOpenServers).
           Semantics(
             button: true,
-            label:
-                '${AppLocalizations.of(context).emberWireguardPagesEngineWireguard}, ${on && wgSelected != null ? (liveness!.proven ? AppLocalizations.of(context).emberHomeConnected : AppLocalizations.of(context).emberWireguardPagesNoResponseYet) : AppLocalizations.of(context).emberShellNotConnected}, ${wgSelected?.displayName ?? AppLocalizations.of(context).emberWireguardPagesWireguard}',
+            label: localizeEngineMessage(
+              AppLocalizations.of(context),
+              ('${AppLocalizations.of(context).emberWireguardPagesEngineWireguard}, ${on && wgSelected != null ? (liveness!.proven ? AppLocalizations.of(context).emberHomeConnected : AppLocalizations.of(context).emberWireguardPagesNoResponseYet) : AppLocalizations.of(context).emberShellNotConnected}, ${wgSelected?.displayName ?? AppLocalizations.of(context).emberWireguardPagesWireguard}'),
+            ),
             hint: AppLocalizations.of(context).navServers,
             onTap: onOpenServers,
             child: GestureDetector(
@@ -701,8 +727,11 @@ class WireGuardHomePage extends StatelessWidget {
                   // Build 2144 (reskin, pro6-wireguard sample): the
                   // tracked engine label over the status word.
                   Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesEngineWireguard,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWireguardPagesEngineWireguard),
+                    ),
                     style: Ember.microLabelOrange,
                   ),
                   const SizedBox(height: 10),
@@ -724,14 +753,17 @@ class WireGuardHomePage extends StatelessWidget {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          on && wgSelected != null
-                              ? (liveness!.proven
-                                    ? AppLocalizations.of(context)
-                                          .emberHomeConnected
-                                    : AppLocalizations.of(context)
-                                          .emberWireguardPagesNoResponseYet)
-                              : AppLocalizations.of(context)
-                                    .emberShellNotConnected,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (on && wgSelected != null
+                                ? (liveness!.proven
+                                      ? AppLocalizations.of(context)
+                                            .emberHomeConnected
+                                      : AppLocalizations.of(context)
+                                            .emberWireguardPagesNoResponseYet)
+                                : AppLocalizations.of(context)
+                                      .emberShellNotConnected),
+                          ),
                           style: Ember.microLabel,
                         ),
                       ),
@@ -752,10 +784,13 @@ class WireGuardHomePage extends StatelessWidget {
                   // here broke layout: this column scrolls,
                   // so its height is unbounded.)
                   Text(
-                    wgSelected != null
-                        ? wgSelected.displayName
-                        : AppLocalizations.of(context)
-                              .emberWireguardPagesWireguard,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (wgSelected != null
+                          ? wgSelected.displayName
+                          : AppLocalizations.of(context)
+                                .emberWireguardPagesWireguard),
+                    ),
                     style: Ember.hero,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -778,14 +813,17 @@ class WireGuardHomePage extends StatelessWidget {
                     )
                   else
                     Text(
-                      count > 0
-                          ? AppLocalizations.of(context)
-                                .emberWireguardPagesWireguardConfigPickOne(
-                                  (latDigits(count)).toString(),
-                                  (count == 1 ? '' : 's').toString(),
-                                )
-                          : AppLocalizations.of(context)
-                                .emberWireguardPagesNoWireguardConfigsYet,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (count > 0
+                            ? AppLocalizations.of(context)
+                                  .emberWireguardPagesWireguardConfigPickOne(
+                                    (latDigits(count)).toString(),
+                                    (count == 1 ? '' : 's').toString(),
+                                  )
+                            : AppLocalizations.of(context)
+                                  .emberWireguardPagesNoWireguardConfigsYet),
+                      ),
                       style: Ember.body,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -801,8 +839,11 @@ class WireGuardHomePage extends StatelessWidget {
                       xray.state.awgHandshakeAgeSec >= 0) ...[
                     const SizedBox(height: 14),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWireguardPagesLastHandshake,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWireguardPagesLastHandshake),
+                      ),
                       style: Ember.microLabel,
                     ),
                     Row(
@@ -810,7 +851,10 @@ class WireGuardHomePage extends StatelessWidget {
                       textBaseline: TextBaseline.alphabetic,
                       children: [
                         Text(
-                          latDigits(xray.state.awgHandshakeAgeSec),
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (latDigits(xray.state.awgHandshakeAgeSec)),
+                          ),
                           style: Ember.numeral,
                         ),
                         const SizedBox(width: 8),
@@ -839,8 +883,11 @@ class WireGuardHomePage extends StatelessWidget {
                       xray.wgExitUnverified) ...[
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWireguardPagesExitUnverified,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWireguardPagesExitUnverified),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -859,7 +906,10 @@ class WireGuardHomePage extends StatelessWidget {
                   if (liveness != null && !liveness.proven) ...[
                     const SizedBox(height: 6),
                     Text(
-                      liveness.line,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (liveness.line),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.warn),
                     ),
                   ],
@@ -870,7 +920,10 @@ class WireGuardHomePage extends StatelessWidget {
                   if (on && xray.awgFallbackNotice.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      xray.awgFallbackNotice,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (xray.awgFallbackNotice),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.warn),
                     ),
                   ],
@@ -896,8 +949,11 @@ class WireGuardHomePage extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesBringYourOwnConfig,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWireguardPagesBringYourOwnConfig),
+                    ),
                     style: Ember.heading,
                   ),
                 ),
@@ -923,18 +979,24 @@ class WireGuardHomePage extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        AppLocalizations.of(context)
-                            .emberWireguardPagesFindAFasterEndpoint,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberWireguardPagesFindAFasterEndpoint),
+                        ),
                         style: Ember.heading,
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        wgSelected != null
-                            ? AppLocalizations.of(
-                                context,
-                              ).emberWireguardPagesScanCloudflareWarpEndpoints
-                            : AppLocalizations.of(context)
-                                  .emberWireguardPagesSelectAWireguardConfig,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (wgSelected != null
+                              ? AppLocalizations.of(
+                                  context,
+                                ).emberWireguardPagesScanCloudflareWarpEndpoints
+                              : AppLocalizations.of(context)
+                                    .emberWireguardPagesSelectAWireguardConfig),
+                        ),
                         style: Ember.caption,
                       ),
                     ],
@@ -968,8 +1030,11 @@ class WireGuardHomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  AppLocalizations.of(context)
-                      .emberWireguardPagesWireguardRidesTheV2ray,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberWireguardPagesWireguardRidesTheV2ray),
+                  ),
                   style: Ember.caption,
                 ),
               ],
@@ -1027,8 +1092,11 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberWireguardPagesWireguardOverWebsocket,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberWireguardPagesWireguardOverWebsocket),
+                  ),
                   style: Ember.heading,
                 ),
               ),
@@ -1042,8 +1110,11 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
           ),
           const SizedBox(height: 8),
           Text(
-            AppLocalizations.of(context)
-                .emberWireguardPagesCarriesThePeeru2019sUdp,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberWireguardPagesCarriesThePeeru2019sUdp),
+            ),
             style: Ember.caption,
           ),
           if (on) ...[
@@ -1064,8 +1135,11 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
                       content: Text(
-                        AppLocalizations.of(context)
-                            .emberWireguardPagesTheUrlMustStart,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberWireguardPagesTheUrlMustStart),
+                        ),
                       ),
                     ),
                   );
@@ -1089,14 +1163,17 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
               children: [
                 Expanded(
                   child: Text(
-                    _url.text.trim().isEmpty
-                        ? AppLocalizations.of(context)
-                              .emberWireguardPagesEnterTheWstunnelServer
-                        : urlOk
-                        ? AppLocalizations.of(context)
-                              .emberWireguardPagesSessionsForwardThroughThis
-                        : AppLocalizations.of(context)
-                              .emberWireguardPagesTheUrlMustStart2,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (_url.text.trim().isEmpty
+                          ? AppLocalizations.of(context)
+                                .emberWireguardPagesEnterTheWstunnelServer
+                          : urlOk
+                          ? AppLocalizations.of(context)
+                                .emberWireguardPagesSessionsForwardThroughThis
+                          : AppLocalizations.of(context)
+                                .emberWireguardPagesTheUrlMustStart2),
+                    ),
                     style: Ember.caption.copyWith(
                       color: _url.text.trim().isNotEmpty && !urlOk
                           ? Ember.orange
@@ -1117,8 +1194,11 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            AppLocalizations.of(context)
-                                .emberWireguardPagesTheUrlMustStart,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberWireguardPagesTheUrlMustStart),
+                            ),
                           ),
                         ),
                       );
@@ -1220,18 +1300,21 @@ class WireGuardServersView extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              // Build 2074 (audit items 6+27): the count routes
-              // through latDigits(), and a failed import is a
-              // plain sentence — the parser's raw first error
-              // stays out of the SnackBar.
-              r.added > 0
-                  ? AppLocalizations.of(context)
-                        .emberWireguardPagesImportedConfig2(
-                          (latDigits(r.added)).toString(),
-                          (r.added == 1 ? '' : 's').toString(),
-                        )
-                  : AppLocalizations.of(context)
-                        .emberWireguardPagesNothingImportableInThe,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ( // Build 2074 (audit items 6+27): the count routes
+                // through latDigits(), and a failed import is a
+                // plain sentence — the parser's raw first error
+                // stays out of the SnackBar.
+                r.added > 0
+                    ? AppLocalizations.of(context)
+                          .emberWireguardPagesImportedConfig2(
+                            (latDigits(r.added)).toString(),
+                            (r.added == 1 ? '' : 's').toString(),
+                          )
+                    : AppLocalizations.of(context)
+                          .emberWireguardPagesNothingImportableInThe),
+              ),
             ),
           ),
         );
@@ -1241,8 +1324,11 @@ class WireGuardServersView extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context)
-                  .emberWireguardPagesNothingImportableInThe,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberWireguardPagesNothingImportableInThe),
+              ),
             ),
           ),
         );
@@ -1264,12 +1350,17 @@ class WireGuardServersView extends StatelessWidget {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              // Build 2074 (audit item 6): only the known code
-              // gets its sentence; any other StateError message
-              // is raw internals and stays out of the SnackBar.
-              e.message == 'wg-all-peers-failed'
-                  ? AppLocalizations.of(context).emberWireguardPagesNoPeerOfThis
-                  : AppLocalizations.of(context).emberProfileRowTheTunnelDidNot,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                ( // Build 2074 (audit item 6): only the known code
+                // gets its sentence; any other StateError message
+                // is raw internals and stays out of the SnackBar.
+                e.message == 'wg-all-peers-failed'
+                    ? AppLocalizations.of(context)
+                          .emberWireguardPagesNoPeerOfThis
+                    : AppLocalizations.of(context)
+                          .emberProfileRowTheTunnelDidNot),
+              ),
             ),
           ),
         );
@@ -1334,8 +1425,11 @@ class WireGuardServersView extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppLocalizations.of(context)
-                      .emberWireguardPagesWireguardConfigurations,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberWireguardPagesWireguardConfigurations),
+                  ),
                   style: Ember.heading,
                 ),
                 const SizedBox(height: 10),
@@ -1396,8 +1490,11 @@ class WireGuardServersView extends StatelessWidget {
                 if (profiles.isEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesNothingHereYetImport,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWireguardPagesNothingHereYetImport),
+                    ),
                     style: Ember.caption,
                   ),
                 ],
@@ -1410,7 +1507,13 @@ class WireGuardServersView extends StatelessWidget {
                   children: [
                     Expanded(
                       child: Text(
-                        entry.value.first.name.split(' · ').first.toUpperCase(),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (entry.value.first.name
+                              .split(' · ')
+                              .first
+                              .toUpperCase()),
+                        ),
                         style: const TextStyle(
                           fontSize: Ember.fontMicro,
                           fontWeight: FontWeight.w700,
@@ -1421,10 +1524,13 @@ class WireGuardServersView extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberWireguardPagesPeersFallbackOn(
-                            (latDigits(entry.value.length)).toString(),
-                          ),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberWireguardPagesPeersFallbackOn(
+                              (latDigits(entry.value.length)).toString(),
+                            )),
+                      ),
                       style: Ember.caption,
                     ),
                   ],
@@ -1482,13 +1588,19 @@ class _WgProfileRow extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      // Build 2045: the name the user sees.
-                      p.displayName,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ( // Build 2045: the name the user sees.
+                        p.displayName),
+                      ),
                       style: Ember.heading,
                       overflow: TextOverflow.ellipsis,
                     ),
                     Text(
-                      '${p.address}:${p.port}',
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        ('${p.address}:${p.port}'),
+                      ),
                       // Build 2144: endpoints read as monospace
                       // data lines, as in the pro6 sample.
                       style: Ember.caption.copyWith(fontFamily: 'monospace'),
@@ -1498,11 +1610,14 @@ class _WgProfileRow extends StatelessWidget {
                 ),
               ),
               EmberChip(
-                label: live
-                    ? AppLocalizations.of(context).emberProfileRowDisconnect
-                    : xray.connecting
-                    ? AppLocalizations.of(context).working
-                    : AppLocalizations.of(context).connectAction,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (live
+                      ? AppLocalizations.of(context).emberProfileRowDisconnect
+                      : xray.connecting
+                      ? AppLocalizations.of(context).working
+                      : AppLocalizations.of(context).connectAction),
+                ),
                 selected: live,
                 onTap: xray.connecting ? null : onConnect,
               ),
@@ -1514,13 +1629,17 @@ class _WgProfileRow extends StatelessWidget {
             runSpacing: 7,
             children: [
               EmberChip(
-                label: p.delayMs >= 0
-                    ? AppLocalizations.of(context).emberWireguardPagesPingMs(
-                        (latDigits(p.delayMs)).toString(),
-                      )
-                    : p.delayFailed
-                    ? AppLocalizations.of(context).emberWireguardPagesPingFailed
-                    : AppLocalizations.of(context).emberWireguardPagesPing,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (p.delayMs >= 0
+                      ? AppLocalizations.of(context).emberWireguardPagesPingMs(
+                          (latDigits(p.delayMs)).toString(),
+                        )
+                      : p.delayFailed
+                      ? AppLocalizations.of(context)
+                            .emberWireguardPagesPingFailed
+                      : AppLocalizations.of(context).emberWireguardPagesPing),
+                ),
                 dot: p.delayMs >= 0
                     ? mapPingColor(p.delayMs)
                     : p.delayFailed
@@ -1570,9 +1689,18 @@ class _WgProfileRow extends StatelessWidget {
               // on the real network — the row says which.
               if (wgUncoveredChipLabel(p, AppLocalizations.of(context)) != null)
                 EmberChip(
-                  label: wgUncoveredChipLabel(p, AppLocalizations.of(context))!,
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (wgUncoveredChipLabel(p, AppLocalizations.of(context))!),
+                  ),
                 ),
-              if (profileHasTotals(p)) EmberChip(label: fmtProfileTotals(p)),
+              if (profileHasTotals(p))
+                EmberChip(
+                  label: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (fmtProfileTotals(p)),
+                  ),
+                ),
               // Build 2095 (whole-app journey audit #49):
               // edit this config in the profile editor.
               MapActionPill(
@@ -1597,8 +1725,11 @@ class _WgProfileRow extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          AppLocalizations.of(context)
-                              .emberWireguardPagesLinkCopied,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberWireguardPagesLinkCopied),
+                          ),
                         ),
                       ),
                     );
@@ -1625,11 +1756,14 @@ class _WgProfileRow extends StatelessWidget {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          saved
-                              ? AppLocalizations.of(context)
-                                    .emberWireguardPagesConfigFileSaved
-                              : AppLocalizations.of(context)
-                                    .emberSettingsSaveCancelled,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (saved
+                                ? AppLocalizations.of(context)
+                                      .emberWireguardPagesConfigFileSaved
+                                : AppLocalizations.of(context)
+                                      .emberSettingsSaveCancelled),
+                          ),
                         ),
                       ),
                     );
@@ -1647,17 +1781,24 @@ class _WgProfileRow extends StatelessWidget {
                         borderRadius: BorderRadius.circular(24),
                       ),
                       title: Text(
-                        AppLocalizations.of(
-                          context,
-                        ).emberWireguardPagesDelete((p.displayName).toString()),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberWireguardPagesDelete(
+                                (p.displayName).toString(),
+                              )),
+                        ),
                         style: Ember.heading,
                       ),
                       content: Text(
-                        // Build 2098 (post-2097 audit L17):
-                        // the disconnect-first disclosure,
-                        // matching the multi-delete wording.
-                        AppLocalizations.of(context)
-                            .emberWireguardPagesThisRemovesTheConfig,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          ( // Build 2098 (post-2097 audit L17):
+                          // the disconnect-first disclosure,
+                          // matching the multi-delete wording.
+                          AppLocalizations.of(context)
+                              .emberWireguardPagesThisRemovesTheConfig),
+                        ),
                         style: Ember.body,
                       ),
                       actions: [
@@ -1685,8 +1826,16 @@ class _WgProfileRow extends StatelessWidget {
                     await xray.deleteProfile(p);
                   } on StateError catch (e) {
                     if (context.mounted) {
-                      ScaffoldMessenger.of(context)
-                          .showSnackBar(SnackBar(content: Text(e.message)));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (e.message),
+                            ),
+                          ),
+                        ),
+                      );
                     }
                   }
                 },
@@ -1736,8 +1885,11 @@ class WireGuardAboutView extends StatelessWidget {
             ),
             Center(
               child: Text(
-                AppLocalizations.of(context)
-                    .emberWireguardPagesYourOwnConfigsNo,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberWireguardPagesYourOwnConfigsNo),
+                ),
                 style: Ember.caption,
               ),
             ),
@@ -1749,26 +1901,30 @@ class WireGuardAboutView extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    on && selected != null
-                        // Build 2045: the name the user sees.
-                        // Build 2075 (item 18): "Connected"
-                        // only when the peer has answered —
-                        // a WireGuard selection whose peer is
-                        // silent reads "Tunnel up" instead.
-                        ? (selected.protocol == Protocol.wireguard &&
-                                  !wgPeerLiveness(
-                                    xray,
-                                    AppLocalizations.of(context),
-                                  ).proven
-                              ? AppLocalizations.of(context)
-                                    .emberWireguardPagesTunnelUp(
-                                      (selected.displayName).toString(),
-                                    )
-                              : AppLocalizations.of(context)
-                                    .emberWireguardPagesConnected(
-                                      (selected.displayName).toString(),
-                                    ))
-                        : AppLocalizations.of(context).emberShellNotConnected,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (on && selected != null
+                          // Build 2045: the name the user sees.
+                          // Build 2075 (item 18): "Connected"
+                          // only when the peer has answered —
+                          // a WireGuard selection whose peer is
+                          // silent reads "Tunnel up" instead.
+                          ? (selected.protocol == Protocol.wireguard &&
+                                    !wgPeerLiveness(
+                                      xray,
+                                      AppLocalizations.of(context),
+                                    ).proven
+                                ? AppLocalizations.of(context)
+                                      .emberWireguardPagesTunnelUp(
+                                        (selected.displayName).toString(),
+                                      )
+                                : AppLocalizations.of(context)
+                                      .emberWireguardPagesConnected(
+                                        (selected.displayName).toString(),
+                                      ))
+                          : AppLocalizations.of(context)
+                                .emberShellNotConnected),
+                    ),
                     style: Ember.heading,
                     // Build 2059 (audit §6 appearance low): the name
                     // can be long — ellipsis, never overflow.
@@ -1777,11 +1933,14 @@ class WireGuardAboutView extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesWireguardConfigInThe(
-                          (latDigits(count)).toString(),
-                          (count == 1 ? '' : 's').toString(),
-                        ),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWireguardPagesWireguardConfigInThe(
+                            (latDigits(count)).toString(),
+                            (count == 1 ? '' : 's').toString(),
+                          )),
+                    ),
                     style: Ember.body,
                   ),
                   // Build 2145: the session's figures read as

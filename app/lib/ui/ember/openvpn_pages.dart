@@ -27,6 +27,7 @@ import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'stage_labels.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Build 2145 (pro6 composition rebuild): the flat hairline
 /// panel that replaces MapGlass on the recomposed OpenVPN
@@ -61,19 +62,33 @@ class _HairlinePanel extends StatelessWidget {
 /// (build 2026: the 2025 pages used ↓/↑ characters, which the
 /// device font rendered as missing-glyph boxes).
 Widget ovpnTrafficLine(int downBytes, int upBytes) {
-  return Directionality(
-    textDirection: TextDirection.ltr,
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Icon(Icons.arrow_downward_rounded, size: 14, color: Ember.dim),
-        const SizedBox(width: 4),
-        Text(fmtBytes(downBytes), style: Ember.body),
-        const SizedBox(width: 10),
-        const Icon(Icons.arrow_upward_rounded, size: 14, color: Ember.dim),
-        const SizedBox(width: 4),
-        Text(fmtBytes(upBytes), style: Ember.body),
-      ],
+  return Builder(
+    builder: (context) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.arrow_downward_rounded, size: 14, color: Ember.dim),
+          const SizedBox(width: 4),
+          Text(
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (fmtBytes(downBytes)),
+            ),
+            style: Ember.body,
+          ),
+          const SizedBox(width: 10),
+          const Icon(Icons.arrow_upward_rounded, size: 14, color: Ember.dim),
+          const SizedBox(width: 4),
+          Text(
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (fmtBytes(upBytes)),
+            ),
+            style: Ember.body,
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -136,7 +151,13 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text(widget.profileName, style: Ember.heading),
+      title: Text(
+        localizeEngineMessage(
+          AppLocalizations.of(context),
+          (widget.profileName),
+        ),
+        style: Ember.heading,
+      ),
       // Build 2092 (item 31): the content scrolls (the
       // keyboard no longer crushes it) and the save choice
       // is the app's MapToggle, not a stock checkbox tile.
@@ -170,8 +191,11 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
                 children: [
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesSaveOnThisDevice,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesSaveOnThisDevice),
+                      ),
                       style: Ember.caption,
                     ),
                   ),
@@ -268,8 +292,11 @@ Future<void> connectOpenVpnWithPrompt(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            AppLocalizations.of(context)
-                .emberOpenvpnPagesTheSavedCredentialsCould,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberOpenvpnPagesTheSavedCredentialsCould),
+            ),
           ),
         ),
       );
@@ -425,11 +452,14 @@ class OpenVpnHomePage extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  // The settings page's own count wording.
-                  AppLocalizations.of(context)
-                      .emberOpenvpnPagesImportedProfileS(
-                        (latDigits(openvpn.userProfiles.length)).toString(),
-                      ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ( // The settings page's own count wording.
+                    AppLocalizations.of(context)
+                        .emberOpenvpnPagesImportedProfileS(
+                          (latDigits(openvpn.userProfiles.length)).toString(),
+                        )),
+                  ),
                   style: Ember.caption,
                   textAlign: TextAlign.center,
                 ),
@@ -445,7 +475,7 @@ class OpenVpnHomePage extends StatelessWidget {
                     Row(
                       children: [
                         // The sample's document row: the orange
-                        // file icon, as the Servers rows wear it.
+                        // file icon)), as the Servers rows wear it.
                         const Icon(
                           Icons.description_outlined,
                           size: 24,
@@ -457,14 +487,20 @@ class OpenVpnHomePage extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                selected.name,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (selected.name),
+                                ),
                                 style: Ember.heading.copyWith(
                                   fontSize: Ember.fontTitle,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text(
-                                selectedMeta,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (selectedMeta),
+                                ),
                                 style: Ember.caption.copyWith(
                                   fontFamily: 'monospace',
                                 ),
@@ -507,14 +543,20 @@ class OpenVpnHomePage extends StatelessWidget {
                               const SizedBox(width: 9),
                               Expanded(
                                 child: Text(
-                                  selected.name,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (selected.name),
+                                  ),
                                   style: Ember.body,
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                               Text(
-                                AppLocalizations.of(context)
-                                    .emberOpenvpnPagesChange,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberOpenvpnPagesChange),
+                                ),
                                 // 2027 (v7 audit): the caption grey
                                 // was too faint over the map —
                                 // brightened to the audit's steel
@@ -561,12 +603,15 @@ class OpenVpnHomePage extends StatelessWidget {
                   const SizedBox(width: 10),
                   Flexible(
                     child: Text(
-                      on
-                          ? AppLocalizations.of(context).emberHomeConnected
-                          : openVpnPhaseLabel(
-                              AppLocalizations.of(context),
-                              state,
-                            ),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (on
+                            ? AppLocalizations.of(context).emberHomeConnected
+                            : openVpnPhaseLabel(
+                                AppLocalizations.of(context),
+                                state,
+                              )),
+                      ),
                       style: Ember.hero,
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -576,14 +621,17 @@ class OpenVpnHomePage extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              on && state.exitLine.isNotEmpty
-                  ? AppLocalizations.of(context)
-                        .emberOpenvpnPagesExit((state.exitLine).toString())
-                  : selected != null
-                  ? AppLocalizations.of(context)
-                        .emberOpenvpnPagesProfile((selected.name).toString())
-                  : AppLocalizations.of(context)
-                        .emberOpenvpnPagesNoProfileSelected,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (on && state.exitLine.isNotEmpty
+                    ? AppLocalizations.of(context)
+                          .emberOpenvpnPagesExit((state.exitLine).toString())
+                    : selected != null
+                    ? AppLocalizations.of(context)
+                          .emberOpenvpnPagesProfile((selected.name).toString())
+                    : AppLocalizations.of(context)
+                          .emberOpenvpnPagesNoProfileSelected),
+              ),
               style: Ember.body,
               textAlign: TextAlign.center,
             ),
@@ -604,8 +652,11 @@ class OpenVpnHomePage extends StatelessWidget {
             if (state.killSwitchHeld) ...[
               const SizedBox(height: 6),
               Text(
-                AppLocalizations.of(context)
-                    .emberOpenvpnPagesKillSwitchHoldingThe,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (AppLocalizations.of(context)
+                      .emberOpenvpnPagesKillSwitchHoldingThe),
+                ),
                 style: Ember.caption,
               ),
             ],
@@ -644,8 +695,12 @@ class OpenVpnHomePage extends StatelessWidget {
                         // overflowing the card at large font scales.
                         Expanded(
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberOpenvpnPagesLastSessionEndedUnexpectedly,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(
+                                context,
+                              ).emberOpenvpnPagesLastSessionEndedUnexpectedly),
+                            ),
                             style: Ember.heading,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -655,10 +710,13 @@ class OpenVpnHomePage extends StatelessWidget {
                     const SizedBox(height: 8),
                     if (state.lastUnclean && state.lastStage.isNotEmpty)
                       Text(
-                        AppLocalizations.of(context)
-                            .emberOpenvpnPagesItStoppedAtStage(
-                              (state.lastStage).toString(),
-                            ),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberOpenvpnPagesItStoppedAtStage(
+                                (state.lastStage).toString(),
+                              )),
+                        ),
                         style: Ember.body,
                       ),
                     // Build 2028: when the trail captured the
@@ -667,13 +725,22 @@ class OpenVpnHomePage extends StatelessWidget {
                     if (state.lastException.isNotEmpty) ...[
                       const SizedBox(height: 4),
                       SelectableText(
-                        state.lastException,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.lastException),
+                        ),
                         style: Ember.body.copyWith(fontFamily: 'monospace'),
                       ),
                     ],
                     if (state.lastExitReason.isNotEmpty) ...[
                       const SizedBox(height: 4),
-                      Text(state.lastExitReason, style: Ember.body),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.lastExitReason),
+                        ),
+                        style: Ember.body,
+                      ),
                     ],
                   ],
                 ),
@@ -698,8 +765,11 @@ class OpenVpnHomePage extends StatelessWidget {
                         const SizedBox(width: 7),
                         Expanded(
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberOpenvpnPagesTheOpenvpnEngineFailed,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberOpenvpnPagesTheOpenvpnEngineFailed),
+                            ),
                             style: Ember.heading,
                             overflow: TextOverflow.ellipsis,
                           ),
@@ -707,23 +777,35 @@ class OpenVpnHomePage extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 8),
-                    SelectableText(error, style: Ember.body),
+                    SelectableText(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (error),
+                      ),
+                      style: Ember.body,
+                    ),
                     if (state.logTail.isNotEmpty) ...[
                       const SizedBox(height: 10),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberOpenvpnPagesEngineLogLastLines,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberOpenvpnPagesEngineLogLastLines),
+                        ),
                         style: Ember.caption,
                       ),
                       const SizedBox(height: 4),
                       SelectableText(
-                        state.logTail
-                            .skip(
-                              state.logTail.length > 8
-                                  ? state.logTail.length - 8
-                                  : 0,
-                            )
-                            .join('\n'),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.logTail
+                              .skip(
+                                state.logTail.length > 8
+                                    ? state.logTail.length - 8
+                                    : 0,
+                              )
+                              .join('\n')),
+                        ),
                         style: Ember.caption.copyWith(fontFamily: 'monospace'),
                       ),
                     ],
@@ -750,14 +832,20 @@ class OpenVpnHomePage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesYourOwnProfiles,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesYourOwnProfiles),
+                      ),
                       style: Ember.heading,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesImportAOvpnFile,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesImportAOvpnFile),
+                      ),
                       style: Ember.caption,
                     ),
                     const SizedBox(height: 12),
@@ -783,8 +871,11 @@ class OpenVpnHomePage extends StatelessWidget {
                           onPressed: () =>
                               unawaited(importOpenVpnPaste(context, openvpn)),
                           child: Text(
-                            AppLocalizations.of(context)
-                                .emberOpenvpnPagesImportPaste,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberOpenvpnPagesImportPaste),
+                            ),
                             style: Ember.heading.copyWith(color: Ember.orange),
                           ),
                         ),
@@ -871,19 +962,31 @@ Future<void> showProfileCredentialsSheet(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(profile.name, style: Ember.heading),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (profile.name),
+              ),
+              style: Ember.heading,
+            ),
             const SizedBox(height: 6),
-            Text(switch (status) {
-              'ok' => AppLocalizations.of(
-                context,
-              ).emberOpenvpnPagesCredentialsSavedOnThis,
-              'unreadable' => AppLocalizations.of(
-                context,
-              ).emberOpenvpnPagesSavedCredentialsCouldNot,
-              _ => AppLocalizations.of(
-                context,
-              ).emberOpenvpnPagesNoSavedCredentialsFor,
-            }, style: Ember.body),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (switch (status) {
+                  'ok' => AppLocalizations.of(
+                    context,
+                  ).emberOpenvpnPagesCredentialsSavedOnThis,
+                  'unreadable' => AppLocalizations.of(
+                    context,
+                  ).emberOpenvpnPagesSavedCredentialsCouldNot,
+                  _ => AppLocalizations.of(
+                    context,
+                  ).emberOpenvpnPagesNoSavedCredentialsFor,
+                }),
+              ),
+              style: Ember.body,
+            ),
             const SizedBox(height: 14),
             Wrap(
               spacing: 10,
@@ -918,13 +1021,16 @@ Future<void> showProfileCredentialsSheet(
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          saved
-                              ? AppLocalizations.of(context)
-                                    .emberOpenvpnPagesCredentialsSavedFor(
-                                      (profile.name).toString(),
-                                    )
-                              : AppLocalizations.of(context)
-                                    .emberOpenvpnPagesCouldNotSaveThe2,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (saved
+                                ? AppLocalizations.of(context)
+                                      .emberOpenvpnPagesCredentialsSavedFor(
+                                        (profile.name).toString(),
+                                      )
+                                : AppLocalizations.of(context)
+                                      .emberOpenvpnPagesCouldNotSaveThe2),
+                          ),
                         ),
                       ),
                     );
@@ -952,10 +1058,13 @@ Future<void> showProfileCredentialsSheet(
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
-                            AppLocalizations.of(context)
-                                .emberOpenvpnPagesSavedCredentialsRemovedFor(
-                                  (profile.name).toString(),
-                                ),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberOpenvpnPagesSavedCredentialsRemovedFor(
+                                    (profile.name).toString(),
+                                  )),
+                            ),
                           ),
                         ),
                       );
@@ -1019,8 +1128,11 @@ Future<void> importOpenVpnText(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          AppLocalizations.of(context)
-              .emberOpenvpnPagesImported((p.name).toString()),
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (AppLocalizations.of(context)
+                .emberOpenvpnPagesImported((p.name).toString())),
+          ),
         ),
       ),
     );
@@ -1062,12 +1174,16 @@ Future<void> importOpenVpnFile(
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            e.message == 'file-too-large'
-                ? AppLocalizations.of(context).emberWireguardPagesThatFileIsToo
-                // Build 2074 (audit item 6): plain sentence —
-                // the raw platform message/code stays out.
-                : AppLocalizations.of(context)
-                      .emberWireguardPagesCouldNotReadThat,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (e.message == 'file-too-large'
+                  ? AppLocalizations.of(context)
+                        .emberWireguardPagesThatFileIsToo
+                  // Build 2074 (audit item 6): plain sentence —
+                  // the raw platform message/code stays out.
+                  : AppLocalizations.of(context)
+                        .emberWireguardPagesCouldNotReadThat),
+            ),
           ),
         ),
       );
@@ -1225,8 +1341,11 @@ class _OpenVpnServersViewState extends State<OpenVpnServersView> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          AppLocalizations.of(context)
-                              .emberOpenvpnPagesYourOwnOvpnProfiles,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberOpenvpnPagesYourOwnOvpnProfiles),
+                          ),
                           // Build 2138 (V-06): was caption at
                           // 10.5 sp — caption itself is the
                           // micro step now, no override needed.
@@ -1260,8 +1379,11 @@ class _OpenVpnServersViewState extends State<OpenVpnServersView> {
                               ),
                               onPressed: _importPaste,
                               child: Text(
-                                AppLocalizations.of(context)
-                                    .emberOpenvpnPagesImportPaste,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberOpenvpnPagesImportPaste),
+                                ),
                                 style: Ember.heading.copyWith(
                                   color: Ember.orange,
                                 ),
@@ -1299,8 +1421,11 @@ class _OpenVpnServersViewState extends State<OpenVpnServersView> {
                           Padding(
                             padding: const EdgeInsets.only(top: 10),
                             child: Text(
-                              AppLocalizations.of(context)
-                                  .emberOpenvpnPagesNoProfileMatchesThe,
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberOpenvpnPagesNoProfileMatchesThe),
+                              ),
                               style: Ember.body,
                             ),
                           ),
@@ -1493,35 +1618,43 @@ class _ProfileRow extends StatelessWidget {
                         child: Semantics(
                           button: true,
                           selected: selected,
-                          label:
-                              '$primary, '
-                              '${remote != null ? '${remote.host}:${latDigits(remote.port)} · ' : ''}'
-                              '${p.proto.toUpperCase()}'
-                              '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
-                              '${ping != null && ping!.measured ? ', ${latDigits(ping!.ms)} ms' : ''}',
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('$primary, '
+                                '${remote != null ? '${remote.host}:${latDigits(remote.port)} · ' : ''}'
+                                '${p.proto.toUpperCase()}'
+                                '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
+                                '${ping != null && ping!.measured ? ', ${latDigits(ping!.ms)} ms' : ''}'),
+                          ),
                           excludeSemantics: true,
                           onTap: onTap,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                primary,
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (primary),
+                                ),
                                 style: Ember.heading.copyWith(
                                   fontSize: Ember.fontTitle,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
                               Text(
-                                // Build 2144 (pro6 reskin): the
-                                // mono micro-line — protocol, port
-                                // and the cipher the profile itself
-                                // declares, from its own data.
-                                remote != null
-                                    ? '${remote.host}:${latDigits(remote.port)}'
-                                          ' · ${p.proto.toUpperCase()}'
-                                          '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
-                                    : '${p.proto.toUpperCase()}'
-                                          '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}',
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  ( // Build 2144 (pro6 reskin): the
+                                  // mono micro-line — protocol, port
+                                  // and the cipher the profile itself
+                                  // declares, from its own data.
+                                  remote != null
+                                      ? '${remote.host}:${latDigits(remote.port)}'
+                                            ' · ${p.proto.toUpperCase()}'
+                                            '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'
+                                      : '${p.proto.toUpperCase()}'
+                                            '${ovpnCipherLabel(p) == null ? '' : ' · ${ovpnCipherLabel(p)!.toUpperCase()}'}'),
+                                ),
                                 style: Ember.caption.copyWith(
                                   fontFamily: 'monospace',
                                 ),
@@ -1533,7 +1666,10 @@ class _ProfileRow extends StatelessWidget {
                       ),
                       if (ping != null && ping!.measured)
                         Text(
-                          '${latDigits(ping!.ms)} ms',
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            ('${latDigits(ping!.ms)} ms'),
+                          ),
                           style: TextStyle(
                             fontSize: Ember.fontBody,
                             fontWeight: FontWeight.w700,
@@ -1547,8 +1683,11 @@ class _ProfileRow extends StatelessWidget {
                         const SizedBox(width: 4),
                         Semantics(
                           button: true,
-                          label: AppLocalizations.of(context)
-                              .emberOpenvpnPagesMeasureLatency,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberOpenvpnPagesMeasureLatency),
+                          ),
                           onTap: onPing,
                           excludeSemantics: true,
                           child: IconButton(
@@ -1582,8 +1721,11 @@ class _ProfileRow extends StatelessWidget {
                       if (onCredentials != null)
                         Semantics(
                           button: true,
-                          label: AppLocalizations.of(context)
-                              .emberOpenvpnPagesSavedCredentials,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberOpenvpnPagesSavedCredentials),
+                          ),
                           onTap: onCredentials,
                           excludeSemantics: true,
                           child: IconButton(
@@ -1600,8 +1742,11 @@ class _ProfileRow extends StatelessWidget {
                       if (onRename != null)
                         Semantics(
                           button: true,
-                          label: AppLocalizations.of(context)
-                              .emberOpenvpnPagesRenameProfile,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberOpenvpnPagesRenameProfile),
+                          ),
                           onTap: onRename,
                           excludeSemantics: true,
                           child: IconButton(
@@ -1618,8 +1763,11 @@ class _ProfileRow extends StatelessWidget {
                       if (onDelete != null)
                         Semantics(
                           button: true,
-                          label: AppLocalizations.of(context)
-                              .emberOpenvpnPagesDeleteProfile,
+                          label: localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (AppLocalizations.of(context)
+                                .emberOpenvpnPagesDeleteProfile),
+                          ),
                           onTap: onDelete,
                           excludeSemantics: true,
                           child: IconButton(
@@ -1638,10 +1786,13 @@ class _ProfileRow extends StatelessWidget {
                   if (p.unsupported.isNotEmpty) ...[
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesNotHonouredOnA(
-                            (p.unsupported.join(', ')).toString(),
-                          ),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesNotHonouredOnA(
+                              (p.unsupported.join(', ')).toString(),
+                            )),
+                      ),
                       style: Ember.caption.copyWith(color: Ember.amber),
                     ),
                   ],
@@ -1729,11 +1880,14 @@ class OpenVpnStatusView extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        state.connected
-                            ? l.statusConnected
-                            : state.running
-                            ? l.stateConnecting
-                            : l.statusDisconnected,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.connected
+                              ? l.statusConnected
+                              : state.running
+                              ? l.stateConnecting
+                              : l.statusDisconnected),
+                        ),
                         style: Ember.heading,
                       ),
                     ],
@@ -1741,8 +1895,12 @@ class OpenVpnStatusView extends StatelessWidget {
                   if (state.exitLine.isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesExit((state.exitLine).toString()),
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(
+                          context,
+                        ).emberOpenvpnPagesExit((state.exitLine).toString())),
+                      ),
                       style: Ember.body,
                     ),
                   ],
@@ -1761,29 +1919,44 @@ class OpenVpnStatusView extends StatelessWidget {
                     const SizedBox(height: 10),
                     if (state.lastStage.isNotEmpty)
                       Text(
-                        AppLocalizations.of(context)
-                            .emberOpenvpnPagesLastSessionStage(
-                              (state.lastStage).toString(),
-                              (state.lastUnclean
-                                      ? AppLocalizations.of(context)
-                                            .emberOpenvpnPagesNoCleanStop
-                                      : '')
-                                  .toString(),
-                            ),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberOpenvpnPagesLastSessionStage(
+                                (state.lastStage).toString(),
+                                (state.lastUnclean
+                                        ? AppLocalizations.of(context)
+                                              .emberOpenvpnPagesNoCleanStop
+                                        : '')
+                                    .toString(),
+                              )),
+                        ),
                         style: Ember.caption,
                       ),
                     if (state.lastException.isNotEmpty)
                       SelectableText(
-                        state.lastException,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.lastException),
+                        ),
                         style: Ember.caption.copyWith(fontFamily: 'monospace'),
                       ),
                     if (state.lastExitReason.isNotEmpty)
-                      Text(state.lastExitReason, style: Ember.caption),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (state.lastExitReason),
+                        ),
+                        style: Ember.caption,
+                      ),
                   ],
                   const SizedBox(height: 10),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberOpenvpnPagesOpenvpnHereIsA,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberOpenvpnPagesOpenvpnHereIsA),
+                    ),
                     style: Ember.caption,
                   ),
                 ],
@@ -1842,17 +2015,23 @@ class OpenVpnSettingsPage extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberOpenvpnPagesImportedProfileSOpenvpn(
-                              (latDigits(openvpn.userProfiles.length))
-                                  .toString(),
-                            ),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberOpenvpnPagesImportedProfileSOpenvpn(
+                                (latDigits(openvpn.userProfiles.length))
+                                    .toString(),
+                              )),
+                        ),
                         style: Ember.body,
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberOpenvpnPagesCredentialsAreKeptIn,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberOpenvpnPagesCredentialsAreKeptIn),
+                        ),
                         style: Ember.caption,
                       ),
                     ],
@@ -2022,8 +2201,11 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
                   GlassCard(
                     padding: const EdgeInsets.all(13),
                     child: Text(
-                      AppLocalizations.of(context)
-                          .emberOpenvpnPagesTheLogsCouldNot,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (AppLocalizations.of(context)
+                            .emberOpenvpnPagesTheLogsCouldNot),
+                      ),
                       style: Ember.body,
                     ),
                   ),
@@ -2036,12 +2218,18 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
             Widget section(String title, String text) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: Ember.heading),
+                Text(
+                  localizeEngineMessage(AppLocalizations.of(context), (title)),
+                  style: Ember.heading,
+                ),
                 const SizedBox(height: 6),
                 GlassCard(
                   padding: const EdgeInsets.all(13),
                   child: SelectableText(
-                    text.isEmpty ? l.noLogs : text,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (text.isEmpty ? l.noLogs : text),
+                    ),
                     style: Ember.caption.copyWith(fontFamily: 'monospace'),
                   ),
                 ),

@@ -19,6 +19,7 @@ import 'format.dart';
 import 'port_dialog.dart';
 import 'signin_dialog.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The home page: the switch, the state, where the traffic goes, and the
 /// data used; the phone's (_PhoneHome) and the computer's (_DesktopHome)
@@ -201,7 +202,10 @@ class _ProblemBox extends StatelessWidget {
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: _problemBoxWidth),
         child: Tooltip(
-          message: tooltip,
+          message: localizeEngineMessage(
+            AppLocalizations.of(context),
+            (tooltip),
+          ),
           child: Container(
             padding: const EdgeInsetsDirectional.fromSTEB(12, 9, 14, 9),
             decoration: BoxDecoration(
@@ -216,7 +220,7 @@ class _ProblemBox extends StatelessWidget {
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
-                    text,
+                    localizeEngineMessage(AppLocalizations.of(context), (text)),
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: ink, fontWeight: FontWeight.w600),
                   ),
@@ -412,11 +416,14 @@ class _DesktopHome extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         Text(
-          confirming
-              ? l.stateConnecting
-              : connected
-              ? l.stateConnected
-              : look.label,
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (confirming
+                ? l.stateConnecting
+                : connected
+                ? l.stateConnected
+                : look.label),
+          ),
           textAlign: TextAlign.center,
           style: theme.textTheme.headlineSmall?.copyWith(
             fontWeight: FontWeight.w800,
@@ -460,11 +467,15 @@ class _DesktopHome extends StatelessWidget {
           // A start failure's hint is general; the core's reason is on
           // hover or a long press.
           Tooltip(
-            message: status.state.phase == Phase.error
-                ? status.state.message
-                : '',
+            message: localizeEngineMessage(
+              AppLocalizations.of(context),
+              (status.state.phase == Phase.error ? status.state.message : ''),
+            ),
             child: Text(
-              !on ? l.tapToConnect : look.hint,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (!on ? l.tapToConnect : look.hint),
+              ),
               textAlign: TextAlign.center,
               style: theme.textTheme.bodyMedium?.copyWith(color: p.muted),
             ),
@@ -543,12 +554,15 @@ class _DesktopHome extends StatelessWidget {
           ),
         const SizedBox(height: 8),
         Text(
-          // Windows names itself; Linux and macOS say "the system".
-          connectionModeHint(
-            l,
-            status,
-            installing: core.installingTun,
-            windows: defaultTargetPlatform == TargetPlatform.windows,
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            ( // Windows names itself; Linux and macOS say "the system".
+            connectionModeHint(
+              l,
+              status,
+              installing: core.installingTun,
+              windows: defaultTargetPlatform == TargetPlatform.windows,
+            )),
           ),
           textAlign: TextAlign.center,
           style: theme.textTheme.bodySmall?.copyWith(color: p.muted),
@@ -661,7 +675,7 @@ class _ModeSwitch extends StatelessWidget {
               Icon(m.icon, size: 18, color: color),
               const SizedBox(width: 8),
               Text(
-                m.label,
+                localizeEngineMessage(AppLocalizations.of(context), (m.label)),
                 maxLines: 1,
                 softWrap: false,
                 style: theme.textTheme.labelLarge?.copyWith(
@@ -674,7 +688,13 @@ class _ModeSwitch extends StatelessWidget {
         ),
       );
       if (m.tooltip.isNotEmpty) {
-        child = Tooltip(message: m.tooltip, child: child);
+        child = Tooltip(
+          message: localizeEngineMessage(
+            AppLocalizations.of(context),
+            (m.tooltip),
+          ),
+          child: child,
+        );
       }
       return Semantics(
         button: true,
@@ -835,7 +855,10 @@ class _PlaceCard extends StatelessWidget {
                       ],
                       Flexible(
                         child: Text(
-                          place.caption,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (place.caption),
+                          ),
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: place.auto ? accent : p.muted,
                             fontWeight: place.auto ? FontWeight.w600 : null,
@@ -847,7 +870,10 @@ class _PlaceCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    place.name,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (place.name),
+                    ),
                     style:
                         (compact
                                 ? theme.textTheme.titleSmall
@@ -1118,7 +1144,7 @@ class _PhoneHome extends StatelessWidget {
               ),
               const SizedBox(height: 14),
               Text(
-                label,
+                localizeEngineMessage(AppLocalizations.of(context), (label)),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.w800,
@@ -1180,15 +1206,21 @@ class _PhoneHome extends StatelessWidget {
                 // A start failure's hint is general; the core's reason is
                 // on a long press.
                 Tooltip(
-                  message: status.state.phase == Phase.error
-                      ? status.state.message
-                      : '',
+                  message: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (status.state.phase == Phase.error
+                        ? status.state.message
+                        : ''),
+                  ),
                   child: Text(
-                    look.hint.isNotEmpty
-                        ? look.hint
-                        : on
-                        ? l.tapToDisconnectPhone
-                        : l.tapToConnectPhone,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (look.hint.isNotEmpty
+                          ? look.hint
+                          : on
+                          ? l.tapToDisconnectPhone
+                          : l.tapToConnectPhone),
+                    ),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(color: p.muted),
                   ),
@@ -1394,7 +1426,7 @@ class _HomeDelay extends StatelessWidget {
                   Icon(Icons.bolt_rounded, size: 16, color: color),
                 const SizedBox(width: 4),
                 Text(
-                  text,
+                  localizeEngineMessage(AppLocalizations.of(context), (text)),
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: color,
                     fontWeight: FontWeight.w700,
@@ -1437,7 +1469,7 @@ class _PowerOrb extends StatelessWidget {
     const ring = 186.0;
     const disc = 148.0;
     return Tooltip(
-      message: tooltip,
+      message: localizeEngineMessage(AppLocalizations.of(context), (tooltip)),
       child: SizedBox.square(
         dimension: area,
         child: Stack(
@@ -1615,11 +1647,14 @@ class _HomeData extends StatelessWidget {
           const SizedBox(width: 14),
           Expanded(
             child: Text(
-              a == null
-                  ? l.noActiveAccount
-                  : usage == null
-                  ? l.quotaNotRead
-                  : l.unlimited,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (a == null
+                    ? l.noActiveAccount
+                    : usage == null
+                    ? l.quotaNotRead
+                    : l.unlimited),
+              ),
               style: theme.textTheme.titleMedium?.copyWith(color: p.text),
             ),
           ),
@@ -1641,10 +1676,13 @@ class _HomeData extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  ltr(
-                    AppLocalizations.of(context).emberOverviewPageText6(
-                      ((fraction * 100).round()).toString(),
-                    ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (ltr(
+                      AppLocalizations.of(context).emberOverviewPageText6(
+                        ((fraction * 100).round()).toString(),
+                      ),
+                    )),
                   ),
                   style:
                       (compact
@@ -1665,7 +1703,10 @@ class _HomeData extends StatelessWidget {
               children: [
                 Text(l.dataUsedTitle, style: muted),
                 Text(
-                  formatBytes(used),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (formatBytes(used)),
+                  ),
                   style:
                       (compact
                               ? theme.textTheme.titleLarge
@@ -1676,11 +1717,14 @@ class _HomeData extends StatelessWidget {
                           ),
                 ),
                 Text(
-                  [
-                    l.dataLeftOf(formatBytes(usage.limitBytes)),
-                    if (usage.resetAt != null)
-                      l.resets(formatDate(l, usage.resetAt!)),
-                  ].join(' · '),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ([
+                      l.dataLeftOf(formatBytes(usage.limitBytes)),
+                      if (usage.resetAt != null)
+                        l.resets(formatDate(l, usage.resetAt!)),
+                    ].join(' · ')),
+                  ),
                   style: muted,
                 ),
               ],
@@ -1838,18 +1882,24 @@ class _NoticesState extends State<_Notices> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          n.kind == 'port'
-                              ? l.noticePort(n.detail)
-                              : l.noticeCommand,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (n.kind == 'port'
+                                ? l.noticePort(n.detail)
+                                : l.noticeCommand),
+                          ),
                           style: theme.textTheme.bodySmall,
                         ),
                         if (n.last != null) ...[
                           const SizedBox(height: 2),
                           Text(
-                            [
-                              l.noticeTimes(n.count, formatAgo(l, n.last!)),
-                              if (n.hosts.isNotEmpty) n.hosts.join(', '),
-                            ].join(' · '),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              ([
+                                l.noticeTimes(n.count, formatAgo(l, n.last!)),
+                                if (n.hosts.isNotEmpty) n.hosts.join(', '),
+                              ].join(' · ')),
+                            ),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
@@ -2047,9 +2097,15 @@ class _UpdateBanner extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Tooltip(
-                        message: tooltip,
+                        message: localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (tooltip),
+                        ),
                         child: Text(
-                          text,
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (text),
+                          ),
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: p.text,
                             fontWeight: FontWeight.w600,
@@ -2084,7 +2140,12 @@ class _UpdateBanner extends StatelessWidget {
                   ),
                   onPressed: action.onPressed,
                   icon: Icon(action.icon, size: 18),
-                  label: Text(action.label),
+                  label: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (action.label),
+                    ),
+                  ),
                 ),
               ],
               if (onClose != null)

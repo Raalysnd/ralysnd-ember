@@ -33,6 +33,7 @@ import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 Future<void> openRegionHop(BuildContext context, XrayController xray) =>
     Navigator.of(context)
@@ -466,8 +467,11 @@ class _RegionHopPageState extends State<RegionHopPage>
                 // Restart are GAPS: the client exposes neither
                 // (actions stay per-location Start/Stop).
                 Text(
-                  AppLocalizations.of(context)
-                      .emberRegionhopPageSelfHostedPsiphonPanel,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberRegionhopPageSelfHostedPsiphonPanel),
+                  ),
                   style: TextStyle(
                     fontSize: Ember.fontDisplay,
                     fontWeight: FontWeight.w300,
@@ -743,35 +747,41 @@ class RegionHopJournal {
 
 /// The page's error line (panel errors, parse problems,
 /// the relay-down hint).
-Widget regionHopErrorLine(String text) => Padding(
-  padding: const EdgeInsets.only(top: 2, bottom: 6),
-  child: Text(
-    text,
-    style: Ember.body.copyWith(color: Ember.orange, fontSize: Ember.fontSmall),
+Widget regionHopErrorLine(String text) => Builder(
+  builder: (context) => Padding(
+    padding: const EdgeInsets.only(top: 2, bottom: 6),
+    child: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (text)),
+      style: Ember.body.copyWith(
+        color: Ember.orange,
+        fontSize: Ember.fontSmall,
+      ),
+    ),
   ),
 );
 
 /// The page's small text button. Build 2144 (reskin): a
 /// quiet outline pill (the samples' STOP / RESTART shape),
 /// same label and tap.
-Widget regionHopSmallButton(String label, VoidCallback? onPressed) =>
-    TextButton(
-      onPressed: onPressed,
-      style: TextButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        minimumSize: const Size(0, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        side: const BorderSide(color: MapUi.lineStrong),
-        shape: const StadiumBorder(),
+Widget regionHopSmallButton(String label, VoidCallback? onPressed) => Builder(
+  builder: (context) => TextButton(
+    onPressed: onPressed,
+    style: TextButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      minimumSize: const Size(0, 32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      side: const BorderSide(color: MapUi.lineStrong),
+      shape: const StadiumBorder(),
+    ),
+    child: Text(
+      localizeEngineMessage(AppLocalizations.of(context), (label)),
+      style: TextStyle(
+        color: onPressed == null ? Ember.faint : Ember.text,
+        fontSize: Ember.fontSmall,
       ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: onPressed == null ? Ember.faint : Ember.text,
-          fontSize: Ember.fontSmall,
-        ),
-      ),
-    );
+    ),
+  ),
+);
 
 /// The tile's connect pill (build 2144, reskin): flat orange
 /// for the connected row's Disconnect, a quiet outline for
@@ -781,30 +791,34 @@ Widget regionHopConnectPill(
   String label,
   VoidCallback? onTap, {
   required bool filled,
-}) => Material(
-  color: Colors.transparent,
-  child: InkWell(
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(999),
-    child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-      decoration: BoxDecoration(
-        color: filled
-            ? (onTap == null ? Ember.cardSoft : Ember.orange)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(999),
-        border: filled
-            ? null
-            : Border.all(color: onTap == null ? MapUi.line : MapUi.lineStrong),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: Ember.fontSmall,
-          fontWeight: FontWeight.w700,
+}) => Builder(
+  builder: (context) => Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+        decoration: BoxDecoration(
           color: filled
-              ? (onTap == null ? Ember.faint : const Color(0xFF1A1206))
-              : (onTap == null ? Ember.faint : Ember.text),
+              ? (onTap == null ? Ember.cardSoft : Ember.orange)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: filled
+              ? null
+              : Border.all(
+                  color: onTap == null ? MapUi.line : MapUi.lineStrong,
+                ),
+        ),
+        child: Text(
+          localizeEngineMessage(AppLocalizations.of(context), (label)),
+          style: TextStyle(
+            fontSize: Ember.fontSmall,
+            fontWeight: FontWeight.w700,
+            color: filled
+                ? (onTap == null ? Ember.faint : const Color(0xFF1A1206))
+                : (onTap == null ? Ember.faint : Ember.text),
+          ),
         ),
       ),
     ),
@@ -932,7 +946,10 @@ class RegionHopLocationTile extends StatelessWidget {
                 SizedBox(
                   width: 118,
                   child: Text(
-                    location.name.toUpperCase(),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (location.name.toUpperCase()),
+                    ),
                     style: Ember.numeral.copyWith(fontSize: Ember.fontCode),
                     maxLines: 1,
                     softWrap: false,
@@ -957,7 +974,10 @@ class RegionHopLocationTile extends StatelessWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(
-                            countryLine,
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (countryLine),
+                            ),
                             style: const TextStyle(
                               fontSize: Ember.fontHeadline,
                               fontWeight: FontWeight.w600,
@@ -979,7 +999,10 @@ class RegionHopLocationTile extends StatelessWidget {
                       // every character, shrinking hid the
                       // user's chosen size.
                       Text(
-                        exitLine,
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (exitLine),
+                        ),
                         style: TextStyle(
                           fontFamily: 'monospace',
                           // fontMicro: one line beside the
@@ -1002,7 +1025,10 @@ class RegionHopLocationTile extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            latDigits(p.latencyMs),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (latDigits(p.latencyMs)),
+                            ),
                             style: TextStyle(
                               // Build 2148 (owner device verdict
                               // on 2147): a list row's probe
@@ -1074,7 +1100,13 @@ class RegionHopLocationTile extends StatelessWidget {
             if (!sessionHere && block != null)
               portMismatch
                   ? regionHopErrorLine(block)
-                  : Text(block, style: Ember.dimStyle),
+                  : Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (block),
+                      ),
+                      style: Ember.dimStyle,
+                    ),
             // The sample's bottom exit strip: the connected
             // row's measured exit, monospace on a card fill —
             // only when a probe actually measured it.
@@ -1088,7 +1120,10 @@ class RegionHopLocationTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(Ember.radiusButton),
                 ),
                 child: Text(
-                  exitLine,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (exitLine),
+                  ),
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontFamily: 'monospace',
@@ -1127,7 +1162,13 @@ class _Section extends StatelessWidget {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(title.toUpperCase(), style: Ember.microLabelOrange),
+        Text(
+          localizeEngineMessage(
+            AppLocalizations.of(context),
+            (title.toUpperCase()),
+          ),
+          style: Ember.microLabelOrange,
+        ),
         const SizedBox(height: 13),
         ...children,
       ],
@@ -1321,7 +1362,12 @@ class _PanelStateLine extends StatelessWidget {
           decoration: BoxDecoration(shape: BoxShape.circle, color: dotColor),
         ),
         const SizedBox(width: 8),
-        Expanded(child: Text(label, style: Ember.microLabel)),
+        Expanded(
+          child: Text(
+            localizeEngineMessage(AppLocalizations.of(context), (label)),
+            style: Ember.microLabel,
+          ),
+        ),
       ],
     );
   }
@@ -1423,7 +1469,7 @@ class _TileChip extends StatelessWidget {
         border: Border.all(color: color),
       ),
       child: Text(
-        label,
+        localizeEngineMessage(AppLocalizations.of(context), (label)),
         style: TextStyle(color: color, fontSize: Ember.fontSmall),
       ),
     );

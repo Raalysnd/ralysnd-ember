@@ -29,6 +29,7 @@ import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 import 'visible_poll.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 class DailyReportPage extends StatelessWidget {
   const DailyReportPage({super.key, required this.xray});
@@ -71,12 +72,15 @@ class DailyReportPage extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(16, 110, 16, 24),
               children: [
                 Text(
-                  AppLocalizations.of(context)
-                      .emberDailyReportPageProblemsRecordedTodayThe(
-                        (now.year).toString(),
-                        (now.month.toString().padLeft(2, '0')).toString(),
-                        (now.day.toString().padLeft(2, '0')).toString(),
-                      ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberDailyReportPageProblemsRecordedTodayThe(
+                          (now.year).toString(),
+                          (now.month.toString().padLeft(2, '0')).toString(),
+                          (now.day.toString().padLeft(2, '0')).toString(),
+                        )),
+                  ),
                   style: Ember.caption,
                 ),
                 const SizedBox(height: 14),
@@ -107,8 +111,11 @@ class DailyReportPage extends StatelessWidget {
                 const SizedBox(height: 14),
                 if (events.isEmpty)
                   Text(
-                    AppLocalizations.of(context)
-                        .emberDailyReportPageNoProblemsRecordedToday,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberDailyReportPageNoProblemsRecordedToday),
+                    ),
                     style: Ember.body,
                   )
                 else ...[
@@ -125,15 +132,21 @@ class DailyReportPage extends StatelessWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    ProblemTypes.label(
-                                      entry.key,
+                                    localizeEngineMessage(
                                       AppLocalizations.of(context),
+                                      (ProblemTypes.label(
+                                        entry.key,
+                                        AppLocalizations.of(context),
+                                      )),
                                     ),
                                     style: Ember.body,
                                   ),
                                 ),
                                 Text(
-                                  latDigits(entry.value),
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (latDigits(entry.value)),
+                                  ),
                                   style: Ember.title.copyWith(
                                     color: Ember.orange,
                                   ),
@@ -156,27 +169,45 @@ class DailyReportPage extends StatelessWidget {
                           children: [
                             Row(
                               children: [
-                                Text(e.timeLabel, style: Ember.caption),
+                                Text(
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (e.timeLabel),
+                                  ),
+                                  style: Ember.caption,
+                                ),
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    e.profileName.isEmpty
-                                        ? e.engine
-                                        : e.profileName,
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (e.profileName.isEmpty
+                                          ? e.engine
+                                          : e.profileName),
+                                    ),
                                     style: Ember.title,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
                                 if (e.shape.isNotEmpty)
-                                  Text(e.shape, style: Ember.caption),
+                                  Text(
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (e.shape),
+                                    ),
+                                    style: Ember.caption,
+                                  ),
                               ],
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${ProblemTypes.label(e.type, AppLocalizations.of(context))}'
-                              '${e.stage.isEmpty ? '' : ' · ${e.stage}'}'
-                              ' — ${e.reason}',
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                ('${ProblemTypes.label(e.type, AppLocalizations.of(context))}'
+                                    '${e.stage.isEmpty ? '' : ' · ${e.stage}'}'
+                                    ' — ${localizeEngineMessage(AppLocalizations.of(context), e.reason)}'),
+                              ),
                               style: Ember.caption,
                             ),
                           ],
@@ -265,8 +296,11 @@ class _DetailedLogSectionState extends State<_DetailedLogSection>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            AppLocalizations.of(context)
-                .emberDailyReportPageChasingAProblemRight,
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(context)
+                  .emberDailyReportPageChasingAProblemRight),
+            ),
             style: Ember.caption,
           ),
           const SizedBox(height: 10),
@@ -298,8 +332,12 @@ class _DetailedLogSectionState extends State<_DetailedLogSection>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            AppLocalizations.of(context)
-                .emberDailyReportPageDetailedLoggingOnLeft((mmss).toString()),
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (AppLocalizations.of(
+                context,
+              ).emberDailyReportPageDetailedLoggingOnLeft((mmss).toString())),
+            ),
             style: Ember.body,
           ),
           const SizedBox(height: 10),

@@ -8,6 +8,7 @@ import '../platform.dart';
 import 'format.dart';
 import 'signin_dialog.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 class AccountsPage extends StatelessWidget {
   const AccountsPage({super.key, required this.core});
@@ -93,10 +94,13 @@ class AccountsPage extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                [
-                  l.accountsGuide(_allowance(list)),
-                  if (list.length > 1) l.accountsOrderNote(threshold.round()),
-                ].join(' '),
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ([
+                    l.accountsGuide(_allowance(list)),
+                    if (list.length > 1) l.accountsOrderNote(threshold.round()),
+                  ].join(' ')),
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -262,9 +266,15 @@ class _AccountCard extends StatelessWidget {
               // another node; name the switch for it (the
               // Tooltip keeps enabled/disabled).
               Semantics(
-                label: a.name.isEmpty ? a.email : a.name,
+                label: localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (a.name.isEmpty ? a.email : a.name),
+                ),
                 child: Tooltip(
-                  message: a.enabled ? l.statusEnabled : l.statusDisabled,
+                  message: localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (a.enabled ? l.statusEnabled : l.statusDisabled),
+                  ),
                   child: Switch(
                     value: a.enabled,
                     onChanged: busy
@@ -343,8 +353,11 @@ class _AccountCard extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        AppLocalizations.of(context)
-                            .emberAccountsPageText((a.position).toString()),
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (AppLocalizations.of(context)
+                              .emberAccountsPageText((a.position).toString())),
+                        ),
                         style: theme.textTheme.titleMedium,
                       ),
                       Semantics(
@@ -392,7 +405,10 @@ class _AccountCard extends StatelessWidget {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      a.name,
+                                      localizeEngineMessage(
+                                        AppLocalizations.of(context),
+                                        (a.name),
+                                      ),
                                       style: theme.textTheme.titleMedium,
                                       overflow: TextOverflow.ellipsis,
                                     ),
@@ -409,11 +425,23 @@ class _AccountCard extends StatelessWidget {
                           ],
                         ),
                         if (a.name != a.email && a.email.isNotEmpty)
-                          Text(a.email, style: muted),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (a.email),
+                            ),
+                            style: muted,
+                          ),
                         if (accountReason(l, a, threshold)
                             case final reason?) ...[
                           const SizedBox(height: 4),
-                          Text(reason, style: muted),
+                          Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (reason),
+                            ),
+                            style: muted,
+                          ),
                         ],
                         const SizedBox(height: 12),
                         if (usage == null)
@@ -427,14 +455,17 @@ class _AccountCard extends StatelessWidget {
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            [
-                              l.usedOf(
-                                formatBytes(usage.usedBytes),
-                                formatBytes(usage.limitBytes),
-                              ),
-                              if (usage.resetAt != null)
-                                l.resets(formatDate(l, usage.resetAt!)),
-                            ].join(' · '),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              ([
+                                l.usedOf(
+                                  formatBytes(usage.usedBytes),
+                                  formatBytes(usage.limitBytes),
+                                ),
+                                if (usage.resetAt != null)
+                                  l.resets(formatDate(l, usage.resetAt!)),
+                              ].join(' · ')),
+                            ),
                             style: muted,
                           ),
                         ],

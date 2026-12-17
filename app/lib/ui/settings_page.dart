@@ -22,6 +22,7 @@ import 'connection_mode.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The program file the user picks in the system's open dialog (title, the
 /// kind of file); tests replace it.
@@ -61,9 +62,11 @@ Widget settingsToggle({
     // semantics node, so an unlabeled toggle announced
     // as a bare "switch, on/off" to TalkBack.
     ? MapToggle(value: value, onChanged: onChanged, label: label)
-    : Semantics(
-        label: label,
-        child: Switch(value: value, onChanged: onChanged),
+    : Builder(
+        builder: (context) => Semantics(
+          label: localizeEngineMessage(AppLocalizations.of(context), (label)),
+          child: Switch(value: value, onChanged: onChanged),
+        ),
       );
 
 class SettingsPage extends StatefulWidget {
@@ -206,7 +209,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   void _toast(String text) => ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(text),
+      content: Text(
+        localizeEngineMessage(AppLocalizations.of(context), (text)),
+      ),
       behavior: SnackBarBehavior.floating,
       width: 320,
       duration: const Duration(seconds: 2),
@@ -337,7 +342,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (i > 0) const Divider(height: 1, indent: 56),
                         ListTile(
                           leading: Icon(sections[i].$2),
-                          title: Text(sections[i].$3),
+                          title: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (sections[i].$3),
+                            ),
+                          ),
                           // Mirrors itself in right-to-left languages.
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => setState(() => _open = sections[i].$1),
@@ -356,7 +366,12 @@ class _SettingsPageState extends State<SettingsPage> {
                         if (i > 0) const Divider(height: 1, indent: 56),
                         ListTile(
                           leading: Icon(sections[i].$2),
-                          title: Text(sections[i].$3),
+                          title: Text(
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (sections[i].$3),
+                            ),
+                          ),
                           // Mirrors itself in right-to-left languages.
                           trailing: const Icon(Icons.chevron_right_rounded),
                           onTap: () => setState(() => _open = sections[i].$1),
@@ -380,7 +395,10 @@ class _SettingsPageState extends State<SettingsPage> {
                 children: [
                   Semantics(
                     button: true,
-                    label: MaterialLocalizations.of(context).backButtonTooltip,
+                    label: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (MaterialLocalizations.of(context).backButtonTooltip),
+                    ),
                     onTap: () => setState(() => _open = null),
                     excludeSemantics: true,
                     child: IconButton(
@@ -391,7 +409,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Text(title, style: theme.textTheme.headlineSmall),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (title),
+                    ),
+                    style: theme.textTheme.headlineSmall,
+                  ),
                 ],
               ),
             if (!fixed) const SizedBox(height: 16),
@@ -404,8 +428,11 @@ class _SettingsPageState extends State<SettingsPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    AppLocalizations.of(context)
-                        .emberSettingsPageTheSettingsCouldNot,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberSettingsPageTheSettingsCouldNot),
+                    ),
                   ),
                   const SizedBox(height: 12),
                   TextButton.icon(
@@ -1343,7 +1370,7 @@ Future<T?> _pickOne<T>(
 }) => showDialog<T>(
   context: context,
   builder: (context) => AlertDialog(
-    title: Text(title),
+    title: Text(localizeEngineMessage(AppLocalizations.of(context), (title))),
     contentPadding: const EdgeInsets.symmetric(vertical: 12),
     content: SizedBox(
       width: 360,
@@ -1357,8 +1384,21 @@ Future<T?> _pickOne<T>(
               for (final (i, (v, label, style)) in options.indexed)
                 RadioListTile<T>(
                   value: v,
-                  title: Text(label, style: style),
-                  subtitle: hints == null ? null : Text(hints[i]),
+                  title: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
+                    style: style,
+                  ),
+                  subtitle: hints == null
+                      ? null
+                      : Text(
+                          localizeEngineMessage(
+                            AppLocalizations.of(context),
+                            (hints[i]),
+                          ),
+                        ),
                 ),
             ],
           ),
@@ -1423,15 +1463,21 @@ class _ProgramRow extends StatelessWidget {
               textDirection: TextDirection.ltr,
               children: [
                 Text(
-                  name,
+                  localizeEngineMessage(AppLocalizations.of(context), (name)),
                   textDirection: TextDirection.ltr,
                   style: theme.textTheme.bodyLarge,
                 ),
                 if (path.isNotEmpty)
                   Tooltip(
-                    message: path,
+                    message: localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (path),
+                    ),
                     child: Text(
-                      path,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (path),
+                      ),
                       textDirection: TextDirection.ltr,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -1444,7 +1490,12 @@ class _ProgramRow extends StatelessWidget {
           const SizedBox(width: 8),
           TextButton(
             onPressed: onMode == null ? null : () => _chooseMode(context),
-            child: Text(udpOnly ? l.tunProgramUdp : l.tunProgramAll),
+            child: Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (udpOnly ? l.tunProgramUdp : l.tunProgramAll),
+              ),
+            ),
           ),
           Semantics(
             button: true,
@@ -1542,10 +1593,19 @@ class _Row extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(label, style: theme.textTheme.bodyLarge),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (label),
+                    ),
+                    style: theme.textTheme.bodyLarge,
+                  ),
                   if (value != null && value.isNotEmpty)
                     Text(
-                      value,
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (value),
+                      ),
                       style: theme.textTheme.bodySmall?.copyWith(color: muted),
                     ),
                 ],
@@ -1640,11 +1700,22 @@ class _RunningProgramsDialogState extends State<_RunningProgramsDialog> {
                                     ? Icons.check_rounded
                                     : Icons.apps_rounded,
                               ),
-                              title: Text(p.name),
+                              title: Text(
+                                localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (p.name),
+                                ),
+                              ),
                               subtitle: Tooltip(
-                                message: p.path,
+                                message: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (p.path),
+                                ),
                                 child: Text(
-                                  p.path,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (p.path),
+                                  ),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                 ),
@@ -1759,7 +1830,7 @@ class _Expand extends StatelessWidget {
             ? null
             : Icon(icon, color: theme.colorScheme.onSurfaceVariant),
         title: Text(
-          title,
+          localizeEngineMessage(AppLocalizations.of(context), (title)),
           style: icon == null
               ? theme.textTheme.titleSmall
               : theme.textTheme.bodyLarge,
@@ -1840,10 +1911,19 @@ class _TextSettingState extends State<_TextSetting> {
           ? const TextStyle(fontFamily: 'Consolas', fontSize: Ember.fontBody)
           : null,
       decoration: InputDecoration(
-        labelText: widget.label,
-        helperText: widget.hint,
+        labelText: localizeEngineMessage(
+          AppLocalizations.of(context),
+          (widget.label),
+        ),
+        helperText: localizeEngineMessageOrNull(
+          AppLocalizations.of(context),
+          (widget.hint),
+        ),
         helperMaxLines: 6,
-        errorText: _error,
+        errorText: localizeEngineMessageOrNull(
+          AppLocalizations.of(context),
+          (_error),
+        ),
         suffixText: widget.suffix,
         isDense: true,
         border: const OutlineInputBorder(),
@@ -1970,14 +2050,21 @@ class _ProxyLoginState extends State<_ProxyLogin> {
           textDirection: TextDirection.ltr,
           decoration: InputDecoration(
             labelText: l.proxyPassword,
-            errorText: _error,
+            errorText: localizeEngineMessageOrNull(
+              AppLocalizations.of(context),
+              (_error),
+            ),
             isDense: true,
             border: const OutlineInputBorder(),
             suffixIcon: Semantics(
               button: true,
-              label: _show
-                  ? AppLocalizations.of(context).emberSettingsPageHidePassword
-                  : AppLocalizations.of(context).emberSettingsPageShowPassword,
+              label: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_show
+                    ? AppLocalizations.of(context).emberSettingsPageHidePassword
+                    : AppLocalizations.of(context)
+                          .emberSettingsPageShowPassword),
+              ),
               onTap: () => setState(() => _show = !_show),
               excludeSemantics: true,
               child: IconButton(
@@ -2164,7 +2251,7 @@ class _RuleChip extends StatelessWidget {
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
-          rule,
+          localizeEngineMessage(AppLocalizations.of(context), (rule)),
           style: theme.textTheme.bodySmall?.copyWith(
             fontFamily: 'Consolas',
             fontFamilyFallback: const ['monospace'],
@@ -2226,7 +2313,11 @@ class _RuleSyntax extends StatelessWidget {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   _RuleChip(rule),
-                  Text(what, textDirection: direction, style: small),
+                  Text(
+                    localizeEngineMessage(AppLocalizations.of(context), (what)),
+                    textDirection: direction,
+                    style: small,
+                  ),
                 ],
               ),
             ),
@@ -2325,8 +2416,11 @@ class _DestinationTestState extends State<_DestinationTest> {
                 Text(l.ruleMatched(r.rule), style: theme.textTheme.bodySmall),
               if (r.resolved.isNotEmpty)
                 Text(
-                  AppLocalizations.of(context)
-                      .emberSettingsPageText6((r.resolved).toString()),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberSettingsPageText6((r.resolved).toString())),
+                  ),
                   style: theme.textTheme.bodySmall,
                 ),
               if (r.portRefused)
@@ -2478,7 +2572,13 @@ class _DnsSummary extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  [title, if (server.isNotEmpty) l.dnsVia(server)].join(' · '),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    ([
+                      title,
+                      if (server.isNotEmpty) l.dnsVia(server),
+                    ].join(' · ')),
+                  ),
                   style: theme.textTheme.titleSmall,
                 ),
                 if (differs > 0) ...[
@@ -2549,21 +2649,33 @@ class _DnsResultRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  r.role.isNotEmpty ? r.role : r.host,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (r.role.isNotEmpty ? r.role : r.host),
+                  ),
                   style: theme.textTheme.titleSmall,
                 ),
-                Text(ltr(r.host), style: muted),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (ltr(r.host)),
+                  ),
+                  style: muted,
+                ),
                 const SizedBox(height: 4),
                 Text(
-                  ok
-                      ? AppLocalizations.of(context).emberSettingsPageText3(
-                          (l.dnsAnswer).toString(),
-                          (ltr(addrs(r.addrs))).toString(),
-                        )
-                      : AppLocalizations.of(context).emberSettingsPageText2(
-                          (l.dnsAnswer).toString(),
-                          (r.error).toString(),
-                        ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (ok
+                        ? AppLocalizations.of(context).emberSettingsPageText3(
+                            (l.dnsAnswer).toString(),
+                            (ltr(addrs(r.addrs))).toString(),
+                          )
+                        : AppLocalizations.of(context).emberSettingsPageText2(
+                            (l.dnsAnswer).toString(),
+                            (r.error).toString(),
+                          )),
+                  ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: ok ? null : StatusColors.bad,
                   ),
@@ -2572,13 +2684,16 @@ class _DnsResultRow extends StatelessWidget {
                 // when it is a filtering address.
                 if (r.differs && r.systemAddrs.isNotEmpty)
                   Text(
-                    [
-                      AppLocalizations.of(context).emberSettingsPageText4(
-                        (l.dnsNetworkAnswer).toString(),
-                        (ltr(addrs(r.systemAddrs))).toString(),
-                      ),
-                      if (filtered) l.dnsFiltered,
-                    ].join(' · '),
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ([
+                        AppLocalizations.of(context).emberSettingsPageText4(
+                          (l.dnsNetworkAnswer).toString(),
+                          (ltr(addrs(r.systemAddrs))).toString(),
+                        ),
+                        if (filtered) l.dnsFiltered,
+                      ].join(' · ')),
+                    ),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: filtered
                           ? StatusColors.busy

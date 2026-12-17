@@ -10,12 +10,14 @@
 /// full page load.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../net/service_check.dart';
 import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Shows the service check result for [profile]: a bottom
 /// sheet in the same shape as the sandbox test sheet.
@@ -94,7 +96,8 @@ class ServiceCheckSheet extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    AppLocalizations.of(context).emberServiceCheckSheetServicesThroughThisNode,
+                    AppLocalizations.of(context)
+                        .emberServiceCheckSheetServicesThroughThisNode,
                     style: Ember.heading.copyWith(fontSize: Ember.fontHeadline),
                   ),
                 ),
@@ -104,7 +107,10 @@ class ServiceCheckSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 32),
               child: Text(
-                profile.displayName,
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  (profile.displayName),
+                ),
                 style: Ember.body.copyWith(color: Ember.dim),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -114,8 +120,12 @@ class ServiceCheckSheet extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.only(left: 32),
               child: Text(
-                AppLocalizations.of(context).emberServiceCheckSheetIsolatedTestTheLive,
-                style: Ember.body.copyWith(color: Ember.dim, fontSize: Ember.fontSmall),
+                AppLocalizations.of(context)
+                    .emberServiceCheckSheetIsolatedTestTheLive,
+                style: Ember.body.copyWith(
+                  color: Ember.dim,
+                  fontSize: Ember.fontSmall,
+                ),
               ),
             ),
             const SizedBox(height: 14),
@@ -125,7 +135,11 @@ class ServiceCheckSheet extends StatelessWidget {
                   // Build 2092 (item 57): an explicit empty
                   // state instead of an empty card.
                   if (result.entries.isEmpty)
-                    Text(AppLocalizations.of(context).emberServiceCheckSheetNoServicesWereChecked, style: Ember.body),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberServiceCheckSheetNoServicesWereChecked,
+                      style: Ember.body,
+                    ),
                   for (var i = 0; i < result.entries.length; i++) ...[
                     if (i > 0) const SizedBox(height: 10),
                     _ServiceRow(entry: result.entries[i]),
@@ -134,7 +148,13 @@ class ServiceCheckSheet extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 12),
-            Text(result.summary, style: Ember.body),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (result.summary),
+              ),
+              style: Ember.body,
+            ),
             const SizedBox(height: 16),
             if (onConnect != null && result.ok)
               EmberButton(
@@ -181,7 +201,7 @@ class _ServiceRow extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            entry.label,
+            localizeEngineMessage(AppLocalizations.of(context), (entry.label)),
             style: Ember.body,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -191,15 +211,27 @@ class _ServiceRow extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
             Text(
-              entry.reachable ? AppLocalizations.of(context).emberLabelReachable : AppLocalizations.of(context).emberServiceCheckSheetNoAnswer,
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (entry.reachable
+                    ? AppLocalizations.of(context).emberLabelReachable
+                    : AppLocalizations.of(context)
+                          .emberServiceCheckSheetNoAnswer),
+              ),
               style: Ember.body.copyWith(
                 color: entry.reachable ? Ember.green : Ember.red,
               ),
             ),
             if (entry.reachable)
               Text(
-                AppLocalizations.of(context).emberServiceCheckSheetMs((latDigits(entry.ms)).toString(), (latDigits(entry.status)).toString()),
-                style: Ember.body.copyWith(color: Ember.dim, fontSize: Ember.fontSmall),
+                AppLocalizations.of(context).emberServiceCheckSheetMs(
+                  (latDigits(entry.ms)).toString(),
+                  (latDigits(entry.status)).toString(),
+                ),
+                style: Ember.body.copyWith(
+                  color: Ember.dim,
+                  fontSize: Ember.fontSmall,
+                ),
               ),
           ],
         ),

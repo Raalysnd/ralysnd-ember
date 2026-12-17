@@ -23,6 +23,7 @@ import '../../xray/xray_models.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
+import '../../l10n/engine_message_localizer.dart';
 
 /// Cloudflare WARP's anycast peer key: endpoint scanning
 /// only makes sense for a config whose peer is WARP —
@@ -217,7 +218,13 @@ class _WgScanPageState extends State<WgScanPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(profile.displayName, style: Ember.heading),
+                  Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (profile.displayName),
+                    ),
+                    style: Ember.heading,
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     AppLocalizations.of(context).emberWgScanPageCurrentEndpoint(
@@ -228,8 +235,11 @@ class _WgScanPageState extends State<WgScanPage> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context)
-                        .emberWgScanPageTheScanSamplesEndpoints,
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (AppLocalizations.of(context)
+                          .emberWgScanPageTheScanSamplesEndpoints),
+                    ),
                     style: Ember.caption,
                   ),
                 ],
@@ -241,8 +251,11 @@ class _WgScanPageState extends State<WgScanPage> {
                 blur: false,
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberWgScanPageEndpointScanningProbesCloudflare,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberWgScanPageEndpointScanningProbesCloudflare),
+                  ),
                   style: Ember.body,
                 ),
               )
@@ -251,8 +264,11 @@ class _WgScanPageState extends State<WgScanPage> {
                 blur: false,
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  AppLocalizations.of(context)
-                      .emberWgScanPageDisconnectBeforeScanningThe,
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (AppLocalizations.of(context)
+                        .emberWgScanPageDisconnectBeforeScanningThe),
+                  ),
                   style: Ember.body,
                 ),
               )
@@ -305,19 +321,28 @@ class _WgScanPageState extends State<WgScanPage> {
               ],
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: Ember.body.copyWith(color: Ember.warn)),
+                Text(
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_error!),
+                  ),
+                  style: Ember.body.copyWith(color: Ember.warn),
+                ),
               ],
               if (_results != null) ...[
                 const SizedBox(height: 14),
                 Text(
-                  _results!.isEmpty
-                      ? AppLocalizations.of(context)
-                            .emberWgScanPageNoEndpointAnsweredThe
-                      : AppLocalizations.of(context)
-                            .emberWgScanPageWorkingEndpointTapOne(
-                              (latDigits(_results!.length)).toString(),
-                              (_results!.length == 1 ? '' : 's').toString(),
-                            ),
+                  localizeEngineMessage(
+                    AppLocalizations.of(context),
+                    (_results!.isEmpty
+                        ? AppLocalizations.of(context)
+                              .emberWgScanPageNoEndpointAnsweredThe
+                        : AppLocalizations.of(context)
+                              .emberWgScanPageWorkingEndpointTapOne(
+                                (latDigits(_results!.length)).toString(),
+                                (_results!.length == 1 ? '' : 's').toString(),
+                              )),
+                  ),
                   style: Ember.body,
                 ),
                 const SizedBox(height: 10),
@@ -339,12 +364,23 @@ class _WgScanPageState extends State<WgScanPage> {
                             size: 18,
                           ),
                           const SizedBox(width: 10),
-                          Expanded(child: Text(r.endpoint, style: Ember.body)),
+                          Expanded(
+                            child: Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (r.endpoint),
+                              ),
+                              style: Ember.body,
+                            ),
+                          ),
                           Text(
-                            AppLocalizations.of(context)
-                                .emberWgScanPageHandshakeMs(
-                                  (latDigits(r.handshakeMs)).toString(),
-                                ),
+                            localizeEngineMessage(
+                              AppLocalizations.of(context),
+                              (AppLocalizations.of(context)
+                                  .emberWgScanPageHandshakeMs(
+                                    (latDigits(r.handshakeMs)).toString(),
+                                  )),
+                            ),
                             style: Ember.caption,
                           ),
                           const SizedBox(width: 6),

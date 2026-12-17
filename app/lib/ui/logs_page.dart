@@ -17,6 +17,7 @@ import 'ember/ember_theme.dart';
 import 'ember/map_widgets.dart';
 import 'format.dart';
 import 'widgets.dart';
+import '../l10n/engine_message_localizer.dart';
 
 /// The core's live log: a level and text filter, auto-scroll,
 /// clear, and copy; on a computer also the proxy's connections, in a
@@ -440,7 +441,15 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
       onSelected: (v) => setState(() => _minLevel = v),
       itemBuilder: (context) => [
         for (final level in _levels)
-          PopupMenuItem(value: level, child: Text(_levelName(l, level))),
+          PopupMenuItem(
+            value: level,
+            child: Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_levelName(l, level)),
+              ),
+            ),
+          ),
       ],
       child: Container(
         height: 48,
@@ -453,7 +462,13 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(_levelName(l, _minLevel), style: Ember.body),
+            Text(
+              localizeEngineMessage(
+                AppLocalizations.of(context),
+                (_levelName(l, _minLevel)),
+              ),
+              style: Ember.body,
+            ),
             const Icon(Icons.arrow_drop_down_rounded, color: Ember.dim),
           ],
         ),
@@ -478,7 +493,7 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
         children: [
           Flexible(
             child: Text(
-              label,
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
               style: Ember.body,
               overflow: TextOverflow.ellipsis,
             ),
@@ -657,13 +672,16 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
                                   color: Ember.orange,
                                 )
                               : Text(
-                                  _readFailed && _entries.isEmpty
-                                      ? AppLocalizations.of(context)
-                                            .emberOpenvpnPagesTheLogsCouldNot
-                                      : _entries.isNotEmpty
-                                      ? AppLocalizations.of(context)
-                                            .emberLogsPageNoLinesMatchThe
-                                      : l.noLogs,
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (_readFailed && _entries.isEmpty
+                                        ? AppLocalizations.of(context)
+                                              .emberOpenvpnPagesTheLogsCouldNot
+                                        : _entries.isNotEmpty
+                                        ? AppLocalizations.of(context)
+                                              .emberLogsPageNoLinesMatchThe
+                                        : l.noLogs),
+                                  ),
                                   style: Ember.dimStyle,
                                 ),
                         )
@@ -743,11 +761,19 @@ class _LogLine extends StatelessWidget {
                 style: const TextStyle(color: Ember.faint),
               ),
             TextSpan(
-              text: AppLocalizations.of(context)
-                  .emberLogsPageText3((e.level.padRight(5)).toString()),
+              text: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (AppLocalizations.of(context)
+                    .emberLogsPageText3((e.level.padRight(5)).toString())),
+              ),
               style: TextStyle(color: color, fontWeight: FontWeight.w700),
             ),
-            TextSpan(text: e.message),
+            TextSpan(
+              text: localizeEngineMessage(
+                AppLocalizations.of(context),
+                (e.message),
+              ),
+            ),
           ],
         ),
       ),
