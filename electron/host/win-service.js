@@ -57,13 +57,14 @@ const STOP_TIMEOUT_MS = 30 * 1000;  // uninstall-cleanup stopProve budget
 const GONE_TIMEOUT_MS = 15 * 1000;  // Go waitNamedServiceGone budget
 
 function defaultScExe(env) {
-  const root = (env && env.SystemRoot) || 'C:\\Windows';
+  const root = env && /^[A-Za-z]:\\Windows$/i.test(env.SystemRoot || '')
+    ? env.SystemRoot : 'C:\\Windows';
   return path.join(root, 'System32', 'sc.exe');
 }
 
 function defaultRun(file, args) {
   return new Promise((resolve) => {
-    execFile(file, args, { windowsHide: true, maxBuffer: 4 << 20 },
+    execFile(file, args, { windowsHide: true, maxBuffer: 4 << 20, timeout: 30000 },
       (err, stdout, stderr) => {
         if (err && typeof err.code !== 'number') {
           // Spawn failure (binary missing/unlaunchable): surface

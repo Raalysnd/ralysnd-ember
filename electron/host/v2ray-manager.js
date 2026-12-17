@@ -632,6 +632,7 @@ function createV2rayManager(deps) {
       const r = await httpsViaSocks(hostDeps, '127.0.0.1', socksPort, url, PING_TIMEOUT_MS);
       if (pingRunCancelled(runId)) throw new Error('ping cancelled');
       if (!r.status) throw new Error('no HTTP response through the tunnel');
+      if (r.status >= 400) throw new Error('delay test answered HTTP ' + r.status + ' through the tunnel');
       return { ms: r.ms, status: r.status };
     } catch (e) {
       if (pingRunCancelled(runId)) throw new Error('ping cancelled');
@@ -732,6 +733,13 @@ function createV2rayManager(deps) {
         const item = batch.queue.shift();
         if (!item) {
           if (batch.dispatchClosed) return;
+          /* Renderer died mid-dispatch: workers must not poll
+           * forever. Unseen for 90 s = cancel the batch. */
+          if (Date.now() - (batch.lastSeenAt || batch.createdAt) > 90000) {
+            batch.cancelled = true;
+            batch.queue.length = 0;
+            return;
+          }
           await new Promise((r) => setTimeout(r, 25));
           continue;
         }
@@ -863,6 +871,7 @@ function createV2rayManager(deps) {
       const r = await httpsViaSocks(hostDeps, '127.0.0.1', socksPort, url, 60000);
       const secs = Math.max(0.001, (Date.now() - started) / 1000);
       if (!r.status) throw new Error('no HTTP response through the tunnel');
+      if (r.status >= 400) throw new Error('speed test answered HTTP ' + r.status + ' through the tunnel');
       return { bytesPerSecond: Math.round(r.bytes / secs), bytes: r.bytes, ms: Date.now() - started, status: r.status };
     } finally {
       killChild(child);

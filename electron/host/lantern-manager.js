@@ -417,7 +417,8 @@ function createWin32Authenticator(deps) {
   }
   const INVALID = (p) => p === null || p === undefined || String(p) === '-1' ||
     (typeof p === 'bigint' && (p === -1n || p === 0xffffffffffffffffn));
-  return async function authenticate(pid, exePath) {
+  return async function authenticate(pid, exePath, opts) {
+    const quiet = !!(opts && opts.quiet);
     return retryOnPipeBusy(async () => {
       /* TIER-(B) FIX 5: the load itself is breadcrumb'd FIRST.
        * Fix 4's first line sat AFTER load() — run 11's host
@@ -426,7 +427,7 @@ function createWin32Authenticator(deps) {
        * the readiness dial upstream of authenticate) was
        * indistinguishable from a wiring failure. This line
        * is the authenticate path's true entry. */
-      bc('ember-service: lantern-auth: load begin');
+      if (!quiet) bc('ember-service: lantern-auth: load begin');
       const L = load();
       if (!L) {
         bc('ember-service: lantern-auth: load FAILED ' + String((loadError && loadError.message) || loadError));
@@ -497,7 +498,7 @@ function createWin32Authenticator(deps) {
             throw new Error('the Lantern pipe server is not the daemon this service started');
           }
         } finally { try { L.CloseHandle(proc); } catch {} }
-        bc('ember-service: lantern-auth: authenticated');
+        if (!quiet) bc('ember-service: lantern-auth: authenticated');
         return null;
       } finally { try { L.CloseHandle(h); } catch {} }
     }, PIPE_BUSY_BUDGET_MS, (ms) => new Promise((r) => setTimeout(r, ms)));
@@ -567,6 +568,11 @@ function defaultTransportFactory(deps) {
       }
       if (bcFirst) bc('ember-service: lantern-transport: dial ok; h2c session begin');
       const session = http2.connect('http://pipe', { createConnection: () => sock });
+      let sessionError = null;
+      session.on('error', (e) => { sessionError = e; });
+      if (sock && typeof sock.on === 'function') {
+        sock.on('error', (e) => { sessionError = sessionError || e; });
+      }
       if (bcFirst) bc('ember-service: lantern-transport: session created; first request begin ' + req.method + ' ' + req.path);
       try {
         return await new Promise((resolve, reject) => {
@@ -602,6 +608,8 @@ function defaultTransportFactory(deps) {
           });
           stream.on('end', () => { clearTimeout(timer); resolve({ status, body: Buffer.concat(chunks) }); });
           stream.on('error', (e) => { clearTimeout(timer); reject(e); });
+          session.once('error', (e) => { clearTimeout(timer); reject(e); });
+          if (sessionError) { clearTimeout(timer); reject(sessionError); return; }
           if (req.body != null) stream.end(req.body);
           else stream.end();
         }).then(
@@ -927,6 +935,16 @@ class LanternManager {
       throw new Error(method + ' ' + p + ' is not an allowed Lantern call');
     }
     const transport = await this._getTransport();
+    /* Pipe TOCTOU: re-authenticate the pipe server (PID +
+     * image) immediately before EVERY send, not once per
+     * daemon run — a swapped pipe server between auth and
+     * dial is refused here. Quiet on success. */
+    {
+      const stNow = this.state();
+      if (!stNow.running) throw new Error('the Lantern daemon is not running');
+      await this.authenticate(stNow.pid, this.exePath, { quiet: true });
+      this.authedPID = stNow.pid;
+    }
     const isConnect = p === '/vpn/connect';
     const timeoutMs = isConnect ? this.connectTimeoutMs : this.callTimeoutMs;
     const capMs = isConnect ? this.capConnectMs : this.capMs;

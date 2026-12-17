@@ -148,8 +148,17 @@ class Journal {
    * before-change guarantee does not hold for it. On failure
    * the in-memory entry is rolled back so memory never claims
    * a record the disk does not hold. */
+  _prune(data) {
+    /* Bounded journal: pending entries are never pruned;
+     * settled history keeps only the newest 200. */
+    const settled = data.entries.filter((e) => e.status !== 'pending');
+    if (settled.length <= 200) return;
+    const drop = new Set(settled.slice(0, settled.length - 200));
+    data.entries = data.entries.filter((e) => !drop.has(e));
+  }
   record(step, kind, preState) {
     const data = this.load();
+    this._prune(data);
     const entry = { id: (++this.seq) + '-' + this.now(), ts: this.now(),
       step, kind, preState: preState === undefined ? null : preState, status: 'pending' };
     data.entries.push(entry);
@@ -375,16 +384,17 @@ class Converge {
     const list = images instanceof Map
       ? [...images.entries()].map(([pid, image]) => ({ pid, image }))
       : (images || []);
-    const wanted = new Set((d.engineImages || []).map((s) => String(s).toLowerCase()));
+    /* H8: kill ONLY exact engine image paths under the
+     * install root — never by basename (a foreign xray.exe
+     * is not ours), and never lanternd (the adopted daemon
+     * is step 8's, left running). No paths wired = kill
+     * nothing (fail closed). */
+    const { canonical } = require('./core-paths');
+    const wantedPaths = new Set((d.enginePaths || []).map((s) => canonical(String(s))));
     const owned = d.ownedPids ? await d.ownedPids() : new Set();
     const survivors = list.filter((p) => {
       if (!p || p.pid === process.pid || (owned && owned.has(p.pid))) return false;
-      const base = String(p.image || '').replace(/\\/g, '/').split('/').pop().toLowerCase();
-      /* H-3 (2057): an EMPTY wanted list matches NOTHING —
-       * never everything. An empty whitelist means "kill
-       * nothing"; the old `wanted.size === 0 ||` arm inverted
-       * it into "every process is a kill candidate". */
-      return wanted.has(base);
+      return wantedPaths.has(canonical(String(p.image || '')));
     });
     if (!survivors.length) return;
     for (const s of survivors) {
@@ -399,7 +409,7 @@ class Converge {
       ' on this token before the kill attempts');
     for (const s of survivors) {
       let killed = false;
-      try { killed = !!(await d.killProcess(s.pid)); } catch { killed = false; }
+      try { killed = !!(await d.killProcess(s.pid, s.image)); } catch { killed = false; }
       if (killed) {
         rec.changed++;
         this._log('ember-host: converge orphans: killed ' + s.image + ' pid ' + s.pid);

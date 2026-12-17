@@ -191,7 +191,11 @@ class MozillaCoreLocator {
       }
     }
     if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
-    if (host === '' || host === '0.0.0.0' || host === '::') host = '127.0.0.1';
+    /* H10: dashboard is loopback-only, always — a config
+     * listen naming another host never aims the local token
+     * off-machine. Port is range-checked too. */
+    host = '127.0.0.1';
+    if (!Number.isInteger(port) || port < 1 || port > 65535) port = MOZILLA_ARMAN.defaultPort;
     return `http://${host}:${port}`;
   }
 
@@ -207,12 +211,28 @@ class MozillaCoreLocator {
 
   // arman: core_api.dart:196-213 setDashboardListen. Every other field kept.
   static async setDashboardListen(dataDir, listen) {
-    const config = (await MozillaCoreLocator._readConfig(dataDir)) || {};
-    if (!config.dashboard || typeof config.dashboard !== 'object') config.dashboard = {};
-    config.dashboard.listen = listen;
     const file = path.join(dataDir, MOZILLA_ARMAN.configFile);
+    /* Never wipe a config we could not parse: a corrupt
+     * config.json may hold the account; refuse by name.
+     * Missing file = fresh config. Write is atomic. */
+    let config = {};
+    let raw = null;
+    try { raw = await fs.promises.readFile(file, 'utf8'); }
+    catch (e) { if (!e || e.code !== 'ENOENT') throw e; }
+    if (raw !== null) {
+      const parsed = JSON.parse(raw); // throws on corrupt — caller names it
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Mozilla core config.json is not a JSON object — refusing to overwrite it');
+      }
+      config = parsed;
+    }
+    if (!config.dashboard || typeof config.dashboard !== 'object') config.dashboard = {};
+    const port = portOf(listen);
+    config.dashboard.listen = '127.0.0.1:' + (port === null ? MOZILLA_ARMAN.defaultPort : port);
     await fs.promises.mkdir(path.dirname(file), { recursive: true });
-    await fs.promises.writeFile(file, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+    const tmp = file + '.tmp';
+    await fs.promises.writeFile(tmp, `${JSON.stringify(config, null, 2)}\n`, 'utf8');
+    await fs.promises.rename(tmp, file);
   }
 
   // arman: core_api.dart:148-166 locate. Missing/empty token -> notAnswering.
@@ -607,6 +627,7 @@ class MozillaCoreProcess {
     this._stderrFirst = [];
     this._stderrLast = [];
     this._apiMoves = 0;
+    this._connectFlight = null; // H14 single-flight
   }
 
   get owned() { return this._process !== null && this._running; }
@@ -628,6 +649,16 @@ class MozillaCoreProcess {
   // problem 'starting' until the core is ready; returns the api once its
   // status answers. The caller polls (the controller's 250 ms quick retry).
   async connect() {
+    /* H14: concurrent connect() calls share one flight — two
+     * racing starts orphaned a detached core. */
+    if (this._connectFlight) return this._connectFlight;
+    const flight = this._connectOnce();
+    this._connectFlight = flight;
+    try { return await flight; }
+    finally { if (this._connectFlight === flight) this._connectFlight = null; }
+  }
+
+  async _connectOnce() {
     // Windows takes about two seconds to refuse a connection to a loopback
     // port nobody listens on; a bind test answers at once.
     const listen = await MozillaCoreLocator.dashboardListen(this.dataDir);
@@ -710,6 +741,7 @@ class MozillaCoreProcess {
 
   // arman: core_process.dart:185-235 _start.
   async _start() {
+    if (this._running && this._process) return; // never double-spawn
     this._stderrFirst = [];
     this._stderrLast = [];
     this._appError = null;
@@ -729,6 +761,14 @@ class MozillaCoreProcess {
     );
     this._process = child;
     this._running = true;
+    child.on('error', () => {
+      if (this._process !== child) return;
+      this._running = false;
+      this._failedFast = true;
+    });
+    if (child.stdin && typeof child.stdin.on === 'function') {
+      child.stdin.on('error', () => { /* core died; exit handler records it */ });
+    }
     let stderrBuffer = '';
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', (chunk) => {
@@ -767,6 +807,9 @@ class MozillaCoreProcess {
   // arman: core_process.dart:212-230 stop. Ends the core if this app
   // started it: asks it to exit, then closes its stdin, which ends it too.
   async stop(api) {
+    /* Join an in-flight connect first so stop cannot race a
+     * spawn and orphan the detached core. */
+    if (this._connectFlight) { try { await this._connectFlight; } catch {} }
     const child = this._process;
     if (child === null || !this._running) return;
     try {
@@ -789,7 +832,15 @@ class MozillaCoreProcess {
     for (let i = 0; i < 30 && this._running; i += 1) {
       await sleep(100); // eslint-disable-line no-await-in-loop
     }
-    this._process = null;
+    if (this._running) {
+      /* H14: still alive — kill it rather than orphaning a
+       * detached core holding the tunnel/proxy. */
+      try { child.kill(); } catch {}
+      for (let i = 0; i < 20 && this._running; i += 1) {
+        await sleep(100); // eslint-disable-line no-await-in-loop
+      }
+    }
+    if (this._process === child) this._process = null;
     this._running = false;
   }
 }

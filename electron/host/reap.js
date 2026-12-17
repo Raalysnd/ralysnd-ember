@@ -46,7 +46,9 @@ function makeReaper(processImages, killPID, selfPid) {
       for (const [pid, image] of images) {
         if (pid === selfPid || (owned && owned.has(pid))) continue;
         if (canonical(String(image)) === want) {
-          try { killPID(pid); } catch {}
+          /* PID-reuse guard: killPID re-verifies the image
+           * at kill time when it can (win32/linux seams). */
+          try { killPID(pid, image); } catch {}
         }
       }
     },
@@ -65,7 +67,16 @@ function linuxImages() {
   }
   return out;
 }
-function linuxKill(pid) { try { process.kill(pid, 'SIGKILL'); } catch {} }
+function linuxKill(pid, expectedImage) {
+  try {
+    if (expectedImage) {
+      const now = fs.readlinkSync('/proc/' + pid + '/exe').replace(/ \(deleted\)$/, '');
+      if (canonical(now) !== canonical(String(expectedImage))) return false;
+    }
+    process.kill(pid, 'SIGKILL');
+    return true;
+  } catch { return false; }
+}
 
 /* ---------------- Windows: Toolhelp32 via koffi ---------------- */
 const TH32CS_SNAPPROCESS = 0x00000002;
@@ -141,12 +152,23 @@ function win32Images(opts, log) {
     } finally { try { L.CloseHandle(snap); } catch {} }
     return out;
   }
-  function kill(pid) {
+  function kill(pid, expectedImage) {
     const L = load();
     if (!L) return false;
-    const h = L.OpenProcess(PROCESS_TERMINATE_W, 0 /* BOOL FALSE */, pid);
+    const h = L.OpenProcess(PROCESS_TERMINATE_W | PROCESS_QUERY_LIMITED_INFORMATION, 0 /* BOOL FALSE */, pid);
     if (!h) return false;
-    try { return !!L.TerminateProcess(h, 1); } finally { try { L.CloseHandle(h); } catch {} }
+    try {
+      /* PID-reuse guard: re-verify the image on the OPEN
+       * handle immediately before terminating. */
+      if (expectedImage) {
+        const nameBuf = Buffer.alloc(260 * 2);
+        const size = [130];
+        if (!L.QueryFullProcessImageNameW(h, 0, nameBuf, size)) return false;
+        const image = nameBuf.subarray(0, size[0] * 2).toString('utf16le');
+        if (canonical(image) !== canonical(String(expectedImage))) return false;
+      }
+      return !!L.TerminateProcess(h, 1);
+    } finally { try { L.CloseHandle(h); } catch {} }
   }
   return { images, kill };
 }
@@ -193,13 +215,13 @@ function createProcessSeam(opts) {
     return { reapExePath: reaper.reapExePath,
       listProcesses: async () => [...w.images().entries()].map(([pid, image]) => ({ pid, image })),
       enableDebugPrivilege: async () => win32EnableDebugPrivilege(opts),
-      killProcess: async (pid) => { try { return !!w.kill(pid); } catch { return false; } } };
+      killProcess: async (pid, image) => { try { return !!w.kill(pid, image); } catch { return false; } } };
   }
   if (platform === 'linux') {
     return { reapExePath: reaper.reapExePath,
       listProcesses: async () => [...linuxImages().entries()].map(([pid, image]) => ({ pid, image })),
       enableDebugPrivilege: async () => (typeof process.getuid === 'function' ? process.getuid() === 0 : false),
-      killProcess: async (pid) => { try { process.kill(pid, 'SIGKILL'); return true; } catch { return false; } } };
+      killProcess: async (pid, image) => linuxKill(pid, image) };
   }
   return { reapExePath: reaper.reapExePath,
     listProcesses: async () => [],

@@ -110,8 +110,15 @@ const DEFAULT_RUN_TIMEOUT_MS = 30 * 1000;
 const CLEANUP_DEADLINE_MS = 120 * 1000;
 
 function defaultScExe(env) {
-  const root = (env && env.SystemRoot) || 'C:\\Windows';
+  const root = env && /^[A-Za-z]:\\Windows$/i.test(env.SystemRoot || '')
+    ? env.SystemRoot : 'C:\\Windows';
   return path.join(root, 'System32', 'sc.exe');
+}
+
+/* sc qc BINARY_PATH_NAME parse (same shape win-service pins). */
+function parseBinaryPathName(qcStdout) {
+  const m = /^\s*BINARY_PATH_NAME\s*:\s*(.+?)\s*$/m.exec(String(qcStdout || ''));
+  return m ? m[1] : null;
 }
 
 /* BUILD 2061 (SMOKE-TIMEOUT): the execFile options carry
@@ -287,6 +294,20 @@ function createCleanup(deps) {
     }
   }
 
+  /* H13 ownership: a service is Ember's only when its binary
+   * sits under the install root (sc qc). Foreign AmneziaWG
+   * tunnels / another app's FirefoxVPNTun are NEVER touched. */
+  async function isEmberOwned(name) {
+    if (!deps.installRoot) return false;
+    const qc = await run(scExe, ['qc', name]);
+    if (qc.code !== 0) return false;
+    const raw = parseBinaryPathName(qc.stdout);
+    if (!raw) return false;
+    const bin = raw.replace(/^"|"$/g, '').replace(/\//g, '\\').toLowerCase();
+    const root2 = String(deps.installRoot).replace(/\//g, '\\').toLowerCase().replace(/\\+$/, '');
+    return bin === root2 || bin.startsWith(root2 + '\\');
+  }
+
   async function removeAWGTunnels(failures) {
     const all = await run(scExe, ['query', 'state=', 'all']);
     if (all.code !== 0) {
@@ -296,6 +317,10 @@ function createCleanup(deps) {
     const names = parseServiceNames(all.stdout).filter(isAWGTunnelService);
     logLine('found ' + names.length + ' AmneziaWG tunnel service(s) to remove');
     for (const name of names) {
+      if (!(await isEmberOwned(name))) {
+        logLine('leaving foreign AmneziaWG tunnel service ' + name + ' (binary not under the Ember install root)');
+        continue;
+      }
       const stopErr = await stopProve(name);
       if (stopErr) { failures.push('stop ' + name + ': ' + stopErr); continue; }
       const del = await run(scExe, ['delete', name]);
@@ -311,6 +336,47 @@ function createCleanup(deps) {
       }
       logLine('removed tunnel service ' + name);
     }
+  }
+
+  /* H13: restore the system proxy if Ember set it. The staged
+   * helper restores ONLY when the current proxy is exactly
+   * the named Ember server (a foreign proxy is untouched);
+   * both known Ember SOCKS ports are tried. */
+  async function restoreSystemProxy(failures) {
+    let helper = deps.sysproxyPath || null;
+    if (!helper && deps.installRoot) helper = path.join(deps.installRoot, 'core', 'ember-sysproxy.exe');
+    if (!helper) { logLine('no install root known — system proxy restore skipped'); return; }
+    const probe = statProbe(helper);
+    if (!probe.exists && probe.missing) {
+      logLine('no staged ember-sysproxy.exe — system proxy restore skipped (nothing staged to restore with)');
+      return;
+    }
+    for (const server of ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862']) {
+      const r = await run(helper, ['restore', server]);
+      if (r.code !== 0) {
+        failures.push('restore the system proxy (' + server + '): ember-sysproxy exited ' + r.code);
+      }
+    }
+    logLine('system proxy restore attempted for the known Ember SOCKS servers');
+  }
+
+  /* H13: remove the FirefoxVPNTun service ONLY when Ember-owned. */
+  async function removeTunService(failures) {
+    const q = await queryState('FirefoxVPNTun');
+    if (q.absent) return;
+    if (!(await isEmberOwned('FirefoxVPNTun'))) {
+      logLine('leaving foreign FirefoxVPNTun service (binary not under the Ember install root)');
+      return;
+    }
+    const stopErr = await stopProve('FirefoxVPNTun');
+    if (stopErr) { failures.push('stop FirefoxVPNTun: ' + stopErr); return; }
+    const del = await run(scExe, ['delete', 'FirefoxVPNTun']);
+    if (del.code !== 0 && del.code !== SC_ABSENT) {
+      failures.push('delete FirefoxVPNTun: sc delete exited ' + del.code);
+      return;
+    }
+    if (!(await waitGone('FirefoxVPNTun'))) failures.push('FirefoxVPNTun is still pending deletion');
+    else logLine('removed Ember-owned FirefoxVPNTun service');
   }
 
   /* BUILD 2055 (WS3/B1): disarm the kill switch. The helper
@@ -440,13 +506,19 @@ function createCleanup(deps) {
     // next time a run hangs instead of ending in silence.
     logLine('running kill-switch disarm …');
     await disarmKillSwitch(failures);
+    logLine('running system proxy restore …');
+    await restoreSystemProxy(failures);
     logLine('running AmneziaWG tunnel removal …');
     await removeAWGTunnels(failures);
+    logLine('running FirefoxVPNTun removal …');
+    await removeTunService(failures);
     logLine('running OpenVPN adapter removal …');
     await removeOvpnAdapter();
     if (deleteData) {
       logLine('running data-folder deletion …');
-      for (const dir of [path.join(programData, 'Ralysnd Ember'), path.join(programData, 'Lantern')]) {
+      const dataDirs = [path.join(programData, 'Ralysnd Ember'), path.join(programData, 'Lantern')];
+      if (deps.installRoot) dataDirs.push(path.join(deps.installRoot, 'user-data'));
+      for (const dir of dataDirs) {
         try {
           fsx.rmSync(dir, { recursive: true, force: true });
           logLine('deleted data folder ' + dir);

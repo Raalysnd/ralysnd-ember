@@ -38,6 +38,8 @@ const fs = require('fs');
 const path = require('path'); // BUILD 2069: engine-folder cwd
 const { spawn } = require('child_process');
 const { spawnGuard } = require('./manager-boundary');
+const { canonical } = require('./core-paths');
+const { scrubLogLineForExport, isAccessLogLine } = require('./host-log');
 
 const MAX_LINE = 8192;            // exec_launcher.go maxLine
 const SCAN_MAX = MAX_LINE + 1024; // the Go scanner's buffer cap
@@ -139,6 +141,7 @@ class ProcManager {
      * (host/geo-assets.js xrayEnv — the one place
      * XRAY_LOCATION_ASSET is set/stripped). */
     this.geoAssets = deps.geoAssets || null;
+    this.configDir = deps.configDir || null; // H6: config-file arg confinement
     this.procs = new Map();      // name → record
     this.starting = new Set();   // names with a start in flight (R-06)
     this.hooks = [];
@@ -162,6 +165,93 @@ class ProcManager {
     const known = this.corePaths.keys().some((k) => this.corePaths.exeName(k).toLowerCase() === base);
     if (!known) throw new Error(base + ' is not an Ember engine executable');
     throw new Error('executable is outside every registered app folder');
+  }
+
+  /* H6: per-engine argument/env/workDir allowlist. The host is
+   * elevated; a renderer-supplied argv must never become an
+   * arbitrary elevated engine invocation. Only the exact
+   * shapes the app itself builds are accepted; config files
+   * must live in the host-written engine-configs dir; env is
+   * empty except lanternd's own marker; workDir must be the
+   * engine's own folder. */
+  _validateSpec(spec, args, resolved) {
+    const key = resolved.key;
+    const bad = (why) => { throw new Error('proc.start refused for ' + key + ': ' + why); };
+    if (spec.env && typeof spec.env === 'object') {
+      for (const [k, v] of Object.entries(spec.env)) {
+        if (!(key === 'lanternd' && k === '_LANTERND_CHILD' && String(v) === '1')) {
+          bad('env key ' + JSON.stringify(k) + ' is not allowed');
+        }
+      }
+    } else if (spec.env !== undefined) bad('env must be an object');
+    if (spec.workDir !== undefined && spec.workDir !== null && spec.workDir !== '') {
+      const want = canonical(path.dirname(resolved.exePath));
+      if (canonical(String(spec.workDir)) !== want) bad('workDir must be the engine folder');
+    }
+    const eq = (arr) => args.length === arr.length && arr.every((v, i) => args[i] === v);
+    const configFileOk = (f) => {
+      if (typeof f !== 'string' || !f) return false;
+      const dir = typeof this.configDir === 'function' ? this.configDir() : this.configDir;
+      if (!dir) return false;
+      const cf = canonical(f);
+      const cd = canonical(String(dir));
+      return cf.startsWith(cd + '/') && !cf.slice(cd.length + 1).includes('/');
+    };
+    switch (key) {
+      case 'xray':
+        if (eq(['run', '-config', 'stdin:']) || eq(['run', '-test', '-config', 'stdin:']) ||
+            eq(['version']) || eq([])) return;
+        if (args.length === 3 && args[0] === 'run' && (args[1] === '-c' || args[1] === '-config') &&
+            configFileOk(args[2])) return;
+        return bad('arguments are not an allowed xray shape');
+      case 'singbox':
+        if (args.length === 3 && args[0] === 'run' && args[1] === '-c' && configFileOk(args[2])) return;
+        return bad('arguments are not an allowed sing-box shape');
+      case 'ciadpi': {
+        if (!(args.length >= 4 && args[0] === '-i' && args[1] === '127.0.0.1' &&
+              args[2] === '-p' && /^\d{1,5}$/.test(args[3]))) {
+          return bad('arguments are not an allowed ciadpi shape');
+        }
+        const flags = new Set(['--split', '--tlsrec', '--fake', '--fake-sni', '--ttl',
+          '--disorder', '--oob', '--disoob']);
+        for (let i = 4; i < args.length; i++) {
+          if (args[i].startsWith('-') && !/^\d+$/.test(args[i].slice(1)) && !flags.has(args[i])) {
+            return bad('ciadpi flag ' + JSON.stringify(args[i]) + ' is not allowed');
+          }
+          if (!/^[A-Za-z0-9.+\-]{1,64}$/.test(args[i])) return bad('ciadpi argument shape refused');
+        }
+        return;
+      }
+      case 'lanternd': {
+        if (!(args.length === 5 && args[0] === 'run' && args[1] === '--data-path' &&
+              args[3] === '--log-path')) return bad('arguments are not an allowed lanternd shape');
+        const data = canonical(args[2]);
+        if (!data.endsWith('/lantern')) return bad('lanternd data path must be the Lantern data dir');
+        if (canonical(args[4]) !== data + '/logs') return bad('lanternd log path must be <data>/logs');
+        return;
+      }
+      case 'tunBridge': {
+        if (!(args.length >= 2 && args[0] === '-proxy' && /^127\.0\.0\.1:\d{1,5}$/.test(args[1]))) {
+          return bad('arguments are not an allowed tun-bridge shape');
+        }
+        for (let i = 2; i < args.length; i++) {
+          const a = args[i];
+          if (a === '-only') continue;
+          if (a === '-mtu' && /^\d{3,4}$/.test(args[i + 1] || '')) { i++; continue; }
+          if (a === '-skip' && /^[A-Za-z0-9 ._+\-()]+\.exe$/i.test(args[i + 1] || '')) { i++; continue; }
+          if (a === '-trust' && this.corePaths &&
+              this.corePaths.keyForExePath(args[i + 1] || '')) { i++; continue; }
+          return bad('tun-bridge argument ' + JSON.stringify(a) + ' is not allowed');
+        }
+        return;
+      }
+      case 'mozillaCore':
+        if (args.length === 3 && args[0] === '-app' && args[1] === '-data-dir' &&
+            typeof args[2] === 'string' && args[2].length > 0) return;
+        return bad('arguments are not an allowed Mozilla core shape');
+      default:
+        return bad('no argument allowlist for this engine');
+    }
   }
 
   /* start(spec) → procState. Every start — accepted or refused —
@@ -192,8 +282,10 @@ class ProcManager {
       throw new Error('stdin must be a boolean, got ' + typeof spec.stdin);
     }
     let resolved;
-    try { resolved = this._resolveExe(spec); }
-    catch (e) {
+    try {
+      resolved = this._resolveExe(spec);
+      this._validateSpec(spec, args, resolved);
+    } catch (e) {
       this._log('ember-service: proc.start name=' + spec.name + ' REFUSED: ' + String((e && e.message) || e));
       throw e;
     }
@@ -272,6 +364,11 @@ class ProcManager {
       throw new Error('start ' + name + ': ' + String((e && e.message) || e));
     }
     spawnGuard(child, this.log, name);   // R-01 layer 1
+    if (child.stdin && typeof child.stdin.on === 'function') {
+      child.stdin.on('error', (e) => {
+        this._log('ember-service: ' + name + ' stdin error: ' + String((e && e.message) || e));
+      });
+    }
     if (!child || typeof child.pid !== 'number') {
       // spawn() reports a missing binary asynchronously via the
       // 'error' event (guarded above); with no PID there is no
@@ -358,12 +455,20 @@ class ProcManager {
    * (panic-guarded) and the proc.output event. */
   handleLine(rec, stream, line) {
     const name = rec.state.name;
-    if (isTunProc(name)) {
-      this._log('ember-service: ' + name + ' ' + stream + ': ' + line);
-    } else if (stream === 'stderr') {
-      this._log('ember-service: ' + name + ' stderr: ' + line);
-    } else if (name === 'mozilla') {
-      this._log('ember-service: ' + name + ' stdout: ' + line);
+    /* H12 (privacy law): child output never lands raw on disk.
+     * Access-class lines (destinations) are dropped from the
+     * file log entirely; every other child line is scrubbed
+     * with the export scrubber before logging. The renderer
+     * still receives the live line in memory (Logs page). */
+    const diskLine = isAccessLogLine(line) ? null : scrubLogLineForExport(line);
+    if (diskLine !== null) {
+      if (isTunProc(name)) {
+        this._log('ember-service: ' + name + ' ' + stream + ': ' + diskLine);
+      } else if (stream === 'stderr') {
+        this._log('ember-service: ' + name + ' stderr: ' + diskLine);
+      } else if (name === 'mozilla') {
+        this._log('ember-service: ' + name + ' stdout: ' + diskLine);
+      }
     }
     /* BUILD 2085 (owner PC: xray died silent, lastError=""):
      * xray writes ALL output incl. "Failed to start: ..." and
@@ -374,11 +479,11 @@ class ProcManager {
     const stdoutError = stream === 'stdout' &&
       (/^(Failed to start:|panic:|\[Error\])/.test(line) ||
        / \[Error\] /.test(line));
-    if (stdoutError && !isTunProc(name) && name !== 'mozilla') {
-      this._log('ember-service: ' + name + ' stdout: ' + line);
+    if (stdoutError && !isTunProc(name) && name !== 'mozilla' && diskLine !== null) {
+      this._log('ember-service: ' + name + ' stdout: ' + diskLine);
     }
     if (stream === 'stderr' || line.startsWith('ERROR') || stdoutError) {
-      rec.state.lastErrorLine = line;
+      rec.state.lastErrorLine = diskLine === null ? '[access line withheld]' : diskLine;
     }
     for (const h of this.hooks.slice()) {
       if (this.boundary) this.boundary.run('proc-manager', 'lineHook', () => h(name, stream, line));

@@ -307,6 +307,8 @@ class TunManager {
      * two concurrent starts can never both pass the held
      * check and spawn two bridges on one adapter. */
     this.startInFlight = false;
+    this._startPromise = null; // H9: stop() joins an in-flight start
+    this._serviceOurs = false; // we demand-started / session-owned the TUN service
     if (this.proc && typeof this.proc.addLineHook === 'function') {
       this.proc.addLineHook((name, stream, line) => this.onLine(name, stream, line));
     }
@@ -333,9 +335,10 @@ class TunManager {
       throw new Error('tun start already in progress');
     }
     this.startInFlight = true;
+    this._startPromise = this._startClaimed(params);
     try {
-      return await this._startClaimed(params);
-    } finally { this.startInFlight = false; }
+      return await this._startPromise;
+    } finally { this.startInFlight = false; this._startPromise = null; }
   }
 
   async _startClaimed(params) {
@@ -470,6 +473,7 @@ class TunManager {
     // tun.go installs the session state AFTER the spawn returns
     // (its hook checks the proc name, so lines from a previous
     // session's proc can never land in the new one).
+    this._serviceOurs = true; // a session of ours ran on the service
     this.cur = { name: String(p.name), state: 'starting', sinceMs: this.now(), exitCode: -1,
       up: 0, down: 0, counters: false };
     this.procName = procName;
@@ -491,6 +495,12 @@ class TunManager {
    * capture, at BOTH the pre-stop re-verify (N-3) and the
    * post-stop reset. */
   async stop() {
+    /* H9: a stop issued while start is in flight must not be
+     * lost — join the start, then stop what came up. The
+     * tunnel never survives a stop command. */
+    if (this.startInFlight && this._startPromise) {
+      try { await this._startPromise; } catch { /* start failed: nothing to stop */ }
+    }
     const procName = this.procName;
     const active = procName !== '' && this.cur.state !== 'idle';
     const name = this.cur.name;
@@ -548,7 +558,16 @@ class TunManager {
     return { ok: true };
   }
   async serviceStop() {
+    /* Ownership: only stop a service this host started or ran
+     * a session on — never one another app/session owns. A
+     * live session of ours also counts. */
+    const live = this.cur.state === 'starting' || this.cur.state === 'up';
+    if (!this._serviceOurs && !live) {
+      this._log('ember-service: tun: service-stop skipped — FirefoxVPNTun was not started by this host');
+      return { ok: true, skipped: 'not-ours' };
+    }
     await this._stopTunServiceBestEffort();
+    this._serviceOurs = false;
     return { ok: true };
   }
 
@@ -567,7 +586,10 @@ class TunManager {
     if (r.error) {
       return { error: 'the TUN service (FirefoxVPNTun) did not start: ' + r.error };
     }
-    if (r.started) this._log('ember-service: tun: FirefoxVPNTun started on demand (was stopped)');
+    if (r.started) {
+      this._serviceOurs = true;
+      this._log('ember-service: tun: FirefoxVPNTun started on demand (was stopped)');
+    }
     return {};
   }
 

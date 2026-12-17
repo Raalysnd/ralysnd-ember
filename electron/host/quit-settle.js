@@ -79,6 +79,7 @@ class QuitSettle {
     const deadline = new Promise((resolve) => {
       timer = this._setTimeout(() => resolve('deadline'), this.deadlineMs);
     });
+    let abandoned = false;
     const work = (async () => {
       // (0) BUILD 2063 fix (H-R3): cancel ping runs FIRST —
       // throwaway ping cores die while the rest settles, and
@@ -87,6 +88,7 @@ class QuitSettle {
       if (this.ping && typeof this.ping.cancel === 'function') {
         try { await this.ping.cancel(); } catch {}
       }
+      if (abandoned) return 'abandoned';
       // (1) Lantern: disconnect-then-stop (R-27).
       if (this.lantern && typeof this.lantern.settleForQuit === 'function') {
         try {
@@ -97,6 +99,7 @@ class QuitSettle {
             String((e && e.message) || e) + ' — proc stopAll still runs');
         }
       }
+      if (abandoned) return 'abandoned';
       // (2) proc-family children, serially (R-11).
       if (this.proc && typeof this.proc.stopAll === 'function') {
         try { await this.proc.stopAll(); } catch {}
@@ -107,13 +110,13 @@ class QuitSettle {
       // (Dec 9: no resident service after quit). Best-effort,
       // idempotent; session-end sync path cannot await SCM, so
       // there converge observes it at next launch (named).
-      if (this.tun && typeof this.tun.serviceStop === 'function') {
+      if (!abandoned && this.tun && typeof this.tun.serviceStop === 'function') {
         try { await this.tun.serviceStop(); result.tunServiceStopped = true; } catch {}
       }
       // (3) BUILD 2062 (H-3): disarm the kill switch LAST — the
       // block held while the tunnels came down; nothing is left
       // behind after quit. Best-effort, logged, never throws.
-      if (this.killswitch && typeof this.killswitch.disarm === 'function') {
+      if (!abandoned && this.killswitch && typeof this.killswitch.disarm === 'function') {
         try {
           const r = await this.killswitch.disarm();
           result.killSwitchDisarmed = !!(r && r.armed === false);
@@ -128,7 +131,7 @@ class QuitSettle {
       // application is left pointed at a closed local port.
       // Best-effort, logged, never throws; the restore is a
       // no-op when no proxy was set this session.
-      if (this.sysproxy && typeof this.sysproxy.restore === 'function') {
+      if (!abandoned && this.sysproxy && typeof this.sysproxy.restore === 'function') {
         try {
           const r = await this.sysproxy.restore();
           /* BUILD 2062 FIX (scan L-4 / review W-10): the helper
@@ -153,6 +156,7 @@ class QuitSettle {
     const which = await Promise.race([work, deadline]);
     if (timer !== null) { try { this._clearTimeout(timer); } catch {} }
     if (which === 'deadline') {
+      abandoned = true; // remaining async steps must not run after the sync finish
       result.timedOut = true;
       this._log('ember-host: quit settle: the ' + this.deadlineMs +
         ' ms deadline fired — the sync settle finishes the job');
