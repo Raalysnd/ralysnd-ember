@@ -1133,7 +1133,7 @@ function sectionPins() {
       'I: 2092 D-H1 — old-install candidates are shape-validated, forbidden roots refused');
     ok(!/PathUnderAnyEmberRoot[\s\S]{0,900}KeptKey/.test(iss.slice(iss.indexOf('function PathUnderAnyEmberRoot'), iss.indexOf('function TunMarkerPresent'))),
       'I: 2092 D-H1 — KeptDataIn is not an ownership root');
-    ok(iss.includes('(Override <> EmberProxyBypass) or (Script <>') && iss.includes('if BackupIsOurs then'),
+    ok(iss.includes('(Bypass <> EmberProxyBypass) or (Script <>') && iss.includes('if BackupIsOurs then'),
       'I: 2092 D-M3 — proxy claim corroborated (bypass + no PAC); backup deleted only when Ember-owned');
     ok(iss.includes('ProfileList') && iss.includes("reg.exe'") && iss.includes('NTUSER.DAT'),
       'I: 2092 Low5 — logged-off profile hives are loaded for proxy/autostart restore');

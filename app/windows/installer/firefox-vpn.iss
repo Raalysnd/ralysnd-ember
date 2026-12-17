@@ -3473,8 +3473,8 @@ end;
 procedure RestoreProxyInHive(RootKey: Integer; Prefix, HiveLabel: String);
 var
   Enabled, BakEnabled: Cardinal;
-  Server, Override, Script: String;
-  Owner, BakServer, BakOverride, BakScript: String;
+  Server, Bypass, Script: String;
+  Owner, BakServer, BakBypass, BakScript: String;
   Key, BakKey: String;
   BackupIsOurs: Boolean;
 begin
@@ -3484,12 +3484,12 @@ begin
     Exit;
   if not RegQueryStringValue(RootKey, Key, 'ProxyServer', Server) then
     Server := '';
-  if not RegQueryStringValue(RootKey, Key, 'ProxyOverride', Override) then
-    Override := '';
+  if not RegQueryStringValue(RootKey, Key, 'ProxyOverride', Bypass) then
+    Bypass := '';
   if not RegQueryStringValue(RootKey, Key, 'AutoConfigURL', Script) then
     Script := '';
   if (Enabled <> 1) or not IsEmberProxyServer(Server) or
-     (Override <> EmberProxyBypass) or (Script <> '') then
+     (Bypass <> EmberProxyBypass) or (Script <> '') then
   begin
     if (Enabled = 1) and (Server <> '') then
       Log('RestoreEmberProxy: ' + HiveLabel + ' proxy "' + Server + '" is not corroborated as Ember''s (exact server + Ember bypass + no setup script required) — left untouched');
@@ -3501,7 +3501,7 @@ begin
   // readBackup rules).
   BakEnabled := 0;
   BakServer := '';
-  BakOverride := '';
+  BakBypass := '';
   BakScript := '';
   BackupIsOurs := RegQueryStringValue(RootKey, BakKey, 'Owner', Owner) and
     (Pos('firefox-vpn-core:', Owner) = 1);
@@ -3511,17 +3511,17 @@ begin
       BakEnabled := 0;
     if not RegQueryStringValue(RootKey, BakKey, 'ProxyServer', BakServer) then
       BakServer := '';
-    if not RegQueryStringValue(RootKey, BakKey, 'ProxyOverride', BakOverride) then
-      BakOverride := '';
+    if not RegQueryStringValue(RootKey, BakKey, 'ProxyOverride', BakBypass) then
+      BakBypass := '';
     if not RegQueryStringValue(RootKey, BakKey, 'AutoConfigURL', BakScript) then
       BakScript := '';
     if (BakEnabled > 1) or (Length(BakServer) > 1024) or
-       (Length(BakOverride) > 4096) or (Length(BakScript) > 2048) or
-       IsEmberFamilyProxyShape(BakEnabled, BakServer, BakOverride, BakScript) then
+       (Length(BakBypass) > 4096) or (Length(BakScript) > 2048) or
+       IsEmberFamilyProxyShape(BakEnabled, BakServer, BakBypass, BakScript) then
     begin
       BakEnabled := 0;
       BakServer := '';
-      BakOverride := '';
+      BakBypass := '';
       BakScript := '';
     end;
   end
@@ -3534,7 +3534,7 @@ begin
   // above), nothing foreign.
   RegWriteDWordValue(RootKey, Key, 'ProxyEnable', 0);
   RegWriteStringValue(RootKey, Key, 'ProxyServer', BakServer);
-  RegWriteStringValue(RootKey, Key, 'ProxyOverride', BakOverride);
+  RegWriteStringValue(RootKey, Key, 'ProxyOverride', BakBypass);
   if BakScript = '' then
     RegDeleteValue(RootKey, Key, 'AutoConfigURL')
   else
