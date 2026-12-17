@@ -144,12 +144,15 @@ if ($isccParts.Count -lt 3 -or $isccParts[0] -ne '6' -or $isccParts[1] -ne '7' -
 }
 
 # REPAIR 2091 round 2 (Low, elevated scripts): the
-# uninstaller runs scripts\ember-wfp-disarm.ps1 ELEVATED
-# when ember-killswitch.exe is missing, and verifies the
-# copy it runs against the SHA-256 pins in firefox-vpn.iss
-# (WfpDisarmSha256Lf/Crlf — both line-ending shapes,
-# because no .gitattributes eol pin covers .ps1, so the
-# checkout ISCC embeds may carry either). If the script
+# uninstaller runs the installed {app}\ember-wfp-disarm.ps1
+# ELEVATED when the kill-switch helper state is unknown
+# (CI smoke fix 2: installed file, never a dontcopy
+# extraction — Inno forbids that during uninstall), and
+# verifies the ACL-locked copy it runs against the SHA-256
+# pins in firefox-vpn.iss (WfpDisarmSha256Lf/Crlf — both
+# line-ending shapes, because no .gitattributes eol pin
+# covers .ps1, so the checkout ISCC installs it from may
+# carry either). If the script
 # changes without the pins, the uninstaller would refuse
 # its own disarm script on the owner's PC; this gate makes
 # that drift a build failure instead. Runs in every stage,
@@ -1267,6 +1270,17 @@ if (-not $elevated2050) {
         # only meaningful if it was really there (the
         # default install puts it inside {app}).
         if (-not (Test-Path "$smokeNew\TunService\firefox-vpn-tun.exe")) { throw 'SMOKE 2091 round 2: the TunService folder/exe is missing after the install — the uninstall leaves-behind assert would be vacuous' }
+        # REPAIR 2091 CI smoke fix 2 (CI 50090088776): the
+        # static WFP disarm script ships as an INSTALLED file
+        # ({app}\ember-wfp-disarm.ps1) because Inno forbids
+        # ExtractTemporaryFile during uninstall — the dontcopy
+        # shape died in this Smoke's uninstall. It must be
+        # present after install, byte-identical to the repo
+        # script the hash pins cover (the uninstaller refuses
+        # anything else), and gone after uninstall (asserted
+        # in the leaves-behind block below).
+        if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the install — the uninstaller fallback has nothing to copy (CI 50090088776)' }
+        if ((Get-FileHash "$smokeNew\ember-wfp-disarm.ps1").Hash -ne (Get-FileHash "$root\scripts\ember-wfp-disarm.ps1").Hash) { throw 'SMOKE 2091 CI fix 2: the installed ember-wfp-disarm.ps1 differs from scripts\ember-wfp-disarm.ps1 — the uninstaller hash pins would refuse it' }
         Write-Host 'SMOKE: install-over-2049 OK (S2.8: discovery, service stop-proved + registration deleted, user-data migrated + verified, old tree + HKCU entry gone, one HKLM registration, TUN registered)'
         # REPAIR 2091 (Medium 18): prove the static WFP disarm
         # script (scripts\ember-wfp-disarm.ps1 — the
@@ -1433,6 +1447,10 @@ if (-not $elevated2050) {
         # elevated-script folder (unique *.tmp under
         # {app}) must not outlive the uninstaller.
         if (Get-ChildItem $smokeNew -Directory -Filter '*.tmp' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 round 2 leaves-behind: an ACL-locked script folder survived the uninstall in {app}' }
+        # REPAIR 2091 CI smoke fix 2: the installed disarm
+        # script is a normal [Files] entry, so Inno removes
+        # it on uninstall even though user-data is kept.
+        if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the uninstall' }
         if (Test-Path $smokeHklm) { throw 'SMOKE 2091 leaves-behind: the HKLM uninstall registration survived the uninstall' }
         if (Get-NetAdapter -Name 'Ralysnd Ember OpenVPN' -ErrorAction SilentlyContinue) { throw 'SMOKE 2091 leaves-behind: the legacy Ralysnd Ember OpenVPN adapter survived the uninstall' }
         $ksLeft = & pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$root\scripts\ember-wfp-disarm.ps1"
@@ -1457,6 +1475,7 @@ if (-not $elevated2050) {
         $foreignTun = Get-CimInstance Win32_Service -Filter "Name='FirefoxVPNTun'"
         if (-not $foreignTun -or $foreignTun.PathName -notmatch 'svchost\.exe') { throw "SMOKE 2091: the foreign FirefoxVPNTun was replaced by Setup (PathName=$($foreignTun.PathName)) — High 2" }
         if (-not (Test-Path "$smokeNew\Ralysnd Ember.exe")) { throw 'SMOKE 2091: Ember did not install around the foreign TUN service' }
+        if (-not (Test-Path "$smokeNew\ember-wfp-disarm.ps1")) { throw 'SMOKE 2091 CI fix 2: {app}\ember-wfp-disarm.ps1 is missing after the foreign-TUN install' }
         $smokeUnins2 = Start-Process (Join-Path $smokeNew 'unins000.exe') -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$smokeUninsLog1" -PassThru -WindowStyle Hidden
         Wait-SmokeBoundedProcess -Proc $smokeUnins2 -LogPath $smokeUninsLog1 -Label 'uninstall (foreign TUN present)'
         if ($smokeUnins2.ExitCode -ne 0) { throw "SMOKE 2091: uninstall FAILED with a foreign FirefoxVPNTun present (exit $($smokeUnins2.ExitCode))" + (Get-SmokeInnoLogTail $smokeUninsLog1) }
@@ -1467,6 +1486,7 @@ if (-not $elevated2050) {
         # install must not create (and its uninstall must
         # not orphan) an Ember TunService folder either.
         if (Test-Path "$smokeNew\TunService") { throw 'SMOKE 2091 round 2 leaves-behind: the {app}\TunService folder survived the foreign-TUN uninstall' }
+        if (Test-Path "$smokeNew\ember-wfp-disarm.ps1") { throw 'SMOKE 2091 CI fix 2 leaves-behind: {app}\ember-wfp-disarm.ps1 survived the foreign-TUN uninstall' }
         Write-Host 'SMOKE 2091: foreign FirefoxVPNTun survived install + uninstall untouched (High 2)'
         # BUILD 2059 (consolidation fix): the RUNNING-service variant is
         # RETIRED with the service itself. It built the frozen 2049

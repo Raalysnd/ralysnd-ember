@@ -185,16 +185,28 @@ Type: files; Name: "{app}\firefox-vpn-core.exe"
 ; Never an existing data folder, if one was in the source.
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "user-data,portable"; Flags: ignoreversion recursesubdirs createallsubdirs
 ; REPAIR 2091 (Medium 18): the static WFP disarm script,
-; extracted by the uninstaller only when
-; ember-killswitch.exe is missing from the tree — never
-; installed. Path is relative to this .iss (repo scripts\).
-; REPAIR 2091 round 2 (Low, elevated scripts): extraction
-; lands in {tmp} (Inno's only extraction target), so the
-; uninstaller copies it at once into its ACL-locked script
-; folder, deletes the {tmp} copy, and verifies the pinned
-; SHA-256 (WfpDisarmSha256Lf/Crlf below) before running it
-; elevated — a swapped {tmp} copy never runs.
-Source: "..\..\..\scripts\ember-wfp-disarm.ps1"; DestDir: "{tmp}"; Flags: dontcopy
+; run by the uninstaller only when ember-killswitch.exe is
+; missing from the tree. Path is relative to this .iss
+; (repo scripts\).
+; REPAIR 2091 CI smoke fix 2 (CI 50090088776): it ships as
+; a NORMAL installed file, {app}\ember-wfp-disarm.ps1 —
+; the previous dontcopy shape required the uninstaller to
+; extract it at uninstall time, and Inno forbids that:
+; the Smoke uninstall died with the runtime error 'Cannot
+; call "ExtractTemporaryFile" function during Uninstall'
+; the first time the helper state came back unknown. As
+; an installed file Inno removes it on uninstall like any
+; other. REPAIR 2091 round 2 (Low, elevated scripts)
+; still holds: the uninstaller never runs it in place —
+; it copies the installed file into its ACL-locked script
+; folder and verifies the pinned SHA-256
+; (WfpDisarmSha256Lf/Crlf below) before running it
+; elevated, so a swapped installed copy never runs. If
+; the installed copy is missing (deleted by hand) and the
+; helper state is unknown, the uninstall aborts loudly
+; (DisarmKillSwitchOrAbort) instead of skipping the
+; disarm.
+Source: "..\..\..\scripts\ember-wfp-disarm.ps1"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
@@ -338,14 +350,14 @@ const
   // REPAIR 2091 round 2 (Low, elevated scripts): pinned
   // SHA-256 of scripts\ember-wfp-disarm.ps1, verified on
   // the ACL-locked copy before it runs elevated. Two pins
-  // because the checkout that ISCC embedded may carry LF
+  // because the checkout ISCC installed it from may carry LF
   // or CRLF line endings (no eol pin for .ps1 in
   // .gitattributes); either exact byte shape is the
   // script, anything else is a swap and refuses.
   // scripts\build-windows.ps1 recomputes both from the
   // script and fails the build if they drift from these.
-  WfpDisarmSha256Lf = '0c319c9ea87a8679410247b5a503819cb8e6c11d0d28daea64c56d8222405499';
-  WfpDisarmSha256Crlf = 'f6c397d9feeae8fc40b639782d9d0944d19706b934a0a203874da8faf65a9635';
+  WfpDisarmSha256Lf = 'd0ab76aa497232166959d72f12c13c8dbd831734d02dc801f21da93097465b5f';
+  WfpDisarmSha256Crlf = '965aded5d50b11244a09fce0f1d3018824f543ecdbffffdcf2354ad1216678bb';
   // REPAIR 2091 (Medium 16): the sysproxy helper's backup of
   // the user's pre-Ember proxy setting (core/internal/desktop
   // backupKey) and the bypass list Ember writes with its own
@@ -2732,8 +2744,9 @@ end;
 // rules armed / the proxy pointing at a dead port after the
 // files were deleted. The uninstaller now checks the helpers
 // itself, disarms the static kill switch even with the
-// helper gone (scripts\ember-wfp-disarm.ps1, extracted from
-// [Files] dontcopy), removes the legacy adapter via pnputil
+// helper gone (the installed {app}\ember-wfp-disarm.ps1,
+// copied into the ACL-locked folder and hash-verified),
+// removes the legacy adapter via pnputil
 // when tapctl could not, and restores the proxy itself
 // (RestoreEmberProxy below). A duty that cannot complete
 // says so — message + log — instead of skipping in silence.
@@ -2803,8 +2816,8 @@ end;
 // disarmed before the uninstall proceeds, helper or no
 // helper. Helper present: its state is the verdict, and an
 // armed switch is disarmed through it and re-proved. Helper
-// missing: the extracted PowerShell disarm
-// (scripts\ember-wfp-disarm.ps1) removes Ember's WFP filters
+// missing: the installed PowerShell disarm
+// ({app}\ember-wfp-disarm.ps1) removes Ember's WFP filters
 // by provider GUID and verifies. Runs BEFORE the cleanup so
 // a cleanup failure can never strand an armed switch behind
 // deleted files.
@@ -2812,7 +2825,7 @@ procedure DisarmKillSwitchOrAbort;
 var
   ResultCode: Integer;
   State: Integer;
-  ScriptPath, ExtractedPath, Hash: String;
+  ScriptPath, InstalledPath, Hash: String;
 begin
   ResultCode := -1;
   State := KillSwitchArmedByHelper;
@@ -2833,28 +2846,30 @@ begin
     Exit;
   end;
   // Helper missing or unreadable: the static disarm script.
-  // Round 2 (Low): it runs elevated, so it never runs from
-  // {tmp}. Extraction lands there (Inno's only extraction
-  // target); the script is copied at once into SecureDir,
-  // the {tmp} copy deleted, and the copy's SHA-256 must
-  // match the pinned hash (either line-ending shape)
-  // before PowerShell sees it — a swapped extraction
-  // refuses instead of running with admin rights. The
-  // script writes filters.xml beside itself, which lands
-  // in SecureDir with it.
-  Log('DisarmKillSwitchOrAbort: helper state unknown (missing helper?) — running the static WFP disarm script from the ACL-locked folder, hash-verified');
+  // CI smoke fix 2 (CI 50090088776): the script is the
+  // INSTALLED {app}\ember-wfp-disarm.ps1 — extracting a
+  // dontcopy file during uninstall is forbidden by Inno
+  // (runtime error), which is exactly how the Smoke
+  // uninstall died. A missing installed copy (deleted by
+  // hand) aborts loudly here, never a silent skip: the
+  // abort message names the restart/reinstall recovery.
+  // Round 2 (Low): it runs elevated, so it never runs in
+  // place from {app} either — it is copied into SecureDir
+  // and the copy's SHA-256 must match the pinned hash
+  // (either line-ending shape) before PowerShell sees it,
+  // so a swapped installed copy refuses instead of running
+  // with admin rights. The script writes filters.xml
+  // beside itself, which lands in SecureDir with it.
+  Log('DisarmKillSwitchOrAbort: helper state unknown (missing helper?) — running the installed static WFP disarm script from the ACL-locked folder, hash-verified');
+  InstalledPath := ExpandConstant('{app}\ember-wfp-disarm.ps1');
+  if not FileExists(InstalledPath) then
+    AbortKillSwitchArmed('the installed static WFP disarm script (' + InstalledPath + ') is missing');
   ScriptPath := SecureFilePath('ember-wfp-disarm.ps1');
   if ScriptPath = '' then
-    AbortKillSwitchArmed('no ACL-locked folder could be created for the static WFP disarm script, and it must not run elevated from {tmp}');
-  ExtractTemporaryFile('ember-wfp-disarm.ps1');
-  ExtractedPath := ExpandConstant('{tmp}\ember-wfp-disarm.ps1');
+    AbortKillSwitchArmed('no ACL-locked folder could be created for the static WFP disarm script, and it must not run elevated from {app}');
   DeleteFile(ScriptPath);
-  if not FileCopy(ExtractedPath, ScriptPath, True) then
-  begin
-    DeleteFile(ExtractedPath);
-    AbortKillSwitchArmed('the static WFP disarm script could not be moved into the ACL-locked folder');
-  end;
-  DeleteFile(ExtractedPath);
+  if not FileCopy(InstalledPath, ScriptPath, True) then
+    AbortKillSwitchArmed('the installed static WFP disarm script could not be copied into the ACL-locked folder');
   Hash := Lowercase(GetSHA256OfFile(ScriptPath));
   if (Hash <> WfpDisarmSha256Lf) and (Hash <> WfpDisarmSha256Crlf) then
     AbortKillSwitchArmed('the static WFP disarm script does not match its pinned SHA-256 (' + Hash + ') — refusing to run it elevated');

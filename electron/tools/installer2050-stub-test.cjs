@@ -937,6 +937,51 @@ function sectionPins() {
     'H: D-24 — the fetch script defines no $radianceSrcDir variable anymore');
 
   const build = fs.readFileSync(path.join(winWork, 'scripts/build-windows.ps1'), 'utf8');
+  /* REPAIR 2091 CI smoke fix 2 (CI 50090088776) regression
+   * lock: the Smoke uninstall died with Inno's runtime error
+   * 'Cannot call "ExtractTemporaryFile" function during
+   * Uninstall' — DisarmKillSwitchOrAbort extracted the
+   * dontcopy disarm script when the helper state was unknown,
+   * and Inno forbids extraction during uninstall. The script
+   * now ships as a normal installed file
+   * ({app}\ember-wfp-disarm.ps1); the uninstaller copies the
+   * installed copy into its ACL-locked folder, hash-verifies
+   * it against the pins, and aborts loudly if the installed
+   * copy is missing. Pin all of that, plus the smoke's
+   * present-after-install / gone-after-uninstall asserts. */
+  {
+    const issNoComments = flat.split('\n').filter((l) => !/^\s*(\/\/|;)/.test(l)).join('\n');
+    ok(flat.includes('Source: "..\\..\\..\\scripts\\ember-wfp-disarm.ps1"; DestDir: "{app}"; Flags: ignoreversion'),
+      'U: 2091 CI fix 2 — ember-wfp-disarm.ps1 ships as a normal installed file ({app}, ignoreversion), not dontcopy');
+    ok(!issNoComments.includes('ExtractTemporaryFile') && !/\bdontcopy\b/.test(issNoComments),
+      'U: 2091 CI fix 2 — no ExtractTemporaryFile call and no dontcopy flag anywhere in .iss code (comments naming the CI failure excluded)');
+    const disarmStart = flat.indexOf('procedure DisarmKillSwitchOrAbort;');
+    const disarm = flat.slice(disarmStart, flat.indexOf('// RemoveOvpnAdapterIfPresent', disarmStart));
+    const iInstalled = disarm.indexOf("InstalledPath := ExpandConstant('{app}\\ember-wfp-disarm.ps1')");
+    const iMissing = disarm.indexOf('if not FileExists(InstalledPath) then');
+    const iCopy = disarm.indexOf('FileCopy(InstalledPath, ScriptPath, True)');
+    const iHash = disarm.indexOf('Hash <> WfpDisarmSha256Lf');
+    const iRun = disarm.indexOf('powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File');
+    ok(iInstalled >= 0 && iMissing > iInstalled && disarm.includes("AbortKillSwitchArmed('the installed static WFP disarm script (' + InstalledPath + ') is missing')"),
+      'U: 2091 CI fix 2 — a missing installed disarm script aborts loudly (never a silent skip)');
+    ok(iCopy > iMissing && iHash > iCopy && iRun > iHash &&
+       disarm.includes('SecureFilePath(\'ember-wfp-disarm.ps1\')'),
+      'U: 2091 CI fix 2 — disarm order: installed copy -> copy into ACL-locked SecureDir -> pinned-hash verify -> elevated run');
+    // The pins themselves, recomputed from the script (the
+    // build-windows.ps1 gate does the same in CI; this keeps
+    // drift a local stub failure too).
+    const crypto = require('crypto');
+    const disarmRaw = fs.readFileSync(path.join(winWork, 'scripts/ember-wfp-disarm.ps1'), 'utf8').replace(/\r\n/g, '\n');
+    const sha = (s) => crypto.createHash('sha256').update(s, 'utf8').digest('hex');
+    ok(flat.includes("'" + sha(disarmRaw) + "'") && flat.includes("'" + sha(disarmRaw.replace(/\n/g, '\r\n')) + "'"),
+      'U: 2091 CI fix 2 — WfpDisarmSha256Lf/Crlf pins match scripts/ember-wfp-disarm.ps1 (both line-ending shapes)');
+    ok((build.match(/ember-wfp-disarm\.ps1 is missing after/g) || []).length === 2 &&
+       build.includes('Get-FileHash "$smokeNew\\ember-wfp-disarm.ps1"') &&
+       build.includes('Get-FileHash "$root\\scripts\\ember-wfp-disarm.ps1"'),
+      'I: 2091 CI fix 2 — smoke asserts {app}\\ember-wfp-disarm.ps1 present after BOTH installs and byte-identical to the repo script');
+    ok((build.match(/ember-wfp-disarm\.ps1 survived/g) || []).length === 2,
+      'I: 2091 CI fix 2 — smoke asserts {app}\\ember-wfp-disarm.ps1 gone after BOTH uninstalls (leaves-behind)');
+  }
   ok(/\[int\]\$BuildNumber = 2091/.test(build), 'I: BuildNumber default is 2090 (re-pinned per build, BUILD 2089)');
   ok(!build.includes('ember-service.exe" ./cmd/ember-service'), 'I: the Go service binary is no longer built into the package');
   ok(!build.includes('"$out\\core\\ember-service.exe"'), 'I: no smoke leg drives the retired service binary');

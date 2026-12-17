@@ -1,9 +1,13 @@
 # REPAIR 2091 (rescan 2090 Medium 18): static WFP kill-switch
 # disarm that works even when ember-killswitch.exe is gone from
-# the install tree. The uninstaller extracts this script
-# ([Files] dontcopy in firefox-vpn.iss) and runs it when the
-# helper is missing; the CI smoke runs it directly against an
-# armed switch to prove it. It removes ONLY Ember's kill-switch
+# the install tree. This script ships as an installed file
+# ({app}\ember-wfp-disarm.ps1, [Files] in firefox-vpn.iss —
+# Inno forbids extracting a dontcopy file during uninstall,
+# CI 50090088776); the uninstaller copies it into its
+# ACL-locked folder, hash-verifies it, and runs it when the
+# helper state is unknown. The CI smoke runs it directly
+# against an armed switch to prove it. It removes ONLY
+# Ember's kill-switch
 # filters (provider GUID below, core/internal/wfp
 # killSwitchProviderKey — keep in sync), then Ember's sublayer
 # and provider, and verifies by re-reading the filter list.
@@ -17,7 +21,8 @@ $sublayer = '{51be08d4-93a7-42c5-8f6d-2ab97014e53c}'
 function Get-EmberFilterIds {
     # netsh wfp show filters writes filters.xml into the
     # working directory, never stdout — run it beside this
-    # script (the uninstaller's {tmp}, or a temp dir in CI).
+    # script (the uninstaller's ACL-locked folder, or the
+    # repo scripts folder in CI).
     $dir = Split-Path $PSCommandPath
     if (-not $dir) { $dir = $env:TEMP }
     Push-Location $dir
