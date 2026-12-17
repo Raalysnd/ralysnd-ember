@@ -1184,6 +1184,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           children: [
             Expanded(child: Text(label, style: Ember.body)),
             EmberToggle(
+              label: label,
               value: value,
               onChanged: (v) => setState(() => onChanged(v)),
             ),

@@ -715,8 +715,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _psiphon.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'psiphon') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
@@ -726,8 +725,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _lantern.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'lantern') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
@@ -737,8 +735,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _openvpn.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'openvpn') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopAether() && ok;
@@ -748,8 +745,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _ur.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'urnetwork') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -762,8 +758,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'warp') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -776,8 +771,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _masque.stopOtherEngine = () async {
       var ok = true;
       ok = await _stopMozilla(cascadeFrom: 'masque') && ok;
-      if (_xray.state.running || _xray.connecting)
-        ok = await _xray.disconnect() && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
       ok = await _stopPsiphon() && ok;
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
@@ -852,7 +846,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _ovpnFileSub?.cancel();
     _shortcutSub?.cancel();
     _deepLinkSub?.cancel();
-    _healthTimer?.cancel();
     _defaultsRetryTimer?.cancel();
     widget.settings.removeListener(_syncBudgetTimer);
     for (final l in _batteryListenables) {
@@ -1235,7 +1228,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // started after it.
     await _xray.cancelDpiLabRunForUserAction();
     var ok = true;
-    if (_xray.state.running || _xray.connecting) {
+    if (_xraySessionLive) {
+      // 2206 A1: adopted Bridge included.
       ok = await _xray.disconnect() && ok;
     }
     ok = await _stopPsiphon() && ok;
@@ -1543,7 +1537,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   Future<void> _toggleXray(BuildContext context) async {
     final l = AppLocalizations.of(context);
     try {
-      if (_xray.state.running) {
+      // 2206 A1: an adopted Bridge session (running
+      // false) disconnects here instead of a fresh
+      // connect landing over its TUN.
+      if (_xray.state.running || _xray.bridgeSessionActive) {
         await _xray.disconnect();
       } else {
         // Build 2159 (B13): warn once per connect attempt —
@@ -1726,7 +1723,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final l = AppLocalizations.of(context);
     final selected = _xray.selected;
     try {
-      if (_xray.state.running) {
+      if (_xray.state.running || _xray.bridgeSessionActive) {
+        // 2206 A1: adopted Bridge disconnects.
         await _xray.disconnect();
       } else if (selected != null && selected.protocol == Protocol.wireguard) {
         await _xray.connectWireGuardWithFallback(selected);
@@ -2150,27 +2148,39 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// comparison impossible, which is the report's point.
   String _xrayBatteryLabel(int m) {
     final p = _xray.sessionProfile;
+    // Build 2206 (rescan A6): a Bridge session is its
+    // own row, not plain V2Ray/WireGuard.
+    if (_xray.bridgeSessionActive) return 'Bridge';
     // Build 2205 (scan 27): exact session sidecar kind,
-    // not current-settings served checks.
-    switch (_xray.sessionSidecarKind) {
-      case 'concord':
-        return 'Concord';
-      case 'trusttunnelbox':
-        return 'TrustTunnel';
-      case 'sudokubox':
-        return 'Sudoku';
-      case 'mieru':
-        return 'Mieru';
-      case 'singbox':
-        return 'V2Ray + sing-box';
+    // not current-settings served checks. Build 2206
+    // (C7): SSH names itself in the kind now, so no
+    // current-settings fallback remains for it.
+    var base = switch (_xray.sessionSidecarKind) {
+      'concord' => 'Concord',
+      'trusttunnelbox' => 'TrustTunnel',
+      'sudokubox' => 'Sudoku',
+      'mieru' => 'Mieru',
+      'ssh' => 'V2Ray + SSH',
+      'singbox' => 'V2Ray + sing-box',
+      _ => null,
+    };
+    if (base == null &&
+        p != null &&
+        (_xray.shadowTlsServed(p) || p.servedBySidecar)) {
+      base = 'V2Ray + sing-box';
     }
-    if (p != null) {
-      if (_xray.shadowTlsServed(p) || p.servedBySidecar) {
-        return 'V2Ray + sing-box';
-      }
-      if (_xray.sshServed(p)) return 'V2Ray + SSH';
+    base ??= _engineLabel(m);
+    // Build 2206 (rescan A6): Zapret-desync and
+    // WARP-overlay/chain sessions get their own rows
+    // instead of folding into plain V2Ray — the
+    // comparison blindness scan 27 named, for the
+    // remaining helpers. Session markers only, never
+    // current settings.
+    if (_xray.sessionZapretActive) base = '$base + Zapret';
+    if (_xray.sessionChainOverlay == 'warp') {
+      base = '$base + WARP overlay';
     }
-    return _engineLabel(m);
+    return base;
   }
 
   String? _batteryLabel() {
@@ -2184,6 +2194,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // (scan 94): never localized, so a language switch
     // cannot split its history into two rows.
     if (_xray.state.running && _xray.warpSession) return 'EmberWarp';
+    // Build 2206 (A1/A6): an adopted Bridge session
+    // lights neither Xray section (state.running is
+    // false) but is a running engine with its own
+    // battery row.
+    if (_xray.bridgeSessionActive) return 'Bridge';
     return null;
   }
 
@@ -2712,7 +2727,23 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
   }
 
+  /// Build 2206 (rescan A1): the Xray carrier has a
+  /// session arbitration must stop — running,
+  /// connecting, OR an adopted Bridge session.
+  /// bridgeSessionActive is re-adopted after a process
+  /// restart while state.running (the Xray service's
+  /// flag) stays false for a Bridge session, so every
+  /// gate that read running/connecting alone was
+  /// blind to it: disconnect reported success over a
+  /// live Bridge TUN and other engines connected over
+  /// it, orphaning the libbox core. disconnect()
+  /// itself stops the Bridge (the _stopTunnel
+  /// funnel), so naming it here is the whole fix.
+  bool get _xraySessionLive =>
+      _xray.state.running || _xray.connecting || _xray.bridgeSessionActive;
+
   bool get _anyEngineActive =>
+      _xray.bridgeSessionActive ||
       _engineActive(0) ||
       _engineActive(1) ||
       _engineActive(2) ||
@@ -2809,6 +2840,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_engineActive(0) || _engineConnecting(0)) return 0;
     if (_engineActive(6) || _engineConnecting(6)) return 6;
     if (_engineActive(7) || _engineConnecting(7)) return 7;
+    if (_xray.bridgeSessionActive && !_xray.state.running) {
+      // Build 2206 (A1): an adopted Bridge session is
+      // the running mode (its kind names the section)
+      // so chip switches and cleanups disconnect it
+      // instead of reading "nothing running".
+      return _xray.bridgeSessionKind == 'wireguard' ? 5 : 1;
+    }
     if (_xray.state.running || _xray.connecting) {
       if (_xray.warpSession) return 1;
       return _xraySessionIsWireGuard ? 5 : 1;
@@ -3023,7 +3061,6 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   StreamSubscription<OvpnIntentFile>? _ovpnFileSub;
   StreamSubscription<String>? _shortcutSub;
   StreamSubscription<String>? _deepLinkSub;
-  Timer? _healthTimer;
   // Build 2095 (feature 7): the session data budget tick.
   Timer? _budgetTimer;
   bool _budgetWarned = false;
@@ -3350,7 +3387,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           // is generation-guarded, so calling it mid-connect
           // aborts the attempt instead of letting it complete
           // behind the screen the user switched to.
-          if (_xray.state.running || _xray.connecting) {
+          // 2206 A1: adopted Bridge included — before,
+          // this returned stopped=true over its live TUN.
+          if (_xraySessionLive) {
             stopped = await _xray.disconnect(labAutomatic: automatic);
           }
         case 2:
@@ -3473,14 +3512,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_xray.connectedProfileId != profileId) return;
     final st = _xray.state;
     if (sinceMs != 0 && st.sinceMs != sinceMs) return;
-    if (xrayWinnerProofMet(
-      st,
-      nowMs: DateTime.now().millisecondsSinceEpoch,
-    )) {
-      await _xray.rememberWinnerForNetwork(
-        networkKey,
-        profileId: profileId,
-      );
+    if (xrayWinnerProofMet(st, nowMs: DateTime.now().millisecondsSinceEpoch)) {
+      await _xray.rememberWinnerForNetwork(networkKey, profileId: profileId);
     }
   }
 
@@ -4054,9 +4087,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _shortcutSub = NetworkInfoService.shortcutConnectRequests.listen((id) {
       if (mounted) unawaited(_connectFromShortcut(id));
     });
-    _healthTimer = Timer.periodic(const Duration(minutes: 30), (_) {
-      unawaited(_xray.maybeRunScheduledHealth());
-    });
+    // Build 2206 (rescan C3): no shell health timer —
+    // the controller arms the 30-minute cadence only
+    // while foregrounded AND subHealthEnabled
+    // (_syncHousekeepingTimers). This unconditional
+    // timer woke 48x a day to no-op.
     // Build 2125 (audit A25-29 / P-34): the budget/battery
     // timer is armed only while one of its two features
     // is on — both default OFF, and up to 2124 the 5 s

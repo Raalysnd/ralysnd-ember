@@ -294,6 +294,35 @@ class PsiphonSettings {
   }
 }
 
+/// Build 2206 (rescan B1): the vault key the Psiphon
+/// upstream proxy URL rides under. The documented form
+/// is http://[user:pass@]host:port — a credential — yet
+/// it persisted in plaintext in psiphon/state.json and
+/// rode every backup's engine section whole (the plain
+/// settings-page export included; only the sealed gist
+/// sync was encrypted). The regionHopPanelPassword
+/// shape now: vaulted on save (fail-closed), scrubbed
+/// in the persisted/exported document, restored from
+/// the vault on load, legacy plaintext migrated on the
+/// first load.
+const psiphonUpstreamVaultKey = 'psiphon_upstream';
+
+/// A copy of a Psiphon settings JSON map with the
+/// upstream blanked (build 2206, rescan B1) — the
+/// persisted and exported shape. Pure, so the shape is
+/// unit-testable without a platform channel.
+/// [PsiphonSettings.toJson] stays whole: it is also the
+/// in-memory round-trip every settings edit builds
+/// through, and scrubbing there would forget the
+/// upstream on any unrelated edit.
+Map<String, dynamic> scrubPsiphonSettingsJson(
+  Map<String, dynamic> settingsJson,
+) {
+  final out = Map<String, dynamic>.of(settingsJson);
+  if (out.containsKey('upstream')) out['upstream'] = '';
+  return out;
+}
+
 /// Build 2095 (third-pass audit 2.1): a disconnect during
 /// connect()'s pre-start window bumps [_connectGen]; the
 /// attempt checks it and unwinds quietly instead of
@@ -328,6 +357,22 @@ class PsiphonController extends ChangeNotifier {
   /// through the tunnel once it is up.
   ExitInfo? exitInfo;
   bool _exitFetching = false;
+
+  /// Build 2206 (rescan A3): the exit-identity
+  /// generation — bumped on connect, disconnect and
+  /// session death, captured by [_fetchExitInfo] so
+  /// a slow lookup through session A cannot stamp
+  /// session B (exit + trafficProven) after a fast
+  /// disconnect+reconnect. This controller had no
+  /// generation at all; the landing checked only
+  /// running+connected, which the NEW session also
+  /// satisfies.
+  int _exitGen = 0;
+
+  void _invalidateExitIdentity() {
+    _exitGen++;
+    exitInfo = null;
+  }
 
   /// Build 2205 (scans 24/25): real through-tunnel proof
   /// for THIS session — set by the connect proofCheck or
@@ -447,6 +492,7 @@ class PsiphonController extends ChangeNotifier {
   bool _loaded = false;
 
   Future<void> load() async {
+    var legacyUpstreamPlaintext = false;
     try {
       final store = await _atomicStore();
       final doc = await store.read();
@@ -499,6 +545,19 @@ class PsiphonController extends ChangeNotifier {
           (doc['settings'] as Map).cast<String, dynamic>(),
         );
       }
+      // Build 2206 (rescan B1): the upstream lives in
+      // the vault. A non-empty document value is a
+      // pre-2206 store (or a restored pre-2206 backup)
+      // and wins; the vault fills only an empty field.
+      // Plaintext found = migrate in this session (the
+      // save below vaults it and writes the scrubbed
+      // document), not whenever the next edit happens.
+      if (settings.upstream.isNotEmpty) {
+        legacyUpstreamPlaintext = true;
+      } else {
+        settings.upstream =
+            await SecretStore.load(psiphonUpstreamVaultKey) ?? '';
+      }
       // Build 2065: the built-in CDN edges are code, not data —
       // merge any missing ones into the stored list so a core
       // update can add candidates without wiping results/customs.
@@ -511,6 +570,7 @@ class PsiphonController extends ChangeNotifier {
     } finally {
       _loaded = true;
     }
+    if (legacyUpstreamPlaintext) await _save();
     await refreshState();
     notifyListeners();
   }
@@ -530,7 +590,29 @@ class PsiphonController extends ChangeNotifier {
         if (await store.file.exists()) return;
         _storeProtected = false;
       }
-      await store.write({'schemaVersion': 1, 'settings': settings.toJson()});
+      // Build 2206 (rescan B1): vault the upstream
+      // FIRST and fail closed (scan 44 shape) — a vault
+      // failure writes NOTHING rather than falling back
+      // to a plaintext document; the previous document
+      // stays, the failure surfaces, the next save
+      // retries. An empty upstream deletes its vault
+      // copy so a cleared value can never resurrect.
+      if (settings.upstream.isEmpty) {
+        await SecretStore.delete(psiphonUpstreamVaultKey);
+      } else if (!await SecretStore.store(
+        psiphonUpstreamVaultKey,
+        settings.upstream,
+      )) {
+        if (storeError != storeSaveFailedMessage) {
+          storeError = storeSaveFailedMessage;
+          notifyListeners();
+        }
+        return;
+      }
+      await store.write({
+        'schemaVersion': 1,
+        'settings': scrubPsiphonSettingsJson(settings.toJson()),
+      });
       // Build 2071 (review §5.4): the store's write never
       // throws, so read its outcome — a failure surfaces on
       // the error surface and stays until a save succeeds.
@@ -679,7 +761,7 @@ class PsiphonController extends ChangeNotifier {
         downRate = 0;
         _lastSample = null;
         _lastSampleAt = null;
-        exitInfo = null;
+        _invalidateExitIdentity(); // 2206 A3
         trafficProven = false;
       }
       notifyListeners();
@@ -695,17 +777,34 @@ class PsiphonController extends ChangeNotifier {
     final nextTry = _exitNextTryAt;
     if (nextTry != null && DateTime.now().isBefore(nextTry)) return;
     _exitFetching = true;
+    // Build 2206 (A3): capture the generation; only
+    // this session's answer may land.
+    final gen = _exitGen;
     PsiphonPlatform.exitInfo().then((m) async {
+      if (gen != _exitGen) {
+        // A disconnect/reconnect superseded this
+        // lookup — its answer (or failure backoff)
+        // belongs to the dead session. Free the slot:
+        // no newer fetch can have claimed it while
+        // this one held it.
+        _exitFetching = false;
+        return;
+      }
       if (m != null && m['ip'] != null && m['ip']!.isNotEmpty) {
         // Build 2129 (leg 6): online answer primary; the
         // offline range tables fill a missing country
         // only (see lib/net/geo_country.dart).
         final info = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
+        if (gen != _exitGen) return;
         _exitFetching = false;
-        exitInfo = info;
-        // 2205r2 (N12): an exit answer landing after a
-        // disconnect must not mark a dead session proven.
-        if (state.running && state.connected) trafficProven = true;
+        // 2205r2 (N12) + 2206 (A3): an exit answer
+        // landing after a disconnect stamps neither
+        // the exit nor proven — on a dead session or
+        // on its replacement.
+        if (state.running && state.connected) {
+          exitInfo = info;
+          trafficProven = true;
+        }
         _exitFailures = 0;
         _exitNextTryAt = null;
         notifyListeners();
@@ -965,7 +1064,8 @@ class PsiphonController extends ChangeNotifier {
     if (connecting) return; // Build 2095 (audit 2.2).
     connecting = true;
     lastError = null;
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
+    trafficProven = false;
     _exitFailures = 0;
     _exitNextTryAt = null;
     notifyListeners();
@@ -1419,7 +1519,7 @@ class PsiphonController extends ChangeNotifier {
           'Psiphon did not stop — the session may still be '
           'running. Try Disconnect again.';
     }
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     if (stopped) trafficProven = false;
     notifyListeners();
     return stopped;

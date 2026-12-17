@@ -769,10 +769,14 @@ class XrayPlatform {
   /// probe that failed; null when the test could not run.
   static Future<Map<String, int>?> endurance(String testConfig) async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>(
-        'xrayEndurance',
-        {'config': testConfig},
-      );
+      // Build 2206 (rescan A9): bounded — a wedged
+      // native call must not hang the caller forever
+      // (probes end at +5.4 s; 30 s is generous).
+      final m = await _channel
+          .invokeMapMethod<String, dynamic>('xrayEndurance', {
+            'config': testConfig,
+          })
+          .timeout(const Duration(seconds: 30));
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? -1));
     } catch (_) {
@@ -785,9 +789,9 @@ class XrayPlatform {
   /// name}. Best-effort: null when the platform cannot say.
   static Future<Map<String, String>?> networkFingerprint() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>(
-        'networkFingerprint',
-      );
+      final m = await _channel
+          .invokeMapMethod<String, dynamic>('networkFingerprint')
+          .timeout(const Duration(seconds: 5)); // 2206 A9
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));
     } catch (_) {
@@ -804,7 +808,9 @@ class XrayPlatform {
   /// dialing a stale address.
   static Future<String?> getDefaultGateway() async {
     try {
-      final v = await _channel.invokeMethod<String>('getDefaultGateway');
+      final v = await _channel
+          .invokeMethod<String>('getDefaultGateway')
+          .timeout(const Duration(seconds: 5)); // 2206 A9
       final gw = v?.trim() ?? '';
       return gw.isEmpty ? null : gw;
     } catch (_) {
@@ -818,9 +824,9 @@ class XrayPlatform {
   /// editor's save gate for shaped configs (build 2026).
   static Future<String?> validateConfig(String config) async {
     try {
-      return await _channel.invokeMethod<String>('xrayValidateConfig', {
-        'config': config,
-      });
+      return await _channel
+          .invokeMethod<String>('xrayValidateConfig', {'config': config})
+          .timeout(const Duration(seconds: 30)); // 2206 A9
     } catch (e) {
       return 'config validation unavailable: $e';
     }
@@ -1234,14 +1240,17 @@ class XrayPlatform {
     String socksPass = '',
   }) async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>(
-        'xrayExitInfo',
-        {
-          'socksPort': socksPort,
-          'socksUser': socksUser,
-          'socksPass': socksPass,
-        },
-      );
+      // Build 2206 (rescan A9): bounded at the native
+      // ladder's worst case (~6 hosts x 6 s) + slack —
+      // an unbounded exit fetch also held the
+      // controller's fetch slot across sessions (A3).
+      final m = await _channel
+          .invokeMapMethod<String, dynamic>('xrayExitInfo', {
+            'socksPort': socksPort,
+            'socksUser': socksUser,
+            'socksPass': socksPass,
+          })
+          .timeout(const Duration(seconds: 45));
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));
     } catch (_) {

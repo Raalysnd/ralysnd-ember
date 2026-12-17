@@ -18,6 +18,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -29,9 +30,8 @@ import 'ember_format.dart';
 import 'ember_theme.dart';
 
 Future<void> openUrNetwork(BuildContext context, XrayController xray) =>
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => UrNetworkPage(xray: xray)),
-    );
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => UrNetworkPage(xray: xray)));
 
 class UrNetworkPage extends StatefulWidget {
   const UrNetworkPage({super.key, required this.xray});
@@ -134,8 +134,8 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
     final confirmed = await showEmberConfirm(
       context,
       title: AppLocalizations.of(context).emberUrnetworkPageRemoveAccount,
-      message:
-          AppLocalizations.of(context).emberUrnetworkPageRemoveItsApiKey((displayName).toString()),
+      message: AppLocalizations.of(context)
+          .emberUrnetworkPageRemoveItsApiKey((displayName).toString()),
       confirmLabel: AppLocalizations.of(context).remove,
     );
     if (!confirmed) return;
@@ -151,8 +151,8 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
     final confirmed = await showEmberConfirm(
       context,
       title: AppLocalizations.of(context).emberUrnetworkPageDeleteProxy,
-      message:
-          AppLocalizations.of(context).emberUrnetworkPageDeleteThisHostedProxy,
+      message: AppLocalizations.of(context)
+          .emberUrnetworkPageDeleteThisHostedProxy,
       confirmLabel: AppLocalizations.of(context).emberServersDelete,
     );
     if (!confirmed || _busy.contains(account.id)) return;
@@ -235,10 +235,14 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                 24,
               ),
               children: [
-                Text(AppLocalizations.of(context).emberUrnetworkPageUrnetwork, style: Ember.hero),
+                Text(
+                  AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
+                  style: Ember.hero,
+                ),
                 const SizedBox(height: 6),
-                 Text(
-                  AppLocalizations.of(context).emberUrnetworkPageResidentialExitsFromYour,
+                Text(
+                  AppLocalizations.of(context)
+                      .emberUrnetworkPageResidentialExitsFromYour,
                   style: TextStyle(
                     fontSize: Ember.fontDisplay,
                     fontWeight: FontWeight.w300,
@@ -247,10 +251,10 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                 ),
                 const SizedBox(height: 18),
                 if (accounts.isEmpty && !_showAddForm)
-                   EmberEmpty(
+                  EmberEmpty(
                     icon: Icons.public_rounded,
-                    text:
-                        AppLocalizations.of(context).emberUrnetworkPageNoUrnetworkAccountsYet,
+                    text: AppLocalizations.of(context)
+                        .emberUrnetworkPageNoUrnetworkAccountsYet,
                   ),
                 for (final account in accounts)
                   _AccountSection(
@@ -270,8 +274,9 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                     error: _errors[account.id],
                     onRefresh: () => unawaited(_refresh(account)),
                     onCreate: () => unawaited(_createProxy(account)),
-                    onRemove: () =>
-                        unawaited(_removeAccount(account, _displayOf(account, accounts))),
+                    onRemove: () => unawaited(
+                      _removeAccount(account, _displayOf(account, accounts)),
+                    ),
                     onDeleteProxy: (p) => unawaited(_deleteProxy(account, p)),
                     onRotateProxy: (p) => unawaited(_rotateProxy(account, p)),
                   ),
@@ -289,7 +294,8 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                   )
                 else
                   DashedAddButton(
-                    label: AppLocalizations.of(context).emberUrnetworkPageAddAccount,
+                    label: AppLocalizations.of(context)
+                        .emberUrnetworkPageAddAccount,
                     onTap: () => setState(() => _showAddForm = true),
                   ),
               ],
@@ -335,7 +341,9 @@ Future<UrCreatePick?> showUrCreateSheet(
     backgroundColor: Ember.bg,
     isScrollControlled: true,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(Ember.radiusPanel)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(Ember.radiusPanel),
+      ),
     ),
     builder: (sheetContext) => StatefulBuilder(
       builder: (sheetContext, setSheetState) => SafeArea(
@@ -345,22 +353,33 @@ Future<UrCreatePick?> showUrCreateSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(AppLocalizations.of(context).emberUrnetworkPageNewHostedProxy.toUpperCase(), style: Ember.microLabelOrange),
+              Text(
+                AppLocalizations.of(context).emberUrnetworkPageNewHostedProxy
+                    .toUpperCase(),
+                style: Ember.microLabelOrange,
+              ),
               const SizedBox(height: 10),
               Row(
                 children: [
                   Expanded(
-                    child: Text(AppLocalizations.of(context).emberUrnetworkPageUniqueExitUrPro, style: Ember.body),
+                    child: Text(
+                      AppLocalizations.of(context)
+                          .emberUrnetworkPageUniqueExitUrPro,
+                      style: Ember.body,
+                    ),
                   ),
                   EmberToggle(
+                    label: AppLocalizations.of(context)
+                        .emberUrnetworkPageUniqueExitUrPro,
                     value: uniqueExit,
                     onChanged: (v) => setSheetState(() => uniqueExit = v),
                   ),
                 ],
               ),
               const SizedBox(height: 6),
-               Text(
-                AppLocalizations.of(context).emberUrnetworkPageOneProvideru2019sExitYours,
+              Text(
+                AppLocalizations.of(context)
+                    .emberUrnetworkPageOneProvideru2019sExitYours,
                 style: TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
               ),
               const SizedBox(height: 12),
@@ -378,7 +397,8 @@ Future<UrCreatePick?> showUrCreateSheet(
                       return _urErrorLine(
                         snapshot.error is UrNetworkException
                             ? (snapshot.error as UrNetworkException).message
-                            : AppLocalizations.of(context).emberUrnetworkPageUrnetworkAnsweredInAn,
+                            : AppLocalizations.of(context)
+                                  .emberUrnetworkPageUrnetworkAnsweredInAn,
                       );
                     }
                     final countries = snapshot.data ?? const <UrCountry>[];
@@ -386,9 +406,14 @@ Future<UrCreatePick?> showUrCreateSheet(
                       shrinkWrap: true,
                       children: [
                         ListTile(
-                          title: Text(AppLocalizations.of(context).emberUrnetworkPageBestAvailable, style: Ember.body),
-                          subtitle:  Text(
-                            AppLocalizations.of(context).emberUrnetworkPageAnyProviderOnThe,
+                          title: Text(
+                            AppLocalizations.of(context)
+                                .emberUrnetworkPageBestAvailable,
+                            style: Ember.body,
+                          ),
+                          subtitle: Text(
+                            AppLocalizations.of(context)
+                                .emberUrnetworkPageAnyProviderOnThe,
                             style: TextStyle(color: Ember.dim),
                           ),
                           onTap: () => Navigator.of(sheetContext).pop(
@@ -402,7 +427,12 @@ Future<UrCreatePick?> showUrCreateSheet(
                           ListTile(
                             title: Text(country.name, style: Ember.body),
                             subtitle: Text(
-                              latDigits(AppLocalizations.of(context).emberUrnetworkPageProviders((country.providerCount).toString())),
+                              latDigits(
+                                AppLocalizations.of(context)
+                                    .emberUrnetworkPageProviders(
+                                      (country.providerCount).toString(),
+                                    ),
+                              ),
                               style: const TextStyle(color: Ember.dim),
                             ),
                             onTap: () => Navigator.of(sheetContext).pop(
@@ -426,12 +456,12 @@ Future<UrCreatePick?> showUrCreateSheet(
 }
 
 Widget _urErrorLine(String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 11),
-      child: Text(
-        text,
-        style: const TextStyle(color: Ember.orange, fontSize: Ember.fontBody),
-      ),
-    );
+  padding: const EdgeInsets.only(bottom: 11),
+  child: Text(
+    text,
+    style: const TextStyle(color: Ember.orange, fontSize: Ember.fontBody),
+  ),
+);
 
 class _Section extends StatelessWidget {
   const _Section({required this.title, required this.children});
@@ -441,16 +471,16 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title.toUpperCase(), style: Ember.microLabelOrange),
-            const SizedBox(height: 13),
-            ...children,
-          ],
-        ),
-      );
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title.toUpperCase(), style: Ember.microLabelOrange),
+        const SizedBox(height: 13),
+        ...children,
+      ],
+    ),
+  );
 }
 
 class _SmallButton extends StatelessWidget {
@@ -461,15 +491,15 @@ class _SmallButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => TextButton(
-        onPressed: onPressed,
-        child: Text(
-          label,
-          style: TextStyle(
-            color: onPressed == null ? Ember.dim : Ember.orange,
-            fontSize: Ember.fontBody,
-          ),
-        ),
-      );
+    onPressed: onPressed,
+    child: Text(
+      label,
+      style: TextStyle(
+        color: onPressed == null ? Ember.dim : Ember.orange,
+        fontSize: Ember.fontBody,
+      ),
+    ),
+  );
 }
 
 /// One account: its balance and plan lines, its proxy
@@ -509,9 +539,18 @@ class _AccountSection extends StatelessWidget {
       if (account.pro) AppLocalizations.of(context).emberUrnetworkPageUrPro,
       for (final entry in account.balances)
         if (entry.balanceBytes >= 0)
-          AppLocalizations.of(context).emberUrnetworkPageLeft((entry.label).toString(), (urFormatBytes(entry.balanceBytes)).toString(), (entry.startBytes >= 0 ? ' of ${urFormatBytes(entry.startBytes)}' : '').toString()),
+          AppLocalizations.of(context).emberUrnetworkPageLeft(
+            (entry.label).toString(),
+            (urFormatBytes(entry.balanceBytes)).toString(),
+            (entry.startBytes >= 0
+                    ? ' of ${urFormatBytes(entry.startBytes)}'
+                    : '')
+                .toString(),
+          ),
       if (account.balances.isEmpty && account.balanceBytes >= 0)
-        AppLocalizations.of(context).emberUrnetworkPageBalanceLeft((urFormatBytes(account.balanceBytes)).toString()),
+        AppLocalizations.of(context).emberUrnetworkPageBalanceLeft(
+          (urFormatBytes(account.balanceBytes)).toString(),
+        ),
     ];
     return _Section(
       title: displayName,
@@ -527,8 +566,13 @@ class _AccountSection extends StatelessWidget {
                 ),
               Text(
                 profileCount == 0
-                    ? AppLocalizations.of(context).emberUrnetworkPageNoConfigsYet
-                    : latDigits(AppLocalizations.of(context).emberUrnetworkPageConfigs((profileCount).toString())),
+                    ? AppLocalizations.of(context)
+                          .emberUrnetworkPageNoConfigsYet
+                    : latDigits(
+                        AppLocalizations.of(
+                          context,
+                        ).emberUrnetworkPageConfigs((profileCount).toString()),
+                      ),
                 style: const TextStyle(
                   color: Ember.dim,
                   fontSize: Ember.fontBody,
@@ -536,8 +580,11 @@ class _AccountSection extends StatelessWidget {
               ),
               Text(
                 account.lastRefreshMs == 0
-                    ? AppLocalizations.of(context).emberUrnetworkPageNotRefreshedYet
-                    : AppLocalizations.of(context).emberUrnetworkPageRefreshed((_timeOf(account.lastRefreshMs)).toString()),
+                    ? AppLocalizations.of(context)
+                          .emberUrnetworkPageNotRefreshedYet
+                    : AppLocalizations.of(context).emberUrnetworkPageRefreshed(
+                        (_timeOf(account.lastRefreshMs)).toString(),
+                      ),
                 style: const TextStyle(
                   color: Ember.dim,
                   fontSize: Ember.fontBody,
@@ -550,9 +597,18 @@ class _AccountSection extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  _SmallButton(AppLocalizations.of(context).remove, busy ? null : onRemove),
-                  _SmallButton(AppLocalizations.of(context).emberUrnetworkPageAddProxy, busy ? null : onCreate),
-                  _SmallButton(AppLocalizations.of(context).emberLabelRefresh, busy ? null : onRefresh),
+                  _SmallButton(
+                    AppLocalizations.of(context).remove,
+                    busy ? null : onRemove,
+                  ),
+                  _SmallButton(
+                    AppLocalizations.of(context).emberUrnetworkPageAddProxy,
+                    busy ? null : onCreate,
+                  ),
+                  _SmallButton(
+                    AppLocalizations.of(context).emberLabelRefresh,
+                    busy ? null : onRefresh,
+                  ),
                 ],
               ),
             ],
@@ -565,7 +621,7 @@ class _AccountSection extends StatelessWidget {
             child: Center(child: CircularProgressIndicator()),
           )
         else if (proxies != null && proxies!.isEmpty)
-           Padding(
+          Padding(
             padding: EdgeInsets.only(bottom: 8),
             child: Text(
               AppLocalizations.of(context).emberUrnetworkPageNoHostedProxiesOn,
@@ -579,9 +635,7 @@ class _AccountSection extends StatelessWidget {
               proxy: proxy,
               busy: busy,
               onDelete: () => onDeleteProxy(proxy),
-              onRotate: proxy.exit == null
-                  ? null
-                  : () => onRotateProxy(proxy),
+              onRotate: proxy.exit == null ? null : () => onRotateProxy(proxy),
             ),
       ],
     );
@@ -615,7 +669,9 @@ class _ProxyRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final code = urProxyCountryCode(account, proxy);
-    final name = code.isEmpty ? AppLocalizations.of(context).modeProxy : urCountryName(code);
+    final name = code.isEmpty
+        ? AppLocalizations.of(context).modeProxy
+        : urCountryName(code);
     final exit = proxy.exit;
     final detail = exit == null
         ? AppLocalizations.of(context).emberUrnetworkPageSharedExit
@@ -650,8 +706,14 @@ class _ProxyRow extends StatelessWidget {
               ),
             ),
             if (onRotate != null)
-              _SmallButton(AppLocalizations.of(context).emberLabelRotate, busy ? null : onRotate),
-            _SmallButton(AppLocalizations.of(context).emberServersDelete, busy ? null : onDelete),
+              _SmallButton(
+                AppLocalizations.of(context).emberLabelRotate,
+                busy ? null : onRotate,
+              ),
+            _SmallButton(
+              AppLocalizations.of(context).emberServersDelete,
+              busy ? null : onDelete,
+            ),
           ],
         ),
       ),
@@ -682,53 +744,66 @@ class _AddAccountSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Section(
-        title: AppLocalizations.of(context).emberUrnetworkPageAddAccount,
+    title: AppLocalizations.of(context).emberUrnetworkPageAddAccount,
+    children: [
+      TextField(
+        controller: labelController,
+        style: Ember.body,
+        textDirection: TextDirection.ltr,
+        decoration:
+            emberField(
+              context,
+              AppLocalizations.of(context).emberLabelLabel,
+            ).copyWith(
+              labelText: AppLocalizations.of(context)
+                  .emberUrnetworkPageLabelOptional,
+              labelStyle: const TextStyle(
+                color: Ember.faint,
+                fontSize: Ember.fontBody,
+              ),
+              floatingLabelStyle: const TextStyle(color: Ember.orange),
+            ),
+      ),
+      const SizedBox(height: 11),
+      TextField(
+        controller: keyController,
+        obscureText: true,
+        style: Ember.body,
+        textDirection: TextDirection.ltr,
+        decoration:
+            emberField(
+              context,
+              AppLocalizations.of(context).emberUrnetworkPageApiKey,
+            ).copyWith(
+              labelText: AppLocalizations.of(context)
+                  .emberUrnetworkPageApiKeyUrn,
+              labelStyle: const TextStyle(
+                color: Ember.faint,
+                fontSize: Ember.fontBody,
+              ),
+              floatingLabelStyle: const TextStyle(color: Ember.orange),
+            ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        AppLocalizations.of(context).emberUrnetworkPageTheKeyIsStored,
+        style: TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
+      ),
+      if (error != null) ...[const SizedBox(height: 8), _urErrorLine(error!)],
+      const SizedBox(height: 8),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          TextField(
-            controller: labelController,
-            style: Ember.body,
-            textDirection: TextDirection.ltr,
-            decoration: emberField(context, AppLocalizations.of(context).emberLabelLabel).copyWith(
-              labelText: AppLocalizations.of(context).emberUrnetworkPageLabelOptional,
-              labelStyle: const TextStyle(
-                color: Ember.faint,
-                fontSize: Ember.fontBody,
-              ),
-              floatingLabelStyle: const TextStyle(color: Ember.orange),
-            ),
+          _SmallButton(
+            AppLocalizations.of(context).emberShellCancel,
+            busy ? null : onCancel,
           ),
-          const SizedBox(height: 11),
-          TextField(
-            controller: keyController,
-            obscureText: true,
-            style: Ember.body,
-            textDirection: TextDirection.ltr,
-            decoration: emberField(context, AppLocalizations.of(context).emberUrnetworkPageApiKey).copyWith(
-              labelText: AppLocalizations.of(context).emberUrnetworkPageApiKeyUrn,
-              labelStyle: const TextStyle(
-                color: Ember.faint,
-                fontSize: Ember.fontBody,
-              ),
-              floatingLabelStyle: const TextStyle(color: Ember.orange),
-            ),
-          ),
-          const SizedBox(height: 8),
-           Text(
-            AppLocalizations.of(context).emberUrnetworkPageTheKeyIsStored,
-            style: TextStyle(color: Ember.dim, fontSize: Ember.fontBody),
-          ),
-          if (error != null) ...[
-            const SizedBox(height: 8),
-            _urErrorLine(error!),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              _SmallButton(AppLocalizations.of(context).emberShellCancel, busy ? null : onCancel),
-              _SmallButton(AppLocalizations.of(context).emberUrnetworkPageAddAccount, onAdd),
-            ],
+          _SmallButton(
+            AppLocalizations.of(context).emberUrnetworkPageAddAccount,
+            onAdd,
           ),
         ],
-      );
+      ),
+    ],
+  );
 }

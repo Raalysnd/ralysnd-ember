@@ -127,8 +127,11 @@ object CfEdge {
             }
             save(context, n)
         }
+        // Build 2206 (rescan B4, privacy law): counts
+        // only — the network key (gateway) and the edge
+        // IPs themselves never ride logcat.
         return good(context, want.coerceAtLeast(4)).also {
-            Log.i(TAG, "on $n: ${it.size} working edges (${it.joinToString()}) of ${candidates.size} checked")
+            Log.i(TAG, "${it.size} working edges of ${candidates.size} checked")
         }
     }
 

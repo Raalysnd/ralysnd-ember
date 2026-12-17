@@ -577,9 +577,17 @@ object MasqueSni {
      * preference order (the ladder still tries — a probe
      * failure is evidence, not proof).
      */
-    /** A plain hostname, never the filtered legacy default. */
+    /** A plain hostname, never the filtered legacy default.
+     *  Build 2206 (rescan A4): the legacy-default check is
+     *  case-INSENSITIVE — a manual WWW.CLOUDFLARE.COM used
+     *  to pass here, probe as the lowercase name, then be
+     *  silently substituted with the default at env-write
+     *  time (the exact silent replacement scan 32 closed
+     *  for the lowercase form). Hostnames are
+     *  case-insensitive; the check must be too. */
     fun validSni(sni: String): Boolean =
-        sni.isNotEmpty() && sni != "www.cloudflare.com" &&
+        sni.isNotEmpty() &&
+            !sni.equals("www.cloudflare.com", ignoreCase = true) &&
             sni.length <= 253 &&
             Regex(
                 "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$",
@@ -1306,11 +1314,16 @@ class AetherSlot(
         File(dataDir(context), "core.pid")
 
     private fun log(line: String) {
+        // Build 2206 (rescan B4, privacy law): the ring is
+        // the in-app log (the user's own device, scrubbed
+        // on share) — logcat is not. Raw core lines and
+        // the carrier ladder's SNI names used to ride
+        // Log.i into bug reports / adb; they stay in the
+        // ring only now.
         synchronized(logRing) {
             logRing.addLast(line)
             while (logRing.size > 400) logRing.removeFirst()
         }
-        Log.i(TAG, "[$id] $line")
     }
 
     fun logTail(maxLines: Int = 60): List<String> =

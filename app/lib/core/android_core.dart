@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -207,7 +209,15 @@ class AndroidCore {
   Future<CoreApi> connect() async {
     if (await _probeRunning() != true) {
       try {
-        await _channel.invokeMethod<void>('startCore');
+        // Build 2206 (rescan A9): bounded — a wedged
+        // native start reads as "starting" (the poll
+        // retries and the core may still come up),
+        // never as an unbounded hang.
+        await _channel
+            .invokeMethod<void>('startCore')
+            .timeout(const Duration(seconds: 60));
+      } on TimeoutException {
+        throw const CoreUnavailable(CoreProblem.starting);
       } on PlatformException catch (e) {
         // Build 2095 (third-pass audit 3-4): the native
         // start failure IS the core problem — the core will
@@ -245,7 +255,12 @@ class AndroidCore {
   /// retries into a spin.
   Future<bool?> _probeRunning() async {
     try {
-      return await _channel.invokeMethod<bool>('isRunning');
+      // Build 2206 (rescan A9): bounded probe.
+      return await _channel
+          .invokeMethod<bool>('isRunning')
+          .timeout(const Duration(seconds: 10));
+    } on TimeoutException {
+      throw const CoreUnavailable(CoreProblem.starting);
     } on PlatformException catch (e) {
       if (e.code == 'core_init_failed') {
         throw CoreUnavailable(
@@ -285,12 +300,26 @@ class AndroidCore {
   /// time) or off. It throws [VpnNotAllowed] when the user refuses.
   static Future<void> setOn(bool on) async {
     try {
-      await _channel.invokeMethod<void>('setOn', {
-        'on': on,
-        'mtu': tunnelMtu.value,
-        'killSwitch': killSwitch.value,
-        'tunReuseOnReconnect': tunReuseOnReconnect.value,
-      });
+      // Build 2206 (rescan A9): bounded, but
+      // generously — the on-path parks this result
+      // across the user's VPN-consent round-trip, so
+      // the bound must outlast a human, not a call.
+      // Five minutes frees a truly wedged native
+      // side without ever racing consent.
+      await _channel
+          .invokeMethod<void>('setOn', {
+            'on': on,
+            'mtu': tunnelMtu.value,
+            'killSwitch': killSwitch.value,
+            'tunReuseOnReconnect': tunReuseOnReconnect.value,
+          })
+          .timeout(const Duration(minutes: 5));
+    } on TimeoutException {
+      throw CoreApiException(
+        0,
+        'the core did not answer the ${on ? 'start' : 'stop'} '
+        'request in time',
+      );
     } on PlatformException catch (e) {
       if (e.code == 'vpn_denied') throw const VpnNotAllowed();
       throw CoreApiException(0, e.message ?? e.code);

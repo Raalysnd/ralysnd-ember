@@ -126,6 +126,7 @@ object CfFamily {
     fun record(context: Context, v4: Boolean?, v6: Boolean?) {
         val v = Verdict(v4, v6, System.currentTimeMillis(), networkKey(context))
         last = v
-        Log.i(TAG, "verdict on ${v.net}: IPv4 ${v4 ?: "?"} , IPv6 ${v6 ?: "?"}")
+        // Build 2206 (rescan B4): no network key (gateway IP) in logcat.
+        Log.i(TAG, "verdict: IPv4 ${v4 ?: "?"} , IPv6 ${v6 ?: "?"}")
     }
 }

@@ -1024,6 +1024,13 @@ class XrayController extends ChangeNotifier {
   /// subscription auto-update cadence (see load()).
   Timer? _subAutoTimer;
 
+  /// Build 2206 (rescan C3): the scheduled-health
+  /// cadence, armed by [_syncHousekeepingTimers] only
+  /// while foregrounded AND subHealthEnabled — the
+  /// shell's unconditional 30-minute timer woke 48x a
+  /// day to no-op for a default-OFF feature.
+  Timer? _healthTimer2206;
+
   /// Set by dispose(): background completion work (the
   /// geo install) checks it between steps and stops.
   bool _disposed = false;
@@ -1059,6 +1066,7 @@ class XrayController extends ChangeNotifier {
     // — a disposed controller kept a 5-minute periodic
     // ticking into the disposed object.
     _housekeepingTimer2147?.cancel();
+    _healthTimer2206?.cancel();
     _poll?.cancel();
     _statsFlushTimer?.cancel();
     // Build 2157 (feature pick 3): the detailed-logging
@@ -1161,10 +1169,25 @@ class XrayController extends ChangeNotifier {
   /// connect.
   int get tunnelGen => _tunnelGen;
 
-  /// Bumped when the exit line is invalidated by a switch, so a
-  /// lookup started before the switch cannot land stale exit
-  /// data afterwards. (Build 2039.)
+  /// Bumped whenever the exit line is invalidated — a
+  /// switch (build 2039), a disconnect/stop, a new
+  /// connect, a drop/pause, a manual refresh — so a
+  /// lookup started for one session cannot land stale
+  /// exit data on the next (build 2206, rescan A3: the
+  /// generation used to move only on seamless switch,
+  /// so a slow fetch through session A could stamp
+  /// session B after a fast disconnect+reconnect, and
+  /// WireGuard liveness read that stamp as proof).
   int _exitGen = 0;
+
+  /// Build 2206 (A3): end the current exit identity.
+  /// Every session boundary goes through here instead
+  /// of a bare `exitInfo = null`, which left an
+  /// in-flight fetch free to land on the next session.
+  void _invalidateExitIdentity() {
+    _exitGen++;
+    exitInfo = null;
+  }
 
   /// App-foreground state for the poll cadence (build 2050,
   /// audit §3): the shell forwards lifecycle changes here, and
@@ -1387,7 +1410,7 @@ class XrayController extends ChangeNotifier {
               // data is connect-time too — drop it and
               // let the poll refetch, so the bar's exit
               // line is as fresh as the proof just run.
-              exitInfo = null;
+              _invalidateExitIdentity(); // 2206 A3
               _fetchExitInfo();
               _flushPendingLearning(_connectedProfileId);
               notifyListeners();
@@ -3070,7 +3093,14 @@ class XrayController extends ChangeNotifier {
         atMs: DateTime.now().millisecondsSinceEpoch,
       ),
     );
-    if (list.length > 8) list.removeRange(0, list.length - 8);
+    // Build 2206 (rescan C2): the outbound-quality
+    // toggle is a real consumer now — with it on, the
+    // quality history records deeper (64 outcomes per
+    // profile/network, so success rate and jitter are
+    // measured over a real history, not the last 8);
+    // off, the preselection ring is exactly as before.
+    final cap = settings.outboundQualityEnabled ? 64 : 8;
+    if (list.length > cap) list.removeRange(0, list.length - cap);
     _delayHistoryVersion++;
   }
 
@@ -3403,6 +3433,12 @@ class XrayController extends ChangeNotifier {
   /// settings (toggling Concord mid-session must not
   /// flip the label or split the battery session).
   String get sessionSidecarKind => _sessionSidecarKind;
+
+  /// Build 2206 (rescan A6): true while the live
+  /// session dials through the Zapret desync proxy —
+  /// the battery label reads this so a Zapret session
+  /// does not fold into plain V2Ray.
+  bool get sessionZapretActive => _sessionZapretStrategy.isNotEmpty;
 
   /// True while the live session started the DNSCrypt proxy
   /// (build 2075): _stopTunnel reaps it with the session.
@@ -4167,6 +4203,24 @@ class XrayController extends ChangeNotifier {
           _sessionChainOverlay = doc['sessionChainOverlay'] is String
               ? doc['sessionChainOverlay'] as String
               : '';
+          // Build 2206 (rescan C7): the adopted
+          // session's sidecar kind, restored with its
+          // profile id — a Concord/sidecar session
+          // adopted after UI-process death used to
+          // label as plain V2Ray in battery history.
+          // Only the known kinds restore; anything
+          // else reads as no sidecar.
+          _sessionSidecarKind =
+              const {
+                'concord',
+                'singbox',
+                'ssh',
+                'mieru',
+                'sudokubox',
+                'trusttunnelbox',
+              }.contains(doc['sessionSidecarKind'])
+              ? doc['sessionSidecarKind'] as String
+              : '';
           // Build 2161: the last teardown reason, restored
           // with the session claim.
           lastTeardownReason = doc['lastTeardownReason'] is String
@@ -4665,6 +4719,8 @@ class XrayController extends ChangeNotifier {
       'sessionUnderlay': _sessionUnderlay,
       // Build 2161: the live session's exit leg, same claim.
       'sessionChainOverlay': _sessionChainOverlay,
+      // Build 2206 (rescan C7): see the load side.
+      'sessionSidecarKind': _sessionSidecarKind,
       // Build 2161: the last native teardown reason + when.
       'lastTeardownReason': lastTeardownReason,
       'lastTeardownAtMs': lastTeardownAtMs,
@@ -4869,6 +4925,11 @@ class XrayController extends ChangeNotifier {
     // Build 2205 (scan 43): configMixins + olcrtcRoom join.
     settings.olcrtcRoom = await pick(settings.olcrtcRoom, 'olcrtcRoom');
     settings.configMixins = await pick(settings.configMixins, 'configMixins');
+    // Build 2206 (B2): wgWstunnelUrl joins the overlay.
+    settings.wgWstunnelUrl = await pick(
+      settings.wgWstunnelUrl,
+      'wgWstunnelUrl',
+    );
     return foundPlaintext;
   }
 
@@ -5366,6 +5427,21 @@ class XrayController extends ChangeNotifier {
     } else if (!wantHousekeeping && _housekeepingTimer2147 != null) {
       _housekeepingTimer2147!.cancel();
       _housekeepingTimer2147 = null;
+    }
+    // Build 2206 (rescan C3): scheduled health arms
+    // only while foregrounded AND enabled (the
+    // maybeRunScheduledHealth gate stays as the
+    // staleness/idle judge; foreground return
+    // re-arms and the due check catches up).
+    final wantHealth = _foreground && settings.subHealthEnabled;
+    if (wantHealth && _healthTimer2206 == null) {
+      _healthTimer2206 = Timer.periodic(
+        const Duration(minutes: 30),
+        (_) => unawaited(maybeRunScheduledHealth()),
+      );
+    } else if (!wantHealth && _healthTimer2206 != null) {
+      _healthTimer2206!.cancel();
+      _healthTimer2206 = null;
     }
     final wantSubAuto =
         _foreground &&
@@ -8291,6 +8367,10 @@ class XrayController extends ChangeNotifier {
       if (newSettings.deviceHwid.isEmpty) {
         newSettings.deviceHwid = settings.deviceHwid;
       }
+      // Build 2206 (B2): vaulted wgWstunnelUrl is device-local.
+      if (newSettings.wgWstunnelUrl.isEmpty) {
+        newSettings.wgWstunnelUrl = settings.wgWstunnelUrl;
+      }
       // Build 2054 (audit F-H9/F-M14): the fields the old
       // import silently dropped — a restore used to keep the
       // TARGET's warp profile and CF IPs and re-persist them.
@@ -8834,7 +8914,7 @@ class XrayController extends ChangeNotifier {
       _providerPinsAdoptedFor = '';
       // Build 2110: the server-pin latch likewise.
       _serverPinsAdoptedFor = '';
-      exitInfo = null;
+      _invalidateExitIdentity(); // 2206 A3
       _lastAwgRx = -1;
       _lastAwgTx = -1;
     } else {
@@ -8847,7 +8927,7 @@ class XrayController extends ChangeNotifier {
       // an app restart mid-pause the supervision state is
       // unknown, and the next open re-reads it from the
       // running branch once the session resumes.
-      exitInfo = null;
+      _invalidateExitIdentity(); // 2206 A3
     }
     notifyListeners();
   }
@@ -8959,7 +9039,15 @@ class XrayController extends ChangeNotifier {
         // store is never loaded. Isolated in its own try: a
         // history failure (any error, not just an Exception)
         // never strands the totals path.
-        if (settings.trafficHistoryEnabled) {
+        // Build 2206 (rescan C2): the usage-ranking
+        // toggle is a real consumer — its windowed
+        // ranking reads these hourly buckets, so
+        // recording runs while EITHER toggle is on
+        // (before, ranking-on/chart-off recorded
+        // nothing and every window but all-time was
+        // empty). Both default OFF; off/off records
+        // nothing, exactly as before.
+        if (settings.trafficHistoryEnabled || settings.usageRankingEnabled) {
           try {
             final history = await _trafficHistoryStore();
             if (history != null) {
@@ -9067,7 +9155,12 @@ class XrayController extends ChangeNotifier {
   /// and the failure backoff, then fetches again. The
   /// result lands in [exitInfo] through the usual path.
   void refreshExitInfo() {
-    exitInfo = null;
+    // Build 2206 (A3): a manual refresh supersedes an
+    // in-flight fetch — bump the generation and free
+    // the slot so the fresh lookup actually runs
+    // instead of the stale one landing as the answer.
+    _invalidateExitIdentity();
+    _exitFetching = false;
     _exitFailures = 0;
     _exitNextTryAt = null;
     // Build 2164 (WS-3a): a manual refresh re-arms the
@@ -9101,8 +9194,22 @@ class XrayController extends ChangeNotifier {
     if (nextTry != null && DateTime.now().isBefore(nextTry)) return;
     _exitFetching = true;
     // A lookup started before a server switch must not land
-    // the OLD exit afterwards (build 2039).
+    // the OLD exit afterwards (build 2039). Build 2206
+    // (A3): the session identity is captured too —
+    // generation, session start and connected profile —
+    // so even a boundary that missed the generation
+    // bump cannot stamp this answer onto another
+    // session (a same-profile reconnect has a new
+    // sinceMs; a switch to another profile moves the
+    // connected id).
     final gen = _exitGen;
+    final fetchSinceMs = state.sinceMs;
+    final fetchProfileId = _connectedProfileId;
+    bool stillThisSession() =>
+        gen == _exitGen &&
+        state.running &&
+        (fetchSinceMs == 0 || state.sinceMs == fetchSinceMs) &&
+        _connectedProfileId == fetchProfileId;
     () async {
       try {
         // A standalone WARP session's proxy is the warp core's
@@ -9114,19 +9221,26 @@ class XrayController extends ChangeNotifier {
           socksUser: warpSession ? '' : _socksUser,
           socksPass: warpSession ? '' : _socksPass,
         );
-        if (m != null && state.running && gen == _exitGen) {
+        if (m != null && stillThisSession()) {
           // Build 2129 (leg 6): the online answer stays
           // primary; when it carries no country, the
           // offline range tables fill that field only
           // (see lib/net/geo_country.dart).
-          exitInfo = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
+          final resolved = await exitInfoWithOfflineCountry(
+            ExitInfo.fromMap(m),
+          );
+          // Build 2206 (A3): the offline-country resolve
+          // is an await too — the session may have ended
+          // and another begun inside it.
+          if (!stillThisSession()) return;
+          exitInfo = resolved;
           _exitFailures = 0;
           _exitNextTryAt = null;
           // Build 2164 (WS-3a): a success clears the
           // budget state with the backoff.
           exitInfoExhausted = false;
           notifyListeners();
-        } else if (m == null && state.running && gen == _exitGen) {
+        } else if (m == null && stillThisSession()) {
           _exitFailures++;
           // Build 2164 (WS-3a): the per-attempt delays
           // stay exitRetryDelay's schedule, but the
@@ -9322,15 +9436,25 @@ class XrayController extends ChangeNotifier {
         // two-tick debounce decides, not one slow read.
         final st = await (() async {
           try {
+            // Build 2206 (rescan A8): STRICT reads — the
+            // lenient state() folds a channel error /
+            // null map into running=false, and the
+            // !running arm below has no debounce, so
+            // one fast error tore down a healthy
+            // session. A strict read throws instead and
+            // lands in the same "unknown" shape the
+            // timeout arm always used (running, unready
+            // — the two-tick debounce decides); only a
+            // positively-read running=false tears down.
             return await (_sessionSidecarKind == 'mieru'
-                    ? MieruPlatform.state()
+                    ? MieruPlatform.stateStrict()
                     : _sessionSidecarKind == 'sudokubox'
-                    ? SudokuBoxPlatform.state()
+                    ? SudokuBoxPlatform.stateStrict()
                     : _sessionSidecarKind == 'trusttunnelbox'
-                    ? TrustTunnelBoxPlatform.state()
+                    ? TrustTunnelBoxPlatform.stateStrict()
                     : _sessionSidecarKind == 'concord'
-                    ? ConcordPlatform.state()
-                    : SingBoxPlatform.state())
+                    ? ConcordPlatform.stateStrict()
+                    : SingBoxPlatform.stateStrict())
                 .timeout(const Duration(seconds: 5));
           } catch (_) {
             return const SidecarState(
@@ -9531,7 +9655,7 @@ class XrayController extends ChangeNotifier {
       downRate = 0;
       _lastSample = null;
       _lastSampleAt = null;
-      exitInfo = null;
+      _invalidateExitIdentity(); // 2206 A3
       unawaited(_flushStatsSave());
     }
     if (!sample.running && !sample.paused) {
@@ -9556,7 +9680,7 @@ class XrayController extends ChangeNotifier {
       // id with a dead session's candidate.
       _clearLabDialState();
       _sessionLanStamped = false;
-      exitInfo = null;
+      _invalidateExitIdentity(); // 2206 A3
       unawaited(_flushStatsSave());
       // Build 2075: a dropped session's sidecar + DNSCrypt
       // proxy are reaped here too — a reconnect restarts
@@ -10608,7 +10732,7 @@ class XrayController extends ChangeNotifier {
       return;
     }
     _exitCheckedAt = DateTime.now();
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     _fetchExitInfo();
   }
 
@@ -11547,8 +11671,8 @@ class XrayController extends ChangeNotifier {
       wait: const Duration(seconds: 150),
       nativeWait: const Duration(seconds: 150),
     );
-    await WarpPlatform.stop();
-    if (!ok) {
+    final warpStopped = await _stopHelperJournaled('chain', WarpPlatform.stop);
+    if (!ok || !warpStopped) {
       _warpProvisionFailed = true;
       diagnostics.add(
         'chain',
@@ -11724,7 +11848,7 @@ class XrayController extends ChangeNotifier {
       }
     }
     lastError = null;
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     // Build 2125 (audit A25-14 / P-15, surfacing half):
     // with the kill switch on, the journal states the
     // window it cannot cover — from here until the new
@@ -12132,7 +12256,7 @@ class XrayController extends ChangeNotifier {
           'the chained session was not started.',
       ok: false,
     );
-    await DnsttPlatform.stop();
+    await _stopHelperJournaled('chain', DnsttPlatform.stop);
     throw StateError('underlay-failed');
   }
 
@@ -12199,7 +12323,7 @@ class XrayController extends ChangeNotifier {
       try {
         checkAlive();
       } on _ConnectCancelled {
-        await OlcrtcPlatform.stop();
+        await _stopHelperJournaled('chain', OlcrtcPlatform.stop);
         rethrow;
       }
       final st = await OlcrtcPlatform.state();
@@ -12229,7 +12353,7 @@ class XrayController extends ChangeNotifier {
           'chained session was not started.',
       ok: false,
     );
-    await OlcrtcPlatform.stop();
+    await _stopHelperJournaled('chain', OlcrtcPlatform.stop);
     throw StateError('underlay-failed');
   }
 
@@ -12287,7 +12411,7 @@ class XrayController extends ChangeNotifier {
           'session was not started.',
       ok: false,
     );
-    await WstunnelPlatform.stop();
+    await _stopHelperJournaled('wstunnel', WstunnelPlatform.stop);
     throw StateError('wstunnel-failed');
   }
 
@@ -12328,6 +12452,7 @@ class XrayController extends ChangeNotifier {
     _tunnelGen++;
     final gen = _tunnelGen;
     connecting = true;
+    _invalidateExitIdentity(); // 2206 A3
     notifyListeners();
     if (_sessionZapretStrategy.isEmpty) {
       try {
@@ -12471,7 +12596,15 @@ class XrayController extends ChangeNotifier {
             'through it within 30 s — the session runs on the '
             'normal path instead.';
         diagnostics.add('bridge', bridgeRefusal, ok: false);
-        await BridgePlatform.stop();
+        if (!await _stopHelperJournaled('bridge', BridgePlatform.stop)) {
+          // 2206 (A2): a possibly-live bridge TUN must not be
+          // fallen back over; keep it visible to disconnect.
+          bridgeSessionActive = true;
+          bridgeSessionKind = p.protocol == Protocol.tailscale
+              ? 'tailscale'
+              : 'wireguard';
+          throw StateError('bridge-stop-failed');
+        }
         return false;
       }
       _expectRunning = true;
@@ -13114,7 +13247,7 @@ class XrayController extends ChangeNotifier {
     // failed connect's DPI Lab offer.
     dpiLabOfferProfileId = '';
     _clearLabDialState();
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     wgExitUnverified = false;
     notifyListeners();
     try {
@@ -13923,8 +14056,7 @@ class XrayController extends ChangeNotifier {
           if (_tunnelGen != gen) return false;
         }
         if (bridged) {
-          _exitGen++;
-          exitInfo = null;
+          _invalidateExitIdentity(); // 2206 A3
           // Build 2050: a fresh exit gets a fresh backoff too.
           _exitFailures = 0;
           _exitNextTryAt = null;
@@ -13972,8 +14104,7 @@ class XrayController extends ChangeNotifier {
       _proofVerifiedSinceMs = 0;
       _proofVerifiedAtMs = 0;
       state = state.withVerified(false);
-      _exitGen++;
-      exitInfo = null;
+      _invalidateExitIdentity(); // 2206 A3
       // Build 2050: a fresh exit gets a fresh backoff too.
       _exitFailures = 0;
       _exitNextTryAt = null;
@@ -14150,6 +14281,10 @@ class XrayController extends ChangeNotifier {
     // stopOtherEngine/setOn and the first attempt's finally
     // cleared `connecting` under the second.
     if (connecting) return;
+    // Build 2206 (A3): a new connect episode ends any
+    // previous session's exit identity, whichever
+    // sub-path (bridge/WireGuard/Xray) carries it.
+    _invalidateExitIdentity();
     // Build 2087 (analysis A1): a new connect episode — the
     // chain path's WARP registration gets one fresh attempt
     // (see [_warpProvisionFailed]).
@@ -16704,6 +16839,9 @@ class XrayController extends ChangeNotifier {
           localDns: settings.localDns,
           ipv6: settings.ipv6Route,
           udpEnabled: settings.enableUdp,
+          // Build 2206 (rescan A5): the gRPC path
+          // preservation setting reaches Concord too.
+          preserveGrpcPath: settings.grpcPathPreservationEnabled,
         ),
       );
       final started = await ConcordPlatform.start(
@@ -16936,7 +17074,14 @@ class XrayController extends ChangeNotifier {
       );
     }
     // 2205r3 (R2-2): claim ownership before start.
-    _sessionSidecarKind = 'singbox';
+    // Build 2206 (rescan C7): an SSH session names
+    // itself 'ssh' (served by this same sing-box
+    // branch — supervision/stop treat it as singbox)
+    // so the battery label is exact from the session
+    // marker, never from the current SSH toggle
+    // (toggling SSH off mid-session used to flip the
+    // label and split the battery session).
+    _sessionSidecarKind = p.protocol == Protocol.ssh ? 'ssh' : 'singbox';
     final dir = await _sessionConfigDir('singbox');
     final configFile = File('${dir.path}/config.json');
     // Build 2116 (AB-13): atomic — a kill mid-write tore
@@ -17068,7 +17213,7 @@ class XrayController extends ChangeNotifier {
     // confirm a stop that never happened.
     final owned =
         <String, (Future<void> Function(), Future<SidecarState> Function())>{
-          if (kind == 'singbox')
+          if (kind == 'singbox' || kind == 'ssh')
             'singbox': (SingBoxPlatform.stop, SingBoxPlatform.stateStrict),
           if (kind == 'mieru')
             'mieru': (MieruPlatform.stop, MieruPlatform.stateStrict),
@@ -17146,6 +17291,8 @@ class XrayController extends ChangeNotifier {
                 ? 'sudoku'
                 : kind == 'trusttunnelbox'
                 ? 'trusttunnel'
+                : kind == 'ssh'
+                ? 'singbox'
                 : kind] ??
             false);
     if (sidecarOk) {
@@ -18055,7 +18202,7 @@ class XrayController extends ChangeNotifier {
     // connect's DPI Lab offer; this attempt's own failure tail
     // sets it afresh when the Lab is on.
     dpiLabOfferProfileId = '';
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     // Build 2097 (post-2096 audit N4): a new attempt starts
     // with a clean chain notice — the previous session's
     // problem report (or sidecar note) is superseded by
@@ -18492,9 +18639,23 @@ class XrayController extends ChangeNotifier {
       } else if (_sessionZapretStrategy.isEmpty) {
         // Adversarial H1 r5: reap a Lab proxy orphaned by
         // the connecting stand-down before this session.
+        // Build 2206 (rescan A9): the reap's failure is
+        // journaled like every other Zapret stop — this
+        // catch was empty and lastStopError unread, so
+        // a failed reap left an orphan proxy silently.
         try {
           await ZapretPlatform.stop();
-        } catch (_) {}
+          if (ZapretPlatform.lastStopError.isNotEmpty) {
+            diagnostics.add(
+              'zapret',
+              'Zapret orphan reap failed: '
+                  '${ZapretPlatform.lastStopError}',
+              ok: false,
+            );
+          }
+        } catch (e) {
+          diagnostics.add('zapret', 'Zapret orphan reap failed: $e', ok: false);
+        }
       }
       // Build 2125 (A25-22): the geo files must exist
       // before the core starts on this config — load()
@@ -19363,7 +19524,27 @@ class XrayController extends ChangeNotifier {
   /// CONFIRMED down. Expiry keeps the session markers
   /// (the UI must not read disconnected over a live
   /// tunnel) and surfaces the failure.
+  /// Build 2206 (A2): helper stop failures are journaled,
+  /// never swallowed and never masking the original error.
+  Future<bool> _stopHelperJournaled(
+    String name,
+    Future<void> Function() stop,
+  ) async {
+    try {
+      await stop();
+      return true;
+    } catch (e) {
+      diagnostics.add(name, 'Stop failed: $e', ok: false);
+      return false;
+    }
+  }
+
   Future<bool> _stopTunnel() async {
+    // Build 2206 (A3): the ending session's exit
+    // identity ends at the START of teardown — a
+    // fetch still in flight through it must not land
+    // on whatever connects next.
+    _invalidateExitIdentity();
     _sessionLanStamped = false;
     // Build 2183 (W-CLOCKLEAK): the session is ending, so
     // any adoption-proof wait in flight ends with it — the
@@ -19495,11 +19676,9 @@ class XrayController extends ChangeNotifier {
     // never inherits a bridge stamp. The Xray stop above is
     // a no-op when no Xray session runs, and the bridge stop
     // is a no-op when no bridge session runs.
+    var bridgeStopped = true;
     if (bridgeSessionActive) {
-      final bridgeStopped = await _teardownStep(
-        'bridge-stop',
-        BridgePlatform.stop,
-      );
+      bridgeStopped = await _teardownStep('bridge-stop', BridgePlatform.stop);
       if (bridgeStopped) {
         bridgeSessionActive = false;
         bridgeSessionKind = '';
@@ -19537,6 +19716,7 @@ class XrayController extends ChangeNotifier {
     // bounded — serial steps stretched disconnect past a
     // minute in the worst case.
     var sidecarsStopped = true;
+    var dnscryptStopped = true;
     await Future.wait([
       if (_sessionSidecarPort != 0 ||
           _sessionSidecarKind.isNotEmpty ||
@@ -19549,24 +19729,27 @@ class XrayController extends ChangeNotifier {
         }(),
       if (_sessionDnsCrypt)
         () async {
-          _sessionDnsCrypt = false;
-          await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
+          dnscryptStopped = await _teardownStep(
+            'dnscrypt-stop',
+            DnsCryptPlatform.stop,
+          );
+          if (dnscryptStopped) _sessionDnsCrypt = false;
         }(),
       _teardownStep('stats-flush', _flushStatsSave),
     ]);
-    exitInfo = null;
+    _invalidateExitIdentity(); // 2206 A3
     notifyListeners();
     // 2205r3 (R2-3): an unconfirmed sidecar stop is not
     // a finished disconnect — markers/config are kept
     // by _stopSidecars and the caller must not raise
     // the next engine over the helper.
-    if (!sidecarsStopped) {
+    if (!sidecarsStopped || !bridgeStopped || !dnscryptStopped) {
       lastError =
           'A helper engine did not stop — it may still be '
           'running. Try Disconnect again.';
       diagnostics.add(
         'connect',
-        'Sidecar stop unconfirmed; disconnect not complete.',
+        'Helper stop unconfirmed; disconnect not complete.',
         ok: false,
       );
       notifyListeners();
@@ -20438,7 +20621,12 @@ class XrayController extends ChangeNotifier {
             p.id,
             p.address,
           ],
-          for (final s in subscriptions) ...[s.url, s.fallbackUrl, s.id],
+          for (final s in subscriptions) ...[
+            s.url,
+            s.fallbackUrl,
+            s.id,
+            s.hwid,
+          ],
           settings.lanSharePass,
           settings.localProxyPass,
           settings.olcrtcKey,
@@ -20446,6 +20634,7 @@ class XrayController extends ChangeNotifier {
           settings.regionHopPanelPassword,
           settings.regionHopPanelUrl,
           settings.deviceHwid,
+          settings.wgWstunnelUrl,
         ],
       );
     } catch (_) {

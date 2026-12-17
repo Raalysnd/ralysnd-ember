@@ -494,7 +494,11 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _DiagStat(value: latDigits('$leaks'), label: 'LEAKS'),
+                _DiagStat(
+                  value: latDigits('$leaks'),
+                  // Build 2206 (rescan C6): localized.
+                  label: AppLocalizations.of(context).emberLeakTestPageLeaks,
+                ),
                 if (pingMs >= 0) ...[
                   const SizedBox(width: 34),
                   _DiagStat(
@@ -508,7 +512,7 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                   _DiagStat(
                     value: latDigits('$proven'),
                     unit: '%',
-                    label: 'PROVEN',
+                    label: AppLocalizations.of(context).emberLeakTestPageProven,
                   ),
                 ],
               ],

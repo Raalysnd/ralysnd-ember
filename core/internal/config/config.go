@@ -514,6 +514,23 @@ func Load(path string) (cfg Config, created bool, err error) {
 		cfg.Routing.Direct = routing.WithRegionRules(cfg.Routing.Region, cfg.Routing.Direct)
 		rewrite = true
 	}
+	// Build 2206 (rescan B3): a stored LAN-open proxy
+	// without a login (written before the guard below,
+	// or by hand) is clamped back to loopback on load —
+	// fail-closed like the Xray path (LAN only when auth
+	// is ready, else loopback) without bricking the core
+	// on an invalid file. The port is kept; the file is
+	// rewritten scrubbed of the open listen.
+	if !proxyListenIsLoopback(cfg.Proxy.Listen) &&
+		(cfg.Proxy.Username == "" || cfg.Proxy.Password == "") {
+		if _, port, err := net.SplitHostPort(cfg.Proxy.Listen); err == nil && port != "" {
+			cfg.Proxy.Listen = net.JoinHostPort("127.0.0.1", port)
+			rewrite = true
+			if Warn != nil {
+				Warn(fmt.Sprintf("%s: proxy.listen was open to the network without a proxy login; clamped to %s (set a proxy login to share it)", path, cfg.Proxy.Listen))
+			}
+		}
+	}
 	if err := cfg.Validate(); err != nil {
 		return Config{}, false, fmt.Errorf("invalid %s: %w", path, err)
 	}
@@ -716,6 +733,16 @@ func (c Config) Validate() error {
 	if (p.Username == "") != (p.Password == "") {
 		return errors.New("proxy.username and proxy.password must be set together")
 	}
+	// Build 2206 (rescan B3): a non-loopback proxy listen
+	// REQUIRES a login. Up to 2205 the core could be set
+	// to 0.0.0.0 with the login optional — an open LAN
+	// proxy with only a log warning, while the Xray path
+	// already failed closed (scan 47). Default stays
+	// loopback; sharing is an explicit choice that now
+	// carries its login with it.
+	if !proxyListenIsLoopback(p.Listen) && p.Username == "" {
+		return errors.New("proxy.listen is open to the network but no proxy login is set: set proxy.username and proxy.password, or listen on 127.0.0.1")
+	}
 	if len(p.Username) > 255 || len(p.Password) > 255 {
 		return errors.New("proxy.username and proxy.password are limited to 255 bytes")
 	}
@@ -823,6 +850,22 @@ func (c Config) Validate() error {
 		}
 	}
 	return nil
+}
+
+// proxyListenIsLoopback reports whether a proxy listen
+// address accepts only this device: a loopback IP or
+// "localhost". An empty host, 0.0.0.0, ::, or any LAN
+// address accepts other devices (build 2206, rescan B3).
+func proxyListenIsLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func validateListen(field, addr string) error {

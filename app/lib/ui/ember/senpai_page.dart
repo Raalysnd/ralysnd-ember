@@ -389,6 +389,8 @@ class _SenpaiPageState extends State<SenpaiPage>
                         ),
                       ),
                       MapToggle(
+                        label: AppLocalizations.of(context)
+                            .emberSettingsSenpaiScanner,
                         value: enabled,
                         onChanged: (v) async {
                           xray.settings.senpaiEnabled = v;
@@ -743,7 +745,11 @@ class _SenpaiPageState extends State<SenpaiPage>
         child: Row(
           children: [
             Expanded(child: Text(label, style: Ember.body)),
-            MapToggle(value: value, onChanged: (v) => setState(() => apply(v))),
+            MapToggle(
+              label: label,
+              value: value,
+              onChanged: (v) => setState(() => apply(v)),
+            ),
           ],
         ),
       );

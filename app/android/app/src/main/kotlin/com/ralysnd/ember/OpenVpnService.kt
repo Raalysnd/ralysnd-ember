@@ -1097,10 +1097,28 @@ class OpenVpnService : VpnService() {
             // leaking on the physical link — the pre-2205
             // shape left the family uncaptured. Apps fall
             // back to IPv4, which the tunnel carries.
-            OpenVpnService.ipv6Captured = true
+            // Build 2206 (rescan A7): the capture verdict is
+            // earned, not pre-claimed. Up to 2205
+            // ipv6Captured was stamped true BEFORE the
+            // runCatching builder calls, so a throw left
+            // IPv6 uncaptured while state claimed captured
+            // and nothing journaled it. Now each call's
+            // result is checked, applied* records only
+            // what landed, a failure journals by name, and
+            // the stamp lands only once establish()
+            // succeeds below.
+            var ipv6CaptureOk = false
             if (ipv6Applied) {
-                runCatching { b.addRoute("::", 0) }
-                appliedRoutes += "::/0 (capture)"
+                ipv6CaptureOk = runCatching { b.addRoute("::", 0) }.isSuccess
+                if (ipv6CaptureOk) {
+                    appliedRoutes += "::/0 (capture)"
+                } else {
+                    OpenVpnCore.log(
+                        this@OpenVpnService,
+                        "tun: IPv6 capture FAILED — ::/0 route refused; " +
+                            "IPv6 is NOT captured this session",
+                    )
+                }
             } else {
                 // IPv6 needs a 1280 minimum link MTU or the
                 // kernel refuses the address (Psiphon's
@@ -1110,14 +1128,29 @@ class OpenVpnService : VpnService() {
                     appliedMtu = 1280
                     runCatching { b.setMtu(appliedMtu) }
                 }
-                runCatching { b.addAddress(IPV6_BLACKHOLE, 128) }
-                runCatching { b.addRoute("::", 0) }
-                appliedAddresses += "$IPV6_BLACKHOLE/128 (blackhole)"
-                appliedRoutes += "::/0 (blackhole)"
-                OpenVpnCore.log(
-                    this@OpenVpnService,
-                    "tun: no IPv6 in session; ::/0 captured to blackhole",
-                )
+                val addrOk =
+                    runCatching { b.addAddress(IPV6_BLACKHOLE, 128) }.isSuccess
+                val routeOk = runCatching { b.addRoute("::", 0) }.isSuccess
+                ipv6CaptureOk = addrOk && routeOk
+                if (addrOk) {
+                    appliedAddresses += "$IPV6_BLACKHOLE/128 (blackhole)"
+                }
+                if (routeOk) {
+                    appliedRoutes += "::/0 (blackhole)"
+                }
+                if (ipv6CaptureOk) {
+                    OpenVpnCore.log(
+                        this@OpenVpnService,
+                        "tun: no IPv6 in session; ::/0 captured to blackhole",
+                    )
+                } else {
+                    OpenVpnCore.log(
+                        this@OpenVpnService,
+                        "tun: IPv6 blackhole capture FAILED " +
+                            "(address ok=$addrOk, route ok=$routeOk); " +
+                            "IPv6 is NOT captured this session",
+                    )
+                }
             }
             if (!dnsAdded) {
                 // No DNS came through the core: name resolution
@@ -1189,6 +1222,10 @@ class OpenVpnService : VpnService() {
                     }
                 }
                 if (tun != null && fd >= 0) {
+                    // Build 2206 (rescan A7): stamped only
+                    // now — builder calls landed AND the
+                    // interface established.
+                    OpenVpnService.ipv6Captured = ipv6CaptureOk
                     OpenVpnTun.adopt(tun)
                     synchronized(this) { retainedTun = tun }
                     OpenVpnTrace.mark(

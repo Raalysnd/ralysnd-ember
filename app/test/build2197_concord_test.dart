@@ -180,7 +180,8 @@ void main() {
 
     test('settings toggle + licenses credit', () {
       final s = _read('lib/ui/ember/ember_settings.dart');
-      expect(s, contains("label: 'Concord engine'"));
+      // 2206 (C6): label localized, English byte-identical in arb.
+      expect(s, contains('emberSettingsConcordEngine'));
       expect(s, contains('s.concordEnabled'));
       final l = _read('lib/ui/ember/licenses_page.dart');
       expect(l, contains('Concord core (concord-net)'));

@@ -18312,6 +18312,54 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select multiple'**
   String get emberProfileRowSelectMultiple;
+
+  /// No description provided for @emberSettingsTrustTunnelEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'TrustTunnel engine'**
+  String get emberSettingsTrustTunnelEngine;
+
+  /// No description provided for @emberSettingsServesTrustTunnelProfilesThrough.
+  ///
+  /// In en, this message translates to:
+  /// **'Serves TrustTunnel (tt://) profiles through the bundled TrustTunnel engine (HTTP/2 and HTTP/3). Off: a TrustTunnel profile will not connect.'**
+  String get emberSettingsServesTrustTunnelProfilesThrough;
+
+  /// No description provided for @emberSettingsConcordEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord engine'**
+  String get emberSettingsConcordEngine;
+
+  /// No description provided for @emberSettingsDialV2rayProfilesThrough.
+  ///
+  /// In en, this message translates to:
+  /// **'Dial V2Ray profiles through the Concord Rust core (concord-net) instead of the Xray core. Profiles it cannot express keep their normal engine. Off: nothing changes.'**
+  String get emberSettingsDialV2rayProfilesThrough;
+
+  /// No description provided for @emberSettingsDoqQuicDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'DoQ (QUIC, direct)'**
+  String get emberSettingsDoqQuicDirect;
+
+  /// No description provided for @emberSettingsTcpPort53.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP (port 53)'**
+  String get emberSettingsTcpPort53;
+
+  /// No description provided for @emberLeakTestPageLeaks.
+  ///
+  /// In en, this message translates to:
+  /// **'LEAKS'**
+  String get emberLeakTestPageLeaks;
+
+  /// No description provided for @emberLeakTestPageProven.
+  ///
+  /// In en, this message translates to:
+  /// **'PROVEN'**
+  String get emberLeakTestPageProven;
 }
 
 class _AppLocalizationsDelegate

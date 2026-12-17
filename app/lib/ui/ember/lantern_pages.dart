@@ -493,6 +493,8 @@ class LanternServersView extends StatelessWidget {
                       // engines' toggles — same value and
                       // callback (default OFF unchanged).
                       MapToggle(
+                        label: AppLocalizations.of(context)
+                            .emberLanternPagesSmartRouting,
                         value: lantern.smartRouting,
                         onChanged: (on) => lantern.setSmartRouting(on),
                       ),

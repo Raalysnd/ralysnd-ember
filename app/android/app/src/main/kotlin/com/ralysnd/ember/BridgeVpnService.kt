@@ -90,7 +90,13 @@ class BridgeVpnService : VpnService() {
         const val EXTRA_INCLUDE_PACKAGES = "include_packages"
         const val EXTRA_EXCLUDE_PACKAGES = "exclude_packages"
         const val STATE_FILE = "bridge_state.json"
-        const val STALE_SNAPSHOT_MS = 30_000L
+
+        /** Build 2206 (rescan C4): 120 s, the
+         *  Lantern/Psiphon/UR stale bound — the
+         *  screen-off republish below stretches to
+         *  60 s, and a 30 s bound would read a live
+         *  session's snapshot as a dead process's. */
+        const val STALE_SNAPSHOT_MS = 120_000L
 
         /** Build 2191 (R2191-1 round 7): how often a
          *  running (or kill-switch-held) session
@@ -102,6 +108,14 @@ class BridgeVpnService : VpnService() {
          *  30 s. A third of the stale bound: two
          *  missed cycles still read fresh. */
         private const val REPUBLISH_MS = 10_000L
+
+        /** Build 2206 (rescan C4): screen off, republish
+         *  at 60 s (the Lantern/Psiphon/UR shape) — each
+         *  publish is an fsync'd atomic write, and the
+         *  10 s cadence paid 360 of them an hour for a
+         *  snapshot nobody was reading. Half the stale
+         *  bound, so a live session still reads fresh. */
+        private const val REPUBLISH_SCREEN_OFF_MS = 60_000L
 
         private const val NOTIFICATION_ID = 7
         private const val CHANNEL_ID = "ember_bridge"
@@ -683,14 +697,22 @@ class BridgeVpnService : VpnService() {
                 return
             }
             publishState()
-            republishHandler.postDelayed(this, REPUBLISH_MS)
+            republishHandler.postDelayed(this, republishDelayMs())
         }
     }
 
     private fun armRepublish() {
         if (republishArmed) return
         republishArmed = true
-        republishHandler.postDelayed(republishRunnable, REPUBLISH_MS)
+        republishHandler.postDelayed(republishRunnable, republishDelayMs())
+    }
+
+    /** Build 2206 (rescan C4): the Lantern
+     *  republishDelayMs shape verbatim. */
+    private fun republishDelayMs(): Long {
+        val screenOn = getSystemService(android.os.PowerManager::class.java)
+            ?.isInteractive ?: true
+        return if (screenOn) REPUBLISH_MS else REPUBLISH_SCREEN_OFF_MS
     }
 
     // Build 2191 (R2191-1 round 8): reconnect

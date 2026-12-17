@@ -3086,5 +3086,13 @@
   "emberA11yRefreshLogs": "تازه‌سازی گزارش‌ها",
   "emberA11yDecreaseCount": "کم کردن تعداد",
   "emberA11yIncreaseCount": "زیاد کردن تعداد",
-  "emberProfileRowSelectMultiple": "انتخاب چندتایی"
+  "emberProfileRowSelectMultiple": "انتخاب چندتایی",
+  "emberSettingsTrustTunnelEngine": "موتور TrustTunnel",
+  "emberSettingsServesTrustTunnelProfilesThrough": "پروفایل‌های TrustTunnel ‏(tt://) را از طریق موتور همراه TrustTunnel ‏(HTTP/2 و HTTP/3) سرو می‌دهد. خاموش: پروفایل TrustTunnel متصل نمی‌شود.",
+  "emberSettingsConcordEngine": "موتور Concord",
+  "emberSettingsDialV2rayProfilesThrough": "پروفایل‌های V2Ray را از طریق هستهٔ Rust ‏Concord ‏(concord-net) به‌جای هستهٔ Xray شماره‌گیری می‌کند. پروفایل‌هایی که نمی‌تواند بیان کند موتور عادی خود را نگه می‌دارند. خاموش: هیچ چیز تغییر نمی‌کند.",
+  "emberSettingsDoqQuicDirect": "DoQ (QUIC، مستقیم)",
+  "emberSettingsTcpPort53": "TCP (پورت 53)",
+  "emberLeakTestPageLeaks": "نشت‌ها",
+  "emberLeakTestPageProven": "اثبات‌شده"
 }

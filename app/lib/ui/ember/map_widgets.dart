@@ -1106,14 +1106,24 @@ class MapPanelHeader extends StatelessWidget {
 /// The settings panels' knob-less pill toggle (see
 /// [EmberToggle], which carries the implementation).
 class MapToggle extends StatelessWidget {
-  const MapToggle({super.key, required this.value, required this.onChanged});
+  const MapToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+  });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
 
+  /// Build 2206 (rescan C1): accessible name, forwarded to
+  /// [EmberToggle]. Inside a [MapSettingRow] the row merges
+  /// its own label in, so this is for standalone toggles.
+  final String? label;
+
   @override
   Widget build(BuildContext context) =>
-      EmberToggle(value: value, onChanged: onChanged);
+      EmberToggle(value: value, onChanged: onChanged, label: label);
 }
 
 /// A value chip of the settings rows (dns.google / English):
@@ -1241,6 +1251,35 @@ class MapSettingRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Build 2206 (rescan C1): a settings switch must announce
+    // with its row's name. When the row itself is not
+    // tappable, MergeSemantics folds label + subtitle +
+    // trailing control into ONE node, so TalkBack reads
+    // "<label>, <subtitle>, switch, on/off" and double-tap
+    // operates the control. When the row IS tappable there
+    // are two distinct tap actions (open vs toggle) that
+    // must not merge into one ambiguous node, so instead
+    // the row's label is injected into a bare trailing
+    // toggle that carries no name of its own.
+    var effectiveTrailing = trailing;
+    if (onTap != null) {
+      final t = trailing;
+      if (t is MapToggle && t.label == null) {
+        effectiveTrailing = MapToggle(
+          key: t.key,
+          value: t.value,
+          onChanged: t.onChanged,
+          label: label,
+        );
+      } else if (t is EmberToggle && t.label == null) {
+        effectiveTrailing = EmberToggle(
+          key: t.key,
+          value: t.value,
+          onChanged: t.onChanged,
+          label: label,
+        );
+      }
+    }
     final row = ConstrainedBox(
       // Build 2118 (appearance fix round): the sample settings
       // rows breathe more than the app's 50 dp / 7 dp rhythm —
@@ -1286,7 +1325,7 @@ class MapSettingRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 12),
-            trailing,
+            effectiveTrailing,
           ],
         ),
       ),
@@ -1295,7 +1334,7 @@ class MapSettingRow extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (onTap == null)
-          row
+          MergeSemantics(child: row)
         else
           InkWell(
             onTap: onTap,

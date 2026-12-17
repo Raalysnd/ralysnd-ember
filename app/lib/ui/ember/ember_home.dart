@@ -2558,13 +2558,18 @@ class _ThroughputPanel extends StatelessWidget {
             children: [
               Expanded(
                 child: _RateColumn(
-                  label: 'DOWN',
+                  // Build 2206 (rescan C6): the shell's
+                  // localized DOWN/UP words, not literals.
+                  label: AppLocalizations.of(context).emberShellDown,
                   value: fmtRate(xray.downRate),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _RateColumn(label: 'UP', value: fmtRate(xray.upRate)),
+                child: _RateColumn(
+                  label: AppLocalizations.of(context).emberShellUp,
+                  value: fmtRate(xray.upRate),
+                ),
               ),
             ],
           ),

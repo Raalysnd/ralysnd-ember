@@ -490,3 +490,48 @@ func TestLoadProxyIPVersion(t *testing.T) {
 		t.Fatal("an invalid proxy.ip_version must be rejected")
 	}
 }
+
+// Build 2206 (rescan B3): a LAN-open proxy listen without a
+// login is refused by Validate (fail-closed, the Xray scan-47
+// shape), and a stored one is clamped to loopback on Load
+// instead of bricking the core or staying open.
+func TestLanProxyListenRequiresLogin(t *testing.T) {
+	for _, listen := range []string{"0.0.0.0:10810", "[::]:10810", ":10810", "192.168.1.5:10810"} {
+		cfg := Default()
+		cfg.Proxy.Listen = listen
+		if err := cfg.Validate(); err == nil ||
+			!strings.Contains(err.Error(), "no proxy login") {
+			t.Errorf("listen %q without a login must be refused, got %v", listen, err)
+		}
+		cfg.Proxy.Username = "u"
+		cfg.Proxy.Password = "p"
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("listen %q with a login must validate: %v", listen, err)
+		}
+	}
+	for _, listen := range []string{"127.0.0.1:10810", "[::1]:10810", "localhost:10810"} {
+		cfg := Default()
+		cfg.Proxy.Listen = listen
+		if err := cfg.Validate(); err != nil {
+			t.Errorf("loopback listen %q without a login must validate: %v", listen, err)
+		}
+	}
+	// A stored open listen (pre-guard or hand-edited) loads
+	// clamped to loopback, port kept, file rewritten.
+	path := filepath.Join(t.TempDir(), FileName)
+	if err := os.WriteFile(path,
+		[]byte(`{"proxy":{"listen":"0.0.0.0:10899"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, err := Load(path)
+	if err != nil {
+		t.Fatalf("stored LAN listen must load clamped, not fail: %v", err)
+	}
+	if cfg.Proxy.Listen != "127.0.0.1:10899" {
+		t.Fatalf("clamped listen = %q, want 127.0.0.1:10899", cfg.Proxy.Listen)
+	}
+	data, _ := os.ReadFile(path)
+	if strings.Contains(string(data), "0.0.0.0") {
+		t.Fatalf("rewritten file must not keep the open listen: %s", data)
+	}
+}

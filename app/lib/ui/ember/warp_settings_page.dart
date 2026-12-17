@@ -217,6 +217,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
           children: [
             Expanded(child: Text(label, style: Ember.body)),
             EmberToggle(
+              label: label,
               value: value,
               onChanged: (v) => setState(() => onChanged(v)),
             ),

@@ -284,6 +284,7 @@ class _RotationToggleState extends State<_RotationToggle> {
   Widget build(BuildContext context) => Opacity(
     opacity: _enabled == null ? 0.5 : 1,
     child: EmberToggle(
+      label: AppLocalizations.of(context).autoRotation,
       value: _enabled ?? false,
       onChanged: _enabled == null ? null : _set,
     ),
@@ -1839,6 +1840,7 @@ class _SubBandState extends State<_SubBand> {
                     ),
                     const SizedBox(width: 8),
                     EmberToggle(
+                      label: AppLocalizations.of(context).emberAccountsBalancer,
                       value: balancerOn,
                       onChanged: (_) => widget.onToggleBalancer(),
                     ),
@@ -1934,6 +1936,18 @@ class _SubBandState extends State<_SubBand> {
 /// Build 2095 (third-pass audit 5-6): the cleartext
 /// confirm, shared by the sheet's submit paths and named
 /// for what the user is accepting.
+/// Build 2206 (rescan B5): does a cleartext confirm
+/// given for [confirmedUrl] cover submitting [url]?
+/// Only the exact same address — the cert-pin retry
+/// used to pass allowCleartext for ANY http:// text in
+/// the field on the assumption the confirm was given
+/// at first submit, so editing the URL to a different
+/// http address after the pin was offered skipped the
+/// confirm for the new address. An https URL needs no
+/// confirm at all. Pure.
+bool cleartextConfirmCovers(String url, String? confirmedUrl) =>
+    !url.startsWith('http://') || url == confirmedUrl;
+
 Future<bool> confirmCleartextSubscription(BuildContext context) async {
   final ok = await showEmberConfirm(
     context,
@@ -1978,6 +1992,11 @@ Future<void> showAddSubscriptionSheet(
   var showAdvanced = editing;
   String? errorText;
   String? offeredPin;
+  // Build 2206 (rescan B5): the exact http:// address
+  // the user confirmed cleartext for at submit. The
+  // cert-pin retry may reuse the confirm ONLY for this
+  // address (see cleartextConfirmCovers).
+  String? cleartextConfirmedUrl;
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -2152,6 +2171,23 @@ Future<void> showAddSubscriptionSheet(
                         : () async {
                             final parsedHeaders = readHeaders();
                             if (parsedHeaders == null) return;
+                            // Build 2206 (rescan B5): the URL
+                            // may have been edited since the
+                            // submit-time confirm — a different
+                            // http address needs its own
+                            // confirm before the pin retry.
+                            final retryUrl = url.text.trim();
+                            if (!cleartextConfirmCovers(
+                              retryUrl,
+                              cleartextConfirmedUrl,
+                            )) {
+                              if (!await confirmCleartextSubscription(
+                                context,
+                              )) {
+                                return;
+                              }
+                              cleartextConfirmedUrl = retryUrl;
+                            }
                             setSheetState(() => busy = true);
                             try {
                               if (editing) {
@@ -2164,12 +2200,15 @@ Future<void> showAddSubscriptionSheet(
                                   fallbackUrl: fallbackUrl.text.trim(),
                                   dns: dns.text.trim(),
                                   customHeaders: parsedHeaders,
-                                  // The cleartext confirm was
-                                  // given at this sheet's
-                                  // submit (audit 5-6).
-                                  allowCleartext: url.text.trim().startsWith(
-                                    'http://',
-                                  ),
+                                  // Build 2206 (rescan B5): the
+                                  // confirm covers exactly the
+                                  // address it was given for.
+                                  allowCleartext:
+                                      cleartextConfirmCovers(
+                                        url.text.trim(),
+                                        cleartextConfirmedUrl,
+                                      ) &&
+                                      url.text.trim().startsWith('http://'),
                                 );
                               } else {
                                 await xray.addSubscription(
@@ -2180,9 +2219,12 @@ Future<void> showAddSubscriptionSheet(
                                   fallbackUrl: fallbackUrl.text.trim(),
                                   dns: dns.text.trim(),
                                   customHeaders: parsedHeaders,
-                                  allowCleartext: url.text.trim().startsWith(
-                                    'http://',
-                                  ),
+                                  allowCleartext:
+                                      cleartextConfirmCovers(
+                                        url.text.trim(),
+                                        cleartextConfirmedUrl,
+                                      ) &&
+                                      url.text.trim().startsWith('http://'),
                                 );
                               }
                               if (sheetContext.mounted) {
@@ -2292,6 +2334,9 @@ Future<void> showAddSubscriptionSheet(
                               return;
                             }
                             allowCleartext = true;
+                            // Build 2206 (rescan B5): bind the
+                            // confirm to this exact address.
+                            cleartextConfirmedUrl = url.text.trim();
                           }
                           setSheetState(() {
                             busy = true;

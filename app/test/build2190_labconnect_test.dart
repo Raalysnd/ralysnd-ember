@@ -3878,7 +3878,7 @@ void main() {
         'demotes running/ready/proven/held', () {
       // The native half LC6-1 stands on: Bridge has no
       // republish heartbeat, so an idle live session's
-      // snapshot ages past 30 s and running / ready /
+      // snapshot ages past the stale bound and running / ready /
       // trafficProven / killSwitchHeld demote — the
       // preserved stage ('connected' / 'waiting-proof')
       // is then the ONLY term keeping it from reading
@@ -3886,7 +3886,8 @@ void main() {
       // own-process engines (stale = stopped defaults,
       // stage included) reintroduces LC6-1 exactly. The
       // whole parsePublishedState body, exact: stopped
-      // defaults (stage ''), the >30 s stale test, the
+      // defaults (stage ''), the stale test (120 s since
+      // build 2206 rescan C4), the
       // four demoted terms, stage verbatim.
       final bridgeKt = _src(
         'android/app/src/main/kotlin/com/ralysnd/ember/'
@@ -3894,7 +3895,7 @@ void main() {
       );
       expect(
         _flat(bridgeKt),
-        contains('const val STALE_SNAPSHOT_MS = 30_000L'),
+        contains('const val STALE_SNAPSHOT_MS = 120_000L'),
       );
       final parse = _region(bridgeKt, 'fun parsePublishedState(', '@Volatile');
       expect(

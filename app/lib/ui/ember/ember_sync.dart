@@ -22,7 +22,9 @@
 /// document changes nothing.
 
 import 'dart:convert';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -44,8 +46,11 @@ import 'map_widgets.dart';
 /// Build 2116 (AB-05): assembles the backup's other-engine
 /// sections from whichever engine controllers the caller
 /// has. OpenVPN profiles travel WITHOUT their credentials
-/// (those stay in the device vault); Psiphon settings and
-/// both Aether options sets travel whole.
+/// (those stay in the device vault); Psiphon settings
+/// travel scrubbed of the upstream proxy URL (build
+/// 2206, rescan B1 — it can carry user:pass and stays in
+/// this device's vault, sealed gist or plain export
+/// alike); both Aether options sets travel whole.
 Map<String, Object?> buildEngineSections({
   OpenVpnController? openvpn,
   PsiphonController? psiphon,
@@ -56,10 +61,9 @@ Map<String, Object?> buildEngineSections({
     // Build 2205 (scan 19): the scrubbed shape — inline
     // private/tls-crypt keys never ride a backup, sealed
     // or not (see OvpnProfile.toBackupJson).
-    'openVpnProfiles': [
-      for (final p in openvpn.userProfiles) p.toBackupJson(),
-    ],
-  if (psiphon != null) 'psiphonSettings': psiphon.settings.toJson(),
+    'openVpnProfiles': [for (final p in openvpn.userProfiles) p.toBackupJson()],
+  if (psiphon != null)
+    'psiphonSettings': scrubPsiphonSettingsJson(psiphon.settings.toJson()),
   if (warp != null || masque != null)
     'aetherOptions': {
       if (masque != null) 'masque': masque.options.toJson(),
@@ -106,7 +110,8 @@ Future<List<String>> applyEngineSections(
     }
     try {
       await openvpn.restoreProfiles(restored);
-      if (damaged > 0) failed.add((l?.emberOpenvpnPagesOpenvpnProfiles ?? 'OpenVPN profiles'));
+      if (damaged > 0)
+        failed.add((l?.emberOpenvpnPagesOpenvpnProfiles ?? 'OpenVPN profiles'));
     } catch (_) {
       failed.add((l?.emberOpenvpnPagesOpenvpnProfiles ?? 'OpenVPN profiles'));
     }
@@ -121,9 +126,18 @@ Future<List<String>> applyEngineSections(
   final psi = sections['psiphonSettings'];
   if (psiphon != null && psi is Map) {
     try {
-      await psiphon.updateSettings(
-        PsiphonSettings.fromJson(psi.cast<String, dynamic>()),
-      );
+      final restored = PsiphonSettings.fromJson(psi.cast<String, dynamic>());
+      // Build 2206 (rescan B1): the upstream is
+      // device-local (vaulted, scrubbed from backups),
+      // so a scrubbed-empty restore keeps THIS device's
+      // value — the settings-secrets restore shape. A
+      // pre-2206 backup's non-empty value is explicit
+      // data the owner chose to restore and wins; the
+      // save that follows vaults it.
+      if (restored.upstream.isEmpty) {
+        restored.upstream = psiphon.settings.upstream;
+      }
+      await psiphon.updateSettings(restored);
     } catch (_) {
       failed.add((l?.emberSyncPsiphonSettings ?? 'Psiphon settings'));
     }
@@ -136,7 +150,9 @@ Future<List<String>> applyEngineSections(
     final m = aether['masque'];
     if (masque != null && m is Map) {
       try {
-        await masque.setOptions(AetherOptions.fromJson(m.cast<String, dynamic>()));
+        await masque.setOptions(
+          AetherOptions.fromJson(m.cast<String, dynamic>()),
+        );
       } catch (_) {
         failed.add((l?.emberAetherPagesMasqueOptions ?? 'MASQUE options'));
       }
@@ -147,7 +163,9 @@ Future<List<String>> applyEngineSections(
     final w = aether['cfwarp'];
     if (warp != null && w is Map) {
       try {
-        await warp.setOptions(AetherOptions.fromJson(w.cast<String, dynamic>()));
+        await warp.setOptions(
+          AetherOptions.fromJson(w.cast<String, dynamic>()),
+        );
       } catch (_) {
         failed.add((l?.emberAetherPagesWarpOptions ?? 'WARP options'));
       }
@@ -276,8 +294,9 @@ Future<String> _body(HttpClientResponse r, AppLocalizations? l) async {
   await for (final chunk in r.timeout(const Duration(seconds: 30))) {
     builder.add(chunk);
     if (builder.length > syncResponseMaxBytes) {
-      throw  SyncException(
-        (l?.emberSyncTheSyncResponseIs ?? 'The sync response is too large to accept safely.'),
+      throw SyncException(
+        (l?.emberSyncTheSyncResponseIs ??
+            'The sync response is too large to accept safely.'),
       );
     }
   }
@@ -285,13 +304,18 @@ Future<String> _body(HttpClientResponse r, AppLocalizations? l) async {
 }
 
 SyncException _githubError(int status, AppLocalizations? l) => switch (status) {
-  401 || 403 =>  SyncException(
-    (l?.emberSyncGithubRejectedTheToken ?? 'GitHub rejected the token. Check it is a personal access token with the "gist" scope.'),
+  401 || 403 => SyncException(
+    (l?.emberSyncGithubRejectedTheToken ??
+        'GitHub rejected the token. Check it is a personal access token with the "gist" scope.'),
   ),
-  404 =>  SyncException(
-    (l?.emberSyncTheSyncGistWas ?? 'The sync gist was not found. Push from the device that has your configs first.'),
+  404 => SyncException(
+    (l?.emberSyncTheSyncGistWas ??
+        'The sync gist was not found. Push from the device that has your configs first.'),
   ),
-  _ => SyncException((l?.emberSyncGithubAnsweredWithAn((status).toString()) ?? "GitHub answered with an error (${(status).toString()}).")),
+  _ => SyncException(
+    (l?.emberSyncGithubAnsweredWithAn((status).toString()) ??
+        "GitHub answered with an error (${(status).toString()})."),
+  ),
 };
 
 /// Pushes the sealed backup to the owner's gist (creating
@@ -305,7 +329,9 @@ Future<String> syncPush({
 }) async {
   final token = settings.syncGithubToken.trim();
   if (token.isEmpty) {
-    throw  SyncException((l?.emberSyncPasteAGithubToken ?? 'Paste a GitHub token first.'));
+    throw SyncException(
+      (l?.emberSyncPasteAGithubToken ?? 'Paste a GitHub token first.'),
+    );
   }
   final sealed = sealBackup(backupJson, password);
   final payload = {
@@ -323,7 +349,9 @@ Future<String> syncPush({
         token,
         apiBase: apiBase,
         body: {
-          'description': (l?.emberSyncRalysndEmberEncryptedConfig ?? 'Ralysnd Ember — encrypted config sync'),
+          'description':
+              (l?.emberSyncRalysndEmberEncryptedConfig ??
+              'Ralysnd Ember — encrypted config sync'),
           'public': false,
           ...payload,
         },
@@ -351,8 +379,9 @@ Future<String> syncPush({
   } on SyncException {
     rethrow;
   } catch (_) {
-    throw  SyncException(
-      (l?.emberSyncCouldNotReachGithub ?? 'Could not reach GitHub. Check the connection and try again.'),
+    throw SyncException(
+      (l?.emberSyncCouldNotReachGithub ??
+          'Could not reach GitHub. Check the connection and try again.'),
     );
   }
 }
@@ -367,12 +396,15 @@ Future<String> syncPull({
 }) async {
   final token = settings.syncGithubToken.trim();
   if (token.isEmpty) {
-    throw  SyncException((l?.emberSyncPasteAGithubToken ?? 'Paste a GitHub token first.'));
+    throw SyncException(
+      (l?.emberSyncPasteAGithubToken ?? 'Paste a GitHub token first.'),
+    );
   }
   final gistId = settings.syncGistId.trim();
   if (gistId.isEmpty) {
-    throw  SyncException(
-      (l?.emberSyncNoSyncGistIs ?? 'No sync gist is set on this device yet. Push from another device first, or paste its gist id below.'),
+    throw SyncException(
+      (l?.emberSyncNoSyncGistIs ??
+          'No sync gist is set on this device yet. Push from another device first, or paste its gist id below.'),
     );
   }
   try {
@@ -389,12 +421,15 @@ Future<String> syncPull({
     final file = (files as Map)[_gistFileName];
     final content = (file as Map)['content'];
     if (content is! String || content.isEmpty) {
-      throw  SyncException((l?.emberSyncTheGistHoldsNo ?? 'The gist holds no Ember backup file.'));
+      throw SyncException(
+        (l?.emberSyncTheGistHoldsNo ?? 'The gist holds no Ember backup file.'),
+      );
     }
     final backup = unsealBackup(content, password);
     if (backup == null) {
-      throw  SyncException(
-        (l?.emberSyncTheBackupCouldNot ?? 'The backup could not be opened — the sync password is wrong, or the file is damaged.'),
+      throw SyncException(
+        (l?.emberSyncTheBackupCouldNot ??
+            'The backup could not be opened — the sync password is wrong, or the file is damaged.'),
       );
     }
     // Build 2095 (whole-app audit §9 note): the last-sync
@@ -405,8 +440,9 @@ Future<String> syncPull({
   } on SyncException {
     rethrow;
   } catch (_) {
-    throw  SyncException(
-      (l?.emberSyncCouldNotReachGithub ?? 'Could not reach GitHub. Check the connection and try again.'),
+    throw SyncException(
+      (l?.emberSyncCouldNotReachGithub ??
+          'Could not reach GitHub. Check the connection and try again.'),
     );
   }
 }
@@ -523,7 +559,10 @@ class _SyncPageState extends State<SyncPage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(AppLocalizations.of(context).emberSettingsSyncViaGithub, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsSyncViaGithub,
+          style: Ember.heading,
+        ),
         foregroundColor: Ember.text,
       ),
       body: Stack(
@@ -542,12 +581,14 @@ class _SyncPageState extends State<SyncPage> {
             ),
             children: [
               Text(
-                AppLocalizations.of(context).emberSyncYourConfigsSubscriptionsAnd,
+                AppLocalizations.of(context)
+                    .emberSyncYourConfigsSubscriptionsAnd,
                 style: Ember.body.copyWith(color: Ember.dim),
               ),
               const SizedBox(height: 8),
               Text(
-                AppLocalizations.of(context).emberSyncOpenvpnProfilesPsiphonSettings,
+                AppLocalizations.of(context)
+                    .emberSyncOpenvpnProfilesPsiphonSettings,
                 style: Ember.body.copyWith(color: Ember.dim),
               ),
               const SizedBox(height: 16),
@@ -559,7 +600,11 @@ class _SyncPageState extends State<SyncPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(AppLocalizations.of(context).emberSyncGithubTokenGistScope, style: Ember.body),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberSyncGithubTokenGistScope,
+                      style: Ember.body,
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _token,
@@ -583,12 +628,16 @@ class _SyncPageState extends State<SyncPage> {
                     if (_tokenVaultFailed) ...[
                       const SizedBox(height: 8),
                       Text(
-                        AppLocalizations.of(context).emberSyncTheSecureVaultRefused,
+                        AppLocalizations.of(context)
+                            .emberSyncTheSecureVaultRefused,
                         style: Ember.body.copyWith(color: Ember.red),
                       ),
                     ],
                     const SizedBox(height: 16),
-                    Text(AppLocalizations.of(context).emberSyncGistIdSetBy, style: Ember.body),
+                    Text(
+                      AppLocalizations.of(context).emberSyncGistIdSetBy,
+                      style: Ember.body,
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _gistId,
@@ -600,7 +649,10 @@ class _SyncPageState extends State<SyncPage> {
                       onChanged: (v) => settings.update(syncGistId: v.trim()),
                     ),
                     const SizedBox(height: 16),
-                    Text(AppLocalizations.of(context).emberSyncSyncPassword, style: Ember.body),
+                    Text(
+                      AppLocalizations.of(context).emberSyncSyncPassword,
+                      style: Ember.body,
+                    ),
                     const SizedBox(height: 8),
                     TextField(
                       controller: _password,
@@ -616,25 +668,27 @@ class _SyncPageState extends State<SyncPage> {
                       children: [
                         Expanded(
                           child: EmberButton(
-                            label: AppLocalizations.of(context).emberSyncPushToGithub,
+                            label: AppLocalizations.of(context)
+                                .emberSyncPushToGithub,
                             onTap: _busy
                                 ? null
                                 : () => _run(() async {
                                     if (_password.text.isEmpty) {
-                                      throw  SyncException(
-                                        AppLocalizations.of(context).emberSyncEnterASyncPassword,
+                                      throw SyncException(
+                                        AppLocalizations.of(context)
+                                            .emberSyncEnterASyncPassword,
                                       );
                                     }
                                     final backup = await widget.xray
                                         .exportBackup(
-                                        appSettingsJson: settings.toJson(),
-                                        engineSections: buildEngineSections(
-                                          openvpn: widget.openvpn,
-                                          psiphon: widget.psiphon,
-                                          warp: widget.warp,
-                                          masque: widget.masque,
-                                        ),
-                                      );
+                                          appSettingsJson: settings.toJson(),
+                                          engineSections: buildEngineSections(
+                                            openvpn: widget.openvpn,
+                                            psiphon: widget.psiphon,
+                                            warp: widget.warp,
+                                            masque: widget.masque,
+                                          ),
+                                        );
                                     // Build 2098 (post-2097
                                     // audit M11): a protected
                                     // store exports nothing —
@@ -644,10 +698,12 @@ class _SyncPageState extends State<SyncPage> {
                                     if (backup == null) {
                                       throw SyncException(
                                         widget.xray.storeError ??
-                                            AppLocalizations.of(context).emberSyncTheSavedDataCould,
+                                            AppLocalizations.of(context)
+                                                .emberSyncTheSavedDataCould,
                                       );
                                     }
-                                    await syncPush(l: AppLocalizations.of(context), 
+                                    await syncPush(
+                                      l: AppLocalizations.of(context),
                                       settings: settings,
                                       backupJson: backup,
                                       password: _password.text,
@@ -655,8 +711,8 @@ class _SyncPageState extends State<SyncPage> {
                                     if (mounted) {
                                       setState(() {
                                         _gistId.text = settings.syncGistId;
-                                        _status =
-                                            AppLocalizations.of(context).emberSyncPushedYourOtherDevices;
+                                        _status = AppLocalizations.of(context)
+                                            .emberSyncPushedYourOtherDevices;
                                       });
                                     }
                                   }),
@@ -665,13 +721,15 @@ class _SyncPageState extends State<SyncPage> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: EmberButton(
-                            label: AppLocalizations.of(context).emberSyncPullFromGithub,
+                            label: AppLocalizations.of(context)
+                                .emberSyncPullFromGithub,
                             onTap: _busy
                                 ? null
                                 : () => _run(() async {
                                     if (_password.text.isEmpty) {
-                                      throw  SyncException(
-                                        AppLocalizations.of(context).emberSyncEnterASyncPassword,
+                                      throw SyncException(
+                                        AppLocalizations.of(context)
+                                            .emberSyncEnterASyncPassword,
                                       );
                                     }
                                     // Build 2092 (item 49):
@@ -679,13 +737,16 @@ class _SyncPageState extends State<SyncPage> {
                                     // not a stock dialog.
                                     final ok = await showEmberConfirm(
                                       context,
-                                      title: AppLocalizations.of(context).emberSyncReplaceThisDeviceS,
-                                      message:
-                                          AppLocalizations.of(context).emberSyncPullingReplacesTheConfigs,
-                                      confirmLabel: AppLocalizations.of(context).emberLabelPull,
+                                      title: AppLocalizations.of(context)
+                                          .emberSyncReplaceThisDeviceS,
+                                      message: AppLocalizations.of(context)
+                                          .emberSyncPullingReplacesTheConfigs,
+                                      confirmLabel: AppLocalizations.of(context)
+                                          .emberLabelPull,
                                     );
                                     if (ok != true) return;
-                                    final backup = await syncPull(l: AppLocalizations.of(context), 
+                                    final backup = await syncPull(
+                                      l: AppLocalizations.of(context),
                                       settings: settings,
                                       password: _password.text,
                                     );
@@ -709,7 +770,8 @@ class _SyncPageState extends State<SyncPage> {
                                     var engineFailures = const <String>[];
                                     if (restored?.engineSections != null) {
                                       engineFailures =
-                                          await applyEngineSections(                                            restored!.engineSections!,
+                                          await applyEngineSections(
+                                            restored!.engineSections!,
                                             openvpn: widget.openvpn,
                                             psiphon: widget.psiphon,
                                             warp: widget.warp,
@@ -730,9 +792,18 @@ class _SyncPageState extends State<SyncPage> {
                                       setState(
                                         () => _status = restored != null
                                             ? engineFailures.isEmpty
-                                                  ? AppLocalizations.of(context).emberSyncPulledAndRestored
-                                                  : AppLocalizations.of(context).emberSyncPulledAndRestoredBut((engineFailures.join(', ')).toString())
-                                            : AppLocalizations.of(context).emberSyncTheSyncedFileIs,
+                                                  ? AppLocalizations.of(
+                                                      context,
+                                                    ).emberSyncPulledAndRestored
+                                                  : AppLocalizations.of(
+                                                      context,
+                                                    ).emberSyncPulledAndRestoredBut(
+                                                      (engineFailures.join(
+                                                        ', ',
+                                                      )).toString(),
+                                                    )
+                                            : AppLocalizations.of(context)
+                                                  .emberSyncTheSyncedFileIs,
                                       );
                                     }
                                   }),
@@ -756,7 +827,9 @@ class _SyncPageState extends State<SyncPage> {
                     if (settings.syncLastMs > 0) ...[
                       const SizedBox(height: 14),
                       Text(
-                        AppLocalizations.of(context).emberSyncLastSync((_syncStamp(settings.syncLastMs)).toString()),
+                        AppLocalizations.of(context).emberSyncLastSync(
+                          (_syncStamp(settings.syncLastMs)).toString(),
+                        ),
                         style: Ember.caption,
                       ),
                     ],

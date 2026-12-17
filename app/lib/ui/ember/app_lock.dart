@@ -20,7 +20,9 @@
 /// settings row does not oversell it.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
@@ -60,7 +62,10 @@ const int pinHashIterations = 210000;
 /// verify and upgrade on success.
 String pinHashOf(String pin, {Uint8List? salt}) {
   final saltBytes =
-      salt ?? Uint8List.fromList(List<int>.generate(16, (_) => Random.secure().nextInt(256)));
+      salt ??
+      Uint8List.fromList(
+        List<int>.generate(16, (_) => Random.secure().nextInt(256)),
+      );
   final derived = _derivePinHash(pin, saltBytes, pinHashIterations);
   return 'v3:$pinHashIterations:${_hexOf(saltBytes)}:${_hexOf(derived)}:${pin.length}';
 }
@@ -128,7 +133,10 @@ bool pinMatches(AppSettings settings, String pin) {
   final iterations = int.tryParse(parts[1]);
   final salt = _unhex(parts[2]);
   final expected = _unhex(parts[3]);
-  if (iterations == null || iterations <= 0 || salt == null || expected == null) {
+  if (iterations == null ||
+      iterations <= 0 ||
+      salt == null ||
+      expected == null) {
     return false;
   }
   return _hashEquals(_derivePinHash(pin, salt, iterations), expected);
@@ -215,7 +223,7 @@ class _AppLockPageState extends State<AppLockPage> {
       appLockFailedAttempts: _attempts,
       appLockCooldownUntilMs:
           _cooldownEnd?.millisecondsSinceEpoch ??
-              widget.settings.appLockCooldownUntilMs,
+          widget.settings.appLockCooldownUntilMs,
     );
   }
 
@@ -261,10 +269,7 @@ class _AppLockPageState extends State<AppLockPage> {
   void _resetLockCounters() {
     _attempts = 0;
     _cooldownEnd = null;
-    widget.settings.update(
-      appLockFailedAttempts: 0,
-      appLockCooldownUntilMs: 0,
-    );
+    widget.settings.update(appLockFailedAttempts: 0, appLockCooldownUntilMs: 0);
   }
 
   @override
@@ -434,180 +439,203 @@ class _AppLockPageState extends State<AppLockPage> {
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: 400),
                         child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                      // Build 2144 (reskin, pro6-applock sample):
-                      // the panel is gone — the pad sits bare on
-                      // the ground, headed by the shield-flame
-                      // mark in a thin orange ring.
-                      Container(
-                        // Batch 5 (fidelity rollout): the
-                        // ring grows toward the sample's
-                        // ~110 dp emblem (padding 22 + mark
-                        // 52 inside the 1.5 px ring).
-                        padding: const EdgeInsets.all(22),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: Ember.orange, width: 1.5),
-                        ),
-                        child: const EmberShieldMark(size: 52),
-                      ),
-                      const SizedBox(height: 20),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          AppLocalizations.of(context).emberAppLockRalysndEmberIsLocked,
-                          style: Ember.hero,
-                          maxLines: 1,
-                          softWrap: false,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        // Build 2095 (audit #45): during a
-                        // cooldown the caption counts it down.
-                        _inCooldown
-                            ? AppLocalizations.of(context).emberAppLockTooManyWrongPins((_cooldownLeft).toString())
-                            : _wrong
-                            ? AppLocalizations.of(context).emberAppLockWrongPinTryAgain
-                            // Build 2092 (item 1): the dot row
-                            // cannot show the PIN's length (the
-                            // hash does not record it), so the
-                            // caption carries the 4–6 range.
-                            : AppLocalizations.of(context).emberAppLockEnterYourPin4,
-                        style: Ember.body.copyWith(
-                          color: _inCooldown || _wrong
-                              ? Ember.red
-                              : Ember.dim,
-                        ),
-                      ),
-                      const SizedBox(height: 24),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          for (var i = 0; i < 6; i++)
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Build 2144 (reskin, pro6-applock sample):
+                            // the panel is gone — the pad sits bare on
+                            // the ground, headed by the shield-flame
+                            // mark in a thin orange ring.
                             Container(
-                              width: 14,
-                              height: 14,
-                              margin: const EdgeInsets.symmetric(horizontal: 6),
+                              // Batch 5 (fidelity rollout): the
+                              // ring grows toward the sample's
+                              // ~110 dp emblem (padding 22 + mark
+                              // 52 inside the 1.5 px ring).
+                              padding: const EdgeInsets.all(22),
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
-                                color: i < _entered.length
-                                    ? Ember.orange
-                                    : Colors.transparent,
-                                // Build 2144 (reskin): filled dots
-                                // stay orange; hollow dots are a
-                                // neutral hairline ring.
-                                // Batch 5 (pro6-applock sample):
-                                // the sample's hollow dots are
-                                // ember rings — the ring returns
-                                // for both states.
                                 border: Border.all(
                                   color: Ember.orange,
                                   width: 1.5,
                                 ),
                               ),
+                              child: const EmberShieldMark(size: 52),
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 32),
-                      for (final row in const [
-                        ['1', '2', '3'],
-                        ['4', '5', '6'],
-                        ['7', '8', '9'],
-                        // Build 2092 (item 1): the bottom-left
-                        // cell is the labelled confirm key ('='
-                        // below), not an empty spacer; every key
-                        // carries a semantics label.
-                        ['=', '0', '<'],
-                      ])
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (final key in row)
-                              Padding(
-                                padding: const EdgeInsets.all(6),
-                                child: SizedBox(
-                                  width: 68,
-                                  height: 68,
-                                  child: Semantics(
-                                    button: true,
-                                    label: key == '<'
-                                        ? 'Backspace'
-                                        : key == '='
-                                        ? AppLocalizations.of(context).emberAppLockConfirmPin
-                                        : AppLocalizations.of(context).emberAppLockDigit((key).toString()),
-                                    child: TextButton(
-                                      style: TextButton.styleFrom(
-                                        // Build 2144 (reskin): bare
-                                        // numerals — no key discs.
-                                        backgroundColor: Colors.transparent,
-                                        shape: const CircleBorder(),
+                            const SizedBox(height: 20),
+                            // Build 2206 (rescan C5): no FittedBox
+                            // shrink — the hero wraps at the user's
+                            // text scale instead of rendering
+                            // smaller than they chose.
+                            Text(
+                              AppLocalizations.of(context)
+                                  .emberAppLockRalysndEmberIsLocked,
+                              style: Ember.hero,
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              // Build 2095 (audit #45): during a
+                              // cooldown the caption counts it down.
+                              _inCooldown
+                                  ? AppLocalizations.of(context)
+                                        .emberAppLockTooManyWrongPins(
+                                          (_cooldownLeft).toString(),
+                                        )
+                                  : _wrong
+                                  ? AppLocalizations.of(context)
+                                        .emberAppLockWrongPinTryAgain
+                                  // Build 2092 (item 1): the dot row
+                                  // cannot show the PIN's length (the
+                                  // hash does not record it), so the
+                                  // caption carries the 4–6 range.
+                                  : AppLocalizations.of(context)
+                                        .emberAppLockEnterYourPin4,
+                              style: Ember.body.copyWith(
+                                color: _inCooldown || _wrong
+                                    ? Ember.red
+                                    : Ember.dim,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                for (var i = 0; i < 6; i++)
+                                  Container(
+                                    width: 14,
+                                    height: 14,
+                                    margin: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: i < _entered.length
+                                          ? Ember.orange
+                                          : Colors.transparent,
+                                      // Build 2144 (reskin): filled dots
+                                      // stay orange; hollow dots are a
+                                      // neutral hairline ring.
+                                      // Batch 5 (pro6-applock sample):
+                                      // the sample's hollow dots are
+                                      // ember rings — the ring returns
+                                      // for both states.
+                                      border: Border.all(
+                                        color: Ember.orange,
+                                        width: 1.5,
                                       ),
-                                      onPressed: _inCooldown
-                                          ? null
-                                          : () => key == '<'
-                                          ? _backspace()
-                                          : key == '='
-                                          ? _confirm()
-                                          : _digit(key),
-                                      child: key == '<'
-                                          ? const Icon(
-                                              Icons.backspace_outlined,
-                                              color: Ember.text,
-                                            )
-                                          : key == '='
-                                          ? const Icon(
-                                              Icons.check_rounded,
-                                              color: Ember.orange,
-                                            )
-                                          : Text(
-                                              key,
-                                              // Build 2144 (reskin): the
-                                              // samples' bare keypad
-                                              // numerals are the hero
-                                              // step, light.
-                                              style: Ember.hero,
-                                            ),
                                     ),
                                   ),
+                              ],
+                            ),
+                            const SizedBox(height: 32),
+                            for (final row in const [
+                              ['1', '2', '3'],
+                              ['4', '5', '6'],
+                              ['7', '8', '9'],
+                              // Build 2092 (item 1): the bottom-left
+                              // cell is the labelled confirm key ('='
+                              // below), not an empty spacer; every key
+                              // carries a semantics label.
+                              ['=', '0', '<'],
+                            ])
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  for (final key in row)
+                                    Padding(
+                                      padding: const EdgeInsets.all(6),
+                                      child: SizedBox(
+                                        width: 68,
+                                        height: 68,
+                                        child: Semantics(
+                                          button: true,
+                                          label: key == '<'
+                                              ? 'Backspace'
+                                              : key == '='
+                                              ? AppLocalizations.of(context)
+                                                    .emberAppLockConfirmPin
+                                              : AppLocalizations.of(context)
+                                                    .emberAppLockDigit(
+                                                      (key).toString(),
+                                                    ),
+                                          child: TextButton(
+                                            style: TextButton.styleFrom(
+                                              // Build 2144 (reskin): bare
+                                              // numerals — no key discs.
+                                              backgroundColor:
+                                                  Colors.transparent,
+                                              shape: const CircleBorder(),
+                                            ),
+                                            onPressed: _inCooldown
+                                                ? null
+                                                : () => key == '<'
+                                                      ? _backspace()
+                                                      : key == '='
+                                                      ? _confirm()
+                                                      : _digit(key),
+                                            child: key == '<'
+                                                ? const Icon(
+                                                    Icons.backspace_outlined,
+                                                    color: Ember.text,
+                                                  )
+                                                : key == '='
+                                                ? const Icon(
+                                                    Icons.check_rounded,
+                                                    color: Ember.orange,
+                                                  )
+                                                : Text(
+                                                    key,
+                                                    // Build 2144 (reskin): the
+                                                    // samples' bare keypad
+                                                    // numerals are the hero
+                                                    // step, light.
+                                                    style: Ember.hero,
+                                                  ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            // Build 2077: the biometric way in — only when
+                            // the owner turned it on AND the device has one
+                            // enrolled. A failed prompt leaves the PIN pad
+                            // exactly where it was.
+                            if (_bioAvailable == true) ...[
+                              const SizedBox(height: 20),
+                              MapActionPill(
+                                icon: Icons.fingerprint_rounded,
+                                label: AppLocalizations.of(context)
+                                    .emberAppLockUseFingerprintOrFace,
+                                onTap: _bioBusy
+                                    ? null
+                                    : () => _promptBiometric(),
+                                busy: _bioBusy,
+                              ),
+                              if (_bioFailed) ...[
+                                const SizedBox(height: 12),
+                                Text(
+                                  AppLocalizations.of(context)
+                                      .emberAppLockBiometricDidnTMatch,
+                                  style: Ember.body.copyWith(color: Ember.dim),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ],
+                            if (_attempts >= 3) ...[
+                              const SizedBox(height: 16),
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 40,
+                                ),
+                                child: Text(
+                                  AppLocalizations.of(context)
+                                      .emberAppLockIfYouForgetThe,
+                                  style: Ember.caption,
+                                  textAlign: TextAlign.center,
                                 ),
                               ),
+                            ],
                           ],
-                        ),
-                      // Build 2077: the biometric way in — only when
-                      // the owner turned it on AND the device has one
-                      // enrolled. A failed prompt leaves the PIN pad
-                      // exactly where it was.
-                      if (_bioAvailable == true) ...[
-                        const SizedBox(height: 20),
-                        MapActionPill(
-                          icon: Icons.fingerprint_rounded,
-                          label: AppLocalizations.of(context).emberAppLockUseFingerprintOrFace,
-                          onTap: _bioBusy ? null : () => _promptBiometric(),
-                          busy: _bioBusy,
-                        ),
-                        if (_bioFailed) ...[
-                          const SizedBox(height: 12),
-                          Text(
-                            AppLocalizations.of(context).emberAppLockBiometricDidnTMatch,
-                            style: Ember.body.copyWith(color: Ember.dim),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ],
-                      if (_attempts >= 3) ...[
-                        const SizedBox(height: 16),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 40),
-                          child: Text(
-                            AppLocalizations.of(context).emberAppLockIfYouForgetThe,
-                            style: Ember.caption,
-                            textAlign: TextAlign.center,
-                          ),
-                        ),
-                      ],
-                    ],
                         ),
                       ),
                     ),
@@ -686,10 +714,7 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
   /// A successful change/remove clears the shared
   /// counters (build 2097, audit C-L14).
   void _clearLockCounters() {
-    widget.settings.update(
-      appLockFailedAttempts: 0,
-      appLockCooldownUntilMs: 0,
-    );
+    widget.settings.update(appLockFailedAttempts: 0, appLockCooldownUntilMs: 0);
   }
 
   /// Build 2092 (UI audit item 49): the status line colours
@@ -731,7 +756,10 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: Text(AppLocalizations.of(context).emberSettingsAppLock, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberSettingsAppLock,
+          style: Ember.heading,
+        ),
         foregroundColor: Ember.text,
       ),
       body: Stack(
@@ -763,7 +791,10 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (locked) ...[
-                      Text(AppLocalizations.of(context).emberAppLockCurrentPin, style: Ember.body),
+                      Text(
+                        AppLocalizations.of(context).emberAppLockCurrentPin,
+                        style: Ember.body,
+                      ),
                       const SizedBox(height: 8),
                       TextField(
                         controller: _current,
@@ -777,7 +808,10 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       const SizedBox(height: 16),
                     ],
                     Text(
-                      locked ? AppLocalizations.of(context).emberAppLockNewPin46 : AppLocalizations.of(context).emberAppLockPin46Digits,
+                      locked
+                          ? AppLocalizations.of(context).emberAppLockNewPin46
+                          : AppLocalizations.of(context)
+                                .emberAppLockPin46Digits,
                       style: Ember.body,
                     ),
                     const SizedBox(height: 8),
@@ -793,12 +827,16 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       children: [
                         Expanded(
                           child: EmberButton(
-                            label: locked ? AppLocalizations.of(context).emberAppLockChangePin : AppLocalizations.of(context).emberAppLockSetPin,
+                            label: locked
+                                ? AppLocalizations.of(context)
+                                      .emberAppLockChangePin
+                                : AppLocalizations.of(context)
+                                      .emberAppLockSetPin,
                             onTap: () {
                               if (locked && _verifyCoolingDown) {
                                 setState(() {
-                                  _status =
-                                      AppLocalizations.of(context).emberAppLockTooManyWrongPins2;
+                                  _status = AppLocalizations.of(context)
+                                      .emberAppLockTooManyWrongPins2;
                                   _statusError = true;
                                 });
                                 return;
@@ -812,8 +850,8 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                               }
                               if (!isValidPin(_next.text)) {
                                 setState(() {
-                                  _status =
-                                      AppLocalizations.of(context).emberAppLockAPinIs4;
+                                  _status = AppLocalizations.of(context)
+                                      .emberAppLockAPinIs4;
                                   _statusError = true;
                                 });
                                 return;
@@ -826,8 +864,8 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                               // widget's lock marker follows.
                               unawaited(AndroidCore.setWidgetLock(true));
                               setState(() {
-                                _status =
-                                    AppLocalizations.of(context).emberAppLockPinSetItIs;
+                                _status = AppLocalizations.of(context)
+                                    .emberAppLockPinSetItIs;
                                 _statusError = false;
                                 _current.clear();
                                 _next.clear();
@@ -839,12 +877,13 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                           const SizedBox(width: 10),
                           Expanded(
                             child: EmberButton(
-                              label: AppLocalizations.of(context).emberAppLockRemovePin,
+                              label: AppLocalizations.of(context)
+                                  .emberAppLockRemovePin,
                               onTap: () {
                                 if (_verifyCoolingDown) {
                                   setState(() {
-                                    _status =
-                                        AppLocalizations.of(context).emberAppLockTooManyWrongPins2;
+                                    _status = AppLocalizations.of(context)
+                                        .emberAppLockTooManyWrongPins2;
                                     _statusError = true;
                                   });
                                   return;
@@ -858,11 +897,10 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                                 }
                                 settings.update(appLockPinHash: '');
                                 _clearLockCounters();
-                                unawaited(
-                                  AndroidCore.setWidgetLock(false),
-                                );
+                                unawaited(AndroidCore.setWidgetLock(false));
                                 setState(() {
-                                  _status = AppLocalizations.of(context).emberAppLockAppLockRemoved;
+                                  _status = AppLocalizations.of(context)
+                                      .emberAppLockAppLockRemoved;
                                   _statusError = false;
                                   _current.clear();
                                   _next.clear();
@@ -904,10 +942,19 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       Row(
                         children: [
                           Expanded(
-                            child: Text(AppLocalizations.of(context).emberAppLockBiometricUnlock, style: Ember.body),
+                            child: Text(
+                              AppLocalizations.of(context)
+                                  .emberAppLockBiometricUnlock,
+                              style: Ember.body,
+                            ),
                           ),
                           if (_bioAvailable == true)
                             EmberToggle(
+                              // Build 2206 (rescan C1): named
+                              // for TalkBack (standalone toggle,
+                              // no MapSettingRow to merge).
+                              label: AppLocalizations.of(context)
+                                  .emberAppLockBiometricUnlock,
                               value: settings.appLockBiometric,
                               onChanged: (on) {
                                 settings.update(appLockBiometric: on);
@@ -919,10 +966,13 @@ class _AppLockSettingsPageState extends State<AppLockSettingsPage> {
                       const SizedBox(height: 8),
                       Text(
                         _bioAvailable == null
-                            ? AppLocalizations.of(context).emberAppLockCheckingThisDevice
+                            ? AppLocalizations.of(context)
+                                  .emberAppLockCheckingThisDevice
                             : _bioAvailable == true
-                            ? AppLocalizations.of(context).emberAppLockFingerprintOrFaceInstead
-                            : AppLocalizations.of(context).emberAppLockBiometricsArenTAvailable,
+                            ? AppLocalizations.of(context)
+                                  .emberAppLockFingerprintOrFaceInstead
+                            : AppLocalizations.of(context)
+                                  .emberAppLockBiometricsArenTAvailable,
                         style: Ember.body.copyWith(color: Ember.dim),
                       ),
                     ],

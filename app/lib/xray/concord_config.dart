@@ -1069,7 +1069,11 @@ String _scalar(Object? v) => switch (v) {
 /// The Clash proxy entry for [p] as YAML lines (2-space
 /// indent under `proxies:`). Caller checked
 /// [concordConfigError] == null.
-List<String> _proxyLines(Profile p, {bool udpEnabled = true}) {
+List<String> _proxyLines(
+  Profile p, {
+  bool udpEnabled = true,
+  bool preserveGrpcPath = false,
+}) {
   // `udp: true` only where the protocol really relays
   // UDP and the user's UDP setting allows it. Snell
   // relays UDP from version 3 (snell/mod.rs); AnyTLS and
@@ -1514,10 +1518,20 @@ List<String> _proxyLines(Profile p, {bool udpEnabled = true}) {
           }
         case 'grpc':
           lines.add('    grpc-opts:');
-          lines.add(
-            '      grpc-service-name: '
-            '${_q(p.serviceName.isEmpty ? 'GunService' : p.serviceName)}',
-          );
+          // Build 2206 (rescan A5): honour the gRPC
+          // path-preservation setting exactly as the
+          // Xray builder does (config_builder) — with
+          // preservation on and no serviceName, the
+          // service path stored in `path` IS the
+          // service name. Before, Concord always
+          // emitted GunService and dialled the wrong
+          // service for a profile that connects on
+          // Xray via its path. Off: GunService, as
+          // before.
+          final grpcService = p.serviceName.isNotEmpty
+              ? p.serviceName
+              : (preserveGrpcPath && p.path.isNotEmpty ? p.path : 'GunService');
+          lines.add('      grpc-service-name: ${_q(grpcService)}');
         case 'h2':
           lines.add('    h2-opts:');
           if (p.path.isNotEmpty) {
@@ -1702,8 +1716,9 @@ String _concordNameserver(String resolver) {
     // Scheme form with an unbracketed IPv6 host
     // (https://2606:.../dns-query) is not a valid URI;
     // bracket the host run.
-    final m = RegExp(r'^([a-zA-Z][a-zA-Z0-9+.-]*://)([0-9a-fA-F:]*:[0-9a-fA-F:]+)(.*)$')
-        .firstMatch(r);
+    final m = RegExp(
+      r'^([a-zA-Z][a-zA-Z0-9+.-]*://)([0-9a-fA-F:]*:[0-9a-fA-F:]+)(.*)$',
+    ).firstMatch(r);
     if (m != null &&
         InternetAddress.tryParse(m.group(2)!)?.type ==
             InternetAddressType.IPv6) {
@@ -1818,6 +1833,7 @@ String buildConcordConfig(
   String localDns = '',
   bool ipv6 = false,
   bool udpEnabled = true,
+  bool preserveGrpcPath = false,
 }) {
   final g = _concordGlobals(
     logLevel: logLevel,
@@ -1858,7 +1874,11 @@ String buildConcordConfig(
     '  proxy-server-nameserver:',
     '    - ${_q(bootstrap)}',
     'proxies:',
-    ..._proxyLines(p, udpEnabled: udpEnabled),
+    ..._proxyLines(
+      p,
+      udpEnabled: udpEnabled,
+      preserveGrpcPath: preserveGrpcPath,
+    ),
     'rules:',
     '  - ${_q('MATCH,ember')}',
     '',

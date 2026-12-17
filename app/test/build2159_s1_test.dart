@@ -173,6 +173,8 @@ void main() {
         'url',
         'fallbackUrl',
         'customHeaders',
+        // PIN UPDATED 2206 (rescan B2): hwid joins.
+        'hwid',
       });
       expect(profileSecretsVaultKey('p1'), 'profile_secrets_p1');
       expect(subscriptionSecretsVaultKey('s1'), 'subscription_secrets_s1');

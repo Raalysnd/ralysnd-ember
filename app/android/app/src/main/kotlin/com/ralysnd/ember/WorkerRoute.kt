@@ -209,7 +209,8 @@ object WorkerRoute {
                 return once(addr, host, port, method, path, headers, body, deadline)
             } catch (e: Exception) {
                 last = e
-                Log.w(TAG, "$method $host via ${addr.hostAddress} failed: ${e.javaClass.simpleName}")
+                // Build 2206 (rescan B4): no worker host or resolved address in logcat.
+                Log.w(TAG, "$method via a resolved address failed: ${e.javaClass.simpleName}")
             }
         }
         throw last ?: IOException("no healthy route to $host")
@@ -290,7 +291,9 @@ object WorkerRoute {
     }
 
     private fun note(host: String, text: String) {
-        Log.i(TAG, text)
+        // Build 2206 (rescan B4, privacy law): the report
+        // text names the worker host and its addresses —
+        // in-app report only, never logcat.
         reports[host.lowercase()] = System.currentTimeMillis() to text
     }
 

@@ -4163,7 +4163,7 @@ void main() {
           'republishArmed = false return } '
           'publishState() '
           'republishHandler.postDelayed(this, '
-          'REPUBLISH_MS)',
+          'republishDelayMs())',
         ),
       );
       expect(bridge, contains('if (running || killSwitchHeld) armRepublish()'));

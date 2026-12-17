@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -621,19 +622,31 @@ class _SettingsPageState extends State<SettingsPage> {
                 onChange: () => _changePort(proxyListen, _core.setProxyPort),
               ),
               // Who may connect: this device only, or other devices too (all
-              // interfaces). A login is optional either way; the core warns
-              // in its log when the proxy is open to the network without one.
+              // interfaces). Build 2206 (rescan B3): sharing REQUIRES a
+              // proxy login — the core refuses a LAN listen without one
+              // (fail-closed, the Xray scan-47 shape), and this row says
+              // so up front instead of saving into that refusal.
               _Choice<bool>(
                 icon: Icons.share_outlined,
                 title: l.listenAddress,
                 value: sharedWithLan(proxyListen),
                 onChanged: _saving
                     ? null
-                    : (all) => _save({
-                        ['proxy', 'listen']: all
-                            ? '0.0.0.0:$port'
-                            : '127.0.0.1:$port',
-                      }),
+                    : (all) {
+                        if (all &&
+                            (_str(['proxy', 'username']).isEmpty ||
+                                _str(['proxy', 'password']).isEmpty)) {
+                          showError(context, l.emberSettingsEnterAUsernameAnd2);
+                          return;
+                        }
+                        unawaited(
+                          _save({
+                            ['proxy', 'listen']: all
+                                ? '0.0.0.0:$port'
+                                : '127.0.0.1:$port',
+                          }),
+                        );
+                      },
                 options: [
                   (false, l.listenLocal, null),
                   (true, l.listenAll, null),
@@ -647,10 +660,21 @@ class _SettingsPageState extends State<SettingsPage> {
                   _ProxyLogin(
                     username: _str(['proxy', 'username']),
                     password: _str(['proxy', 'password']),
-                    onSave: (username, password) => _save({
-                      ['proxy', 'username']: username,
-                      ['proxy', 'password']: password,
-                    }),
+                    onSave: (username, password) async {
+                      // Build 2206 (rescan B3): clearing the
+                      // login while shared would leave an
+                      // open LAN proxy — refused here, and
+                      // by the core's Validate behind it.
+                      if ((username.isEmpty || password.isEmpty) &&
+                          sharedWithLan(proxyListen)) {
+                        showError(context, l.emberSettingsEnterAUsernameAnd2);
+                        return;
+                      }
+                      await _save({
+                        ['proxy', 'username']: username,
+                        ['proxy', 'password']: password,
+                      });
+                    },
                   ),
                 ],
               ),

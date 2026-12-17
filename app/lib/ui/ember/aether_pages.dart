@@ -1387,6 +1387,8 @@ class MasqueHomePage extends StatelessWidget {
                               ),
                             ),
                             MapToggle(
+                              label: AppLocalizations.of(context)
+                                  .emberAetherPagesFragmentTheHttp2,
                               value: o.fragment,
                               onChanged: locked
                                   ? null
@@ -1838,6 +1840,8 @@ class AetherOptionsPage extends StatelessWidget {
                               ),
                             ),
                             MapToggle(
+                              label: AppLocalizations.of(context)
+                                  .emberAetherPagesFragmentTheHttp2,
                               value: o.fragment,
                               // In Auto the carrier ladder
                               // chooses per rung — the

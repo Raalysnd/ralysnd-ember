@@ -176,6 +176,8 @@ class _CredentialsDialogState extends State<_CredentialsDialog> {
                     ),
                   ),
                   MapToggle(
+                    label: AppLocalizations.of(context)
+                        .emberOpenvpnPagesSaveOnThisDevice,
                     value: _save,
                     onChanged: (v) => setState(() => _save = v),
                   ),

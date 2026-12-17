@@ -971,25 +971,19 @@ class RegionHopLocationTile extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: 4),
-                      // Build 2150 (E49-07, render round 1):
-                      // on the connected tile the wide
-                      // Disconnect pill narrows this column
-                      // until even the shortened line wrapped
-                      // ('Exit' / IP on two lines). A
-                      // scale-down fit keeps the line whole
-                      // on one line at every tile width —
-                      // an exit IP is never clipped.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          exitLine,
-                          softWrap: false,
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: Ember.fontSmall,
-                            color: p != null && p.ok ? Ember.orange : Ember.dim,
-                          ),
+                      // Build 2206 (rescan C5): no scale-down
+                      // shrink (the 2150 FittedBox) — the exit
+                      // line wraps inside its column at the
+                      // user's text scale. An exit IP is
+                      // still never clipped: wrapping shows
+                      // every character, shrinking hid the
+                      // user's chosen size.
+                      Text(
+                        exitLine,
+                        style: TextStyle(
+                          fontFamily: 'monospace',
+                          fontSize: Ember.fontSmall,
+                          color: p != null && p.ok ? Ember.orange : Ember.dim,
                         ),
                       ),
                     ],

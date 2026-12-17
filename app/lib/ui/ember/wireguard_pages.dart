@@ -375,9 +375,7 @@ const wgProofUpBytes = 8192;
     // zero-traffic line below would be a false claim.
     return (
       proven: false,
-      line:
-          l?.emberShellTunnelUpNotProven ??
-          'Tunnel up — traffic not proven',
+      line: l?.emberShellTunnelUpNotProven ?? 'Tunnel up — traffic not proven',
     );
   }
   return (
@@ -1000,7 +998,12 @@ class _WgWstunnelCardState extends State<_WgWstunnelCard> {
                   style: Ember.heading,
                 ),
               ),
-              EmberToggle(value: on, onChanged: (v) => xray.setWgWstunnel(v)),
+              EmberToggle(
+                label: AppLocalizations.of(context)
+                    .emberWireguardPagesWireguardOverWebsocket,
+                value: on,
+                onChanged: (v) => xray.setWgWstunnel(v),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -1272,135 +1275,139 @@ class WireGuardServersView extends StatelessWidget {
           for (final p in profiles) {
             groups.putIfAbsent(wgGroupKey(p), () => []).add(p);
           }
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            children: [
-              // Build 2149 (audit A48-04): the header zone is
-              // PAGE composition now, not a floating card —
-              // with no configs the rimmed luminous panel
-              // occupied the top third over ≈55% void, and
-              // its ✕ duplicated the shell header's BACK
-              // (the 2148 navigation model: BACK is the one
-              // leave affordance on a non-Home tab). The
-              // title, the import actions and the empty copy
-              // sit open on the ground, as the pro6-wireguard
-              // composition lays them out; the profile rows
-              // below keep their own cards. [onClose] stays
-              // in the view's contract (the shell passes it)
-              // but no longer renders a second control.
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    AppLocalizations.of(context)
-                        .emberWireguardPagesWireguardConfigurations,
-                    style: Ember.heading,
-                  ),
-                  const SizedBox(height: 10),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      MapActionPill(
-                        icon: Icons.folder_open_rounded,
-                        label: AppLocalizations.of(context)
-                            .emberWireguardPagesImportFile,
-                        onTap: () => importWgConfFile(context, xray),
-                      ),
-                      MapActionPill(
-                        icon: Icons.content_paste_rounded,
-                        label: AppLocalizations.of(context)
-                            .emberWireguardPagesPasteConf,
-                        onTap: () => _importConf(context),
-                      ),
-                      MapActionPill(
-                        icon: Icons.link_rounded,
-                        label: AppLocalizations.of(context)
-                            .emberWireguardPagesPasteLink,
-                        onTap: () => _importLink(context),
-                      ),
-                      // Build 2095 (whole-app journey audit
-                      // #47): scan a WireGuard QR from this
-                      // view too — the scanner used to live
-                      // only on the V2Ray tab.
-                      MapActionPill(
-                        icon: Icons.qr_code_scanner_rounded,
-                        label: AppLocalizations.of(context)
-                            .emberWireguardPagesScanQr,
-                        onTap: () => scanAndImport(context, xray),
-                      ),
-                      // Build 2095 (whole-app journey audit
-                      // #48): add a config by hand — the
-                      // editor refuses to save it without
-                      // the private key, peer key and
-                      // endpoint.
-                      MapActionPill(
-                        icon: Icons.edit_rounded,
-                        label: AppLocalizations.of(context)
-                            .emberWireguardPagesAddManually,
-                        onTap: () => openProfileEditor(
-                          context,
-                          xray,
-                          draft: Profile(
-                            id: newProfileId(),
-                            name: AppLocalizations.of(context)
-                                .emberWireguardPagesWireguard,
-                            protocol: Protocol.wireguard,
-                          ),
+          // Build 2206 (rescan C8): lazy item closures for
+          // ListView.builder (the accounts-page pattern) —
+          // was an eager ListView(children:) building every
+          // WG profile row up front, unbounded with a big
+          // imported config set.
+          final items = <Widget Function()>[
+            // Build 2149 (audit A48-04): the header zone is
+            // PAGE composition now, not a floating card —
+            // with no configs the rimmed luminous panel
+            // occupied the top third over ≈55% void, and
+            // its ✕ duplicated the shell header's BACK
+            // (the 2148 navigation model: BACK is the one
+            // leave affordance on a non-Home tab). The
+            // title, the import actions and the empty copy
+            // sit open on the ground, as the pro6-wireguard
+            // composition lays them out; the profile rows
+            // below keep their own cards. [onClose] stays
+            // in the view's contract (the shell passes it)
+            // but no longer renders a second control.
+            () => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppLocalizations.of(context)
+                      .emberWireguardPagesWireguardConfigurations,
+                  style: Ember.heading,
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    MapActionPill(
+                      icon: Icons.folder_open_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberWireguardPagesImportFile,
+                      onTap: () => importWgConfFile(context, xray),
+                    ),
+                    MapActionPill(
+                      icon: Icons.content_paste_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberWireguardPagesPasteConf,
+                      onTap: () => _importConf(context),
+                    ),
+                    MapActionPill(
+                      icon: Icons.link_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberWireguardPagesPasteLink,
+                      onTap: () => _importLink(context),
+                    ),
+                    // Build 2095 (whole-app journey audit
+                    // #47): scan a WireGuard QR from this
+                    // view too — the scanner used to live
+                    // only on the V2Ray tab.
+                    MapActionPill(
+                      icon: Icons.qr_code_scanner_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberWireguardPagesScanQr,
+                      onTap: () => scanAndImport(context, xray),
+                    ),
+                    // Build 2095 (whole-app journey audit
+                    // #48): add a config by hand — the
+                    // editor refuses to save it without
+                    // the private key, peer key and
+                    // endpoint.
+                    MapActionPill(
+                      icon: Icons.edit_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberWireguardPagesAddManually,
+                      onTap: () => openProfileEditor(
+                        context,
+                        xray,
+                        draft: Profile(
+                          id: newProfileId(),
+                          name: AppLocalizations.of(context)
+                              .emberWireguardPagesWireguard,
+                          protocol: Protocol.wireguard,
                         ),
                       ),
-                    ],
-                  ),
-                  if (profiles.isEmpty) ...[
-                    const SizedBox(height: 10),
-                    Text(
-                      AppLocalizations.of(context)
-                          .emberWireguardPagesNothingHereYetImport,
-                      style: Ember.caption,
                     ),
                   ],
-                ],
-              ),
-              for (final entry in groups.entries) ...[
-                if (entry.value.length > 1) ...[
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          entry.value.first.name
-                              .split(' · ')
-                              .first
-                              .toUpperCase(),
-                          style: const TextStyle(
-                            fontSize: Ember.fontMicro,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 1.6,
-                            color: MapUi.dim,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Text(
-                        AppLocalizations.of(context)
-                            .emberWireguardPagesPeersFallbackOn(
-                              (latDigits(entry.value.length)).toString(),
-                            ),
-                        style: Ember.caption,
-                      ),
-                    ],
-                  ),
-                ],
-                for (final p in entry.value) ...[
+                ),
+                if (profiles.isEmpty) ...[
                   const SizedBox(height: 10),
-                  _WgProfileRow(
-                    xray: xray,
-                    profile: p,
-                    onConnect: () => _connect(context, p),
+                  Text(
+                    AppLocalizations.of(context)
+                        .emberWireguardPagesNothingHereYetImport,
+                    style: Ember.caption,
                   ),
                 ],
               ],
+            ),
+            for (final entry in groups.entries) ...[
+              if (entry.value.length > 1) ...[
+                () => const SizedBox(height: 14),
+                () => Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.value.first.name.split(' · ').first.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: Ember.fontMicro,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 1.6,
+                          color: MapUi.dim,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      AppLocalizations.of(context)
+                          .emberWireguardPagesPeersFallbackOn(
+                            (latDigits(entry.value.length)).toString(),
+                          ),
+                      style: Ember.caption,
+                    ),
+                  ],
+                ),
+              ],
+              for (final p in entry.value) ...[
+                () => const SizedBox(height: 10),
+                () => _WgProfileRow(
+                  xray: xray,
+                  profile: p,
+                  onConnect: () => _connect(context, p),
+                ),
+              ],
             ],
+          ];
+          return ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            itemCount: items.length,
+            itemBuilder: (context, i) => items[i](),
           );
         },
       ),

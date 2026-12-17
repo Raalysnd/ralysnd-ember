@@ -310,26 +310,21 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                     style: Ember.caption,
                   ),
                   const SizedBox(height: 6),
-                  DropdownButton<String>(
-                    value: _profileId,
-                    isExpanded: true,
-                    hint: Text(
-                      AppLocalizations.of(context)
-                          .emberChainBuilderPagePickAConfig,
-                      style: Ember.body,
-                    ),
-                    items: [
-                      for (final p in profiles)
-                        DropdownMenuItem(
-                          value: p.id,
-                          child: Text(
-                            p.name,
-                            style: Ember.body,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _profileId = v),
+                  // Build 2206 (rescan C8): was a
+                  // DropdownButton building one
+                  // DropdownMenuItem per profile on every
+                  // build — thousands of widgets with a big
+                  // subscription. The closed field keeps the
+                  // dropdown's exact look; the picker sheet
+                  // builds rows lazily (ListView.builder).
+                  ChainExitProfileField(
+                    profiles: profiles,
+                    selectedId: _profileId,
+                    label: AppLocalizations.of(context)
+                        .emberChainBuilderPageExitConfig,
+                    hint: AppLocalizations.of(context)
+                        .emberChainBuilderPagePickAConfig,
+                    onPicked: (v) => setState(() => _profileId = v),
                   ),
                   const SizedBox(height: 12),
                   EmberButton(
@@ -399,6 +394,191 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
                 ),
                 const SizedBox(height: 10),
               ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Build 2206 (rescan C8): the chain exit-config field.
+/// Visually the DropdownButton it replaces (48 dp row,
+/// body text ellipsised, arrow_drop_down, hairline
+/// underline), but no per-profile item widgets are built
+/// until the picker sheet opens — and there they build
+/// lazily. A selected id whose profile is gone shows the
+/// hint instead of asserting, as DropdownButton did.
+class ChainExitProfileField extends StatelessWidget {
+  const ChainExitProfileField({
+    super.key,
+    required this.profiles,
+    required this.selectedId,
+    required this.label,
+    required this.hint,
+    required this.onPicked,
+  });
+
+  final List<Profile> profiles;
+  final String? selectedId;
+
+  /// The field's name ("Exit config"), for semantics and
+  /// the sheet title.
+  final String label;
+  final String hint;
+  final ValueChanged<String> onPicked;
+
+  @override
+  Widget build(BuildContext context) {
+    Profile? selected;
+    for (final p in profiles) {
+      if (p.id == selectedId) {
+        selected = p;
+        break;
+      }
+    }
+    final enabled = profiles.isNotEmpty;
+    final shown = selected?.name ?? hint;
+    Future<void> pick() async {
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Ember.surface,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        ),
+        builder: (sheetContext) => ChainExitProfileSheet(
+          profiles: profiles,
+          selectedId: selectedId,
+          title: label,
+        ),
+      );
+      if (picked != null) onPicked(picked);
+    }
+
+    return Semantics(
+      button: true,
+      enabled: enabled,
+      label: '$label: $shown',
+      excludeSemantics: true,
+      onTap: enabled ? pick : null,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: enabled ? pick : null,
+          child: Container(
+            height: 48,
+            decoration: const BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: Color(0xFFBDBDBD), width: 0),
+              ),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    shown,
+                    style: Ember.body,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_drop_down,
+                  size: 24,
+                  // DropdownButton's own icon colours.
+                  color: !enabled
+                      ? (Theme.brightnessOf(context) == Brightness.dark
+                            ? Colors.white10
+                            : Colors.grey.shade400)
+                      : (Theme.brightnessOf(context) == Brightness.dark
+                            ? Colors.white70
+                            : Colors.grey.shade700),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The exit-config picker sheet: rows build lazily, so a
+/// subscription with thousands of profiles opens without
+/// building every row (rescan C8). Pops the picked
+/// profile id.
+class ChainExitProfileSheet extends StatelessWidget {
+  const ChainExitProfileSheet({
+    super.key,
+    required this.profiles,
+    required this.selectedId,
+    required this.title,
+  });
+
+  final List<Profile> profiles;
+  final String? selectedId;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: Text(title, style: Ember.heading),
+            ),
+            Flexible(
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: profiles.length,
+                itemBuilder: (context, i) {
+                  final profile = profiles[i];
+                  final isSelected = profile.id == selectedId;
+                  return Semantics(
+                    button: true,
+                    selected: isSelected,
+                    label: profile.name,
+                    excludeSemantics: true,
+                    onTap: () => Navigator.of(context).pop(profile.id),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => Navigator.of(context).pop(profile.id),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  profile.name,
+                                  style: Ember.body,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (isSelected)
+                                const Icon(
+                                  Icons.check_rounded,
+                                  size: 20,
+                                  color: Ember.orange,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
           ],
         ),
       ),

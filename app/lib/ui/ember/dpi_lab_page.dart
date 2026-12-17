@@ -872,7 +872,11 @@ class _LabAction extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(999),
         child: Container(
-          height: 46,
+          // Build 2206 (rescan C5): min-height, not fixed —
+          // the label wraps at large text scales and the
+          // pill grows instead of shrinking the text.
+          constraints: const BoxConstraints(minHeight: 46),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             // A mostly-opaque cool-slate fill: the first
@@ -898,8 +902,7 @@ class _LabAction extends StatelessWidget {
             children: [
               Icon(icon, size: 18, color: color),
               const SizedBox(width: 8),
-              FittedBox(
-                fit: BoxFit.scaleDown,
+              Flexible(
                 child: Text(
                   label,
                   style: TextStyle(
@@ -908,8 +911,7 @@ class _LabAction extends StatelessWidget {
                     letterSpacing: 1.2,
                     color: enabled ? MapUi.text : MapUi.faint,
                   ),
-                  maxLines: 1,
-                  softWrap: false,
+                  textAlign: TextAlign.center,
                 ),
               ),
             ],

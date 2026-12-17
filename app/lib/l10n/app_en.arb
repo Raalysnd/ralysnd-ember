@@ -6747,5 +6747,13 @@
   "emberA11yRefreshLogs": "Refresh logs",
   "emberA11yDecreaseCount": "Decrease count",
   "emberA11yIncreaseCount": "Increase count",
-  "emberProfileRowSelectMultiple": "Select multiple"
+  "emberProfileRowSelectMultiple": "Select multiple",
+  "emberSettingsTrustTunnelEngine": "TrustTunnel engine",
+  "emberSettingsServesTrustTunnelProfilesThrough": "Serves TrustTunnel (tt://) profiles through the bundled TrustTunnel engine (HTTP/2 and HTTP/3). Off: a TrustTunnel profile will not connect.",
+  "emberSettingsConcordEngine": "Concord engine",
+  "emberSettingsDialV2rayProfilesThrough": "Dial V2Ray profiles through the Concord Rust core (concord-net) instead of the Xray core. Profiles it cannot express keep their normal engine. Off: nothing changes.",
+  "emberSettingsDoqQuicDirect": "DoQ (QUIC, direct)",
+  "emberSettingsTcpPort53": "TCP (port 53)",
+  "emberLeakTestPageLeaks": "LEAKS",
+  "emberLeakTestPageProven": "PROVEN"
 }

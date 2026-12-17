@@ -50,6 +50,12 @@ class WarpPlatform {
   /// it when the core reports no error of its own.
   static String lastStartError = '';
 
+  /// Build 2206 (rescan A2): the last stop() channel
+  /// failure's text — surfaces through state() while
+  /// the core still reports running (the sidecar
+  /// family's _withStopError shape).
+  static String lastStopError = '';
+
   /// Spawns the core with [args]. Returns once the process
   /// exists; readiness completes asynchronously — poll [state]
   /// until [WarpCoreState.ready] (the native wait is a single
@@ -63,11 +69,13 @@ class WarpPlatform {
     int? greetingWaitMs,
   }) async {
     try {
-      final v = await _channel.invokeMethod<bool>('warpStart', {
-        'args': args,
-        'port': port,
-        if (greetingWaitMs != null) 'greetingWaitMs': greetingWaitMs,
-      }).timeout(const Duration(seconds: 45));
+      final v = await _channel
+          .invokeMethod<bool>('warpStart', {
+            'args': args,
+            'port': port,
+            if (greetingWaitMs != null) 'greetingWaitMs': greetingWaitMs,
+          })
+          .timeout(const Duration(seconds: 45));
       if (v == true) lastStartError = '';
       return v ?? false;
     } catch (e) {
@@ -76,46 +84,93 @@ class WarpPlatform {
     }
   }
 
+  /// Build 2206 (rescan A2): stop failures PROPAGATE.
+  /// Up to 2205 this catch swallowed every error
+  /// (timeout included) and returned normally, so the
+  /// confirmed-stop contract judged a stop that may
+  /// never have landed as success. The failure is
+  /// recorded in [lastStopError] (the sidecar-family
+  /// shape) AND rethrown, so teardown steps and
+  /// catchError journals see the truth.
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('warpStop').timeout(const Duration(seconds: 15));
-    } catch (_) {
-      // Already gone.
+      await _channel
+          .invokeMethod('warpStop')
+          .timeout(const Duration(seconds: 15));
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
+      rethrow;
     }
+  }
+
+  static WarpCoreState _fromMap(Map<String, dynamic> m) => WarpCoreState(
+    available: m['available'] as bool? ?? false,
+    running: m['running'] as bool? ?? false,
+    ready: m['ready'] as bool? ?? false,
+    stage: m['stage'] as String? ?? 'idle',
+    identityPresent: m['identityPresent'] as bool? ?? false,
+    renewNeeded: m['renewNeeded'] as bool? ?? false,
+    error: m['error'] as String? ?? '',
+    logTail: m['logTail'] as String? ?? '',
+  );
+
+  /// Build 2116 (AB-10) + 2206 (rescan A2): a start
+  /// failure surfaces while not running, a stop failure
+  /// while still running — neither outlives relevance.
+  static WarpCoreState _decorate(WarpCoreState s) {
+    if (s.error.isNotEmpty) return s;
+    if (!s.running && lastStartError.isNotEmpty) {
+      return WarpCoreState(
+        available: s.available,
+        running: s.running,
+        ready: s.ready,
+        identityPresent: s.identityPresent,
+        renewNeeded: s.renewNeeded,
+        logTail: s.logTail,
+        stage: s.stage == 'idle' ? 'error' : s.stage,
+        error: lastStartError,
+      );
+    }
+    if (s.running && lastStopError.isNotEmpty) {
+      return WarpCoreState(
+        available: s.available,
+        running: s.running,
+        ready: s.ready,
+        identityPresent: s.identityPresent,
+        renewNeeded: s.renewNeeded,
+        logTail: s.logTail,
+        stage: 'error',
+        error: 'stop failed: $lastStopError',
+      );
+    }
+    return s;
   }
 
   static Future<WarpCoreState> state() async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('warpState').timeout(const Duration(seconds: 10));
+      final m = await _channel
+          .invokeMapMethod<String, dynamic>('warpState')
+          .timeout(const Duration(seconds: 10));
       if (m == null) return const WarpCoreState();
-      final s = WarpCoreState(
-        available: m['available'] as bool? ?? false,
-        running: m['running'] as bool? ?? false,
-        ready: m['ready'] as bool? ?? false,
-        stage: m['stage'] as String? ?? 'idle',
-        identityPresent: m['identityPresent'] as bool? ?? false,
-        renewNeeded: m['renewNeeded'] as bool? ?? false,
-        error: m['error'] as String? ?? '',
-        logTail: m['logTail'] as String? ?? '',
-      );
-      // Build 2116 (AB-10): surface a swallowed start
-      // failure the core never got to report.
-      if (!s.running && s.error.isEmpty && lastStartError.isNotEmpty) {
-        return WarpCoreState(
-          available: s.available,
-          running: s.running,
-          ready: s.ready,
-          stage: s.stage == 'idle' ? 'error' : s.stage,
-          identityPresent: s.identityPresent,
-          renewNeeded: s.renewNeeded,
-          error: lastStartError,
-          logTail: s.logTail,
-        );
-      }
-      return s;
+      return _decorate(_fromMap(m));
     } catch (e) {
       return WarpCoreState(stage: 'error', error: '$e');
     }
+  }
+
+  /// Build 2206 (rescan A2): strict stop-confirmation
+  /// read (the sidecar family's stateStrict) — a
+  /// channel error, a null map, or a missing/non-bool
+  /// `running` THROWS instead of reading running=false.
+  static Future<WarpCoreState> stateStrict() async {
+    final m = await _channel
+        .invokeMapMethod<String, dynamic>('warpState')
+        .timeout(const Duration(seconds: 10));
+    if (m == null || m['running'] is! bool) {
+      throw StateError('warpState state unavailable');
+    }
+    return _decorate(_fromMap(m));
   }
 
   /// The ONLY identity renewal path (dossier Q1): registers a
@@ -124,9 +179,9 @@ class WarpPlatform {
   /// side (up to ~2 minutes); true when a new identity landed.
   static Future<bool> renew(String kind) async {
     try {
-      final v = await _channel.invokeMethod<bool>('warpRenew', {
-        'kind': kind,
-      }).timeout(const Duration(seconds: 45));
+      final v = await _channel
+          .invokeMethod<bool>('warpRenew', {'kind': kind})
+          .timeout(const Duration(seconds: 45));
       return v ?? false;
     } catch (_) {
       return false;
@@ -137,7 +192,9 @@ class WarpPlatform {
   /// because nothing is saved.
   static Future<void> resetIdentity() async {
     try {
-      await _channel.invokeMethod('warpResetIdentity').timeout(const Duration(seconds: 30));
+      await _channel
+          .invokeMethod('warpResetIdentity')
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       // Nothing to reset.
     }
@@ -146,7 +203,9 @@ class WarpPlatform {
   /// Finishes an interrupted renewal settle, if one is staged.
   static Future<void> settle() async {
     try {
-      await _channel.invokeMethod('warpSettle').timeout(const Duration(seconds: 30));
+      await _channel
+          .invokeMethod('warpSettle')
+          .timeout(const Duration(seconds: 30));
     } catch (_) {
       // Nothing staged.
     }

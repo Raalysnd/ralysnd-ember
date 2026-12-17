@@ -120,7 +120,20 @@ const subscriptionSecretFields = <String>{
   'url',
   'fallbackUrl',
   'customHeaders',
+  // Build 2206 (rescan B2): a stable device identifier
+  // sent as x-hwid — the same class as the vaulted
+  // deviceHwid; it rode state.json and every backup in
+  // plaintext.
+  'hwid',
 };
+
+/// The string-valued subscription secret fields (all of
+/// [subscriptionSecretFields] except the header map) —
+/// extract/scrub/apply iterate THIS list, so a field
+/// added above is vaulted by construction, never by a
+/// second hand-kept list (build 2206, rescan B2: hwid
+/// was absent from both).
+const subscriptionSecretStringFields = <String>{'url', 'fallbackUrl', 'hwid'};
 
 /// The reserved key inside a subscription's vault blob
 /// under which the deleted profiles' own secret fields
@@ -256,7 +269,7 @@ Map<String, Object?> extractSubscriptionSecrets(
   Map<String, dynamic> subscriptionJson,
 ) {
   final out = <String, Object?>{};
-  for (final field in const {'url', 'fallbackUrl'}) {
+  for (final field in subscriptionSecretStringFields) {
     final v = subscriptionJson[field];
     if (_nonEmptyString(v)) out[field] = v;
   }
@@ -284,7 +297,7 @@ Map<String, dynamic> scrubSubscriptionJson(
   Map<String, dynamic> subscriptionJson,
 ) {
   final out = Map<String, dynamic>.of(subscriptionJson);
-  for (final field in const {'url', 'fallbackUrl'}) {
+  for (final field in subscriptionSecretStringFields) {
     if (out.containsKey(field)) out[field] = '';
   }
   if (out.containsKey('customHeaders')) {
@@ -314,7 +327,7 @@ Map<String, dynamic> applySubscriptionSecrets(
   Map<String, Object?> secrets,
 ) {
   final out = Map<String, dynamic>.of(subscriptionJson);
-  for (final field in const {'url', 'fallbackUrl'}) {
+  for (final field in subscriptionSecretStringFields) {
     final v = secrets[field];
     if (_nonEmptyString(v) && !_nonEmptyString(out[field])) {
       out[field] = v;
@@ -357,6 +370,15 @@ const settingsSecretFields = <String>{
   'lanSharePass',
   'localProxyPass',
   'deviceHwid',
+  // Build 2206 (rescan B2): the user's wstunnel URL —
+  // its path can carry a secret prefix, the same class
+  // as the vaulted regionHopPanelUrl. NOTE for the
+  // controller lane: _overlayVaultSecrets and the
+  // backup-import keep-device-local block in
+  // xray_controller.dart enumerate fields by hand and
+  // must add wgWstunnelUrl, or the vaulted value is
+  // scrubbed on save and never restored on load.
+  'wgWstunnelUrl',
   'olcrtcKey',
   'olcrtcToken',
   'olcrtcRoom',

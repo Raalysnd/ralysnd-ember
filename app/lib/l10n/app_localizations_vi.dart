@@ -11072,4 +11072,30 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get emberProfileRowSelectMultiple => 'Select multiple';
+
+  @override
+  String get emberSettingsTrustTunnelEngine => 'TrustTunnel engine';
+
+  @override
+  String get emberSettingsServesTrustTunnelProfilesThrough =>
+      'Serves TrustTunnel (tt://) profiles through the bundled TrustTunnel engine (HTTP/2 and HTTP/3). Off: a TrustTunnel profile will not connect.';
+
+  @override
+  String get emberSettingsConcordEngine => 'Concord engine';
+
+  @override
+  String get emberSettingsDialV2rayProfilesThrough =>
+      'Dial V2Ray profiles through the Concord Rust core (concord-net) instead of the Xray core. Profiles it cannot express keep their normal engine. Off: nothing changes.';
+
+  @override
+  String get emberSettingsDoqQuicDirect => 'DoQ (QUIC, direct)';
+
+  @override
+  String get emberSettingsTcpPort53 => 'TCP (port 53)';
+
+  @override
+  String get emberLeakTestPageLeaks => 'LEAKS';
+
+  @override
+  String get emberLeakTestPageProven => 'PROVEN';
 }

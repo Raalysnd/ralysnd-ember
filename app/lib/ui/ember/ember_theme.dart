@@ -477,12 +477,29 @@ class _PowerRingState extends State<PowerRing>
     duration: const Duration(milliseconds: 1900),
   );
 
+  // Build 2206 (rescan C8): the pulse REPAINT is bucketed to
+  // ~12 fps (the shell actors' cadence) — the controller
+  // still ticks, but the blur-60 glow shadow only repaints
+  // when the bucket steps, not every frame. PowerRing
+  // currently has no production call site; bucketing keeps
+  // it safe to reuse without deleting the widget (and its
+  // build-2057 reduce-motion test, whose control relies on
+  // the perpetual ticker never settling).
+  static const _buckets = 23; // 1900 ms / 23 ≈ 83 ms ≈ 12 fps
+  final ValueNotifier<int> _bucket = ValueNotifier<int>(0);
+
+  void _onPulseTick() {
+    final bucket = (_pulse.value * _buckets).floor();
+    if (bucket != _bucket.value) _bucket.value = bucket;
+  }
+
   bool _foreground = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _pulse.addListener(_onPulseTick);
     // No _sync() here: it reads MediaQuery (disableAnimations),
     // which initState may not subscribe to — didChangeDependencies
     // runs right after initState and on every MediaQuery change.
@@ -523,17 +540,19 @@ class _PowerRingState extends State<PowerRing>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _pulse.removeListener(_onPulseTick);
     _pulse.dispose();
+    _bucket.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final on = widget.on;
-    return AnimatedBuilder(
-      animation: _pulse,
-      builder: (context, _) {
-        final glow = on ? 0.30 + 0.14 * _pulse.value : 0.0;
+    return ValueListenableBuilder<int>(
+      valueListenable: _bucket,
+      builder: (context, bucket, _) {
+        final glow = on ? 0.30 + 0.14 * (bucket / _buckets) : 0.0;
         return GestureDetector(
           onTap: widget.busy ? null : widget.onTap,
           child: Container(
@@ -712,7 +731,20 @@ class UsageBar extends StatelessWidget {
 class EmberToggle extends StatelessWidget {
   final bool value;
   final ValueChanged<bool>? onChanged;
-  const EmberToggle({super.key, required this.value, required this.onChanged});
+
+  /// Build 2206 (rescan C1): the switch's accessible name.
+  /// Standalone toggles pass their setting's name here;
+  /// toggles inside a MapSettingRow get the row's label
+  /// merged in by the row itself, so call sites there need
+  /// no label. Without a name TalkBack announced every
+  /// settings switch as an unnamed on/off.
+  final String? label;
+  const EmberToggle({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.label,
+  });
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -722,6 +754,7 @@ class EmberToggle extends StatelessWidget {
     // by a screen reader. The visual is excluded from the
     // semantics tree; this node carries the toggle.
     button: true,
+    label: label,
     toggled: value,
     enabled: onChanged != null,
     onTap: onChanged == null ? null : () => onChanged!(!value),
@@ -922,22 +955,32 @@ class ModeSwitch extends StatelessWidget {
       children: [
         for (var i = 0; i < labels.length; i++)
           Expanded(
-            child: GestureDetector(
+            // Build 2206 (rescan C1): each mode announces as a
+            // selectable button — selected was fill colour
+            // only, invisible to TalkBack.
+            child: Semantics(
+              button: true,
+              selected: index == i,
+              label: labels[i],
+              excludeSemantics: true,
               onTap: () => onChanged(i),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                decoration: BoxDecoration(
-                  gradient: index == i ? Ember.gradient : null,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                alignment: Alignment.center,
-                child: Text(
-                  labels[i],
-                  style: TextStyle(
-                    fontSize: Ember.fontTitle,
-                    fontWeight: FontWeight.w800,
-                    color: index == i ? const Color(0xFF1A1206) : Ember.dim,
+              child: GestureDetector(
+                onTap: () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  decoration: BoxDecoration(
+                    gradient: index == i ? Ember.gradient : null,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  alignment: Alignment.center,
+                  child: Text(
+                    labels[i],
+                    style: TextStyle(
+                      fontSize: Ember.fontTitle,
+                      fontWeight: FontWeight.w800,
+                      color: index == i ? const Color(0xFF1A1206) : Ember.dim,
+                    ),
                   ),
                 ),
               ),
@@ -976,51 +1019,66 @@ class EmberSegmented<T> extends StatelessWidget {
         children: [
           for (final (v, label, icon) in options)
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              // Build 2206 (rescan C1): selectable-button
+              // semantics, both forms — selected was colour/
+              // fill only. The semantics label is the plain
+              // label, not the tracked-uppercase visual.
+              child: Semantics(
+                button: true,
+                selected: value == v,
+                label: label,
+                excludeSemantics: true,
                 onTap: () => onChanged(v),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (icon != null) ...[
-                            Icon(
-                              icon,
-                              size: 16,
-                              color: value == v ? Ember.orange : MapUi.faint,
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              label.toUpperCase(),
-                              style: TextStyle(
-                                fontSize: Ember.fontSmall,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1.6,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onChanged(v),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (icon != null) ...[
+                              Icon(
+                                icon,
+                                size: 16,
                                 color: value == v ? Ember.orange : MapUi.faint,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                label.toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: Ember.fontSmall,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.6,
+                                  color: value == v
+                                      ? Ember.orange
+                                      : MapUi.faint,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 7),
-                      Container(
-                        height: 2,
-                        width: 44,
-                        decoration: BoxDecoration(
-                          color: value == v ? Ember.orange : Colors.transparent,
-                          borderRadius: BorderRadius.circular(1),
+                          ],
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 7),
+                        Container(
+                          height: 2,
+                          width: 44,
+                          decoration: BoxDecoration(
+                            color: value == v
+                                ? Ember.orange
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(1),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1039,50 +1097,57 @@ class EmberSegmented<T> extends StatelessWidget {
         children: [
           for (final (v, label, icon) in options)
             Expanded(
-              child: GestureDetector(
+              child: Semantics(
+                button: true,
+                selected: value == v,
+                label: label,
+                excludeSemantics: true,
                 onTap: () => onChanged(v),
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 180),
-                  padding: const EdgeInsets.symmetric(vertical: 11),
-                  decoration: BoxDecoration(
-                    // Build 2118 (appearance fix round): the
-                    // selected cell was translucent orange (0.18)
-                    // over the near-black inset — it read as a
-                    // dull brown fill with an orange outline.
-                    // The samples' chosen value (dns.google,
-                    // English) is a SOLID gradient capsule with
-                    // dark text — the exact treatment MapValueChip
-                    // already uses; the segmented now matches it.
-                    // Batch 5 (fidelity rollout): flat orange,
-                    // no gradient, no glow — the A7 unification,
-                    // as on EmberChip and MapValueChip.
-                    color: value == v ? Ember.orange : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      if (icon != null) ...[
-                        Icon(
-                          icon,
-                          size: 17,
-                          color: value == v
-                              ? const Color(0xFF1A1206)
-                              : MapUi.dim,
+                child: GestureDetector(
+                  onTap: () => onChanged(v),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    decoration: BoxDecoration(
+                      // Build 2118 (appearance fix round): the
+                      // selected cell was translucent orange (0.18)
+                      // over the near-black inset — it read as a
+                      // dull brown fill with an orange outline.
+                      // The samples' chosen value (dns.google,
+                      // English) is a SOLID gradient capsule with
+                      // dark text — the exact treatment MapValueChip
+                      // already uses; the segmented now matches it.
+                      // Batch 5 (fidelity rollout): flat orange,
+                      // no gradient, no glow — the A7 unification,
+                      // as on EmberChip and MapValueChip.
+                      color: value == v ? Ember.orange : Colors.transparent,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        if (icon != null) ...[
+                          Icon(
+                            icon,
+                            size: 17,
+                            color: value == v
+                                ? const Color(0xFF1A1206)
+                                : MapUi.dim,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: Ember.fontBody,
+                            fontWeight: FontWeight.w700,
+                            color: value == v
+                                ? const Color(0xFF1A1206)
+                                : MapUi.dim,
+                          ),
                         ),
-                        const SizedBox(width: 6),
                       ],
-                      Text(
-                        label,
-                        style: TextStyle(
-                          fontSize: Ember.fontBody,
-                          fontWeight: FontWeight.w700,
-                          color: value == v
-                              ? const Color(0xFF1A1206)
-                              : MapUi.dim,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -1231,9 +1296,7 @@ class EmberButton extends StatelessWidget {
                   style: TextStyle(
                     fontSize: Ember.fontTitle,
                     fontWeight: FontWeight.w800,
-                    color: onTap == null
-                        ? Ember.dim
-                        : const Color(0xFF1A1206),
+                    color: onTap == null ? Ember.dim : const Color(0xFF1A1206),
                   ),
                   textAlign: TextAlign.center,
                 ),

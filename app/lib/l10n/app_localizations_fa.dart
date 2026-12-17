@@ -11060,4 +11060,30 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberProfileRowSelectMultiple => 'انتخاب چندتایی';
+
+  @override
+  String get emberSettingsTrustTunnelEngine => 'موتور TrustTunnel';
+
+  @override
+  String get emberSettingsServesTrustTunnelProfilesThrough =>
+      'پروفایل‌های TrustTunnel ‏(tt://) را از طریق موتور همراه TrustTunnel ‏(HTTP/2 و HTTP/3) سرو می‌دهد. خاموش: پروفایل TrustTunnel متصل نمی‌شود.';
+
+  @override
+  String get emberSettingsConcordEngine => 'موتور Concord';
+
+  @override
+  String get emberSettingsDialV2rayProfilesThrough =>
+      'پروفایل‌های V2Ray را از طریق هستهٔ Rust ‏Concord ‏(concord-net) به‌جای هستهٔ Xray شماره‌گیری می‌کند. پروفایل‌هایی که نمی‌تواند بیان کند موتور عادی خود را نگه می‌دارند. خاموش: هیچ چیز تغییر نمی‌کند.';
+
+  @override
+  String get emberSettingsDoqQuicDirect => 'DoQ (QUIC، مستقیم)';
+
+  @override
+  String get emberSettingsTcpPort53 => 'TCP (پورت 53)';
+
+  @override
+  String get emberLeakTestPageLeaks => 'نشت‌ها';
+
+  @override
+  String get emberLeakTestPageProven => 'اثبات‌شده';
 }

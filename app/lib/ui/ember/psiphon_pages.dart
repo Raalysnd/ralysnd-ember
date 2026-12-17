@@ -238,6 +238,7 @@ class PsiphonRegionsPanel extends StatelessWidget {
             children: [
               Expanded(child: Text(l.psiphonProxyOnly, style: Ember.body)),
               EmberToggle(
+                label: l.psiphonProxyOnly,
                 value: chainUnderlay,
                 onChanged: (on) {
                   final next = PsiphonSettings.fromJson(
@@ -840,7 +841,7 @@ class _SwitchRow extends StatelessWidget {
         // Build 2074 (audit item 5): the shared MapToggle
         // pill the sibling engines use, not a stock
         // Material Switch.
-        MapToggle(value: value, onChanged: onChanged),
+        MapToggle(label: label, value: value, onChanged: onChanged),
       ],
     ),
   );

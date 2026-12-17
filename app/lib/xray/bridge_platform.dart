@@ -107,6 +107,28 @@ BridgeState _withStartError(BridgeState s, String startError) {
   );
 }
 
+/// Build 2206 (rescan A2): a stop() whose channel
+/// call threw surfaces through state() while the
+/// service still reports running, so supervision and
+/// disconnect see the truth instead of a clean stop.
+BridgeState _withStopError(BridgeState s, String stopError) {
+  if (!s.running || stopError.isEmpty || s.error.isNotEmpty) return s;
+  return BridgeState(
+    available: s.available,
+    running: s.running,
+    ready: s.ready,
+    stage: 'error',
+    error: 'stop failed: $stopError',
+    logTail: s.logTail,
+    trafficProven: s.trafficProven,
+    upBytes: s.upBytes,
+    downBytes: s.downBytes,
+    name: s.name,
+    kind: s.kind,
+    killSwitchHeld: s.killSwitchHeld,
+  );
+}
+
 /// The L3 bridge service: one start per session. [configJson]
 /// is the bridge_config.dart output for the selected profile;
 /// [name] is the profile's display name; [killSwitch] holds
@@ -117,6 +139,12 @@ class BridgePlatform {
   /// The last start() channel failure's text (build 2116,
   /// AB-10) — see [_withStartError].
   static String lastStartError = '';
+
+  /// Build 2206 (rescan A2): the last stop() channel
+  /// failure's text — surfaces through state() while
+  /// the service still reports running (the sidecar
+  /// family's _withStopError shape).
+  static String lastStopError = '';
 
   static Future<bool> start(
     String configJson, {
@@ -129,16 +157,18 @@ class BridgePlatform {
     List<String> excludePackages = const [],
   }) async {
     try {
-      final v = await _channel.invokeMethod<bool>('bridgeStart', {
-        'config': configJson,
-        'name': name,
-        'kind': kind,
-        'killSwitch': killSwitch,
-        'reuseTun': reuseTun,
-        'mtu': mtu,
-        'includePackages': includePackages,
-        'excludePackages': excludePackages,
-      }).timeout(const Duration(seconds: 45));
+      final v = await _channel
+          .invokeMethod<bool>('bridgeStart', {
+            'config': configJson,
+            'name': name,
+            'kind': kind,
+            'killSwitch': killSwitch,
+            'reuseTun': reuseTun,
+            'mtu': mtu,
+            'includePackages': includePackages,
+            'excludePackages': excludePackages,
+          })
+          .timeout(const Duration(seconds: 45));
       if (v == true) lastStartError = '';
       return v ?? false;
     } catch (e) {
@@ -147,24 +177,54 @@ class BridgePlatform {
     }
   }
 
+  /// Build 2206 (rescan A2): stop failures PROPAGATE.
+  /// Up to 2205 this catch swallowed every error
+  /// (timeout included) and returned normally, so the
+  /// confirmed-stop contract judged a stop that may
+  /// never have landed as success. The failure is
+  /// recorded in [lastStopError] (the sidecar-family
+  /// shape) AND rethrown, so teardown steps and
+  /// catchError journals see the truth.
   static Future<void> stop() async {
     try {
-      await _channel.invokeMethod('bridgeStop').timeout(const Duration(seconds: 15));
-    } catch (_) {
-      // Already gone.
+      await _channel
+          .invokeMethod('bridgeStop')
+          .timeout(const Duration(seconds: 15));
+      lastStopError = '';
+    } catch (e) {
+      lastStopError = '$e';
+      rethrow;
     }
   }
 
+  static BridgeState _decorate(BridgeState s) =>
+      _withStopError(_withStartError(s, lastStartError), lastStopError);
+
   static Future<BridgeState> state() async {
     try {
-      return _withStartError(
+      return _decorate(
         _stateFrom(
-          await _channel.invokeMapMethod<String, dynamic>('bridgeState').timeout(const Duration(seconds: 10)),
+          await _channel
+              .invokeMapMethod<String, dynamic>('bridgeState')
+              .timeout(const Duration(seconds: 10)),
         ),
-        lastStartError,
       );
     } catch (e) {
       return BridgeState(stage: 'error', error: '$e');
     }
+  }
+
+  /// Build 2206 (rescan A2): strict stop-confirmation
+  /// read (the sidecar family's stateStrict) — a
+  /// channel error, a null map, or a missing/non-bool
+  /// `running` THROWS instead of reading running=false.
+  static Future<BridgeState> stateStrict() async {
+    final m = await _channel
+        .invokeMapMethod<String, dynamic>('bridgeState')
+        .timeout(const Duration(seconds: 10));
+    if (m == null || m['running'] is! bool) {
+      throw StateError('bridgeState state unavailable');
+    }
+    return _decorate(_stateFrom(m));
   }
 }

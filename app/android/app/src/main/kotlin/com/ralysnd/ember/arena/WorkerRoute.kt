@@ -1,5 +1,4 @@
 package com.ralysnd.ember.arena
-import android.util.Log
 import okhttp3.Dns
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -139,7 +138,9 @@ object WorkerRoute {
     }
 
     private fun note(host: String, text: String) {
-        Log.i(TAG, text)
+        // Build 2206 (rescan B4, privacy law): the report
+        // text names the worker host and its addresses —
+        // in-app report only, never logcat.
         reports[host.lowercase()] = System.currentTimeMillis() to text
     }
 

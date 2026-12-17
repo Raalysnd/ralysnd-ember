@@ -2120,6 +2120,7 @@ class _XraySection extends StatelessWidget {
             ),
           const SizedBox(width: 8),
           MapToggle(
+            label: entry.name,
             value: pick.enabled,
             onChanged: (v) async => _saveServicePick(
               ServiceExceptionPick(
@@ -2555,15 +2556,14 @@ class _XraySection extends StatelessWidget {
               // Off (the default), a TrustTunnel profile
               // refuses at connect in plain words and
               // nothing else changes; on, the TrustTunnel
-              // engine serves tt:// profiles. Literal
-              // English, the engine-switch precedent.
+              // engine serves tt:// profiles. Build 2206
+              // (rescan C6): localized, en+fa — the literal-
+              // English engine-switch precedent is retired.
               MapSettingRow(
-                label: 'TrustTunnel engine',
-                subtitle:
-                    'Serves TrustTunnel (tt://) profiles '
-                    'through the bundled TrustTunnel engine '
-                    '(HTTP/2 and HTTP/3). Off: a TrustTunnel '
-                    'profile will not connect.',
+                label: AppLocalizations.of(context)
+                    .emberSettingsTrustTunnelEngine,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsServesTrustTunnelProfilesThrough,
                 trailing: MapToggle(
                   value: s.trustTunnelEnabled,
                   onChanged: (v) async {
@@ -2578,16 +2578,12 @@ class _XraySection extends StatelessWidget {
               // on, profiles Concord can express are
               // dialed by the Concord Rust core
               // (concord-net, GPL-3.0) instead of the
-              // Xray core. Literal English, the
-              // engine-switch precedent.
+              // Xray core. Build 2206 (rescan C6):
+              // localized, en+fa.
               MapSettingRow(
-                label: 'Concord engine',
-                subtitle:
-                    'Dial V2Ray profiles through the Concord '
-                    'Rust core (concord-net) instead of the '
-                    'Xray core. Profiles it cannot express '
-                    'keep their normal engine. Off: nothing '
-                    'changes.',
+                label: AppLocalizations.of(context).emberSettingsConcordEngine,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsDialV2rayProfilesThrough,
                 trailing: MapToggle(
                   value: s.concordEnabled,
                   onChanged: (v) async {
@@ -3681,7 +3677,8 @@ class _XraySection extends StatelessWidget {
                           },
                         ),
                         EmberChip(
-                          label: 'DoQ (QUIC, direct)',
+                          label: AppLocalizations.of(context)
+                              .emberSettingsDoqQuicDirect,
                           selected: s.remoteDnsProto == 'doq',
                           onTap: () async {
                             s.remoteDnsProto = 'doq';
@@ -3689,7 +3686,8 @@ class _XraySection extends StatelessWidget {
                           },
                         ),
                         EmberChip(
-                          label: 'TCP (port 53)',
+                          label: AppLocalizations.of(context)
+                              .emberSettingsTcpPort53,
                           selected: s.remoteDnsProto == 'tcp',
                           onTap: () async {
                             s.remoteDnsProto = 'tcp';

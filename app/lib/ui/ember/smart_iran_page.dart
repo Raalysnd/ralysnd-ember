@@ -374,7 +374,7 @@ class _AppRow extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 8),
-            EmberToggle(value: outside, onChanged: onChanged),
+            EmberToggle(label: app.label, value: outside, onChanged: onChanged),
           ],
         ),
       ),
