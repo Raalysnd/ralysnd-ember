@@ -203,21 +203,15 @@ func TestGooglePushGoesDirectlyElseThroughPort443(t *testing.T) {
 		t.Fatal(err)
 	}
 	_ = conn.Close()
-	if !slices.Equal(dialed, []string{"mtalk.google.com:5228"}) || len(upstream.targets) != 0 {
-		t.Fatalf("direct dials %v, through Mozilla %v; want the push server directly", dialed, upstream.targets)
-	}
-
-	reachable, dialed = false, nil
-	_, _ = routed.OpenTunnel("mtalk.google.com:5228")
 	_, _ = routed.OpenTunnel("alt2-mtalk.google.com:5229")
-	if !slices.Equal(dialed, []string{"mtalk.google.com:5228"}) {
-		t.Fatalf("direct dials %v; after a failure the next one must not try directly", dialed)
+	if len(dialed) != 0 {
+		t.Fatalf("direct dials %v; the push server must not go directly", dialed)
 	}
 	want := []string{"mtalk.google.com:443", "alt2-mtalk.google.com:443"}
 	if !slices.Equal(upstream.targets, want) {
 		t.Fatalf("through Mozilla %v, want %v", upstream.targets, want)
 	}
-	if c := routed.Counts(); c.Direct != 1 || c.Proxy != 2 {
+	if c := routed.Counts(); c.Direct != 0 || c.Proxy != 2 {
 		t.Fatalf("counts %+v", c)
 	}
 

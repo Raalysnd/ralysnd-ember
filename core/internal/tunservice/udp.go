@@ -34,6 +34,8 @@ const (
 	udpAssociateTimeout = 5 * time.Second
 	// udpAssociateRetry is how long packets are dropped after that failed.
 	udpAssociateRetry = 2 * time.Second
+	// maxUDPPeers bounds a flow's peer maps.
+	maxUDPPeers = 1024
 )
 
 // packetFlow is the part of tunstack.PacketFlow the relay uses; tests fake
@@ -105,6 +107,9 @@ func (r *udpRelay) sendDirect(dst netip.AddrPort, p []byte) {
 		return
 	}
 	r.mu.Lock()
+	if len(r.back) >= maxUDPPeers {
+		r.back = map[netip.AddrPort]netip.AddrPort{}
+	}
 	r.back[peer] = dst
 	r.mu.Unlock()
 	_, _ = conn.WriteToUDPAddrPort(p, peer)
@@ -122,6 +127,9 @@ func (r *udpRelay) sendVPN(dst netip.AddrPort, p []byte) {
 		return
 	}
 	r.mu.Lock()
+	if len(r.vpnBack) >= maxUDPPeers {
+		r.vpnBack = map[string]netip.AddrPort{}
+	}
 	r.vpnBack[target] = dst
 	r.mu.Unlock()
 	if err := a.Send(target, p); err != nil {
@@ -217,6 +225,9 @@ func (r *udpRelay) resolve(dst netip.AddrPort) (netip.AddrPort, bool) {
 			break
 		}
 	}
+	if len(r.names) >= maxUDPPeers {
+		r.names = map[netip.Addr]netip.Addr{}
+	}
 	r.names[addr] = peer
 	return netip.AddrPortFrom(peer, dst.Port()), true
 }
@@ -252,10 +263,20 @@ func (r *udpRelay) readBack(conn *net.UDPConn) {
 		from = netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 		r.mu.Lock()
 		to, ok := r.back[from]
+		if !ok {
+			// Unsolicited: only from an address the app already sent
+			// to (a call's other end answering from another port).
+			// Anything else is dropped, never injected into the app.
+			for peer := range r.back {
+				if peer.Addr() == from.Addr() {
+					to, ok = from, true
+					break
+				}
+			}
+		}
 		r.mu.Unlock()
 		if !ok {
-			// A peer the app never sent to (a call's other end): as it is.
-			to = from
+			continue
 		}
 		_ = r.flow.Write(b[:n], to)
 	}

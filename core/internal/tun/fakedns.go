@@ -6,6 +6,7 @@
 package tun
 
 import (
+	"crypto/rand"
 	"encoding/binary"
 	"errors"
 	"io"
@@ -32,9 +33,11 @@ type FakeDNS struct {
 	mu     sync.Mutex
 	byName map[string]netip.Addr
 	byAddr map[netip.Addr]string
-	// next is the offset of the next address to hand out in fakeRange;
-	// offsets run from first to size-2, then start again at first.
-	next, first, size uint32
+	// next is the offset of the next address to hand out in fakeRange.
+	// step is odd, so offsets cycle the whole range; on the desktop
+	// both start and step are random per session, so one app cannot
+	// guess another's fake addresses from its own.
+	next, first, size, step uint32
 	// fixed names get these real addresses instead (A and AAAA).
 	fixed map[string][]netip.Addr
 }
@@ -52,6 +55,12 @@ var DesktopNet = netip.MustParsePrefix("198.18.0.0/30")
 // internet access.
 func NewDesktopFakeDNS() *FakeDNS {
 	f := newFakeDNS(4, 1<<(32-fakeRange.Bits()))
+	var b [8]byte
+	if _, err := rand.Read(b[:]); err == nil {
+		span := f.size - 1 - f.first
+		f.next = f.first + binary.BigEndian.Uint32(b[:4])%span
+		f.step = binary.BigEndian.Uint32(b[4:])%span | 1
+	}
 	f.fixed = map[string][]netip.Addr{
 		"dns.msftncsi.com": {netip.MustParseAddr("131.107.255.255"), netip.MustParseAddr("fd3e:4f5a:5b81::1")},
 	}
@@ -67,6 +76,7 @@ func newFakeDNS(first, size uint32) *FakeDNS {
 		next:   first,
 		first:  first,
 		size:   size,
+		step:   1,
 	}
 }
 
@@ -98,10 +108,8 @@ func (f *FakeDNS) addrFor(name string) netip.Addr {
 	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
 	n += f.next
 	addr := netip.AddrFrom4([4]byte{byte(n >> 24), byte(n >> 16), byte(n >> 8), byte(n)})
-	f.next++
-	if f.next >= f.size-1 { // not the broadcast address
-		f.next = f.first
-	}
+	span := f.size - 1 - f.first
+	f.next = f.first + (f.next-f.first+f.step)%span
 	if old, ok := f.byAddr[addr]; ok {
 		delete(f.byName, old)
 	}

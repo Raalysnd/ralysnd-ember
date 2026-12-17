@@ -27,14 +27,6 @@ var ErrThisMachine = fmt.Errorf("%w: the proxy does not connect to this machine 
 // directDialTimeout bounds a direct connection.
 const directDialTimeout = 15 * time.Second
 
-// pushDirectTimeout bounds the direct try of Google's push server, and
-// pushThroughMozillaFor is how long its connections then go through Mozilla
-// without trying directly again.
-const (
-	pushDirectTimeout     = 5 * time.Second
-	pushThroughMozillaFor = 10 * time.Minute
-)
-
 // RouteCounts counts connections by route since the proxy started.
 type RouteCounts struct {
 	Proxy   int64 `json:"proxy"`
@@ -59,11 +51,8 @@ type RoutedOpener struct {
 	// exchange answers the DNS a client sends through the proxy, which
 	// Mozilla does not carry (DNSPort), with DNS over HTTPS through
 	// Mozilla; tests replace it.
-	exchange ExchangeFunc
-	dnsNoted atomic.Bool
-	// pushViaMozillaUntil (Unix nanoseconds) is set when Google's push
-	// server could not be reached directly (openPush).
-	pushViaMozillaUntil      atomic.Int64
+	exchange                 ExchangeFunc
+	dnsNoted                 atomic.Bool
 	proxied, direct, blocked atomic.Int64
 	meter                    *trafficMeter
 	// closed: the engine stopped, and its clients' UDP associations must end,
@@ -94,10 +83,11 @@ func remoteDirectDial(ctx context.Context, network, address string) (net.Conn, e
 }
 
 // refuseThisMachine keeps clients on other devices, when the proxy is
-// shared, off this machine's own services (the dashboard among them) and
-// off link-local addresses (a cloud server's metadata service,
-// 169.254.169.254): a direct route never connects to a loopback,
-// unspecified, or link-local address, whatever name led there. It runs on
+// shared, off this machine's own services (the dashboard among them), off
+// link-local addresses (a cloud server's metadata service,
+// 169.254.169.254), and off the private LAN behind the proxy: a direct
+// route for a remote client never connects to a loopback, unspecified,
+// link-local, or private address, whatever name led there. It runs on
 // the resolved address. A client on this machine reaches those anyway.
 func refuseThisMachine(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
@@ -105,7 +95,10 @@ func refuseThisMachine(_, address string, _ syscall.RawConn) error {
 		return err
 	}
 	if ip, err := netip.ParseAddr(host); err == nil {
-		if ip = ip.Unmap(); ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() {
+		// Private/ULA too: a shared proxy must not become a way for
+		// other devices to scan or reach the LAN behind it. Checked
+		// on the resolved address, so a name cannot rebind into it.
+		if ip = ip.Unmap(); ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsPrivate() {
 			return ErrThisMachine
 		}
 	}
@@ -251,38 +244,10 @@ func Carried(host, port string) bool {
 	return PortAllowed(port) || strings.EqualFold(authority, githubSSH)
 }
 
-// openPush connects to Google's push server directly: it keeps one long
-// connection open for the notifications of every app, which then neither
-// waits for nor breaks with the connection to Mozilla. When it cannot be
-// reached directly within pushDirectTimeout, it and the next ones go
-// through Mozilla on port 443 for pushThroughMozillaFor. ok is false when
-// the connection is to go through Mozilla.
-func (o *RoutedOpener) openPush(authority, clientKey string) (conn net.Conn, ok bool) {
-	if time.Now().UnixNano() < o.pushViaMozillaUntil.Load() {
-		return nil, false
-	}
-	dial := o.dial
-	if remoteClient(clientKey) && o.dialRemote != nil {
-		dial = o.dialRemote
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), pushDirectTimeout)
-	defer cancel()
-	conn, err := dial(ctx, "tcp", authority)
-	if err != nil {
-		o.pushViaMozillaUntil.Store(time.Now().Add(pushThroughMozillaFor).UnixNano())
-		// Once a run is enough: the network does not change its mind
-		// every ten minutes.
-		logPush := logx.Debug
-		if pushViaMozillaLogged.CompareAndSwap(false, true) {
-			logPush = logx.Info
-		}
-		logPush("Google's push server could not be reached directly; notifications go through Mozilla for %s at a time target=%s err=%s", pushThroughMozillaFor, logx.Target(authority), logx.Err(err))
-		return nil, false
-	}
-	o.direct.Add(1)
-	logx.Debug("Google's push server directly target=%s", logx.Target(authority))
-	return countRouted(conn, &o.meter.directUp, &o.meter.directDown, RouteDirect), true
-}
+// Google's push server goes through Mozilla on port 443
+// (throughMozilla), never directly: a direct connection would tell
+// Google and the local network this device's real address for the sake
+// of notifications.
 
 // OpenTunnelForClient keeps the client affinity of the upstream pool.
 func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Conn, error) {
@@ -313,11 +278,6 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 			return nil, ErrBlockedByRule
 		}
 	}
-	if _, push := pushServer(authority); push {
-		if conn, ok := o.openPush(authority, clientKey); ok {
-			return conn, nil
-		}
-	}
 	o.proxied.Add(1)
 	if _, port, err := net.SplitHostPort(authority); err == nil && port == DNSPort && o.exchange != nil {
 		if o.dnsNoted.CompareAndSwap(false, true) {
@@ -341,7 +301,3 @@ func (o *RoutedOpener) OpenTunnelForClient(authority, clientKey string) (net.Con
 	}
 	return countRouted(conn, &o.meter.up, &o.meter.down, RouteVPN), nil
 }
-
-// pushViaMozillaLogged is set once the push server's being unreachable was
-// logged at Info.
-var pushViaMozillaLogged atomic.Bool

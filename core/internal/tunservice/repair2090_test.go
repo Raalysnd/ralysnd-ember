@@ -102,3 +102,13 @@ func TestProgramPathExactAndOnlyFailClosed(t *testing.T) {
 		t.Fatal("unidentified program went direct in only-mode")
 	}
 }
+
+// Medium: only IPv6-plausible open errors retry without IPv6.
+func TestIPv6DisabledError(t *testing.T) {
+	if !ipv6DisabledError(errors.New("set ipv6 address: Element not found.")) {
+		t.Fatal("ipv6 error not recognised")
+	}
+	if ipv6DisabledError(errors.New("access denied")) {
+		t.Fatal("unrelated error would retry without IPv6")
+	}
+}

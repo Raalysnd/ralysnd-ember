@@ -47,14 +47,14 @@ func (d *Daemon) hasLocalToken(r *http.Request) bool {
 // loadSessionKey reads the key that signs dashboard sessions, creating a
 // random one the first time; replacing the file signs everyone out.
 func loadSessionKey(path string) ([]byte, error) {
-	if data, err := os.ReadFile(path); err == nil && len(data) == 32 {
+	if data, err := securefile.ReadSecret(path); err == nil && len(data) == 32 {
 		return data, nil
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	if err := securefile.WritePrivate(path, key); err != nil {
+	if err := securefile.WriteSecret(path, key); err != nil {
 		return nil, err
 	}
 	return key, nil

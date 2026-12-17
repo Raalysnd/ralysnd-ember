@@ -57,9 +57,10 @@ func readProxySetting(k registry.Key) proxySetting {
 }
 
 func writeProxySetting(k registry.Key, p proxySetting) error {
-	enabled := uint32(0)
-	if p.enabled {
-		enabled = 1
+	// Disable first, enable last: a partial write never leaves an
+	// enabled proxy pointing at a half-written server.
+	if err := k.SetDWordValue("ProxyEnable", 0); err != nil {
+		return err
 	}
 	if err := k.SetStringValue("ProxyServer", p.server); err != nil {
 		return err
@@ -74,7 +75,38 @@ func writeProxySetting(k registry.Key, p proxySetting) error {
 	} else if err := k.SetStringValue("AutoConfigURL", p.script); err != nil {
 		return err
 	}
+	enabled := uint32(0)
+	if p.enabled {
+		enabled = 1
+	}
 	return k.SetDWordValue("ProxyEnable", enabled)
+}
+
+// readBackup reads the saved previous setting. A corrupt backup (wrong
+// types, absurd lengths, another owner's marker) restores to "no proxy"
+// rather than to a half-read setting.
+func readBackup(server string) proxySetting {
+	backup, err := registry.OpenKey(registry.CURRENT_USER, backupKey, registry.QUERY_VALUE)
+	if err != nil {
+		return proxySetting{}
+	}
+	defer backup.Close()
+	if owner, _, err := backup.GetStringValue("Owner"); err == nil && owner != "" && owner != "firefox-vpn-core:"+server {
+		return proxySetting{}
+	}
+	on, _, err1 := backup.GetIntegerValue("ProxyEnable")
+	srv, _, err2 := backup.GetStringValue("ProxyServer")
+	override, _, err3 := backup.GetStringValue("ProxyOverride")
+	script, _, err4 := backup.GetStringValue("AutoConfigURL")
+	for _, err := range []error{err1, err2, err3, err4} {
+		if err != nil && !errors.Is(err, registry.ErrNotExist) {
+			return proxySetting{}
+		}
+	}
+	if on > 1 || len(srv) > 1024 || len(override) > 4096 || len(script) > 2048 {
+		return proxySetting{}
+	}
+	return proxySetting{enabled: on == 1, server: srv, override: override, script: script}
 }
 
 // isOurs reports whether p is the setting this program makes for the
@@ -102,12 +134,16 @@ func setSystemProxy(server string) error {
 			return err
 		}
 		err = writeProxySetting(backup, current)
+		if err == nil {
+			err = backup.SetStringValue("Owner", "firefox-vpn-core:"+server)
+		}
 		backup.Close()
 		if err != nil {
 			return err
 		}
 	}
 	if err := writeProxySetting(k, next); err != nil {
+		_ = writeProxySetting(k, current) // roll the partial write back
 		return err
 	}
 	announceProxyChange()
@@ -126,11 +162,7 @@ func restoreSystemProxy(server string) error {
 	if !readProxySetting(k).isOurs(server) {
 		return nil
 	}
-	var previous proxySetting
-	if backup, err := registry.OpenKey(registry.CURRENT_USER, backupKey, registry.QUERY_VALUE); err == nil {
-		previous = readProxySetting(backup)
-		backup.Close()
-	}
+	previous := readBackup(server)
 	if previous.isOurs(server) {
 		previous = proxySetting{}
 	}
@@ -205,9 +237,9 @@ var announceProxyChange = func() {
 // (the arman shape — backup/restore + WinINET announce); these
 // wrappers are the only added surface, so a rebase re-applies
 // them onto HEAD with the rest of the Ember glue.
-func SetSystemProxy(server string) error { return setSystemProxy(server) }
+func SetSystemProxy(server string) error     { return setSystemProxy(server) }
 func RestoreSystemProxy(server string) error { return restoreSystemProxy(server) }
-func ClearSystemProxy() error { return clearSystemProxy() }
+func ClearSystemProxy() error                { return clearSystemProxy() }
 
 // SystemProxyState reports the current setting for server: the
 // raw ProxyServer value, whether the proxy is enabled, whether

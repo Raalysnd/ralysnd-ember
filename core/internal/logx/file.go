@@ -138,9 +138,9 @@ func (f *dailyFile) Close() error {
 	return err
 }
 
-// pruneLogs deletes the day files older than keepLogDays days counted back
-// from today, and log files of other names left by older versions. Other
-// files in the folder are kept.
+// pruneLogs deletes only this program's own day files
+// (firefox-vpn-YYYY-MM-DD.log) older than keepLogDays days. Any other
+// file, same prefix or not, is kept.
 func pruneLogs(dir string, today time.Time) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -150,15 +150,12 @@ func pruneLogs(dir string, today time.Time) {
 	oldest := time.Date(y, m, d-(keepLogDays-1), 0, 0, 0, 0, today.Location())
 	for _, entry := range entries {
 		name := entry.Name()
-		prefix := logFilePrefix
-		if strings.HasPrefix(name, legacyLogFilePrefix) {
-			prefix = legacyLogFilePrefix
-		}
-		if !entry.Type().IsRegular() || !strings.HasPrefix(name, prefix) {
+		if !entry.Type().IsRegular() || !strings.HasPrefix(name, logFilePrefix+"-") || !strings.HasSuffix(name, logFileSuffix) {
 			continue
 		}
-		day, err := time.ParseInLocation(dayLayout, strings.TrimSuffix(strings.TrimPrefix(name, prefix+"-"), logFileSuffix), today.Location())
-		if err == nil && strings.HasSuffix(name, logFileSuffix) && !day.Before(oldest) {
+		dayText := strings.TrimSuffix(strings.TrimPrefix(name, logFilePrefix+"-"), logFileSuffix)
+		day, err := time.ParseInLocation(dayLayout, dayText, today.Location())
+		if err != nil || day.Format(dayLayout) != dayText || !day.Before(oldest) {
 			continue
 		}
 		_ = os.Remove(filepath.Join(dir, name))

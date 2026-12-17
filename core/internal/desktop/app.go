@@ -277,7 +277,13 @@ func runHosted(svc hostedService, stop <-chan string, loop func(context.Context)
 		logx.Error("app: the service stopped err=%s", logx.Err(err))
 	}
 	cancel()
-	<-loopDone
+	// Cleanup (system-proxy restore) must not wait forever on a hung
+	// loop: bound the wait, then restore anyway.
+	select {
+	case <-loopDone:
+	case <-time.After(5 * time.Second):
+		logx.Warn("app: the session loop did not stop; restoring the system proxy anyway")
+	}
 	cleanup()
 	svc.Shutdown()
 	logx.Info("app: stopped")

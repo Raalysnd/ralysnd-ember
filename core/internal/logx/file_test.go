@@ -61,7 +61,8 @@ func TestDailyLogFiles(t *testing.T) {
 }
 
 // A week of files is kept; when the eighth day starts the oldest file is
-// deleted. Log files of older versions go, other files stay.
+// deleted. Only this program's own day files are pruned; every other
+// file stays, same prefix or not.
 func TestLogsKeptForOneWeek(t *testing.T) {
 	set := fakeClock(t, day(10))
 	dir := filepath.Join(t.TempDir(), "logs")
@@ -84,7 +85,7 @@ func TestLogsKeptForOneWeek(t *testing.T) {
 	}
 	defer f.Close()
 	want := []string{"firefox-vpn-2026-03-04.log", "firefox-vpn-2026-03-05.log", "firefox-vpn-2026-03-06.log", "firefox-vpn-2026-03-07.log",
-		"firefox-vpn-2026-03-08.log", "firefox-vpn-2026-03-09.log", "firefox-vpn-2026-03-10.log", "notes.txt"}
+		"firefox-vpn-2026-03-08.log", "firefox-vpn-2026-03-09.log", "firefox-vpn-2026-03-10.log", "firefox-vpn.log", "firefox-vpn.log.3", "notes.txt"}
 	if got := logNames(t, dir); strings.Join(got, " ") != strings.Join(want, " ") {
 		t.Fatalf("files = %v", got)
 	}
@@ -94,7 +95,7 @@ func TestLogsKeptForOneWeek(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := logNames(t, dir)
-	if len(got) != 8 || got[0] != "firefox-vpn-2026-03-05.log" || got[6] != "firefox-vpn-2026-03-11.log" {
+	if len(got) != 10 || got[0] != "firefox-vpn-2026-03-05.log" || got[6] != "firefox-vpn-2026-03-11.log" {
 		t.Fatalf("after the eighth day started: %v", got)
 	}
 }

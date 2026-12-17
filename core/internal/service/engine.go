@@ -135,7 +135,10 @@ func (d *Daemon) startEngine() (*proxyEngine, error) {
 	socks.Notices = d.notices
 	socks.Conns, socks.Transport = d.conns, engine.currentTransport
 	if socks.Auth == nil && !hostIsLoopbackListen(cfg.Proxy.Listen) {
-		logx.Warn("the SOCKS5 proxy is reachable from other devices without a password; set proxy.username and proxy.password listen=%s", cfg.Proxy.Listen)
+		// Fail closed: an unauthenticated SOCKS proxy reachable from
+		// other devices is an open relay into this machine and LAN.
+		_ = ln.Close()
+		return nil, errors.New("the SOCKS5 proxy is reachable from other devices without a password; set proxy.username and proxy.password")
 	}
 	go proxy.ServeSOCKS(ln, socks)
 	tunUser, tunPassword := d.tunCredentials()

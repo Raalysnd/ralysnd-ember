@@ -20,8 +20,8 @@ import (
 // The Firefox Account password is kept so that an account whose tokens
 // were revoked can sign in again without the user typing it. It is
 // encrypted with AES-256-GCM under a random key stored next to the
-// accounts (secret.key). That keeps it out of plain sight in the JSON
-// files; anyone holding the whole data folder can still decrypt it.
+// accounts (secret.key), itself DPAPI-protected for the current user
+// on Windows (securefile.WriteSecret), as is credentials.json.
 
 const (
 	secretKeyFileName = "secret.key"
@@ -92,7 +92,7 @@ func (s *Store) HasPassword(id string) bool {
 // secretKeyLocked returns the encryption key, creating it on first use.
 func (s *Store) secretKeyLocked() ([]byte, error) {
 	path := filepath.Join(s.dir, secretKeyFileName)
-	data, err := os.ReadFile(path)
+	data, err := securefile.ReadSecret(path)
 	if err == nil {
 		key, err := hex.DecodeString(strings.TrimSpace(string(data)))
 		if err != nil || len(key) != 32 {
@@ -107,7 +107,7 @@ func (s *Store) secretKeyLocked() ([]byte, error) {
 	if _, err := rand.Read(key); err != nil {
 		return nil, err
 	}
-	if err := securefile.WritePrivate(path, []byte(hex.EncodeToString(key)+"\n")); err != nil {
+	if err := securefile.WriteSecret(path, []byte(hex.EncodeToString(key)+"\n")); err != nil {
 		return nil, err
 	}
 	return key, nil
@@ -165,7 +165,7 @@ type credentialsFile struct {
 
 func (s *Store) readCredentialsFileLocked(id string) (credentialsFile, error) {
 	var file credentialsFile
-	data, err := os.ReadFile(filepath.Join(s.dir, id, credentialsFileName))
+	data, err := securefile.ReadSecret(filepath.Join(s.dir, id, credentialsFileName))
 	if err != nil {
 		return file, err
 	}
@@ -180,5 +180,5 @@ func (s *Store) writeCredentialsFileLocked(id string, file credentialsFile) erro
 	if err != nil {
 		return err
 	}
-	return securefile.WritePrivate(filepath.Join(s.dir, id, credentialsFileName), append(data, '\n'))
+	return securefile.WriteSecret(filepath.Join(s.dir, id, credentialsFileName), append(data, '\n'))
 }

@@ -112,7 +112,7 @@ type TunProgram struct {
 	// VPN. For a call or a game on a UDP port Mozilla does not carry.
 	UDPOnly bool `json:"udp_only,omitempty"`
 	// Path is where the program was when it was chosen, for the settings
-	// to show; only Name decides, so a program that moved still matches.
+	// to show; Path, when set, decides exactly: a same-named program elsewhere does not match.
 	Path string `json:"path,omitempty"`
 }
 
@@ -214,7 +214,7 @@ type Proxy struct {
 	// and IPv6 when IPv4 does not connect; "dual" both at once (dual-stack);
 	// "ipv6_first" IPv6 first, then IPv4; "ipv4" and "ipv6" keep to one.
 	// Empty is "auto".
-	IPVersion           string `json:"ip_version,omitempty"`
+	IPVersion string `json:"ip_version,omitempty"`
 	// FastFailover (build 2105): when true, a first-connect failure
 	// blamed on the selected server retries the next server of the
 	// same location inside the same connect attempt (same city
@@ -229,8 +229,8 @@ type Proxy struct {
 	// behaviour, unchanged. The mid-session failover is not
 	// affected either way.
 	FastFailover        bool `json:"fast_failover"`
-	UpstreamConnections int    `json:"upstream_connections"`
-	MaxConnections      int    `json:"max_connections"`
+	UpstreamConnections int  `json:"upstream_connections"`
+	MaxConnections      int  `json:"max_connections"`
 	// IdleSleep, when not 0, lets the proxy sleep after this long without
 	// a connection through Mozilla: its upstream session closes and the
 	// account renews no proxy pass and checks no quota until the next
@@ -410,7 +410,7 @@ func Default() Config {
 		},
 		DNS: DNS{
 			Servers:          append([]string(nil), DefaultDNSServers...),
-			FallbackToSystem: true,
+			FallbackToSystem: false, // system DNS leaks queries and may be filtered; opt-in only
 		},
 		// Proxy only until the user chooses the system proxy; the choice is
 		// kept here.
@@ -945,10 +945,28 @@ func validateListen(field, addr string) error {
 	if err != nil {
 		return fmt.Errorf("%s %q must be host:port: %w", field, addr, err)
 	}
-	if port == "" || (host != "" && net.ParseIP(host) == nil && host != "localhost") {
+	if host != "" && net.ParseIP(host) == nil && host != "localhost" {
 		return fmt.Errorf("%s %q must be an IP address and port", field, addr)
 	}
+	n, err := strconv.Atoi(port)
+	if err != nil || n < 0 || n > 65535 {
+		return fmt.Errorf("%s %q must have a port from 0 to 65535", field, addr)
+	}
 	return nil
+}
+
+// ListenIsLoopback reports whether a listen address answers only this
+// machine.
+func ListenIsLoopback(addr string) bool {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return false
+	}
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // DataDirName is the folder next to the executable that holds all

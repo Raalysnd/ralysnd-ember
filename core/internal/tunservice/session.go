@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -147,9 +148,11 @@ func newSession(s *Server, owner *tunapi.Conn, client string, protocol int, m tu
 		},
 	}
 	dev, err := s.openDevice(cfg)
-	if err != nil && !errors.Is(err, tunstack.ErrNoDriver) {
+	if err != nil && ipv6DisabledError(err) {
 		// IPv6 may be turned off on the computer (DisabledComponents), and
-		// the adapter then gets no IPv6 address.
+		// the adapter then gets no IPv6 address. Only an error that
+		// plausibly says so retries without IPv6; anything else is
+		// reported as itself instead of masked by a second failure.
 		logx.Warn("opening the TUN adapter with IPv6 failed; opening it without, with IPv6 blocked err=%s", logx.Err(err))
 		cfg.Inet6 = netip.Prefix{}
 		cfg.BlockIPv6 = true
@@ -319,4 +322,19 @@ func (s *session) forward(src, dst netip.AddrPort, accept func() (net.Conn, erro
 		return
 	}
 	tun.Relay(conn, upstream)
+}
+
+// ipv6DisabledError reports whether err plausibly means IPv6 is turned
+// off on the computer.
+func ipv6DisabledError(err error) bool {
+	if err == nil || errors.Is(err, tunstack.ErrNoDriver) {
+		return false
+	}
+	text := strings.ToLower(err.Error())
+	for _, hint := range []string{"ipv6", "inet6", "element not found", "address family", "disabledcomponents"} {
+		if strings.Contains(text, hint) {
+			return true
+		}
+	}
+	return false
 }

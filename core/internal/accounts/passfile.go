@@ -56,7 +56,7 @@ func (s *Store) SavePass(id string, pass *guardian.ProxyPassInfo) error {
 	if err := securefile.EnsurePrivateDir(filepath.Join(s.dir, id)); err != nil {
 		return err
 	}
-	return securefile.WritePrivate(filepath.Join(s.dir, id, passFileName), append(data, '\n'))
+	return securefile.WriteSecret(filepath.Join(s.dir, id, passFileName), append(data, '\n'))
 }
 
 // LoadPass returns the account's stored pass, rebuilt as a
@@ -67,7 +67,7 @@ func (s *Store) LoadPass(id string) (pass *guardian.ProxyPassInfo, ok bool, err 
 		return nil, false, err
 	}
 	s.mu.Lock()
-	data, err := os.ReadFile(filepath.Join(s.dir, id, passFileName))
+	data, err := securefile.ReadSecret(filepath.Join(s.dir, id, passFileName))
 	s.mu.Unlock()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, false, nil

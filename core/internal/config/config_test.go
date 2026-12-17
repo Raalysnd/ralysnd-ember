@@ -55,7 +55,7 @@ func TestLoadKeepsDefaultsForOmittedFields(t *testing.T) {
 	if cfg.Proxy.IdleSleep.Duration() != DefaultIdleSleep {
 		t.Fatalf("idle sleep defaults to 15 minutes, got %s", cfg.Proxy.IdleSleep.Duration())
 	}
-	if len(cfg.DNS.Servers) != len(DefaultDNSServers) || !cfg.DNS.FallbackToSystem {
+	if len(cfg.DNS.Servers) != len(DefaultDNSServers) || cfg.DNS.FallbackToSystem {
 		t.Fatalf("a config without a dns section must use the system resolver with fallback: %+v", cfg.DNS)
 	}
 }
@@ -616,7 +616,7 @@ func TestResetConnection(t *testing.T) {
 		got.Network.UpstreamProxy != "127.0.0.1:2080" || got.Network.UpstreamProxyEnabled {
 		t.Fatalf("the typed addresses: %+v", got.Network)
 	}
-	if !slices.Equal(got.DNS.Servers, def.DNS.Servers) || !got.DNS.FallbackToSystem || got.Tun.MTU != 0 {
+	if !slices.Equal(got.DNS.Servers, def.DNS.Servers) || got.DNS.FallbackToSystem || got.Tun.MTU != 0 {
 		t.Fatalf("dns or tun: %+v %+v", got.DNS, got.Tun)
 	}
 	if got.Proxy.Country != "de" || got.Proxy.Listen != "0.0.0.0:1080" ||

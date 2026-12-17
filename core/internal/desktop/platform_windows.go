@@ -49,8 +49,9 @@ func acquireSingleInstance(paths service.DataPaths) (release func(), ok bool) {
 		return func() {}, false
 	}
 	if err != nil {
-		// Without a mutex, prefer running over refusing to start.
-		return func() {}, true
+		// Fail closed: two hosts on one data folder fight over the
+		// system proxy and TUN.
+		return func() {}, false
 	}
 	return func() { _ = windows.CloseHandle(h) }, true
 }

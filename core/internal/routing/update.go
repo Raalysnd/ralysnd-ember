@@ -2,6 +2,8 @@ package routing
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -178,5 +180,44 @@ func downloadOne(ctx context.Context, client *http.Client, path, url string) err
 	if err := entries(data, func(string) bool { return true }, func(string, []byte) error { tags++; return nil }); err != nil || tags == 0 {
 		return fmt.Errorf("not a v2ray geo list (%d tags, %v)", tags, err)
 	}
+	if err := verifyChecksum(ctx, client, url, data); err != nil {
+		return err
+	}
 	return securefile.WritePrivate(path, data)
+}
+
+// verifyChecksum checks data against the publisher's .sha256sum file
+// beside the list, when one is published (Loyalsoldier does;
+// Chocolate4U's release branch does not, so a 404 proceeds — the list
+// is still parsed and bounded above). A published checksum that does
+// not match refuses the update and keeps the old list.
+func verifyChecksum(ctx context.Context, client *http.Client, url string, data []byte) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url+".sha256sum", nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return fmt.Errorf("fetching the checksum: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("HTTP %d fetching the checksum", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if err != nil {
+		return err
+	}
+	fields := strings.Fields(string(body))
+	if len(fields) == 0 || len(fields[0]) != 64 {
+		return fmt.Errorf("the published checksum is malformed")
+	}
+	sum := sha256.Sum256(data)
+	if !strings.EqualFold(fields[0], hex.EncodeToString(sum[:])) {
+		return fmt.Errorf("the list does not match its published checksum; keeping the old one")
+	}
+	return nil
 }
