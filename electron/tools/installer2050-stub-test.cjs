@@ -176,7 +176,12 @@ async function sectionCleanup() {
       installRoot: '/fake/install',
       fsx: {
         statSync: () => ({}),
-        readFileSync: () => JSON.stringify({ settings: { socksPort: 19090 } }),
+        // REPAIR 2090 (CI 50011300795): configuredSocksServer
+        // reads the state store async (fix2050 §I sync-IO
+        // audit) — the fixture carries the promises shape.
+        promises: {
+          readFile: async () => JSON.stringify({ settings: { socksPort: 19090 } }),
+        },
       },
       pollMs: 1, stopTimeoutMs: 20, goneTimeoutMs: 20,
     });

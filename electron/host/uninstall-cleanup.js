@@ -352,10 +352,17 @@ function createCleanup(deps) {
    * uninstall aborted on this duty. The failure line now
    * carries the helper's own output (killswitch shape) so a
    * future refusal names itself instead of only an exit code. */
-  function configuredSocksServer() {
-    if (!deps.installRoot || typeof fsx.readFileSync !== 'function') return null;
+  /* REPAIR 2090 (CI 50011300795): async read — the sync read
+   * this shipped with was an undispositioned sync-IO site
+   * (fix2050 §I audit) and restoreSystemProxy is already
+   * async, so there is no reason to block on it. A stub fsx
+   * without promises.readFile degrades exactly as the old
+   * missing-readFileSync guard did: null, known ports run. */
+  async function configuredSocksServer() {
+    if (!deps.installRoot || !fsx.promises ||
+        typeof fsx.promises.readFile !== 'function') return null;
     try {
-      const raw = fsx.readFileSync(
+      const raw = await fsx.promises.readFile(
         path.join(deps.installRoot, 'user-data', 'ember-state.json'), 'utf8');
       const port = Number(JSON.parse(raw)?.settings?.socksPort);
       if (Number.isInteger(port) && port >= 1024 && port <= 65535) {
@@ -381,7 +388,7 @@ function createCleanup(deps) {
         ') — attempting the system proxy restore anyway');
     }
     const servers = ['socks=127.0.0.1:10808', 'socks=127.0.0.1:20862'];
-    const configured = configuredSocksServer();
+    const configured = await configuredSocksServer();
     if (configured && !servers.includes(configured)) servers.push(configured);
     for (const server of servers) {
       const r = await run(helper, ['restore', '--server', server]);
