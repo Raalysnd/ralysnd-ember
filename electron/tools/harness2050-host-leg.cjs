@@ -359,7 +359,7 @@ async function launchPackagedHost(installRoot, extraEnv) {
    * capture file instead of stdio:'ignore' (nobody's). */
   const t0 = Date.now();
   const { child, hostState, capturePath } = spawnCaptured(exe, HOST_LAUNCH_ARGS, {
-    env: { ...process.env, EMBER2050_TEST: '1', ...(extraEnv || {}) },
+    env: { ...process.env, EMBER2050_TEST: '1', EMBER2050_TEST_ALLOW_PACKAGED: '1', ...(extraEnv || {}) },
     capturePath: captureFilePath(),
   });
   const hostPid = child.pid;
@@ -409,7 +409,7 @@ async function launchDetachedPackagedHost(installRoot, extraEnv) {
   }
   const t0 = Date.now();
   const { child, hostState, capturePath } = spawnDetached(exe, HOST_LAUNCH_ARGS, {
-    env: { ...process.env, EMBER2050_TEST: '1', ...(extraEnv || {}) },
+    env: { ...process.env, EMBER2050_TEST: '1', EMBER2050_TEST_ALLOW_PACKAGED: '1', ...(extraEnv || {}) },
     capturePath: captureFilePath(),
   });
   const hostPid = child.pid;

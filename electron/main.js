@@ -607,10 +607,13 @@ const wininetProxySeam = process.platform === 'win32' ? {
  * is never called, and no listener or token file exists. The
  * start itself happens in whenReady (below). */
 const testControl = createTestControl({
-  /* REPAIR 2091 (Low): EMBER2050_TEST is dev/test only — a
-   * packaged build never opens the test-control surface, even
-   * with the flag inherited into its environment. */
-  log: hostLog, hostLogPath: hostLog.filePath, env: app.isPackaged ? {} : process.env,
+  /* REPAIR 2091 (Low): EMBER2050_TEST alone never opens the
+   * test-control surface in a packaged build (inherited-env
+   * attack); CI's TierB harness must ALSO set the explicit
+   * EMBER2050_TEST_ALLOW_PACKAGED=1. Surface stays loopback +
+   * per-run token file beside the host log. */
+  log: hostLog, hostLogPath: hostLog.filePath,
+  env: (!app.isPackaged || process.env.EMBER2050_TEST_ALLOW_PACKAGED === '1') ? process.env : {},
   call: hostCall,
   /* FIX ROUND 2 (W-e): the observable state read behind
    * test.stateValue — the host's own loadState() (the same
