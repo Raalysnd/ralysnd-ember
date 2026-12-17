@@ -73,7 +73,11 @@ async function bridgeArgs(perApp) {
     throws(() => identifyLanternAdapter([{ index: 9, alias: 'A' }, { index: 10, alias: 'B' }], base), /refusing to guess/));
   check('H-3 no baseline refused by name',
     throws(() => identifyLanternAdapter([], null), /no pre-connect adapter baseline/));
-  const corePaths = { root: 'C:\\Ember', path: (k) => 'C:\\Ember\\' + k + '.exe' };
+  /* REPAIR 2090 H6 audit: the real core-paths table, so
+   * withExeKey maps the production exe path to its key
+   * exactly as on the packaged host. */
+  const { createCorePaths } = require('../host/core-paths.js');
+  const corePaths = createCorePaths('C:\\Ember');
   const target = resolveKillSwitchTarget('lantern', {
     ifTable: () => [{ index: 1, alias: 'Wi-Fi' }, { index: 9, alias: 'Lantern' }],
     lanternBaseline: base, corePaths,
@@ -98,7 +102,12 @@ async function bridgeArgs(perApp) {
     adapterBytes: (i) => ({ up: 5000, down: 9000, ok: i === 9 }),
     killswitchRun: async (verb, t) => { armedWith = t; return { armed: true }; },
   });
-  await router('lantern.start', {});
+  /* Production renderer shape (H6 allowlist): bare {} /
+   * args ['run'] would be refused by the real proc-manager. */
+  await router('lantern.start', { exe: corePaths.path('lanternd'),
+    args: ['run', '--data-path', 'C:\\ProgramData\\Lantern',
+      '--log-path', 'C:\\ProgramData\\Lantern\\logs'],
+    env: {}, workDir: path.dirname(corePaths.path('lanternd')) });
   await router('killswitch.arm', { engine: 'lantern' });
   check('H-3 router arms Lantern on the diff-identified adapter',
     armedWith && armedWith.interfaceIndex === 9, JSON.stringify(armedWith));

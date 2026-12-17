@@ -2265,10 +2265,15 @@ function partC() {
    * REPAIR 2090 re-pin (recorded reason): lantern-manager gained
    * per-send pipe re-authentication (TOCTOU) + h2c error handling
    * (host hardening lane); lantern2050 expectations updated to
-   * match. The other two files are untouched. */
+   * match. The other two files are untouched.
+   * REPAIR 2090 re-pin 2 (CI 50000300979 H6 fixture audit):
+   * lantern2050's mgr.start workDir fixture is now the engine
+   * folder (production shape; a tmp workDir is refused by the
+   * real proc-manager allowlist) + its assertion. No other
+   * pinned file touched. */
   const v2059 = {
     'electron/host/lantern-manager.js': 'af4bf7466411a40abdc9662d1f9d5c71e8fe698893bc6ef929e71e39de73f23d',
-    'electron/tools/lantern2050-stub-test.cjs': '9aa3ef521b762b21e38c961ec2c08604de9d74dc5566f16c65c0b6a9bf02e766',
+    'electron/tools/lantern2050-stub-test.cjs': '50603a1ea8dcb852806d8d90fa5eca8a7474947ccae4cdfa0c7a0a78e970e416',
     'electron/tools/repair2057-lantern-stub-test.cjs': 'fde2c96ceb35d7174582938b02ad0f3ced540131fb37de6c1f0513add51b00f2',
     'electron/tools/harness2050-lantern-leg.cjs': 'b26fcc483658a1852995191c094fca6edb360d4d1db6e4e4b1c3969702034b39',
   };

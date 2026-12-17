@@ -686,7 +686,13 @@ async function buildHost() {
     reaper: createReaper({ log: hostLog }), emit: emitSvcEvent,
     skipSpawnDir: isLanternDataPath,
   });
-  tunManager = new TunManager({ proc: procManager, log: hostLog, emit: emitSvcEvent, appExeName: 'node' });
+  /* REPAIR 2090 H6 audit: mirror main.js — corePaths so the
+   * bridge argv carries -trust <xray path> for a known-core
+   * skip (production shape, H6-allowlisted), and the packaged
+   * appExeName: 'node' as a mozilla-session -skip is refused
+   * by the allowlist (skip names must be *.exe). */
+  tunManager = new TunManager({ proc: procManager, corePaths, log: hostLog, emit: emitSvcEvent,
+    appExeName: 'Ralysnd Ember.exe' });
   lanternManager = new LanternManager({ corePaths, log: hostLog, procManager });
   let _mozillaCoreProcess = null;
   function mozillaCoreProcess() {

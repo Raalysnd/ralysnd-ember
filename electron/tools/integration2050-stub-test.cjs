@@ -306,7 +306,10 @@ function sectionScanRound2() {
  * — with only the ENVIRONMENT seams substituted (platform/koffi:
  * the fake-koffi win32 surface instead of the runner's real
  * koffi; dialPipe/transportFactory: fake pipe/transport seams,
- * as the task specifies) and drives lantern.start + lantern.call
+ * as the task specifies; env/dirAdapter/currentPrincipal: the
+ * Lantern data dir under a temp ProgramData with a scripted
+ * owner, never the machine's real %ProgramData%\Lantern) and
+ * drives lantern.start + lantern.call
  * through the router. The authenticate path is the PRODUCT
  * default (createWin32Authenticator over the fake). Every
  * breadcrumb must land in the real HostLog FILE, read back
@@ -328,15 +331,27 @@ async function sectionProductionWiring() {
   const hostLog = new HostLog({ filePath, stderr: { write: () => {} } });
   const hostBoundary = createBoundary(hostLog);
   const procState = { name: 'lanternd', running: false, pid: 0, exitCode: -1, exited: true };
+  let procSpec = null;
   const procManager = {
-    async start(spec) { procState.running = true; procState.pid = 4242; procState.exited = false; return { ...procState }; },
+    async start(spec) { procSpec = spec; procState.running = true; procState.pid = 4242; procState.exited = false; return { ...procState }; },
     async stop() { procState.running = false; procState.exited = true; return { ...procState }; },
     state() { return { ...procState }; },
   };
   const fake = createFakeKoffi();
   fake.__fake.state.pipeImage = corePaths.path('lanternd');
+  const HOST_SID = 'S-1-5-21-1111111111-2222222222-3333333333-1001';
   const lanternManager = new LanternManager({ corePaths, log: hostLog, procManager,
     platform: 'win32', koffi: fake,
+    env: { ProgramData: dir },
+    currentPrincipal: () => ({ sid: HOST_SID, elevatedAdmin: true }),
+    dirAdapter: {
+      enablePrivileges() { return null; },
+      inspect(d) { let st; try { st = fs.lstatSync(d); } catch { return { exists: false }; }
+        return { exists: true, isDir: st.isDirectory(), isReparse: st.isSymbolicLink(), owner: 'S-1-5-32-544' }; },
+      create(d) { fs.mkdirSync(d, { recursive: true }); return true; },
+      repair() { return null; },
+      owner() { return 'S-1-5-32-544'; },
+    },
     dialPipe: async () => ({ destroy() {} }),
     transportFactory: { async send() { return { status: 200, body: Buffer.from('"connected"') }; } } });
   ok(lanternManager.log === hostLog,
@@ -345,7 +360,23 @@ async function sectionProductionWiring() {
     register: async () => ({}), profile: () => ({}) };
   const call = createSvcRouter({ corePaths, boundary: hostBoundary,
     managers: { tun: stub, lantern: lanternManager } });
-  await call('lantern.start', { exe: corePaths.path('lanternd'), args: ['run'] });
+  /* REPAIR 2090 H6 audit: the production renderer shape
+   * (controllers.js startDaemon) — run --data-path
+   * <ProgramData>\Lantern --log-path <data>\logs, env {},
+   * workDir the engine folder. Bare ['run'] is refused by
+   * the real proc-manager allowlist; the fake proc must not
+   * be fed a shape production cannot spawn. */
+  const dataDir = path.join(dir, 'Lantern');
+  await call('lantern.start', { exe: corePaths.path('lanternd'),
+    args: ['run', '--data-path', dataDir, '--log-path', path.join(dataDir, 'logs')],
+    env: {}, workDir: path.dirname(corePaths.path('lanternd')) });
+  ok(procSpec && procSpec.exe === 'lanternd' && procSpec.stdin === true &&
+     procSpec.env._LANTERND_CHILD === '1' &&
+     procSpec.workDir === path.dirname(corePaths.path('lanternd')) &&
+     JSON.stringify(procSpec.args) === JSON.stringify(
+       ['run', '--data-path', dataDir, '--log-path', path.join(dataDir, 'logs')]),
+    'G: lantern.start reaches proc-manager in the H6 production shape (key exe, data/log argv, marker env, engine-folder workDir)',
+    JSON.stringify(procSpec));
   const r = await call('lantern.call', { method: 'GET', path: '/vpn/status' });
   ok(r && r.status === 200 && r.body === 'connected',
     'G: lantern.call through the main-shaped router returns the daemon answer', JSON.stringify(r));

@@ -212,13 +212,21 @@ async function main() {
     const mgr = makeMgr({ dirAdapter: adapter, procManager: proc });
     fs.mkdirSync(dataDirOf(mgr), { recursive: true });
     OWNER_AFTER_REPAIR = 'S-1-5-32-544';   // the repair lands on the elevated-admin principal's owner
-    const st = await mgr.start({ exe: mgr.corePaths.path('lanternd'), args: startArgs(mgr), env: {}, workDir: tmpDir() });
+    /* REPAIR 2090 H6 audit: workDir is the engine folder, the
+     * production renderer shape (dirPath(lantern folder)) — a
+     * tmp workDir is refused by the real proc-manager
+     * ('workDir must be the engine folder'), so the fake proc
+     * must not be fed a shape production cannot spawn. */
+    const st = await mgr.start({ exe: mgr.corePaths.path('lanternd'), args: startArgs(mgr), env: {},
+      workDir: path.dirname(mgr.corePaths.path('lanternd')) });
     OWNER_AFTER_REPAIR = HOST_SID;
     ok(order.join(',') === 'repair,spawn', 'LAN R-24 prepare/repair completes BEFORE the spawn', order.join(','));
     const spec = proc.rec.starts[0];
     ok(spec.name === 'lanternd' && spec.stdin === true && spec.env._LANTERND_CHILD === '1',
       'LAN spawn via proc-manager: name lanternd, stdin held, _LANTERND_CHILD=1');
     ok(JSON.stringify(spec.args) === JSON.stringify(startArgs(mgr)), 'LAN spawn argv is run --data-path … --log-path …\\logs');
+    ok(spec.workDir === path.dirname(mgr.corePaths.path('lanternd')),
+      'LAN spawn workDir is the engine folder (H6 allowlist shape)', spec.workDir);
     ok(st.running === true, 'LAN start returns the proc state');
     // a prepare failure fails the start — no spawn
     const badAdapter = fakeAdapter(FOREIGN_SID);

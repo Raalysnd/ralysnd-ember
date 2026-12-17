@@ -66,7 +66,15 @@ async function main() {
    * seam the manager starts the stopped service on demand
    * before the bridge spawns and stops it again at tun.stop(),
    * leaving the runner STOPPED (D-02) exactly as found. */
-  const tun = new TunManager({ proc, log, emit: () => {}, tunService: createWinService({ log }) });
+  /* REPAIR 2090 H6 audit: mirror main.js's TunManager wiring
+   * whole — corePaths (so a known-core skip also rides as
+   * -trust <core path>, the production bridge argv the H6
+   * allowlist accepts via keyForExePath) and the packaged
+   * appExeName (the mozilla-session skip). Without corePaths
+   * this leg spawned the pre-2086 argv production no longer
+   * builds. */
+  const tun = new TunManager({ proc, corePaths, log, emit: () => {},
+    appExeName: 'Ralysnd Ember.exe', tunService: createWinService({ log }) });
   try {
     await tun.start({ name: 'xray', socksPort, skip: ['xray.exe'] });
     let st = tun.state();

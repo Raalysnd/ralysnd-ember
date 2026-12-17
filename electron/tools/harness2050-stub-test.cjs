@@ -133,7 +133,7 @@ async function sectionSurface() {
     const p = params || {};
     if (method.startsWith('proc.')) {
       switch (method) {
-        case 'proc.start': return pm.start(p); // p.args forwarded verbatim (the stub script rides here)
+        case 'proc.start': return pm.start(p); // production argv; stub script rides the spawnImpl seam
         case 'proc.stop': return pm.stop(p.name);
         case 'proc.state': return pm.state(p.name);
         case 'proc.states': return pm.states();
@@ -283,6 +283,17 @@ function sectionTierB() {
     'G: the Lantern leg runs at the REAL leaf-pinned %ProgramData%\\Lantern — never a fixture path');
   ok(ps1.includes('ownership REPAIRED'), 'G: the Lantern leg requires the ownership REPAIRED host-log line');
   ok(ps1.includes('harness2050-jobobject-leg.cjs'), 'G: leg (i) runs the standalone Job Object artefact');
+  /* REPAIR 2090 (CI 50000300979): leg (i) spawns through the
+   * H6 proc.start allowlist — production xray argv, sleeper
+   * script only at the spawnImpl seam. A script path as argv
+   * is refused on the runner; pin the shape here. */
+  const jobLeg = fs.readFileSync(path.join(__dirname, 'harness2050-jobobject-leg.cjs'), 'utf8');
+  ok(jobLeg.includes("args: ['run', '-config', 'stdin:']") && jobLeg.includes('spawnImpl:') &&
+     !/args:\s*\[\$\{JSON\.stringify\(sleeper\)\}\]/.test(jobLeg),
+    'G: leg (i) proc.start uses the production xray argv (H6 allowlist), sleeper via spawnImpl seam');
+  const tunLeg = fs.readFileSync(path.join(__dirname, 'harness2050-tun-leg.cjs'), 'utf8');
+  ok(/new TunManager\(\{ proc, corePaths,/.test(tunLeg) && tunLeg.includes("appExeName: 'Ralysnd Ember.exe'"),
+    'G: tun leg wires TunManager as main.js does (corePaths for -trust argv, packaged appExeName)');
   /* BUILD 2059 (Phase 3, CI run 48465461427): Phase 3 deleted
    * four Mozilla legs (2050-mozilla, 2052-contract, 2053-store,
    * 2054-mozilla) but never updated this script, so TierB died
@@ -559,7 +570,13 @@ async function sectionLanternDeath() {
     },
   } };
   const guarded = leg.guardingClient(fakeHost);
-  const started = await guarded.callOk('lantern.start', { exe: 'lanternd', args: [] });
+  /* REPAIR 2090 H6 audit: production lantern.start shape even
+   * against the fake host (run --data-path …\Lantern
+   * --log-path …\logs) — args: [] is refused by the real
+   * proc-manager allowlist. */
+  const lanternArgs = ['run', '--data-path', 'C:\\ProgramData\\Lantern',
+    '--log-path', 'C:\\ProgramData\\Lantern\\logs'];
+  const started = await guarded.callOk('lantern.start', { exe: 'lanternd', args: lanternArgs });
   ok(!!started && started.running === true,
     'K: the guarding client passes a live host\'s lantern.start through untouched');
   const attempts = [];
@@ -579,7 +596,8 @@ async function sectionLanternDeath() {
     async call(method) { throw new Error('unreachable'); },
   } };
   let death2 = null;
-  try { await leg.guardingClient(fakeHost2).callOk('lantern.start', {}); } catch (e) { death2 = e; }
+  try { await leg.guardingClient(fakeHost2).callOk('lantern.start',
+    { exe: 'lanternd', args: lanternArgs }); } catch (e) { death2 = e; }
   ok(!!death2 && death2.code === 'ERR_HOST_DIED' && death2.callName === 'lantern.start',
     'K: a host dying at lantern.start is attributed to lantern.start');
   // The dump names the call, the dying step's breadcrumb, the

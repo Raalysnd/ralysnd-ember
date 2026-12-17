@@ -11,7 +11,16 @@
  *
  * The sleeper is a copy of the running Node binary renamed to
  * xray.exe under a temp install root (so core-paths resolves
- * it on any platform), running a sleep script passed as arg. */
+ * it on any platform), running a sleep script. REPAIR 2090
+ * (CI 50000300979): the spawn goes through the H6 proc.start
+ * allowlist with the production xray argv
+ * (run -config stdin:) — passing the script path as argv is
+ * refused ('arguments are not an allowed xray shape'), as it
+ * must be for any renderer. The fixture translates the
+ * allowed shape to the sleeper script at the spawnImpl seam
+ * (the foundation2050 §D shape), preserving any job wrap
+ * prefix (Linux pdeathsig); production validation runs for
+ * real. */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -42,8 +51,11 @@ const log = { log: () => {} };
   const backend = createJobBackend({ log });
   console.log('BACKEND=' + backend.name);
   const pm = new ProcManager({ corePaths: createCorePaths(${JSON.stringify(root)}),
-    log, job: backend, reaper: createReaper({ log }), emit: () => {} });
-  const st = await pm.start({ name: 'xray', exe: 'xray', args: [${JSON.stringify(sleeper)}] });
+    log, job: backend, reaper: createReaper({ log }), emit: () => {},
+    spawnImpl: (exe, a, opts) => { const i = a.indexOf('run');
+      return require('child_process').spawn(exe,
+        (i > 0 ? a.slice(0, i) : []).concat([${JSON.stringify(sleeper)}]), opts); } });
+  const st = await pm.start({ name: 'xray', exe: 'xray', args: ['run', '-config', 'stdin:'] });
   console.log('CHILD_PID=' + st.pid);
   setInterval(() => {}, 1000);
 })().catch((e) => { console.error(e); process.exit(2); });
@@ -51,10 +63,15 @@ const log = { log: () => {} };
     const host = spawn(process.execPath, [hostScript], { stdio: ['ignore', 'pipe', 'pipe'] });
     const childPid = await new Promise((resolve, reject) => {
       let buf = '';
-      host.stdout.on('data', (d) => { buf += d; const m = /CHILD_PID=(\d+)/.exec(buf); if (m) resolve(Number(m[1])); });
+      /* The deadline timer must not outlive the proof: left
+       * armed it held the leg's event loop (and the tier-(b)
+       * pipeline) for the full 20 s after PASS. */
+      const deadline = setTimeout(() => reject(new Error('no CHILD_PID within 20 s: ' + buf)), 20000);
+      host.stdout.on('data', (d) => { buf += d; const m = /CHILD_PID=(\d+)/.exec(buf);
+        if (m) { clearTimeout(deadline); resolve(Number(m[1])); } });
       host.stderr.on('data', (d) => { buf += d; });
-      host.on('exit', () => reject(new Error('leg host exited early: ' + buf)));
-      setTimeout(() => reject(new Error('no CHILD_PID within 20 s: ' + buf)), 20000);
+      host.on('exit', () => { clearTimeout(deadline);
+        reject(new Error('leg host exited early: ' + buf)); });
     });
     console.log('leg(i): host spawned sleeper child pid ' + childPid + ' through proc-manager + the real job backend');
     host.kill('SIGKILL');
