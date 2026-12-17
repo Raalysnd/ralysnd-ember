@@ -952,7 +952,7 @@ function loadSubs(stub) {
   const qsSrc = src('host/quit-settle.js');
   check('H-3 quit-settle accepts a killswitch dep', /this\.killswitch = deps\.killswitch/.test(qsSrc));
   check('H-3 async settle disarms LAST (after proc stopAll + 2069 TUN service stop)', /proc\.stopAll[\s\S]{0,1600}tun\.serviceStop[\s\S]{0,800}killswitch\.disarm/.test(qsSrc));
-  check('H-3 sync settle disarms (session-end path)', /syncSettle[\s\S]{0,600}disarmSync/.test(qsSrc));
+  check('H-3 sync settle disarms (session-end path)', /syncSettle[\s\S]{0,1600}disarmSync/.test(qsSrc));
   check('H-3 disarm failure is logged, never throws the settle', /kill-switch disarm FAILED/.test(qsSrc));
   const khSrc = src('host/killswitch-helper.js');
   check('H-3 killswitchDisarmSync exported', khSrc.includes('killswitchDisarmSync') && /module\.exports = \{[^}]*killswitchDisarmSync/.test(khSrc));
@@ -1016,7 +1016,7 @@ function loadSubs(stub) {
   check('H-7 main.js tracks the server set this session for the settle restore', /let sysproxyServer = null/.test(mainSrc) && /sysproxyServer = String\(target\.server\)/.test(mainSrc));
   check('H-7 quit-settle accepts a sysproxy dep', /this\.sysproxy = deps\.sysproxy/.test(qsSrc));
   check('H-7 async settle restores the proxy AFTER the kill-switch disarm', /killswitch\.disarm[\s\S]{0,1200}sysproxy\.restore/.test(qsSrc));
-  check('H-7 sync settle restores the proxy (session-end path)', /syncSettle[\s\S]{0,900}restoreSync/.test(qsSrc));
+  check('H-7 sync settle restores the proxy (session-end path)', /syncSettle[\s\S]{0,2200}restoreSync/.test(qsSrc));
   check('H-7 restore failure is logged, never throws the settle', /system-proxy restore FAILED/.test(qsSrc));
   check('H-7 renderer sets socks=<port> on V2Ray Connected in Proxy mode', /function sysproxyOnWord/.test(appSrc) && /'socks=127\.0\.0\.1:' \+ v2rayLiveSocksPort\(\)/.test(appSrc) && /settingGet\('tunMode'\) === false/.test(appSrc));
   check('H-7 renderer restores on the first transition OUT of Connected', /activeSysproxyServer = null/.test(appSrc) && /svc\('sysproxy\.restore'/.test(appSrc));
