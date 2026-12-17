@@ -20,6 +20,7 @@
 library;
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -71,8 +72,7 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
   /// The resolver entry a preset is probed by: what a tap
   /// would put to work — the DoH URL for the remote field
   /// when one is published, else the primary address.
-  String _probeEntryOf(DnsPreset p) =>
-      widget.target == DnsPresetTarget.remote
+  String _probeEntryOf(DnsPreset p) => widget.target == DnsPresetTarget.remote
       ? (p.doh ?? p.primary)
       : p.primary;
 
@@ -106,10 +106,7 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          title,
-          style: Ember.heading.copyWith(fontSize: Ember.fontTitle),
-        ),
+        Text(title, style: Ember.heading.copyWith(fontSize: Ember.fontTitle)),
         if (caption != null) ...[
           const SizedBox(height: 4),
           Text(caption, style: Ember.caption),
@@ -174,7 +171,7 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                             color: Ember.orange,
                             borderRadius: BorderRadius.circular(999),
                           ),
-                          child:  Text(
+                          child: Text(
                             AppLocalizations.of(context).emberSettingsSelected,
                             style: TextStyle(
                               fontSize: Ember.fontMicro,
@@ -229,7 +226,7 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                   ),
                 )
               else if (result == -1)
-                 Text(
+                Text(
                   AppLocalizations.of(context).emberServersFailed,
                   style: TextStyle(
                     fontSize: Ember.fontSmall,
@@ -259,7 +256,10 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
         // Build 2150 (engine appearance audit E49-10): the
         // centered, enlarged title aligned to the app
         // dialect — left-aligned plain Ember.heading.
-        title: Text(AppLocalizations.of(context).emberDnsPresetsPageDnsPresets, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberDnsPresetsPageDnsPresets,
+          style: Ember.heading,
+        ),
       ),
       // Build 2150 (audit E49-14): the intro prose sat on
       // unsettled dot clusters; the page takes the short
@@ -272,7 +272,8 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
             Text(
               remote
                   ? AppLocalizations.of(context).emberDnsPresetsPageTapAPresetTo
-                  : AppLocalizations.of(context).emberDnsPresetsPageTapAPresetTo2,
+                  : AppLocalizations.of(context)
+                        .emberDnsPresetsPageTapAPresetTo2,
               style: Ember.caption,
             ),
             const SizedBox(height: 12),
@@ -280,7 +281,9 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
               children: [
                 MapActionPill(
                   icon: Icons.network_ping,
-                  label: _testing ? 'Testing…' : AppLocalizations.of(context).emberPsiphonPagesTestAll,
+                  label: _testing
+                      ? AppLocalizations.of(context).testing
+                      : AppLocalizations.of(context).emberPsiphonPagesTestAll,
                   busy: _testing,
                   onTap: _testing ? null : () => unawaited(_testAll()),
                 ),
@@ -288,20 +291,28 @@ class _DnsPresetsPageState extends State<DnsPresetsPage> {
                 Expanded(
                   child: Text(
                     widget.xray?.state.running == true
-                        ? AppLocalizations.of(context).emberDnsPresetsPageProbedThroughTheCurrent
-                        : AppLocalizations.of(context).emberDnsPresetsPageProbedDirectlyNoConnection,
+                        ? AppLocalizations.of(context)
+                              .emberDnsPresetsPageProbedThroughTheCurrent
+                        : AppLocalizations.of(context)
+                              .emberDnsPresetsPageProbedDirectlyNoConnection,
                     style: Ember.caption,
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 16),
-            _section(context, AppLocalizations.of(context).presetGlobal, null, dnsPresetsGlobal),
+            _section(
+              context,
+              AppLocalizations.of(context).presetGlobal,
+              null,
+              dnsPresetsGlobal,
+            ),
             const SizedBox(height: 18),
             _section(
               context,
               'Iran',
-              AppLocalizations.of(context).emberDnsPresetsPageAntiSanctionsResolversRun,
+              AppLocalizations.of(context)
+                  .emberDnsPresetsPageAntiSanctionsResolversRun,
               dnsPresetsIran,
             ),
           ],

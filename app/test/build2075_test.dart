@@ -575,7 +575,7 @@ void main() {
       // shape; the button and its wiring are unchanged.
       // Build 2125 re-point (A25-48): the non-busy label is
       // itself a ternary on the verification state.
-      expect(settings, contains("? 'Opening…'"));
+      expect(settings, contains('busyOpening')); // PIN UPDATED 2207 C-2
       // PIN UPDATED by build 2167 (WS4): the unverified
       // install label is localized — ARB key
       // emberSettingsInstallUnverified (en text preserved

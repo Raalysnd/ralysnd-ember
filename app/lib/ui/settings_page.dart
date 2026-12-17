@@ -52,11 +52,19 @@ const _dnsPresets = <String, List<String>>{
 /// language inside the Ember settings tab it is launched
 /// from. The desktop shell keeps its stock Switch.
 Widget settingsToggle({
+  required String label,
   required bool value,
   required ValueChanged<bool>? onChanged,
 }) => Platform.isAndroid
-    ? MapToggle(value: value, onChanged: onChanged)
-    : Switch(value: value, onChanged: onChanged);
+    // Build 2207 (rescan 2206 C-1): the row's name rides
+    // on the switch itself — the _Row text is a separate
+    // semantics node, so an unlabeled toggle announced
+    // as a bare "switch, on/off" to TalkBack.
+    ? MapToggle(value: value, onChanged: onChanged, label: label)
+    : Semantics(
+        label: label,
+        child: Switch(value: value, onChanged: onChanged),
+      );
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({
@@ -478,6 +486,7 @@ class _SettingsPageState extends State<SettingsPage> {
           icon: Icons.visibility_outlined,
           label: l.showPublicIp,
           child: settingsToggle(
+            label: l.showPublicIp,
             value: s.showPublicIp,
             onChanged: (v) => s.update(showPublicIp: v),
           ),
@@ -489,6 +498,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.speed_rounded,
               label: l.speedInNotification,
               child: settingsToggle(
+                label: l.speedInNotification,
                 value: on,
                 onChanged: (v) => runShowingErrors(
                   context,
@@ -502,6 +512,7 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.power_settings_new_rounded,
             label: l.startOnBoot,
             child: settingsToggle(
+              label: l.startOnBoot,
               value: s.autostart,
               onChanged: (v) => s.update(autostart: v),
             ),
@@ -514,6 +525,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.link_rounded,
               label: l.connectOnStartup,
               child: settingsToggle(
+                label: l.connectOnStartup,
                 value: s.autoConnect,
                 onChanged: s.autostart ? (v) => s.update(autoConnect: v) : null,
               ),
@@ -527,6 +539,7 @@ class _SettingsPageState extends State<SettingsPage> {
             label: l.autoUpdate,
             value: l.autoUpdateHint,
             child: settingsToggle(
+              label: l.autoUpdate,
               value: s.autoUpdate,
               onChanged: (v) => s.update(autoUpdate: v),
             ),
@@ -731,6 +744,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.alt_route_rounded,
                 label: l.routingDirect,
                 child: settingsToggle(
+                  label: l.routingDirect,
                   value: on,
                   onChanged: _saving
                       ? null
@@ -744,6 +758,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.block_rounded,
                 label: l.blockAds,
                 child: settingsToggle(
+                  label: l.blockAds,
                   value: on && _blocksAds,
                   onChanged: _saving || !on ? null : _setBlockAds,
                 ),
@@ -796,6 +811,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 icon: Icons.travel_explore_rounded,
                 label: l.resolveDomains,
                 child: settingsToggle(
+                  label: l.resolveDomains,
                   value: _bool(['routing', 'resolve_domains']),
                   onChanged: _saving
                       ? null
@@ -1004,6 +1020,7 @@ class _SettingsPageState extends State<SettingsPage> {
               icon: Icons.call_rounded,
               label: l.udpNoticeSetting,
               child: settingsToggle(
+                label: l.udpNoticeSetting,
                 value: s.udpNotice,
                 onChanged: (v) => s.update(udpNotice: v),
               ),
@@ -1175,6 +1192,7 @@ class _SettingsPageState extends State<SettingsPage> {
             icon: Icons.settings_backup_restore_rounded,
             label: l.dnsFallback,
             child: settingsToggle(
+              label: l.dnsFallback,
               value: _bool(['dns', 'fallback_to_system']),
               onChanged: _saving
                   ? null

@@ -258,16 +258,22 @@ class _AccountCard extends StatelessWidget {
                   )
                 : null;
             final controls = <Widget>[
-              Tooltip(
-                message: a.enabled ? l.statusEnabled : l.statusDisabled,
-                child: Switch(
-                  value: a.enabled,
-                  onChanged: busy
-                      ? null
-                      : (v) => runShowingErrors(
-                          context,
-                          () => core.setEnabled(a, v),
-                        ),
+              // Build 2207 (C-1): the account name is in
+              // another node; name the switch for it (the
+              // Tooltip keeps enabled/disabled).
+              Semantics(
+                label: a.name.isEmpty ? a.email : a.name,
+                child: Tooltip(
+                  message: a.enabled ? l.statusEnabled : l.statusDisabled,
+                  child: Switch(
+                    value: a.enabled,
+                    onChanged: busy
+                        ? null
+                        : (v) => runShowingErrors(
+                            context,
+                            () => core.setEnabled(a, v),
+                          ),
+                  ),
                 ),
               ),
               PopupMenuButton<String>(

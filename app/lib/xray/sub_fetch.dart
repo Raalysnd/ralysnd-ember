@@ -277,6 +277,7 @@ SubFetchTransport viaTunnelSubTransport({
         (
           String url, {
           bool allowCleartext = false,
+          bool allowCleartextFallback = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -302,6 +303,7 @@ SubFetchTransport viaTunnelSubTransport({
             return await fetcher(
               url,
               allowCleartext: allowCleartext,
+              allowCleartextFallback: allowCleartextFallback,
               certPin: certPin,
               hwid: hwid,
               headers: headers,
@@ -379,6 +381,9 @@ Future<ResilientSubResult> fetchSubscriptionResilient(
   String fallbackUrl = '',
   Map<String, String> hosts = const {},
   bool allowCleartext = false,
+  // Build 2207 (rescan LB-1): the fallback address's own
+  // cleartext confirm, threaded like [allowCleartext].
+  bool allowCleartextFallback = false,
   void Function(SubFetchAttempt attempt)? onAttempt,
 }) async {
   if (transports.isEmpty) {
@@ -391,6 +396,7 @@ Future<ResilientSubResult> fetchSubscriptionResilient(
       final result = await transport.fetcher(
         url,
         allowCleartext: allowCleartext,
+        allowCleartextFallback: allowCleartextFallback,
         certPin: certPin,
         hwid: hwid,
         headers: headers,

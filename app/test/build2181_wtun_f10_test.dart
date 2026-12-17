@@ -148,7 +148,8 @@ void main() {
       // rotate-refused, state-unreadable, core-stopped,
       // pre-adoption error). The helper itself is defined
       // outside this body, so it is not counted here.
-      expect('_noteSwitchRefusal('.allMatches(body).length, 12);
+      // PIN UPDATED 2207 N1: + adopted-Bridge refusal.
+      expect('_noteSwitchRefusal('.allMatches(body).length, 13);
       expect(
         body,
         contains('switchFailureReason = \'\';'),

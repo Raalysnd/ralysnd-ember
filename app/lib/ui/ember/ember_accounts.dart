@@ -1946,14 +1946,44 @@ class _SubBandState extends State<_SubBand> {
 /// confirm for the new address. An https URL needs no
 /// confirm at all. Pure.
 bool cleartextConfirmCovers(String url, String? confirmedUrl) =>
-    !url.startsWith('http://') || url == confirmedUrl;
+    !isCleartextHttpUrl(url) || url.trim() == confirmedUrl;
 
-Future<bool> confirmCleartextSubscription(BuildContext context) async {
+/// Build 2207 (rescan LB-1): the distinct plain-http
+/// addresses among [urls] (primary + fallback) that the
+/// exact-address confirm set does not yet cover. Each
+/// needs its own confirm — the primary's confirm never
+/// covers an edited http fallback on another host.
+/// Pure.
+List<String> cleartextUrlsNeedingConfirm(
+  Iterable<String> urls,
+  Set<String> confirmedUrls,
+) {
+  final needing = <String>[];
+  for (final raw in urls) {
+    final url = raw.trim();
+    if (isCleartextHttpUrl(url) &&
+        !confirmedUrls.contains(url) &&
+        !needing.contains(url)) {
+      needing.add(url);
+    }
+  }
+  return needing;
+}
+
+Future<bool> confirmCleartextSubscription(
+  BuildContext context, {
+  // Build 2207 (rescan LB-1): the exact address being
+  // confirmed, named in the dialog — primary and
+  // fallback confirms are separate dialogs and must
+  // not be indistinguishable.
+  String address = '',
+}) async {
+  final base = AppLocalizations.of(context)
+      .emberAccountsThisSubscriptionAddressUses;
   final ok = await showEmberConfirm(
     context,
     title: AppLocalizations.of(context).emberAccountsUnencryptedSubscription,
-    message: AppLocalizations.of(context)
-        .emberAccountsThisSubscriptionAddressUses,
+    message: address.isEmpty ? base : '$base\n\n$address',
     confirmLabel: AppLocalizations.of(context).emberAccountsAddAnyway,
   );
   return ok == true;
@@ -1995,8 +2025,12 @@ Future<void> showAddSubscriptionSheet(
   // Build 2206 (rescan B5): the exact http:// address
   // the user confirmed cleartext for at submit. The
   // cert-pin retry may reuse the confirm ONLY for this
-  // address (see cleartextConfirmCovers).
-  String? cleartextConfirmedUrl;
+  // address (see cleartextConfirmCovers). Build 2207
+  // (rescan LB-1): a SET of exact addresses — primary
+  // and fallback each carry their own confirm, and an
+  // address edited between submit and pin-retry is
+  // confirmed afresh before it is fetched.
+  final cleartextConfirmedUrls = <String>{};
   await showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -2016,6 +2050,33 @@ Future<void> showAddSubscriptionSheet(
             return null;
           }
           return parsed.headers;
+        }
+
+        // Build 2207 (rescan LB-1): confirm every
+        // plain-http address in [urls] the set does not
+        // already cover, one confirm per exact address.
+        // False when the user declines any of them.
+        Future<bool> confirmCleartextFor(List<String> urls) async {
+          for (final address in cleartextUrlsNeedingConfirm(
+            urls,
+            cleartextConfirmedUrls,
+          )) {
+            if (!sheetContext.mounted) return false;
+            if (!await confirmCleartextSubscription(
+              context,
+              address: address,
+            )) {
+              return false;
+            }
+            cleartextConfirmedUrls.add(address);
+          }
+          return true;
+        }
+
+        bool cleartextAllowedFor(String raw) {
+          final address = raw.trim();
+          return isCleartextHttpUrl(address) &&
+              cleartextConfirmedUrls.contains(address);
         }
 
         return Padding(
@@ -2176,17 +2237,17 @@ Future<void> showAddSubscriptionSheet(
                             // submit-time confirm — a different
                             // http address needs its own
                             // confirm before the pin retry.
-                            final retryUrl = url.text.trim();
-                            if (!cleartextConfirmCovers(
-                              retryUrl,
-                              cleartextConfirmedUrl,
-                            )) {
-                              if (!await confirmCleartextSubscription(
-                                context,
-                              )) {
-                                return;
-                              }
-                              cleartextConfirmedUrl = retryUrl;
+                            // Build 2207 (rescan LB-1): the
+                            // fallback field is read fresh
+                            // here too — an http fallback
+                            // edited in since submit needs
+                            // its own confirm, exactly like
+                            // an edited primary.
+                            if (!await confirmCleartextFor([
+                              url.text,
+                              fallbackUrl.text,
+                            ])) {
+                              return;
                             }
                             setSheetState(() => busy = true);
                             try {
@@ -2203,12 +2264,10 @@ Future<void> showAddSubscriptionSheet(
                                   // Build 2206 (rescan B5): the
                                   // confirm covers exactly the
                                   // address it was given for.
-                                  allowCleartext:
-                                      cleartextConfirmCovers(
-                                        url.text.trim(),
-                                        cleartextConfirmedUrl,
-                                      ) &&
-                                      url.text.trim().startsWith('http://'),
+                                  allowCleartext: cleartextAllowedFor(url.text),
+                                  allowCleartextFallback: cleartextAllowedFor(
+                                    fallbackUrl.text,
+                                  ),
                                 );
                               } else {
                                 await xray.addSubscription(
@@ -2219,12 +2278,10 @@ Future<void> showAddSubscriptionSheet(
                                   fallbackUrl: fallbackUrl.text.trim(),
                                   dns: dns.text.trim(),
                                   customHeaders: parsedHeaders,
-                                  allowCleartext:
-                                      cleartextConfirmCovers(
-                                        url.text.trim(),
-                                        cleartextConfirmedUrl,
-                                      ) &&
-                                      url.text.trim().startsWith('http://'),
+                                  allowCleartext: cleartextAllowedFor(url.text),
+                                  allowCleartextFallback: cleartextAllowedFor(
+                                    fallbackUrl.text,
+                                  ),
                                 );
                               }
                               if (sheetContext.mounted) {
@@ -2328,16 +2385,21 @@ Future<void> showAddSubscriptionSheet(
                           if (parsedHeaders == null) return;
                           // Build 2095 (audit 5-6): cleartext
                           // needs the explicit opt-in first.
-                          var allowCleartext = false;
-                          if (url.text.trim().startsWith('http://')) {
-                            if (!await confirmCleartextSubscription(context)) {
-                              return;
-                            }
-                            allowCleartext = true;
-                            // Build 2206 (rescan B5): bind the
-                            // confirm to this exact address.
-                            cleartextConfirmedUrl = url.text.trim();
+                          // Build 2207 (rescan LB-1): primary
+                          // AND fallback http addresses each
+                          // get their own exact-address
+                          // confirm (2206 B5 bound the
+                          // primary only).
+                          if (!await confirmCleartextFor([
+                            url.text,
+                            fallbackUrl.text,
+                          ])) {
+                            return;
                           }
+                          final allowCleartext = cleartextAllowedFor(url.text);
+                          final allowCleartextFallback = cleartextAllowedFor(
+                            fallbackUrl.text,
+                          );
                           setSheetState(() {
                             busy = true;
                             errorText = null;
@@ -2355,6 +2417,7 @@ Future<void> showAddSubscriptionSheet(
                                 dns: dns.text.trim(),
                                 customHeaders: parsedHeaders,
                                 allowCleartext: allowCleartext,
+                                allowCleartextFallback: allowCleartextFallback,
                               );
                             } else {
                               await xray.addSubscription(
@@ -2366,6 +2429,7 @@ Future<void> showAddSubscriptionSheet(
                                 dns: dns.text.trim(),
                                 customHeaders: parsedHeaders,
                                 allowCleartext: allowCleartext,
+                                allowCleartextFallback: allowCleartextFallback,
                               );
                             }
                             if (sheetContext.mounted) {

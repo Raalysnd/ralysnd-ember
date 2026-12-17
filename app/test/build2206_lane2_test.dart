@@ -305,8 +305,11 @@ void main() {
 
     test('sheet re-confirms an edited URL before the pin retry (pin)', () {
       final dart = read('lib/ui/ember/ember_accounts.dart');
-      expect(dart, contains('cleartextConfirmedUrl = url.text.trim()'));
-      expect(dart, contains('cleartextConfirmCovers('));
+      // Build 2207 (LB-1) superseded the single-address
+      // binding with an exact-address SET covering the
+      // fallback too; the pin retry re-confirms both.
+      expect(dart, contains('cleartextConfirmedUrls'));
+      expect(dart, contains('confirmCleartextFor(['));
       expect(
         dart,
         isNot(
@@ -326,8 +329,9 @@ void main() {
       expect(kt, contains('STALE_SNAPSHOT_MS = 120_000L'));
       expect(kt, contains('fun republishDelayMs()'));
       expect(kt, contains('isInteractive'));
-      // Screen-on cadence unchanged.
-      expect(kt, contains('REPUBLISH_MS = 10_000L'));
+      // Build 2207 (rescan D2): screen-on cadence is the
+      // siblings' 30 s now, inside the 120 s stale bound.
+      expect(kt, contains('REPUBLISH_MS = 30_000L'));
     });
   });
 }

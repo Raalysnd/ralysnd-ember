@@ -268,7 +268,7 @@ void main() {
       );
       expect(
         connectAwg,
-        contains('if ((state.running || wasHeld) && !await _stopTunnel())'),
+        contains('if ((sessionUp || wasHeld) && !await _stopTunnel())'),
         reason: 'the AWG connect stops first when held, not only when running',
       );
       expect(

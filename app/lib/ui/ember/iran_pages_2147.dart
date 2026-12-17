@@ -4,7 +4,9 @@
 /// in Settings; every feature behind them is DEFAULT OFF.
 
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
+
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -15,10 +17,7 @@ import '../../xray/xray_controller.dart';
 import 'ember_theme.dart';
 import 'map_widgets.dart';
 
-Widget _pageShell({
-  required String title,
-  required List<Widget> children,
-}) {
+Widget _pageShell({required String title, required List<Widget> children}) {
   return Scaffold(
     extendBodyBehindAppBar: true,
     backgroundColor: Ember.bg,
@@ -64,7 +63,11 @@ class QuarantinePage2147 extends StatelessWidget {
             ),
             const SizedBox(height: 14),
             if (cut.isEmpty)
-              Text(AppLocalizations.of(context).emberIranPages2147NothingIsQuarantined, style: Ember.body)
+              Text(
+                AppLocalizations.of(context)
+                    .emberIranPages2147NothingIsQuarantined,
+                style: Ember.body,
+              )
             else
               for (final p in cut)
                 Padding(
@@ -82,7 +85,8 @@ class QuarantinePage2147 extends StatelessWidget {
                               const SizedBox(height: 2),
                               Text(
                                 p.quarantineReason.isEmpty
-                                    ? AppLocalizations.of(context).emberLabelQuarantined
+                                    ? AppLocalizations.of(context)
+                                          .emberLabelQuarantined
                                     : p.quarantineReason,
                                 style: Ember.caption,
                               ),
@@ -90,9 +94,11 @@ class QuarantinePage2147 extends StatelessWidget {
                           ),
                         ),
                         TextButton(
-                          onPressed: () =>
-                              xray.restoreFromQuarantine(p.id),
-                          child:  Text(AppLocalizations.of(context).emberIranPages2147Restore),
+                          onPressed: () => xray.restoreFromQuarantine(p.id),
+                          child: Text(
+                            AppLocalizations.of(context)
+                                .emberIranPages2147Restore,
+                          ),
                         ),
                       ],
                     ),
@@ -141,7 +147,8 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         host: host,
         handshakeOk: true,
         firstByteMs: sw.elapsedMilliseconds,
-        note: AppLocalizations.of(context).emberIranPages2147TlsHandshakeCompleted,
+        note: AppLocalizations.of(context)
+            .emberIranPages2147TlsHandshakeCompleted,
       );
     } catch (e) {
       sw.stop();
@@ -150,7 +157,9 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         handshakeOk: false,
         firstByteMs: -1,
         note: e is SocketException
-            ? AppLocalizations.of(context).emberIranPages2147NoAnswer((e.osError?.message ?? 'socket error').toString())
+            ? AppLocalizations.of(context).emberIranPages2147NoAnswer(
+                (e.osError?.message ?? 'socket error').toString(),
+              )
             : AppLocalizations.of(context).emberIranPages2147HandshakeFailed,
       );
     } finally {
@@ -163,7 +172,10 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
       _scanning = true;
       _stop = false;
       _results = [];
-      _note = AppLocalizations.of(context).emberIranPages2147ProbingCandidateFronts((kSniScanHosts.length).toString());
+      _note = AppLocalizations.of(context)
+          .emberIranPages2147ProbingCandidateFronts(
+            (kSniScanHosts.length).toString(),
+          );
     });
     final found = <SniScanResult>[];
     for (var i = 0; i < kSniScanHosts.length && !_stop; i += 6) {
@@ -179,7 +191,10 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         _scanning = false;
         _note = _stop
             ? AppLocalizations.of(context).emberLabelStopped
-            : AppLocalizations.of(context).emberIranPages2147OfFrontsAnsweredA((pass).toString(), (found.length).toString());
+            : AppLocalizations.of(context).emberIranPages2147OfFrontsAnsweredA(
+                (pass).toString(),
+                (found.length).toString(),
+              );
       });
     }
   }
@@ -190,7 +205,8 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
       title: AppLocalizations.of(context).emberSettingsWhitelistSniScan,
       children: [
         Text(
-          AppLocalizations.of(context).emberIranPages2147OnWhitelistStyleFiltering,
+          AppLocalizations.of(context)
+              .emberIranPages2147OnWhitelistStyleFiltering,
           style: Ember.caption,
         ),
         const SizedBox(height: 14),
@@ -208,7 +224,12 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
                   onPressed: _scanning
                       ? () => setState(() => _stop = true)
                       : _scan,
-                  child: Text(_scanning ? 'STOP' : AppLocalizations.of(context).emberIranPages2147RunScan),
+                  child: Text(
+                    _scanning
+                        ? 'STOP'
+                        : AppLocalizations.of(context)
+                              .emberIranPages2147RunScan,
+                  ),
                 ),
               ),
             ],
@@ -224,14 +245,15 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
               child: InkWell(
                 onTap: r.handshakeOk
                     ? () async {
-                        await Clipboard.setData(
-                          ClipboardData(text: r.host),
-                        );
+                        await Clipboard.setData(ClipboardData(text: r.host));
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text(
-                                AppLocalizations.of(context).emberIranPages2147CopiedPasteItAs((r.host).toString()),
+                                AppLocalizations.of(context)
+                                    .emberIranPages2147CopiedPasteItAs(
+                                      (r.host).toString(),
+                                    ),
                               ),
                             ),
                           );
@@ -290,7 +312,10 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
     final t = title.toLowerCase();
     if (t.contains('dns') || t.contains('domain')) return 'dns';
     if (t.contains('tls') || t.contains('handshake')) return 'tls';
-    if (t.contains(AppLocalizations.of(context).emberIranPages2147RealRequest) || t.contains('crosses')) {
+    if (t.contains(
+          AppLocalizations.of(context).emberIranPages2147RealRequest,
+        ) ||
+        t.contains('crosses')) {
       return 'firstByte';
     }
     return 'tcp';
@@ -308,22 +333,29 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
       // Rung 1 (the page's own): does the profile's host
       // resolve at all on this network?
       try {
-        final found = await InternetAddress.lookup(
-          selected.address,
-        ).timeout(const Duration(seconds: 6));
+        final found = await InternetAddress.lookup(selected.address)
+            .timeout(const Duration(seconds: 6));
         rungs.add((
-          step: AppLocalizations.of(context).emberIranPages2147DnsResolvesTheServer,
+          step: AppLocalizations.of(context)
+              .emberIranPages2147DnsResolvesTheServer,
           ok: found.isNotEmpty,
           finding: found.isEmpty
-              ? AppLocalizations.of(context).emberIranPages2147DidNotResolve((selected.address).toString())
-              : AppLocalizations.of(context).emberIranPages2147ResolvedTo((selected.address).toString(), (found.first.address).toString()),
+              ? AppLocalizations.of(
+                  context,
+                ).emberIranPages2147DidNotResolve((selected.address).toString())
+              : AppLocalizations.of(context).emberIranPages2147ResolvedTo(
+                  (selected.address).toString(),
+                  (found.first.address).toString(),
+                ),
           remedy: diagnosisRemedyFor('dns'),
         ));
       } catch (_) {
         rungs.add((
-          step: AppLocalizations.of(context).emberIranPages2147DnsResolvesTheServer,
+          step: AppLocalizations.of(context)
+              .emberIranPages2147DnsResolvesTheServer,
           ok: false,
-          finding: AppLocalizations.of(context).emberIranPages2147DidNotResolve((selected.address).toString()),
+          finding: AppLocalizations.of(context)
+              .emberIranPages2147DidNotResolve((selected.address).toString()),
           remedy: diagnosisRemedyFor('dns'),
         ));
       }
@@ -367,8 +399,10 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
       children: [
         Text(
           xray.state.running
-              ? AppLocalizations.of(context).emberIranPages2147WalksTheRunningTunnel
-              : AppLocalizations.of(context).emberIranPages2147WalksTheSelectedConfig,
+              ? AppLocalizations.of(context)
+                    .emberIranPages2147WalksTheRunningTunnel
+              : AppLocalizations.of(context)
+                    .emberIranPages2147WalksTheSelectedConfig,
           style: Ember.caption,
         ),
         const SizedBox(height: 12),
@@ -376,7 +410,11 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
           alignment: Alignment.centerRight,
           child: TextButton(
             onPressed: _running ? null : _run,
-            child: Text(_running ? 'RUNNING…' : AppLocalizations.of(context).emberIranPages2147RunDiagnosis),
+            child: Text(
+              _running
+                  ? AppLocalizations.of(context).busyRunningCaps
+                  : AppLocalizations.of(context).emberIranPages2147RunDiagnosis,
+            ),
           ),
         ),
         const SizedBox(height: 8),
@@ -419,9 +457,7 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
                         color: rung.ok ? Ember.green : Ember.red,
                       ),
                       const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(rung.step, style: Ember.title),
-                      ),
+                      Expanded(child: Text(rung.step, style: Ember.title)),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -429,7 +465,8 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
                   if (!rung.ok) ...[
                     const SizedBox(height: 6),
                     Text(
-                      AppLocalizations.of(context).emberIranPages2147Remedy((rung.remedy).toString()),
+                      AppLocalizations.of(context)
+                          .emberIranPages2147Remedy((rung.remedy).toString()),
                       style: Ember.caption.copyWith(color: Ember.orange),
                     ),
                   ],

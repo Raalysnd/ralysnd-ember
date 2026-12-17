@@ -133,7 +133,8 @@ void main() {
           (
             url, {
             allowCleartext = false,
-    certPin = '',
+            allowCleartextFallback = false,
+            certPin = '',
             hwid = '',
             headers = const {},
             fallbackUrl = '',
@@ -174,7 +175,8 @@ void main() {
       c.subscriptionFetcher = (
         url, {
         allowCleartext = false,
-    certPin = '',
+        allowCleartextFallback = false,
+        certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',
@@ -197,7 +199,8 @@ void main() {
           (
             url, {
             allowCleartext = false,
-    certPin = '',
+            allowCleartextFallback = false,
+            certPin = '',
             hwid = '',
             headers = const {},
             fallbackUrl = '',

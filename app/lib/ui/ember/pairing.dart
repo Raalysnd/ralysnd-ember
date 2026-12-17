@@ -18,9 +18,10 @@
 /// collector still accepts (keyed by total alone, as
 /// before).
 
-
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
+
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
@@ -59,12 +60,7 @@ List<String> splitPairingPayload(String sealed) {
   final tag = pairingTransferTag(sealed);
   return [
     for (var i = 0; i < total; i++)
-      'EMBERPAIR/$tag/${i + 1}/$total/${sealed.substring(
-        i * pairingChunkSize,
-        (i + 1) * pairingChunkSize > sealed.length
-            ? sealed.length
-            : (i + 1) * pairingChunkSize,
-      )}',
+      'EMBERPAIR/$tag/${i + 1}/$total/${sealed.substring(i * pairingChunkSize, (i + 1) * pairingChunkSize > sealed.length ? sealed.length : (i + 1) * pairingChunkSize)}',
   ];
 }
 
@@ -225,7 +221,9 @@ class _PairingExportPageState extends State<PairingExportPage> {
   Future<void> _build() async {
     final pw = _password.text;
     if (pw.length < 4) {
-      setState(() => _error = AppLocalizations.of(context).emberPairingUseAPasswordOf);
+      setState(
+        () => _error = AppLocalizations.of(context).emberPairingUseAPasswordOf,
+      );
       return;
     }
     final docText = await widget.xray.exportBackup(
@@ -265,71 +263,92 @@ class _PairingExportPageState extends State<PairingExportPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberPairingSendToAnotherDevice, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberPairingSendToAnotherDevice,
+          style: Ember.heading,
+        ),
       ),
-      body: EmberBackground(child: ListView(
-        padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-        children: [
-          Text(
-            AppLocalizations.of(context).emberPairingYourConfigsAndSubscriptions,
-            style: Ember.body,
+      body: EmberBackground(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+            16,
+            24,
           ),
-          const SizedBox(height: 14),
-          if (_codes.isEmpty) ...[
-            TextField(
-              controller: _password,
-              obscureText: true,
+          children: [
+            Text(
+              AppLocalizations.of(context)
+                  .emberPairingYourConfigsAndSubscriptions,
               style: Ember.body,
-              // Build 2116 (AP-08): the shared field.
-              decoration: emberField(context, AppLocalizations.of(context).emberPairingTransferPassword),
             ),
-            if (_error != null) ...[
-              const SizedBox(height: 8),
-              Text(_error!, style: Ember.caption.copyWith(color: Ember.red)),
-            ],
-            const SizedBox(height: 12),
-            EmberButton(label: AppLocalizations.of(context).emberPairingCreateTransferCodes, onTap: _build),
-          ] else ...[
-            Center(
-              child: Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(18),
-                ),
-                child: QrImageView(
-                  data: _codes[_page],
-                  version: QrVersions.auto,
-                  size: 240,
+            const SizedBox(height: 14),
+            if (_codes.isEmpty) ...[
+              TextField(
+                controller: _password,
+                obscureText: true,
+                style: Ember.body,
+                // Build 2116 (AP-08): the shared field.
+                decoration: emberField(
+                  context,
+                  AppLocalizations.of(context).emberPairingTransferPassword,
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              AppLocalizations.of(context).emberPairingCodeOfScanThem((_page + 1).toString(), (_codes.length).toString()),
-              style: Ember.caption,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                EmberChip(
-                  label: AppLocalizations.of(context).emberLabelPrevious,
-                  onTap: _page > 0 ? () => setState(() => _page--) : null,
-                ),
-                const SizedBox(width: 8),
-                EmberChip(
-                  label: AppLocalizations.of(context).emberLabelNext,
-                  onTap: _page < _codes.length - 1
-                      ? () => setState(() => _page++)
-                      : null,
-                ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(_error!, style: Ember.caption.copyWith(color: Ember.red)),
               ],
-            ),
+              const SizedBox(height: 12),
+              EmberButton(
+                label: AppLocalizations.of(context)
+                    .emberPairingCreateTransferCodes,
+                onTap: _build,
+              ),
+            ] else ...[
+              Center(
+                child: Container(
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: QrImageView(
+                    data: _codes[_page],
+                    version: QrVersions.auto,
+                    size: 240,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                AppLocalizations.of(context).emberPairingCodeOfScanThem(
+                  (_page + 1).toString(),
+                  (_codes.length).toString(),
+                ),
+                style: Ember.caption,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  EmberChip(
+                    label: AppLocalizations.of(context).emberLabelPrevious,
+                    onTap: _page > 0 ? () => setState(() => _page--) : null,
+                  ),
+                  const SizedBox(width: 8),
+                  EmberChip(
+                    label: AppLocalizations.of(context).emberLabelNext,
+                    onTap: _page < _codes.length - 1
+                        ? () => setState(() => _page++)
+                        : null,
+                  ),
+                ],
+              ),
+            ],
           ],
-        ],
-      )),
+        ),
+      ),
     );
   }
 }
@@ -390,11 +409,17 @@ class _PairingImportPageState extends State<PairingImportPage> {
       setState(() {
         _status = _collector.isComplete
             ? AppLocalizations.of(context).emberPairingAllCodesReceivedEnter
-            : AppLocalizations.of(context).emberPairingGotOfCodes((_collector.received).toString(), (_collector.total).toString());
+            : AppLocalizations.of(context).emberPairingGotOfCodes(
+                (_collector.received).toString(),
+                (_collector.total).toString(),
+              );
       });
     } else if (_collector.isForeignChunk(v)) {
       setState(() {
-        _status = AppLocalizations.of(context).emberPairingThatCodeBelongsTo((_collector.received).toString(), (_collector.total).toString());
+        _status = AppLocalizations.of(context).emberPairingThatCodeBelongsTo(
+          (_collector.received).toString(),
+          (_collector.total).toString(),
+        );
       });
     }
   }
@@ -436,14 +461,22 @@ class _PairingImportPageState extends State<PairingImportPage> {
     if (sealed == null) return;
     final plain = openSealedPayload(sealed, _password.text);
     if (plain == null) {
-      setState(() => _status = AppLocalizations.of(context).emberPairingWrongPasswordOrThe);
+      setState(
+        () =>
+            _status = AppLocalizations.of(context)
+                .emberPairingWrongPasswordOrThe,
+      );
       return;
     }
     setState(() => _restoring = true);
     try {
       final result = await widget.xray.importBackup(plain);
       if (result == null) {
-        setState(() => _status = AppLocalizations.of(context).emberPairingThatPayloadIsNot);
+        setState(
+          () =>
+              _status = AppLocalizations.of(context)
+                  .emberPairingThatPayloadIsNot,
+        );
         return;
       }
       if (result.appSettingsJson != null) {
@@ -467,7 +500,28 @@ class _PairingImportPageState extends State<PairingImportPage> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              AppLocalizations.of(context).emberPairingTransferredConfigsSubscriptions((result.profiles).toString(), (result.subscriptions).toString(), (result.skipped > 0 ? AppLocalizations.of(context).emberPairingSkippedSuffix((result.skipped).toString()) : '').toString(), (result.notes.isNotEmpty ? ' ${result.notes.join(' ')}' : '').toString(), (engineFailures.isEmpty ? '' : AppLocalizations.of(context).emberPairingSectionsNotApplied((engineFailures.join(', ')).toString())).toString()),
+              AppLocalizations.of(
+                context,
+              ).emberPairingTransferredConfigsSubscriptions(
+                (result.profiles).toString(),
+                (result.subscriptions).toString(),
+                (result.skipped > 0
+                        ? AppLocalizations.of(context)
+                              .emberPairingSkippedSuffix(
+                                (result.skipped).toString(),
+                              )
+                        : '')
+                    .toString(),
+                (result.notes.isNotEmpty ? ' ${result.notes.join(' ')}' : '')
+                    .toString(),
+                (engineFailures.isEmpty
+                        ? ''
+                        : AppLocalizations.of(context)
+                              .emberPairingSectionsNotApplied(
+                                (engineFailures.join(', ')).toString(),
+                              ))
+                    .toString(),
+              ),
             ),
           ),
         );
@@ -488,79 +542,96 @@ class _PairingImportPageState extends State<PairingImportPage> {
           backgroundColor: Colors.transparent,
           elevation: 0,
           foregroundColor: Ember.text,
-          title: Text(AppLocalizations.of(context).emberSettingsReceiveFromAnotherDevice, style: Ember.heading),
+          title: Text(
+            AppLocalizations.of(context).emberSettingsReceiveFromAnotherDevice,
+            style: Ember.heading,
+          ),
         ),
-        body: EmberBackground(child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 8, 16, 24),
-          children: [
-            if (!complete)
-              SizedBox(
-                height: 300,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: MobileScanner(
-                    controller: _scanner,
-                    onDetect: (capture) {
-                      for (final b in capture.barcodes) {
-                        final v = b.rawValue;
-                        if (v != null) _ingest(v);
-                      }
-                    },
+        body: EmberBackground(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              MediaQuery.of(context).padding.top + kToolbarHeight + 8,
+              16,
+              24,
+            ),
+            children: [
+              if (!complete)
+                SizedBox(
+                  height: 300,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: MobileScanner(
+                      controller: _scanner,
+                      onDetect: (capture) {
+                        for (final b in capture.barcodes) {
+                          final v = b.rawValue;
+                          if (v != null) _ingest(v);
+                        }
+                      },
+                    ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 12),
-            Text(_status, style: Ember.body),
-            if (!complete) ...[
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  MapActionPill(
-                    icon: Icons.photo_library_rounded,
-                    label: AppLocalizations.of(context).emberPairingFromGallery,
-                    onTap: _fromGallery,
-                  ),
-                  if (_collector.received > 0) ...[
-                    const SizedBox(width: 8),
-                    MapActionPill(
-                      icon: Icons.restart_alt_rounded,
-                      label: AppLocalizations.of(context).emberPairingStartOver,
-                      onTap: _resetCollection,
-                    ),
-                  ],
-                ],
-              ),
-            ],
-            if (complete) ...[
-              const SizedBox(height: 14),
-              TextField(
-                controller: _password,
-                obscureText: true,
-                style: Ember.body,
-                // Build 2116 (AP-08): the shared field.
-                decoration: emberField(context, AppLocalizations.of(context).emberPairingTransferPassword),
-              ),
               const SizedBox(height: 12),
-              EmberButton(
-                label: _restoring ? 'Restoring…' : AppLocalizations.of(context).emberRecycleBinPageRestore,
-                onTap: _restoring ? null : _restore,
-              ),
-              // Build 2097 (post-2096 audit L-j): the
-              // complete state offers Start over too — a
-              // completed set that turns out to be the wrong
-              // transfer (the restore fails) used to trap
-              // the user here with no way back short of
-              // leaving the page; the collecting state had
-              // the button all along.
-              const SizedBox(height: 10),
-              MapActionPill(
-                icon: Icons.restart_alt_rounded,
-                label: AppLocalizations.of(context).emberPairingStartOver,
-                onTap: _resetCollection,
-              ),
+              Text(_status, style: Ember.body),
+              if (!complete) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    MapActionPill(
+                      icon: Icons.photo_library_rounded,
+                      label: AppLocalizations.of(context)
+                          .emberPairingFromGallery,
+                      onTap: _fromGallery,
+                    ),
+                    if (_collector.received > 0) ...[
+                      const SizedBox(width: 8),
+                      MapActionPill(
+                        icon: Icons.restart_alt_rounded,
+                        label: AppLocalizations.of(context)
+                            .emberPairingStartOver,
+                        onTap: _resetCollection,
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+              if (complete) ...[
+                const SizedBox(height: 14),
+                TextField(
+                  controller: _password,
+                  obscureText: true,
+                  style: Ember.body,
+                  // Build 2116 (AP-08): the shared field.
+                  decoration: emberField(
+                    context,
+                    AppLocalizations.of(context).emberPairingTransferPassword,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                EmberButton(
+                  label: _restoring
+                      ? AppLocalizations.of(context).busyRestoring
+                      : AppLocalizations.of(context).emberRecycleBinPageRestore,
+                  onTap: _restoring ? null : _restore,
+                ),
+                // Build 2097 (post-2096 audit L-j): the
+                // complete state offers Start over too — a
+                // completed set that turns out to be the wrong
+                // transfer (the restore fails) used to trap
+                // the user here with no way back short of
+                // leaving the page; the collecting state had
+                // the button all along.
+                const SizedBox(height: 10),
+                MapActionPill(
+                  icon: Icons.restart_alt_rounded,
+                  label: AppLocalizations.of(context).emberPairingStartOver,
+                  onTap: _resetCollection,
+                ),
+              ],
             ],
-          ],
-        )),
+          ),
+        ),
       ),
     );
   }

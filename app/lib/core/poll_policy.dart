@@ -92,3 +92,49 @@ Duration exitRetryDelay(int failures) {
   if (failures == 3) return const Duration(seconds: 45);
   return const Duration(seconds: 120);
 }
+
+/// Build 2207 (rescan D1): the opt-in data-budget timer's
+/// period, or null when it must not exist at all. The cap
+/// is default OFF; even with a cap set, no live session
+/// means nothing to measure — the 5 s timer used to wake
+/// 720x/hour idle/backgrounded/screen-off to read two
+/// fields and return. Backgrounded with a session, the
+/// counters it reads only refresh on the 30 s background
+/// poll, so 5 s bought nothing there either: 30 s keeps
+/// the cap enforced at the counters' own freshness.
+Duration? budgetTimerPeriod({
+  required bool capEnabled,
+  required bool sessionLive,
+  required bool foreground,
+}) {
+  if (!capEnabled || !sessionLive) return null;
+  return foreground ? const Duration(seconds: 5) : const Duration(seconds: 30);
+}
+
+/// Build 2207 (rescan D1): whether the battery-report
+/// checkpoint timer (30 s, default OFF) should be armed.
+/// It exists to checkpoint an OPEN session (process-death
+/// recovery) and to resolve a leftover checkpoint; with
+/// no session open, none live and nothing pending, the
+/// label-change path is already event-driven, so the
+/// timer was 120 no-op wakeups/hour forever. A live
+/// session whose tracker has not opened yet (first
+/// notify) still arms it — the tick that opens the
+/// session is event-driven, the checkpoint cadence is
+/// the timer's.
+bool batteryCheckpointTimerNeeded({
+  required bool reportEnabled,
+  required bool sessionLive,
+  required bool sessionOpen,
+  required bool checkpointPending,
+}) => reportEnabled && (sessionLive || sessionOpen || checkpointPending);
+
+/// Build 2207 (rescan D1): the pause countdown ticker
+/// (1 s) drives a UI-only ValueNotifier — it runs only
+/// while a pause is scheduled AND the app is foregrounded
+/// to see it. The resume itself is the separate one-shot
+/// pause timer, unaffected by this gate.
+bool pauseCountdownTickerNeeded({
+  required bool pauseScheduled,
+  required bool foreground,
+}) => pauseScheduled && foreground;

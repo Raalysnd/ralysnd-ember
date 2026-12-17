@@ -484,7 +484,7 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
             ),
           ),
           const SizedBox(width: 4),
-          MapToggle(value: value, onChanged: onChanged),
+          MapToggle(value: value, onChanged: onChanged, label: label),
         ],
       ),
     ),

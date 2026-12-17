@@ -6755,5 +6755,19 @@
   "emberSettingsDoqQuicDirect": "DoQ (QUIC, direct)",
   "emberSettingsTcpPort53": "TCP (port 53)",
   "emberLeakTestPageLeaks": "LEAKS",
-  "emberLeakTestPageProven": "PROVEN"
+  "emberLeakTestPageProven": "PROVEN",
+  "busyRefreshing": "Refreshing…",
+  "busyRunning": "Running…",
+  "busyRemoving": "Removing…",
+  "busyRestoring": "Restoring…",
+  "busyScanning": "Scanning…",
+  "busyImporting": "Importing…",
+  "busyOpening": "Opening…",
+  "busyStarting": "Starting…",
+  "busyRenewing": "Renewing…",
+  "busyResetting": "Resetting…",
+  "busyReadingCaps": "READING…",
+  "busyRunningCaps": "RUNNING…",
+  "cloudflareGetConfigs": "Get configs",
+  "cloudflareGettingConfigs": "Getting the configs…"
 }

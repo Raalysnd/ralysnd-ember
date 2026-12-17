@@ -1289,7 +1289,7 @@ class _V2rayServersState extends State<_V2rayServers> {
             : null;
         // The pushed page's top row state (pageLead mode):
         // derived exactly like _StatusStrip below.
-        final stripOn = xray.state.running && !xray.warpSession;
+        final stripOn = xray.sessionUp && !xray.warpSession; // 2207 N1
         // 2205r6 (F-1): the shared proof predicate
         // (verified / R3-3 WireGuard liveness), like the
         // shell bar — running alone proves nothing.
@@ -2229,7 +2229,7 @@ class _StatusStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = xray.state.running && !xray.warpSession;
+    final on = xray.sessionUp && !xray.warpSession; // 2207 N1
     final p = xray.sessionProfile ?? xray.selected;
     // 2205r6 (F-1): shared proof predicate, as above.
     final proven = xraySessionProven(xray);

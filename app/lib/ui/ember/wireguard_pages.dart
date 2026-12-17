@@ -324,6 +324,24 @@ const wgProofUpBytes = 8192;
   int? nowMs,
 ]) {
   final s = xray.state;
+  // 2207 (N1): an adopted Bridge session's liveness is
+  // its captured native proof — state.running is false
+  // for it, so the old early return worded a proven
+  // Bridge TUN "no response yet".
+  if (!s.running && xray.bridgeSessionActive) {
+    return xray.bridgeSessionProven
+        ? (
+            proven: true,
+            line:
+                l?.emberWireguardPagesTrafficIsFlowing ?? 'Traffic is flowing',
+          )
+        : (
+            proven: false,
+            line:
+                l?.emberShellTunnelUpNotProven ??
+                'Tunnel up — traffic not proven',
+          );
+  }
   if (!s.running) return (proven: false, line: '');
   // 2205r6 (F-1): the data-plane proof is liveness too —
   // without this leg a verified session whose exit lookup
@@ -404,7 +422,13 @@ const wgProofUpBytes = 8192;
 /// proves here. [nowMs] is the test seam.
 bool xraySessionProven(XrayController xray, {int? nowMs}) {
   final s = xray.state;
-  if (!s.running || xray.warpSession) return false;
+  if (xray.warpSession) return false;
+  // 2207 (N1): a Bridge session proves by its captured
+  // native traffic proof — in-process connects stamp
+  // it on proof, adoption captures the snapshot's
+  // trafficProven. Adoption alone never proves.
+  if (xray.bridgeSessionActive) return xray.bridgeSessionProven;
+  if (!s.running) return false;
   if (s.verified) return true;
   final p = xray.sessionProfile;
   if (p == null || p.protocol != Protocol.wireguard) return false;
@@ -630,7 +654,7 @@ class WireGuardHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final on = xray.state.running;
+    final on = xray.sessionUp; // 2207 N1: adopted Bridge home too
     final selected = xray.selected;
     final wgSelected =
         selected != null && selected.protocol == Protocol.wireguard
@@ -1218,7 +1242,9 @@ class WireGuardServersView extends StatelessWidget {
 
   Future<void> _connect(BuildContext context, Profile p) async {
     try {
-      if (xray.state.running && xray.selected?.id == p.id) {
+      // 2207 (N1): the live row disconnects an adopted
+      // Bridge session too, never reconnects over it.
+      if (xray.sessionUp && xray.selected?.id == p.id) {
         await xray.disconnect();
         return;
       }
@@ -1429,7 +1455,7 @@ class _WgProfileRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = profile;
-    final live = xray.state.running && xray.selected?.id == p.id;
+    final live = xray.sessionUp && xray.selected?.id == p.id; // 2207 N1
     return MapGlass(
       // Build 2074 (audit item 13): repeated list rows render
       // without a live BackdropFilter — the static-fill pattern
@@ -1465,7 +1491,7 @@ class _WgProfileRow extends StatelessWidget {
                 label: live
                     ? AppLocalizations.of(context).emberProfileRowDisconnect
                     : xray.connecting
-                    ? 'Working…'
+                    ? AppLocalizations.of(context).working
                     : AppLocalizations.of(context).connectAction,
                 selected: live,
                 onTap: xray.connecting ? null : onConnect,
@@ -1667,7 +1693,7 @@ class WireGuardAboutView extends StatelessWidget {
       listenable: xray,
       builder: (context, _) {
         final count = wgProfilesOf(xray).length;
-        final on = xray.state.running;
+        final on = xray.sessionUp; // 2207 N1
         final selected = xray.selected;
         return ListView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),

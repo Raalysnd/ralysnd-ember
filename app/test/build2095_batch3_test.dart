@@ -56,16 +56,16 @@ Profile _profile(
 
 XrayController _controllerWith(Future<SubResult> Function(String url) fetch) {
   final c = XrayController();
-  c.subscriptionFetcher =
-      (
-        url, {
-        allowCleartext = false,
+  c.subscriptionFetcher = (
+    url, {
+    allowCleartext = false,
+    allowCleartextFallback = false,
     certPin = '',
-        hwid = '',
-        headers = const {},
-        fallbackUrl = '',
-        hosts = const {},
-      }) => fetch(url);
+    hwid = '',
+    headers = const {},
+    fallbackUrl = '',
+    hosts = const {},
+  }) => fetch(url);
   return c;
 }
 
@@ -122,40 +122,42 @@ void main() {
     // queue-per-identity merge + usedIds guard, pinned
     // here in its strongest form: add, refresh, refresh —
     // the count never grows and the carries survive.
-    test('a duplicated feed is stable across refreshes, carries intact',
-        () async {
-      var fetchCount = 0;
-      final c = _controllerWith((url) async {
-        fetchCount++;
-        return SubResult(
-          profiles: [
-            _profile('f$fetchCount-a', 'A'),
-            _profile('f$fetchCount-b', 'A again'),
-            _profile(
-              'f$fetchCount-c',
-              'B',
-              address: 'two.example.com',
-              uuid: '22222222-2222-2222-2222-222222222222',
-            ),
-          ],
-          suggestedName: 'Panel',
+    test(
+      'a duplicated feed is stable across refreshes, carries intact',
+      () async {
+        var fetchCount = 0;
+        final c = _controllerWith((url) async {
+          fetchCount++;
+          return SubResult(
+            profiles: [
+              _profile('f$fetchCount-a', 'A'),
+              _profile('f$fetchCount-b', 'A again'),
+              _profile(
+                'f$fetchCount-c',
+                'B',
+                address: 'two.example.com',
+                uuid: '22222222-2222-2222-2222-222222222222',
+              ),
+            ],
+            suggestedName: 'Panel',
+          );
+        });
+        addTearDown(c.dispose);
+        final sub = await c.addSubscription('https://panel.example.com/sub/x');
+        expect(c.profilesOf(sub), hasLength(3));
+        expect(sub.profileCount, 3);
+        c.profilesOf(sub).first.totalDownBytes = 777;
+        await c.updateSubscription(sub);
+        expect(c.profilesOf(sub), hasLength(3));
+        await c.updateSubscription(sub);
+        expect(c.profilesOf(sub), hasLength(3));
+        expect(
+          c.profilesOf(sub).map((p) => p.totalDownBytes),
+          contains(777),
+          reason: 'the duplicate pair keeps its own carry (F-M21)',
         );
-      });
-      addTearDown(c.dispose);
-      final sub = await c.addSubscription('https://panel.example.com/sub/x');
-      expect(c.profilesOf(sub), hasLength(3));
-      expect(sub.profileCount, 3);
-      c.profilesOf(sub).first.totalDownBytes = 777;
-      await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(3));
-      await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(3));
-      expect(
-        c.profilesOf(sub).map((p) => p.totalDownBytes),
-        contains(777),
-        reason: 'the duplicate pair keeps its own carry (F-M21)',
-      );
-    });
+      },
+    );
 
     test('a refresh without userinfo keeps the stored quota', () async {
       var withInfo = true;

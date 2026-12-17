@@ -689,7 +689,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                     children: [
                       EmberChip(
                         label: _renewing
-                            ? 'Renewing…'
+                            ? AppLocalizations.of(context).busyRenewing
                             : AppLocalizations.of(context)
                                   .emberHomeRenewWarpKey,
                         onTap: _renewing
@@ -722,7 +722,7 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                       ),
                       EmberChip(
                         label: _resetting
-                            ? 'Resetting…'
+                            ? AppLocalizations.of(context).busyResetting
                             : AppLocalizations.of(context)
                                   .emberWarpSettingsPageResetIdentity,
                         // Build 2092 (item 27): the reset

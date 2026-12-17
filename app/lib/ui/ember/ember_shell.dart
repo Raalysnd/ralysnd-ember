@@ -18,6 +18,7 @@ import '../../core/android_core.dart';
 import '../../core/core_controller.dart';
 import '../../core/system_ui_flight.dart';
 import '../../core/models.dart';
+import '../../core/poll_policy.dart';
 import '../../lantern/lantern_controller.dart';
 import '../../l10n/app_localizations.dart';
 import '../../net/conflict_facts.dart';
@@ -333,6 +334,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     _applyCadence();
+    // Build 2207 (rescan D1): the opt-in timers follow
+    // the foreground — budget stretches to the counters'
+    // background freshness, the pause countdown ticker
+    // stops while nobody can see it.
+    _syncBudgetTimer();
+    _syncPauseTicker();
     // Build 2095 (whole-app journey audit #4): the lock
     // re-arms after a real backgrounding. It used to be
     // one-unlock-per-process: _unlocked was set once and
@@ -1878,8 +1885,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
 
   /// Build 2083: the Xray session's section, by the session
   /// profile's protocol — see [xraySectionActive].
-  bool get _xraySessionIsWireGuard =>
-      _xray.sessionProfile?.protocol == Protocol.wireguard;
+  /// 2207 (N1): an adopted Bridge session's section is
+  /// its kind's (the session profile may be unknown
+  /// until adoption restores its identity).
+  bool get _xraySessionIsWireGuard => _xray.adoptedBridgeSession
+      ? _xray.bridgeSessionIsWireGuard
+      : _xray.sessionProfile?.protocol == Protocol.wireguard;
 
   bool _engineActive(int m) {
     // Build 2092 (UI audit 2026-11-16 items 5, 35): ACTIVE
@@ -1895,7 +1906,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return core.status?.state.phase == Phase.running;
       case 1:
         return xraySectionActive(
-          running: _xray.state.running && !_xray.warpSession,
+          // 2207 (N1): sessionUp — adopted Bridge lights
+          // its section like a running session.
+          running: _xray.sessionUp && !_xray.warpSession,
           connecting: false,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: false,
@@ -1908,7 +1921,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _openvpn.state.connected;
       case 5:
         return xraySectionActive(
-          running: _xray.state.running && !_xray.warpSession,
+          running: _xray.sessionUp && !_xray.warpSession,
           connecting: false,
           sessionIsWireGuard: _xraySessionIsWireGuard,
           wireGuardSection: true,
@@ -2171,16 +2184,22 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
     base ??= _engineLabel(m);
     // Build 2206 (rescan A6): Zapret-desync and
-    // WARP-overlay/chain sessions get their own rows
-    // instead of folding into plain V2Ray — the
-    // comparison blindness scan 27 named, for the
-    // remaining helpers. Session markers only, never
-    // current settings.
-    if (_xray.sessionZapretActive) base = '$base + Zapret';
-    if (_xray.sessionChainOverlay == 'warp') {
-      base = '$base + WARP overlay';
-    }
-    return base;
+    // WARP-overlay sessions get their own rows instead
+    // of folding into plain V2Ray. Build 2207 (rescan
+    // N3/D3): the chain underlay (over
+    // Psiphon/WARP/DNSTT/OLCRTC), DNSCrypt and
+    // WG-over-wstunnel legs name themselves too —
+    // session markers only, never current settings,
+    // and the markers persist so an adopted session
+    // keeps its row.
+    return xrayBatteryLabel(
+      base: base,
+      underlay: _xray.sessionUnderlay,
+      zapret: _xray.sessionZapretActive,
+      warpOverlay: _xray.sessionChainOverlay == 'warp',
+      dnsCrypt: _xray.sessionDnsCryptActive,
+      wgWstunnel: _xray.sessionWgWstunnelActive,
+    );
   }
 
   String? _batteryLabel() {
@@ -2203,7 +2222,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   }
 
   void _onEngineNotifyBattery() {
-    if (!mounted || !widget.settings.batteryReportEnabled) return;
+    if (!mounted) return;
+    // Build 2207 (rescan D1): session edges arm/disarm
+    // the opt-in timers (budget needs a live session,
+    // the battery checkpoint an open/live one) — the
+    // timers no longer run session-less.
+    _syncBudgetTimer();
+    if (!widget.settings.batteryReportEnabled) return;
     if (_batteryTracker != null && _batteryLabel() == _batteryLastLabel) {
       return;
     }
@@ -2235,6 +2260,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       await _batteryTickInner();
     } finally {
       _batteryTickBusy = false;
+      // Build 2207 (rescan D1): a tick that closed the
+      // last session / resolved the last checkpoint
+      // disarms the checkpoint timer here instead of
+      // leaving it waking session-less.
+      if (mounted) _syncBudgetTimer();
     }
   }
 
@@ -2592,7 +2622,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _emergencyRunning = true;
     _emergencyCancel = false;
     _emergencyXraySection = 1;
-    final progress = ValueNotifier<String>('Starting…');
+    // 2207 (C-2 residual): localized busy words.
+    final progress = ValueNotifier<String>(
+      AppLocalizations.of(context).busyStarting,
+    );
     var dialogOpen = true;
     unawaited(
       showDialog<void>(
@@ -2620,7 +2653,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                 // the in-flight attempt promptly, so the
                 // dialog closes a moment later, once.
                 _emergencyCancel = true;
-                progress.value = 'Stopping…';
+                progress.value = AppLocalizations.of(context)
+                    .emberLabelStopping;
               },
               child: Text(AppLocalizations.of(context).emberShellCancel),
             ),
@@ -2739,8 +2773,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// it, orphaning the libbox core. disconnect()
   /// itself stops the Bridge (the _stopTunnel
   /// funnel), so naming it here is the whole fix.
-  bool get _xraySessionLive =>
-      _xray.state.running || _xray.connecting || _xray.bridgeSessionActive;
+  // 2207 (N1): the controller's one predicate — every
+  // surface and guard in both files reads the same
+  // live-session truth.
+  bool get _xraySessionLive => _xray.xraySessionLive;
 
   bool get _anyEngineActive =>
       _xray.bridgeSessionActive ||
@@ -2947,10 +2983,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           !bridge.killSwitchHeld &&
           bridge.stage.isEmpty;
       if (!bridgePositivelyDead) {
-        _xray.bridgeSessionActive = true;
-        if (bridge.kind.isNotEmpty) {
-          _xray.bridgeSessionKind = bridge.kind;
-        }
+        // 2207 (N1): adoption carries the snapshot's
+        // kind, name (identity restore) and proof —
+        // proven only when the native side reports the
+        // session running AND traffic proven; a
+        // starting/held Bridge adopts unproven.
+        _xray.adoptBridgeSession(
+          kind: bridge.kind,
+          name: bridge.name,
+          proven: bridge.running && bridge.trafficProven,
+        );
       }
     }
     final running = _runningMode;
@@ -2992,8 +3034,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // above ends here instead of refusing Lab phases
       // for a session that no longer carries traffic.
       if (owner == 'bridge') {
-        _xray.bridgeSessionActive = false;
-        _xray.bridgeSessionKind = '';
+        _xray.clearBridgeSession();
       }
       final liveName = _liveClaimName;
       if (liveName != null && liveName != owner) {
@@ -3029,7 +3070,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // below would rewrite its claim to 'xray'/'wireguard'
     // and bridgeRunning would go blind the same way the
     // missing family cleared it.
-    if (_xray.bridgeSessionActive && _xray.state.running) {
+    // 2207 (N1): adopted Bridge too — state.running
+    // is false for it, so the old conjunction never
+    // corrected a stale non-bridge claim over it.
+    if (_xray.bridgeSessionActive) {
       return 'bridge';
     }
     if (_xray.state.running) {
@@ -3063,6 +3107,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   StreamSubscription<String>? _deepLinkSub;
   // Build 2095 (feature 7): the session data budget tick.
   Timer? _budgetTimer;
+
+  /// Build 2207 (rescan D1): the budget timer's armed
+  /// period (null = disarmed) — re-armed only when the
+  /// policy period actually changes.
+  Duration? _budgetPeriod;
+
+  /// Build 2207 (rescan D1): last value pushed to the
+  /// native battery-report watchers, so the now
+  /// notify-driven sync does not re-push it per notify.
+  bool? _batteryNativeEnabled;
   bool _budgetWarned = false;
 
   /// Build 2098 (post-2097 audit L26): the previous
@@ -3531,23 +3585,52 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// every settings change.
   void _syncBudgetTimer() {
     // Build 2205 (scan 67): the 5 s timer is the BUDGET's
-    // alone now. The battery sampler is event-driven
-    // (_onEngineNotifyBattery) with a 5-minute checkpoint
-    // timer — it no longer wakes 720x/hour.
-    final budgetNeeded = widget.settings.sessionBudgetMb > 0;
-    if (budgetNeeded && _budgetTimer == null) {
-      _budgetTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-        _budgetTick();
-      });
-    } else if (!budgetNeeded && _budgetTimer != null) {
+    // alone. Build 2207 (rescan D1): it exists only
+    // while a cap is set AND a session is live (5 s
+    // foreground, 30 s backgrounded — the counters'
+    // own background freshness); session-less it was
+    // 720 no-op wakeups/hour. Session edges reach here
+    // through _onEngineNotifyBattery, foreground edges
+    // through the lifecycle callback, cap changes
+    // through the settings listener.
+    final period = budgetTimerPeriod(
+      capEnabled: widget.settings.sessionBudgetMb > 0,
+      sessionLive: _runningMode != null,
+      foreground: _foreground,
+    );
+    if (period != _budgetPeriod) {
       _budgetTimer?.cancel();
       _budgetTimer = null;
+      _budgetPeriod = period;
+      if (period != null) {
+        _budgetTimer = Timer.periodic(period, (_) => _budgetTick());
+      } else {
+        // One event-driven tick resets the episode flags
+        // the periodic tick used to clear on its
+        // no-session arm.
+        _budgetTick();
+      }
     }
-    final batteryNeeded = widget.settings.batteryReportEnabled;
+    // Build 2207 (rescan D1): the 30 s checkpoint timer
+    // exists only while a battery session is open, one
+    // is live, or a leftover checkpoint is pending —
+    // idle it was 120 no-op wakeups/hour forever. The
+    // label-change path stays event-driven
+    // (_onEngineNotifyBattery).
+    final reportEnabled = widget.settings.batteryReportEnabled;
     // Round-3 (scan 28): the native power watchers in
     // the VPN services record plug-ins only while the
     // report is on (default OFF records nothing).
-    unawaited(setBatteryReportEnabledNative(batteryNeeded));
+    if (_batteryNativeEnabled != reportEnabled) {
+      _batteryNativeEnabled = reportEnabled;
+      unawaited(setBatteryReportEnabledNative(reportEnabled));
+    }
+    final batteryNeeded = batteryCheckpointTimerNeeded(
+      reportEnabled: reportEnabled,
+      sessionLive: _batteryLabel() != null,
+      sessionOpen: _batteryTracker?.hasOpenSession ?? false,
+      checkpointPending: _batteryLog?.openSession != null,
+    );
     if (batteryNeeded && _batteryCheckpointTimer == null) {
       _batteryCheckpointTimer = Timer.periodic(
         const Duration(seconds: 30),
@@ -3558,11 +3641,43 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _batteryCheckpointTimer?.cancel();
       _batteryCheckpointTimer = null;
       unawaited(_batteryTick()); // closes any open session
-    } else if (!batteryNeeded && !_batteryOffResolved) {
+    } else if (!batteryNeeded &&
+        reportEnabled &&
+        _batteryLog == null &&
+        !_batteryLogLoading) {
+      // First sync before the log has loaded: one
+      // event tick loads it and resolves/adopts any
+      // leftover checkpoint; the tick-end re-sync arms
+      // the timer if one is pending or a session is
+      // live by then.
+      unawaited(_batteryTick());
+    } else if (!batteryNeeded && !reportEnabled && !_batteryOffResolved) {
       // Round-3 (scan 65): an OFF start still resolves
       // a leftover checkpoint once, instead of leaving
       // it on disk for a later enable to adopt stale.
       unawaited(_batteryTick());
+    }
+  }
+
+  /// Build 2207 (rescan D1): the 1 s pause-countdown
+  /// ticker runs only while a pause is scheduled AND
+  /// the app is foregrounded — backgrounded/screen-off
+  /// it woke up to 3,600x/hour for a countdown nobody
+  /// could see. The one-shot resume timer is separate
+  /// and unaffected.
+  void _syncPauseTicker() {
+    final needed = pauseCountdownTickerNeeded(
+      pauseScheduled: _pausedMode != null && _resumeAt != null,
+      foreground: _foreground,
+    );
+    if (needed && _pauseTicker == null) {
+      _pauseTick.value++;
+      _pauseTicker = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) _pauseTick.value++;
+      });
+    } else if (!needed && _pauseTicker != null) {
+      _pauseTicker?.cancel();
+      _pauseTicker = null;
     }
   }
 
@@ -3699,7 +3814,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // decision point — a background notification action
     // never fights an in-flight connect.
     if (_anyEngineConnecting) return;
-    if (!_xray.state.running) return;
+    // 2207 (N1): an adopted Bridge session rotates too
+    // (select() takes the full-connect path for it).
+    if (!_xray.sessionUp) return;
     // Build 2106 (journey audit F-03): the switch is
     // anchored to the LIVE session's profile, never the UI
     // selection — builds ≤2105 keyed off _xray.selected, so
@@ -4008,7 +4125,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       unawaited(_xray.syncLauncherShortcuts());
       return;
     }
-    if (_xray.state.running && _xray.sessionProfile?.id == profileId) {
+    // 2207 (N1): already on the shortcut target —
+    // adopted Bridge included — is a no-op.
+    if (_xray.sessionUp && _xray.sessionProfile?.id == profileId) {
       return;
     }
     if (_pausedMode != null) _cancelPause();
@@ -4018,7 +4137,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _tab = 0;
     });
     _applyCadence();
-    if (_xray.state.running || _xray.connecting) {
+    // 2207 (N1): a live session (adopted Bridge
+    // included) switches through select(); falling
+    // through to _toggleXray disconnected the Bridge
+    // and never connected the shortcut target.
+    if (_xraySessionLive) {
       _xray.select(target);
       return;
     }
@@ -4236,9 +4359,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _resumeAt = DateTime.now().add(const Duration(seconds: 30));
       _pauseTimer?.cancel();
       _pauseTimer = Timer(const Duration(seconds: 30), _onPauseTimer);
-      _pauseTicker ??= Timer.periodic(const Duration(seconds: 1), (_) {
-        if (mounted) _pauseTick.value++;
-      });
+      _syncPauseTicker(); // 2207 D1: foreground-only ticker
       if (mounted) setState(() {});
       return;
     }
@@ -4292,12 +4413,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     });
     _pauseTimer?.cancel();
     _pauseTimer = Timer(d, _onPauseTimer);
-    _pauseTicker?.cancel();
-    _pauseTicker = Timer.periodic(const Duration(seconds: 1), (_) {
-      // Build 2092 (item 33): tick the countdown's own
-      // listenable, not the whole shell.
-      if (mounted) _pauseTick.value++;
-    });
+    // Build 2092 (item 33): tick the countdown's own
+    // listenable, not the whole shell. Build 2207
+    // (rescan D1): foreground-only.
+    _syncPauseTicker();
     // Build 2096 (post-2095 audit M24): the pause's
     // disconnect joins the serialization queue like every
     // other engine action. Build 2097 (C-L16): as an
@@ -4559,7 +4678,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           final code = profileDisplayCountryCode(profile);
           if (code != null) pins.add(code);
         }
-        final on = _xray.state.running;
+        final on = _xray.sessionUp; // 2207 N1: adopted Bridge arc too
         final exitCode = on ? _xray.exitInfo?.countryCode : null;
         if (exitCode != null && exitCode.isNotEmpty) pins.add(exitCode);
         final selected = _xray.selected == null
@@ -4634,7 +4753,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           final code = profileDisplayCountryCode(profile);
           if (code != null) pins.add(code);
         }
-        final on = _xray.state.running;
+        final on = _xray.sessionUp; // 2207 N1
         final exitCode = on ? _xray.exitInfo?.countryCode : null;
         if (exitCode != null && exitCode.isNotEmpty) pins.add(exitCode);
         final sel = _xray.selected;
@@ -4801,7 +4920,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // session is not a V2Ray session — this bar stays dark
         // for it, and the config cell names the SESSION's
         // profile (sessionProfile), not the current selection.
-        final on = _xray.state.running && !_xray.warpSession;
+        // 2207 (N1): sessionUp — an adopted Bridge bar
+        // reads Connected/DISCONNECT, never Not
+        // connected/CONNECT over its live TUN.
+        final on = _xray.sessionUp && !_xray.warpSession;
         final p = _xray.sessionProfile ?? _xray.selected;
         final exit = _xray.exitInfo;
         final proto = p?.protocol.label;
@@ -5005,7 +5127,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // Build 2092 (item 5): same session-truth as case 1 —
         // the CONFIG cell reads the session's profile, and a
         // standalone EmberWarp session lights nothing here.
-        final on = _xray.state.running && !_xray.warpSession;
+        final on = _xray.sessionUp && !_xray.warpSession; // 2207 N1
         final p = _xray.sessionProfile ?? _xray.selected;
         final wg = p != null && p.protocol == Protocol.wireguard ? p : null;
         final exit = _xray.exitInfo;

@@ -1,7 +1,41 @@
 /// The Dart side of the Psiphon engine's platform calls (the same
 /// 'app/android' channel MainActivity serves).
 
+import 'dart:async';
+
 import 'package:flutter/services.dart';
+
+/// Build 2207 (N2/N5): timeout timer in the root zone,
+/// the xray_platform boundedChannel shape — a wedged
+/// channel call is bounded in production without
+/// leaving a fake-async timer pending in widget tests.
+Future<T> _boundedChannel<T>(Future<T> Function() call, Duration bound) {
+  // 2207 (N5): the INVOKE stays in the caller's zone
+  // (a root-zone invokeMethod never receives its
+  // reply under a widget test's fake async — the
+  // OpenVPN prompt test hung on it); only the timer
+  // lives in the root zone, and completion cancels it.
+  final completer = Completer<T>();
+  Timer? timer;
+  Zone.root.run(() {
+    timer = Timer(bound, () {
+      if (!completer.isCompleted) {
+        completer.completeError(TimeoutException('channel call', bound));
+      }
+    });
+  });
+  call().then(
+    (v) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.complete(v);
+    },
+    onError: (Object e, StackTrace s) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.completeError(e, s);
+    },
+  );
+  return completer.future;
+}
 
 class PsiphonState {
   final bool running;
@@ -203,10 +237,17 @@ class PsiphonPlatform {
   /// then reports. Best-effort: the returned map says what
   /// was found/killed; null when the call itself failed —
   /// the connect path's own waits remain the backstop.
-  static Future<Map<String, dynamic>?> externalWatchdog() async {
+  static Future<Map<String, dynamic>?> externalWatchdog({
+    Duration bound = const Duration(seconds: 30),
+  }) async {
     try {
-      return await _channel.invokeMapMethod<String, dynamic>(
-        'psiphonExternalWatchdog',
+      // 2207 (N5 family): bounded — housekeeping must
+      // not hang its caller on a wedged native call.
+      return await _boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>(
+          'psiphonExternalWatchdog',
+        ),
+        bound,
       );
     } catch (_) {
       return null;
@@ -215,10 +256,17 @@ class PsiphonPlatform {
 
   /// The exit IP/country of the running Psiphon tunnel, asked through
   /// its own SOCKS proxy. Best-effort: null on any failure.
-  static Future<Map<String, String>?> exitInfo() async {
+  static Future<Map<String, String>?> exitInfo({
+    Duration bound = const Duration(seconds: 45),
+  }) async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>(
-        'psiphonExitInfo',
+      // 2207 (N2): bounded at the same native ladder's
+      // worst case as the Xray exit fetch (~6 hosts x
+      // 6 s + slack) — unbounded, a wedged ladder held
+      // the controller's fetch slot indefinitely.
+      final m = await _boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>('psiphonExitInfo'),
+        bound,
       );
       if (m == null) return null;
       return m.map((k, v) => MapEntry(k, v.toString()));

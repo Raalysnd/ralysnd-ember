@@ -734,7 +734,7 @@ class _RefreshListPillState extends State<_RefreshListPill> {
       ),
       child: Text(
         _busy
-            ? 'Refreshing…'
+            ? AppLocalizations.of(context).busyRefreshing
             : AppLocalizations.of(context).emberLanternPagesRefreshList,
         textAlign: TextAlign.center,
         style: Ember.microLabelOrange,

@@ -544,7 +544,7 @@ class _FilteringProbePageState extends State<FilteringProbePage> {
                 const SizedBox(height: 12),
                 EmberButton(
                   label: _running
-                      ? 'Running…'
+                      ? AppLocalizations.of(context).busyRunning
                       : _error != null
                       ? AppLocalizations.of(context)
                             .emberAutomationPagesRetryChecks

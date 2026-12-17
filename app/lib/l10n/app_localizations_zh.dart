@@ -11044,6 +11044,48 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emberLeakTestPageProven => 'PROVEN';
+
+  @override
+  String get busyRefreshing => 'Refreshing…';
+
+  @override
+  String get busyRunning => 'Running…';
+
+  @override
+  String get busyRemoving => 'Removing…';
+
+  @override
+  String get busyRestoring => 'Restoring…';
+
+  @override
+  String get busyScanning => 'Scanning…';
+
+  @override
+  String get busyImporting => 'Importing…';
+
+  @override
+  String get busyOpening => 'Opening…';
+
+  @override
+  String get busyStarting => 'Starting…';
+
+  @override
+  String get busyRenewing => 'Renewing…';
+
+  @override
+  String get busyResetting => 'Resetting…';
+
+  @override
+  String get busyReadingCaps => 'READING…';
+
+  @override
+  String get busyRunningCaps => 'RUNNING…';
+
+  @override
+  String get cloudflareGetConfigs => 'Get configs';
+
+  @override
+  String get cloudflareGettingConfigs => 'Getting the configs…';
 }
 
 /// The translations for Chinese, using the Han script (`zh_Hant`).

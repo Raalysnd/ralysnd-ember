@@ -355,8 +355,12 @@ String subFetchErrorText(Object e, {required String fallback}) =>
 typedef SubscriptionFetcher = Future<SubResult> Function(
   String url, {
   // Build 2205 (scan 85): the per-subscription cleartext
-  // confirm, threaded to fetchSubscription.
+  // confirm, threaded to fetchSubscription. Build 2207
+  // (rescan LB-1): the FALLBACK address carries its own
+  // confirm — one bool for two addresses let an edited
+  // http fallback ride the primary's confirm.
   bool allowCleartext,
+  bool allowCleartextFallback,
   String certPin,
   String hwid,
   Map<String, String> headers,
@@ -481,6 +485,11 @@ Future<SubResult> fetchSubscription(
   // may pass true only after the user explicitly confirms
   // the cleartext risk for that subscription.
   bool allowCleartext = false,
+  // Build 2207 (rescan LB-1): [allowCleartext] covers
+  // [url] ONLY; the fallback address needs its own
+  // explicit confirm, bound to that exact address by
+  // the caller. Default false = fail closed.
+  bool allowCleartextFallback = false,
   String certPin = '',
   String hwid = '',
   Map<String, String> headers = const {},
@@ -509,7 +518,9 @@ Future<SubResult> fetchSubscription(
     // One attempt on the fallback; ITS error is the fresher
     // truth when it also fails, so it is what propagates.
     final result = await _fetchOnce(
-      _validateSubUrl(fb, allowCleartext: allowCleartext),
+      // Build 2207 (rescan LB-1): the fallback validates
+      // against ITS OWN confirm, never the primary's.
+      _validateSubUrl(fb, allowCleartext: allowCleartextFallback),
       certPin: certPin,
       hwid: hwid,
       headers: headers,
@@ -529,6 +540,14 @@ Future<SubResult> fetchSubscription(
     );
   }
 }
+
+/// Build 2207 (rescan LB-1): is [url] a plain-http
+/// address (any scheme casing — `HTTP://` used to slip
+/// the startsWith('http://') confirm guards and fail
+/// only deep in the fetcher)? The one predicate every
+/// cleartext-confirm guard reads. Pure.
+bool isCleartextHttpUrl(String url) =>
+    Uri.tryParse(url.trim())?.scheme == 'http';
 
 /// Scheme + host validation BEFORE any socket opens (audit
 /// C-3: the add path previously passed the raw string straight

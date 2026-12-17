@@ -1841,6 +1841,16 @@ class Subscription {
   /// with the named message until confirmed/https.
   bool allowCleartextConfirmed = false;
 
+  /// Build 2207 (rescan LB-1): the same explicit confirm
+  /// for the FALLBACK address, persisted separately —
+  /// the primary's confirm never covered a different
+  /// http host in the fallback field. A pre-2207 record
+  /// loads false: its fallback refresh fails closed
+  /// with the named message until re-confirmed in the
+  /// edit sheet (the old single bool cannot prove the
+  /// user ever saw the fallback address).
+  bool allowCleartextFallbackConfirmed = false;
+
   Subscription({
     required this.id,
     this.name = '',
@@ -1942,6 +1952,7 @@ class Subscription {
     'lastPipelineReport': lastPipelineReport,
     'lastImportWarning': lastImportWarning,
     'allowCleartextConfirmed': allowCleartextConfirmed,
+    'allowCleartextFallbackConfirmed': allowCleartextFallbackConfirmed,
     'profileCount': profileCount,
     'autoUpdate': autoUpdate,
     'certPin': certPin,
@@ -2016,6 +2027,11 @@ class Subscription {
         ..allowCleartextConfirmed = _storedBool(
           j,
           'allowCleartextConfirmed',
+          false,
+        )
+        ..allowCleartextFallbackConfirmed = _storedBool(
+          j,
+          'allowCleartextFallbackConfirmed',
           false,
         );
 }

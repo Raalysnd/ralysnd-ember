@@ -1049,7 +1049,7 @@ class RegionHopLocationTile extends StatelessWidget {
               children: [
                 regionHopSmallButton(
                   probing
-                      ? 'Checking…'
+                      ? AppLocalizations.of(context).checkingUpdates
                       : AppLocalizations.of(context).emberCheck,
                   probing ? null : onCheck,
                 ),

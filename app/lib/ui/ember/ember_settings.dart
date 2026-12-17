@@ -78,6 +78,38 @@ import 'aether_pages.dart';
 import 'wireguard_pages.dart';
 import 'xray_logs_page.dart';
 
+/// Build 2207 (rescan 2206 D4): lazy first build +
+/// hidden cache for the Settings tab; see
+/// [EmberSettings.build]. While hidden after a first
+/// visible build, the identical widget instance is
+/// returned verbatim, so the element subtree — scroll
+/// position and every section's state — is preserved
+/// without rebuilding. A controller/settings identity
+/// swap while hidden is picked up on the next visible
+/// build, before the page can be seen or used.
+class _SettingsTabGate extends StatefulWidget {
+  const _SettingsTabGate({required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<_SettingsTabGate> createState() => _SettingsTabGateState();
+}
+
+class _SettingsTabGateState extends State<_SettingsTabGate> {
+  Widget? _cache;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!TickerMode.valuesOf(context).enabled) {
+      return _cache ?? const SizedBox.shrink();
+    }
+    final page = widget.builder(context);
+    _cache = page;
+    return page;
+  }
+}
+
 class EmberSettings extends StatelessWidget {
   const EmberSettings({
     super.key,
@@ -118,11 +150,31 @@ class EmberSettings extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Build 2205 round 2 (scan 88): the Settings body shows
-    // panel passwords / tokens / proxy logins —
-    // FLAG_SECURE while the tab is visible (OverlayGuard
-    // is TickerMode-aware, so a hidden tab holds nothing).
-    return OverlayGuard(child: _buildGuarded(context));
+    // Build 2207 (rescan 2206 D4): the shell keeps every
+    // tab mounted in an IndexedStack, so this page used
+    // to build its whole eager ListView on the first
+    // frame — before Settings was ever opened — and
+    // rebuild it on every shell setState while hidden.
+    // The gate below builds nothing until the tab is
+    // first visible (TickerMode is the shell's selected-
+    // tab signal, the EmberPollBuilder pattern), then
+    // returns the identical cached widget while hidden,
+    // so the subtree (scroll position, section state)
+    // is neither rebuilt nor lost. Becoming visible
+    // flips TickerMode, which the gate depends on, so
+    // the page rebuilds fresh with the latest mode /
+    // locale / settings before it is seen. Outside the
+    // shell (pushed pages, tests) there is no disabling
+    // TickerMode ancestor and behaviour is unchanged.
+    return _SettingsTabGate(
+      builder: (context) =>
+          // Build 2205 round 2 (scan 88): the Settings body
+          // shows panel passwords / tokens / proxy logins —
+          // FLAG_SECURE while the tab is visible
+          // (OverlayGuard is TickerMode-aware, so a hidden
+          // tab holds nothing).
+          OverlayGuard(child: _buildGuarded(context)),
+    );
   }
 
   Widget _buildGuarded(BuildContext context) {
@@ -5016,7 +5068,7 @@ class _XraySection extends StatelessWidget {
               ),
             ),
             EmberButton(
-              label: busy ? 'Restoring…' : l.restoreData,
+              label: busy ? l.busyRestoring : l.restoreData,
               onTap: busy
                   ? null
                   : () async {
@@ -6115,7 +6167,7 @@ class _AppUpdatesPanelState extends State<_AppUpdatesPanel> {
                   // checksum must not borrow a verified
                   // download's plain label.
                   label: _installing
-                      ? 'Opening…'
+                      ? AppLocalizations.of(context).busyOpening
                       : u.downloadedVerified
                       ? AppLocalizations.of(context).tunInstall
                       : AppLocalizations.of(context)

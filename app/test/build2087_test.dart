@@ -470,7 +470,7 @@ void main() {
         'Future<bool> maybeRunScheduledHealth()',
       );
       expect(preselect, contains('if (_userChoseSelection) return false;'));
-      expect(preselect, contains('state.running ||'));
+      expect(preselect, contains('xraySessionLive ||')); // PIN UPDATED 2207 N1
       expect(preselect, contains('_connectedProfileId.isNotEmpty'));
       // It sets the field directly — never select(), which can
       // switch a live session.

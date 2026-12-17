@@ -1402,7 +1402,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                   child: MapActionPill(
                     icon: Icons.speed_rounded,
                     label: _speedTesting
-                        ? 'Testing…'
+                        ? AppLocalizations.of(context).testing
                         : AppLocalizations.of(context)
                               .emberProfileEditorRunSpeedTest,
                     busy: _speedTesting,
@@ -1526,7 +1526,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                   child: MapActionPill(
                     icon: Icons.network_ping,
                     label: _dnsPinging
-                        ? 'Pinging…'
+                        ? AppLocalizations.of(context).warpCountryPinging
                         : AppLocalizations.of(context)
                               .emberProfileEditorTestDns,
                     busy: _dnsPinging,
@@ -1540,7 +1540,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                   child: MapActionPill(
                     icon: Icons.dns_rounded,
                     label: _dnsChecking
-                        ? 'Checking…'
+                        ? AppLocalizations.of(context).checkingUpdates
                         : AppLocalizations.of(context)
                               .emberProfileEditorCheckDns,
                     busy: _dnsChecking,
@@ -2358,7 +2358,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 : () => unawaited(_pinCurrent()),
                             child: Text(
                               _pinning
-                                  ? 'READING…'
+                                  ? AppLocalizations.of(context).busyReadingCaps
                                   : AppLocalizations.of(
                                       context,
                                     ).emberProfileEditorPinCurrentCertificate,
@@ -3248,7 +3248,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           child: MapActionPill(
                             icon: Icons.speed_rounded,
                             label: _testing
-                                ? 'Testing…'
+                                ? AppLocalizations.of(context).testing
                                 : AppLocalizations.of(context)
                                       .emberProfileEditorTestThisNode,
                             busy: _testing,
@@ -3282,7 +3282,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       final saved = widget.existing != null;
                       final connectedThis =
                           saved &&
-                          xray.state.running &&
+                          xray.sessionUp && // 2207 N1
                           xray.selectedProfileId == _p.id;
                       final selectedThis =
                           saved && xray.selectedProfileId == _p.id;

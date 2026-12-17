@@ -9,6 +9,7 @@
 // Confirm deletes only the plan's removed profiles.
 
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../xray/xray_controller.dart';
@@ -109,8 +110,11 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      AppLocalizations.of(context).emberFastestPruneSheetKeepOnlyTheFastest,
-                      style: Ember.heading.copyWith(fontSize: Ember.fontHeadline),
+                      AppLocalizations.of(context)
+                          .emberFastestPruneSheetKeepOnlyTheFastest,
+                      style: Ember.heading.copyWith(
+                        fontSize: Ember.fontHeadline,
+                      ),
                     ),
                   ),
                 ],
@@ -119,7 +123,10 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
               Padding(
                 padding: const EdgeInsets.only(left: 32),
                 child: Text(
-                  AppLocalizations.of(context).emberFastestPruneSheetConfigs((widget.scopeName).toString(), (latDigits(plan.scopeTotal)).toString()),
+                  AppLocalizations.of(context).emberFastestPruneSheetConfigs(
+                    (widget.scopeName).toString(),
+                    (latDigits(plan.scopeTotal)).toString(),
+                  ),
                   style: Ember.body.copyWith(color: Ember.dim),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -147,8 +154,8 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                   onConfirm: () => _confirm(plan),
                 ),
                 FastestPruneState.noResults => _NotReadyBody(
-                  text:
-                      AppLocalizations.of(context).emberFastestPruneSheetNoTestResultsYet,
+                  text: AppLocalizations.of(context)
+                      .emberFastestPruneSheetNoTestResultsYet,
                   onRunTestAll: widget.onRunTestAll == null
                       ? null
                       : () async {
@@ -157,7 +164,10 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                         },
                 ),
                 FastestPruneState.nothingToPrune => _NotReadyBody(
-                  text: _nothingToPruneReason(plan, AppLocalizations.of(context)),
+                  text: _nothingToPruneReason(
+                    plan,
+                    AppLocalizations.of(context),
+                  ),
                   onRunTestAll: widget.onRunTestAll == null
                       ? null
                       : () async {
@@ -185,14 +195,26 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
     );
   }
 
-  static String _nothingToPruneReason(FastestPrunePlan plan, AppLocalizations l) {
+  static String _nothingToPruneReason(
+    FastestPrunePlan plan,
+    AppLocalizations l,
+  ) {
     if (plan.eligibleCount < plan.testedCount) {
-      return l.emberFastestPruneSheetOnlyTestedConfigsCan((latDigits(plan.eligibleCount)).toString());
+      return l.emberFastestPruneSheetOnlyTestedConfigsCan(
+        (latDigits(plan.eligibleCount)).toString(),
+      );
     }
     if (plan.testedCount < plan.scopeTotal) {
-      return l.emberFastestPruneSheetOnlyOfConfigsHave((latDigits(plan.testedCount)).toString(), (latDigits(plan.scopeTotal)).toString(), (latDigits(plan.n)).toString());
+      return l.emberFastestPruneSheetOnlyOfConfigsHave(
+        (latDigits(plan.testedCount)).toString(),
+        (latDigits(plan.scopeTotal)).toString(),
+        (latDigits(plan.n)).toString(),
+      );
     }
-    return l.emberFastestPruneSheetOnlyConfigsInThis((latDigits(plan.scopeTotal)).toString(), (latDigits(plan.n)).toString());
+    return l.emberFastestPruneSheetOnlyConfigsInThis(
+      (latDigits(plan.scopeTotal)).toString(),
+      (latDigits(plan.n)).toString(),
+    );
   }
 }
 
@@ -217,7 +239,10 @@ class _ReadyBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final keptNames = plan.keep.take(5).map((p) => p.displayName).join(' · ');
     final keptCaption = plan.keep.length > 5
-        ? AppLocalizations.of(context).emberFastestPruneSheetAndMore((keptNames).toString(), (latDigits(plan.keep.length - 5)).toString())
+        ? AppLocalizations.of(context).emberFastestPruneSheetAndMore(
+            (keptNames).toString(),
+            (latDigits(plan.keep.length - 5)).toString(),
+          )
         : keptNames;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,15 +252,24 @@ class _ReadyBody extends StatelessWidget {
             children: [
               _Row(
                 label: AppLocalizations.of(context).emberLabelKeep,
-                value: AppLocalizations.of(context).emberFastestPruneSheetConfigs2((latDigits(plan.keep.length)).toString()),
+                value: AppLocalizations.of(context)
+                    .emberFastestPruneSheetConfigs2(
+                      (latDigits(plan.keep.length)).toString(),
+                    ),
                 caption: keptCaption.isEmpty ? null : keptCaption,
               ),
               const SizedBox(height: 10),
               _Row(
                 label: AppLocalizations.of(context).remove,
-                value: AppLocalizations.of(context).emberFastestPruneSheetConfigs2((latDigits(plan.remove.length)).toString()),
+                value: AppLocalizations.of(context)
+                    .emberFastestPruneSheetConfigs2(
+                      (latDigits(plan.remove.length)).toString(),
+                    ),
                 caption: plan.untestedRemoved > 0
-                    ? AppLocalizations.of(context).emberFastestPruneSheetOfThemNeverTested((latDigits(plan.untestedRemoved)).toString())
+                    ? AppLocalizations.of(context)
+                          .emberFastestPruneSheetOfThemNeverTested(
+                            (latDigits(plan.untestedRemoved)).toString(),
+                          )
                     : null,
               ),
               const SizedBox(height: 10),
@@ -261,7 +295,11 @@ class _ReadyBody extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  AppLocalizations.of(context).emberFastestPruneSheetIsTheActiveConfig((plan.activeKeptOutsideN!.displayName).toString(), (latDigits(plan.n)).toString()),
+                  AppLocalizations.of(context)
+                      .emberFastestPruneSheetIsTheActiveConfig(
+                        (plan.activeKeptOutsideN!.displayName).toString(),
+                        (latDigits(plan.n)).toString(),
+                      ),
                   style: Ember.body,
                 ),
               ),
@@ -270,12 +308,19 @@ class _ReadyBody extends StatelessWidget {
         ],
         const SizedBox(height: 12),
         Text(
-          AppLocalizations.of(context).emberFastestPruneSheetThisDeletesTheRemoved((restoreNote == null ? '' : ' $restoreNote').toString()),
+          AppLocalizations.of(context)
+              .emberFastestPruneSheetThisDeletesTheRemoved(
+                (restoreNote == null ? '' : ' $restoreNote').toString(),
+              ),
           style: Ember.body,
         ),
         const SizedBox(height: 16),
         EmberButton(
-          label: busy ? 'Removing…' : AppLocalizations.of(context).emberFastestPruneSheetRemove((latDigits(plan.remove.length)).toString()),
+          label: busy
+              ? AppLocalizations.of(context).busyRemoving
+              : AppLocalizations.of(context).emberFastestPruneSheetRemove(
+                  (latDigits(plan.remove.length)).toString(),
+                ),
           icon: Icons.delete_rounded,
           onTap: busy ? null : () => onConfirm(),
         ),
@@ -337,7 +382,10 @@ class _Row extends StatelessWidget {
               if (caption != null)
                 Text(
                   caption!,
-                  style: Ember.body.copyWith(color: Ember.dim, fontSize: Ember.fontSmall),
+                  style: Ember.body.copyWith(
+                    color: Ember.dim,
+                    fontSize: Ember.fontSmall,
+                  ),
                   textAlign: TextAlign.right,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,

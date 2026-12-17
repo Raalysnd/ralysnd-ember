@@ -159,15 +159,11 @@ void main() {
         detectSubBodyFormat('{"outbounds":[{"type":"vless"}]}'),
         SubBodyFormat.singBox,
       );
-      expect(
-        detectSubBodyFormat('{"foo":1}'),
-        SubBodyFormat.jsonUnknown,
-      );
+      expect(detectSubBodyFormat('{"foo":1}'), SubBodyFormat.jsonUnknown);
       expect(detectSubBodyFormat(_vlessLink), SubBodyFormat.unknown);
     });
 
-    test('empty-body words name Clash and sing-box, never "no profiles"',
-        () {
+    test('empty-body words name Clash and sing-box, never "no profiles"', () {
       expect(emptyBodyMessage(SubBodyFormat.clash), contains('Clash'));
       expect(emptyBodyMessage(SubBodyFormat.singBox), contains('sing-box'));
       expect(
@@ -194,7 +190,10 @@ void main() {
         SubFetchErrorKind.network,
       );
       expect(
-        classifyFetchError(TimeoutException('slow'), host: 'panel.example').kind,
+        classifyFetchError(
+          TimeoutException('slow'),
+          host: 'panel.example',
+        ).kind,
         SubFetchErrorKind.timeout,
       );
       expect(
@@ -216,7 +215,10 @@ void main() {
           const SocketException('Connection refused'),
           host: 'panel.example',
         ).message,
-        classifyFetchError(TimeoutException('slow'), host: 'panel.example').message,
+        classifyFetchError(
+          TimeoutException('slow'),
+          host: 'panel.example',
+        ).message,
         classifyFetchError(
           const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
           host: 'panel.example',
@@ -233,9 +235,7 @@ void main() {
         _respond(req, base64Encode(utf8.encode(_vlessLink)));
       });
       addTearDown(server.close);
-      final r = await fetchSubscription(
-        'http://127.0.0.1:${server.port}/sub',
-      );
+      final r = await fetchSubscription('http://127.0.0.1:${server.port}/sub');
       expect(r.profiles, hasLength(1));
       expect(r.profiles.single.address, 'node.example.com');
     });
@@ -250,9 +250,7 @@ void main() {
         _respond(req, _vlessLink);
       });
       addTearDown(server.close);
-      final r = await fetchSubscription(
-        'http://127.0.0.1:${server.port}/sub',
-      );
+      final r = await fetchSubscription('http://127.0.0.1:${server.port}/sub');
       expect(r.profiles, hasLength(1));
       expect(r.suggestedName, 'Panel Sub');
       expect(r.totalBytes, 107374182400);
@@ -304,23 +302,25 @@ void main() {
       );
     });
 
-    test('HWID and custom headers ride; the app UA cannot be overridden',
-        () async {
-      HttpHeaders? seen;
-      final server = await _serve((req) {
-        seen = req.headers;
-        _respond(req, _vlessLink);
-      });
-      addTearDown(server.close);
-      await fetchSubscription(
-        'http://127.0.0.1:${server.port}/sub',
-        hwid: 'device-123',
-        headers: {'x-custom': 'yes', 'user-agent': 'Fake/1.0'},
-      );
-      expect(seen!.value('x-hwid'), 'device-123');
-      expect(seen!.value('x-custom'), 'yes');
-      expect(seen!.value('user-agent'), contains('RalysndEmber'));
-    });
+    test(
+      'HWID and custom headers ride; the app UA cannot be overridden',
+      () async {
+        HttpHeaders? seen;
+        final server = await _serve((req) {
+          seen = req.headers;
+          _respond(req, _vlessLink);
+        });
+        addTearDown(server.close);
+        await fetchSubscription(
+          'http://127.0.0.1:${server.port}/sub',
+          hwid: 'device-123',
+          headers: {'x-custom': 'yes', 'user-agent': 'Fake/1.0'},
+        );
+        expect(seen!.value('x-hwid'), 'device-123');
+        expect(seen!.value('x-custom'), 'yes');
+        expect(seen!.value('user-agent'), contains('RalysndEmber'));
+      },
+    );
 
     test('the fallback URL serves when the primary refuses', () async {
       final dead = await _serve((_) {});
@@ -404,57 +404,65 @@ void main() {
 
   group('Subscription add flow through the controller seam (F-M20)', () {
     Profile fakeProfile() => Profile(
-          id: 'fake1',
-          protocol: Protocol.vless,
-          name: 'Fake Node',
-          address: 'node.example.com',
-          port: 443,
-          uuidOrPassword: '11111111-1111-1111-1111-111111111111',
-        );
+      id: 'fake1',
+      protocol: Protocol.vless,
+      name: 'Fake Node',
+      address: 'node.example.com',
+      port: 443,
+      uuidOrPassword: '11111111-1111-1111-1111-111111111111',
+    );
 
-    test('a good fetch persists the subscription and its profiles',
-        () async {
+    test('a good fetch persists the subscription and its profiles', () async {
       final c = XrayController();
-      c.subscriptionFetcher = (url,
-              {allowCleartext = false, certPin = '',
-              hwid = '',
-              headers = const {},
-              fallbackUrl = '',
-              hosts = const {}}) async =>
-          SubResult(profiles: [fakeProfile()], suggestedName: 'Panel');
+      c.subscriptionFetcher = (
+        url, {
+        allowCleartext = false,
+        allowCleartextFallback = false,
+        certPin = '',
+        hwid = '',
+        headers = const {},
+        fallbackUrl = '',
+        hosts = const {},
+      }) async => SubResult(profiles: [fakeProfile()], suggestedName: 'Panel');
       final sub = await c.addSubscription('https://panel.example/sub/abc');
       expect(sub.name, 'Panel');
       expect(c.subscriptions, hasLength(1));
       expect(c.profilesOf(sub), hasLength(1));
     });
 
-    test('a failed fetch surfaces the typed error and stores nothing',
-        () async {
-      final c = XrayController();
-      c.subscriptionFetcher = (url,
-              {allowCleartext = false, certPin = '',
+    test(
+      'a failed fetch surfaces the typed error and stores nothing',
+      () async {
+        final c = XrayController();
+        c.subscriptionFetcher =
+            (
+              url, {
+              allowCleartext = false,
+              allowCleartextFallback = false,
+              certPin = '',
               hwid = '',
               headers = const {},
               fallbackUrl = '',
-              hosts = const {}}) async =>
-          throw const SubFetchException(
-            kind: SubFetchErrorKind.http,
-            message: 'The server answered HTTP 403.',
-            statusCode: 403,
-          );
-      await expectLater(
-        c.addSubscription('https://panel.example/sub/abc'),
-        throwsA(
-          isA<SubFetchException>().having(
-            (e) => e.message,
-            'message',
-            contains('403'),
+              hosts = const {},
+            }) async => throw const SubFetchException(
+              kind: SubFetchErrorKind.http,
+              message: 'The server answered HTTP 403.',
+              statusCode: 403,
+            );
+        await expectLater(
+          c.addSubscription('https://panel.example/sub/abc'),
+          throwsA(
+            isA<SubFetchException>().having(
+              (e) => e.message,
+              'message',
+              contains('403'),
+            ),
           ),
-        ),
-      );
-      expect(c.subscriptions, isEmpty);
-      expect(c.profiles, isEmpty);
-    });
+        );
+        expect(c.subscriptions, isEmpty);
+        expect(c.profiles, isEmpty);
+      },
+    );
 
     test('the model round-trips the new fields', () {
       final sub = Subscription(
@@ -585,8 +593,7 @@ void main() {
       expect(kt, contains('file-too-large'));
     });
 
-    test('stats try one statsquery process before the counter() fallback',
-        () {
+    test('stats try one statsquery process before the counter() fallback', () {
       final kt = read(
         'android/app/src/main/kotlin/com/ralysnd/ember/XrayTester.kt',
       );
@@ -595,7 +602,10 @@ void main() {
       // contract: the combined call reports whether it
       // RAN, and the two-process fallback runs only when
       // it did not — the pin follows the new shape.
-      expect(body, contains('val (both, ranOk) = statsQueryBoth(context, apiPort)'));
+      expect(
+        body,
+        contains('val (both, ranOk) = statsQueryBoth(context, apiPort)'),
+      );
       expect(
         body.indexOf('statsQueryBoth(context, apiPort)'),
         lessThan(body.indexOf('counter(context, apiPort')),
@@ -617,8 +627,7 @@ void main() {
       expect(ovpn, contains('emberOpenvpnPagesYourOwnProfiles'));
     });
 
-    test('the fallback card starts collapsed; the action bar is segmented',
-        () {
+    test('the fallback card starts collapsed; the action bar is segmented', () {
       final servers = read('lib/ui/ember/ember_servers.dart');
       // PIN UPDATED by build 2165 (the owner's approved
       // dense-list redesign): the fallback card and the

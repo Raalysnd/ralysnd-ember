@@ -69,7 +69,9 @@ void main() {
     final shell = _read('lib/ui/ember/ember_shell.dart');
     test('one live-session predicate includes the Bridge', () {
       expect(shell, contains('bool get _xraySessionLive =>'));
-      expect(shell, contains('_xray.bridgeSessionActive;'));
+      // 2207 N1: the predicate moved to the controller
+      // (xraySessionLive) and the shell delegates.
+      expect(shell, contains('_xray.xraySessionLive;'));
       // Six stopOtherEngine hooks + stopXray + disconnectMode.
       expect(_count(shell, '_xraySessionLive'), greaterThanOrEqualTo(9));
     });
@@ -128,8 +130,17 @@ void main() {
     final c = _read('lib/xray/xray_controller.dart');
     test('Bridge, Zapret and WARP-overlay rows exist', () {
       expect(shell, contains("return 'Bridge';"));
-      expect(shell, contains("base = '\$base + Zapret';"));
-      expect(shell, contains("base = '\$base + WARP overlay';"));
+      // PIN UPDATED 2207 (N3/D3): label composition moved to
+      // the pure xrayBatteryLabel helper; shell passes the
+      // session markers, helper appends the legs.
+      expect(shell, contains('zapret: _xray.sessionZapretActive,'));
+      expect(
+        shell,
+        contains("warpOverlay: _xray.sessionChainOverlay == 'warp',"),
+      );
+      final battery = _read('lib/ui/ember/battery_report.dart');
+      expect(battery, contains("label = '\$label + Zapret';"));
+      expect(battery, contains("label = '\$label + WARP overlay';"));
       expect(shell, contains('sessionChainOverlay'));
       expect(c, contains('bool get sessionZapretActive'));
     });
@@ -178,7 +189,10 @@ void main() {
         final i = p.indexOf(m);
         expect(i, greaterThanOrEqualTo(0), reason: m);
         expect(
-          p.substring(i - 120 < 0 ? 0 : i - 120, i + 400 > p.length ? p.length : i + 400),
+          p.substring(
+            i - 120 < 0 ? 0 : i - 120,
+            i + 400 > p.length ? p.length : i + 400,
+          ),
           contains('boundedChannel('),
           reason: '$m bounded',
         );
@@ -190,7 +204,10 @@ void main() {
         final i = a.indexOf(m);
         expect(i, greaterThanOrEqualTo(0), reason: m);
         expect(
-          a.substring(i - 120 < 0 ? 0 : i - 120, i + 500 > a.length ? a.length : i + 500),
+          a.substring(
+            i - 120 < 0 ? 0 : i - 120,
+            i + 500 > a.length ? a.length : i + 500,
+          ),
           contains('boundedChannel('),
           reason: '$m bounded',
         );

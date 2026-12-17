@@ -134,13 +134,15 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            AppLocalizations.of(context).emberBypassAppsPageTheInstalledAppsCould,
+                            AppLocalizations.of(context)
+                                .emberBypassAppsPageTheInstalledAppsCould,
                             style: Ember.body,
                             textAlign: TextAlign.center,
                           ),
                           const SizedBox(height: 12),
                           EmberButton(
-                            label: AppLocalizations.of(context).emberSettingsRetry,
+                            label: AppLocalizations.of(context)
+                                .emberSettingsRetry,
                             icon: Icons.refresh_rounded,
                             onTap: () {
                               setState(() => _loadFailed = false);
@@ -239,7 +241,10 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                             if (q.isNotEmpty && apps.isEmpty) ...[
                               const SizedBox(height: 16),
                               Text(
-                                AppLocalizations.of(context).emberBypassAppsPageNoAppsMatch((q).toString()),
+                                AppLocalizations.of(context)
+                                    .emberBypassAppsPageNoAppsMatch(
+                                      (q).toString(),
+                                    ),
                                 style: Ember.caption,
                                 textAlign: TextAlign.center,
                               ),
@@ -310,6 +315,12 @@ class _BypassAppsPageState extends State<BypassAppsPage> {
                             ),
                             const SizedBox(width: 8),
                             MapToggle(
+                              // Build 2207 (C-1): name the switch
+                              // for its app; the app name text is
+                              // a separate semantics node.
+                              label: app.label.isEmpty
+                                  ? app.package
+                                  : app.label,
                               value: checked,
                               onChanged: (v) {
                                 setState(() => routing.toggle(app.package, v));

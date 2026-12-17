@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2206'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2207'));
     });
   });
 
@@ -1106,7 +1106,7 @@ void main() {
         contains(
           // 2205: unconfirmed stop throws before the
           // Lab re-check; deferral stays un-charged.
-          'if (state.running && !await _stopTunnel()) { '
+          'if (sessionUp && !await _stopTunnel()) { '
           "throw StateError( 'The previous engine did not stop, so the new ' "
           "'connection was not started. Disconnect it first, ' "
           "'then connect again.', ); } "
@@ -3246,8 +3246,8 @@ void main() {
         liveName,
         contains(
           "if (_engineActive(7)) return 'aether'; "
-          'if (_xray.bridgeSessionActive && '
-          "_xray.state.running) { return 'bridge'; } "
+          'if (_xray.bridgeSessionActive) { '
+          "return 'bridge'; } "
           'if (_xray.state.running) { '
           "if (_xray.awgSession) return 'wireguard';",
         ),
@@ -3516,9 +3516,10 @@ void main() {
           '!bridge.killSwitchHeld && '
           'bridge.stage.isEmpty; '
           'if (!bridgePositivelyDead) { '
-          '_xray.bridgeSessionActive = true; '
-          'if (bridge.kind.isNotEmpty) { '
-          '_xray.bridgeSessionKind = bridge.kind; } } } '
+          '_xray.adoptBridgeSession( '
+          'kind: bridge.kind, name: bridge.name, '
+          'proven: bridge.running && bridge.trafficProven, '
+          '); } } '
           'final running = _runningMode; '
           'final adopt = claimAdoptMode(family: family, mode: mode, running: running); '
           'if (adopt != null) { '
@@ -3533,8 +3534,7 @@ void main() {
           'setState(() => mode = 5); } return; } '
           'await EngineClaimChannel.clear(); } else { '
           "if (owner == 'bridge') { "
-          '_xray.bridgeSessionActive = false; '
-          "_xray.bridgeSessionKind = ''; } "
+          '_xray.clearBridgeSession(); } '
           'final liveName = _liveClaimName; '
           'if (liveName != null && liveName != owner) { '
           'await EngineClaimChannel.setOwner(liveName); '

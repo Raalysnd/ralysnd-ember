@@ -39,9 +39,9 @@ Map<String, dynamic> decode(String json) =>
     jsonDecode(json) as Map<String, dynamic>;
 
 Map<String, dynamic> outboundByTag(Map<String, dynamic> config, String tag) =>
-    (config['outbounds'] as List)
-        .cast<Map<String, dynamic>>()
-        .firstWhere((o) => o['tag'] == tag);
+    (config['outbounds'] as List).cast<Map<String, dynamic>>().firstWhere(
+      (o) => o['tag'] == tag,
+    );
 
 List<Map<String, dynamic>> rulesOf(Map<String, dynamic> config) =>
     (config['routing']['rules'] as List).cast<Map<String, dynamic>>();
@@ -76,36 +76,50 @@ void main() {
         (r) => (r['inboundTag'] as List?)?.contains('dns-module') ?? false,
       );
       final dnsRedirectAt = rules.indexWhere((r) => r['port'] == '53');
-      expect(dnsModuleAt, greaterThanOrEqualTo(0),
-          reason: 'the rule v2rayNG emits exists — DNS no '
-              'longer falls through to the first outbound');
+      expect(
+        dnsModuleAt,
+        greaterThanOrEqualTo(0),
+        reason:
+            'the rule v2rayNG emits exists — DNS no '
+            'longer falls through to the first outbound',
+      );
       expect(rules[dnsModuleAt]['outboundTag'], 'proxy');
       // Build 2113: upstream APPENDS the dns-module rule
       // after every preset rule — it is LAST — and there is
       // no port-53 redirect under default settings (that
       // rule exists only with fakeDNS on).
-      expect(dnsModuleAt, rules.length - 1,
-          reason: 'the dns-module rule is last, upstream\u2019s '
-              'position');
+      expect(
+        dnsModuleAt,
+        rules.length - 1,
+        reason:
+            'the dns-module rule is last, upstream\u2019s '
+            'position',
+      );
       expect(dnsRedirectAt, -1);
     });
 
     test('the REALITY half of the shape survives generation (M2)', () {
       final config = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
       final proxy = outboundByTag(config, 'proxy');
-      final vnext = (proxy['settings']['vnext'] as List).first
-          as Map<String, dynamic>;
+      final vnext =
+          (proxy['settings']['vnext'] as List).first as Map<String, dynamic>;
       final user = (vnext['users'] as List).first as Map<String, dynamic>;
       expect(user['flow'], 'xtls-rprx-vision');
       final stream = proxy['streamSettings'] as Map<String, dynamic>;
       expect(stream['security'], 'reality');
       final reality = stream['realitySettings'] as Map<String, dynamic>;
       expect(reality['serverName'], 'www.example.com');
-      expect(reality['fingerprint'], 'ios',
-          reason: 'the fugui shape\'s fp=ios reaches the '
-              'handshake as-is');
-      expect(reality['publicKey'],
-          'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA');
+      expect(
+        reality['fingerprint'],
+        'ios',
+        reason:
+            'the fugui shape\'s fp=ios reaches the '
+            'handshake as-is',
+      );
+      expect(
+        reality['publicKey'],
+        'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      );
       expect(reality['shortId'], '01ab');
     });
 
@@ -117,9 +131,11 @@ void main() {
       int at(bool Function(Map<String, dynamic>) test) =>
           rules.indexWhere(test);
       final domesticAt = at(
-          (r) => (r['inboundTag'] as List?)?.contains('domestic-dns') ?? false);
+        (r) => (r['inboundTag'] as List?)?.contains('domestic-dns') ?? false,
+      );
       final dnsModuleAt = at(
-          (r) => (r['inboundTag'] as List?)?.contains('dns-module') ?? false);
+        (r) => (r['inboundTag'] as List?)?.contains('dns-module') ?? false,
+      );
       final redirectAt = at((r) => r['port'] == '53');
       expect(domesticAt, greaterThanOrEqualTo(0));
       expect(rules[domesticAt]['outboundTag'], 'direct');
@@ -130,9 +146,13 @@ void main() {
       // exists only with fakeDNS on, so it is absent here
       // (an api stats rule may precede all of these — the
       // relative order is the pin).
-      expect(domesticAt, lessThan(dnsModuleAt),
-          reason: 'v2rayNG\'s order: the domestic rule leads '
-              'and the dns-module rule closes the list');
+      expect(
+        domesticAt,
+        lessThan(dnsModuleAt),
+        reason:
+            'v2rayNG\'s order: the domestic rule leads '
+            'and the dns-module rule closes the list',
+      );
       expect(dnsModuleAt, rules.length - 1);
       expect(redirectAt, -1);
     });
@@ -140,21 +160,29 @@ void main() {
     test('the server domain stays in the outbound (D6 parity)', () {
       final config = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
       final proxy = outboundByTag(config, 'proxy');
-      final vnext = (proxy['settings']['vnext'] as List).first
-          as Map<String, dynamic>;
-      expect(vnext['address'], 'free.example.net',
-          reason: 'v2rayNG\'s default resolve method ("1") '
-              'leaves the domain in the outbound for the '
-              'core\'s DNS section to resolve — no pre-resolution, '
-              'no sockopt pin');
+      final vnext =
+          (proxy['settings']['vnext'] as List).first as Map<String, dynamic>;
+      expect(
+        vnext['address'],
+        'free.example.net',
+        reason:
+            'v2rayNG\'s default resolve method ("1") '
+            'leaves the domain in the outbound for the '
+            'core\'s DNS section to resolve — no pre-resolution, '
+            'no sockopt pin',
+      );
     });
 
     test('no IPv6 blackhole under the new defaults (E1)', () {
       final s = XraySettings();
-      expect(s.ipv6Route, isFalse,
-          reason: 'v2rayNG parity: PREF_IPV6_ENABLED '
-              'defaults off, and its TUN then carries no '
-              'IPv6 address or route at all');
+      expect(
+        s.ipv6Route,
+        isFalse,
+        reason:
+            'v2rayNG parity: PREF_IPV6_ENABLED '
+            'defaults off, and its TUN then carries no '
+            'IPv6 address or route at all',
+      );
       // The service still honours an explicit ON — the
       // gate itself is untouched, only the default moved.
       final kt = ktSrc('XrayVpnService.kt');
@@ -164,19 +192,22 @@ void main() {
 
     test('the default sniffing set is v2rayNG\'s: http + tls (E3)', () {
       final config = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
-      final inbound = (config['inbounds'] as List).first
-          as Map<String, dynamic>;
+      final inbound =
+          (config['inbounds'] as List).first as Map<String, dynamic>;
       expect(
         (inbound['sniffing'] as Map<String, dynamic>)['destOverride'],
         ['http', 'tls'],
-        reason: 'QUIC sniffing was an Ember extra ON by '
+        reason:
+            'QUIC sniffing was an Ember extra ON by '
             'default; it is opt-in now',
       );
     });
 
     test('the direct outbound carries the upstream sockopt '
         'stamp (D4, restored in 2113)', () {
-      final decoded = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
+      final decoded = decode(
+        buildTunnelConfig(hostnameVless(), XraySettings()),
+      );
       final direct = outboundByTag(decoded, 'direct');
       // Build 2113: the premise is REVERSED — upstream's
       // #5656 removed the freedom SETTINGS field, but its
@@ -208,15 +239,17 @@ void main() {
       // Build 2113: the servers list is the single Cloudflare
       // DoH entry; every other element of the 2101 shape is
       // untouched.
-      expect(dns['servers'], [
-        'https://cloudflare-dns.com/dns-query',
-      ]);
+      expect(dns['servers'], ['https://cloudflare-dns.com/dns-query']);
       expect(dns.containsKey('queryStrategy'), isFalse);
       expect(dns['disableFallbackIfMatch'], isTrue);
-      expect(dns.containsKey('enableParallelQuery'), isFalse,
-          reason: 'one remote entry plus the domestic count '
-              'of one totals two — v2rayNG emits the flag only '
-              'above two');
+      expect(
+        dns.containsKey('enableParallelQuery'),
+        isFalse,
+        reason:
+            'one remote entry plus the domestic count '
+            'of one totals two — v2rayNG emits the flag only '
+            'above two',
+      );
     });
   });
 
@@ -262,10 +295,14 @@ void main() {
         ..remoteDnsProto = 'tcp'
         ..remoteDns =
             'https://dns.google/dns-query, https://dns.google/resolve';
-      expect(primaryResolvers(s), ['tcp://8.8.8.8'],
-          reason: 'two stored URLs for one provider map to '
-              'the same resolver under the transport — the '
-              'list carries it once, as v2rayNG\'s does');
+      expect(
+        primaryResolvers(s),
+        ['tcp://8.8.8.8'],
+        reason:
+            'two stored URLs for one provider map to '
+            'the same resolver under the transport — the '
+            'list carries it once, as v2rayNG\'s does',
+      );
     });
 
     test('the user fallback does not inflate the parallel '
@@ -291,10 +328,7 @@ void main() {
 
   group('E1/E3 — the one-time defaults migration', () {
     test('a pre-2103 store moves both toggles OFF once', () {
-      final s = XraySettings.fromJson({
-        'ipv6Route': true,
-        'sniffQuic': true,
-      });
+      final s = XraySettings.fromJson({'ipv6Route': true, 'sniffQuic': true});
       expect(s.ipv6Route, isFalse);
       expect(s.sniffQuic, isFalse);
       expect(s.defaultsMigrated2103, isTrue);
@@ -329,9 +363,13 @@ void main() {
 
     test('the migration flags itself for immediate persist (H1)', () {
       final migrated = XraySettings.fromJson({'ipv6Route': true});
-      expect(migrated.defaultsJustMigrated2103, isTrue,
-          reason: 'load() saves at once when this is set, '
-              'like the fingerprint migration');
+      expect(
+        migrated.defaultsJustMigrated2103,
+        isTrue,
+        reason:
+            'load() saves at once when this is set, '
+            'like the fingerprint migration',
+      );
       final kept = XraySettings.fromJson({
         'ipv6Route': true,
         'defaultsMigrated2103': true,
@@ -363,11 +401,15 @@ PersistentKeepalive = 25
       final r = parseWgConf(v6Conf, baseName: 'v6', idFor: () => 'id1');
       expect(r.ok, isTrue, reason: r.error);
       final p = r.profiles.single;
-      expect(profileHasIpv6(p), isTrue,
-          reason: 'the flag the controller now passes to '
-              'setOnAwg — the service\'s (ipv6 && hasV6) '
-              'gate then adds the ::/0 route even though '
-              'the Settings toggle defaults OFF');
+      expect(
+        profileHasIpv6(p),
+        isTrue,
+        reason:
+            'the flag the controller now passes to '
+            'setOnAwg — the service\'s (ipv6 && hasV6) '
+            'gate then adds the ::/0 route even though '
+            'the Settings toggle defaults OFF',
+      );
       expect(profileHasIpv4(p), isFalse);
     });
 
@@ -401,13 +443,17 @@ PersistentKeepalive = 25
         localAddress: '172.16.0.2/32',
         wgAllowedIPs: '0.0.0.0/0, ::/0',
       );
-      expect(profileHasIpv6(p), isFalse,
-          reason: 'the flag gates only the AllowedIPs '
-              'default — a v4-address profile has no v6 '
-              'source address to send from, and the helper '
-              'does not claim a v6 footprint for it (its '
-              'explicit ::/0 AllowedIPs entry still routes '
-              'via the backend builder, per its own list)');
+      expect(
+        profileHasIpv6(p),
+        isFalse,
+        reason:
+            'the flag gates only the AllowedIPs '
+            'default — a v4-address profile has no v6 '
+            'source address to send from, and the helper '
+            'does not claim a v6 footprint for it (its '
+            'explicit ::/0 AllowedIPs entry still routes '
+            'via the backend builder, per its own list)',
+      );
     });
 
     test('the wiring: controller passes the profile gate; the '
@@ -469,9 +515,13 @@ PersistentKeepalive = 25
     test('remarks becomes the profile name', () {
       final profiles = parseSubscription(panelBody);
       expect(profiles.length, 1);
-      expect(profiles.single.name, 'Panel NL-1',
-          reason: 'the field panels actually carry the '
-              'name in — never read before 2103');
+      expect(
+        profiles.single.name,
+        'Panel NL-1',
+        reason:
+            'the field panels actually carry the '
+            'name in — never read before 2103',
+      );
       expect(profiles.single.address, 'nl.example.net');
     });
 
@@ -484,20 +534,30 @@ PersistentKeepalive = 25
           .replaceAll('"remarks": "Panel NL-1",', '')
           .replaceAll('"tag": "proxy",', '"tag": "out-1",');
       final profiles = parseSubscription(body);
-      expect(profiles.single.name, 'out-1',
-          reason: 'the producing outbound\'s tag is the '
-              'second resort, ahead of the positional form');
+      expect(
+        profiles.single.name,
+        'out-1',
+        reason:
+            'the producing outbound\'s tag is the '
+            'second resort, ahead of the positional form',
+      );
     });
 
     test('a control-only remarks still lands a name (L3)', () {
       final body = panelBody.replaceAll(
-          '"remarks": "Panel NL-1"', '"remarks": "\\u200b\\u200b"');
+        '"remarks": "Panel NL-1"',
+        '"remarks": "\\u200b\\u200b"',
+      );
       final profiles = parseSubscription(body);
-      expect(profiles.single.name, 'VLESS 1',
-          reason: 'the sanitizer strips the zero-width '
-              'remarks to empty — the positional fallback, '
-              'applied after sanitizing, still names the '
-              'profile instead of birthing a blank title');
+      expect(
+        profiles.single.name,
+        'VLESS 1',
+        reason:
+            'the sanitizer strips the zero-width '
+            'remarks to empty — the positional fallback, '
+            'applied after sanitizing, still names the '
+            'profile instead of birthing a blank title',
+      );
     });
 
     test('with neither, the positional name — never blank', () {
@@ -505,21 +565,29 @@ PersistentKeepalive = 25
           .replaceAll('"remarks": "Panel NL-1",', '')
           .replaceAll('"tag": "proxy",', '');
       final profiles = parseSubscription(body);
-      expect(profiles.single.name, 'VLESS 1',
-          reason: 'a JSON-route profile can no longer be '
-              'born with an empty name');
+      expect(
+        profiles.single.name,
+        'VLESS 1',
+        reason:
+            'a JSON-route profile can no longer be '
+            'born with an empty name',
+      );
     });
 
     test('journey 4 — a refresh re-parse keeps the healed name', () {
       final first = parseSubscription(panelBody).single;
       final refreshed = parseSubscription(panelBody).single;
       expect(refreshed.name, first.name);
-      expect(refreshed.name, 'Panel NL-1',
-          reason: 'the merge carries totals/star/localName '
-              'only — the fresh parse\'s name is the name, '
-              'so a healed name survives every refresh. '
-              'The full controller-level refresh is pinned '
-              'in the iteration-1 group below (L4)');
+      expect(
+        refreshed.name,
+        'Panel NL-1',
+        reason:
+            'the merge carries totals/star/localName '
+            'only — the fresh parse\'s name is the name, '
+            'so a healed name survives every refresh. '
+            'The full controller-level refresh is pinned '
+            'in the iteration-1 group below (L4)',
+      );
     });
   });
 
@@ -531,10 +599,14 @@ PersistentKeepalive = 25
       );
       expect(profiles.length, 1);
       expect(profiles.single.name, 'VLESS 1');
-      expect(profiles.single.name, isNot(profiles.single.address),
-          reason: 'builds ≤2102 stored the address itself '
-              'here — the value that then rode share links '
-              'and re-derived on every refresh');
+      expect(
+        profiles.single.name,
+        isNot(profiles.single.address),
+        reason:
+            'builds ≤2102 stored the address itself '
+            'here — the value that then rode share links '
+            'and re-derived on every refresh',
+      );
     });
 
     test('a link WITH a remark keeps it verbatim', () {
@@ -550,11 +622,15 @@ PersistentKeepalive = 25
         'vless://00000000-0000-4000-8000-000000000000@203.0.113.10:443'
         '?encryption=none&security=none&type=tcp#%E2%80%8B',
       );
-      expect(profiles.single.name, 'VLESS 1',
-          reason: 'the fragment decodes to a zero-width '
-              'space, which the sanitizer strips to empty — '
-              'the post-sanitize positional fallback names '
-              'the profile instead of storing a blank');
+      expect(
+        profiles.single.name,
+        'VLESS 1',
+        reason:
+            'the fragment decodes to a zero-width '
+            'space, which the sanitizer strips to empty — '
+            'the post-sanitize positional fallback names '
+            'the profile instead of storing a blank',
+      );
     });
   });
 
@@ -579,15 +655,21 @@ PersistentKeepalive = 25
         name: 'Real Name',
         address: '203.0.113.12',
       );
-      final healed = healAddressDerivedNames(
-        [manufactured, renamed, providerNamed],
-      );
+      final healed = healAddressDerivedNames([
+        manufactured,
+        renamed,
+        providerNamed,
+      ]);
       expect(healed, 1);
       expect(manufactured.name, 'VLESS 1');
-      expect(renamed.name, '203.0.113.11',
-          reason: 'a user label (localName, the 2045 '
-              'split) takes the profile out of the heal\'s '
-              'population — a rename is never clobbered');
+      expect(
+        renamed.name,
+        '203.0.113.11',
+        reason:
+            'a user label (localName, the 2045 '
+            'split) takes the profile out of the heal\'s '
+            'population — a rename is never clobbered',
+      );
       expect(providerNamed.name, 'Real Name');
     });
 
@@ -598,10 +680,14 @@ PersistentKeepalive = 25
         address: '203.0.113.20',
       );
       expect(p.name, '');
-      expect(p.displayName, '203.0.113.20',
-          reason: 'the address fallback is render-time '
-              'only since 2103 — the stored field stays '
-              'honest for share links and dedupe');
+      expect(
+        p.displayName,
+        '203.0.113.20',
+        reason:
+            'the address fallback is render-time '
+            'only since 2103 — the stored field stays '
+            'honest for share links and dedupe',
+      );
     });
   });
 
@@ -614,13 +700,12 @@ PersistentKeepalive = 25
       tempDir = await Directory.systemTemp.createTemp('ember2103-');
       await Directory('${tempDir.path}/xray').create(recursive: true);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-        const MethodChannel('app/android'),
-        (call) async {
-          if (call.method == 'dataDir') return '${tempDir.path}/core';
-          return null;
-        },
-      );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), (
+            call,
+          ) async {
+            if (call.method == 'dataDir') return '${tempDir.path}/core';
+            return null;
+          });
     });
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -666,30 +751,38 @@ PersistentKeepalive = 25
       c.subscriptionFetcher = (
         url, {
         allowCleartext = false,
-    certPin = '',
+        allowCleartextFallback = false,
+        certPin = '',
         hwid = '',
         headers = const {},
         fallbackUrl = '',
         hosts = const {},
-      }) async =>
-          SubResult(profiles: parseSubscription(refreshBody));
+      }) async => SubResult(profiles: parseSubscription(refreshBody));
       final sub = await c.addSubscription('https://panel.example/sub/abc');
-      final stored =
-          c.profiles.singleWhere((p) => p.subscriptionId == sub.id);
+      final stored = c.profiles.singleWhere((p) => p.subscriptionId == sub.id);
       expect(stored.name, 'Panel NL-1');
       // The pre-2103 stored state for this very profile —
       // address stored as the name — plus a user label.
       stored.name = stored.address;
       stored.localName = 'Mine';
       await c.updateSubscription(sub);
-      final refreshed =
-          c.profiles.singleWhere((p) => p.subscriptionId == sub.id);
-      expect(refreshed.name, 'Panel NL-1',
-          reason: 'the merge takes the fresh parse\'s name — '
-              'a refresh heals an address-named profile');
-      expect(refreshed.localName, 'Mine',
-          reason: 'the user label carries over the refresh '
-              '(the 2045 split, never clobbered)');
+      final refreshed = c.profiles.singleWhere(
+        (p) => p.subscriptionId == sub.id,
+      );
+      expect(
+        refreshed.name,
+        'Panel NL-1',
+        reason:
+            'the merge takes the fresh parse\'s name — '
+            'a refresh heals an address-named profile',
+      );
+      expect(
+        refreshed.localName,
+        'Mine',
+        reason:
+            'the user label carries over the refresh '
+            '(the 2045 split, never clobbered)',
+      );
       expect(
         c.profiles.where((p) => p.subscriptionId == sub.id).length,
         1,
@@ -709,11 +802,18 @@ PersistentKeepalive = 25
       c.profiles.add(p);
       await c.duplicateProfile(p);
       final copy = c.profiles.firstWhere((e) => e.id != 'n1');
-      expect(copy.name, '',
-          reason: 'before the fix the copy was born named '
-              '"<address> (2)" from the render fallback');
-      expect(copy.displayName, '203.0.113.30',
-          reason: 'it still RENDERS by address');
+      expect(
+        copy.name,
+        '',
+        reason:
+            'before the fix the copy was born named '
+            '"<address> (2)" from the render fallback',
+      );
+      expect(
+        copy.displayName,
+        '203.0.113.30',
+        reason: 'it still RENDERS by address',
+      );
     });
 
     test('duplicating a named profile keeps the 2045 '
@@ -737,8 +837,10 @@ PersistentKeepalive = 25
       final editor = dartSrc('ui/ember/profile_editor.dart');
       expect(
         editor,
-        contains("_field('name', "
-            '_p.localName.isNotEmpty ? _p.localName : _p.name)'),
+        contains(
+          "_field('name', "
+          '_p.localName.isNotEmpty ? _p.localName : _p.name)',
+        ),
       );
       // PIN UPDATED by build 2165: the rename dialog moved
       // with the row menu to the shared row file; the seed
@@ -747,14 +849,15 @@ PersistentKeepalive = 25
       expect(
         servers,
         contains('text: profile.localName.isNotEmpty'),
-        reason: 'the positive pin (iteration 2): the dialog '
+        reason:
+            'the positive pin (iteration 2): the dialog '
             'seeds from the stored editable name',
       );
       expect(
         servers,
-        isNot(contains(
-            'TextEditingController(text: profile.displayName)')),
-        reason: 'an untouched rename of a nameless config '
+        isNot(contains('TextEditingController(text: profile.displayName)')),
+        reason:
+            'an untouched rename of a nameless config '
             'would otherwise store its address as the label',
       );
     });

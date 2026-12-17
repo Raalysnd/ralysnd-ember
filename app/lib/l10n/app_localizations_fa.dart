@@ -11086,4 +11086,46 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberLeakTestPageProven => 'اثبات‌شده';
+
+  @override
+  String get busyRefreshing => 'در حال تازه‌سازی…';
+
+  @override
+  String get busyRunning => 'در حال اجرا…';
+
+  @override
+  String get busyRemoving => 'در حال حذف…';
+
+  @override
+  String get busyRestoring => 'در حال بازیابی…';
+
+  @override
+  String get busyScanning => 'در حال اسکن…';
+
+  @override
+  String get busyImporting => 'در حال وارد کردن…';
+
+  @override
+  String get busyOpening => 'در حال باز کردن…';
+
+  @override
+  String get busyStarting => 'در حال شروع…';
+
+  @override
+  String get busyRenewing => 'در حال تمدید…';
+
+  @override
+  String get busyResetting => 'در حال بازنشانی…';
+
+  @override
+  String get busyReadingCaps => 'در حال خواندن…';
+
+  @override
+  String get busyRunningCaps => 'در حال اجرا…';
+
+  @override
+  String get cloudflareGetConfigs => 'دریافت کانفیگ‌ها';
+
+  @override
+  String get cloudflareGettingConfigs => 'در حال دریافت کانفیگ‌ها…';
 }

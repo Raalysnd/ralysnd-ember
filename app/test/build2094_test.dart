@@ -55,6 +55,7 @@ XrayController _controllerWith(Future<SubResult> Function(String url) fetch) {
   c.subscriptionFetcher = (
     url, {
     allowCleartext = false,
+    allowCleartextFallback = false,
     certPin = '',
     hwid = '',
     headers = const {},

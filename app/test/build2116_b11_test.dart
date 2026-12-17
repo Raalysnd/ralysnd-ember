@@ -34,8 +34,11 @@ void main() {
       expect(pingColor(0), MapUi.pingGreen);
       expect(pingColor(120), MapUi.pingGreen);
       expect(pingColor(121), MapUi.pingYellow);
-      expect(pingColor(200), MapUi.pingYellow,
-          reason: 'the 200 ms case that disagreed across shells');
+      expect(
+        pingColor(200),
+        MapUi.pingYellow,
+        reason: 'the 200 ms case that disagreed across shells',
+      );
       expect(pingColor(399), MapUi.pingYellow);
       expect(pingColor(400), Ember.red);
       expect(pingColor(2000), Ember.red);
@@ -54,13 +57,11 @@ void main() {
       // REMOVED; the pin now asserts its absence and the
       // home asset's presence. Intent kept: one WebP
       // backdrop, decoded capped, no PNG shipped.
-      expect(File('assets/backdrop/map_backdrop.webp').existsSync(),
-          isFalse);
+      expect(File('assets/backdrop/map_backdrop.webp').existsSync(), isFalse);
       final webp = File('assets/backdrop/map_backdrop_home.webp');
       expect(webp.existsSync(), isTrue);
       expect(webp.lengthSync(), lessThan(1024 * 1024));
-      expect(File('assets/backdrop/map_backdrop.png').existsSync(),
-          isFalse);
+      expect(File('assets/backdrop/map_backdrop.png').existsSync(), isFalse);
       final w = _src('lib/ui/ember/map_widgets.dart');
       // PIN UPDATED by build 2148 (FIX 4, owner device
       // verdict on 2147): the painter now loads the FINE
@@ -79,8 +80,7 @@ void main() {
 
     test('B12-2 VOID evidence: no ZXing in tree or pubspec', () {
       expect(_src('pubspec.yaml').contains('zxing'), isFalse);
-      expect(
-          _src('pubspec.yaml').contains('mobile_scanner'), isTrue);
+      expect(_src('pubspec.yaml').contains('mobile_scanner'), isTrue);
     });
   });
 
@@ -111,36 +111,47 @@ void main() {
         // dependence on line breaks.
         final flat = _src(f).replaceAll(RegExp(r'\s+'), ' ');
         expect(
-            _src(f).contains('EmberBackground(child: ListView(') ||
-                _src(f).contains(
-                    'EmberBackground(banded: true, child: ListView(') ||
-                _src(f).contains(
-                    'EmberBackground(bandShort: true, child: ListView(') ||
-                flat.contains(
-                    'EmberBackground( bandShort: true, child: CustomScrollView( ') ||
-                // PIN UPDATED by build 2193: formatter split
-                // chain_builder_page's EmberBackground call
-                // (H2 Proton exclusion edit) — same contract,
-                // whitespace-flattened like the Lab shape.
-                flat.contains('EmberBackground( child: ListView( '),
-            isTrue,
-            reason: f);
-        expect(_src(f).contains('backgroundColor: Colors.transparent'),
-            isTrue,
-            reason: '$f appbar');
+          _src(f).contains('EmberBackground(child: ListView(') ||
+              _src(f)
+                  .contains('EmberBackground(banded: true, child: ListView(') ||
+              _src(
+                f,
+              ).contains('EmberBackground(bandShort: true, child: ListView(') ||
+              flat.contains(
+                'EmberBackground( bandShort: true, child: CustomScrollView( ',
+              ) ||
+              // PIN UPDATED by build 2193: formatter split
+              // chain_builder_page's EmberBackground call
+              // (H2 Proton exclusion edit) — same contract,
+              // whitespace-flattened like the Lab shape.
+              flat.contains('EmberBackground( child: ListView( '),
+          isTrue,
+          reason: f,
+        );
+        expect(
+          _src(f).contains('backgroundColor: Colors.transparent'),
+          isTrue,
+          reason: '$f appbar',
+        );
       }
       final pairing = _src('lib/ui/ember/pairing.dart');
-      expect('EmberBackground(child: ListView('.allMatches(pairing).length,
-          2);
+      // PIN UPDATED by build 2207: dart format split
+      // pairing's EmberBackground calls across lines —
+      // same contract, whitespace-flattened count.
+      expect(
+        'EmberBackground( child: ListView( '
+            .allMatches(pairing.replaceAll(RegExp(r'\s+'), ' '))
+            .length,
+        2,
+      );
     });
 
     test('AP-02: the Mozilla log route carries the Ember chrome', () {
-      expect(_src('lib/ui/logs_page.dart').contains('emberChrome'),
-          isTrue);
+      expect(_src('lib/ui/logs_page.dart').contains('emberChrome'), isTrue);
       expect(
-          _src('lib/ui/ember/ember_logs_page.dart')
-              .contains('emberChrome: true'),
-          isTrue);
+        _src('lib/ui/ember/ember_logs_page.dart').contains('emberChrome: true'),
+        isTrue,
+      );
     });
 
     test('AP-05: no home reads the device height for its top gap', () {
@@ -151,19 +162,21 @@ void main() {
         'lib/ui/ember/wireguard_pages.dart',
       ]) {
         expect(
-            _src(f).contains(
-                'emberHomeTopGap(MediaQuery.sizeOf(context).height)'),
-            isFalse,
-            reason: f);
+          _src(f)
+              .contains('emberHomeTopGap(MediaQuery.sizeOf(context).height)'),
+          isFalse,
+          reason: f,
+        );
         // PIN UPDATED by build 2170 (F-04): OpenVPN's gap
         // now comes from the fit-capped sibling helper —
         // still page-height (constraints), never the device
         // height; the pinned fact stands.
         expect(
-            _src(f).contains('emberHomeTopGap(constraints.maxHeight)') ||
-                _src(f).contains('emberHomeFitGap(constraints.maxHeight'),
-            isTrue,
-            reason: f);
+          _src(f).contains('emberHomeTopGap(constraints.maxHeight)') ||
+              _src(f).contains('emberHomeFitGap(constraints.maxHeight'),
+          isTrue,
+          reason: f,
+        );
       }
     });
 
@@ -172,10 +185,20 @@ void main() {
       expect(w.contains('if (emberHosted) return MapGlass'), isTrue);
       final sp = _src('lib/ui/settings_page.dart');
       expect(sp.contains('settingsToggle('), isTrue);
-      expect(sp.contains('child: Switch('), isFalse);
+      // PIN UPDATED by build 2207 (rescan C-1): the
+      // desktop branch is a Semantics-labelled Switch
+      // inside settingsToggle itself; rows still never
+      // carry a bare stock Switch, and Android still
+      // gets the labelled MapToggle.
+      expect(
+        sp.contains(
+          'MapToggle(value: value, onChanged: onChanged, label: label)',
+        ),
+        isTrue,
+      );
+      expect('child: Switch('.allMatches(sp).length, 1);
       final app = _src('lib/ui/app.dart');
-      expect(app.contains('Platform.isAndroid\n            ? true'),
-          isTrue);
+      expect(app.contains('Platform.isAndroid\n            ? true'), isTrue);
       // AP-21: the one true orange.
       expect(app.contains('0xFFFF7A18'), isFalse);
       // PIN UPDATED by build 2144 (reskin): the one true
@@ -194,18 +217,21 @@ void main() {
         // chain_builder_page's emberField call — pin the
         // whitespace-flattened token adjacency.
         expect(
-            _src(f).replaceAll(RegExp(r'\s+'), ' ').contains(
-                    'emberField(context,') ||
-                _src(f)
-                    .replaceAll(RegExp(r'\s+'), ' ')
-                    .contains('emberField( context,'),
-            isTrue,
-            reason: f);
+          _src(f)
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .contains('emberField(context,') ||
+              _src(f)
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .contains('emberField( context,'),
+          isTrue,
+          reason: f,
+        );
       }
       expect(
-          _src('lib/ui/ember/chain_builder_page.dart')
-              .contains('border: OutlineInputBorder()'),
-          isFalse);
+        _src('lib/ui/ember/chain_builder_page.dart')
+            .contains('border: OutlineInputBorder()'),
+        isFalse,
+      );
     });
 
     test('AP-09/AP-10/AP-11/AP-12/AP-13/AP-17/AP-18/AP-19 pins', () {
@@ -217,11 +243,14 @@ void main() {
       // localized — ARB key emberDpiLabPageChooseAConfig
       // (en 'Choose a config'), used in dpi_lab_page.dart.
       expect(
-          _src('lib/ui/ember/dpi_lab_page.dart')
-              .contains('emberDpiLabPageChooseAConfig'),
-          isTrue);
-      expect(_src('lib/ui/ember/qr_pages.dart').contains('alpha: 0.55'),
-          isTrue);
+        _src('lib/ui/ember/dpi_lab_page.dart')
+            .contains('emberDpiLabPageChooseAConfig'),
+        isTrue,
+      );
+      expect(
+        _src('lib/ui/ember/qr_pages.dart').contains('alpha: 0.55'),
+        isTrue,
+      );
       final app = _src('lib/ui/app.dart');
       expect(app.contains('EmberButton('), isTrue);
       expect(app.contains('MapGlass('), isTrue);
@@ -229,13 +258,15 @@ void main() {
       expect(servers.contains('fontSize: 9,'), isFalse);
       expect(servers.contains('fontSize: 9.5'), isFalse);
       expect(
-          _src('lib/ui/ember/battery_report.dart')
-              .contains("Text('Loading…', style: Ember.body)"),
-          isFalse);
+        _src('lib/ui/ember/battery_report.dart')
+            .contains("Text('Loading…', style: Ember.body)"),
+        isFalse,
+      );
       expect(
-          _src('lib/ui/ember/traffic_history_page.dart')
-              .contains("Text('Loading…', style: Ember.body)"),
-          isFalse);
+        _src('lib/ui/ember/traffic_history_page.dart')
+            .contains("Text('Loading…', style: Ember.body)"),
+        isFalse,
+      );
       // Build 2118 re-point: AP-19's quota-aware days-left
       // colour keeps its shape (red when low).
       // SUPERSEDED by the build 2145 fix round (A6): the
@@ -244,13 +275,15 @@ void main() {
       // red still marks quotaLow. The old green form must
       // not return.
       expect(
-          _src('lib/ui/ember/ember_accounts.dart').contains(
-              'color: sub.quotaLow ? Ember.red : null'),
-          isTrue);
+        _src('lib/ui/ember/ember_accounts.dart')
+            .contains('color: sub.quotaLow ? Ember.red : null'),
+        isTrue,
+      );
       expect(
-          _src('lib/ui/ember/ember_accounts.dart').contains(
-              'color: sub.quotaLow ? Ember.red : MapUi.pingGreen'),
-          isFalse);
+        _src('lib/ui/ember/ember_accounts.dart')
+            .contains('color: sub.quotaLow ? Ember.red : MapUi.pingGreen'),
+        isFalse,
+      );
       for (final f in [
         'lib/ui/ember/openvpn_pages.dart',
         'lib/ui/ember/chain_builder_page.dart',
@@ -263,14 +296,15 @@ void main() {
     test('AP-14: the Psiphon auto label is short in en + fa', () {
       expect(_src('lib/l10n/app_en.arb').contains('"Automatic"'), isTrue);
       expect(
-          _src('lib/l10n/app_en.arb').contains('Automatic (fastest)'),
-          isFalse);
+        _src('lib/l10n/app_en.arb').contains('Automatic (fastest)'),
+        isFalse,
+      );
       // Scoped to the key: other fa strings legitimately
       // use the word elsewhere (mode names, smart pick).
       expect(
-          _src('lib/l10n/app_fa.arb')
-              .contains('"psiphonRegionAuto": "خودکار"'),
-          isTrue);
+        _src('lib/l10n/app_fa.arb').contains('"psiphonRegionAuto": "خودکار"'),
+        isTrue,
+      );
     });
 
     test('AP-15: flags — FlagCircle at headers/home, extended set, '
@@ -279,12 +313,22 @@ void main() {
       expect(servers.contains('countryFlagEmoji'), isFalse);
       expect(servers.contains('FlagCircle(code: flagCode!'), isTrue);
       expect(
-          _src('lib/ui/ember/ember_home.dart')
-              .contains('countryFlagEmoji'),
-          isFalse);
-      for (final c in ['pl', 'cz', 'hu', 'ro', 'ua', 'ch', 'gr', 'hr', 'tr', 'in']) {
-        expect(File('assets/flags/$c.svg').existsSync(), isTrue,
-            reason: c);
+        _src('lib/ui/ember/ember_home.dart').contains('countryFlagEmoji'),
+        isFalse,
+      );
+      for (final c in [
+        'pl',
+        'cz',
+        'hu',
+        'ro',
+        'ua',
+        'ch',
+        'gr',
+        'hr',
+        'tr',
+        'in',
+      ]) {
+        expect(File('assets/flags/$c.svg').existsSync(), isTrue, reason: c);
       }
       expect(File('assets/flags/es.svg').lengthSync(), lessThan(4096));
       expect(File('assets/flags/mx.svg').lengthSync(), lessThan(4096));
@@ -292,12 +336,11 @@ void main() {
   });
 
   group('B11 widget smoke', () {
-    testWidgets('EmberBackground stacks the backdrop under content',
-        (tester) async {
+    testWidgets('EmberBackground stacks the backdrop under content', (
+      tester,
+    ) async {
       await tester.pumpWidget(
-        const MaterialApp(
-          home: EmberBackground(child: Text('content')),
-        ),
+        const MaterialApp(home: EmberBackground(child: Text('content'))),
       );
       expect(find.text('content'), findsOneWidget);
       expect(find.byType(Image), findsOneWidget);

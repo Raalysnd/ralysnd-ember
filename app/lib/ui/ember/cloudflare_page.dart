@@ -728,8 +728,10 @@ class _CloudflarePageState extends State<CloudflarePage> {
                             Expanded(
                               child: Text(
                                 fetching
-                                    ? 'Getting the configs…'
-                                    : 'Get configs',
+                                    ? AppLocalizations.of(context)
+                                          .cloudflareGettingConfigs
+                                    : AppLocalizations.of(context)
+                                          .cloudflareGetConfigs,
                                 style: Ember.body,
                               ),
                             ),

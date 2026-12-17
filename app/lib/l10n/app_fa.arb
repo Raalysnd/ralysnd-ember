@@ -3094,5 +3094,19 @@
   "emberSettingsDoqQuicDirect": "DoQ (QUIC، مستقیم)",
   "emberSettingsTcpPort53": "TCP (پورت 53)",
   "emberLeakTestPageLeaks": "نشت‌ها",
-  "emberLeakTestPageProven": "اثبات‌شده"
+  "emberLeakTestPageProven": "اثبات‌شده",
+  "busyRefreshing": "در حال تازه‌سازی…",
+  "busyRunning": "در حال اجرا…",
+  "busyRemoving": "در حال حذف…",
+  "busyRestoring": "در حال بازیابی…",
+  "busyScanning": "در حال اسکن…",
+  "busyImporting": "در حال وارد کردن…",
+  "busyOpening": "در حال باز کردن…",
+  "busyStarting": "در حال شروع…",
+  "busyRenewing": "در حال تمدید…",
+  "busyResetting": "در حال بازنشانی…",
+  "busyReadingCaps": "در حال خواندن…",
+  "busyRunningCaps": "در حال اجرا…",
+  "cloudflareGetConfigs": "دریافت کانفیگ‌ها",
+  "cloudflareGettingConfigs": "در حال دریافت کانفیگ‌ها…"
 }

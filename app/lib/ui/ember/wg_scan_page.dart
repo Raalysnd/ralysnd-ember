@@ -12,6 +12,7 @@
 /// device during development; an endpoint that does not
 /// complete a verified handshake never appears here.
 import 'dart:async';
+
 import '../../l10n/app_localizations.dart';
 
 import 'package:flutter/material.dart';
@@ -61,7 +62,8 @@ class _WgScanPageState extends State<WgScanPage> {
   Profile get profile => widget.profile;
 
   bool get _isWarpPeer => profile.peerPublicKey == warpPeerPublicKey;
-  bool get _sessionBusy => xray.state.running || xray.connecting;
+  // 2207 (N1): an adopted Bridge TUN carries the probes too.
+  bool get _sessionBusy => xray.xraySessionLive;
 
   @override
   void initState() {
@@ -148,8 +150,8 @@ class _WgScanPageState extends State<WgScanPage> {
       if (!mounted || gen != _scanGen) return;
       setState(() {
         _scanning = false;
-        _error =
-            AppLocalizations.of(context).emberWgScanPageThisConfigu2019sKeysOr;
+        _error = AppLocalizations.of(context)
+            .emberWgScanPageThisConfigu2019sKeysOr;
       });
     } catch (_) {
       if (!mounted || gen != _scanGen) return;
@@ -177,7 +179,7 @@ class _WgScanPageState extends State<WgScanPage> {
       if (!mounted) return;
       setState(() => _connecting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-         SnackBar(
+        SnackBar(
           content: Text(
             AppLocalizations.of(context).emberWgScanPageThatEndpointAnsweredThe,
           ),
@@ -195,14 +197,22 @@ class _WgScanPageState extends State<WgScanPage> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberWgScanPageScanEndpoints, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberWgScanPageScanEndpoints,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+            16,
+            24,
+          ),
           children: [
             MapGlass(
-        blur: false,
+              blur: false,
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -210,12 +220,16 @@ class _WgScanPageState extends State<WgScanPage> {
                   Text(profile.displayName, style: Ember.heading),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberWgScanPageCurrentEndpoint((profile.address).toString(), (profile.port).toString()),
+                    AppLocalizations.of(context).emberWgScanPageCurrentEndpoint(
+                      (profile.address).toString(),
+                      (profile.port).toString(),
+                    ),
                     style: Ember.body,
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    AppLocalizations.of(context).emberWgScanPageTheScanSamplesEndpoints,
+                    AppLocalizations.of(context)
+                        .emberWgScanPageTheScanSamplesEndpoints,
                     style: Ember.caption,
                   ),
                 ],
@@ -224,19 +238,21 @@ class _WgScanPageState extends State<WgScanPage> {
             const SizedBox(height: 12),
             if (!_isWarpPeer)
               MapGlass(
-        blur: false,
+                blur: false,
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  AppLocalizations.of(context).emberWgScanPageEndpointScanningProbesCloudflare,
+                  AppLocalizations.of(context)
+                      .emberWgScanPageEndpointScanningProbesCloudflare,
                   style: Ember.body,
                 ),
               )
             else if (_sessionBusy)
               MapGlass(
-        blur: false,
+                blur: false,
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  AppLocalizations.of(context).emberWgScanPageDisconnectBeforeScanningThe,
+                  AppLocalizations.of(context)
+                      .emberWgScanPageDisconnectBeforeScanningThe,
                   style: Ember.body,
                 ),
               )
@@ -246,10 +262,12 @@ class _WgScanPageState extends State<WgScanPage> {
                   Expanded(
                     child: EmberButton(
                       label: _scanning
-                          ? 'Scanning…'
+                          ? AppLocalizations.of(context).busyScanning
                           : _results == null
-                          ? AppLocalizations.of(context).emberWgScanPageStartScan
-                          : AppLocalizations.of(context).emberWgScanPageScanAgain,
+                          ? AppLocalizations.of(context)
+                                .emberWgScanPageStartScan
+                          : AppLocalizations.of(context)
+                                .emberWgScanPageScanAgain,
                       icon: Icons.radar_rounded,
                       onTap: _scanning || _connecting ? null : _startScan,
                     ),
@@ -278,23 +296,28 @@ class _WgScanPageState extends State<WgScanPage> {
               if (_scanning) ...[
                 const SizedBox(height: 10),
                 Text(
-                  AppLocalizations.of(context).emberWgScanPageProbedOfEndpoints((latDigits(_done)).toString(), (latDigits(_total)).toString()),
+                  AppLocalizations.of(context).emberWgScanPageProbedOfEndpoints(
+                    (latDigits(_done)).toString(),
+                    (latDigits(_total)).toString(),
+                  ),
                   style: Ember.caption,
                 ),
               ],
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(
-                  _error!,
-                  style: Ember.body.copyWith(color: Ember.warn),
-                ),
+                Text(_error!, style: Ember.body.copyWith(color: Ember.warn)),
               ],
               if (_results != null) ...[
                 const SizedBox(height: 14),
                 Text(
                   _results!.isEmpty
-                      ? AppLocalizations.of(context).emberWgScanPageNoEndpointAnsweredThe
-                      : AppLocalizations.of(context).emberWgScanPageWorkingEndpointTapOne((latDigits(_results!.length)).toString(), (_results!.length == 1 ? '' : 's').toString()),
+                      ? AppLocalizations.of(context)
+                            .emberWgScanPageNoEndpointAnsweredThe
+                      : AppLocalizations.of(context)
+                            .emberWgScanPageWorkingEndpointTapOne(
+                              (latDigits(_results!.length)).toString(),
+                              (_results!.length == 1 ? '' : 's').toString(),
+                            ),
                   style: Ember.body,
                 ),
                 const SizedBox(height: 10),
@@ -302,14 +325,12 @@ class _WgScanPageState extends State<WgScanPage> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: MapGlass(
-        blur: false,
+                      blur: false,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 10,
                       ),
-                      onTap: _connecting
-                          ? null
-                          : () => _applyAndConnect(r),
+                      onTap: _connecting ? null : () => _applyAndConnect(r),
                       child: Row(
                         children: [
                           const Icon(
@@ -318,11 +339,12 @@ class _WgScanPageState extends State<WgScanPage> {
                             size: 18,
                           ),
                           const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(r.endpoint, style: Ember.body),
-                          ),
+                          Expanded(child: Text(r.endpoint, style: Ember.body)),
                           Text(
-                            AppLocalizations.of(context).emberWgScanPageHandshakeMs((latDigits(r.handshakeMs)).toString()),
+                            AppLocalizations.of(context)
+                                .emberWgScanPageHandshakeMs(
+                                  (latDigits(r.handshakeMs)).toString(),
+                                ),
                             style: Ember.caption,
                           ),
                           const SizedBox(width: 6),
@@ -336,7 +358,10 @@ class _WgScanPageState extends State<WgScanPage> {
                     ),
                   ),
                 if (_connecting)
-                  Text(AppLocalizations.of(context).emberWgScanPageConnecting, style: Ember.caption),
+                  Text(
+                    AppLocalizations.of(context).emberWgScanPageConnecting,
+                    style: Ember.caption,
+                  ),
               ],
             ],
           ],

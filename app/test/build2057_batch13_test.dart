@@ -63,17 +63,16 @@ void main() {
     setUp(() {
       rotateCalls.clear();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            (call) async {
-              if (call.method == 'xrayRotateConfig') {
-                rotateCalls.add(call.method);
-                return false;
-              }
-              if (call.method == 'xrayTunnelCheck') return -1;
-              return null;
-            },
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), (
+            call,
+          ) async {
+            if (call.method == 'xrayRotateConfig') {
+              rotateCalls.add(call.method);
+              return false;
+            }
+            if (call.method == 'xrayTunnelCheck') return -1;
+            return null;
+          });
       c = XrayController();
       // Build 2114: the stall watchdog defaults OFF now
       // (defaults reset) — this group grades the watchdog
@@ -88,10 +87,7 @@ void main() {
     tearDown(() {
       c.testEndHandoverCountdown();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .setMockMethodCallHandler(
-            const MethodChannel('app/android'),
-            null,
-          );
+          .setMockMethodCallHandler(const MethodChannel('app/android'), null);
     });
 
     XrayState sample({required int up, required int down, int ageMs = 20000}) {
@@ -115,28 +111,31 @@ void main() {
       await c.testWatchdogTick(sample(up: 3000, down: 5000));
     }
 
-    test('a stalled tunnel without a handover escalates (control arm)',
-        () async {
-      await driveStall();
-      expect(
-        rotateCalls,
-        hasLength(1),
-        reason: 'the control arm must prove the stall WOULD rotate',
-      );
-    });
+    test(
+      'a stalled tunnel without a handover escalates (control arm)',
+      () async {
+        await driveStall();
+        expect(
+          rotateCalls,
+          hasLength(1),
+          reason: 'the control arm must prove the stall WOULD rotate',
+        );
+      },
+    );
 
-    test('handover pending + stall sample => zero rotateConfig calls',
-        () async {
-      c.testBeginHandoverCountdown();
-      expect(c.testHasPendingRetry, isTrue);
-      await driveStall();
-      expect(rotateCalls, isEmpty);
-    });
+    test(
+      'handover pending + stall sample => zero rotateConfig calls',
+      () async {
+        c.testBeginHandoverCountdown();
+        expect(c.testHasPendingRetry, isTrue);
+        await driveStall();
+        expect(rotateCalls, isEmpty);
+      },
+    );
   });
 
   group('F-M3 group members count against the episode budget', () {
-    test('a retry that walked three group members charges four attempts',
-        () {
+    test('a retry that walked three group members charges four attempts', () {
       final c = XrayController();
       c.settings.reconnectMaxAttempts = 5;
       // Retry 1 tries the profile + 3 group members: 1 + 3
@@ -180,81 +179,86 @@ void main() {
   });
 
   group('F-M21 duplicate-carry fix', () {
-    test('two old profiles sharing one identity link keep their own carry',
-        () async {
-      final c = XrayController();
-      var fresh = 0;
-      Profile freshProfile() {
-        fresh++;
-        return Profile(
-          id: 'fresh-$fresh',
-          protocol: Protocol.vless,
-          name: 'Node',
-          address: 'node.example.com',
-          port: 443,
-          uuidOrPassword: '11111111-1111-1111-1111-111111111111',
-          security: 'tls',
-        );
-      }
+    test(
+      'two old profiles sharing one identity link keep their own carry',
+      () async {
+        final c = XrayController();
+        var fresh = 0;
+        Profile freshProfile() {
+          fresh++;
+          return Profile(
+            id: 'fresh-$fresh',
+            protocol: Protocol.vless,
+            name: 'Node',
+            address: 'node.example.com',
+            port: 443,
+            uuidOrPassword: '11111111-1111-1111-1111-111111111111',
+            security: 'tls',
+          );
+        }
 
-      // Both fetches return the same server twice — the
-      // duplicate a subscription really serves.
-      c.subscriptionFetcher = (
-        url, {
-        allowCleartext = false,
-    certPin = '',
-        hwid = '',
-        headers = const {},
-        fallbackUrl = '',
-        hosts = const {},
-      }) async {
-        return SubResult(profiles: [freshProfile(), freshProfile()]);
-      };
-      final sub = await c.addSubscription('https://panel.example/sub/abc');
-      expect(c.profiles, hasLength(2));
+        // Both fetches return the same server twice — the
+        // duplicate a subscription really serves.
+        c.subscriptionFetcher =
+            (
+              url, {
+              allowCleartext = false,
+              allowCleartextFallback = false,
+              certPin = '',
+              hwid = '',
+              headers = const {},
+              fallbackUrl = '',
+              hosts = const {},
+            }) async {
+              return SubResult(profiles: [freshProfile(), freshProfile()]);
+            };
+        final sub = await c.addSubscription('https://panel.example/sub/abc');
+        expect(c.profiles, hasLength(2));
 
-      // The two old profiles share one identity link but carry
-      // different user data.
-      final old1 = c.profiles[0];
-      final old2 = c.profiles[1];
-      old1
-        ..totalDownBytes = 1000
-        ..totalUpBytes = 10
-        ..starred = true
-        ..localName = 'Alpha'
-        ..tlsCertPin = _pin64
-        ..delayMs = 42;
-      old2
-        ..totalDownBytes = 2000
-        ..totalUpBytes = 20
-        ..starred = false
-        ..localName = 'Beta'
-        ..delayMs = 77;
+        // The two old profiles share one identity link but carry
+        // different user data.
+        final old1 = c.profiles[0];
+        final old2 = c.profiles[1];
+        old1
+          ..totalDownBytes = 1000
+          ..totalUpBytes = 10
+          ..starred = true
+          ..localName = 'Alpha'
+          ..tlsCertPin = _pin64
+          ..delayMs = 42;
+        old2
+          ..totalDownBytes = 2000
+          ..totalUpBytes = 20
+          ..starred = false
+          ..localName = 'Beta'
+          ..delayMs = 77;
 
-      await c.updateSubscription(sub);
-      expect(c.profiles, hasLength(2));
-      final n1 = c.profiles.firstWhere((p) => p.id == old1.id);
-      final n2 = c.profiles.firstWhere((p) => p.id == old2.id);
-      expect(n1.totalDownBytes, 1000);
-      expect(n1.totalUpBytes, 10);
-      expect(n1.starred, isTrue);
-      expect(n1.localName, 'Alpha');
-      expect(n1.tlsCertPin, _pin64);
-      expect(n1.delayMs, 42);
-      // Before the fix the second duplicate re-carried the
-      // FIRST old profile's totals/star/label/pin.
-      expect(n2.totalDownBytes, 2000);
-      expect(n2.totalUpBytes, 20);
-      expect(n2.starred, isFalse);
-      expect(n2.localName, 'Beta');
-      expect(n2.tlsCertPin, isEmpty);
-      expect(n2.delayMs, 77);
-    });
+        await c.updateSubscription(sub);
+        expect(c.profiles, hasLength(2));
+        final n1 = c.profiles.firstWhere((p) => p.id == old1.id);
+        final n2 = c.profiles.firstWhere((p) => p.id == old2.id);
+        expect(n1.totalDownBytes, 1000);
+        expect(n1.totalUpBytes, 10);
+        expect(n1.starred, isTrue);
+        expect(n1.localName, 'Alpha');
+        expect(n1.tlsCertPin, _pin64);
+        expect(n1.delayMs, 42);
+        // Before the fix the second duplicate re-carried the
+        // FIRST old profile's totals/star/label/pin.
+        expect(n2.totalDownBytes, 2000);
+        expect(n2.totalUpBytes, 20);
+        expect(n2.starred, isFalse);
+        expect(n2.localName, 'Beta');
+        expect(n2.tlsCertPin, isEmpty);
+        expect(n2.delayMs, 77);
+      },
+    );
   });
 
   group('F-M15 editor save refusal', () {
-    testWidgets('a pin-shaped fingerprint on a TLS profile is refused',
-        (tester) async {
+    testWidgets('a pin-shaped fingerprint on a TLS profile is refused', (
+      tester,
+    ) async {
       final xray = XrayController();
       final existing = _vless(id: 'f15')..fingerprint = _pin64;
       xray.profiles.add(existing);
@@ -271,9 +275,11 @@ void main() {
       // view. Drag the list itself (scrollUntilVisible cannot
       // disambiguate the page's several vertical Scrollables —
       // the multiline fields are scrollable too).
-      for (var i = 0;
-          i < 10 && _field('Fingerprint (uTLS)').evaluate().isEmpty;
-          i++) {
+      for (
+        var i = 0;
+        i < 10 && _field('Fingerprint (uTLS)').evaluate().isEmpty;
+        i++
+      ) {
         await tester.drag(find.byType(ListView), const Offset(0, -500));
         await tester.pumpAndSettle();
       }

@@ -143,7 +143,9 @@ void main() {
       expect(c, contains('helperOwned'));
       expect(c, contains('remainingMs.clamp(1000, 8000)'));
       expect(c, contains('Lab Zapret stop failed'));
-      expect(c, contains('DNSCrypt restart failed'));
+      // 2207 N4: shared supervision arm, label-built word.
+      expect(c, contains("label: 'DNSCrypt proxy'"));
+      expect(c, contains("'\$label restart failed:"));
     });
     test('R2-15/R2-16 identity + reap fail-closed', () {
       final k = _read('$_kt/SubprocessCore.kt');

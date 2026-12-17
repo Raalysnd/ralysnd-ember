@@ -60,11 +60,12 @@ class DenseProfileRow extends StatelessWidget {
     final selected = xray.selectedProfileId == profile.id;
     // Build 2095 (#12/#25): this row IS the live session's
     // config — its ⋮ menu offers the disconnect.
-    final liveHere = selected && xray.state.running;
+    // 2207 (N1): sessionUp — an adopted Bridge row is
+    // live/ACTIVE and its menu disconnects it.
+    final liveHere = selected && xray.sessionUp;
     // Build 2098 (M15): the ACTIVE tag belongs to the
     // RUNNING session's profile, not to the selection.
-    final activeHere =
-        xray.state.running && xray.sessionProfile?.id == profile.id;
+    final activeHere = xray.sessionUp && xray.sessionProfile?.id == profile.id;
     final testing = xray.isTesting(profile.id);
     final switching = xray.switchingProfileId == profile.id;
 

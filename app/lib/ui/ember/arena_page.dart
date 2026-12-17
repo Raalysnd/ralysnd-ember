@@ -964,12 +964,19 @@ class _ArenaPageState extends State<ArenaPage>
                     style: Ember.body,
                   ),
                 ),
-                Switch(
-                  value: _fullRace,
-                  activeThumbColor: Ember.orange,
-                  onChanged: running
-                      ? null
-                      : (v) => setState(() => _fullRace = v),
+                // Build 2207 (C-1): name the raw Switch with
+                // the race-mode text beside it.
+                Semantics(
+                  label: _fullRace
+                      ? AppLocalizations.of(context).arenaFullRace
+                      : AppLocalizations.of(context).arenaQuickRace,
+                  child: Switch(
+                    value: _fullRace,
+                    activeThumbColor: Ember.orange,
+                    onChanged: running
+                        ? null
+                        : (v) => setState(() => _fullRace = v),
+                  ),
                 ),
               ],
             ),

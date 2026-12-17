@@ -193,7 +193,10 @@ class _ChainBuilderPageState extends State<ChainBuilderPage> {
       _snack(refusal);
       return;
     }
-    final live = widget.xray.state.running;
+    // 2207 (N1): an adopted Bridge session defers the
+    // chain exit like any live session — select() here
+    // would switch away from it at once.
+    final live = widget.xray.sessionUp;
     await widget.xray.setUnderlay(c.underlay);
     // Build 2097 (post-2096 audit N3): on a live session
     // the exit selection is DEFERRED to the session's end

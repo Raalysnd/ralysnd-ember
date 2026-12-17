@@ -304,6 +304,9 @@ class _GroupEditor extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               MapToggle(
+                // Build 2207 (C-1): the NOT text beside it is
+                // a separate node; name the toggle itself.
+                label: AppLocalizations.of(context).emberRuleBuilderPageNot,
                 value: group.negated,
                 onChanged: (v) {
                   group.negated = v;

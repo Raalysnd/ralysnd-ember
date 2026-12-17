@@ -362,7 +362,10 @@ class _V2rayHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    final on = xray.state.running;
+    // 2207 (N1): sessionUp — an adopted Bridge session
+    // gets the connected hero, not the disconnected
+    // composition over its live TUN.
+    final on = xray.sessionUp;
     final p = xray.selected;
     final sub = p == null ? null : xray.subscriptionOf(p);
 
@@ -1370,7 +1373,13 @@ class _UnderlayCard extends StatelessWidget {
           // proof is the display condition, so a starting
           // bridge still reads "Connecting…" above and
           // never a premature bridge label.
-          if (live && xray.bridgeSessionActive) ...[
+          // 2207 (N1): the bridge row's own truth — a
+          // Bridge session never carries chainUnderlay,
+          // so gating on `live` hid the row for every
+          // Bridge session, adopted or own.
+          if (xray.sessionUp &&
+              xray.bridgeSessionActive &&
+              xray.bridgeSessionProven) ...[
             const SizedBox(height: 8),
             Row(
               children: [
@@ -1626,7 +1635,7 @@ class _ConnectionCheckCard extends StatelessWidget {
               MapActionPill(
                 icon: Icons.play_arrow_rounded,
                 label: xray.checking
-                    ? 'Checking…'
+                    ? AppLocalizations.of(context).checkingUpdates
                     : AppLocalizations.of(context).emberHomeRunCheck,
                 onTap: xray.checking ? null : () => xray.runConnectionCheck(),
               ),

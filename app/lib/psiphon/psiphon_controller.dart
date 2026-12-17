@@ -780,41 +780,60 @@ class PsiphonController extends ChangeNotifier {
     // Build 2206 (A3): capture the generation; only
     // this session's answer may land.
     final gen = _exitGen;
-    PsiphonPlatform.exitInfo().then((m) async {
-      if (gen != _exitGen) {
-        // A disconnect/reconnect superseded this
-        // lookup — its answer (or failure backoff)
-        // belongs to the dead session. Free the slot:
-        // no newer fetch can have claimed it while
-        // this one held it.
-        _exitFetching = false;
-        return;
-      }
-      if (m != null && m['ip'] != null && m['ip']!.isNotEmpty) {
-        // Build 2129 (leg 6): online answer primary; the
-        // offline range tables fill a missing country
-        // only (see lib/net/geo_country.dart).
-        final info = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
+    // 2207 (N2): the slot frees in `finally` on EVERY
+    // exit — gen-mismatch after either await, a throw
+    // from the offline-country resolve, or the bounded
+    // invoke timing out. The old shape freed it on
+    // some arms only, so one disconnect inside the
+    // second await wedged exit fetch (and its proof
+    // stamp) for the controller's whole life. No newer
+    // fetch can have claimed the slot while this one
+    // held it, so the finally free is always its own.
+    unawaited(() async {
+      try {
+        final m = await PsiphonPlatform.exitInfo();
         if (gen != _exitGen) return;
-        _exitFetching = false;
-        // 2205r2 (N12) + 2206 (A3): an exit answer
-        // landing after a disconnect stamps neither
-        // the exit nor proven — on a dead session or
-        // on its replacement.
-        if (state.running && state.connected) {
-          exitInfo = info;
-          trafficProven = true;
+        if (m != null && m['ip'] != null && m['ip']!.isNotEmpty) {
+          // Build 2129 (leg 6): online answer primary; the
+          // offline range tables fill a missing country
+          // only (see lib/net/geo_country.dart).
+          final info = await exitInfoWithOfflineCountry(ExitInfo.fromMap(m));
+          if (gen != _exitGen) return;
+          // 2205r2 (N12) + 2206 (A3): an exit answer
+          // landing after a disconnect stamps neither
+          // the exit nor proven — on a dead session or
+          // on its replacement.
+          if (state.running && state.connected) {
+            exitInfo = info;
+            trafficProven = true;
+          }
+          _exitFailures = 0;
+          _exitNextTryAt = null;
+          notifyListeners();
+        } else {
+          _exitFailures++;
+          _exitNextTryAt = DateTime.now().add(exitRetryDelay(_exitFailures));
         }
-        _exitFailures = 0;
-        _exitNextTryAt = null;
-        notifyListeners();
-      } else {
+      } catch (_) {
+        // A throw is a failed fetch: back off like one,
+        // for this session only.
+        if (gen == _exitGen) {
+          _exitFailures++;
+          _exitNextTryAt = DateTime.now().add(exitRetryDelay(_exitFailures));
+        }
+      } finally {
         _exitFetching = false;
-        _exitFailures++;
-        _exitNextTryAt = DateTime.now().add(exitRetryDelay(_exitFailures));
       }
-    });
+    }());
   }
+
+  /// Whether an exit fetch holds its slot (2207 N2 seam).
+  @visibleForTesting
+  bool get testExitFetching => _exitFetching;
+
+  /// Drives one exit fetch (2207 N2 seam).
+  @visibleForTesting
+  void testFetchExitInfo() => _fetchExitInfo();
 
   /// Persists the winning rung for the current network (build
   /// 2065 winner memory). No-op for the legacy path (no method).

@@ -1634,7 +1634,7 @@ class _LabPageView extends StatelessWidget {
                                 // retryable from this card.
                                 _LabAction(
                                   label: acting
-                                      ? 'Working…'
+                                      ? AppLocalizations.of(context).working
                                       : AppLocalizations.of(context)
                                             .emberDpiLabPageConnectNow,
                                   icon: Icons.bolt_rounded,
@@ -1655,7 +1655,8 @@ class _LabPageView extends StatelessWidget {
                                     Expanded(
                                       child: _LabAction(
                                         label: acting
-                                            ? 'Working…'
+                                            ? AppLocalizations.of(context)
+                                                  .working
                                             : AppLocalizations.of(context)
                                                   .emberDpiLabPageConnectNow,
                                         icon: Icons.bolt_rounded,
@@ -1865,7 +1866,7 @@ class _LabPageView extends StatelessWidget {
                         const SizedBox(height: 12),
                         _LabAction(
                           label: updatingStrategies
-                              ? 'Checking…'
+                              ? AppLocalizations.of(context).checkingUpdates
                               : AppLocalizations.of(context)
                                     .emberInfoCheckUpdates,
                           icon: Icons.cloud_download_rounded,
@@ -2098,7 +2099,7 @@ class _ResultRow extends StatelessWidget {
         : held
         ? l.emberDpiLabPageHeldForRealCheck
         : testing
-        ? 'Testing…'
+        ? l.testing
         : waiting
         ? l.stateWaiting
         : notInRun

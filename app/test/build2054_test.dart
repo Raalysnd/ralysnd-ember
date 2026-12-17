@@ -1045,7 +1045,7 @@ void main() {
       // attempt — a restore landing mid-connect used to
       // swap the store under the in-flight attempt.
       expect(
-        fn.indexOf('if (state.running || connecting) await disconnect();'),
+        fn.indexOf('if (xraySessionLive) await disconnect();'),
         greaterThan(fn.indexOf('} catch (_) {')),
       );
     });

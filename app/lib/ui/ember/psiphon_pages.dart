@@ -1499,7 +1499,7 @@ class _PsiphonEdgesPageState extends State<PsiphonEdgesPage> {
                 const SizedBox(height: 10),
                 EmberButton(
                   label: psiphon.edgeTesting
-                      ? 'Testing…'
+                      ? AppLocalizations.of(context).testing
                       : AppLocalizations.of(context).emberPsiphonPagesTestAll,
                   icon: Icons.speed_rounded,
                   onTap: psiphon.edgeTesting

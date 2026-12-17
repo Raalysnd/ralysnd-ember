@@ -105,15 +105,18 @@ class BridgeVpnService : VpnService() {
          *  never had, so its snapshot age meant
          *  "idle", not "process gone", and a live
          *  hold aged out of its own snapshot in
-         *  30 s. A third of the stale bound: two
-         *  missed cycles still read fresh. */
-        private const val REPUBLISH_MS = 10_000L
+         *  30 s. Build 2207 (rescan D2): 30 s, the
+         *  Lantern/Psiphon/UR screen-on cadence — the
+         *  10 s cadence paid 360 fsync'd writes/hour
+         *  (isInteractive is not app-foreground) for a
+         *  snapshot nobody was reading, and the 120 s
+         *  stale bound keeps the same margin the
+         *  siblings keep. */
+        private const val REPUBLISH_MS = 30_000L
 
         /** Build 2206 (rescan C4): screen off, republish
          *  at 60 s (the Lantern/Psiphon/UR shape) — each
-         *  publish is an fsync'd atomic write, and the
-         *  10 s cadence paid 360 of them an hour for a
-         *  snapshot nobody was reading. Half the stale
+         *  publish is an fsync'd atomic write. Half the stale
          *  bound, so a live session still reads fresh. */
         private const val REPUBLISH_SCREEN_OFF_MS = 60_000L
 

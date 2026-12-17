@@ -2105,7 +2105,10 @@ void main() {
       // list.
       final native = _nativeTree();
       const ember = 'android/app/src/main/kotlin/com/ralysnd/ember/';
-      expect(_treeRegexCount(native, r'\baddAction\('), 15); // +2 IntentFilter power actions (MainActivity, battery taint)
+      expect(
+        _treeRegexCount(native, r'\baddAction\('),
+        15,
+      ); // +2 IntentFilter power actions (MainActivity, battery taint)
       expect(_treeRegexFiles(native, r'\baddAction\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -2530,7 +2533,10 @@ void main() {
       // phase no longer opens a brief test session,
       // so its setOn( call is gone — 23->22 calls,
       // 25->24 tokens, same file set.
-      expect(_treeRegexCount(dartTree, r'\bsetOn\s*\('), 23); // +1 Psiphon underlay
+      expect(
+        _treeRegexCount(dartTree, r'\bsetOn\s*\('),
+        23,
+      ); // +1 Psiphon underlay
       expect(_treeRegexCount(dartTree, r'\bsetOn\b'), 25);
       expect(_treeRegexFiles(dartTree, r'\bsetOn\b'), [
         'lib/core/android_core.dart',
@@ -3349,7 +3355,10 @@ void main() {
       expect(_treeRegexCount(native, r'\bsetClassName\s*\('), 0);
       expect(_treeRegexCount(native, r'\bsetClass\s*\('), 0);
       expect(_treeRegexCount(native, r'\.component\s*='), 0);
-      expect(_treeRegexCount(native, r'\bIntent\(\)'), 0); // noteStopIntent() is not a bare Intent
+      expect(
+        _treeRegexCount(native, r'\bIntent\(\)'),
+        0,
+      ); // noteStopIntent() is not a bare Intent
       expect(
         _treeRegexCount(
           native,
@@ -3380,7 +3389,10 @@ void main() {
       // addAction in ANY form (legacy apply { }
       // included), exact — same 13 as the dotted
       // census in the round-2 group.
-      expect(_treeRegexCount(native, r'\baddAction\s*\('), 15); // +2 IntentFilter power actions
+      expect(
+        _treeRegexCount(native, r'\baddAction\s*\('),
+        15,
+      ); // +2 IntentFilter power actions
     });
 
     test('census: exact manifest set, no service-alias, '
@@ -3480,9 +3492,15 @@ void main() {
       // TrustTunnelBoxPlatform in sidecar_platform.dart
       // (trustTunnelBoxStart/Stop, same sidecar shape
       // as singbox/sudoku; plain literal names).
-      expect(_treeRegexCount(dartTree, r'\bMethodChannel\s*\('), 32); // +1 Concord
+      expect(
+        _treeRegexCount(dartTree, r'\bMethodChannel\s*\('),
+        32,
+      ); // +1 Concord
       expect(_treeCount(dartTree, "'app/android'"), 27);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 122); // +setBatteryReportEnabled (2205)
+      expect(
+        _treeRegexCount(dartTree, r'\binvokeMethod\b'),
+        122,
+      ); // +setBatteryReportEnabled (2205)
     });
   });
 
@@ -3821,7 +3839,10 @@ void main() {
       ]);
       expect(_treeRegexCount(native, r'\bClass\.forName\s*\('), 0);
       expect(_treeRegexCount(native, r'\bforName\s*\('), 0);
-      expect(_treeRegexCount(plugin, r'\bClass\.forName\s*\('), 2); // go.Seq + SmartIran bridge
+      expect(
+        _treeRegexCount(plugin, r'\bClass\.forName\s*\('),
+        2,
+      ); // go.Seq + SmartIran bridge
       expect(
         plugin['android/libbox-plugin-src/com/ralysnd/ember/'
             'bridgeplugin/BridgeEngine.kt'],
@@ -3836,7 +3857,10 @@ void main() {
         '${ember}SenpaiCore.kt',
         '${ember}SubprocessCore.kt',
       ]);
-      expect(_treeRegexCount(plugin, r'\bgetMethod\s*\('), 4); // SmartIran bridge
+      expect(
+        _treeRegexCount(plugin, r'\bgetMethod\s*\('),
+        4,
+      ); // SmartIran bridge
       expect(_treeRegexCount(native, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(plugin, r'\bgetDeclaredMethod\s*\('), 0);
       expect(_treeRegexCount(native, r'\bgetDeclaredField\s*\('), 0);
@@ -4151,11 +4175,12 @@ void main() {
       final bridge = kt('BridgeVpnService.kt');
       expect(_count(bridge, '"publishedAtMs" to'), 2);
       expect(_count(bridge, '"sinceMs" to'), 2);
-      // Bridge republish heartbeat: 10 s while
-      // running or held, armed by publish, loop
-      // stops itself when neither — without it a
-      // live Bridge snapshot ages like a dead one.
-      expect(bridge, contains('private const val REPUBLISH_MS = 10_000L'));
+      // Bridge republish heartbeat: 30 s screen-on
+      // (2207 rescan D2; was 10 s) while running or
+      // held, armed by publish, loop stops itself
+      // when neither — without it a live Bridge
+      // snapshot ages like a dead one.
+      expect(bridge, contains('private const val REPUBLISH_MS = 30_000L'));
       expect(
         bridge,
         contains(
@@ -7725,7 +7750,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2206',
+        'top/version: 2.2.0+2207',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

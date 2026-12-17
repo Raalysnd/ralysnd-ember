@@ -73,11 +73,12 @@ void main() {
       final text = List.generate(11, (i) => 'X-H$i: v').join('\n');
       final r = parseCustomHeaders(text);
       expect(r.error, contains('10'));
-      expect(parseCustomHeaders(
-        List.generate(10, (i) => 'X-H$i: v').join('\n'),
-      ).headers, hasLength(10));
+      expect(
+        parseCustomHeaders(List.generate(10, (i) => 'X-H$i: v').join('\n'))
+            .headers,
+        hasLength(10),
+      );
     });
-
   });
 
   group('Subscription customHeaders persistence', () {
@@ -101,8 +102,7 @@ void main() {
       expect(legacy.customHeaders, isEmpty);
     });
 
-    test('a wrong-typed stored value yields no headers, never a throw',
-        () {
+    test('a wrong-typed stored value yields no headers, never a throw', () {
       final badType = Subscription.fromJson({
         'id': 's0',
         'url': 'https://x/sub',
@@ -121,27 +121,31 @@ void main() {
 
   group('Custom headers reach the fetcher (controller seam)', () {
     Profile fakeProfile() => Profile(
-          id: 'fake1',
-          protocol: Protocol.vless,
-          name: 'Fake Node',
-          address: 'node.example.com',
-          port: 443,
-          uuidOrPassword: '11111111-1111-1111-1111-111111111111',
-        );
+      id: 'fake1',
+      protocol: Protocol.vless,
+      name: 'Fake Node',
+      address: 'node.example.com',
+      port: 443,
+      uuidOrPassword: '11111111-1111-1111-1111-111111111111',
+    );
 
-    test('add sends the stored headers; refresh sends them again',
-        () async {
+    test('add sends the stored headers; refresh sends them again', () async {
       final seen = <Map<String, String>>[];
       final c = XrayController();
-      c.subscriptionFetcher = (url,
-              {allowCleartext = false, certPin = '',
-              hwid = '',
-              headers = const {},
-              fallbackUrl = '',
-              hosts = const {}}) async {
-        seen.add(Map.of(headers));
-        return SubResult(profiles: [fakeProfile()]);
-      };
+      c.subscriptionFetcher =
+          (
+            url, {
+            allowCleartext = false,
+            allowCleartextFallback = false,
+            certPin = '',
+            hwid = '',
+            headers = const {},
+            fallbackUrl = '',
+            hosts = const {},
+          }) async {
+            seen.add(Map.of(headers));
+            return SubResult(profiles: [fakeProfile()]);
+          };
       final sub = await c.addSubscription(
         'https://panel.example/sub/abc',
         customHeaders: {'X-Panel-Key': 'k', 'X-Region': 'eu'},
@@ -160,15 +164,20 @@ void main() {
     test('a subscription without headers sends an empty map', () async {
       final seen = <Map<String, String>>[];
       final c = XrayController();
-      c.subscriptionFetcher = (url,
-              {allowCleartext = false, certPin = '',
-              hwid = '',
-              headers = const {},
-              fallbackUrl = '',
-              hosts = const {}}) async {
-        seen.add(Map.of(headers));
-        return SubResult(profiles: [fakeProfile()]);
-      };
+      c.subscriptionFetcher =
+          (
+            url, {
+            allowCleartext = false,
+            allowCleartextFallback = false,
+            certPin = '',
+            hwid = '',
+            headers = const {},
+            fallbackUrl = '',
+            hosts = const {},
+          }) async {
+            seen.add(Map.of(headers));
+            return SubResult(profiles: [fakeProfile()]);
+          };
       await c.addSubscription('https://panel.example/sub/abc');
       expect(seen.single, isEmpty);
     });

@@ -11,12 +11,30 @@ import '../core/system_ui_flight.dart';
 /// wedged channel call is bounded in production without
 /// leaving a fake-async timer pending in widget tests.
 Future<T> boundedChannel<T>(Future<T> Function() call, Duration bound) {
+  // 2207 (N5): the INVOKE stays in the caller's zone
+  // (a root-zone invokeMethod never receives its
+  // reply under a widget test's fake async — the
+  // OpenVPN prompt test hung on it); only the timer
+  // lives in the root zone, and completion cancels it.
   final completer = Completer<T>();
+  Timer? timer;
   Zone.root.run(() {
-    call()
-        .timeout(bound)
-        .then(completer.complete, onError: completer.completeError);
+    timer = Timer(bound, () {
+      if (!completer.isCompleted) {
+        completer.completeError(TimeoutException('channel call', bound));
+      }
+    });
   });
+  call().then(
+    (v) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.complete(v);
+    },
+    onError: (Object e, StackTrace s) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.completeError(e, s);
+    },
+  );
   return completer.future;
 }
 
@@ -1238,11 +1256,21 @@ class XrayPlatform {
   /// the core's stats API and converts against its remembered
   /// baseline — build 2125; nothing is reset): {'up': n, 'down': n}
   /// in bytes. Best-effort: null on any failure.
-  static Future<Map<String, int>?> trafficStats(int apiPort) async {
+  static Future<Map<String, int>?> trafficStats(
+    int apiPort, {
+    Duration bound = const Duration(seconds: 20),
+  }) async {
     try {
-      final m = await _channel.invokeMapMethod<String, dynamic>('xrayStats', {
-        'apiPort': apiPort,
-      });
+      // 2207 (N5): bounded — native worst case is the
+      // combined query's 5 s wait plus the two legacy
+      // counter queries' 5 s each; a wedged call past
+      // that stalls _pollStats (and its busy slot).
+      final m = await boundedChannel(
+        () => _channel.invokeMapMethod<String, dynamic>('xrayStats', {
+          'apiPort': apiPort,
+        }),
+        bound,
+      );
       if (m == null) return null;
       return {
         'up': (m['up'] as num?)?.toInt() ?? 0,

@@ -50,16 +50,16 @@ Profile _profile(
 
 XrayController _controllerWith(Future<SubResult> Function(String url) fetch) {
   final c = XrayController();
-  c.subscriptionFetcher =
-      (
-        url, {
-        allowCleartext = false,
+  c.subscriptionFetcher = (
+    url, {
+    allowCleartext = false,
+    allowCleartextFallback = false,
     certPin = '',
-        hwid = '',
-        headers = const {},
-        fallbackUrl = '',
-        hosts = const {},
-      }) => fetch(url);
+    hwid = '',
+    headers = const {},
+    fallbackUrl = '',
+    hosts = const {},
+  }) => fetch(url);
   return c;
 }
 
@@ -124,26 +124,27 @@ void main() {
   });
 
   group('refresh store-wide dedupe (audit 8-5a)', () {
-    test('a fetched node identical to a loose profile is not duplicated',
-        () async {
-      final fetched = _profile('new-id', 'Fetched');
-      final c = _controllerWith(
-        (url) async => SubResult(profiles: [fetched]),
-      );
-      addTearDown(c.dispose);
-      final sub = _sub('s1', 'https://x.example.com/sub');
-      c.subscriptions.add(sub);
-      c.profiles.add(_profile('loose', 'Loose'));
-      await c.updateSubscription(sub);
-      expect(c.profiles, hasLength(1));
-      expect(c.profiles.single.id, 'loose');
-      expect(sub.profileCount, 0);
-    });
+    test(
+      'a fetched node identical to a loose profile is not duplicated',
+      () async {
+        final fetched = _profile('new-id', 'Fetched');
+        final c = _controllerWith(
+          (url) async => SubResult(profiles: [fetched]),
+        );
+        addTearDown(c.dispose);
+        final sub = _sub('s1', 'https://x.example.com/sub');
+        c.subscriptions.add(sub);
+        c.profiles.add(_profile('loose', 'Loose'));
+        await c.updateSubscription(sub);
+        expect(c.profiles, hasLength(1));
+        expect(c.profiles.single.id, 'loose');
+        expect(sub.profileCount, 0);
+      },
+    );
   });
 
   group('auto-update sweep (audit 8-5b)', () {
-    test('refreshes stale opted-in subs, skips fresh and opted-out',
-        () async {
+    test('refreshes stale opted-in subs, skips fresh and opted-out', () async {
       var fetches = 0;
       final c = _controllerWith((url) async {
         fetches++;
@@ -184,10 +185,7 @@ void main() {
       final backup = jsonEncode({
         'schemaVersion': 1,
         'profiles': [
-          {
-            ..._profile('x1', 'X').toJson(),
-            'protocol': 'someFutureProtocol',
-          },
+          {..._profile('x1', 'X').toJson(), 'protocol': 'someFutureProtocol'},
         ],
         'subscriptions': [],
         'settings': {'tunnelMtu': 99999},
@@ -196,10 +194,7 @@ void main() {
       });
       final result = await c.importBackup(backup);
       expect(result, isNotNull);
-      expect(
-        result!.notes.join(' '),
-        contains('read as VLESS'),
-      );
+      expect(result!.notes.join(' '), contains('read as VLESS'));
       expect(result.notes.join(' '), contains('MTU was clamped'));
       // The restored profile carries no live-session claim:
       // a save now must persist an empty connected id.
@@ -209,40 +204,40 @@ void main() {
   });
 
   group('refresh carry-over (audit 4c)', () {
-    test('shaping fills empties, pin keeps only when set, TCP ping carries',
-        () async {
-      final fetched = _profile('new', 'N')
-        ..afFragment = 'provider-frag'
-        ..tlsCertPin = 'provider-pin';
-      final c = _controllerWith(
-        (url) async => SubResult(profiles: [fetched]),
-      );
-      addTearDown(c.dispose);
-      final sub = _sub('s1', 'https://x.example.com/sub');
-      c.subscriptions.add(sub);
-      final old = _profile('old', 'N')
-        ..subscriptionId = 's1'
-        ..afFragment = 'user-frag'
-        ..afTcpNoise = true
-        ..tcpPingMs = 321
-        ..tcpPingFailed = false;
-      c.profiles.add(old);
-      await c.updateSubscription(sub);
-      final merged = c.profiles.single;
-      // The provider's fresh value wins where it carries one.
-      expect(merged.afFragment, 'provider-frag');
-      // The user's value fills the empty field.
-      expect(merged.afTcpNoise, isTrue);
-      // The provider's pin survives (the old profile had none).
-      expect(merged.tlsCertPin, 'provider-pin');
-      expect(merged.tcpPingMs, 321);
-    });
+    test(
+      'shaping fills empties, pin keeps only when set, TCP ping carries',
+      () async {
+        final fetched = _profile('new', 'N')
+          ..afFragment = 'provider-frag'
+          ..tlsCertPin = 'provider-pin';
+        final c = _controllerWith(
+          (url) async => SubResult(profiles: [fetched]),
+        );
+        addTearDown(c.dispose);
+        final sub = _sub('s1', 'https://x.example.com/sub');
+        c.subscriptions.add(sub);
+        final old = _profile('old', 'N')
+          ..subscriptionId = 's1'
+          ..afFragment = 'user-frag'
+          ..afTcpNoise = true
+          ..tcpPingMs = 321
+          ..tcpPingFailed = false;
+        c.profiles.add(old);
+        await c.updateSubscription(sub);
+        final merged = c.profiles.single;
+        // The provider's fresh value wins where it carries one.
+        expect(merged.afFragment, 'provider-frag');
+        // The user's value fills the empty field.
+        expect(merged.afTcpNoise, isTrue);
+        // The provider's pin survives (the old profile had none).
+        expect(merged.tlsCertPin, 'provider-pin');
+        expect(merged.tcpPingMs, 321);
+      },
+    );
 
     test('a user pin is kept over the provider value when set', () async {
       final fetched = _profile('new', 'N')..tlsCertPin = 'provider-pin';
-      final c = _controllerWith(
-        (url) async => SubResult(profiles: [fetched]),
-      );
+      final c = _controllerWith((url) async => SubResult(profiles: [fetched]));
       addTearDown(c.dispose);
       final sub = _sub('s1', 'https://x.example.com/sub');
       c.subscriptions.add(sub);
@@ -260,10 +255,7 @@ void main() {
       final cache = WinningShapeCache();
       const week = WinningShapeCache.maxAgeMs;
       cache.record('p1', 'net-a', 'shapeX', 100, nowMs: 1000);
-      expect(
-        cache.lookup('p1', 'net-a', nowMs: 1000 + week + 1),
-        isNull,
-      );
+      expect(cache.lookup('p1', 'net-a', nowMs: 1000 + week + 1), isNull);
       expect(cache.length, 0, reason: 'the expired entry is deleted');
       cache.record('p2', 'net-a', 'shapeY', 100, nowMs: 1000);
       cache.record('p3', 'net-a', 'shapeZ', 100, nowMs: 1000 + week + 1);

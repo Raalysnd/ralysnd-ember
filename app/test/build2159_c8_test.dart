@@ -134,6 +134,7 @@ void main() {
         (
           String url, {
           bool allowCleartext = false,
+          bool allowCleartextFallback = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -148,6 +149,7 @@ void main() {
         (
           String url, {
           bool allowCleartext = false,
+          bool allowCleartextFallback = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -161,7 +163,8 @@ void main() {
           (
             String url, {
             bool allowCleartext = false,
-          String certPin = '',
+            bool allowCleartextFallback = false,
+            String certPin = '',
             String hwid = '',
             Map<String, String> headers = const {},
             String fallbackUrl = '',
@@ -191,7 +194,8 @@ void main() {
           (
             String url, {
             bool allowCleartext = false,
-          String certPin = '',
+            bool allowCleartextFallback = false,
+            String certPin = '',
             String hwid = '',
             Map<String, String> headers = const {},
             String fallbackUrl = '',
@@ -222,11 +226,7 @@ void main() {
           ],
         ),
         throwsA(
-          isA<SubFetchException>().having(
-            (e) => e.message,
-            'message',
-            'last',
-          ),
+          isA<SubFetchException>().having((e) => e.message, 'message', 'last'),
         ),
       );
     });
@@ -247,7 +247,8 @@ void main() {
             (
               String url, {
               bool allowCleartext = false,
-          String certPin = '',
+              bool allowCleartextFallback = false,
+              String certPin = '',
               String hwid = '',
               Map<String, String> headers = const {},
               String fallbackUrl = '',
@@ -412,12 +413,33 @@ void main() {
           'outboundTag': 'proxy',
           'domain': ['domain:youtube.com'],
         },
-        {'type': 'field', 'outboundTag': 'block', 'domain': ['ads.example.com']},
-        {'type': 'field', 'outboundTag': 'direct', 'ip': ['geoip:private']},
+        {
+          'type': 'field',
+          'outboundTag': 'block',
+          'domain': ['ads.example.com'],
+        },
+        {
+          'type': 'field',
+          'outboundTag': 'direct',
+          'ip': ['geoip:private'],
+        },
         // Skips: ip→proxy, port condition, unknown outbound, mixed.
-        {'type': 'field', 'outboundTag': 'proxy', 'ip': ['1.2.3.0/24']},
-        {'type': 'field', 'outboundTag': 'direct', 'port': '443', 'domain': ['x.com']},
-        {'type': 'field', 'outboundTag': 'freedom', 'domain': ['y.com']},
+        {
+          'type': 'field',
+          'outboundTag': 'proxy',
+          'ip': ['1.2.3.0/24'],
+        },
+        {
+          'type': 'field',
+          'outboundTag': 'direct',
+          'port': '443',
+          'domain': ['x.com'],
+        },
+        {
+          'type': 'field',
+          'outboundTag': 'freedom',
+          'domain': ['y.com'],
+        },
         {
           'type': 'field',
           'outboundTag': 'direct',
@@ -459,7 +481,10 @@ void main() {
       final r = convertRulesetDocument({
         'routing': {
           'rules': [
-            {'outboundTag': 'direct', 'domain': ['n.com']},
+            {
+              'outboundTag': 'direct',
+              'domain': ['n.com'],
+            },
           ],
         },
       });

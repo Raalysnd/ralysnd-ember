@@ -969,3 +969,39 @@ class _BatteryReportPageState extends State<BatteryReportPage> {
     );
   }
 }
+
+/// Build 2207 (rescan N3/D3): the canonical battery-row
+/// label for an Xray-carrier session, composed from the
+/// SESSION's captured markers only — never current
+/// settings, so toggling a helper mid-session cannot
+/// split the row. The chain underlay (V2Ray over
+/// Psiphon/WARP/DNSTT/OLCRTC), the DNSCrypt proxy and
+/// the WG-over-wstunnel forwarder used to fold into the
+/// plain base row, making helper-vs-plain drain
+/// comparison impossible — the exact blindness scans
+/// 27/A6/C7 closed for sidecars/Zapret/WARP-overlay,
+/// left for these legs. Canonical (never localized)
+/// names, like every battery label. An unknown underlay
+/// value names nothing rather than splitting rows on
+/// junk. Pure.
+String xrayBatteryLabel({
+  required String base,
+  String underlay = '',
+  bool zapret = false,
+  bool warpOverlay = false,
+  bool dnsCrypt = false,
+  bool wgWstunnel = false,
+}) {
+  var label = switch (underlay) {
+    'psiphon' => '$base over Psiphon',
+    'warp' => '$base over WARP',
+    'dnstt' => '$base over DNSTT',
+    'olcrtc' => '$base over OLCRTC',
+    _ => base,
+  };
+  if (zapret) label = '$label + Zapret';
+  if (warpOverlay) label = '$label + WARP overlay';
+  if (dnsCrypt) label = '$label + DNSCrypt';
+  if (wgWstunnel) label = '$label + wstunnel';
+  return label;
+}

@@ -3311,6 +3311,87 @@ class XrayController extends ChangeNotifier {
   String bridgeSessionKind = '';
   String bridgeRefusal = '';
 
+  /// Build 2207 (rescan 2206 N1): the adopted Bridge
+  /// session's data-plane proof, captured from the native
+  /// snapshot's trafficProven at adoption (in-process
+  /// connects set it on their own proof). Adoption alone
+  /// is NOT proof — a starting/held Bridge re-adopts
+  /// unproven and every surface words it not-answering
+  /// until this is true. Clears with the session.
+  bool bridgeSessionProven = false;
+
+  /// Build 2207 (N1): THE live-session predicate every
+  /// surface and guard reads — running, connecting, OR
+  /// an adopted Bridge session (state.running is the
+  /// Xray service's flag and stays false for a Bridge
+  /// session re-adopted after a process restart, so
+  /// running/connecting alone was blind to it: the bar
+  /// said Not connected over a live proven TUN and its
+  /// CONNECT pill disconnected it).
+  bool get xraySessionLive =>
+      state.running || connecting || bridgeSessionActive;
+
+  /// Build 2207 (N1): a session is UP (display/action
+  /// truth, connecting excluded) — the bar/hero/row
+  /// `on` every Xray-section surface reads.
+  bool get sessionUp => state.running || bridgeSessionActive;
+
+  /// Build 2207 (N1): the Bridge session this process
+  /// re-adopted after a restart, as opposed to one it
+  /// connected itself (which also stamps state.running).
+  bool get adoptedBridgeSession => bridgeSessionActive && !state.running;
+
+  /// Build 2207 (N1): which section the Bridge session
+  /// lights — its kind names it; a kindless snapshot
+  /// falls back to the connected profile's protocol.
+  bool get bridgeSessionIsWireGuard =>
+      bridgeSessionKind == 'wireguard' ||
+      (bridgeSessionKind.isEmpty &&
+          _profileById(_connectedProfileId)?.protocol == Protocol.wireguard);
+
+  /// Build 2207 (N1): re-adopt a Bridge session found
+  /// live after a restart (the shell's claim
+  /// re-arbitration is the caller, with the native
+  /// snapshot's kind/name/proof). Restores the connected
+  /// identity refreshState wiped while the session was
+  /// invisible — only when the selection still names
+  /// the snapshot's profile (name + kind protocol), so
+  /// a selection moved since the restart is never
+  /// mislabelled as the session. Notifies: adoption
+  /// must repaint the surfaces it makes truthful even
+  /// when the mode on screen does not change.
+  void adoptBridgeSession({
+    required String kind,
+    required String name,
+    required bool proven,
+  }) {
+    bridgeSessionActive = true;
+    if (kind.isNotEmpty) bridgeSessionKind = kind;
+    bridgeSessionProven = proven;
+    if (_connectedProfileId.isEmpty && name.isNotEmpty) {
+      final sel = selected;
+      final want = bridgeSessionKind == 'wireguard'
+          ? Protocol.wireguard
+          : bridgeSessionKind == 'tailscale'
+          ? Protocol.tailscale
+          : null;
+      if (sel != null && sel.name == name && sel.protocol == want) {
+        _connectedProfileId = sel.id;
+      }
+    }
+    notifyListeners();
+  }
+
+  /// Build 2207 (N1): the Bridge session is gone
+  /// (displaced by a verifiably live other engine) —
+  /// every Bridge stamp ends together, proof included.
+  void clearBridgeSession() {
+    bridgeSessionActive = false;
+    bridgeSessionKind = '';
+    bridgeSessionProven = false;
+    notifyListeners();
+  }
+
   /// Build 2181 (F4): restores the learned guard set
   /// after a settings load. Only when remember-relays is
   /// on — off, learning starts fresh every run by design.
@@ -3438,7 +3519,30 @@ class XrayController extends ChangeNotifier {
   /// session dials through the Zapret desync proxy —
   /// the battery label reads this so a Zapret session
   /// does not fold into plain V2Ray.
-  bool get sessionZapretActive => _sessionZapretStrategy.isNotEmpty;
+  bool get sessionZapretActive =>
+      _sessionZapretStrategy.isNotEmpty || _sessionZapretMarker;
+
+  /// Build 2207 (rescan N3/D3): label markers for the
+  /// helpers the live session started — Zapret, DNSCrypt,
+  /// WG-over-wstunnel. The ownership fields above are
+  /// in-memory only, so a session adopted after
+  /// UI-process death labelled plain and split its
+  /// battery row (the C7 shape, left for these three).
+  /// The markers persist beside sessionSidecarKind and
+  /// are re-stamped from live ownership at adoption;
+  /// they drive the battery label ONLY — supervision
+  /// and teardown keep keying on the ownership fields,
+  /// exactly as before.
+  bool _sessionZapretMarker = false;
+  bool _sessionDnsCryptMarker = false;
+  bool _sessionWgWstunnelMarker = false;
+
+  /// Build 2207 (rescan N3): the battery label's
+  /// DNSCrypt / WG-wstunnel legs (live ownership or the
+  /// adopted session's persisted marker).
+  bool get sessionDnsCryptActive => _sessionDnsCrypt || _sessionDnsCryptMarker;
+  bool get sessionWgWstunnelActive =>
+      _sessionWgWstunnelPort != 0 || _sessionWgWstunnelMarker;
 
   /// True while the live session started the DNSCrypt proxy
   /// (build 2075): _stopTunnel reaps it with the session.
@@ -4221,6 +4325,12 @@ class XrayController extends ChangeNotifier {
               }.contains(doc['sessionSidecarKind'])
               ? doc['sessionSidecarKind'] as String
               : '';
+          // Build 2207 (rescan N3/D3): the adopted
+          // session's helper label markers, restored
+          // with its sidecar kind.
+          _sessionZapretMarker = doc['sessionZapretMarker'] == true;
+          _sessionDnsCryptMarker = doc['sessionDnsCryptMarker'] == true;
+          _sessionWgWstunnelMarker = doc['sessionWgWstunnelMarker'] == true;
           // Build 2161: the last teardown reason, restored
           // with the session claim.
           lastTeardownReason = doc['lastTeardownReason'] is String
@@ -4721,6 +4831,10 @@ class XrayController extends ChangeNotifier {
       'sessionChainOverlay': _sessionChainOverlay,
       // Build 2206 (rescan C7): see the load side.
       'sessionSidecarKind': _sessionSidecarKind,
+      // Build 2207 (rescan N3/D3): see the load side.
+      'sessionZapretMarker': _sessionZapretMarker,
+      'sessionDnsCryptMarker': _sessionDnsCryptMarker,
+      'sessionWgWstunnelMarker': _sessionWgWstunnelMarker,
       // Build 2161: the last native teardown reason + when.
       'lastTeardownReason': lastTeardownReason,
       'lastTeardownAtMs': lastTeardownAtMs,
@@ -6181,25 +6295,37 @@ class XrayController extends ChangeNotifier {
     String dns = '',
     Map<String, String> customHeaders = const {},
     bool allowCleartext = false,
+    // Build 2207 (rescan LB-1): the fallback address's
+    // own cleartext confirm — the primary's never
+    // covers a different http host.
+    bool allowCleartextFallback = false,
   }) async {
     // Build 2095 (third-pass audit 5-6): a cleartext http
     // subscription sends the bearer URL — and receives the
     // configs — unencrypted, visible to and tamperable by
     // the carrier. It needs the user's explicit opt-in;
     // the UI catches this code and asks.
-    if (!allowCleartext && url.startsWith('http://')) {
+    if (!allowCleartext && isCleartextHttpUrl(url)) {
       throw StateError('cleartext-subscription');
     }
-    final sub = Subscription(
-      id: 's${DateTime.now().millisecondsSinceEpoch}-${_subIdCounter++}',
-      name: name,
-      url: url,
-      certPin: certPin,
-      hwid: hwid,
-      fallbackUrl: fallbackUrl,
-      dns: dns,
-      customHeaders: customHeaders,
-    )..allowCleartextConfirmed = allowCleartext;
+    // Build 2207 (rescan LB-1): the fallback address is
+    // guarded the same way, against its OWN confirm.
+    if (!allowCleartextFallback && isCleartextHttpUrl(fallbackUrl)) {
+      throw StateError('cleartext-subscription');
+    }
+    final sub =
+        Subscription(
+            id: 's${DateTime.now().millisecondsSinceEpoch}-${_subIdCounter++}',
+            name: name,
+            url: url,
+            certPin: certPin,
+            hwid: hwid,
+            fallbackUrl: fallbackUrl,
+            dns: dns,
+            customHeaders: customHeaders,
+          )
+          ..allowCleartextConfirmed = allowCleartext
+          ..allowCleartextFallbackConfirmed = allowCleartextFallback;
     subscriptions.add(sub);
     try {
       await updateSubscription(sub);
@@ -6480,6 +6606,7 @@ class XrayController extends ChangeNotifier {
           fallbackUrl: sub.fallbackUrl,
           hosts: settings.customDnsHosts,
           allowCleartext: sub.allowCleartextConfirmed,
+          allowCleartextFallback: sub.allowCleartextFallbackConfirmed,
           onAttempt: (attempt) => diagnostics.add(
             'subscription',
             attempt.succeeded
@@ -6495,6 +6622,7 @@ class XrayController extends ChangeNotifier {
         result = await subscriptionFetcher(
           sub.url,
           allowCleartext: sub.allowCleartextConfirmed,
+          allowCleartextFallback: sub.allowCleartextFallbackConfirmed,
           certPin: sub.certPin,
           hwid: sub.hwid,
           headers: _fetchHeaders(sub),
@@ -7283,7 +7411,8 @@ class XrayController extends ChangeNotifier {
   /// a tunnel running (or starting) from one of the
   /// account's profiles is disconnected first.
   Future<void> removeUrNetworkAccount(String accountId) async {
-    if (state.running || connecting) {
+    // 2207 (N1): an adopted Bridge session guards too.
+    if (xraySessionLive) {
       final liveId = sessionProfile?.id ?? '';
       final hitsLive = profiles.any(
         (p) =>
@@ -7528,7 +7657,8 @@ class XrayController extends ChangeNotifier {
     final account = accounts.where((a) => a.id == accountId).firstOrNull;
     if (account == null) return;
     final prefix = '$urProfileIdPrefix$accountId-${proxy.proxyId}-';
-    if (state.running || connecting) {
+    // 2207 (N1): an adopted Bridge session guards too.
+    if (xraySessionLive) {
       final liveId = sessionProfile?.id ?? '';
       final hitsLive = profiles.any(
         (p) =>
@@ -7685,9 +7815,16 @@ class XrayController extends ChangeNotifier {
     String certPin = '',
     Map<String, String> customHeaders = const {},
     bool allowCleartext = false,
+    // Build 2207 (rescan LB-1): see addSubscription.
+    bool allowCleartextFallback = false,
   }) async {
     // Build 2095 (audit 5-6): same cleartext rule as add.
-    if (!allowCleartext && url.startsWith('http://')) {
+    // Build 2207 (LB-1): fallback guarded against its
+    // own confirm, before anything persists.
+    if (!allowCleartext && isCleartextHttpUrl(url)) {
+      throw StateError('cleartext-subscription');
+    }
+    if (!allowCleartextFallback && isCleartextHttpUrl(fallbackUrl)) {
       throw StateError('cleartext-subscription');
     }
     // Build 2125 (audit A25-47): the edit used to persist
@@ -7710,6 +7847,7 @@ class XrayController extends ChangeNotifier {
     // the restored subscription reports a failure its own
     // url never made.
     final oldCleartext = sub.allowCleartextConfirmed;
+    final oldCleartextFallback = sub.allowCleartextFallbackConfirmed;
     final oldFailedAttempts = sub.failedAttempts;
     final oldLastAttemptMs = sub.lastAttemptMs;
     sub
@@ -7720,7 +7858,8 @@ class XrayController extends ChangeNotifier {
       ..dns = dns
       ..certPin = certPin
       ..customHeaders = customHeaders
-      ..allowCleartextConfirmed = allowCleartext;
+      ..allowCleartextConfirmed = allowCleartext
+      ..allowCleartextFallbackConfirmed = allowCleartextFallback;
     await _save();
     _syncHousekeepingTimers();
     notifyListeners();
@@ -7736,6 +7875,7 @@ class XrayController extends ChangeNotifier {
         ..certPin = oldCertPin
         ..customHeaders = oldHeaders
         ..allowCleartextConfirmed = oldCleartext
+        ..allowCleartextFallbackConfirmed = oldCleartextFallback
         ..failedAttempts = oldFailedAttempts
         ..lastAttemptMs = oldLastAttemptMs;
       await _save();
@@ -7752,7 +7892,8 @@ class XrayController extends ChangeNotifier {
     // from under a running tunnel and re-point the selection
     // while the tunnel kept running on a config that no
     // longer existed in the list.
-    if (state.running || connecting) {
+    // 2207 (N1): an adopted Bridge session guards too.
+    if (xraySessionLive) {
       final liveId = sessionProfile?.id ?? '';
       final hitsLive = profiles.any(
         (p) =>
@@ -8001,8 +8142,13 @@ class XrayController extends ChangeNotifier {
     // ids dangling. disconnect() aborts the switch (it
     // clears switchingProfileId and bumps the tunnel
     // generation), exactly as in 2097.
-    if ((state.running || connecting) &&
+    // 2207 (N1): an adopted Bridge session (running
+    // false) guards exactly like a running one, and
+    // the connected id names its profile even when the
+    // selection has drifted off it.
+    if (xraySessionLive &&
         (sessionProfile?.id == p.id ||
+            _connectedProfileId == p.id ||
             _connectingProfileId == p.id ||
             switchingProfileId == p.id)) {
       await disconnect();
@@ -8134,10 +8280,22 @@ class XrayController extends ChangeNotifier {
       _guardSwitchOrConnect(p);
       return;
     }
-    if (state.running &&
-        !connecting &&
-        _connectedProfileId.isNotEmpty &&
-        p.id != _connectedProfileId) {
+    // 2207 (N1): an adopted Bridge session switches on
+    // tap like a running one — its live profile is the
+    // connected id, or (identity wiped before adoption
+    // restored it) the session profile the selection
+    // still names; tapping any other server takes the
+    // full-connect path, whose funnels stop the Bridge
+    // first. Tapping the Bridge's own profile only
+    // selects, exactly as tapping the connected one.
+    final liveId = _connectedProfileId.isNotEmpty
+        ? _connectedProfileId
+        : (bridgeSessionActive ? sessionProfile?.id ?? '' : '');
+    if (!connecting &&
+        ((state.running &&
+                _connectedProfileId.isNotEmpty &&
+                p.id != _connectedProfileId) ||
+            (bridgeSessionActive && p.id != liveId))) {
       // Build 2190: a user switch mid-Lab-run cancels the
       // run cleanly first.
       _cancelDpiLabRunForConnect();
@@ -8422,7 +8580,10 @@ class XrayController extends ChangeNotifier {
     // under the in-flight attempt, which then completed
     // onto the restored profiles. disconnect() bumps the
     // generation, aborting the attempt.
-    if (state.running || connecting) await disconnect();
+    // 2207 (N1): an adopted Bridge session goes too —
+    // the store never swaps under its live TUN (and
+    // the connected-id clear below then tells truth).
+    if (xraySessionLive) await disconnect();
     profiles = newProfiles;
     subscriptions = newSubscriptions;
     settings = newSettings;
@@ -8448,6 +8609,14 @@ class XrayController extends ChangeNotifier {
     // part of the same live-session claim.
     _sessionUnderlay = '';
     _sessionChainOverlay = '';
+    // Build 2207 (rescan N3/D3): the helper label
+    // markers are part of the same live-session claim
+    // (the sidecar kind too — a restore carries no
+    // live session for it to name).
+    _sessionSidecarKind = '';
+    _sessionZapretMarker = false;
+    _sessionDnsCryptMarker = false;
+    _sessionWgWstunnelMarker = false;
     // Build 2103 (verification iteration 2): a restore is
     // a store replacement, so the one-time address-name
     // heal runs here too when the restored settings have
@@ -8859,6 +9028,15 @@ class XrayController extends ChangeNotifier {
       _scheduleAdoptionProof();
       _startPolling();
       _fetchExitInfo();
+    } else if (bridgeSessionActive && !state.paused) {
+      // 2207 (N1): an adopted Bridge session is live
+      // while the Xray sample reads stopped — this
+      // refresh must not wipe its connected identity,
+      // expectation or exit line as a dead session's.
+      // No Xray poll starts: its drop path would reap
+      // the Bridge as an unexpected Xray drop. The
+      // shell's claim re-arbitration owns adoption and
+      // displacement; disconnect() owns the stop.
     } else if (!state.paused) {
       // Build 2161 (clean teardown reason): an EXPECTED
       // session that is simply gone, with the service's own
@@ -9545,64 +9723,29 @@ class XrayController extends ChangeNotifier {
       // session itself is never torn down for them.
       if (superviseDue &&
           (_sessionDnsCrypt || _sessionZapretStrategy.isNotEmpty)) {
+        // 2207 (N4): strict reads + the shared arm —
+        // a timed-out/failed read counts and journals
+        // like any unready check (the old catch (_) {}
+        // neither ticked nor journaled, so a wedged
+        // helper was never restarted).
         if (_sessionDnsCrypt) {
-          try {
-            final st = await DnsCryptPlatform.state().timeout(
-              const Duration(seconds: 5),
-            );
-            if (!st.running || !st.ready) {
-              if (++_dnsCryptUnreadyTicks >= 2) {
-                _dnsCryptUnreadyTicks = 0;
-                diagnostics.add(
-                  'dnscrypt',
-                  'The DNSCrypt proxy stopped mid-session; '
-                      'restarting it.',
-                  ok: false,
-                );
-                unawaited(
-                  _startDnsCrypt().catchError((Object e) {
-                    diagnostics.add(
-                      'dnscrypt',
-                      'DNSCrypt restart failed: $e',
-                      ok: false,
-                    );
-                  }),
-                );
-              }
-            } else {
-              _dnsCryptUnreadyTicks = 0;
-            }
-          } catch (_) {}
+          _dnsCryptUnreadyTicks = await _superviseHelper(
+            tag: 'dnscrypt',
+            label: 'DNSCrypt proxy',
+            read: DnsCryptPlatform.stateStrict,
+            ticks: _dnsCryptUnreadyTicks,
+            restart: _startDnsCrypt,
+          );
         }
         if (_sessionZapretStrategy.isNotEmpty) {
-          try {
-            final st = await ZapretPlatform.state().timeout(
-              const Duration(seconds: 5),
-            );
-            if (!st.running || !st.ready) {
-              if (++_zapretUnreadyTicks >= 2) {
-                _zapretUnreadyTicks = 0;
-                diagnostics.add(
-                  'zapret',
-                  'The Zapret desync proxy stopped '
-                      'mid-session; restarting it.',
-                  ok: false,
-                );
-                unawaited(
-                  _startZapretForConnect(_sessionZapretStrategy)
-                      .catchError((Object e) {
-                        diagnostics.add(
-                          'zapret',
-                          'Zapret restart failed: $e',
-                          ok: false,
-                        );
-                      }),
-                );
-              }
-            } else {
-              _zapretUnreadyTicks = 0;
-            }
-          } catch (_) {}
+          final strategy = _sessionZapretStrategy;
+          _zapretUnreadyTicks = await _superviseHelper(
+            tag: 'zapret',
+            label: 'Zapret desync proxy',
+            read: ZapretPlatform.stateStrict,
+            ticks: _zapretUnreadyTicks,
+            restart: () => _startZapretForConnect(strategy),
+          );
         }
       }
       // A tunnel that came up outside connect() (e.g. the service
@@ -10126,7 +10269,8 @@ class XrayController extends ChangeNotifier {
           // first. (The native reap is generation-scoped
           // besides, so even a reap that lands late cannot
           // kill the new underlay.)
-          if (state.running && !await _stopTunnel()) {
+          // 2207 (N1): sessionUp — an adopted Bridge stops first too.
+          if (sessionUp && !await _stopTunnel()) {
             throw StateError(
               'The previous engine did not stop, so the new '
               'connection was not started. Disconnect it first, '
@@ -10228,6 +10372,68 @@ class XrayController extends ChangeNotifier {
   /// Drives one stall-watchdog tick with a synthetic sample.
   @visibleForTesting
   Future<void> testWatchdogTick(XrayState sample) => _watchdogTick(sample);
+
+  /// Build 2207 (rescan 2206 N4): one DNSCrypt/Zapret
+  /// supervision check — the A8 sidecar shape for the
+  /// two helpers A8 left behind. A strict read that
+  /// throws or times out is an UNREADY check: it ticks
+  /// the two-check debounce and journals, exactly like
+  /// a positively-read stopped/unready helper, so a
+  /// wedged helper restarts instead of sitting silent
+  /// under "Connected" forever. Returns the new tick
+  /// count (0 when ready, or when the restart fired).
+  Future<int> _superviseHelper({
+    required String tag,
+    required String label,
+    required Future<SidecarState> Function() read,
+    required int ticks,
+    required Future<void> Function() restart,
+  }) async {
+    SidecarState? st;
+    Object? readError;
+    try {
+      st = await read().timeout(const Duration(seconds: 5));
+    } catch (e) {
+      readError = e;
+    }
+    if (readError == null && st!.running && st.ready) return 0;
+    final next = ticks + 1;
+    if (readError != null) {
+      diagnostics.add(
+        tag,
+        'The $label state read failed ($readError); '
+        'unready check $next of 2.',
+        ok: false,
+      );
+    }
+    if (next < 2) return next;
+    diagnostics.add(
+      tag,
+      'The $label stopped or stopped answering '
+      'mid-session; restarting it.',
+      ok: false,
+    );
+    unawaited(
+      restart().catchError((Object e) {
+        diagnostics.add(tag, '$label restart failed: $e', ok: false);
+      }),
+    );
+    return 0;
+  }
+
+  /// Drives one helper supervision check (2207 N4 seam).
+  @visibleForTesting
+  Future<int> testSuperviseHelper({
+    required Future<SidecarState> Function() read,
+    required int ticks,
+    required Future<void> Function() restart,
+  }) => _superviseHelper(
+    tag: 'dnscrypt',
+    label: 'DNSCrypt proxy',
+    read: read,
+    ticks: ticks,
+    restart: restart,
+  );
 
   /// Drives one state-poll tick against the platform channel's
   /// current answer (build 2081, V-8 test seam): the poll's
@@ -11887,7 +12093,8 @@ class XrayController extends ChangeNotifier {
           'then connect again.',
         );
       }
-      if (state.running && !await _stopTunnel()) {
+      // 2207 (N1): sessionUp — an adopted Bridge stops first too.
+      if (sessionUp && !await _stopTunnel()) {
         throw StateError(
           'The previous engine did not stop, so the new '
           'connection was not started. Disconnect it first, '
@@ -12475,7 +12682,7 @@ class XrayController extends ChangeNotifier {
       // the previous owner is fully down (the same funnel
       // _connectSelected uses).
       if (await stopOtherEngine?.call() == false) return false;
-      if (state.running && !await _stopTunnel()) return false;
+      if (sessionUp && !await _stopTunnel()) return false; // 2207 N1
       if (_tunnelGen != gen) return false;
       AppRouting routing;
       try {
@@ -12603,6 +12810,7 @@ class XrayController extends ChangeNotifier {
           bridgeSessionKind = p.protocol == Protocol.tailscale
               ? 'tailscale'
               : 'wireguard';
+          bridgeSessionProven = false; // 2207 N1: unproven, worded so
           throw StateError('bridge-stop-failed');
         }
         return false;
@@ -12614,6 +12822,7 @@ class XrayController extends ChangeNotifier {
       bridgeSessionKind = p.protocol == Protocol.tailscale
           ? 'tailscale'
           : 'wireguard';
+      bridgeSessionProven = true; // 2207 N1: proof above is the stamp
       state = XrayState(
         running: true,
         name: p.name,
@@ -13291,7 +13500,8 @@ class XrayController extends ChangeNotifier {
       // identical text and a string sentinel cannot tell
       // it from a stale echo.
       final problemSeqBefore = state.awgProblemSeq;
-      if ((state.running || wasHeld) && !await _stopTunnel()) {
+      if ((sessionUp || wasHeld) && !await _stopTunnel()) {
+        // 2207 N1
         throw StateError(
           'The previous engine did not stop, so the new '
           'connection was not started. Disconnect it first, '
@@ -13739,6 +13949,17 @@ class XrayController extends ChangeNotifier {
     if (_sessionSidecarPort != 0 || servedViaSidecar(next)) {
       _noteSwitchRefusal(
         'The session is served by the sing-box sidecar — '
+        'switching needs a full reconnect.',
+      );
+      return false;
+    }
+    // 2207 (N1): a Bridge session (adopted or own) has
+    // no Xray core to rotate — name it, never "no live
+    // session" over its live TUN; the caller's full
+    // connect stops the Bridge first (sessionUp funnels).
+    if (bridgeSessionActive) {
+      _noteSwitchRefusal(
+        'The live session runs on the L3 bridge — '
         'switching needs a full reconnect.',
       );
       return false;
@@ -16251,7 +16472,8 @@ class XrayController extends ChangeNotifier {
     // the network identity that triggers this).
     if (_dpiLabRunning) return false;
     if (_userChoseSelection) return false;
-    if (state.running || connecting || _connectedProfileId.isNotEmpty) {
+    // 2207 (N1): an adopted Bridge session is live too.
+    if (xraySessionLive || _connectedProfileId.isNotEmpty) {
       return false;
     }
     // Build 2159 (B5): dynamic protocol selection — when the
@@ -18235,7 +18457,8 @@ class XrayController extends ChangeNotifier {
           'then connect again.',
         );
       }
-      if (state.running && !await _stopTunnel()) {
+      // 2207 (N1): sessionUp — an adopted Bridge stops first too.
+      if (sessionUp && !await _stopTunnel()) {
         throw StateError(
           'The previous engine did not stop, so the new '
           'connection was not started. Disconnect it first, '
@@ -19183,6 +19406,15 @@ class XrayController extends ChangeNotifier {
           : '';
       // Build 2161: the session's exit leg, same capture.
       _sessionChainOverlay = warpOverlayOn ? 'warp' : '';
+      // Build 2207 (rescan N3/D3): the helper label
+      // markers, re-stamped from THIS session's live
+      // ownership before the adoption save below — a
+      // fresh session never inherits the previous
+      // session's markers, and an adopted one keeps
+      // its row.
+      _sessionZapretMarker = _sessionZapretStrategy.isNotEmpty;
+      _sessionDnsCryptMarker = _sessionDnsCrypt;
+      _sessionWgWstunnelMarker = _sessionWgWstunnelPort != 0;
       // Build 2161: a live session supersedes the last
       // teardown's reason.
       lastTeardownReason = '';
@@ -19642,6 +19874,7 @@ class XrayController extends ChangeNotifier {
               if (await _teardownStep('bridge-stop', BridgePlatform.stop)) {
                 bridgeSessionActive = false;
                 bridgeSessionKind = '';
+                bridgeSessionProven = false;
               }
             }(),
         ]);
@@ -19682,6 +19915,7 @@ class XrayController extends ChangeNotifier {
       if (bridgeStopped) {
         bridgeSessionActive = false;
         bridgeSessionKind = '';
+        bridgeSessionProven = false;
       }
     }
     _connectedProfileId = '';
@@ -19689,6 +19923,11 @@ class XrayController extends ChangeNotifier {
     // captured underlay ends with the session.
     _sessionUnderlay = '';
     _sessionChainOverlay = '';
+    // Build 2207 (rescan N3/D3): the helper label
+    // markers end with the session, like the underlay.
+    _sessionZapretMarker = false;
+    _sessionDnsCryptMarker = false;
+    _sessionWgWstunnelMarker = false;
     // Build 2181 (F4): the session's guard decision ends
     // with it — a later session decides its own hiding
     // from the learning store.

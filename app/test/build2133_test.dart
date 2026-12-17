@@ -144,7 +144,7 @@ void main() {
       expect(at, greaterThanOrEqualTo(0));
       final body = servers.substring(at, at + 1200);
       expect(body, contains('xray.sessionProfile ?? xray.selected'));
-      expect(body, contains('xray.state.running && !xray.warpSession'));
+      expect(body, contains('xray.sessionUp && !xray.warpSession')); // PIN UPDATED 2207 N1
     });
   });
 
@@ -338,6 +338,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2206'));
+    expect(pubspec, contains('version: 2.2.0+2207'));
   });
 }

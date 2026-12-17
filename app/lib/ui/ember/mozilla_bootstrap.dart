@@ -997,7 +997,7 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     MapActionPill(
                       icon: Icons.save_rounded,
                       label: _saving
-                          ? 'Saving…'
+                          ? AppLocalizations.of(context).emberLabelSaving
                           : AppLocalizations.of(context)
                                 .emberMozillaBootstrapSaveRelay,
                       busy: _saving,

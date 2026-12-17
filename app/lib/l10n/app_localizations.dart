@@ -18360,6 +18360,90 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'PROVEN'**
   String get emberLeakTestPageProven;
+
+  /// No description provided for @busyRefreshing.
+  ///
+  /// In en, this message translates to:
+  /// **'Refreshing…'**
+  String get busyRefreshing;
+
+  /// No description provided for @busyRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'Running…'**
+  String get busyRunning;
+
+  /// No description provided for @busyRemoving.
+  ///
+  /// In en, this message translates to:
+  /// **'Removing…'**
+  String get busyRemoving;
+
+  /// No description provided for @busyRestoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Restoring…'**
+  String get busyRestoring;
+
+  /// No description provided for @busyScanning.
+  ///
+  /// In en, this message translates to:
+  /// **'Scanning…'**
+  String get busyScanning;
+
+  /// No description provided for @busyImporting.
+  ///
+  /// In en, this message translates to:
+  /// **'Importing…'**
+  String get busyImporting;
+
+  /// No description provided for @busyOpening.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening…'**
+  String get busyOpening;
+
+  /// No description provided for @busyStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Starting…'**
+  String get busyStarting;
+
+  /// No description provided for @busyRenewing.
+  ///
+  /// In en, this message translates to:
+  /// **'Renewing…'**
+  String get busyRenewing;
+
+  /// No description provided for @busyResetting.
+  ///
+  /// In en, this message translates to:
+  /// **'Resetting…'**
+  String get busyResetting;
+
+  /// No description provided for @busyReadingCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'READING…'**
+  String get busyReadingCaps;
+
+  /// No description provided for @busyRunningCaps.
+  ///
+  /// In en, this message translates to:
+  /// **'RUNNING…'**
+  String get busyRunningCaps;
+
+  /// No description provided for @cloudflareGetConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Get configs'**
+  String get cloudflareGetConfigs;
+
+  /// No description provided for @cloudflareGettingConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'Getting the configs…'**
+  String get cloudflareGettingConfigs;
 }
 
 class _AppLocalizationsDelegate

@@ -713,7 +713,7 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
                   ),
                   child: Text(
                     _runningAll
-                        ? 'RUNNING…'
+                        ? AppLocalizations.of(context).busyRunningCaps
                         : AppLocalizations.of(context)
                               .emberLeakTestPageRunAllChecks,
                     style: const TextStyle(

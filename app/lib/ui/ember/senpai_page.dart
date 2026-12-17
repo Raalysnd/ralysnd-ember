@@ -673,7 +673,7 @@ class _SenpaiPageState extends State<SenpaiPage>
           const SizedBox(height: 10),
           _actionButton(
             _importing
-                ? 'Importing…'
+                ? AppLocalizations.of(context).busyImporting
                 : AppLocalizations.of(context).emberSenpaiPageImportTopResults,
             Icons.download_rounded,
             template == null || _importing ? null : _importTop,

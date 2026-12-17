@@ -1,6 +1,38 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
 import '../core/system_ui_flight.dart';
+
+/// Build 2207 (N5): timeout timer in the root zone,
+/// the xray_platform boundedChannel shape.
+Future<T> _boundedChannel<T>(Future<T> Function() call, Duration bound) {
+  // 2207 (N5): the INVOKE stays in the caller's zone
+  // (a root-zone invokeMethod never receives its
+  // reply under a widget test's fake async — the
+  // OpenVPN prompt test hung on it); only the timer
+  // lives in the root zone, and completion cancels it.
+  final completer = Completer<T>();
+  Timer? timer;
+  Zone.root.run(() {
+    timer = Timer(bound, () {
+      if (!completer.isCompleted) {
+        completer.completeError(TimeoutException('channel call', bound));
+      }
+    });
+  });
+  call().then(
+    (v) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.complete(v);
+    },
+    onError: (Object e, StackTrace s) {
+      timer?.cancel();
+      if (!completer.isCompleted) completer.completeError(e, s);
+    },
+  );
+  return completer.future;
+}
 
 /// The OpenVPN engine's state, as OpenVpnService and OpenVpnCore
 /// report it on the bridge (build 2025).
@@ -216,29 +248,55 @@ class OpenVpnPlatform {
   }
 
   /// "" when the core accepts the profile, else an error code.
-  static Future<String> validate(String config) async =>
-      await _channel.invokeMethod<String>('openVpnValidate', {
-        'config': config,
-      }) ??
-      'CORE_UNAVAILABLE';
+  /// 2207 (N5): bounded — a wedged native evaluate hung
+  /// import/connect forever; a timeout reads as the
+  /// validator being unavailable, the null verdict's
+  /// own word, never as acceptance.
+  static Future<String> validate(
+    String config, {
+    Duration bound = const Duration(seconds: 30),
+  }) async {
+    try {
+      return await _boundedChannel<String?>(
+            () => _channel.invokeMethod<String>('openVpnValidate', {
+              'config': config,
+            }),
+            bound,
+          ) ??
+          'CORE_UNAVAILABLE';
+    } on TimeoutException {
+      return 'CORE_UNAVAILABLE';
+    }
+  }
 
   /// Measures the profile's first remote. Pre-tunnel endpoint
   /// responsiveness only — see OpenVpnProbe on the Kotlin side.
+  /// 2207 (N5): bounded — the native probe's own reply
+  /// wait is 3.5 s but its DNS resolution is unbounded;
+  /// a timeout is a no-response measurement, not a hang.
   static Future<OvpnPing> ping({
     required String host,
     required int port,
     required String proto,
     required bool authenticatedControl,
+    Duration bound = const Duration(seconds: 10),
   }) async {
-    final m = await _channel.invokeMapMethod<dynamic, dynamic>('openVpnPing', {
-      'host': host,
-      'port': port,
-      'proto': proto,
-      'authenticatedControl': authenticatedControl,
-    });
-    return m == null
-        ? const OvpnPing(ms: -1, method: 'NO_RESPONSE')
-        : OvpnPing.fromMap(m);
+    try {
+      final m = await _boundedChannel(
+        () => _channel.invokeMapMethod<dynamic, dynamic>('openVpnPing', {
+          'host': host,
+          'port': port,
+          'proto': proto,
+          'authenticatedControl': authenticatedControl,
+        }),
+        bound,
+      );
+      return m == null
+          ? const OvpnPing(ms: -1, method: 'NO_RESPONSE')
+          : OvpnPing.fromMap(m);
+    } on TimeoutException {
+      return const OvpnPing(ms: -1, method: 'NO_RESPONSE');
+    }
   }
 
   /// The system file picker for one .ovpn file; null on cancel.

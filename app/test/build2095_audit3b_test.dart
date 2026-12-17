@@ -47,7 +47,8 @@ void main() {
           (
             url, {
             allowCleartext = false,
-    certPin = '',
+            allowCleartextFallback = false,
+            certPin = '',
             hwid = '',
             headers = const {},
             fallbackUrl = '',
@@ -116,8 +117,9 @@ void main() {
       expect(xray.profiles, hasLength(1));
     });
 
-    testWidgets('an http proxy link imports as a profile, not a subscription',
-        (tester) async {
+    testWidgets('an http proxy link imports as a profile, not a subscription', (
+      tester,
+    ) async {
       final fetched = <String>[];
       final xray = controllerWithFetcher(fetched);
       addTearDown(xray.dispose);
@@ -128,8 +130,9 @@ void main() {
       expect(fetched, isEmpty);
     });
 
-    testWidgets('a WireGuard conf body routes to the WG importer',
-        (tester) async {
+    testWidgets('a WireGuard conf body routes to the WG importer', (
+      tester,
+    ) async {
       final fetched = <String>[];
       final xray = controllerWithFetcher(fetched);
       addTearDown(xray.dispose);
@@ -153,11 +156,12 @@ AllowedIPs = 0.0.0.0/0
   });
 
   group('profile editor (audit 8-8)', () {
-    Future<void> pumpEditor(WidgetTester tester, XrayController xray,
-        Profile p) async {
-      await tester.pumpWidget(
-        _app(ProfileEditorPage(xray: xray, existing: p)),
-      );
+    Future<void> pumpEditor(
+      WidgetTester tester,
+      XrayController xray,
+      Profile p,
+    ) async {
+      await tester.pumpWidget(_app(ProfileEditorPage(xray: xray, existing: p)));
       await tester.pumpAndSettle();
     }
 
@@ -226,8 +230,9 @@ AllowedIPs = 0.0.0.0/0
       expect(xray.profiles.single.path, 'quic-key');
     });
 
-    testWidgets('a bad port is refused and the stored profile is untouched',
-        (tester) async {
+    testWidgets('a bad port is refused and the stored profile is untouched', (
+      tester,
+    ) async {
       final xray = XrayController();
       addTearDown(xray.dispose);
       final p = Profile(
@@ -344,8 +349,9 @@ auth-user-pass
       await tempDir.delete(recursive: true);
     });
 
-    testWidgets('AUTH_FAILED recovery deletes the vault pair, then prompts',
-        (tester) async {
+    testWidgets('AUTH_FAILED recovery deletes the vault pair, then prompts', (
+      tester,
+    ) async {
       final c = OpenVpnController();
       addTearDown(c.dispose);
       // Real file IO cannot complete inside the widget
@@ -365,8 +371,10 @@ auth-user-pass
       );
       await tester.tap(find.text('connect'));
       await tester.pumpAndSettle();
-      expect(find.text('The server rejected the saved password'),
-          findsOneWidget);
+      expect(
+        find.text('The server rejected the saved password'),
+        findsOneWidget,
+      );
       await tester.tap(find.text('Re-enter'));
       await tester.pumpAndSettle();
       expect(
@@ -379,29 +387,31 @@ auth-user-pass
       expect(find.text('Alpha'), findsWidgets);
     });
 
-    test('a disconnect during validation cancels the connect (audit 2.1)',
-        () async {
-      final c = OpenVpnController();
-      addTearDown(c.dispose);
-      await c.load();
-      validateGate = Completer<void>();
-      Object? connectError;
-      final connectFuture = c.connect().then<void>(
-        (_) {},
-        onError: (Object e) => connectError = e,
-      );
-      // Let the connect reach the gated validation.
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(channelCalls, contains('openVpnValidate'));
-      await c.disconnect();
-      validateGate!.complete();
-      await connectFuture;
-      expect(connectError, isNull, reason: 'a cancelled connect is quiet');
-      expect(
-        channelCalls,
-        isNot(contains('openVpnSetOn')),
-        reason: 'the cancelled attempt never starts the tunnel',
-      );
-    });
+    test(
+      'a disconnect during validation cancels the connect (audit 2.1)',
+      () async {
+        final c = OpenVpnController();
+        addTearDown(c.dispose);
+        await c.load();
+        validateGate = Completer<void>();
+        Object? connectError;
+        final connectFuture = c.connect().then<void>(
+          (_) {},
+          onError: (Object e) => connectError = e,
+        );
+        // Let the connect reach the gated validation.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(channelCalls, contains('openVpnValidate'));
+        await c.disconnect();
+        validateGate!.complete();
+        await connectFuture;
+        expect(connectError, isNull, reason: 'a cancelled connect is quiet');
+        expect(
+          channelCalls,
+          isNot(contains('openVpnSetOn')),
+          reason: 'the cancelled attempt never starts the tunnel',
+        );
+      },
+    );
   });
 }

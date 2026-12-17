@@ -81,7 +81,9 @@ class PhaseLook {
       Phase.error when s.state.proxyPortInUse => PhaseLook(
         l.stateError,
         StatusColors.bad,
-        l.proxyPortInUse((portOf(s.state.address) ?? s.state.address).toString()),
+        l.proxyPortInUse(
+          (portOf(s.state.address) ?? s.state.address).toString(),
+        ),
       ),
       Phase.error => PhaseLook(l.stateError, StatusColors.bad, message),
       // Turned off on the phone.
@@ -716,18 +718,27 @@ PopupMenuItem<void> checkMenuItem({
   required VoidCallback onTap,
 }) => PopupMenuItem<void>(
   onTap: onTap,
-  child: Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(
-        checked
-            ? Icons.check_box_rounded
-            : Icons.check_box_outline_blank_rounded,
-        size: 22,
-      ),
-      const SizedBox(width: 12),
-      Flexible(child: Text(label)),
-    ],
+  // Build 2207 (rescan 2206 C-3): the checked state was
+  // icon-only, invisible to TalkBack. Carry it (and the
+  // name) in semantics; the visual row is excluded so
+  // the name is not announced twice.
+  child: Semantics(
+    label: label,
+    checked: checked,
+    excludeSemantics: true,
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          checked
+              ? Icons.check_box_rounded
+              : Icons.check_box_outline_blank_rounded,
+          size: 22,
+        ),
+        const SizedBox(width: 12),
+        Flexible(child: Text(label)),
+      ],
+    ),
   ),
 );
 
@@ -759,7 +770,12 @@ class LabeledSwitch extends StatelessWidget {
           const SizedBox(width: 4),
           Transform.scale(
             scale: 0.75,
-            child: Switch(value: value, onChanged: onChanged),
+            // Build 2207 (C-1): the name beside the raw
+            // Switch is a separate node; label the switch.
+            child: Semantics(
+              label: label,
+              child: Switch(value: value, onChanged: onChanged),
+            ),
           ),
         ],
       ),

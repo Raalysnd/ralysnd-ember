@@ -132,7 +132,8 @@ void main() {
       expect(
         c.lastError,
         storeSaveFailedMessage,
-        reason: 'the stamp rides the options doc — its failed '
+        reason:
+            'the stamp rides the options doc — its failed '
             'write must reach the same surface (build 2071)',
       );
       await Directory('${optionsFile.path}.tmp').delete();
@@ -152,8 +153,7 @@ void main() {
       if (await tmp.exists()) await tmp.delete(recursive: true);
     });
 
-    test('the second corruption rotates the first, never deletes it',
-        () async {
+    test('the second corruption rotates the first, never deletes it', () async {
       final file = File('${tmp.path}/s.json');
       final store = AtomicJsonStore(file);
       await file.writeAsString('garbage-one');
@@ -189,16 +189,16 @@ void main() {
     b3.SubFetchTransport failing(String name, Object error) =>
         b3.SubFetchTransport(
           name: name,
-          fetcher:
-              (
-                String url, {
-                bool allowCleartext = false,
-          String certPin = '',
-                String hwid = '',
-                Map<String, String> headers = const {},
-                String fallbackUrl = '',
-                Map<String, String> hosts = const {},
-              }) async => throw error,
+          fetcher: (
+            String url, {
+            bool allowCleartext = false,
+            bool allowCleartextFallback = false,
+            String certPin = '',
+            String hwid = '',
+            Map<String, String> headers = const {},
+            String fallbackUrl = '',
+            Map<String, String> hosts = const {},
+          }) async => throw error,
         );
 
     test('a real 403 is thrown, not the no-tunnel precondition', () async {
@@ -259,7 +259,11 @@ void main() {
           transports: [failing('direct', first), failing('via-tunnel', second)],
         ),
         throwsA(
-          isA<SubFetchException>().having((e) => e.message, 'message', 'second'),
+          isA<SubFetchException>().having(
+            (e) => e.message,
+            'message',
+            'second',
+          ),
         ),
       );
     });
@@ -273,6 +277,7 @@ void main() {
         (
           String url, {
           bool allowCleartext = false,
+          bool allowCleartextFallback = false,
           String certPin = '',
           String hwid = '',
           Map<String, String> headers = const {},
@@ -357,11 +362,9 @@ void main() {
         isEmpty,
         reason: 'a valid bare-authority http proxy parses',
       );
-      expect(
-        corruptSupportedSchemesInBody('http://[::1'),
-        ['http'],
-        reason: 'an unclosed bracket is corrupt, and named',
-      );
+      expect(corruptSupportedSchemesInBody('http://[::1'), [
+        'http',
+      ], reason: 'an unclosed bracket is corrupt, and named');
     });
   });
 

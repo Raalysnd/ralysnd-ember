@@ -35,22 +35,21 @@ const _vlessLink2 =
 
 XrayController _controllerWith(Future<SubResult> Function(String) fetch) {
   final c = XrayController();
-  c.subscriptionFetcher =
-      (
-        url, {
-        allowCleartext = false,
+  c.subscriptionFetcher = (
+    url, {
+    allowCleartext = false,
+    allowCleartextFallback = false,
     certPin = '',
-        hwid = '',
-        headers = const {},
-        fallbackUrl = '',
-        hosts = const {},
-      }) => fetch(url);
+    hwid = '',
+    headers = const {},
+    fallbackUrl = '',
+    hosts = const {},
+  }) => fetch(url);
   return c;
 }
 
-Future<SubResult> _twoProfiles(String _) async => SubResult(
-  profiles: [parseLink(_vlessLink)!, parseLink(_vlessLink2)!],
-);
+Future<SubResult> _twoProfiles(String _) async =>
+    SubResult(profiles: [parseLink(_vlessLink)!, parseLink(_vlessLink2)!]);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -129,21 +128,24 @@ void main() {
       expect(parseTombstoneKey(''), isNull);
     });
 
-    test('a deleted profile appears in the bin with its endpoint label', () async {
-      final (c, sub) = await seeded();
-      final doomed = c.profilesOf(sub).first;
-      await c.deleteProfile(doomed);
-      expect(c.deletedProfileCount, 1);
-      final entry = c.deletedProfiles.single;
-      expect(entry.subscription.id, sub.id);
-      // PIN UPDATED by build 2149 (audit A43-11): the
-      // tombstone retains the profile's own JSON now, so
-      // the bin entry is labelled with the retained NAME
-      // (the endpoint key remains the fallback for
-      // pre-2149 tombstones) and restores immediately.
-      expect(entry.label, 'Node One');
-      expect(entry.restorableNow, isTrue);
-    });
+    test(
+      'a deleted profile appears in the bin with its endpoint label',
+      () async {
+        final (c, sub) = await seeded();
+        final doomed = c.profilesOf(sub).first;
+        await c.deleteProfile(doomed);
+        expect(c.deletedProfileCount, 1);
+        final entry = c.deletedProfiles.single;
+        expect(entry.subscription.id, sub.id);
+        // PIN UPDATED by build 2149 (audit A43-11): the
+        // tombstone retains the profile's own JSON now, so
+        // the bin entry is labelled with the retained NAME
+        // (the endpoint key remains the fallback for
+        // pre-2149 tombstones) and restores immediately.
+        expect(entry.label, 'Node One');
+        expect(entry.restorableNow, isTrue);
+      },
+    );
   });
 
   group('C2/C3 — restore round-trip; unrestored stays deleted', () {
@@ -152,8 +154,11 @@ void main() {
       final doomed = c.profilesOf(sub).first;
       await c.deleteProfile(doomed);
       await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(1),
-          reason: 'C3: unrestored, the refresh must not resurrect it');
+      expect(
+        c.profilesOf(sub),
+        hasLength(1),
+        reason: 'C3: unrestored, the refresh must not resurrect it',
+      );
 
       final entry = c.deletedProfiles.single;
       await c.restoreDeletedProfile(entry.subscription, entry.key);
@@ -162,12 +167,19 @@ void main() {
       // restore is REAL now — the tombstone retained the
       // profile's JSON, so the profile is back at once,
       // no refresh needed.
-      expect(c.profilesOf(sub), hasLength(2),
-          reason: 'restore re-adds the retained profile immediately');
+      expect(
+        c.profilesOf(sub),
+        hasLength(2),
+        reason: 'restore re-adds the retained profile immediately',
+      );
       await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(2),
-          reason: 'the refresh after a restore neither duplicates '
-              'nor re-deletes it');
+      expect(
+        c.profilesOf(sub),
+        hasLength(2),
+        reason:
+            'the refresh after a restore neither duplicates '
+            'nor re-deletes it',
+      );
     });
 
     test('the bin state persists across a store reload', () async {
@@ -195,22 +207,23 @@ void main() {
       expect(c.deletedProfileCount, 0, reason: 'gone from the bin');
       expect(sub.purgedProfileKeys, contains(entry.key));
       await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(1),
-          reason: 'purging must not un-delete the profile');
+      expect(
+        c.profilesOf(sub),
+        hasLength(1),
+        reason: 'purging must not un-delete the profile',
+      );
     });
   });
 
   group('C5 — wiring pins', () {
     test('the servers list carries the Recently deleted entry', () {
-      final servers = File(
-        'lib/ui/ember/ember_servers.dart',
-      ).readAsStringSync();
+      final servers = File('lib/ui/ember/ember_servers.dart')
+          .readAsStringSync();
       expect(servers, contains('_ServersRecycleBinItem'));
       expect(servers, contains('Recently deleted'));
       expect(servers, contains('RecycleBinPage'));
-      final page = File(
-        'lib/ui/ember/recycle_bin_page.dart',
-      ).readAsStringSync();
+      final page = File('lib/ui/ember/recycle_bin_page.dart')
+          .readAsStringSync();
       expect(page, contains('restoreDeletedProfile'));
       expect(page, contains('purgeDeletedProfile'));
     });

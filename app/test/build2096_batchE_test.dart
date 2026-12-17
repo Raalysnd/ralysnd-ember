@@ -33,16 +33,16 @@ const _vlessLink2 =
 
 XrayController _controllerWith(Future<SubResult> Function(String) fetch) {
   final c = XrayController();
-  c.subscriptionFetcher =
-      (
-        url, {
-        allowCleartext = false,
+  c.subscriptionFetcher = (
+    url, {
+    allowCleartext = false,
+    allowCleartextFallback = false,
     certPin = '',
-        hwid = '',
-        headers = const {},
-        fallbackUrl = '',
-        hosts = const {},
-      }) => fetch(url);
+    hwid = '',
+    headers = const {},
+    fallbackUrl = '',
+    hosts = const {},
+  }) => fetch(url);
   return c;
 }
 
@@ -59,27 +59,26 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('ember2096e-');
     await Directory('${tempDir.path}/xray').create(recursive: true);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(
-      const MethodChannel('app/android'),
-      (call) async {
-        switch (call.method) {
-          case 'dataDir':
-            return '${tempDir.path}/core';
-          case 'secretStore':
-            final args = (call.arguments as Map).cast<String, Object?>();
-            vault[args['key'] as String] = args['value'] as String;
-            return true;
-          case 'secretLoad':
-            final args = (call.arguments as Map).cast<String, Object?>();
-            return vault[args['key'] as String];
-          case 'secretDelete':
-            final args = (call.arguments as Map).cast<String, Object?>();
-            vault.remove(args['key'] as String);
-            return null;
-        }
-        return null;
-      },
-    );
+        .setMockMethodCallHandler(const MethodChannel('app/android'), (
+          call,
+        ) async {
+          switch (call.method) {
+            case 'dataDir':
+              return '${tempDir.path}/core';
+            case 'secretStore':
+              final args = (call.arguments as Map).cast<String, Object?>();
+              vault[args['key'] as String] = args['value'] as String;
+              return true;
+            case 'secretLoad':
+              final args = (call.arguments as Map).cast<String, Object?>();
+              return vault[args['key'] as String];
+            case 'secretDelete':
+              final args = (call.arguments as Map).cast<String, Object?>();
+              vault.remove(args['key'] as String);
+              return null;
+          }
+          return null;
+        });
   });
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -110,44 +109,63 @@ void main() {
 
       final c2 = _controllerWith((_) async => const SubResult(profiles: []));
       await c2.load();
-      expect(c2.profiles, hasLength(1),
-          reason: 'the string version must not throw the '
-              'load into an empty state');
+      expect(
+        c2.profiles,
+        hasLength(1),
+        reason:
+            'the string version must not throw the '
+            'load into an empty state',
+      );
       final after = await file.readAsString();
-      expect(after, contains(p.id),
-          reason: 'the load-time migration save must not '
-              'overwrite the real store with emptiness');
+      expect(
+        after,
+        contains(p.id),
+        reason:
+            'the load-time migration save must not '
+            'overwrite the real store with emptiness',
+      );
     });
   });
 
   group('L34 — unified >1 behaviour (OpenVPN)', () {
     test('a newer document decodes in-session and is '
         'never overwritten', () async {
-      const cfg =
-          'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
+      const cfg = 'client\ndev tun\nproto udp\nremote vpn.example.com 1194\n';
       final file = File('${tempDir.path}/openvpn/state.json');
       await file.parent.create(recursive: true);
-      await file.writeAsString(jsonEncode({
-        'schemaVersion': 2,
-        'selectedId': 'p1',
-        'profiles': [
-          {'id': 'p1', 'name': 'Future', 'config': cfg},
-        ],
-      }));
+      await file.writeAsString(
+        jsonEncode({
+          'schemaVersion': 2,
+          'selectedId': 'p1',
+          'profiles': [
+            {'id': 'p1', 'name': 'Future', 'config': cfg},
+          ],
+        }),
+      );
       final c = OpenVpnController();
       addTearDown(c.dispose);
       await c.load();
-      expect(c.userProfiles, hasLength(1),
-          reason: 'decode-and-use in-session, like the '
-              'Xray/Psiphon stores');
+      expect(
+        c.userProfiles,
+        hasLength(1),
+        reason:
+            'decode-and-use in-session, like the '
+            'Xray/Psiphon stores',
+      );
       expect(c.storeError, isNotNull);
       await c.renameProfile('p1', 'Renamed');
       final after = jsonDecode(await file.readAsString()) as Map;
-      expect(after['schemaVersion'], 2,
-          reason: 'never saved over a newer document');
+      expect(
+        after['schemaVersion'],
+        2,
+        reason: 'never saved over a newer document',
+      );
       expect((after['profiles'] as List), hasLength(1));
-      expect(((after['profiles'] as List).single as Map)['name'], 'Future',
-          reason: 'the rename save was refused too');
+      expect(
+        ((after['profiles'] as List).single as Map)['name'],
+        'Future',
+        reason: 'the rename save was refused too',
+      );
     });
   });
 
@@ -175,9 +193,13 @@ void main() {
       expect(c.profiles, hasLength(2));
       await c.updateSubscription(sub);
       final owned = c.profilesOf(sub);
-      expect(owned, hasLength(1),
-          reason: 'the subscription copy survives the '
-              'refresh despite the loose twin');
+      expect(
+        owned,
+        hasLength(1),
+        reason:
+            'the subscription copy survives the '
+            'refresh despite the loose twin',
+      );
       expect(owned.single.id, ownedBefore.id);
       expect(owned.single.starred, isTrue);
       expect(owned.single.localName, 'Mine');
@@ -189,8 +211,7 @@ void main() {
       );
     });
 
-    test('L28: the last speed result survives a refresh',
-        () async {
+    test('L28: the last speed result survives a refresh', () async {
       var fetches = 0;
       final c = _controllerWith((_) async {
         fetches++;
@@ -207,10 +228,9 @@ void main() {
     test('L29: an individually deleted profile stays '
         'deleted across refreshes', () async {
       final c = _controllerWith(
-        (_) async => SubResult(profiles: [
-          parseLink(_vlessLink)!,
-          parseLink(_vlessLink2)!,
-        ]),
+        (_) async => SubResult(
+          profiles: [parseLink(_vlessLink)!, parseLink(_vlessLink2)!],
+        ),
       );
       addTearDown(c.dispose);
       await c.load();
@@ -219,11 +239,17 @@ void main() {
       final doomed = c.profilesOf(sub).first;
       await c.deleteProfile(doomed);
       expect(c.profilesOf(sub), hasLength(1));
-      expect(sub.deletedProfileKeys, isNotEmpty,
-          reason: 'the deletion is tombstoned');
+      expect(
+        sub.deletedProfileKeys,
+        isNotEmpty,
+        reason: 'the deletion is tombstoned',
+      );
       await c.updateSubscription(sub);
-      expect(c.profilesOf(sub), hasLength(1),
-          reason: 'the refresh does not resurrect it');
+      expect(
+        c.profilesOf(sub),
+        hasLength(1),
+        reason: 'the refresh does not resurrect it',
+      );
       // And the tombstone persisted to the store document.
       final doc = jsonDecode(
         await File('${tempDir.path}/xray/state.json').readAsString(),
@@ -263,8 +289,11 @@ void main() {
       final link =
           'vmess://${base64Encode(utf8.encode(jsonEncode(vmessJson)))}';
       final fresh = parseLink(link)!;
-      expect(fresh.publicKey, 'PUBKEY',
-          reason: 'the 2095+ reader lands the 4b-2 fields');
+      expect(
+        fresh.publicKey,
+        'PUBKEY',
+        reason: 'the 2095+ reader lands the 4b-2 fields',
+      );
       // The 2094-stored shape: those fields never landed.
       final stored = parseLink(link)!
         ..mode = ''
@@ -289,9 +318,7 @@ void main() {
 
       var serveFresh = false;
       final c = _controllerWith(
-        (_) async => SubResult(
-          profiles: serveFresh ? [parseLink(link)!] : [],
-        ),
+        (_) async => SubResult(profiles: serveFresh ? [parseLink(link)!] : []),
       );
       addTearDown(c.dispose);
       final sub = await c.addSubscription('https://panel.example.com/s');
@@ -301,17 +328,22 @@ void main() {
       await c.updateSubscription(sub);
       final merged = c.profilesOf(sub);
       expect(merged, hasLength(1));
-      expect(merged.single.id, stored.id,
-          reason: 'the carry matched — the id survives');
+      expect(
+        merged.single.id,
+        stored.id,
+        reason: 'the carry matched — the id survives',
+      );
       expect(merged.single.totalDownBytes, 999);
       expect(merged.single.starred, isTrue);
-      expect(merged.single.publicKey, 'PUBKEY',
-          reason: 'the fresh fields land with the carry');
+      expect(
+        merged.single.publicKey,
+        'PUBKEY',
+        reason: 'the fresh fields land with the carry',
+      );
     });
   });
 
-  group('M12 — identity strips the editor-set Aether fields',
-      () {
+  group('M12 — identity strips the editor-set Aether fields', () {
     test('dialMode / finalMask / cipherSuites are not '
         'identity', () {
       final a = parseLink(_vlessLink)!;
@@ -339,8 +371,7 @@ void main() {
       c.settings.autoRefreshOptIn = true;
       fetches = 0;
       await Future.wait([c.testAutoUpdateStale(), c.testAutoUpdateStale()]);
-      expect(fetches, 1,
-          reason: 'the second sweep is refused while one runs');
+      expect(fetches, 1, reason: 'the second sweep is refused while one runs');
     });
 
     test('dispose cancels the auto-update timer (pin)', () {
@@ -374,27 +405,32 @@ void main() {
       final xray = File('lib/xray/xray_controller.dart').readAsStringSync();
       expect(
         xray,
-        contains('(state.running || connecting) &&\n'
-            '        (sessionProfile?.id == p.id ||\n'
-            '            _connectingProfileId == p.id ||\n'
-            '            switchingProfileId == p.id)'),
+        contains(
+          'xraySessionLive &&\n'
+          '        (sessionProfile?.id == p.id ||\n'
+          '            _connectedProfileId == p.id ||\n'
+          '            _connectingProfileId == p.id ||\n'
+          '            switchingProfileId == p.id)',
+        ),
       );
-      final ovpn =
-          File('lib/openvpn/openvpn_controller.dart').readAsStringSync();
+      final ovpn = File('lib/openvpn/openvpn_controller.dart')
+          .readAsStringSync();
       expect(ovpn, contains('(_busy && _connectingId == id)'));
     });
   });
 
   group('L12/L13 — quick-edit rename', () {
-    test('rename follows the editor rule and sanitizes',
-        () async {
+    test('rename follows the editor rule and sanitizes', () async {
       final c = _controllerWith((_) async => const SubResult(profiles: []));
       addTearDown(c.dispose);
       final p = parseLink(_vlessLink)!;
       await c.addProfile(p);
       await c.renameProfile(p, 'Node One'); // == provider name
-      expect(p.localName, '',
-          reason: 'a name equal to the provider name is no override');
+      expect(
+        p.localName,
+        '',
+        reason: 'a name equal to the provider name is no override',
+      );
       await c.renameProfile(p, '  My Node  ');
       expect(p.localName, 'My Node');
     });
@@ -412,34 +448,56 @@ void main() {
       final c = _controllerWith((_) async => const SubResult(profiles: []));
       addTearDown(c.dispose);
       String doc(Object? v) => jsonEncode({
-            if (v != null) 'schemaVersion': v,
-            'profiles': [],
-            'subscriptions': [],
-          });
-      expect(await c.importBackup(doc('1')), isNull,
-          reason: 'a string version is refused');
-      expect(await c.importBackup(doc(1.0)), isNull,
-          reason: 'a double version is refused');
-      expect(await c.importBackup(doc(2)), isNull,
-          reason: 'a newer version is refused');
-      expect(await c.importBackup(doc(null)), isNotNull,
-          reason: 'a legacy backup without a version '
-              'restores');
-      expect(await c.importBackup(doc(1)), isNotNull,
-          reason: 'version 1 restores');
+        if (v != null) 'schemaVersion': v,
+        'profiles': [],
+        'subscriptions': [],
+      });
+      expect(
+        await c.importBackup(doc('1')),
+        isNull,
+        reason: 'a string version is refused',
+      );
+      expect(
+        await c.importBackup(doc(1.0)),
+        isNull,
+        reason: 'a double version is refused',
+      );
+      expect(
+        await c.importBackup(doc(2)),
+        isNull,
+        reason: 'a newer version is refused',
+      );
+      expect(
+        await c.importBackup(doc(null)),
+        isNotNull,
+        reason:
+            'a legacy backup without a version '
+            'restores',
+      );
+      expect(
+        await c.importBackup(doc(1)),
+        isNotNull,
+        reason: 'version 1 restores',
+      );
     });
   });
 
   group('AppSettings — M13 / M14 / L31 / L33', () {
-    test('L33: a partial document keeps the app defaults',
-        () async {
+    test('L33: a partial document keeps the app defaults', () async {
       final s = AppSettings();
       await s.applyRestoredSettings({});
-      expect(s.themeMode, ThemeMode.dark,
-          reason: 'an absent theme is dark, not system');
-      expect(s.firstRun, isFalse,
-          reason: 'an absent welcome_done does not re-arm '
-              'the first run');
+      expect(
+        s.themeMode,
+        ThemeMode.dark,
+        reason: 'an absent theme is dark, not system',
+      );
+      expect(
+        s.firstRun,
+        isFalse,
+        reason:
+            'an absent welcome_done does not re-arm '
+            'the first run',
+      );
       final s2 = AppSettings();
       await s2.applyRestoredSettings({'theme': 'bogus'});
       // A PRESENT but unknown value keeps the legacy
@@ -451,8 +509,11 @@ void main() {
     test('L31: biometric restore requires a PIN', () async {
       final s = AppSettings();
       await s.applyRestoredSettings({'app_lock_biometric': true});
-      expect(s.appLockBiometric, isFalse,
-          reason: 'no PIN — the update() guard applies');
+      expect(
+        s.appLockBiometric,
+        isFalse,
+        reason: 'no PIN — the update() guard applies',
+      );
       await s.applyRestoredSettings({
         'app_lock_pin_hash': 'deadbeef',
         'app_lock_biometric': true,
@@ -468,16 +529,18 @@ void main() {
         'applied', () async {
       final dir = await Directory.systemTemp.createTemp('ember2096s-');
       addTearDown(() async => dir.delete(recursive: true));
-      final s = AppSettings(
-        file: File('${dir.path}/app-settings.json'),
-      );
+      final s = AppSettings(file: File('${dir.path}/app-settings.json'));
       await s.applyRestoredSettings({'language': 'fa'});
       expect(s.language, 'fa');
       expect(s.emberEnDefaultApplied, isTrue);
       final reloaded = await AppSettings.load(dir.path);
-      expect(reloaded.language, 'fa',
-          reason: 'the next launch must not reset the '
-              'restored language to English');
+      expect(
+        reloaded.language,
+        'fa',
+        reason:
+            'the next launch must not reset the '
+            'restored language to English',
+      );
     });
 
     test('M14: an unreadable settings file is never '
@@ -496,9 +559,13 @@ void main() {
       final s = AppSettings(file: file)..storeUnreadable = true;
       s.update(language: 'en');
       await Future<void>.delayed(const Duration(milliseconds: 100));
-      expect(await file.readAsString(), original,
-          reason: 'the intact original was not overwritten '
-              'with defaults');
+      expect(
+        await file.readAsString(),
+        original,
+        reason:
+            'the intact original was not overwritten '
+            'with defaults',
+      );
       expect(s.saveError, isNotNull);
       // The load half: 'unreadable' is handled distinctly
       // from 'damaged' and from absent (pin).
