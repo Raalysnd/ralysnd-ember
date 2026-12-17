@@ -38,7 +38,7 @@ async function main() {
     return { code: 0, stdout: '', stderr: '' };
   };
   const c = UC.createCleanup({
-    run, fsx, log: () => {}, programData: 'C:\\ProgramData',
+    run, fsx, log: { log: () => {}, close: () => { calls.push(['logger-close', []]); } }, programData: 'C:\\ProgramData',
     installRoot: 'C:\\Temp\\ember2092-custom-app',
     scExe: 'C:\\Windows\\System32\\sc.exe',
     forceWin32DeleteRecovery: true, pollMs: 1,
@@ -49,6 +49,7 @@ async function main() {
     'takeown runs on the data tree only');
   ok(calls.some(([f, a]) => f.endsWith('icacls.exe') && a.includes('/T')),
     'icacls re-grants the tree recursively');
+  ok(calls.some(([f]) => f === 'logger-close'), 'logger closed before data deletion (service.log handle released)');
   console.log(count + ' checks, ' + fails + ' fails');
   process.exit(fails ? 1 : 0);
 }

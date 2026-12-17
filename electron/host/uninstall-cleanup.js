@@ -232,8 +232,9 @@ function createCleanup(deps) {
   const run = deps.run || defaultRun;
   const fsx = deps.fsx || fs;
   const logger = deps.log || null; // {log(line)} or fn(line)
+  let logClosed = false;
   const logLine = (line) => {
-    if (!logger) return;
+    if (!logger || logClosed) return;
     try { if (typeof logger === 'function') logger(line); else logger.log(line); } catch {}
   };
   const scExe = deps.scExe || defaultScExe(process.env);
@@ -618,9 +619,15 @@ function createCleanup(deps) {
       await run(path.win32.join(sys32, 'takeown.exe'), ['/F', dir, '/R', '/D', 'Y']);
       await run(path.win32.join(sys32, 'icacls.exe'),
         [dir, '/grant', '*S-1-5-32-544:F', '*S-1-5-18:F', '/T', '/C', '/Q']);
-      try {
-        fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-      } catch (e) {
+      let lastErr = null;
+      for (let i = 0; i < 10; i++) {
+        try {
+          fsx.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+          return;
+        } catch (e) { lastErr = e; await sleep(500); }
+      }
+      {
+        const e = lastErr;
         let survivors = '';
         try {
           const names = fsx.readdirSync(dir).slice(0, 12);
@@ -659,6 +666,16 @@ function createCleanup(deps) {
        * never rmSync'd. Only Ember's own folders go. */
       logLine('keeping the shared Lantern folder ' + path.join(programData, 'Lantern') +
         ' (shared with Lantern itself; kept either way)');
+      /* REPAIR 2094 CI 50161756867: survivor was service.log
+       * alone — this process's own HostLog holds it open, and
+       * Windows refuses to delete an open file (EPERM) no
+       * matter the ACL. Close the logger before deleting the
+       * trees it writes into; the failure report file (not
+       * the log) carries any verdict after this point. */
+      if (logger && typeof logger.close === 'function') {
+        try { logger.close(); } catch {}
+        logClosed = true;
+      }
       const dataDirs = [path.join(programData, 'Ralysnd Ember')];
       if (deps.installRoot) dataDirs.push(path.join(deps.installRoot, 'user-data'));
       for (const dir of dataDirs) {
