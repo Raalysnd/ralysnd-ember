@@ -411,8 +411,17 @@ SYSTEM_LIBS = {
 # includes the freshly built Concord pair), else the AAR
 # entry for the gomobile libraries. libhevbridge.so is the
 # one documented exception: CI rewrites its SONAME in place
-# (finding 30), so it is compared after normalising that
-# one string back.
+# (finding 30) IN THE jniLibs WORKING COPY, before the
+# build — so in CI the "vendored" reference this gate reads
+# already carries the rewritten SONAME, while a local run
+# reads the pristine vendored bytes. (CI 50027205875 failed
+# exactly here: only the packaged side was normalised back,
+# so packaged-pristine was compared against reference-
+# patched.) Provenance for this one library is therefore
+# byte-equality modulo that single SONAME string slot,
+# canonicalised on BOTH sides; the separate SONAME check
+# above still requires the packaged SONAME to be the
+# rewritten one, so a missing rewrite still fails.
 AAR_LIB_SOURCES = {
     "libgojni.so": ("app/android/app/libs/core.aar",
                     "jni/arm64-v8a/libgojni.so"),
@@ -425,6 +434,43 @@ AAR_LIB_SOURCES = {
 }
 HEVB_PACKAGED_SONAME = b"libhevbridge.so\x00nnel.so\x00"
 HEVB_VENDORED_SONAME = b"libhev-socks5-tunnel.so\x00"
+
+
+def hevbridge_provenance(actual, expected):
+    """(ok, reason): packaged vs vendored libhevbridge.so,
+    byte-equal modulo the one SONAME string slot.
+
+    Each side must carry exactly one occurrence of exactly
+    one of the two SONAME forms (pristine vendored, or the
+    CI-rewritten form — CI patches the jniLibs copy in
+    place, so the reference side may be either). That one
+    occurrence is canonicalised to the vendored form on
+    both sides and every other byte must match exactly.
+    Any other count (a second string occurrence, both forms
+    present, neither) fails loudly for re-measurement
+    instead of being normalised away."""
+    canon = []
+    for label, blob in (("packaged", actual),
+                        ("vendored", expected)):
+        n_pkg = blob.count(HEVB_PACKAGED_SONAME)
+        n_ven = blob.count(HEVB_VENDORED_SONAME)
+        if n_pkg + n_ven != 1:
+            return False, (
+                f"{label} libhevbridge.so carries {n_pkg} "
+                f"rewritten + {n_ven} vendored SONAME string "
+                "occurrences, expected exactly one of one "
+                "form (finding 30/76 — re-measure the "
+                "SONAME slot before trusting provenance)")
+        canon.append(blob.replace(HEVB_PACKAGED_SONAME,
+                                  HEVB_VENDORED_SONAME, 1))
+    if canon[0] != canon[1]:
+        return False, (
+            "packaged bytes != vendored bytes outside the "
+            f"SONAME string slot ({len(actual)} vs "
+            f"{len(expected)} B) — AGP strip or a stale "
+            "binary (finding 76; keepDebugSymbols in "
+            "build.gradle.kts)")
+    return True, ""
 
 
 def elf_info(data):
@@ -637,10 +683,12 @@ def native_gate(target, root):
         if expected is None:
             continue
         actual = libs[name]
-        if name == "libhevbridge.so":
-            actual = actual.replace(HEVB_PACKAGED_SONAME,
-                                    HEVB_VENDORED_SONAME, 1)
         checked += 1
+        if name == "libhevbridge.so":
+            ok, reason = hevbridge_provenance(actual, expected)
+            if not ok:
+                failures.append(f"{name}: {reason}")
+            continue
         if hashlib.sha256(actual).digest() != \
                 hashlib.sha256(expected).digest():
             failures.append(
