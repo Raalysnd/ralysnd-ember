@@ -2329,28 +2329,43 @@ async function backupImport() {
  * full, inheritance removed — verified once per directory per
  * process. If the ACL cannot be set the write REFUSES: a
  * credential file is never left in a folder whose protection
- * could not be established. */
-const engineConfigDirAclDone = new Set();
+ * could not be established.
+ * ASYNC (fix2050 §I sync-spawn audit): icacls is spawned with
+ * execFile and awaited — a synchronous spawn blocked the main
+ * thread for the child's whole life (up to the 15 s timeout),
+ * freezing the UI on the connect path. The per-directory
+ * promise is cached while in flight and after success, so
+ * concurrent writes share one icacls run and later writes skip
+ * it; on failure the cache entry is dropped before rejecting,
+ * so every waiter refuses and a later write retries. */
+const engineConfigDirAclDone = new Map(); /* dir -> Promise<void> */
 function restrictEngineConfigDir(dir) {
-  if (process.platform !== 'win32' || engineConfigDirAclDone.has(dir)) return;
+  if (process.platform !== 'win32') return Promise.resolve();
+  const cached = engineConfigDirAclDone.get(dir);
+  if (cached) return cached;
   const user = (process.env.USERDOMAIN && process.env.USERNAME)
     ? process.env.USERDOMAIN + '\\' + process.env.USERNAME
     : os.userInfo().username;
-  const { execFileSync } = require('child_process');
-  try {
-    execFileSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'),
+  const { execFile } = require('child_process');
+  const pending = new Promise((resolve, reject) => {
+    execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'),
       [dir, '/inheritance:r',
         '/grant:r', '*S-1-5-18:(OI)(CI)F',
         '/grant:r', '*S-1-5-32-544:(OI)(CI)F',
         '/grant:r', user + ':(OI)(CI)F'],
-      { windowsHide: true, timeout: 15000, stdio: 'pipe' });
-  } catch (e) {
-    throw new Error('could not restrict the engine-configs folder ACL (' +
-      String((e && e.message) || e) + ') — refusing to write a credential config there');
-  }
-  engineConfigDirAclDone.add(dir);
+      { windowsHide: true, timeout: 15000 },
+      (e) => {
+        if (e) {
+          engineConfigDirAclDone.delete(dir);
+          reject(new Error('could not restrict the engine-configs folder ACL (' +
+            String((e && e.message) || e) + ') — refusing to write a credential config there'));
+        } else resolve();
+      });
+  });
+  engineConfigDirAclDone.set(dir, pending);
+  return pending;
 }
-function writeEngineConfig(opts) {
+async function writeEngineConfig(opts) {
   const name = String((opts && opts.name) || '');
   const text = opts && opts.text;
   if (!name || name !== path.basename(name) || name === '.' || name === '..' ||
@@ -2361,7 +2376,7 @@ function writeEngineConfig(opts) {
   if (text.length > 1024 * 1024) throw new Error('ember:writeEngineConfig config text exceeds the 1 MiB cap.');
   const dir = path.join(app.getPath('userData'), 'engine-configs');
   fs.mkdirSync(dir, { recursive: true });
-  restrictEngineConfigDir(dir);
+  await restrictEngineConfigDir(dir);
   const file = path.join(dir, name);
   const tmp = file + '.tmp';
   fs.writeFileSync(tmp, text, { encoding: 'utf8', mode: 0o600 }); // RR-4: credential config, owner-only

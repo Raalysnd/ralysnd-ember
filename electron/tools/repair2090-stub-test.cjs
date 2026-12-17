@@ -126,6 +126,13 @@ check('engine config: ACL restricted before write, refuse on failure',
   /restrictEngineConfigDir/.test(mainSrc) &&
   /icacls\.exe'/.test(mainSrc) &&
   /could not restrict the engine-configs folder ACL/.test(mainSrc));
+/* CI 49976689079: the icacls spawn must stay ASYNC (fix2050 §I
+ * sync-spawn audit) — writeEngineConfig is async, awaits the ACL
+ * promise before writing, and main.js carries no sync spawn. */
+check('engine config: icacls ACL spawn is async + awaited, no sync spawn in main.js',
+  /async function writeEngineConfig\(opts\)/.test(mainSrc) &&
+  /await restrictEngineConfigDir\(dir\);/.test(mainSrc) &&
+  !/\b(?:spawnSync|execSync|execFileSync)\s*\(/.test(mainSrc));
 check('socks auth: proof clients offer RFC1929 with Mozilla login from config',
   /mozillaSocksAuthForPort/.test(mainSrc) &&
   (mainSrc.match(/Buffer\.from\(\[5, 2, 0, 2\]\)/g) || []).length === 2);
