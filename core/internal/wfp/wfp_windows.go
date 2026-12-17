@@ -1,8 +1,11 @@
 package wfp
 
 import (
+	"errors"
 	"fmt"
+	"net/netip"
 	"runtime"
+	"sync"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -15,6 +18,9 @@ import (
 type Rules struct {
 	// Interface is the TUN adapter's interface index.
 	Interface uint32
+	// InterfaceLUID is the adapter's LUID; the permit matches it, not
+	// the reusable index. Required.
+	InterfaceLUID uint64
 	// Programs are executable paths: the TUN service and the core.
 	Programs []string
 	// BlockIPv6 is for an adapter without IPv6 (IPv6 turned off on the
@@ -25,6 +31,7 @@ type Rules struct {
 
 // Session holds the filters until Close.
 type Session struct {
+	mu     sync.Mutex
 	engine windows.Handle
 }
 
@@ -40,6 +47,9 @@ const (
 
 // Start adds the filters in one transaction.
 func Start(r Rules) (s *Session, err error) {
+	if r.InterfaceLUID == 0 {
+		return nil, errors.New("wfp: the TUN adapter LUID is required")
+	}
 	name, _ := windows.UTF16PtrFromString("Firefox VPN TUN")
 	session := fwpmSession0{
 		displayData: fwpmDisplayData0{name: name},
@@ -67,9 +77,16 @@ func Start(r Rules) (s *Session, err error) {
 	return &Session{engine: engine}, nil
 }
 
-// Close removes the filters.
+// Close removes the filters. It is idempotent and safe to call
+// concurrently; the dynamic session's filters die with the engine
+// handle, leaving nothing behind.
 func (s *Session) Close() error {
-	if s == nil || s.engine == 0 {
+	if s == nil {
+		return nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.engine == 0 {
 		return nil
 	}
 	err := call(procFwpmEngineClose0, uintptr(s.engine))
@@ -131,8 +148,10 @@ func addFilters(engine windows.Handle, r Rules) error {
 			matchType:      fwpMatchEqual,
 			conditionValue: fwpValue0{typ: fwpByteBlobType, value: uintptr(unsafe.Pointer(blob))},
 		}}
-		// A hard permit: no filter of a lower sublayer can block them.
-		err = add("permit "+program, weightPrograms, fwpActionPermit, fwpmFilterFlagClearActionRight, conditions)
+		// A plain permit in this sublayer: it outranks the DNS
+		// blocks below, but does not override lower sublayers
+		// (the user's firewall) for all of the program's traffic.
+		err = add("permit "+program, weightPrograms, fwpActionPermit, 0, conditions)
 		freeMemory(unsafe.Pointer(blob))
 		if err != nil {
 			return err
@@ -145,19 +164,44 @@ func addFilters(engine windows.Handle, r Rules) error {
 	}}); err != nil {
 		return err
 	}
+	luid := r.InterfaceLUID
 	if err := add("permit the TUN adapter", weightInterface, fwpActionPermit, 0, []fwpmFilterCondition0{{
-		fieldKey:       fwpmConditionLocalInterfaceIndex,
+		fieldKey:       fwpmConditionIPLocalInterface,
 		matchType:      fwpMatchEqual,
-		conditionValue: fwpValue0{typ: fwpUint32, value: uintptr(r.Interface)},
+		conditionValue: fwpValue0{typ: fwpUint64, value: uintptr(unsafe.Pointer(&luid))},
 	}}); err != nil {
 		return err
 	}
-	if err := add("block DNS outside the TUN adapter", weightBlockDNS, fwpActionBlock, 0, []fwpmFilterCondition0{{
-		fieldKey:       fwpmConditionIPRemotePort,
-		matchType:      fwpMatchEqual,
-		conditionValue: fwpValue0{typ: fwpUint16, value: 53},
-	}}); err != nil {
-		return err
+	runtime.KeepAlive(luid)
+	// Plain DNS (53), DNS-over-TLS/QUIC (853), and DNS-over-HTTPS to
+	// the well-known resolver addresses (443) must not leave outside
+	// the TUN: each is a DNS leak with a different port.
+	for _, port := range []uintptr{53, 853} {
+		if err := add(fmt.Sprintf("block DNS port %d outside the TUN adapter", port), weightBlockDNS, fwpActionBlock, 0, []fwpmFilterCondition0{{
+			fieldKey:       fwpmConditionIPRemotePort,
+			matchType:      fwpMatchEqual,
+			conditionValue: fwpValue0{typ: fwpUint16, value: port},
+		}}); err != nil {
+			return err
+		}
+	}
+	for _, addr := range dohResolverIPv4 {
+		ip := netip.MustParseAddr(addr).As4()
+		value := uint32(ip[0])<<24 | uint32(ip[1])<<16 | uint32(ip[2])<<8 | uint32(ip[3])
+		if err := addTo([]windows.GUID{fwpmLayerALEAuthConnectV4}, "block DoH resolver "+addr+" outside the TUN adapter", weightBlockDNS, fwpActionBlock, 0, []fwpmFilterCondition0{
+			{
+				fieldKey:       fwpmConditionIPRemoteAddress,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpValue0{typ: fwpUint32, value: uintptr(value)},
+			},
+			{
+				fieldKey:       fwpmConditionIPRemotePort,
+				matchType:      fwpMatchEqual,
+				conditionValue: fwpValue0{typ: fwpUint16, value: 443},
+			},
+		}); err != nil {
+			return err
+		}
 	}
 	if r.BlockIPv6 {
 		return addTo([]windows.GUID{fwpmLayerALEAuthConnectV6}, "block IPv6 outside the TUN adapter", weightBlockIPv6, fwpActionBlock, 0, nil)
@@ -242,6 +286,14 @@ type fwpmSublayer0 struct {
 
 // fwpValue0 is FWP_VALUE0 and FWP_CONDITION_VALUE0: a type and an
 // 8-byte union, here a number or a pointer.
+// fwpValuePtr is fwpValue0 with the union read as a pointer, for
+// values WFP enumerates by reference (FWP_UINT64).
+type fwpValuePtr struct {
+	typ   uint32
+	_     uint32
+	value unsafe.Pointer
+}
+
 type fwpValue0 struct {
 	typ   uint32
 	value uintptr
@@ -278,6 +330,14 @@ type fwpmFilter0 struct {
 	effectiveWeight fwpValue0
 }
 
+// dohResolverIPv4 are the well-known public DoH resolver addresses
+// blocked on port 443 outside the TUN.
+var dohResolverIPv4 = []string{
+	"1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9",
+	"149.112.112.112", "94.140.14.14", "94.140.15.15",
+	"208.67.222.222", "208.67.220.220",
+}
+
 const (
 	rpcCAuthnWinNT                 = 10
 	fwpmSessionFlagDynamic         = 0x1
@@ -290,6 +350,7 @@ const (
 	fwpUint8                       = 1
 	fwpUint16                      = 2
 	fwpUint32                      = 3
+	fwpUint64                      = 4
 	fwpByteBlobType                = 12
 	fwpConditionFlagIsLoopback     = 0x1
 )
@@ -301,4 +362,8 @@ var (
 	fwpmConditionIPRemotePort        = windows.GUID{Data1: 0xc35a604d, Data2: 0xd22b, Data3: 0x4e1a, Data4: [8]byte{0x91, 0xb4, 0x68, 0xf6, 0x74, 0xee, 0x67, 0x4b}}
 	fwpmConditionLocalInterfaceIndex = windows.GUID{Data1: 0x667fd755, Data2: 0xd695, Data3: 0x434a, Data4: [8]byte{0x8a, 0xf5, 0xd3, 0x83, 0x5a, 0x12, 0x59, 0xbc}}
 	fwpmConditionFlags               = windows.GUID{Data1: 0x632ce23b, Data2: 0x5167, Data3: 0x435c, Data4: [8]byte{0x86, 0xd7, 0xe9, 0x03, 0x68, 0x4a, 0xa8, 0x0c}}
+	// FWPM_CONDITION_IP_LOCAL_INTERFACE (the interface LUID,
+	// FWP_UINT64) and FWPM_CONDITION_IP_REMOTE_ADDRESS.
+	fwpmConditionIPLocalInterface = windows.GUID{Data1: 0x4cd62a49, Data2: 0x59c3, Data3: 0x4969, Data4: [8]byte{0xb7, 0xf3, 0xbd, 0xa5, 0xd3, 0x28, 0x90, 0xa4}}
+	fwpmConditionIPRemoteAddress  = windows.GUID{Data1: 0xb235ae9a, Data2: 0x1d64, Data3: 0x49b8, Data4: [8]byte{0xa4, 0x4c, 0x5f, 0xf3, 0xd9, 0x09, 0x50, 0x45}}
 )

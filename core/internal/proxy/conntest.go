@@ -93,7 +93,8 @@ func RunConnectionTest(opener tunnelOpener, target string, exitTimeout, timeout 
 		},
 	}
 	defer transport.CloseIdleConnections()
-	client := &http.Client{Transport: transport, Timeout: timeout}
+	client := &http.Client{Transport: transport, Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 	trace := &httptrace.ClientTrace{
 		TLSHandshakeStart:    func() { tlsStart = time.Now() },
@@ -110,9 +111,16 @@ func RunConnectionTest(opener tunnelOpener, target string, exitTimeout, timeout 
 
 	started := time.Now()
 	resp, err := client.Do(req)
+	var bodyErr error
 	if err == nil {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
+		// The body must arrive whole: a truncated answer is not proof
+		// the path carries data.
+		var n int64
+		n, bodyErr = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024+1))
 		_ = resp.Body.Close()
+		if bodyErr == nil && n > 64*1024 {
+			bodyErr = fmt.Errorf("the test answer is larger than expected")
+		}
 		result.HTTPStatus = resp.StatusCode
 	}
 	result.TotalMS = time.Since(started).Milliseconds()
@@ -128,13 +136,15 @@ func RunConnectionTest(opener tunnelOpener, target string, exitTimeout, timeout 
 	up := tunnelUp
 	tunnelMu.Unlock()
 	switch {
+	case bodyErr != nil:
+		result.Error, result.ErrorCode = "the test answer arrived incomplete: "+bodyErr.Error(), FailureTestSite
 	case err != nil && up:
 		// Mozilla connected; the test site, or the way to it from
 		// Mozilla's exit, failed.
 		result.Error, result.ErrorCode = err.Error(), FailureTestSite
 	case err != nil:
 		result.Error, result.ErrorCode = err.Error(), FailureCode(err)
-	case resp.StatusCode >= 400:
+	case resp.StatusCode < 200 || resp.StatusCode >= 300:
 		result.Error = fmt.Sprintf("the test site answered HTTP %d", resp.StatusCode)
 		result.ErrorCode = FailureTestSite
 	default:
@@ -159,10 +169,16 @@ func RunConnectionTest(opener tunnelOpener, target string, exitTimeout, timeout 
 		}
 	}
 
-	if exitTimeout > 0 {
+	if exitTimeout > 0 && result.OK {
 		exit, err := VerifyExit(opener, exitTimeout)
 		if err != nil {
+			// Exit verification was asked for and failed: the tunnel
+			// answered, but where traffic leaves is unproven, so the
+			// result is not OK.
 			result.ExitError = err.Error()
+			result.OK = false
+			result.Error = "the exit could not be verified: " + err.Error()
+			result.ErrorCode = FailureTestSite
 		} else {
 			result.ExitIPv4, result.ExitIPv6 = exit.IPv4, exit.IPv6
 			result.ExitCountry, result.ExitCity, result.ExitNetwork = exit.CountryCode, exit.City, exit.Network
@@ -218,13 +234,15 @@ func responseProbe(opener tunnelOpener, target string, timeout time.Duration) (i
 		return 0, false
 	}
 	req.Header.Set("User-Agent", "firefox-vpn-connection-test/1")
-	resp, err := (&http.Client{Transport: transport, Timeout: timeout}).Do(req)
+	client := &http.Client{Transport: transport, Timeout: timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := client.Do(req)
 	if err != nil {
 		return 0, false
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	n, bodyErr := io.Copy(io.Discard, io.LimitReader(resp.Body, 4096+1))
 	_ = resp.Body.Close()
-	if resp.StatusCode >= 400 {
+	if bodyErr != nil || n > 4096 || resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return 0, false
 	}
 	return elapsedMS(tlsDone, firstByte), true

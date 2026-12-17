@@ -61,7 +61,7 @@ func TestStartNeedsAdministratorRights(t *testing.T) {
 	if windows.GetCurrentProcessToken().IsElevated() {
 		t.Skip("running as an administrator")
 	}
-	s, err := Start(Rules{Interface: 1})
+	s, err := Start(Rules{Interface: 1, InterfaceLUID: 1})
 	if err == nil {
 		s.Close()
 		t.Fatal("the filters were added without administrator rights")

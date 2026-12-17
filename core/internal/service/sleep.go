@@ -247,7 +247,8 @@ func (d *Daemon) wake(e *proxyEngine, why wakeReason) error {
 	if !d.runController(e, controller) {
 		return errProxyNotRunning
 	}
-	d.markConnected(e, attempt)
+	// An explicit connect is completed by retryConnect only after data
+	// proof through the client path, not by wake success here.
 	if !first {
 		logx.Info("proxy woke up for a connection account=%s took=%s", logx.Email(d.pool.ActiveName()), time.Since(started).Round(time.Millisecond))
 		return nil

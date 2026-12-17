@@ -75,7 +75,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 	h.up.Store(true)
 	// The test's own sockets stay as they are.
 	oldSet, oldClear := setEgress, clearEgress
-	setEgress, clearEgress = func(uint32, uint64) {}, func() {}
+	setEgress, clearEgress = func(uint32, uint64) uint64 { return 1 }, func(uint64) {}
 	t.Cleanup(func() { setEgress, clearEgress = oldSet, oldClear })
 	if cfg.Version == "" {
 		cfg.Version = "1.2.3"
@@ -94,7 +94,7 @@ func newHarness(t *testing.T, cfg Config) *harness {
 		h.devices <- d
 		return d, nil
 	}
-	h.s.startFilters = func(index uint32, programs []string, blockIPv6 bool) (io.Closer, error) {
+	h.s.startFilters = func(index uint32, luid uint64, programs []string, blockIPv6 bool) (io.Closer, error) {
 		f := &fakeFilters{index: index, programs: programs, blockIPv6: blockIPv6}
 		h.filters <- f
 		return f, nil
@@ -599,11 +599,11 @@ func TestSessionMTUDefault1400(t *testing.T) {
 		asked int
 		want  int
 	}{
-		{asked: 0, want: 1400},     // the default config asks 0
-		{asked: -1, want: 1400},    // nonsense asks fall back, never 9000
-		{asked: 1279, want: 1400},  // below the IPv6 floor
-		{asked: 9001, want: 1400},  // above the adapter ceiling
-		{asked: 1280, want: 1280},  // explicit asks are honoured
+		{asked: 0, want: 1400},    // the default config asks 0
+		{asked: -1, want: 1400},   // nonsense asks fall back, never 9000
+		{asked: 1279, want: 1400}, // below the IPv6 floor
+		{asked: 9001, want: 1400}, // above the adapter ceiling
+		{asked: 1280, want: 1280}, // explicit asks are honoured
 		{asked: 1400, want: 1400},
 		{asked: 1500, want: 1500},
 		{asked: 9000, want: 9000},

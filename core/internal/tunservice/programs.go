@@ -23,7 +23,11 @@ import (
 // each to whether only its UDP skips it, and the patterns (with * or ?) in
 // their order. A name wins over a pattern.
 type programSet struct {
-	names    map[string]bool
+	names map[string]bool
+	// paths are entries the client named by full path: only that exact
+	// executable matches, never a same-named program elsewhere (a
+	// lookalike steam.exe in a download folder must not skip the VPN).
+	paths    map[string]bool
 	patterns []tunapi.Program
 	// only (BUILD 2063, O-2): the list is inverted — only these
 	// programs use the VPN; every other program goes direct.
@@ -31,10 +35,12 @@ type programSet struct {
 }
 
 func newProgramSet(programs []tunapi.Program, mode string) programSet {
-	set := programSet{names: map[string]bool{}, only: mode == tunapi.ProgramsOnly}
+	set := programSet{names: map[string]bool{}, paths: map[string]bool{}, only: mode == tunapi.ProgramsOnly}
 	for _, p := range programs {
 		switch name := strings.TrimSpace(p.Name); {
-		case name == "":
+		case name == "" && strings.TrimSpace(p.Path) == "":
+		case strings.TrimSpace(p.Path) != "":
+			set.paths[normalizePath(p.Path)] = p.UDPOnly
 		case strings.ContainsAny(name, "*?"):
 			set.patterns = append(set.patterns, tunapi.Program{Name: name, UDPOnly: p.UDPOnly})
 		default:
@@ -44,7 +50,7 @@ func newProgramSet(programs []tunapi.Program, mode string) programSet {
 	return set
 }
 
-func (s programSet) size() int { return len(s.names) + len(s.patterns) }
+func (s programSet) size() int { return len(s.names) + len(s.paths) + len(s.patterns) }
 
 // lookup reports whether the program named name skips the VPN, and whether
 // only its UDP does.
@@ -61,6 +67,25 @@ func (s programSet) lookup(name string) (udpOnly, ok bool) {
 		}
 	}
 	return false, false
+}
+
+// normalizePath compares executable paths without case or separator
+// style (Windows paths arrive with either).
+func normalizePath(path string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(path), "/", `\`))
+}
+
+// lookupPath reports whether the program at path is listed: an exact
+// path entry, or a name/pattern entry (chosen by name, so it holds
+// wherever the program lives).
+func (s programSet) lookupPath(path string) (udpOnly, ok bool) {
+	if path == "" {
+		return false, false
+	}
+	if udpOnly, ok := s.paths[normalizePath(path)]; ok {
+		return udpOnly, true
+	}
+	return s.lookup(programName(path))
 }
 
 // programName is the file name of an executable's path.
@@ -138,6 +163,20 @@ func (s *session) programSet() programSet {
 func (s *session) setPrograms(programs []tunapi.Program, mode string) {
 	set := newProgramSet(programs, mode)
 	s.programs.Store(&set)
+	// The DNS filters trust skipped programs by path; a mid-session
+	// update must reach them too, or a newly skipped engine's DNS stays
+	// blocked and a removed program keeps its exemption.
+	s.mu.Lock()
+	s.trusted = []string{s.self, s.client}
+	if mode == "" || mode == tunapi.ProgramsSkip {
+		for _, p := range programs {
+			if p.Path != "" {
+				s.trusted = append(s.trusted, p.Path)
+			}
+		}
+	}
+	s.refreshFiltersLocked()
+	s.mu.Unlock()
 	if s.dev != nil {
 		s.dev.ResetFlows()
 	}
@@ -153,24 +192,27 @@ func (s *session) setPrograms(programs []tunapi.Program, mode string) {
 func (s *session) directTCP(source netip.AddrPort) bool {
 	set := s.programSet()
 	if set.only {
-		// BUILD 2063 (O-2): only listed programs use the VPN. An
-		// unlisted or unidentified program goes direct — that is
-		// the mode's contract, stated in the UI. An empty list
-		// therefore tunnels nothing (the host refuses to start
-		// only-mode with no apps, so this is unreachable from
-		// the shell; the service still honours it literally).
-		name := programName(lookProgram(false, source))
-		if _, ok := set.lookup(name); ok {
+		// BUILD 2063 (O-2): only listed programs use the VPN; an
+		// identified unlisted program goes direct — that is the
+		// mode's contract, stated in the UI. An UNIDENTIFIED
+		// program fails closed into the VPN: not knowing whose
+		// traffic it is must never send it outside.
+		path := lookProgram(false, source)
+		if path == "" {
 			return false
 		}
-		logx.Debug("TUN: program=%s connects directly (per-app only mode)", name)
+		if _, ok := set.lookupPath(path); ok {
+			return false
+		}
+		logx.Debug("TUN: program=%s connects directly (per-app only mode)", programName(path))
 		return true
 	}
 	if set.size() == 0 {
 		return false
 	}
-	name := programName(lookProgram(false, source))
-	if udpOnly, ok := set.lookup(name); ok && !udpOnly {
+	path := lookProgram(false, source)
+	name := programName(path)
+	if udpOnly, ok := set.lookupPath(path); ok && !udpOnly {
 		logx.Debug("TUN: program=%s connects directly", name)
 		return true
 	}

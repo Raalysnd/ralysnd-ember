@@ -312,7 +312,7 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	}
 	view.Dashboard = map[string]any{
 		"listen":                      listen,
-		"login_required":              cfg.Dashboard.Username != "" || d.tokenOnly.Load(),
+		"login_required":              true,
 		"exposed_without_login":       !d.privateDashboard && dashboardExposedWithoutLogin(cfg),
 		"plaintext_over_network":      !d.privateDashboard && !hostIsLoopbackListen(listen),
 		"socks_exposed_without_login": cfg.Proxy.Username == "" && !hostIsLoopbackListen(cfg.Proxy.Listen),
@@ -529,12 +529,26 @@ func (s *dashboardServer) handleTunPrograms(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, map[string][]RunningProgram{"programs": programs})
 }
 
+// secretUnchanged stands in for a set secret in settings responses:
+// the real value never leaves the core. Sending it back on PUT keeps
+// the stored secret; sending anything else replaces it.
+const secretUnchanged = "__ember_unchanged__"
+
+func redactSecret(v string) string {
+	if v == "" {
+		return ""
+	}
+	return secretUnchanged
+}
+
 func (s *dashboardServer) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	cfg := s.d.config()
-	required := cfg.Dashboard.Username != "" || s.d.tokenOnly.Load()
 	cfg.Dashboard.PasswordHash = ""
+	cfg.Proxy.Password = redactSecret(cfg.Proxy.Password)
+	cfg.Network.UpstreamProxyPassword = redactSecret(cfg.Network.UpstreamProxyPassword)
+	cfg.Network.BootstrapRelayKey = redactSecret(cfg.Network.BootstrapRelayKey)
 	cfg.Accounts.Order = nil
-	writeJSON(w, http.StatusOK, settingsView{Config: cfg, LoginRequired: required, DataDir: s.d.paths.Dir, ProgramDir: config.ProgramDir()})
+	writeJSON(w, http.StatusOK, settingsView{Config: cfg, LoginRequired: true, DataDir: s.d.paths.Dir, ProgramDir: config.ProgramDir()})
 }
 
 func (s *dashboardServer) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
@@ -544,6 +558,17 @@ func (s *dashboardServer) handleSettingsPut(w http.ResponseWriter, r *http.Reque
 	}
 	if !readJSON(w, r, &in) {
 		return
+	}
+	// The redaction sentinel round-trips as "keep the stored secret".
+	prev := s.d.config()
+	if in.Config.Proxy.Password == secretUnchanged {
+		in.Config.Proxy.Password = prev.Proxy.Password
+	}
+	if in.Config.Network.UpstreamProxyPassword == secretUnchanged {
+		in.Config.Network.UpstreamProxyPassword = prev.Network.UpstreamProxyPassword
+	}
+	if in.Config.Network.BootstrapRelayKey == secretUnchanged {
+		in.Config.Network.BootstrapRelayKey = prev.Network.BootstrapRelayKey
 	}
 	change, err := s.d.updateSettings(in.Config, in.DashboardPassword)
 	if err != nil {
@@ -768,7 +793,7 @@ func (d *Daemon) RefreshDelay() {
 		return
 	}
 	defer engine.releaseFunc()()
-	result := proxy.RunConnectionTest(controller, proxy.ConnectionTestURL, 0, proxy.ConnectionTestTimeout)
+	result := proxy.RunConnectionTest(d.proofOpener(engine), proxy.ConnectionTestURL, 0, proxy.ConnectionTestTimeout)
 	if !result.OK {
 		d.runConnectionTest(engine, controller, "delay not measured")
 		return
@@ -820,13 +845,15 @@ var (
 // runConnectionTest tests engine and records the result and, from it, the
 // public IP.
 func (d *Daemon) runConnectionTest(engine *proxyEngine, controller *proxy.Controller, why string) proxy.ConnectionTestResult {
-	result := proxy.RunConnectionTest(controller, proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout)
+	_ = controller // reserved so the engine cannot sleep under the test
+	result := proxy.RunConnectionTest(d.proofOpener(engine), proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout)
 	// The session under the test was replaced while it ran (a reconnect on
 	// a new network, a renewal): that says nothing about the connection, so
 	// the test runs again at once on the session in place now.
 	if !result.OK && proxy.SessionReplaced(result.Error) {
 		if again := engine.reserve(); again != nil {
-			result = proxy.RunConnectionTest(again, proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout)
+			_ = again
+			result = proxy.RunConnectionTest(d.proofOpener(engine), proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout)
 			engine.releaseFunc()()
 		}
 	}
@@ -841,7 +868,8 @@ func (d *Daemon) runConnectionTest(engine *proxyEngine, controller *proxy.Contro
 			return proxy.ConnectionTestResult{}, false
 		}
 		defer engine.releaseFunc()()
-		return proxy.RunConnectionTest(again, proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout), true
+		_ = again
+		return proxy.RunConnectionTest(d.proofOpener(engine), proxy.ConnectionTestURL, exitCheckTimeout, proxy.ConnectionTestTimeout), true
 	})
 	if !result.OK {
 		result.ErrorCode = checkedFailure(result.ErrorCode)

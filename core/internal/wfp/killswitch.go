@@ -55,6 +55,10 @@ const KillSwitchNamePrefix = "Ralysnd Ember Kill Switch"
 type KillSwitchRules struct {
 	// Interface is the tunnel adapter's interface index.
 	Interface uint32
+	// InterfaceLUID is the adapter's LUID: the permit matches it, not
+	// the index, so a physical adapter that later reuses the index is
+	// never permitted. Arm resolves it from Interface when unset.
+	InterfaceLUID uint64
 	// Programs are executable paths allowed physical egress.
 	Programs []string
 }
@@ -118,12 +122,9 @@ type KillSwitchRule struct {
 	// Interface is the interface index for a
 	// KillSwitchConditionInterface rule.
 	Interface uint32
-	// HardPermit marks the program permits: in FWPM terms the
-	// filter carries FWPM_FILTER_FLAG_CLEAR_ACTION_RIGHT, so no
-	// filter of a lower sublayer can block the engine's own
-	// egress (the same treatment wfp_windows.go's Start gives
-	// its program permits).
-	HardPermit bool
+	// InterfaceLUID is the adapter LUID for a
+	// KillSwitchConditionInterface rule.
+	InterfaceLUID uint64
 }
 
 // The kill-switch weights in its sublayer: the highest matching
@@ -145,12 +146,11 @@ func KillSwitchRuleSet(r KillSwitchRules) []KillSwitchRule {
 	rules := make([]KillSwitchRule, 0, len(r.Programs)+3)
 	for _, program := range r.Programs {
 		rules = append(rules, KillSwitchRule{
-			Name:       fmt.Sprintf("%s: permit program %s", KillSwitchNamePrefix, program),
-			Weight:     ksWeightPrograms,
-			Action:     KillSwitchPermit,
-			Condition:  KillSwitchConditionProgram,
-			Program:    program,
-			HardPermit: true,
+			Name:      fmt.Sprintf("%s: permit program %s", KillSwitchNamePrefix, program),
+			Weight:    ksWeightPrograms,
+			Action:    KillSwitchPermit,
+			Condition: KillSwitchConditionProgram,
+			Program:   program,
 		})
 	}
 	rules = append(rules,
@@ -161,11 +161,12 @@ func KillSwitchRuleSet(r KillSwitchRules) []KillSwitchRule {
 			Condition: KillSwitchConditionLoopback,
 		},
 		KillSwitchRule{
-			Name:      killSwitchInterfacePermitName,
-			Weight:    ksWeightInterface,
-			Action:    KillSwitchPermit,
-			Condition: KillSwitchConditionInterface,
-			Interface: r.Interface,
+			Name:          killSwitchInterfacePermitName,
+			Weight:        ksWeightInterface,
+			Action:        KillSwitchPermit,
+			Condition:     KillSwitchConditionInterface,
+			Interface:     r.Interface,
+			InterfaceLUID: r.InterfaceLUID,
 		},
 		KillSwitchRule{
 			Name:      killSwitchBlockAllName,
@@ -187,33 +188,51 @@ const (
 	killSwitchInterfacePermitName = KillSwitchNamePrefix + ": permit tunnel interface"
 )
 
-// killSwitchStatusFromNames composes the reported status from
-// the names of the kill-switch filters ACTUALLY present in the
-// filtering engine and the interface index read from the
-// interface permit's condition. The switch is armed ONLY when
-// the ruleset's two load-bearing filters are BOTH present: the
-// unconditional block (without it, traffic leaks — nothing is
-// being held) and the tunnel-interface permit (without it, the
-// tunnel itself cannot pass — the "switch" is a brick, not a
-// guard). A PARTIAL set — e.g. the block-all filter deleted
-// out-of-band while the permits remain — therefore reports
-// Armed:false, never the old any-filter-present true. The
-// interface index is still reported whenever the interface
-// permit is present, armed or not: it is what that permit
-// says, and the shell's reconcile may want it.
-func killSwitchStatusFromNames(names []string, interfaceIndex uint32) KillSwitchStatus {
-	var blockAll, ifacePermit bool
-	for _, n := range names {
-		switch n {
-		case killSwitchBlockAllName:
-			blockAll = true
-		case killSwitchInterfacePermitName:
-			ifacePermit = true
+// killSwitchObservation is one kill-switch filter actually present in
+// the engine: its name, which ALE layer it sits on, and (for the
+// interface permit) the LUID it permits.
+type killSwitchObservation struct {
+	Name          string
+	V6            bool
+	InterfaceLUID uint64
+}
+
+// killSwitchStatusFromObservations composes the reported status from
+// the filters ACTUALLY present. Armed requires the COMPLETE guard on
+// BOTH layers: block-all, loopback permit, at least one program
+// permit, and the interface permit for the same non-zero LUID. A
+// ruleset present only on IPv4 (IPv6 leaking), or missing any piece,
+// reports Armed:false — never a partial "armed".
+func killSwitchStatusFromObservations(obs []killSwitchObservation) KillSwitchStatus {
+	type layer struct{ block, loopback, program, iface bool }
+	layers := map[bool]*layer{false: {}, true: {}}
+	var luid uint64
+	luidMismatch := false
+	for _, o := range obs {
+		l := layers[o.V6]
+		switch {
+		case o.Name == killSwitchBlockAllName:
+			l.block = true
+		case o.Name == killSwitchInterfacePermitName:
+			l.iface = true
+			if o.InterfaceLUID == 0 {
+				luidMismatch = true
+			} else if luid == 0 {
+				luid = o.InterfaceLUID
+			} else if luid != o.InterfaceLUID {
+				luidMismatch = true
+			}
+		case o.Name == KillSwitchNamePrefix+": permit loopback":
+			l.loopback = true
+		case strings.HasPrefix(o.Name, KillSwitchNamePrefix+": permit program "):
+			l.program = true
 		}
 	}
-	st := KillSwitchStatus{Armed: blockAll && ifacePermit}
-	if ifacePermit {
-		st.InterfaceIndex = interfaceIndex
+	complete := func(l *layer) bool { return l.block && l.loopback && l.program && l.iface }
+	st := KillSwitchStatus{
+		Armed:         complete(layers[false]) && complete(layers[true]) && !luidMismatch && luid != 0,
+		Present:       len(obs) > 0,
+		InterfaceLUID: luid,
 	}
 	return st
 }
@@ -228,6 +247,9 @@ func killSwitchStatusFromNames(names []string, interfaceIndex uint32) KillSwitch
 // the block-all filter AND the tunnel-interface permit; a
 // partial ruleset reports Armed:false.
 type KillSwitchStatus struct {
-	Armed          bool
+	Armed bool
+	// Present: any kill-switch filter exists, complete or not.
+	Present        bool
 	InterfaceIndex uint32
+	InterfaceLUID  uint64
 }

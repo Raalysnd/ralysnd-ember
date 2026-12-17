@@ -834,7 +834,13 @@ async function renderHelp() {
   // The password stays out of sight; the copied link has it.
   $("#help-socks-link").textContent = proxy.password ? `socks://…@${address}#Firefox VPN` : `socks://${userinfo}@${address}#Firefox VPN`;
   $("#help-copy-addr").onclick = () => copyText(address);
-  $("#help-copy-link").onclick = () => copyText(link, "the link");
+  $("#help-copy-link").onclick = () => {
+    if (proxy.password === "__ember_unchanged__") {
+      toast("The proxy password is not shown here; set a new one in Settings to copy a link with it", true);
+      return;
+    }
+    copyText(link, "the link");
+  };
 }
 
 function base64(text) {

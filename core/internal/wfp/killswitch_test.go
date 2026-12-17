@@ -19,15 +19,13 @@ func TestKillSwitchRuleSetComposition(t *testing.T) {
 	if len(rules) != 5 {
 		t.Fatalf("ruleset has %d rules, want 5 (2 programs + loopback + interface + block)", len(rules))
 	}
-	// Programs first, in the order given, hard permits on the
-	// program condition.
+	// Programs first, in the order given, on the program condition.
+	// No hard permits: a lower sublayer (the user's firewall) may
+	// still block them.
 	for i, want := range []string{`C:\ember\core\firefox-vpn-core.exe`, `C:\ember\core\ember-service.exe`} {
 		r := rules[i]
 		if r.Action != KillSwitchPermit || r.Condition != KillSwitchConditionProgram || r.Program != want {
 			t.Errorf("rule %d = %+v, want a program permit for %s", i, r, want)
-		}
-		if !r.HardPermit {
-			t.Errorf("rule %d (%s): program permits must be hard permits", i, r.Name)
 		}
 	}
 	if r := rules[2]; r.Action != KillSwitchPermit || r.Condition != KillSwitchConditionLoopback {
@@ -61,41 +59,38 @@ func TestKillSwitchRuleSetComposition(t *testing.T) {
 	}
 }
 
-func TestKillSwitchStatusFromNamesRequiresTheWholeGuard(t *testing.T) {
-	// (name composed the way KillSwitchRuleSet composes it)
+func TestKillSwitchStatusRequiresTheWholeGuardOnBothLayers(t *testing.T) {
 	program := KillSwitchNamePrefix + ": permit program " + `C:\a.exe`
 	loopback := KillSwitchNamePrefix + ": permit loopback"
-	full := []string{program, loopback, killSwitchInterfacePermitName, killSwitchBlockAllName}
-	for _, tc := range []struct {
-		name      string
-		names     []string
-		iface     uint32
-		wantArmed bool
-		wantIface uint32
-	}{
-		{"nothing present", nil, 0, false, 0},
-		{"the full ruleset", full, 7, true, 7},
-		{"block-all only", []string{killSwitchBlockAllName}, 0, false, 0},
-		{"interface permit only", []string{killSwitchInterfacePermitName}, 7, false, 7},
-		{"block-all deleted out-of-band", []string{program, loopback, killSwitchInterfacePermitName}, 7, false, 7},
-		{"interface permit deleted out-of-band", []string{program, loopback, killSwitchBlockAllName}, 0, false, 0},
-		{"permits only, no block", []string{program, loopback}, 0, false, 0},
-	} {
-		st := killSwitchStatusFromNames(tc.names, tc.iface)
-		if st.Armed != tc.wantArmed || st.InterfaceIndex != tc.wantIface {
-			t.Errorf("%s: got %+v, want armed=%v interfaceIndex=%d", tc.name, st, tc.wantArmed, tc.wantIface)
+	layer := func(v6 bool, luid uint64) []killSwitchObservation {
+		return []killSwitchObservation{
+			{Name: program, V6: v6},
+			{Name: loopback, V6: v6},
+			{Name: killSwitchInterfacePermitName, V6: v6, InterfaceLUID: luid},
+			{Name: killSwitchBlockAllName, V6: v6},
 		}
 	}
-	// The deciding names are exactly the names the composed
-	// ruleset carries for its interface permit and block-all —
-	// the composition and the state read cannot drift apart.
-	rules := KillSwitchRuleSet(KillSwitchRules{Interface: 3, Programs: []string{"a.exe"}})
-	names := make([]string, 0, len(rules))
-	for _, r := range rules {
-		names = append(names, r.Name)
+	full := append(layer(false, 99), layer(true, 99)...)
+	for _, tc := range []struct {
+		name      string
+		obs       []killSwitchObservation
+		wantArmed bool
+	}{
+		{"nothing present", nil, false},
+		{"the full ruleset both layers", full, true},
+		{"IPv4 only, IPv6 would leak", layer(false, 99), false},
+		{"IPv6 only", layer(true, 99), false},
+		{"block-all deleted on v6", append(layer(false, 99), layer(true, 99)[:3]...), false},
+		{"interface permit without LUID (old index shape)", append(layer(false, 0), layer(true, 0)...), false},
+		{"layers permit different adapters", append(layer(false, 99), layer(true, 100)...), false},
+	} {
+		st := killSwitchStatusFromObservations(tc.obs)
+		if st.Armed != tc.wantArmed {
+			t.Errorf("%s: got %+v, want armed=%v", tc.name, st, tc.wantArmed)
+		}
 	}
-	if st := killSwitchStatusFromNames(names, 3); !st.Armed || st.InterfaceIndex != 3 {
-		t.Errorf("the composed ruleset must read back armed: got %+v", st)
+	if st := killSwitchStatusFromObservations(full); st.InterfaceLUID != 99 {
+		t.Errorf("full ruleset LUID = %d, want 99", st.InterfaceLUID)
 	}
 }
 

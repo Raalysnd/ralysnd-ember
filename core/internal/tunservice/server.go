@@ -12,12 +12,21 @@ import (
 	"io"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/logx"
 	"github.com/armanlife/firefox-vpn-client/core/internal/tun"
 	"github.com/armanlife/firefox-vpn-client/core/internal/tunapi"
 	"github.com/armanlife/firefox-vpn-client/core/internal/tunstack"
+)
+
+const (
+	// maxServiceConns bounds simultaneous pipe clients.
+	maxServiceConns = 32
+	// helloTimeout bounds the first message.
+	helloTimeout = 15 * time.Second
 )
 
 // adapterMTU is the TUN adapter's MTU ceiling; AdapterName (adapter_*.go)
@@ -65,6 +74,69 @@ type Config struct {
 	// Uninstall removes the service, which ends once Serve returns; nil
 	// refuses.
 	Uninstall func() error
+	// RequireClientIdentity (Windows): only the app's own executables
+	// may use the service, not any program of an allowed user. The
+	// pipe's access list is per-user, so without this any same-user
+	// program could route the system through its own SOCKS, exempt
+	// itself from the DNS filters, or uninstall the service.
+	RequireClientIdentity bool
+	// ClientDir is the app folder recorded at install time; identity
+	// clients must live there (or beside the service). Empty (an
+	// install from before it was recorded) checks the executable name
+	// only, until the next install records it.
+	ClientDir string
+}
+
+// clientExecutables are the app's own pipe clients.
+var clientExecutables = map[string]bool{
+	"firefox-vpn-core.exe": true,
+	"ember-tun-bridge.exe": true,
+	"firefox-vpn-tun.exe":  true,
+}
+
+// clientIdentityOK reports whether the program at path may use the
+// service: a known app executable, in the recorded app folder or the
+// service's own folder when one is known. Update and uninstall are
+// stricter (adminClientOK).
+func (s *Server) clientIdentityOK(path string) bool {
+	if !s.cfg.RequireClientIdentity {
+		return true
+	}
+	if !clientExecutables[strings.ToLower(programName(path))] {
+		return false
+	}
+	return s.clientDirOK(path)
+}
+
+func (s *Server) clientDirOK(path string) bool {
+	dirs := []string{s.cfg.ClientDir, dirOf(s.cfg.Self)}
+	known := false
+	for _, dir := range dirs {
+		if dir == "" {
+			continue
+		}
+		known = true
+		if strings.EqualFold(normalizePath(dirOf(path)), normalizePath(dir)) {
+			return true
+		}
+	}
+	return !known
+}
+
+// adminClientOK: update and uninstall take the same identity as a
+// session (the core and the bridge ask for updates; the TUN program
+// asks for uninstall). The update payload itself is signature-checked
+// (readSigned), so identity here stops drive-by removal/replacement
+// attempts by unrelated same-user programs.
+func (s *Server) adminClientOK(path string) bool {
+	return s.clientIdentityOK(path)
+}
+
+func dirOf(path string) string {
+	if i := strings.LastIndexAny(path, `/\`); i >= 0 {
+		return path[:i]
+	}
+	return ""
 }
 
 // device is the part of tunstack.Device the server uses; tests fake it.
@@ -80,7 +152,7 @@ type Server struct {
 	cfg Config
 	// Replaced in tests.
 	openDevice   func(tunstack.Config) (device, error)
-	startFilters func(index uint32, programs []string, blockIPv6 bool) (io.Closer, error)
+	startFilters func(index uint32, luid uint64, programs []string, blockIPv6 bool) (io.Closer, error)
 	adapterUp    func(index uint32) bool
 	clientPath   func(net.Conn) (string, error)
 	// allowed reports whether a client may use the service (a Unix
@@ -123,6 +195,13 @@ func NewServer(cfg Config) *Server {
 // Ended is closed when an update or an uninstall wants the process to
 // end; Reason then says which.
 func (s *Server) Ended() <-chan struct{} { return s.ended }
+
+// Idle reports whether no session runs and no client is connected.
+func (s *Server) Idle() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.session == nil && len(s.conns) == 0
+}
 
 // Reason is why the server ended: "updated" or "uninstalled".
 func (s *Server) Reason() string {
@@ -197,7 +276,7 @@ func (s *Server) end(reason string) {
 func (s *Server) serveConn(raw net.Conn) {
 	c := tunapi.NewConn(raw)
 	s.mu.Lock()
-	if s.closing {
+	if s.closing || len(s.conns) >= maxServiceConns {
 		s.mu.Unlock()
 		c.Close()
 		return
@@ -213,7 +292,11 @@ func (s *Server) serveConn(raw net.Conn) {
 		c.Close()
 	}()
 
+	// A client that never says hello must not hold a connection slot
+	// (or a goroutine) forever.
+	_ = raw.SetReadDeadline(time.Now().Add(helloTimeout))
 	hello, err := c.Receive()
+	_ = raw.SetReadDeadline(time.Time{})
 	if err != nil {
 		return
 	}
@@ -228,6 +311,14 @@ func (s *Server) serveConn(raw net.Conn) {
 		logx.Warn("a user who did not install the service connected")
 		_ = c.Send(tunapi.Errorf(tunapi.CodeNotAllowed, "the TUN service was installed for another user"))
 		return
+	}
+	if s.cfg.RequireClientIdentity {
+		path, err := s.clientPath(raw)
+		if err != nil || !s.clientIdentityOK(path) {
+			logx.Warn("a program that is not the app connected to the TUN service path=%s", path)
+			_ = c.Send(tunapi.Errorf(tunapi.CodeNotAllowed, "only the app may use the TUN service"))
+			return
+		}
 	}
 	protocol := tunapi.Common(hello.Protocol, hello.MinProtocol)
 	compatible := protocol != 0
@@ -248,9 +339,9 @@ func (s *Server) serveConn(raw net.Conn) {
 		var out tunapi.Message
 		switch m.Type {
 		case tunapi.TypeUpdate:
-			out = s.update(m.Path)
+			out = s.update(c, m.Path)
 		case tunapi.TypeUninstall:
-			out = s.uninstall()
+			out = s.uninstall(c)
 		case tunapi.TypeOpen, tunapi.TypeRoute, tunapi.TypeClose, tunapi.TypePrograms, tunapi.TypeUDPPorts:
 			if !compatible {
 				out = tunapi.Errorf(tunapi.CodeProtocol, "no common protocol")
@@ -272,21 +363,25 @@ func (s *Server) serveConn(raw net.Conn) {
 		default:
 			out = tunapi.Errorf(tunapi.CodeBadRequest, "unknown message %q", m.Type)
 		}
-		if err := c.Send(out); err != nil {
-			return
-		}
-		if out.Type == tunapi.TypeRouted {
+		sendErr := c.Send(out)
+		if out.Type == tunapi.TypeRouted && sendErr == nil {
 			// From now on the core reads what comes unasked.
 			if sess := s.sessionOf(c); sess != nil {
 				sess.live.Store(true)
 			}
 		}
+		// An update or uninstall that already happened must end the
+		// process even when its reply could not be delivered;
+		// otherwise the replaced/removed service keeps running.
 		if out.Type == tunapi.TypeUpdating {
 			s.end("updated")
 			return
 		}
 		if out.Type == tunapi.TypeUninstalling {
 			s.end("uninstalled")
+			return
+		}
+		if sendErr != nil {
 			return
 		}
 	}
@@ -424,7 +519,13 @@ func (s *Server) lost(sess *session) {
 	_ = sess.owner.Send(tunapi.Message{Type: tunapi.TypeFailed, Code: tunapi.CodeAdapterLost, Message: "the TUN adapter was disabled or removed"})
 }
 
-func (s *Server) update(path string) tunapi.Message {
+func (s *Server) update(c *tunapi.Conn, path string) tunapi.Message {
+	if s.cfg.RequireClientIdentity {
+		if client, err := s.clientPath(c.Raw()); err != nil || !s.adminClientOK(client) {
+			logx.Warn("a program that may not update the TUN service asked path=%s", client)
+			return tunapi.Errorf(tunapi.CodeNotAllowed, "only the app's TUN program may update the service")
+		}
+	}
 	if s.cfg.Update == nil {
 		return tunapi.Errorf(tunapi.CodeUpdateRefused, "this service takes no updates")
 	}
@@ -436,9 +537,21 @@ func (s *Server) update(path string) tunapi.Message {
 	return tunapi.Message{Type: tunapi.TypeUpdating}
 }
 
-func (s *Server) uninstall() tunapi.Message {
+func (s *Server) uninstall(c *tunapi.Conn) tunapi.Message {
+	if s.cfg.RequireClientIdentity {
+		if client, err := s.clientPath(c.Raw()); err != nil || !s.adminClientOK(client) {
+			logx.Warn("a program that may not remove the TUN service asked path=%s", client)
+			return tunapi.Errorf(tunapi.CodeNotAllowed, "only the app's TUN program may remove the service")
+		}
+	}
 	if s.cfg.Uninstall == nil {
 		return tunapi.Errorf(tunapi.CodeUninstallFailed, "this service cannot remove itself")
+	}
+	// Remove first: a failed uninstall must not kill a healthy session
+	// on its way to failing.
+	if err := s.cfg.Uninstall(); err != nil {
+		logx.Error("removing the service failed err=%s", logx.Err(err))
+		return tunapi.Errorf(tunapi.CodeUninstallFailed, "%s", err)
 	}
 	s.mu.Lock()
 	sess := s.session
@@ -446,10 +559,6 @@ func (s *Server) uninstall() tunapi.Message {
 	s.mu.Unlock()
 	if sess != nil {
 		sess.close()
-	}
-	if err := s.cfg.Uninstall(); err != nil {
-		logx.Error("removing the service failed err=%s", logx.Err(err))
-		return tunapi.Errorf(tunapi.CodeUninstallFailed, "%s", err)
 	}
 	logx.Info("the service is removed")
 	return tunapi.Message{Type: tunapi.TypeUninstalling}

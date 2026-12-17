@@ -16,6 +16,8 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/config"
 	"github.com/armanlife/firefox-vpn-client/core/internal/logx"
+	"github.com/armanlife/firefox-vpn-client/core/internal/securefile"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -37,9 +40,9 @@ var pageFiles embed.FS
 
 const (
 	sessionCookieName = "fvpn_session"
-	// sessionLifetime is the longest a browser keeps a cookie (Chrome caps
-	// cookie lifetimes at 400 days).
-	sessionLifetime     = 400 * 24 * time.Hour
+	// sessionLifetime bounds a signed-in browser: 30 days, not the
+	// 400-day cookie maximum.
+	sessionLifetime     = 30 * 24 * time.Hour
 	failedLoginDelay    = time.Second
 	maxRequestBodyBytes = 1 << 20
 	minPasswordLength   = 6
@@ -49,9 +52,11 @@ const (
 	maxLoginLinks     = 16
 )
 
-// dashboardServer serves the web dashboard and its JSON API. Without a
-// configured username it requires no login, which is meant for loopback
-// use; with one, API calls need a session cookie from POST /api/session.
+// dashboardServer serves the web dashboard and its JSON API. API calls
+// always need authentication: the local token (the app/tray), a session
+// cookie from the dashboard login, or a session from the app's one-time
+// sign-in link. There is no unauthenticated mode, loopback included:
+// any local process could otherwise read settings and drive the VPN.
 //
 // A session cookie is signed rather than stored: "<expiry>.<HMAC-SHA256 of
 // the expiry, username, and password hash>" under the data folder's
@@ -71,7 +76,58 @@ type dashboardServer struct {
 }
 
 func newDashboardServer(d *Daemon) *dashboardServer {
-	return &dashboardServer{d: d, signedOut: make(map[string]time.Time), links: make(map[string]time.Time)}
+	s := &dashboardServer{d: d, signedOut: make(map[string]time.Time), links: make(map[string]time.Time)}
+	s.loadSignedOut()
+	return s
+}
+
+// signedOutPath is where signed-out cookies are remembered across
+// restarts, so logout cannot be evaded by restarting the core.
+func (s *dashboardServer) signedOutPath() string {
+	if s.d == nil || s.d.paths.Dir == "" {
+		return ""
+	}
+	return filepath.Join(s.d.paths.Dir, "dashboard-signed-out.json")
+}
+
+func (s *dashboardServer) loadSignedOut() {
+	path := s.signedOutPath()
+	if path == "" {
+		return
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	var stored map[string]int64
+	if json.Unmarshal(data, &stored) != nil {
+		return
+	}
+	now := time.Now()
+	for value, unix := range stored {
+		if expiry := time.Unix(unix, 0); now.Before(expiry) {
+			s.signedOut[value] = expiry
+		}
+	}
+}
+
+// saveSignedOutLocked persists the revocation list. Caller holds mu.
+func (s *dashboardServer) saveSignedOutLocked() {
+	path := s.signedOutPath()
+	if path == "" {
+		return
+	}
+	stored := make(map[string]int64, len(s.signedOut))
+	for value, expiry := range s.signedOut {
+		stored[value] = expiry.Unix()
+	}
+	data, err := json.Marshal(stored)
+	if err == nil {
+		err = securefile.WritePrivate(path, data)
+	}
+	if err != nil {
+		logx.Warn("remembering the dashboard sign-out failed err=%s", logx.Err(err))
+	}
 }
 
 // sessionToken signs a session for cfg's login that ends at expiry.
@@ -252,11 +308,11 @@ func (s *dashboardServer) handler() http.Handler {
 }
 
 // guard applies the dashboard's request policy:
-//   - without a login, only requests addressed to an IP literal or
-//     "localhost" are served, which defeats DNS rebinding;
+//   - only requests addressed to an IP literal or "localhost" are
+//     served, which defeats DNS rebinding;
 //   - state-changing requests must be JSON and same-origin, so ordinary
 //     web pages cannot submit them (CSRF);
-//   - with a login, API calls need a valid session cookie;
+//   - API calls need a valid session cookie or the local token;
 //   - a valid local token (X-Local-Token, read from the data folder by the
 //     tray) replaces both the Host check and the login. Browsers cannot
 //     attach that header cross-origin without a CORS preflight, which the
@@ -274,10 +330,11 @@ func (s *dashboardServer) guard(next http.Handler) http.Handler {
 			h.Set("Cache-Control", "no-store")
 		}
 
-		cfg := s.d.config()
 		local := s.d.hasLocalToken(r)
-		loginRequired := (cfg.Dashboard.Username != "" || s.d.tokenOnly.Load()) && !local
-		if !loginRequired && !local && !hostIsAddress(r.Host) {
+		// Without a dashboard login (sign-in link only), a DNS name
+		// is refused outright (rebinding); with a login, the session
+		// cookie (SameSite=Strict) is the guard and LAN names work.
+		if !local && s.d.config().Dashboard.Username == "" && !hostIsAddress(r.Host) {
 			writeError(w, http.StatusForbidden, "open the dashboard by IP address or localhost")
 			return
 		}
@@ -292,7 +349,7 @@ func (s *dashboardServer) guard(next http.Handler) http.Handler {
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, maxRequestBodyBytes)
 		}
-		if loginRequired && strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/session" && !s.validSession(r) {
+		if !local && strings.HasPrefix(r.URL.Path, "/api/") && r.URL.Path != "/api/session" && !s.validSession(r) {
 			writeError(w, http.StatusUnauthorized, "login required")
 			return
 		}
@@ -302,12 +359,11 @@ func (s *dashboardServer) guard(next http.Handler) http.Handler {
 
 func (s *dashboardServer) handleSessionInfo(w http.ResponseWriter, r *http.Request) {
 	cfg := s.d.config()
-	required := cfg.Dashboard.Username != "" || s.d.tokenOnly.Load()
 	writeJSON(w, http.StatusOK, map[string]bool{
-		"login_required": required,
-		"authenticated":  !required || s.validSession(r),
+		"login_required": true,
+		"authenticated":  s.d.hasLocalToken(r) || s.validSession(r),
 		// Only the app's sign-in link opens it: there is no password.
-		"app_only": s.d.tokenOnly.Load() && cfg.Dashboard.Username == "",
+		"app_only": cfg.Dashboard.Username == "",
 	})
 }
 
@@ -321,12 +377,8 @@ func (s *dashboardServer) handleLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	cfg := s.d.config()
 	if cfg.Dashboard.Username == "" {
-		if s.d.tokenOnly.Load() {
-			// No login to check: only the app's sign-in link opens it.
-			writeError(w, http.StatusUnauthorized, "open the web dashboard from the app")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]bool{"authenticated": true})
+		// No login to check: only the app's sign-in link opens it.
+		writeError(w, http.StatusUnauthorized, "open the web dashboard from the app")
 		return
 	}
 	userOK := subtle.ConstantTimeCompare([]byte(in.Username), []byte(cfg.Dashboard.Username)) == 1
@@ -399,9 +451,7 @@ func (s *dashboardServer) handleLinkLogin(w http.ResponseWriter, r *http.Request
 		writePage(w, http.StatusGone, "pages/expired.html")
 		return
 	}
-	if login := s.d.config().Dashboard; login.Username != "" || s.d.tokenOnly.Load() {
-		s.setSession(w, login)
-	}
+	s.setSession(w, s.d.config().Dashboard)
 	logx.Info("dashboard signed in with a link from the app remote=%s", r.RemoteAddr)
 	http.Redirect(w, r, appPath, http.StatusSeeOther)
 }
@@ -435,6 +485,16 @@ func (s *dashboardServer) handleLogout(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.signedOut[cookie.Value] = time.Now().Add(sessionLifetime)
+		for len(s.signedOut) > 1024 {
+			oldest, oldestExpiry := "", time.Time{}
+			for value, expiry := range s.signedOut {
+				if oldest == "" || expiry.Before(oldestExpiry) {
+					oldest, oldestExpiry = value, expiry
+				}
+			}
+			delete(s.signedOut, oldest)
+		}
+		s.saveSignedOutLocked()
 		s.mu.Unlock()
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookieName, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, SameSite: http.SameSiteStrictMode})

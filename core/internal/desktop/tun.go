@@ -45,7 +45,7 @@ var (
 	tunDial      = tunapi.Dial
 	tunInstalled = tunapi.Installed
 	setTun       = egress.SetTun
-	clearTun     = egress.ClearTun
+	clearTun     = egress.ClearTunIf
 	tunPoll      = time.Second
 	// tunRestartWait bounds the wait for the service to answer again after
 	// it updated itself.
@@ -77,9 +77,10 @@ type tunSync struct {
 	// protocol is the session's protocol version; programs are the
 	// programs that skip the VPN, and udpPorts the UDP ports the core
 	// takes, as the service last got them.
-	protocol int
-	programs []tunapi.Program
-	udpPorts []tunapi.PortRange
+	protocol  int
+	egressGen uint64
+	programs  []tunapi.Program
+	udpPorts  []tunapi.PortRange
 }
 
 func newTunSync(host tunHost, bundled string) *tunSync {
@@ -175,7 +176,7 @@ func (t *tunSync) run(ctx context.Context) {
 func tunPrograms(programs []config.TunProgram) []tunapi.Program {
 	out := make([]tunapi.Program, 0, len(programs))
 	for _, p := range programs {
-		out = append(out, tunapi.Program{Name: p.Name, UDPOnly: p.UDPOnly})
+		out = append(out, tunapi.Program{Name: p.Name, Path: p.Path, UDPOnly: p.UDPOnly})
 	}
 	return out
 }
@@ -279,7 +280,7 @@ func (t *tunSync) start(ctx context.Context) {
 	// The core's connections leave outside the adapter before anything is
 	// routed into it: the sessions to Mozilla opened before it are
 	// replaced by bound ones.
-	setTun(iface.Index, iface.LUID)
+	t.egressGen = setTun(iface.Index, iface.LUID)
 	t.host.ReconnectUpstream()
 	if reply, err = t.ask(conn, tunapi.Message{Type: tunapi.TypeRoute}); err == nil && reply.Type != tunapi.TypeRouted {
 		err = fmt.Errorf("unexpected reply %q", reply.Type)
@@ -287,7 +288,7 @@ func (t *tunSync) start(ctx context.Context) {
 	if err != nil {
 		// The service took the adapter down with the failed route.
 		conn.Close()
-		clearTun()
+		clearTun(t.egressGen)
 		t.host.CloseTunListener()
 		t.fail(failed(service.TunCodeFailed, "%w", err), serviceVersion)
 		return
@@ -453,7 +454,7 @@ func (t *tunSync) stop() {
 	conn.Close()
 	for range events {
 	}
-	clearTun()
+	clearTun(t.egressGen)
 	t.host.CloseTunListener()
 	logx.Info("TUN off")
 	t.host.SetTunStatus(service.TunStatus{State: service.TunOff})
@@ -465,7 +466,7 @@ func (t *tunSync) lost(m tunapi.Message, ok bool) {
 	conn := t.conn
 	t.conn, t.events = nil, nil
 	conn.Close()
-	clearTun()
+	clearTun(t.egressGen)
 	t.host.CloseTunListener()
 	message := "the TUN service stopped"
 	if ok && m.Message != "" {

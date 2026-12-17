@@ -12,6 +12,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unsafe"
 
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
@@ -67,16 +68,28 @@ type serviceHandler struct{ self string }
 func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, status chan<- svc.Status) (bool, uint32) {
 	status <- svc.Status{State: svc.StartPending}
 	server := NewServer(Config{
-		Version:   version.Current,
-		Self:      h.self,
-		Update:    func(path string) error { return applyUpdate(h.self, path) },
-		Uninstall: func() error { return removeSelf(h.self) },
+		Version:               version.Current,
+		Self:                  h.self,
+		Update:                func(path string) error { return applyUpdate(h.self, path) },
+		Uninstall:             func() error { return removeSelf(h.self) },
+		RequireClientIdentity: true,
+		ClientDir:             clientDir(),
 	})
 	served := make(chan struct{})
+	ready := make(chan struct{})
 	go func() {
 		defer close(served)
-		serve(server, allowedUsers)
+		serve(server, allowedUsers, func() { close(ready) })
 	}()
+	// Running only once the pipe actually listens; a service that
+	// cannot create its channel must not report healthy to SCM.
+	select {
+	case <-ready:
+	case <-time.After(15 * time.Second):
+		logx.Error("the TUN service could not create its pipe; stopping")
+		server.Close()
+		return false, 1
+	}
 	status <- svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	logx.Info("TUN service started version=%s pid=%d", version.Current, os.Getpid())
 	stop := func(reason string) {
@@ -89,8 +102,23 @@ func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 			logx.Warn("the TUN service did not stop in time")
 		}
 	}
+	// Demand-start means not resident: with no session and no client
+	// for idleLimit, the service stops itself cleanly (the host starts
+	// it again on the next connect). Nothing is left running.
+	idleSince := time.Now()
+	idleTick := time.NewTicker(time.Minute)
+	defer idleTick.Stop()
 	for {
 		select {
+		case <-idleTick.C:
+			if server.Idle() {
+				if time.Since(idleSince) >= idleLimit {
+					stop("idle")
+					return false, 0
+				}
+			} else {
+				idleSince = time.Now()
+			}
 		case c := <-requests:
 			switch c.Cmd {
 			case svc.Interrogate:
@@ -109,6 +137,10 @@ func (h *serviceHandler) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 	}
 }
 
+// idleLimit is how long the service may sit with no session and no
+// client before it stops itself.
+const idleLimit = 15 * time.Minute
+
 func allowedUsers() []string {
 	k, err := registry.OpenKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE)
 	if err != nil {
@@ -118,6 +150,31 @@ func allowedUsers() []string {
 	users, _, _ := k.GetStringsValue("Users")
 	return users
 }
+
+// clientDir is the app folder recorded at install time ("" before it
+// was recorded): pipe clients must be the app's executables there.
+func clientDir() string {
+	k, err := registry.OpenKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE)
+	if err != nil {
+		return ""
+	}
+	defer k.Close()
+	dir, _, _ := k.GetStringValue("ClientDir")
+	return dir
+}
+
+func recordClientDir(dir string) error {
+	k, _, err := registry.CreateKey(registry.LOCAL_MACHINE, usersKey, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetStringValue("ClientDir", dir)
+}
+
+// maxAllowedUsers bounds the recorded SIDs: a shared computer's list
+// must not grow forever; the oldest installs fall off.
+const maxAllowedUsers = 16
 
 func addUser(sid string) error {
 	if _, err := windows.StringToSid(sid); err != nil {
@@ -134,13 +191,67 @@ func addUser(sid string) error {
 			return nil
 		}
 	}
-	return k.SetStringsValue("Users", append(users, sid))
+	users = append(users, sid)
+	if len(users) > maxAllowedUsers {
+		users = users[len(users)-maxAllowedUsers:]
+	}
+	return k.SetStringsValue("Users", users)
+}
+
+// restrictDirACL limits dir to the system, administrators, and the
+// allowed users (the service log names programs and destinations; it
+// must not be readable by every local user).
+func restrictDirACL(dir string, users []string) error {
+	var sddl strings.Builder
+	sddl.WriteString("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)")
+	for _, sid := range users {
+		if _, err := windows.StringToSid(sid); err != nil {
+			continue
+		}
+		fmt.Fprintf(&sddl, "(A;OICI;FA;;;%s)", sid)
+	}
+	sd, err := windows.SecurityDescriptorFromString(sddl.String())
+	if err != nil {
+		return err
+	}
+	dacl, _, err := sd.DACL()
+	if err != nil {
+		return err
+	}
+	return windows.SetNamedSecurityInfo(dir, windows.SE_FILE_OBJECT,
+		windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+		nil, nil, dacl, nil)
+}
+
+// verifyAuthenticode checks path's Authenticode signature against the
+// system trust store (wintun.dll is Microsoft-signed; an unsigned or
+// tampered copy must never be installed beside a SYSTEM service).
+func verifyAuthenticode(path string) error {
+	path16, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return err
+	}
+	data := &windows.WinTrustData{
+		Size:             uint32(unsafe.Sizeof(windows.WinTrustData{})),
+		UIChoice:         windows.WTD_UI_NONE,
+		RevocationChecks: windows.WTD_REVOKE_NONE,
+		UnionChoice:      windows.WTD_CHOICE_FILE,
+		StateAction:      windows.WTD_STATEACTION_VERIFY,
+		FileOrCatalogOrBlobOrSgnrOrCert: unsafe.Pointer(&windows.WinTrustFileInfo{
+			Size:     uint32(unsafe.Sizeof(windows.WinTrustFileInfo{})),
+			FilePath: path16,
+		}),
+	}
+	verifyErr := windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, data)
+	data.StateAction = windows.WTD_STATEACTION_CLOSE
+	_ = windows.WinVerifyTrustEx(windows.InvalidHWND, &windows.WINTRUST_ACTION_GENERIC_VERIFY_V2, data)
+	return verifyErr
 }
 
 // Install installs this executable as the service, or replaces the one
 // installed, lets the user with SID user use it, and starts it. It needs
 // administrator rights.
-func Install(user string) error {
+func Install(user string) (err error) {
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -166,6 +277,26 @@ func Install(user string) error {
 	if err := os.MkdirAll(filepath.Join(dir, "logs"), 0o755); err != nil {
 		return err
 	}
+	// Snapshot what is installed now, so a failure later in Install
+	// rolls back instead of leaving a half-replaced service.
+	oldExe, _ := os.ReadFile(target)
+	oldDLL, _ := os.ReadFile(filepath.Join(dir, "wintun.dll"))
+	replaced := false
+	defer func() {
+		if err == nil || !replaced {
+			return
+		}
+		if oldExe != nil {
+			_ = replaceFile(target, oldExe, 0o755)
+		} else {
+			_ = os.Remove(target)
+		}
+		if oldDLL != nil {
+			_ = replaceFile(filepath.Join(dir, "wintun.dll"), oldDLL, 0o755)
+		} else {
+			_ = os.Remove(filepath.Join(dir, "wintun.dll"))
+		}
+	}()
 	if !strings.EqualFold(filepath.Clean(self), filepath.Clean(target)) {
 		data, err := os.ReadFile(self)
 		if err != nil {
@@ -174,6 +305,7 @@ func Install(user string) error {
 		if err := replaceFile(target, data, 0o755); err != nil {
 			return fmt.Errorf("copying the service to %s: %w", dir, err)
 		}
+		replaced = true
 	}
 	// BUILD 2069 packaged-layout: wintun.dll must sit beside the
 	// INSTALLED service too. The bundle carries it in the app's
@@ -182,10 +314,20 @@ func Install(user string) error {
 	// resolution to whatever else on the machine provides one.
 	// Copy it from beside this executable when present; absence
 	// is not fatal here (the adapter open names that failure).
-	if dll, err := os.ReadFile(filepath.Join(filepath.Dir(self), "wintun.dll")); err == nil {
+	if dllPath := filepath.Join(filepath.Dir(self), "wintun.dll"); fileExists(dllPath) {
+		// Only a properly signed wintun.dll goes beside the SYSTEM
+		// service; an unsigned/tampered one refuses the install.
+		if err := verifyAuthenticode(dllPath); err != nil {
+			return fmt.Errorf("wintun.dll beside the app is not properly signed: %w", err)
+		}
+		dll, err := os.ReadFile(dllPath)
+		if err != nil {
+			return err
+		}
 		if err := replaceFile(filepath.Join(dir, "wintun.dll"), dll, 0o755); err != nil {
 			return fmt.Errorf("copying wintun.dll to %s: %w", dir, err)
 		}
+		replaced = true
 	}
 	// BUILD 2059 Phase 4 (D-02, owner decision DEMAND-START):
 	// the service is demand-start, NOT automatic. Arman
@@ -235,6 +377,16 @@ func Install(user string) error {
 	}
 	if err := addUser(user); err != nil {
 		return err
+	}
+	// Record where the app lives, for the pipe's client identity
+	// check, unless installing from the service folder itself.
+	if !strings.EqualFold(filepath.Clean(filepath.Dir(self)), filepath.Clean(dir)) {
+		if err := recordClientDir(filepath.Dir(self)); err != nil {
+			return fmt.Errorf("recording the app folder: %w", err)
+		}
+	}
+	if err := restrictDirACL(filepath.Join(dir, "logs"), allowedUsers()); err != nil {
+		logx.Warn("restricting the service log folder failed err=%s", logx.Err(err))
 	}
 	if err := s.Start(); err != nil {
 		return fmt.Errorf("starting the service: %w", err)
@@ -460,4 +612,9 @@ func startDetached(exe, command string, copyFirst bool, args ...string) error {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }

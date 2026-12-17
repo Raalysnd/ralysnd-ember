@@ -121,8 +121,8 @@ func setup(t *testing.T, installed bool) (*fakeHost, *fakeTunService) {
 		tunDial, tunInstalled, setTun, clearTun, tunPoll, tunRetryDelay, version.Current
 	tunDial = svc.dial
 	tunInstalled = func() (bool, error) { return installed, nil }
-	setTun = func(index uint32, luid uint64) { host.note("bind") }
-	clearTun = func() { host.note("unbind") }
+	setTun = func(index uint32, luid uint64) uint64 { host.note("bind"); return 1 }
+	clearTun = func(uint64) { host.note("unbind") }
 	tunPoll = 10 * time.Millisecond
 	tunRetryDelay = func(string, int) time.Duration { return 20 * time.Millisecond }
 	version.Current = "2.0.0"

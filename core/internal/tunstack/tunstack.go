@@ -165,16 +165,20 @@ func (c *flowConn) CloseWrite() error {
 
 // Device is a TUN adapter, opened, and started once Start returned.
 type Device struct {
-	cfg      Config
-	options  tun.Options
-	tun      tun.Tun
-	finder   control.InterfaceFinder
-	ctx      context.Context
-	cancel   context.CancelFunc
-	stack    tun.Stack
+	cfg     Config
+	options tun.Options
+	tun     tun.Tun
+	finder  control.InterfaceFinder
+	ctx     context.Context
+	cancel  context.CancelFunc
+	stack   tun.Stack
+	// mu serializes Start, ResetFlows, and Close: a Close racing Start
+	// waits for it and then tears down what Start installed, instead of
+	// Start resurrecting routes on a closed device.
+	mu       sync.Mutex
 	started  bool
+	closed   bool
 	closeErr error
-	once     sync.Once
 }
 
 // Open creates the adapter with its addresses and DNS server (the
@@ -227,6 +231,11 @@ var ErrNoDriver = errors.New("the system's TUN driver is not available; restart 
 
 // Start runs the stack on the device and routes everything into it.
 func (d *Device) Start() error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return errors.New("tunstack: the device is closed")
+	}
 	if d.started {
 		return errors.New("tunstack: already started")
 	}
@@ -245,10 +254,18 @@ func (d *Device) Start() error {
 		return fmt.Errorf("creating the TCP/IP stack: %w", err)
 	}
 	if err := s.Start(); err != nil {
+		_ = s.Close()
 		return fmt.Errorf("starting the TCP/IP stack: %w", err)
 	}
 	d.stack = s
 	if err := d.tun.Start(); err != nil {
+		// Partial start: routes may be half-installed. Tear the whole
+		// device down rather than leak a stack/adapter nobody owns.
+		d.closed = true
+		d.cancel()
+		_ = s.Close()
+		d.stack = nil
+		d.closeErr = d.tun.Close()
 		return fmt.Errorf("adding the routes: %w", err)
 	}
 	d.started = true
@@ -259,20 +276,27 @@ func (d *Device) Start() error {
 // flow's next packet is judged again (TakeUDP changed its mind); TCP
 // connections go on.
 func (d *Device) ResetFlows() {
-	if d.stack != nil {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if !d.closed && d.stack != nil {
 		d.stack.ResetNetwork()
 	}
 }
 
 // Close ends every flow, the stack, and the adapter with its routes.
 func (d *Device) Close() error {
-	d.once.Do(func() {
-		d.cancel()
-		if d.stack != nil {
-			_ = d.stack.Close()
-		}
-		d.closeErr = d.tun.Close()
-	})
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.closed {
+		return d.closeErr
+	}
+	d.closed = true
+	d.cancel()
+	if d.stack != nil {
+		_ = d.stack.Close()
+		d.stack = nil
+	}
+	d.closeErr = d.tun.Close()
 	return d.closeErr
 }
 

@@ -323,13 +323,16 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 	call := callLike(dst)
 	if set.only {
 		// BUILD 2063 (O-2): only listed programs use the VPN.
-		// Unlisted/unidentified UDP goes direct on every port
+		// Identified unlisted UDP goes direct on every port
 		// (including DNS and QUIC — the app chose direct for
 		// it); listed UDP follows the normal carried/refused
-		// rules below, with no skip-list shortcut.
-		name := programName(s.owners.udp(source))
-		if _, ok := set.lookup(name); !ok {
-			return udpDirect
+		// rules below. Unidentified UDP fails closed: it is
+		// treated as listed, never sent outside unknown.
+		path := s.owners.udp(source)
+		if path != "" {
+			if _, ok := set.lookupPath(path); !ok {
+				return udpDirect
+			}
 		}
 		if carried {
 			return udpThroughVPN
@@ -346,13 +349,13 @@ func (s *session) udpRoute(source, dst netip.AddrPort) udpVerdict {
 	}
 	path := s.owners.udp(source)
 	name := programName(path)
-	if udpOnly, ok := set.lookup(name); ok && (!udpOnly || dst.Port() != 443) {
+	if udpOnly, ok := set.lookupPath(path); ok && (!udpOnly || dst.Port() != 443) {
 		return udpDirect
 	}
 	if carried {
 		return udpThroughVPN
 	}
-	if _, ok := set.lookup(name); !ok && call && name != "" && !tunapi.SystemProgram(path) {
+	if _, ok := set.lookupPath(path); !ok && call && name != "" && !tunapi.SystemProgram(path) {
 		s.tellRefused(name, path)
 	}
 	return udpRefused

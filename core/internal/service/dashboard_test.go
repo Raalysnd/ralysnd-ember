@@ -123,7 +123,11 @@ type dashboardClient struct {
 }
 
 func newDashboardClient(t *testing.T, d *Daemon) *dashboardClient {
-	return &dashboardClient{t: t, handler: newDashboardServer(d).handler(), host: "127.0.0.1:10820"}
+	// The API always needs authentication; the test client carries a
+	// session for the current login, as a signed-in browser would.
+	srv := newDashboardServer(d)
+	cookie := &http.Cookie{Name: sessionCookieName, Value: srv.sessionToken(d.config().Dashboard, time.Now().Add(time.Hour))}
+	return &dashboardClient{t: t, handler: srv.handler(), host: "127.0.0.1:10820", cookie: cookie}
 }
 
 func (c *dashboardClient) do(method, path string, body any) *httptest.ResponseRecorder {
@@ -197,6 +201,7 @@ func TestDashboardLoginProtectsAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := newDashboardClient(t, d)
+	c.cookie = nil           // start signed out
 	c.host = "vpn.lan:10820" // names are allowed once a login is required
 
 	if rec := c.do(http.MethodGet, "/api/status", nil); rec.Code != http.StatusUnauthorized {
@@ -599,7 +604,7 @@ func TestWithDelayKeepsTheRestOfTheTest(t *testing.T) {
 	}
 }
 
-// A session lasts as long as a browser keeps a cookie, survives a restart
+// A session lasts at most 30 days, survives a restart
 // of the dashboard, and ends with a new password, a sign-out, or tampering.
 func TestDashboardSessionsLastAndEnd(t *testing.T) {
 	d := newTestDaemon(t)
@@ -617,8 +622,8 @@ func TestDashboardSessionsLastAndEnd(t *testing.T) {
 				c.cookie = cookie
 			}
 		}
-		if c.cookie == nil || c.cookie.MaxAge < 399*24*3600 {
-			t.Fatalf("expected a 400-day session cookie, got %+v", c.cookie)
+		if c.cookie == nil || c.cookie.MaxAge > 30*24*3600 {
+			t.Fatalf("expected a session cookie of at most 30 days, got %+v", c.cookie)
 		}
 	}
 	status := func(c *dashboardClient) int { return c.do(http.MethodGet, "/api/status", nil).Code }
@@ -720,4 +725,3 @@ func TestNetworkURLsNameTheComputersAddresses(t *testing.T) {
 		}
 	}
 }
-

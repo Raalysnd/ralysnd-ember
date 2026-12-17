@@ -23,22 +23,44 @@ import (
 	"time"
 )
 
-// tunState is the running TUN adapter.
+// tunState is the running TUN adapter. gen identifies the session that
+// set it: an older session closing late must not clear a newer session's
+// binding (that would send the core's own sockets into the new TUN).
 type tunState struct {
 	index uint32
 	luid  uint64
+	gen   uint64
 }
 
 var current atomic.Pointer[tunState]
+var tunGen atomic.Uint64
 
 // SetTun binds the core's sockets outside the TUN adapter with this
-// interface index and LUID, from now on.
-func SetTun(index uint32, luid uint64) {
-	current.Store(&tunState{index: index, luid: luid})
+// interface index and LUID, from now on. It returns the generation that
+// owns the binding; pass it to ClearTunIf when that session ends.
+func SetTun(index uint32, luid uint64) uint64 {
+	gen := tunGen.Add(1)
+	current.Store(&tunState{index: index, luid: luid, gen: gen})
 	forget()
+	return gen
 }
 
-// ClearTun ends the binding.
+// ClearTunIf ends the binding only if gen still owns it.
+func ClearTunIf(gen uint64) {
+	for {
+		st := current.Load()
+		if st == nil || st.gen != gen {
+			return
+		}
+		if current.CompareAndSwap(st, nil) {
+			forget()
+			return
+		}
+	}
+}
+
+// ClearTun ends the binding, whoever owns it. Session code uses
+// ClearTunIf with its SetTun generation instead.
 func ClearTun() {
 	current.Store(nil)
 	forget()

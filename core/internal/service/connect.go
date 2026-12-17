@@ -2,11 +2,13 @@ package service
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"github.com/armanlife/firefox-vpn-client/core/internal/logx"
 	"github.com/armanlife/firefox-vpn-client/core/internal/netstate"
 	"github.com/armanlife/firefox-vpn-client/core/internal/proxy"
+	"github.com/armanlife/firefox-vpn-client/core/internal/tun"
 )
 
 // An explicit connect owns its first wake and one retry within connectWindow.
@@ -86,8 +88,20 @@ func (d *Daemon) retryConnect(attempt *connectAttempt) {
 		if engine := d.currentEngine(); engine != nil {
 			if _, release, err := d.useController(engine, wakeForClient); err == nil {
 				release()
-				d.markConnected(engine, attempt)
-				return
+				// Wake success is not data proof: the connect completes
+				// only when a request through the actual client path
+				// (TUN listener when open, else the SOCKS listener)
+				// answers whole.
+				if d.proveConnected(engine) {
+					d.markConnected(engine, attempt)
+					return
+				}
+				select {
+				case <-attempt.ctx.Done():
+					return
+				case <-time.After(connectRetryDelay):
+				}
+				continue
 			}
 		}
 		select {
@@ -172,4 +186,54 @@ func (d *Daemon) RetryNow() {
 	if controller := engine.currentController(); controller != nil {
 		controller.RetryNow()
 	}
+}
+
+// socksOpener opens tunnels through a SOCKS5 listener, the path real
+// clients take, instead of through the controller directly.
+type socksOpener struct{ dial tun.Dialer }
+
+func (o socksOpener) OpenTunnel(authority string) (net.Conn, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), proxy.ConnectionTestTimeout)
+	defer cancel()
+	return o.dial(ctx, authority)
+}
+
+// proofOpener is the opener connection tests run through: the TUN
+// listener with its login when the TUN is up (the system-wide path),
+// otherwise the engine's SOCKS listener with the configured login (the
+// system-proxy path). It proves listener, authentication, routing and
+// tunnel together. Nil when neither listener exists.
+func (d *Daemon) proofOpener(engine *proxyEngine) socksOpener {
+	d.tun.mu.Lock()
+	ln := d.tun.listener
+	d.tun.mu.Unlock()
+	if ln != nil {
+		user, password := d.tunCredentials()
+		if dial, err := tun.SOCKS5Dialer(ln.Addr().String(), user, password); err == nil {
+			return socksOpener{dial: dial}
+		}
+	}
+	if engine == nil || engine.listener == nil {
+		return socksOpener{}
+	}
+	addr := engine.listener.Addr().String()
+	if host, port, err := net.SplitHostPort(addr); err == nil {
+		if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+			addr = net.JoinHostPort("127.0.0.1", port)
+		}
+	}
+	dial, err := tun.SOCKS5Dialer(addr, engine.cfg.Proxy.Username, engine.cfg.Proxy.Password)
+	if err != nil {
+		return socksOpener{}
+	}
+	return socksOpener{dial: dial}
+}
+
+// proveConnected runs one strict test through the actual client path.
+func (d *Daemon) proveConnected(engine *proxyEngine) bool {
+	opener := d.proofOpener(engine)
+	if opener.dial == nil {
+		return false
+	}
+	return proxy.RunConnectionTest(opener, proxy.ConnectionTestURL, 0, proxy.ConnectionTestTimeout).OK
 }

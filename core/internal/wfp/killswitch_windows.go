@@ -63,6 +63,13 @@ func ArmKillSwitch(r KillSwitchRules) error {
 	if err := ValidateKillSwitchRules(r); err != nil {
 		return err
 	}
+	if r.InterfaceLUID == 0 {
+		luid, err := interfaceLUID(r.Interface)
+		if err != nil {
+			return fmt.Errorf("the tunnel adapter's LUID: %w", err)
+		}
+		r.InterfaceLUID = luid
+	}
 	engine, err := openKillSwitchEngine()
 	if err != nil {
 		return err
@@ -93,6 +100,16 @@ func ArmKillSwitch(r KillSwitchRules) error {
 		return fmt.Errorf("committing the kill-switch filters: %w", err)
 	}
 	commit = true
+	// Read back: a partial ruleset must not stand as "armed". Remove
+	// it and fail, rather than leave a guard with a hole (or a brick).
+	st, err := KillSwitchState()
+	if err != nil {
+		return fmt.Errorf("reading the kill switch back: %w", err)
+	}
+	if !st.Armed || st.InterfaceLUID != r.InterfaceLUID {
+		_ = DisarmKillSwitch()
+		return errors.New("killswitch: the installed ruleset does not read back complete; it was removed")
+	}
 	return nil
 }
 
@@ -121,6 +138,14 @@ func DisarmKillSwitch() error {
 		return fmt.Errorf("committing the kill-switch removal: %w", err)
 	}
 	commit = true
+	// Read back: disarm is done only when nothing of ours remains.
+	st, err := KillSwitchState()
+	if err != nil {
+		return fmt.Errorf("reading the kill switch back: %w", err)
+	}
+	if st.Present {
+		return errors.New("killswitch: rules remain after disarm")
+	}
 	return nil
 }
 
@@ -145,18 +170,55 @@ func KillSwitchState() (KillSwitchStatus, error) {
 	if err != nil {
 		return KillSwitchStatus{}, err
 	}
-	names := make([]string, 0, len(found))
-	var ifaceIndex uint32
+	obs := make([]killSwitchObservation, 0, len(found))
 	for _, f := range found {
-		names = append(names, f.name)
+		o := killSwitchObservation{Name: f.name, V6: f.layer == fwpmLayerALEAuthConnectV6}
 		if f.name == killSwitchInterfacePermitName {
-			if idx, ok := f.interfaceIndex(); ok {
-				ifaceIndex = idx
+			if luid, ok := f.interfaceLUID(); ok {
+				o.InterfaceLUID = luid
 			}
 		}
+		obs = append(obs, o)
 	}
-	return killSwitchStatusFromNames(names, ifaceIndex), nil
+	st := killSwitchStatusFromObservations(obs)
+	if st.InterfaceLUID != 0 {
+		if idx, err := interfaceIndex(st.InterfaceLUID); err == nil {
+			st.InterfaceIndex = idx
+		}
+	}
+	return st, nil
 }
+
+// interfaceLUID resolves an interface index to its LUID
+// (ConvertInterfaceIndexToLuid, iphlpapi).
+func interfaceLUID(index uint32) (uint64, error) {
+	var luid uint64
+	r, _, errno := procConvertInterfaceIndexToLuid.Call(uintptr(index), uintptr(unsafe.Pointer(&luid)))
+	if r != 0 {
+		return 0, errno
+	}
+	if luid == 0 {
+		return 0, errors.New("the interface has no LUID")
+	}
+	return luid, nil
+}
+
+// interfaceIndex resolves a LUID back to the current index
+// (ConvertInterfaceLuidToIndex); it fails when the adapter is gone.
+func interfaceIndex(luid uint64) (uint32, error) {
+	var index uint32
+	r, _, errno := procConvertInterfaceLuidToIndex.Call(uintptr(unsafe.Pointer(&luid)), uintptr(unsafe.Pointer(&index)))
+	if r != 0 {
+		return 0, errno
+	}
+	return index, nil
+}
+
+var (
+	iphlpapi                        = windows.NewLazySystemDLL("iphlpapi.dll")
+	procConvertInterfaceIndexToLuid = iphlpapi.NewProc("ConvertInterfaceIndexToLuid")
+	procConvertInterfaceLuidToIndex = iphlpapi.NewProc("ConvertInterfaceLuidToIndex")
+)
 
 // openKillSwitchEngine opens a NON-dynamic session (flags 0 —
 // contrast Start's fwpmSessionFlagDynamic): objects created
@@ -251,11 +313,16 @@ func addKillSwitchFilters(engine windows.Handle, r KillSwitchRules) error {
 				conditionValue: fwpValue0{typ: fwpUint32, value: fwpConditionFlagIsLoopback},
 			}}
 		case KillSwitchConditionInterface:
+			// FWPM_CONDITION_IP_LOCAL_INTERFACE takes a pointer to
+			// the LUID (FWP_UINT64); the LUID, unlike the index, is
+			// never reused by a physical adapter.
+			luid := rule.InterfaceLUID
 			conditions = []fwpmFilterCondition0{{
-				fieldKey:       fwpmConditionLocalInterfaceIndex,
+				fieldKey:       fwpmConditionIPLocalInterface,
 				matchType:      fwpMatchEqual,
-				conditionValue: fwpValue0{typ: fwpUint32, value: uintptr(rule.Interface)},
+				conditionValue: fwpValue0{typ: fwpUint64, value: uintptr(unsafe.Pointer(&luid))},
 			}}
+			defer runtime.KeepAlive(luid)
 		case KillSwitchConditionNone:
 			conditions = nil
 		}
@@ -267,10 +334,9 @@ func addKillSwitchFilters(engine windows.Handle, r KillSwitchRules) error {
 		// — the filter is static: it survives the arm verb's
 		// session close (the one-shot helper exits) and a crash,
 		// but dies when BFE stops, i.e. on reboot.
+		// No CLEAR_ACTION_RIGHT: program permits must not override
+		// every lower sublayer (the user's firewall included).
 		flags := uint32(0)
-		if rule.HardPermit {
-			flags |= fwpmFilterFlagClearActionRight
-		}
 		for _, layer := range both {
 			filterName, _ := windows.UTF16PtrFromString(rule.Name)
 			f := fwpmFilter0{
@@ -327,16 +393,18 @@ func removeKillSwitchLocked(engine windows.Handle) error {
 type killSwitchFilter struct {
 	id         uint64
 	name       string
+	layer      windows.GUID
 	conditions []fwpmFilterCondition0
+	luidBox    *uint64
 }
 
-// interfaceIndex returns the tunnel interface index this
-// filter permits, when it is the interface permit.
-func (f killSwitchFilter) interfaceIndex() (uint32, bool) {
-	for _, c := range f.conditions {
-		if c.fieldKey == fwpmConditionLocalInterfaceIndex {
-			return uint32(c.conditionValue.value), true
-		}
+// interfaceLUID returns the tunnel adapter LUID this filter permits,
+// when it is the interface permit. The enumerated FWP_UINT64 value is
+// a pointer to the LUID; copy it out before the enumeration is freed
+// (listKillSwitchFilters does).
+func (f killSwitchFilter) interfaceLUID() (uint64, bool) {
+	if f.luidBox != nil {
+		return *f.luidBox, true
 	}
 	return 0, false
 }
@@ -396,10 +464,19 @@ func listKillSwitchFilters(engine windows.Handle) ([]killSwitchFilter, error) {
 			if !strings.HasPrefix(name, KillSwitchNamePrefix) {
 				continue
 			}
-			kf := killSwitchFilter{id: f.filterID, name: name}
+			kf := killSwitchFilter{id: f.filterID, name: name, layer: f.layerKey}
 			if f.numFilterConditions > 0 && f.filterCondition != nil {
 				conds := unsafe.Slice(f.filterCondition, int(f.numFilterConditions))
-				kf.conditions = append(kf.conditions, conds...)
+				for _, c := range conds {
+					if c.fieldKey == fwpmConditionIPLocalInterface && c.conditionValue.value != 0 {
+						// The enumerated FWP_UINT64 value points at
+						// the LUID; copy it out before the
+						// enumeration memory is freed.
+						luid := *(*uint64)((*fwpValuePtr)(unsafe.Pointer(&c.conditionValue)).value)
+						kf.luidBox = &luid
+					}
+					kf.conditions = append(kf.conditions, c)
+				}
 			}
 			out = append(out, kf)
 		}
@@ -423,12 +500,12 @@ func isWFPError(err error, code uint32) bool {
 // set anywhere in this file since BUILD 2059 Phase 4 (D-01):
 // the kill-switch objects are static, not persistent.
 const (
-	fwpEFilterNotFound          = 0x80320003
-	fwpEProviderNotFound        = 0x80320005
-	fwpESublayerNotFound        = 0x80320007
-	fwpmProviderFlagPersistent  = 0x1
-	fwpmSublayerFlagPersistent  = 0x1
-	fwpmFilterFlagPersistent    = 0x1
+	fwpEFilterNotFound         = 0x80320003
+	fwpEProviderNotFound       = 0x80320005
+	fwpESublayerNotFound       = 0x80320007
+	fwpmProviderFlagPersistent = 0x1
+	fwpmSublayerFlagPersistent = 0x1
+	fwpmFilterFlagPersistent   = 0x1
 )
 
 var (

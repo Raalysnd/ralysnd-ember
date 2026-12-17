@@ -35,6 +35,20 @@ type session struct {
 	// trusted pass the DNS filters: the service, the core, and (in skip
 	// mode) each skipped program whose path the client named.
 	trusted []string
+	// self and client are the always-trusted paths, kept so a programs
+	// update can rebuild trusted and refresh the filters mid-session.
+	self, client string
+	// mu serializes route, close, and filter refresh: a close racing a
+	// route waits for it and then removes what route installed, so DNS
+	// filters can never be installed after close looked (the leak that
+	// left Wi-Fi dead until the app reopened). state: 0 open, 1 routed,
+	// 2 closed. devClosed/filtersClosed make close repeatable for a
+	// placeholder closed before its device existed.
+	mu            sync.Mutex
+	state         int
+	devClosed     bool
+	filtersClosed bool
+	egressGen     uint64
 	// programs skip the VPN (programs.go); owners keeps UDP ports' ones.
 	programs atomic.Pointer[programSet]
 	owners   owners
@@ -51,7 +65,6 @@ type session struct {
 	luid   uint64
 	ctx    context.Context
 	cancel context.CancelFunc
-	once   sync.Once
 }
 
 // dialTimeout bounds a connection through the core, which may first wake
@@ -68,7 +81,7 @@ var adapterCheck = 2 * time.Second
 // outside the adapter, as the core's do; replaced in tests.
 var (
 	setEgress   = egress.SetTun
-	clearEgress = egress.ClearTun
+	clearEgress = egress.ClearTunIf
 	// dialDirect connects a program that skips the VPN directly, a name
 	// through the physical network's DNS.
 	dialDirect tun.Dialer = func(ctx context.Context, target string) (net.Conn, error) {
@@ -101,6 +114,8 @@ func newSession(s *Server, owner *tunapi.Conn, client string, protocol int, m tu
 		},
 		protocol: protocol,
 		trusted:  []string{s.cfg.Self, client},
+		self:     s.cfg.Self,
+		client:   client,
 		ctx:      ctx,
 		cancel:   cancel,
 	}
@@ -151,25 +166,60 @@ func newSession(s *Server, owner *tunapi.Conn, client string, protocol int, m tu
 		cancel()
 		return nil, err
 	}
-	setEgress(sess.index, sess.luid)
+	sess.egressGen = setEgress(sess.index, sess.luid)
 	return sess, nil
 }
 
 func (s *session) iface() (string, uint32, uint64) { return s.name, s.index, s.luid }
 
-// route starts the stack and the routes, then the DNS filters, and
-// watches the adapter.
+// route starts the DNS filters first (fail-closed: DNS is blocked or
+// hijacked before any route can carry it out), then the stack and the
+// routes, and watches the adapter. A second route on a routed session is
+// a no-op success, never a reason to tear the healthy TUN down; route
+// after close is an error. mu is held throughout, so a concurrent close
+// runs strictly after and removes everything installed here.
 func (s *session) route() error {
-	if err := s.dev.Start(); err != nil {
-		return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch s.state {
+	case 1:
+		return nil
+	case 2:
+		return errors.New("the TUN session is closed")
 	}
-	filters, err := s.server.startFilters(s.index, s.trusted, s.noIPv6)
+	filters, err := s.server.startFilters(s.index, s.luid, s.trusted, s.noIPv6)
 	if err != nil {
 		return err
 	}
-	s.filters = filters
+	s.filters, s.filtersClosed = filters, false
+	if err := s.dev.Start(); err != nil {
+		_ = filters.Close()
+		s.filters, s.filtersClosed = nil, true
+		return err
+	}
+	s.state = 1
 	go s.watch()
 	return nil
+}
+
+// refreshFiltersLocked replaces the DNS filters with ones trusting the
+// current program list. The new filters start before the old close, so
+// there is no unfiltered window; on failure the old filters stay and the
+// error is logged, never silently stale. Caller holds mu; routed only.
+func (s *session) refreshFiltersLocked() {
+	if s.state != 1 {
+		return
+	}
+	filters, err := s.server.startFilters(s.index, s.luid, s.trusted, s.noIPv6)
+	if err != nil {
+		logx.Error("refreshing the DNS filters failed; the previous filters stay err=%s", logx.Err(err))
+		return
+	}
+	old := s.filters
+	s.filters, s.filtersClosed = filters, false
+	if old != nil {
+		_ = old.Close()
+	}
 }
 
 // watch ends the session when the adapter goes away (disabled in the
@@ -191,27 +241,35 @@ func (s *session) watch() {
 }
 
 // close removes the routes and the adapter first, then the filters, so
-// DNS never leaves while the adapter still carries the traffic.
+// DNS never leaves while the adapter still carries the traffic. It is
+// repeatable: a placeholder closed before its device existed does not
+// consume the cleanup of the real session.
 func (s *session) close() {
-	s.once.Do(func() {
-		if s.cancel != nil {
-			s.cancel()
+	s.mu.Lock()
+	s.state = 2
+	dev, filters := s.dev, s.filters
+	closeDev := dev != nil && !s.devClosed
+	closeFilters := filters != nil && !s.filtersClosed
+	s.devClosed, s.filtersClosed = true, true
+	gen := s.egressGen
+	s.mu.Unlock()
+	if s.cancel != nil {
+		s.cancel()
+	}
+	if closeDev {
+		if err := dev.Close(); err != nil {
+			logx.Warn("closing the TUN adapter failed err=%s", logx.Err(err))
 		}
-		if s.dev != nil {
-			if err := s.dev.Close(); err != nil {
-				logx.Warn("closing the TUN adapter failed err=%s", logx.Err(err))
-			}
-			clearEgress()
+		clearEgress(gen)
+	}
+	if closeFilters {
+		if err := filters.Close(); err != nil {
+			logx.Warn("removing the DNS filters failed err=%s", logx.Err(err))
 		}
-		if s.filters != nil {
-			if err := s.filters.Close(); err != nil {
-				logx.Warn("removing the DNS filters failed err=%s", logx.Err(err))
-			}
-		}
-		if s.dev != nil {
-			logx.Info("TUN stopped")
-		}
-	})
+	}
+	if closeDev {
+		logx.Info("TUN stopped")
+	}
 }
 
 // forward carries an app's connection from src to dst: DNS over TCP is
