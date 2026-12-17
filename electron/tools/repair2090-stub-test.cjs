@@ -122,14 +122,45 @@ check('token: host API token rotates with grace cookie re-issue',
   /15 \* 60 \* 1000/.test(httpApiSrc) &&
   /60 \* 1000/.test(httpApiSrc) &&
   /previousToken/.test(httpApiSrc));
+/* CI 49993248750 (T12 engine-configs write false on Windows):
+ * the icacls shape is GONE. Its grant syntax was legal, but
+ * the current user was named USERDOMAIN\USERNAME (name→SID
+ * lookup fails for AzureAD/Microsoft accounts and CI/service
+ * contexts), /inheritance:r+/grant:r left other explicit
+ * ACEs standing, the child's diagnostic was discarded — and
+ * in the contract harness the sliced block referenced
+ * module-scope os/require that were never passed, so icacls
+ * never even ran. Pin the replacement: TokenUser SID +
+ * protected-store SDDL exact DACL (SY+BA+user, OICI, FA,
+ * D:P) + read-back verify + staged diagnostic refusal, and
+ * main-blocks passing the REAL deps into the slice. */
+const mainBlocksSrc = read('electron/tools/main-blocks.cjs');
 check('engine config: ACL restricted before write, refuse on failure',
   /restrictEngineConfigDir/.test(mainSrc) &&
-  /icacls\.exe'/.test(mainSrc) &&
-  /could not restrict the engine-configs folder ACL/.test(mainSrc));
-/* CI 49976689079: the icacls spawn must stay ASYNC (fix2050 §I
- * sync-spawn audit) — writeEngineConfig is async, awaits the ACL
- * promise before writing, and main.js carries no sync spawn. */
-check('engine config: icacls ACL spawn is async + awaited, no sync spawn in main.js',
+  /could not restrict the engine-configs folder ACL \[stage=/.test(mainSrc) &&
+  /refusing to write a credential config there/.test(mainSrc));
+check('engine config: no icacls spawn, no USERDOMAIN name lookup',
+  !/'icacls\.exe'/.test(mainSrc) &&
+  !/process\.env\.USERDOMAIN/.test(mainSrc) &&
+  !/process\.env\.USERNAME/.test(mainSrc) &&
+  !/os\.userInfo\(\)/.test(mainSrc));
+check('engine config: TokenUser SID + exact SDDL DACL + read-back verify',
+  /probeTokenUserSid\(\)/.test(mainSrc) &&
+  /isUserSid\(userSid\)/.test(mainSrc) &&
+  mainSrc.includes("'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;' + userSid + ')'") &&
+  /protector\.applySddl\(dir, sddl\)/.test(mainSrc) &&
+  /protector\.verifyProtected\(dir\)/.test(mainSrc) &&
+  mainSrc.includes("fail('token-user-sid'") &&
+  mainSrc.includes("fail('apply-sddl'") &&
+  mainSrc.includes("fail('verify'"));
+check('engine config: contract harness passes the real ACL deps into the slice',
+  mainBlocksSrc.includes("require('../host/host-log')") &&
+  mainBlocksSrc.includes("require('../host/protected-store')") &&
+  /'probeTokenUserSid', 'isUserSid', 'createProtector'/.test(mainBlocksSrc));
+/* CI 49976689079: no sync spawn (fix2050 §I sync-spawn audit)
+ * — writeEngineConfig is async, awaits the ACL promise before
+ * writing, and main.js carries no sync spawn. */
+check('engine config: ACL awaited before write, no sync spawn in main.js',
   /async function writeEngineConfig\(opts\)/.test(mainSrc) &&
   /await restrictEngineConfigDir\(dir\);/.test(mainSrc) &&
   !/\b(?:spawnSync|execSync|execFileSync)\s*\(/.test(mainSrc));

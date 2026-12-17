@@ -1762,7 +1762,10 @@ test('T12 meta + updater + shell.open + dialog routes + engine-configs', async (
   eq(imp.json.result.data.settings.contract, 'T11', 'backup import returns the stored data');
   /* Engine configs: write + refusals. */
   const cfg = await api('POST', '/api/engine-configs', { name: 'singbox-config.json', text: '{"log":{}}' });
-  eq(cfg.json.ok, true, 'engine-configs write answers');
+  /* REPAIR 2090 (CI 49993248750): carry the refusal body in
+   * the assertion — a bare ok=false hid the ACL stage/error
+   * that restrictEngineConfigDir now names. */
+  eq(cfg.json.ok, true, 'engine-configs write answers: ' + JSON.stringify(cfg.json).slice(0, 400));
   ok(String(cfg.json.result.path).endsWith(path.join('engine-configs', 'singbox-config.json')), 'engine-configs returns the absolute path');
   const trav = await api('POST', '/api/engine-configs', { name: '../evil.json', text: 'x' });
   eq(trav.json.ok, false, 'engine-configs traversal refuses');

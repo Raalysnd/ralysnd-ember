@@ -163,10 +163,24 @@ function loadMainHandlers(mainSrc, stubs) {
   /* appRoot reads main.js's own __dirname (path.join(__dirname,
    * '..') in dev); a `new Function` body has no module scope, so
    * pass the real electron dir as a parameter of the same name. */
+  /* REPAIR 2090 (CI 49993248750): the writecfg slice
+   * (restrictEngineConfigDir) references main.js's module-scope
+   * imports probeTokenUserSid / isUserSid / createProtector.
+   * A `new Function` body has no module scope, so they must be
+   * parameters — pass the REAL host implementations (the
+   * scrubLogTextAsync pattern in loadMainBlocks), never stubs:
+   * on Windows CI the T12 engine-configs leg then exercises
+   * the real TokenUser-SID probe + SDDL DACL pin + read-back.
+   * The old icacls shape referenced module-scope `os` and
+   * `require` the same way, which is why T12 answered false
+   * on Windows without icacls ever running. */
+  const { probeTokenUserSid, isUserSid } = require('../host/host-log');
+  const { createProtector } = require('../host/protected-store');
   const fn = new Function('__dirname', 'app', 'dialog', 'safeStorage', 'session', 'shell', 'globalShortcut',
     'fetch', 'net', 'fs', 'path', 'https', 'tls', 'emitSvcEvent', 'refreshTray', 'win', 'SHOOT',
-    'mozillaDashboardPort', code);
+    'mozillaDashboardPort', 'probeTokenUserSid', 'isUserSid', 'createProtector', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.dialog, s.safeStorage, s.session, s.shell, s.globalShortcut,
     s.fetch, s.net, s.fs, s.path, s.https, s.tls || require('tls'), s.emitSvcEvent, s.refreshTray,
-    s.win == null ? null : s.win, !!s.SHOOT, s.mozillaDashboardPort);
+    s.win == null ? null : s.win, !!s.SHOOT, s.mozillaDashboardPort,
+    probeTokenUserSid, isUserSid, createProtector);
 }

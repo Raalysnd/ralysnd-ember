@@ -32,7 +32,9 @@ const SHOOT = process.argv.includes('--shoot') || process.env.EMBER_SHOOT === '1
  * callback runs inside a per-manager exception boundary and
  * the last-resort policy is log → sync settle → exit (R-01). */
 const { HostLog, readServiceLogTail, clearServiceLog: clearServiceLogImpl,
-  exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync } = require('./host/host-log');
+  exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync,
+  probeTokenUserSid, isUserSid } = require('./host/host-log');
+const { createProtector } = require('./host/protected-store');
 /* BUILD 2062 (O-6): thin local binding for the dep-wiring lock (T18/H3
  * only recognises a `function <name>` / `const <name>` binding in this
  * file — a destructured import does not count). Behaviour is the
@@ -2330,39 +2332,82 @@ async function backupImport() {
  * process. If the ACL cannot be set the write REFUSES: a
  * credential file is never left in a folder whose protection
  * could not be established.
- * ASYNC (fix2050 §I sync-spawn audit): icacls is spawned with
- * execFile and awaited — a synchronous spawn blocked the main
- * thread for the child's whole life (up to the 15 s timeout),
- * freezing the UI on the connect path. The per-directory
- * promise is cached while in flight and after success, so
- * concurrent writes share one icacls run and later writes skip
- * it; on failure the cache entry is dropped before rejecting,
- * so every waiter refuses and a later write retries. */
+ * REPAIR 2090 (CI 49993248750, T12 engine-configs write
+ * answered false on Windows): the previous shape spawned
+ * icacls with `/inheritance:r` + three `/grant:r …:(OI)(CI)F`
+ * clauses. That syntax is textbook (multiple /grant:r clauses
+ * are legal, (OI)(CI) is object+container inherit, and the
+ * `*S-1-5-…` form is the correct language-independent SID
+ * form for SYSTEM/Administrators) — but the CURRENT USER was
+ * named `USERDOMAIN\USERNAME`, and a name lookup is the
+ * fragile part: AzureAD/Microsoft-account sign-ins, a renamed
+ * account, or a service/CI context where USERDOMAIN is not
+ * the account's authority all fail icacls' name→SID mapping,
+ * and the child's own diagnostic line was discarded (only
+ * execFile's generic "Command failed" survived). Worse,
+ * /inheritance:r + /grant:r leaves any OTHER trustee's
+ * explicit ACE in place — it never pinned the exact DACL.
+ * (On CI the spawn was never even reached: the contract
+ * suite evaluates this block sliced out of main.js, where
+ * the module-scope `os`/`require` the old code referenced
+ * are not in scope — ReferenceError, write refused. The
+ * harness now passes the real deps, see main-blocks.cjs.)
+ * The fix is the codebase's proven shape for exactly this
+ * DACL (protected-store applySddl, as host-log's 2069 DACL):
+ * no spawn at all (fix2050 §I), the current user by TokenUser
+ * SID — the person's own SID even when elevated, so the ACE
+ * survives elevation changes, unlike OW which resolves to
+ * Administrators for an elevated-created directory — and an
+ * SDDL protected DACL naming exactly SYSTEM +
+ * Administrators + that SID, object+container inherit, full
+ * control, inheritance cut (D:P). The result is READ BACK
+ * (SE_DACL_PROTECTED) before the write proceeds; any stage
+ * failing refuses the write with the stage and the
+ * underlying error (incl. the Win32 rc) in the message.
+ * The per-directory promise is cached while in flight and
+ * after success, so concurrent writes share one pass and
+ * later writes skip it; on failure the cache entry is
+ * dropped, so every waiter refuses and a later write
+ * retries. */
 const engineConfigDirAclDone = new Map(); /* dir -> Promise<void> */
 function restrictEngineConfigDir(dir) {
   if (process.platform !== 'win32') return Promise.resolve();
   const cached = engineConfigDirAclDone.get(dir);
   if (cached) return cached;
-  const user = (process.env.USERDOMAIN && process.env.USERNAME)
-    ? process.env.USERDOMAIN + '\\' + process.env.USERNAME
-    : os.userInfo().username;
-  const { execFile } = require('child_process');
-  const pending = new Promise((resolve, reject) => {
-    execFile(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'icacls.exe'),
-      [dir, '/inheritance:r',
-        '/grant:r', '*S-1-5-18:(OI)(CI)F',
-        '/grant:r', '*S-1-5-32-544:(OI)(CI)F',
-        '/grant:r', user + ':(OI)(CI)F'],
-      { windowsHide: true, timeout: 15000 },
-      (e) => {
-        if (e) {
-          engineConfigDirAclDone.delete(dir);
-          reject(new Error('could not restrict the engine-configs folder ACL (' +
-            String((e && e.message) || e) + ') — refusing to write a credential config there'));
-        } else resolve();
-      });
-  });
+  const fail = (stage, detail) => new Error(
+    'could not restrict the engine-configs folder ACL [stage=' + stage +
+    ' dir=' + dir + ' ' + detail +
+    '] — refusing to write a credential config there');
+  const pending = (async () => {
+    let userSid = null;
+    try { userSid = probeTokenUserSid(); }
+    catch (e) { throw fail('token-user-sid', 'probe threw: ' + String((e && e.message) || e)); }
+    if (!isUserSid(userSid)) {
+      throw fail('token-user-sid', 'probe returned no user SID (got ' +
+        JSON.stringify(userSid == null ? null : String(userSid)) + ')');
+    }
+    const sddl = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;' + userSid + ')';
+    const protector = createProtector({});
+    let applyErr = null;
+    try { applyErr = protector.applySddl(dir, sddl); }
+    catch (e) { applyErr = e; }
+    if (applyErr) {
+      throw fail('apply-sddl', 'userSid=' + userSid + ' sddl=' + sddl + ' error=' +
+        String((applyErr && applyErr.message) || applyErr));
+    }
+    let verdict = null;
+    try { verdict = protector.verifyProtected(dir); }
+    catch (e) { throw fail('verify', 'userSid=' + userSid + ' read-back threw: ' + String((e && e.message) || e)); }
+    if (!verdict || verdict.known !== true || verdict.protected !== true) {
+      throw fail('verify', 'userSid=' + userSid + ' known=' +
+        String(!!(verdict && verdict.known)) + ' protected=' +
+        String(!!(verdict && verdict.protected)));
+    }
+  })();
   engineConfigDirAclDone.set(dir, pending);
+  pending.catch(() => {
+    if (engineConfigDirAclDone.get(dir) === pending) engineConfigDirAclDone.delete(dir);
+  });
   return pending;
 }
 async function writeEngineConfig(opts) {
