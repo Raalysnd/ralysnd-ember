@@ -177,6 +177,23 @@ function main() {
         'L1 compound scrub keeps prose: ' + line,
         scrubChildLineForDisk(line) + ' | ' + scrubLogLineForExport(line));
     }
+    /* REPAIR 2094 (CI 50227078074): an account-labelled email
+     * is redacted whole, domain included — Go scrubLogLine
+     * gives 'account **** failed' (repair2092_test.go); disk,
+     * export and renderer must likewise hide both the local
+     * part and the domain, export === renderer. */
+    {
+      const line = 'account hamid@yahoo.com failed';
+      const disk = scrubChildLineForDisk(line);
+      const exp = scrubLogLineForExport(line);
+      const rep = scrubReportLogLine(line);
+      ok(!disk.includes('hamid') && !disk.includes('yahoo') &&
+         !exp.includes('hamid') && !exp.includes('yahoo') &&
+         !rep.includes('hamid') && !rep.includes('yahoo') &&
+         exp === rep,
+        'account email fully redacted (disk/export/renderer)',
+        disk + ' | ' + exp + ' | ' + rep);
+    }
     /* Perf: compound-shaped lines at the disk cap stay bounded
      * (grammar runs are segment/count bounded; sample capped). */
     const compoundShapes = [

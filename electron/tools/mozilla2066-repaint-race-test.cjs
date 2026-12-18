@@ -276,6 +276,13 @@ function makeHarness(src) {
      * outside the extracted region in app.js; sandbox globals
      * stand in, shared by reference so tests can arm/inspect
      * the pending timer the sign-out completion must retire. */
+    /* REPAIR 2094 final5 M-1: prepare gate globals live
+     * outside the extracted region; kill switch off shape. */
+    killSwitchAnyCoveredBusy: () => false,
+    KILLSWITCH_ENGINES: ['v2ray', 'mozilla', 'lantern'],
+    killSwitchPhase: {},
+    killSwitchGateConnect: async () => {},
+    killSwitchReleasePrepareGuard: () => false,
     autoReconnectState: { timer: null, attempts: 0, engine: null },
     autoReconnectWasLive: {},
     userStoppedEngine: {},

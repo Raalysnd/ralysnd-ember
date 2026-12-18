@@ -351,7 +351,39 @@ class MozillaCoreApi {
         signal: controller.signal,
         redirect: 'manual',
       });
-      const text = await res.text();
+      /* REPAIR 2094 final5 L-4: cap the response at the
+       * driver boundary. res.text() buffered and JSON.parse
+       * walked an unbounded body — a broken/hostile core
+       * answering /api/logs with a multi-million-entry array
+       * froze the main thread in one parse. Stream with a
+       * byte cap (the real ring is 2000 entries x 2 KB, so
+       * 8 MB is generous headroom for every route) and abort
+       * past it; logs() additionally caps entry count. */
+      const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
+      let text = '';
+      if (res.body && typeof res.body.getReader === 'function') {
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let total = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_RESPONSE_BYTES) {
+            try { await reader.cancel(); } catch {}
+            throw new MozillaCoreUnavailable('notAnswering',
+              'oversized answer from the Mozilla core (>8 MB) — refused');
+          }
+          text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+      } else {
+        text = await res.text();
+        if (text.length > MAX_RESPONSE_BYTES) {
+          throw new MozillaCoreUnavailable('notAnswering',
+            'oversized answer from the Mozilla core (>8 MB) — refused');
+        }
+      }
       let decoded = null;
       if (text) {
         try {
@@ -612,7 +644,12 @@ class MozillaCoreApi {
   // Logs replace the deleted file tailer (delta study M-3).
   async logs(after) {
     const view = await this._json('GET', `/api/logs?after=${Number(after) || 0}`);
-    return Array.isArray(view.entries) ? view.entries : [];
+    const entries = Array.isArray(view.entries) ? view.entries : [];
+    /* L-4 entry cap: newest 1000 only (the host tick emits
+     * at most 200; the cursor still advances past the
+     * dropped older entries because the newest carry the
+     * highest ids). */
+    return entries.length > 1000 ? entries.slice(-1000) : entries;
   }
   async connections() {
     const view = await this._json('GET', '/api/connections');

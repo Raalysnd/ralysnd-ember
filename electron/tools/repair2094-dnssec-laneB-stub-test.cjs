@@ -302,6 +302,7 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
       paintHome: () => {},
       ENGINE_LABEL: { v2ray: 'V2Ray', mozilla: 'Mozilla', lantern: 'Lantern' },
       killSwitchCovered: (e) => ['v2ray', 'mozilla', 'lantern'].includes(e),
+      KILLSWITCH_ENGINES: ['v2ray', 'mozilla', 'lantern'],
       killSwitchPhase: {}, killSwitchArmFailed: {}, killSwitchTeardownInFlight: {},
       isConnectedWord: (w) => String(w || '').toLowerCase() === 'connected',
       engineState: { get: () => S.word },
@@ -444,6 +445,7 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
     const ctx = {
       settingGet: (k) => S.settings[k],
       activeSysproxyServer: 'socks=127.0.0.1:10808',
+      mozillaSysproxyBad: false,
       killSwitchPhase: {}, killSwitchArmFailed: {}, killSwitchTeardownInFlight: {},
     };
     const code = slice(appSrc, 'function homeDnsProof', 'function paintHome()');

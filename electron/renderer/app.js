@@ -599,7 +599,12 @@ async function killSwitchArm(engine, pending) {
   if (!killSwitchCovered(engine)) return true;
   if (settingGet('killSwitch') !== true) return true;
   try {
-    await killSwitchCall('killswitch.arm', pending ? { engine, pending: true } : { engine });
+    /* REPAIR 2094 final5 (part 2): a live ByeDPI hop chains
+     * through ciadpi for the whole session — declare it so
+     * the full arm permits ciadpi instead of killing the hop
+     * at Connected. */
+    await killSwitchCall('killswitch.arm', pending ? { engine, pending: true }
+      : { engine, hop: engine === 'v2ray' && settingGet('byedpiHop') === true });
     /* Phase stamps only AFTER the helper confirms — the old
      * shape stamped 'armed' before the await, so a failed arm
      * still read as protected everywhere the phase is read. */
@@ -695,7 +700,29 @@ function killSwitchReleasePendingIfIdle(engine, reason) {
   if (killSwitchPhase[engine] !== 'pending' &&
       killSwitchPhase[engine] !== 'failed') return false;
   if (killSwitchAnyCoveredBusy()) return false;
+  /* REPAIR 2094 final5 (part 2): killSwitchDisarm clears
+   * EVERY engine's phase — releasing this engine's pending
+   * guard must never silently drop another engine's held
+   * 'armed' guard (unexpected-death protection). */
+  if (KILLSWITCH_ENGINES.some(e => e !== engine &&
+      killSwitchPhase[e] === 'armed')) return false;
   delete killSwitchPhase[engine];
+  killSwitchDisarm(reason).catch(() => {});
+  return true;
+}
+/* REPAIR 2094 final5 M-1: release a prepare-window guard
+ * (Prepare now / manual ping) once the prepare settles —
+ * only when nothing covered is busy and no engine holds an
+ * armed guard. The pending phase may sit on mozilla (the
+ * gate) or v2ray (a toggle-flip arm during the donor
+ * window); either way it is the prepare's guard to release,
+ * never a live session's. */
+function killSwitchReleasePrepareGuard(reason) {
+  if (settingGet('killSwitch') !== true) return false;
+  if (killSwitchAnyCoveredBusy()) return false;
+  if (KILLSWITCH_ENGINES.some(e => killSwitchPhase[e] === 'armed')) return false;
+  if (!KILLSWITCH_ENGINES.some(e =>
+      killSwitchPhase[e] === 'pending' || killSwitchPhase[e] === 'failed')) return false;
   killSwitchDisarm(reason).catch(() => {});
   return true;
 }
@@ -731,6 +758,13 @@ async function killSwitchUserDisconnected(engine) {
  * session; OFF releases the switch outright (user intent). */
 async function killSwitchOnToggleFlip(on) {
   if (!on) { await killSwitchDisarm('kill switch turned off in Settings'); return; }
+  /* M-1: flipping ON during a Prepare/ping donor window
+   * arms the pending guard for it (mozilla word is Idle,
+   * so the loop below would miss it). */
+  if (typeof mozillaPrepareFlights !== 'undefined' && mozillaPrepareFlights.size > 0 &&
+      !isConnectedWord(engineState.get('mozilla'))) {
+    await killSwitchArm('mozilla', true);
+  }
   for (const e of KILLSWITCH_ENGINES) {
     if (isConnectedWord(engineState.get(e))) {
       await killSwitchArm(e);
@@ -3798,6 +3832,7 @@ async function stopV2rayDonorFace(face) {
     }
   }
 }
+let mozillaSysproxyBad = false; // H-1 steady-state taken/failed flag
 function wireMozillaDonorHooks() {
   if (!CTRLS.mozilla) return;
   CTRLS.mozilla.donorStartHook = async donor => {
@@ -3813,6 +3848,28 @@ function wireMozillaDonorHooks() {
    * Mozilla page is shown (the old loop's 2 s repaint). */
   let mozPaintSig = null;
   CTRLS.mozilla.onStatusHook = (status, accounts) => {
+    /* REPAIR 2094 final5 H-1: a taken/failed system proxy
+     * mid-session must reach the renderer — the Home proof
+     * row goes red and the user is told once, on any screen.
+     * (Connect-time proof is in controllers.js; this is the
+     * steady-state guard.) */
+    try {
+      const bad = !!(status && (status.system_proxy_taken ||
+        status.system_proxy_apply_state === 'failed')) &&
+        settingGet('tunMode') === false &&
+        isConnectedWord(engineState.get('mozilla'));
+      if (bad && !mozillaSysproxyBad) {
+        mozillaSysproxyBad = true;
+        showSvcNote('Proxy mode: the Windows system proxy is no longer Ember\'s' +
+          (status.system_proxy_taken && status.system_proxy_taken.by
+            ? ' (another program: ' + status.system_proxy_taken.by + ')' : '') +
+          ' — apps may be going direct. Disconnect and reconnect, or use VPN · TUN capture mode.');
+        try { if (typeof paintHome === 'function') paintHome(); } catch {}
+      } else if (!bad && mozillaSysproxyBad) {
+        mozillaSysproxyBad = false;
+        try { if (typeof paintHome === 'function') paintHome(); } catch {}
+      }
+    } catch {}
     if (currentScreen !== 'mozilla') return;
     /* PERF: 2 s poll must not repaint an unchanged card. */
     let sig = null;
@@ -5773,7 +5830,37 @@ function mozillaPrepareTracked(opts) {
    * that prefix would otherwise pass the refusal check). */
   const token = {};
   mozillaPrepareFlights.add(token);
-  const p = (async () => CTRLS.mozilla.prepareIfNeeded(opts))();
+  /* REPAIR 2094 final5 M-1: Prepare now / manual ping reach
+   * the bootstrap donor (a real V2Ray core/TUN) outside the
+   * connect funnel, so they never passed the kill-switch
+   * gate — with the switch On, other apps' traffic/DNS went
+   * direct for the whole donor window, and an arm failure
+   * left the donor up unprotected. Callers outside the
+   * funnel pass killSwitchGate:true: the pending guard
+   * (mozilla set, donor programs permitted) lands BEFORE
+   * prepareIfNeeded can spawn anything, arm failure refuses
+   * the prepare, and the guard releases when the prepare
+   * settles (never over a busy/armed session). The connect
+   * funnel already gated before its prepare and holds the
+   * guard into the session, so it does not pass the flag. */
+  const gate = !!(opts && opts.killSwitchGate);
+  const prepareOpts = gate
+    ? Object.assign({}, opts, { killSwitchGate: undefined }) : opts;
+  const p = (async () => {
+    /* A live/in-flight covered session already holds its
+     * guard (and the donor then borrows it) — arming pending
+     * over its full ruleset would cut its interface permit
+     * and strand the pending phase. Gate only the bare
+     * prepare window. */
+    const gated = gate && !killSwitchAnyCoveredBusy() &&
+      !KILLSWITCH_ENGINES.some(e => killSwitchPhase[e] === 'armed');
+    if (gated) await killSwitchGateConnect('mozilla');
+    try {
+      return await CTRLS.mozilla.prepareIfNeeded(prepareOpts);
+    } finally {
+      if (gated) killSwitchReleasePrepareGuard('mozilla prepare/ping finished');
+    }
+  })();
   const settle = () => { mozillaPrepareFlights.delete(token); };
   p.then(settle, settle);
   return p;
@@ -6008,7 +6095,7 @@ async function paintMozillaLocations(opts) {
      * while this prepare is in flight instead of deleting
      * under it; the wrapper also refuses to start during
      * sign-out. Still the non-forced prepare (Moz-2). */
-    const verdict = await mozillaPrepareTracked();
+    const verdict = await mozillaPrepareTracked({ killSwitchGate: true });
     if (verdict && verdict.verdict === 'failed') {
       throw new Error(verdict.message || 'The Guardian pass prepare did not confirm a pass — ping did not run.');
     }
@@ -6599,7 +6686,7 @@ async function mozillaPrepare() {
   }
   /* BUILD 2066 GA (M-1R): tracked — sign-out refuses while
    * this prepare is in flight. */
-  const verdict = await mozillaPrepareTracked({ force: true });
+  const verdict = await mozillaPrepareTracked({ force: true, killSwitchGate: true });
   if (verdict && verdict.verdict === 'failed') {
     throw new Error(verdict.message || 'Bootstrap via the chosen donor failed.');
   }
@@ -6730,6 +6817,7 @@ function wireEngineSection() {
  * the safeStorage vault under the secret key 'appLockPinHash'
  * (the vault). settings.appLock (bool) arms the lock. */
 const APP_LOCK_PIN_KEY = 'appLockPinHash';
+const APP_LOCK_LEGACY_RESET_KEY = 'appLockLegacyResetRequired'; // L-3 marker (main.js)
 /* H15: true from boot until the PIN gate passes — connect
  * paths (shortcut included) refuse while locked. REPAIR 2091
  * (Low): locked from the FIRST tick — the global shortcut is
@@ -6795,6 +6883,8 @@ async function setPinFlow() {
   const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
   if (p2 !== p1) { showSvcError(new Error('PINs do not match.')); return false; }
   await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
+  /* L-3: a completed re-set clears the legacy demand. */
+  try { await secretsSet(APP_LOCK_LEGACY_RESET_KEY, ''); } catch {}
   showSvcNote('App-lock PIN set.');
   return true;
 }
@@ -6861,6 +6951,7 @@ async function wireAppLockRows() {
           showSvcError(new Error('Wrong PIN.')); return;
         }
         await secretsSet(APP_LOCK_PIN_KEY, '');
+        try { await secretsSet(APP_LOCK_LEGACY_RESET_KEY, ''); } catch {}
         await persistSetting('appLock', false);
         showSvcNote('App-lock PIN removed; app lock off.');
         render();
@@ -6901,7 +6992,13 @@ async function appLockGate() {
       });
     }
   }
-  if (!status.armed || !status.locked) { appLocked = false; return; }
+  if (!status.armed || !status.locked) {
+    appLocked = false;
+    /* L-3: session already unlocked (or lock re-armed
+     * mid-session) with a legacy demand outstanding. */
+    if (status.armed && status.legacyPin) await forceLegacyPinReset();
+    return;
+  }
   await new Promise(resolve => {
     const wrap = document.createElement('div');
     wrap.className = 'ember-dialog-wrap';
@@ -6937,6 +7034,37 @@ async function appLockGate() {
     okBtn.onclick = tryUnlock;
     input.addEventListener('keydown', e => { if (e.key === 'Enter') tryUnlock(); });
   });
+  /* REPAIR 2094 final5 L-3: nobody read legacyPin — a legacy
+   * unsalted hash upgraded silently on unlock and the same
+   * (possibly already-cracked) PIN kept guarding the app.
+   * Force a re-set now; main persists the demand until it
+   * completes, so closing the app does not dodge it. */
+  if (status.legacyPin) await forceLegacyPinReset();
+}
+async function forceLegacyPinReset() {
+  for (;;) {
+    const p1 = await emberPrompt(
+      'Your app-lock PIN was stored with an old, weak hash and may be known. ' +
+      'Set a NEW PIN (at least 4 characters) to continue:', '', 'password');
+    if (!p1 || p1.length < 4) {
+      showSvcError(new Error('A new PIN of at least 4 characters is required — the old PIN hash was weak.'));
+      continue;
+    }
+    const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
+    if (p2 !== p1) {
+      showSvcError(new Error('PINs do not match.'));
+      continue;
+    }
+    try {
+      await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
+      await secretsSet(APP_LOCK_LEGACY_RESET_KEY, '');
+    } catch (e) {
+      showSvcError(e);
+      continue;
+    }
+    showSvcNote('App-lock PIN re-set with a strong hash.');
+    return;
+  }
 }
 
 /* ---------- backup / restore (task 6; BUILD 2063 NEW-3) ----------
@@ -10853,11 +10981,42 @@ function homeDnsProof(eng, sessP) {
   if (sessP && sessP.protocol === 'custom') {
     return { text: 'Custom config DNS (audited, runs verbatim) — not Ember DNS', color: AMBER };
   }
+  /* REPAIR 2094 final5 L-2: a custom OUTBOUND runs inside
+   * Ember's generated config, but the outbound itself is
+   * verbatim — it can be a freedom (direct) outbound, so
+   * green "In-tunnel DNS" was unproven. Same amber as the
+   * full custom config. */
+  if (sessP && sessP.protocol === 'custom-outbound') {
+    return { text: 'Custom outbound (verbatim) — DNS path not Ember-proven', color: AMBER };
+  }
   if (proxyMode) {
     if (eng === 'v2ray' && !activeSysproxyServer) {
       return { text: 'System proxy NOT set — apps go direct unless configured by hand', color: RED };
     }
+    /* H-1: Mozilla Proxy gets the same red not-applied
+     * state V2Ray has — taken/failed is never amber. */
+    if (eng === 'mozilla' && mozillaSysproxyBad) {
+      return { text: 'System proxy NOT applied — apps go direct', color: RED };
+    }
     return { text: 'System-proxy apps only — apps ignoring it / own DoH go direct', color: AMBER };
+  }
+  /* L-2: an explicitly empty custom resolver on sing-box
+   * emits NO dns block and NO port-53 hijack — green was
+   * unproven. (Xray keeps its generated DNS shape.) */
+  if (eng === 'v2ray' && sessP && sessP.engine === 'singbox' &&
+      settingGet('dnsPreset') === 'custom' &&
+      !String(settingGet('remoteDns') || '').trim() &&
+      !String(settingGet('localDns') || '').trim()) {
+    return { text: 'No DNS resolver configured — sing-box has no DNS block or hijack', color: RED };
+  }
+  /* M-3 disclosure: a hostname sing-box profile resolves
+   * its server name through the pinned-IP DoH bootstrap
+   * outside the tunnel (encrypted, but the bootstrap
+   * resolver sees the name). */
+  if (eng === 'v2ray' && sessP && sessP.engine === 'singbox' &&
+      sessP.address && !/^[0-9.]+$/.test(String(sessP.address)) &&
+      !String(sessP.address).includes(':')) {
+    return { text: 'In-tunnel DNS · server name via pinned DoH bootstrap', color: AMBER };
   }
   if (settingGet('perAppEnabled') === true) {
     return settingGet('perAppMode') === 'include'
@@ -13117,6 +13276,9 @@ async function boot() {
   try { await rehydrateProfileCredentials(); } catch {}
   window.__emberSettings = store.settings || {};
   window.__appRoot = meta.appRoot || null;
+  /* REPAIR 2094 final5 L-1: a user-data DACL pin failure is
+   * named in the UI, not only in the service log. */
+  if (meta.userDataAclWarning) showSvcNote(String(meta.userDataAclWarning));
   if (meta.shoot && !(store.profiles || []).length) {
     // BUILD 2045 (scan F-5): the shoot-mode demo seeding is
     // IN-MEMORY ONLY. It used to persist the demo profiles and
@@ -13266,6 +13428,13 @@ async function boot() {
    * driver at the top of this file). */
   engineState.on((eng, word) => {
     if (!eng || !killSwitchCovered(eng)) return;
+    /* M-1: donor scaffolding words are not a user V2Ray
+     * session — the mozilla pending guard (connect gate /
+     * prepare gate) already permits the donor programs, and
+     * a donor Connected full-arming v2ray would replace that
+     * guard and strand an 'armed' phase after Prepare/ping
+     * (machine blocked, no session to disconnect). */
+    if (eng === 'v2ray' && v2rayDonorScaffolding) return;
     const w = String(word || '').trim().toLowerCase();
     /* Arm when a connect STARTS, not only once Connected —
      * the connect window itself must be protected. The Go

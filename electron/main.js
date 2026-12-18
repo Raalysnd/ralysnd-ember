@@ -40,7 +40,7 @@ const { HostLog, closeAllHostLogs, readServiceLogTail, clearServiceLog: clearSer
   exportServiceLogTextAsync, EXPORT_COPY_LINES, serviceLogViewText, scrubLogTextAsync,
   scrubChildLineForDisk, isAccessLogLine,
   probeTokenUserSid, isUserSid } = require('./host/host-log');
-const { createProtector } = require('./host/protected-store');
+const { createProtector, daclUnauthorizedAces } = require('./host/protected-store');
 /* BUILD 2062 (O-6): thin local binding for the dep-wiring lock (T18/H3
  * only recognises a `function <name>` / `const <name>` binding in this
  * file — a destructured import does not count). Behaviour is the
@@ -608,20 +608,26 @@ function mozillaLogCapMessage(m) {
  * only the newest `cap`, length-capping just those.
  * Returns { msgs, total, after }. */
 function mozillaLogRetain(entries, cap, after) {
+  /* REPAIR 2094 final5 L-4: ONE backward pass (the driver
+   * now caps entries at 1000 and the response at 8 MB, so
+   * this loop is bounded at the boundary too). Collects the
+   * newest `cap` messages, counts the string total, and
+   * advances the id cursor — no second walk, no allocation
+   * for dropped entries. */
   const list = Array.isArray(entries) ? entries : [];
+  const keep = Math.max(0, cap | 0);
   let total = 0;
   let cursor = after || 0;
-  for (const e of list) {
-    if (e && typeof e.id === 'number' && e.id > cursor) cursor = e.id;
-    if (e && typeof e.message === 'string') total++;
+  const newestFirst = [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const e = list[i];
+    if (!e) continue;
+    if (typeof e.id === 'number' && e.id > cursor) cursor = e.id;
+    if (typeof e.message !== 'string') continue;
+    total++;
+    if (newestFirst.length < keep) newestFirst.push(e.message);
   }
-  let skip = Math.max(0, total - Math.max(0, cap | 0));
-  const msgs = [];
-  for (const e of list) {
-    if (!e || typeof e.message !== 'string') continue;
-    if (skip > 0) { skip--; continue; }
-    msgs.push(mozillaLogCapMessage(e.message));
-  }
+  const msgs = newestFirst.reverse().map(mozillaLogCapMessage);
   return { msgs, total, after: cursor };
 }
 async function mozillaLogScrubToDisk(lines, gen) {
@@ -999,6 +1005,7 @@ function coreDir() { return engineDir('core'); }
  * persisting after quit/reboot exactly like the log and
  * engine-config DACLs; no service, tunnel, firewall rule
  * or auto-connect. */
+let userDataAclWarning = null; // L-1: surfaced via appMeta -> renderer note, never silent
 function pinUserDataAcl(dir) {
   if (process.platform !== 'win32') return false;
   try {
@@ -1009,6 +1016,7 @@ function pinUserDataAcl(dir) {
         ': no TokenUser SID (got ' +
         JSON.stringify(userSid == null ? null : String(userSid)) +
         ') — the folder keeps its inherited ACL');
+      userDataAclWarning = 'Ember could not lock down its data folder permissions — other local accounts may be able to read Ember data. See the service log.';
       return false;
     }
     const sddl = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;' + userSid + ')';
@@ -1019,6 +1027,7 @@ function pinUserDataAcl(dir) {
       hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir + ': ' +
         String((applyErr && applyErr.message) || applyErr) +
         ' — the folder keeps its inherited ACL');
+      userDataAclWarning = 'Ember could not lock down its data folder permissions — other local accounts may be able to read Ember data. See the service log.';
       return false;
     }
     let verdict = null;
@@ -1028,6 +1037,59 @@ function pinUserDataAcl(dir) {
         ': read-back did not prove a protected DACL (known=' +
         String(!!(verdict && verdict.known)) + ' protected=' +
         String(!!(verdict && verdict.protected)) + ')');
+      userDataAclWarning = 'Ember could not verify its data folder permissions — other local accounts may be able to read Ember data. See the service log.';
+      return false;
+    }
+    /* REPAIR 2094 final5 L-1: the root D:P pin replaces
+     * INHERITED ACEs on existing children, but an EXPLICIT
+     * ACE granting another local account (e.g. on a
+     * pre-existing ember-state.json) survives it, and the
+     * protected-bit read-back cannot see it. Walk the
+     * existing tree (bounded), read each DACL's trustee
+     * list, and re-pin any entry carrying an unauthorized
+     * grant ACE. Failures and a truncated walk are named in
+     * the log AND surfaced to the UI via appMeta — never
+     * best-effort silent. New children inherit the root. */
+    const fileSddl = 'D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;' + userSid + ')';
+    let walked = 0, repaired = 0, failed = 0, truncated = false;
+    const stack = [dir];
+    while (stack.length) {
+      const cur = stack.pop();
+      let names = [];
+      try { names = fs.readdirSync(cur); } catch { continue; }
+      for (const name of names) {
+        if (walked >= 10000) { truncated = true; break; }
+        const child = path.join(cur, name);
+        let st = null;
+        try { st = fs.lstatSync(child); } catch { continue; }
+        if (st.isSymbolicLink()) continue; // never follow links out of the tree
+        walked++;
+        if (st.isDirectory()) stack.push(child);
+        let read = null;
+        try { read = protector.readDacl(child); } catch { read = null; }
+        if (!read || !read.known || !read.parsed) continue;
+        const bad = daclUnauthorizedAces(read.parsed, userSid);
+        if (!bad || !bad.length) continue;
+        let err = null;
+        try { err = protector.applySddl(child, st.isDirectory() ? sddl : fileSddl); }
+        catch (e) { err = e; }
+        if (err) {
+          failed++;
+          hostLog.log('ember-host: user-data child DACL repair FAILED for ' + child +
+            ': ' + String((err && err.message) || err));
+        } else repaired++;
+      }
+      if (truncated) break;
+    }
+    if (repaired || failed || truncated) {
+      hostLog.log('ember-host: user-data DACL child sweep: walked=' + walked +
+        ' repaired=' + repaired + ' failed=' + failed +
+        (truncated ? ' TRUNCATED at 10000 entries' : ''));
+    }
+    if (failed || truncated) {
+      userDataAclWarning = 'Ember could not fully lock down its data folder permissions (' +
+        (failed ? failed + ' item(s) could not be repaired' : 'the folder is too large to sweep fully') +
+        ') — other local accounts may be able to read some Ember data. See the service log.';
       return false;
     }
     return true;
@@ -1588,10 +1650,23 @@ function vaultValuesNeedingValidation(values, validated) {
   }
   return need;
 }
+/* REPAIR 2094 final5 M-5 (fingerprint leg): the fingerprint
+ * (mtime+size, the pair readSecrets' cache already trusts)
+ * of the vault file last validated AND copied to .bak. An
+ * unchanged file skips the read+parse+copy entirely — the
+ * .bak already holds exactly it. */
+let vaultBackupFingerprint = null;
 function backupVaultFile() {
   try {
     const f = secretsFile();
     if (!fs.existsSync(f)) return true;
+    const st = fs.statSync(f);
+    if (vaultBackupFingerprint &&
+        vaultBackupFingerprint.mtimeMs === st.mtimeMs &&
+        vaultBackupFingerprint.size === st.size &&
+        fs.existsSync(f + '.bak')) {
+      return true;
+    }
     const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
     const values = Object.values(parsed);
@@ -1602,8 +1677,59 @@ function backupVaultFile() {
     }
     fs.copyFileSync(f, f + '.bak');
     vaultValidatedCiphertexts = new Set(values);
+    vaultBackupFingerprint = { mtimeMs: st.mtimeMs, size: st.size };
     return true;
   } catch { return false; }
+}
+/* REPAIR 2094 final5 M-5 (warm leg): the validated set and
+ * the plaintext fingerprints start EMPTY every launch, so
+ * the first write of a session decrypt-validated the whole
+ * vault synchronously (backupVaultFile) and the first bulk
+ * resend decrypt-compared every entry — a multi-thousand-
+ * entry vault froze the main thread on first import/persist
+ * after every launch, steady state notwithstanding. Warm
+ * both caches in the BACKGROUND at launch: chunked decrypt
+ * in time-budgeted slices yielding to the event loop, so
+ * by the time the user acts the first write is steady-state.
+ * A value that fails decrypt is simply never seeded — the
+ * backup path still re-checks it and preserves the good
+ * .bak (R3-W1 unchanged). Entries changed under the warm
+ * pass are re-checked against the live vault before seeding,
+ * so a stale plaintext fingerprint can never bless a newer
+ * ciphertext. */
+let vaultWarmStarted = false;
+function scheduleVaultWarmValidation() {
+  if (vaultWarmStarted) return;
+  vaultWarmStarted = true;
+  let entries;
+  try {
+    if (secretsCorrupt) return;
+    entries = Object.entries(readSecrets());
+  } catch { return; }
+  if (!entries.length) return;
+  let i = 0;
+  const step = () => {
+    const sliceStart = Date.now();
+    const live = (() => { try { return readSecrets(); } catch { return {}; } })();
+    while (i < entries.length) {
+      const [key, cipher] = entries[i++];
+      if (typeof cipher !== 'string') continue;
+      if (live[key] !== cipher) continue; // changed since snapshot
+      if (vaultPlainFingerprints.has(key) &&
+          vaultPlainFingerprints.get(key).cipher === cipher) continue;
+      try {
+        const plain = safeStorage.decryptString(Buffer.from(cipher, 'base64'));
+        /* Re-check liveness after the decrypt: a write that
+         * landed mid-slice owns the newer value. */
+        let now = null;
+        try { now = readSecrets(); } catch { now = null; }
+        if (now && now[key] === cipher) rememberVaultPlain(key, cipher, plain);
+      } catch { /* unproven: backup path re-checks, .bak preserved */ }
+      if ((i & 15) === 0 && Date.now() - sliceStart >= 8) break;
+    }
+    if (i < entries.length) setImmediate(step);
+  };
+  setImmediate(step);
 }
 function writeSecrets(all) {
   const f = secretsFile(), tmp = f + '.tmp';
@@ -3352,6 +3478,13 @@ function secretHas(key) {
  * mid-session does not re-lock (gate is a boot gate, as
  * before): a status/unlock pass marks the session unlocked. */
 const APP_LOCK_PIN_KEY = 'appLockPinHash';
+/* REPAIR 2094 final5 L-3: a legacy unsalted hash may have
+ * been cracked offline while it sat in the vault, so
+ * upgrading the hash on unlock is not enough — the PIN
+ * itself must be re-set. This marker persists that demand
+ * across the hash upgrade and across restarts until the
+ * renderer completes a forced PIN re-set (which clears it). */
+const APP_LOCK_LEGACY_RESET_KEY = 'appLockLegacyResetRequired';
 let appLockSessionUnlocked = false;
 let appLockWrong = 0;
 let appLockLockoutMs = 30000;
@@ -3371,7 +3504,9 @@ function appLockArmed() {
    * unlock would lock the owner out with no re-set path
    * behind the gate. Until the renderer acts on the flag,
    * the hash still upgrades on the next successful unlock. */
-  return { armed: true, legacyPin: !String(all[APP_LOCK_PIN_KEY]).startsWith('v2:') };
+  return { armed: true, legacyPin: !String(all[APP_LOCK_PIN_KEY]).startsWith('v2:') ||
+    (typeof all[APP_LOCK_LEGACY_RESET_KEY] === 'string' &&
+     all[APP_LOCK_LEGACY_RESET_KEY].length > 0) };
 }
 function appLockIsLocked() {
   const a = appLockArmed();
@@ -3448,12 +3583,15 @@ async function appLockUnlock(pin) {
   appLockLockoutMs = 30000;
   appLockSessionUnlocked = true;
   if (stored && !String(stored).startsWith('v2:')) {
-    /* Legacy unsalted hash: upgrade in place (renderer shape). */
+    /* Legacy unsalted hash: upgrade in place (renderer shape),
+     * and persist the forced re-set demand (L-3) — the PIN
+     * may already be known from the unsalted hash. */
     try {
       const salt = crypto.randomBytes(16);
       const bits = crypto.pbkdf2Sync(String(pin), salt, 210000, 32, 'sha256');
       secretSet(APP_LOCK_PIN_KEY,
         'v2:' + salt.toString('hex') + ':210000:' + bits.toString('hex'));
+      secretSet(APP_LOCK_LEGACY_RESET_KEY, '1');
     } catch {}
   }
   try { hostLog.log('ember-host: app-lock: unlocked'); } catch {}
@@ -4282,6 +4420,7 @@ async function shellOpen(url) {
 function appMeta() {
   return { version: app.getVersion(), shoot: SHOOT, platform: process.platform,
     stateRecovery: stateRecoveryNote,
+    userDataAclWarning,
     appRoot: appRoot(), userData: app.getPath('userData'),
     engineDirs: Object.fromEntries(ENGINE_FOLDERS.map(f => [f, engineDir(f)])) };
 }
@@ -4476,6 +4615,10 @@ else {
      * boot so the first xray spawn never sync-hashes MBs. */
     try { if (typeof geoAssets.prewarm === 'function') geoAssets.prewarm(); } catch {}
     clearStaleEngineConfigs(); // BUILD 2062 FIX (review W-5): a crashed run's plaintext engine configs never survive a restart
+    /* REPAIR 2094 final5 M-5: background vault validation
+     * warm-up (chunked, yields) so the first write after
+     * launch is steady-state, not a whole-vault DPAPI freeze. */
+    try { scheduleVaultWarmValidation(); } catch {}
     try { screen.on('display-metrics-changed', clampWindowToItsDisplay); } catch {}
     /* BUILD 2059 Phase 2: the HTTP API server starts on the
      * app-ready lifecycle (same trigger as converge), never

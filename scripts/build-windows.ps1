@@ -558,6 +558,8 @@ $stubSuites = @(
     'audit2094-laneC-privacy-stub-test.cjs',
     'audit2094-perf-laneA-stub-test.cjs',
     'repair2094-dnssec-laneB-stub-test.cjs',
+    # REPAIR 2094 final5 rescan (1H/5M/4L + part-2 2M/2L).
+    'repair2094-final5-stub-test.cjs',
     # BUILD 2076: strict-2075 Y-1 scrub residual (location/
     # selected destinations, private-class labels, passphrase
     # EOL tails, phone variants, both copies parity).

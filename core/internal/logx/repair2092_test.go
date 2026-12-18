@@ -11,6 +11,11 @@ import (
 // space, the space-separated token — must not survive a Go log
 // line either, while ordinary prose stays readable.
 func TestScrubLogLine(t *testing.T) {
+	// REPAIR 2094 (CI 50227078074): the account-labelled email
+	// below is redacted whole, domain included — the account
+	// label rule eats the full address before emailRE runs.
+	// Privacy-correct; JS parity (disk/export/renderer hide
+	// hamid and yahoo) locked in repair2094-laneA-stub-test.cjs.
 	cases := map[string]string{
 		`{"password":"hunter2secret"}`:            `{"password":****}`,
 		`{"privateKey":"abc123short"}`:           `{"privateKey":****}`,
@@ -23,7 +28,7 @@ func TestScrubLogLine(t *testing.T) {
 		`open \\server\share\file.txt`:           `open \\****\****\file.txt`,
 		`dir=C:\Users\Jane Doe\AppData\x`:    `dir=C:\Users\****\AppData\x`,
 		`dir=/home/someone-else/.config`:         `dir=/home/****/.config`,
-		`account hamid@yahoo.com failed`:         `account ****@yahoo.com failed`,
+		`account hamid@yahoo.com failed`:         `account **** failed`,
 		// Prose and ordinary fields are not credentials.
 		`the access token expires soon`:                       `the access token expires soon`,
 		`dashboard listening listen=127.0.0.1:10820 token_only=false`: `dashboard listening listen=127.0.0.1:10820 token_only=false`,

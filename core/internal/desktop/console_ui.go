@@ -286,6 +286,7 @@ func (ui *consoleUI) startOwn() error {
 	ui.status = nil
 	// No sync runs before the goroutine below starts it.
 	ui.sysproxy.report = d.SetSystemProxyTaken
+	ui.sysproxy.reportApply = d.SetSystemProxyApplyState
 	ui.stopSync = func() {
 		cancel()
 		<-syncDone

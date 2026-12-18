@@ -194,6 +194,13 @@ type Daemon struct {
 	// systemProxyTaken is another program's setting in place of this
 	// program's system proxy, nil while this program's is in place.
 	systemProxyTaken atomic.Pointer[SystemProxyTaken]
+	// systemProxyApplyState is the applying process's last
+	// verdict on actually writing the system proxy setting:
+	// "applied", "failed", or "" (nothing wanted / not yet
+	// reported). REPAIR 2094 final5 H-1: mode "set" alone
+	// proved nothing — a registry failure was log-only and
+	// the session painted Connected over direct traffic.
+	systemProxyApplyState atomic.Pointer[string]
 
 	mu  sync.Mutex
 	cfg config.Config

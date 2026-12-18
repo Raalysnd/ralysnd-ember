@@ -30,6 +30,15 @@ type systemProxySync struct {
 	// in place of this program's, nil once this program's is back (watch).
 	report   func(*service.SystemProxyTaken)
 	reported *service.SystemProxyTaken
+	// reportApply, when set, tells the service whether the
+	// wanted setting was actually written: "applied",
+	// "failed", or "" when nothing is wanted (H-1).
+	reportApply   func(string)
+	reportedApply string
+	// applyFailed sticks until a set lands or nothing is
+	// wanted: a later poll with want == applied must not
+	// repaint "applied" over a setting that never landed.
+	applyFailed bool
 	checked  time.Time // when watch last looked
 	// retake is the last system_proxy_retake seen; retakeSeen once one was.
 	retake     uint64
@@ -49,6 +58,9 @@ func (s *systemProxySync) update(st *service.TrayStatus) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ours, want := wantedSystemProxy(st)
+	if want == "" && (st == nil || st.SystemProxy != config.SystemProxySet) {
+		s.applyFailed = false
+	}
 
 	// Remove this program's setting that is no longer wanted: what this
 	// copy set, and what an earlier copy may have left behind for this
@@ -82,12 +94,35 @@ func (s *systemProxySync) update(st *service.TrayStatus) {
 		if err := setSystemProxy(want); err != nil {
 			logx.Warn("setting the system proxy failed err=%s", logx.Err(err))
 			want = ""
+			s.applyFailed = true
+		} else if taken, _ := systemProxyTaken(want); taken {
+			// Read-back proof: the write returned success but
+			// the setting in place is not ours (another program
+			// owns it, or the write did not land) — that is a
+			// failed apply, never a silent Connected (H-1).
+			logx.Warn("system proxy setting did not land: another setting is in place")
+			s.applyFailed = true
 		} else {
 			logx.Info("system proxy set to the local proxy address=%s", want)
+			s.applyFailed = false
 		}
+	}
+	// A failed set zeroes want above; the failure must
+	// survive that (it is the whole point of reporting it).
+	// Only a poll where nothing was wanted at all clears it.
+	if want == "" && !s.applyFailed {
+		s.setApplyState("")
 	}
 	s.applied = want
 	s.watch(st)
+	switch {
+	case s.applyFailed || (want != "" && s.reported != nil):
+		s.setApplyState("failed")
+	case want == "":
+		s.setApplyState("")
+	default:
+		s.setApplyState("applied")
+	}
 }
 
 // watch looks, every takenCheck, whether another program replaced this
@@ -117,12 +152,24 @@ func (s *systemProxySync) watch(st *service.TrayStatus) {
 		} else {
 			logx.Info("system proxy set again at the user's request address=%s", s.applied)
 			taken = false
+			s.applyFailed = false
 		}
 	}
 	if taken {
 		s.setTaken(&service.SystemProxyTaken{By: by})
 	} else {
 		s.setTaken(nil)
+	}
+}
+
+// setApplyState reports the apply verdict when it changed.
+func (s *systemProxySync) setApplyState(state string) {
+	if state == s.reportedApply {
+		return
+	}
+	s.reportedApply = state
+	if s.reportApply != nil {
+		s.reportApply(state)
 	}
 }
 
@@ -178,6 +225,8 @@ func (s *systemProxySync) handOver(st *service.TrayStatus) {
 	s.applied = ""
 	s.mode = st.SystemProxy
 	s.setTaken(nil)
+	s.applyFailed = false
+	s.setApplyState("")
 }
 
 // active reports whether this program's setting is in place now.
@@ -199,6 +248,8 @@ func (s *systemProxySync) clear() {
 	}
 	s.applied = ""
 	s.setTaken(nil)
+	s.applyFailed = false
+	s.setApplyState("")
 }
 
 // localProxyAddress is the address applications on this computer use for

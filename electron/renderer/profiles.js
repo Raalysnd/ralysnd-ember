@@ -6180,17 +6180,32 @@ function buildSingboxConfig(profile, settings, opts) {
      * profile). sing-box 1.14 refuses an https DNS server
      * whose hostname has no resolver ("missing domain
      * resolver for domain server address" — proven against
-     * the real binary). The bootstrap address is the app's
-     * localDns when it is an IP literal (v2rayNG default
-     * 8.8.8.8), else 8.8.8.8 — never the system/ISP resolver.
-     * Hijacked queries never land here: dns.final pins the
-     * first chosen resolver. */
-    const localIp = String(o.localDns || '').trim();
-    const bootstrap = { type: 'udp', tag: 'dns-bootstrap',
-      server: /^\d{1,3}(\.\d{1,3}){3}$/.test(localIp) || localIp.includes(':')
-        ? localIp : '8.8.8.8' };
+     * the real binary). REPAIR 2094 final5 M-3: the bootstrap
+     * is DoH to a PINNED public IP with tls.server_name, so
+     * the proxy hostname never crosses the physical path as
+     * plaintext UDP (the old shape sent it to 8.8.8.8 — or to
+     * a user localDns that could be a LAN/ISP resolver — in
+     * clear on every hostname-profile connect, TUN and Proxy
+     * alike). localDns is honoured only when it names a
+     * known public DoH endpoint IP; a private/LAN localDns
+     * never becomes the bootstrap. Hijacked queries never
+     * land here: dns.final pins the first chosen resolver. */
+    const localIp = String(o.localDns || '').trim().toLowerCase();
+    const BOOTSTRAP_DOH = {
+      '8.8.8.8': 'dns.google', '8.8.4.4': 'dns.google',
+      '1.1.1.1': 'cloudflare-dns.com', '1.0.0.1': 'cloudflare-dns.com',
+      '9.9.9.9': 'dns.quad9.net', '149.112.112.112': 'dns.quad9.net',
+    };
+    const bootIp = BOOTSTRAP_DOH[localIp] ? localIp : '8.8.8.8';
+    const bootstrap = { type: 'https', tag: 'dns-bootstrap',
+      server: bootIp, server_port: 443, path: '/dns-query',
+      tls: { enabled: true, server_name: BOOTSTRAP_DOH[bootIp] } };
     servers.push(bootstrap);
-    for (const s of servers) if (s.type === 'https') s.domain_resolver = bootstrap.tag;
+    /* The bootstrap itself dials a pinned IP — it must not
+     * name itself as its own domain_resolver. */
+    for (const s of servers) {
+      if (s.type === 'https' && s !== bootstrap) s.domain_resolver = bootstrap.tag;
+    }
     cfg.dns = { servers, final: servers[0].tag };
     /* With a dns block present, 1.14 also requires the outbound's
      * domain server address to name a resolver: route's
@@ -8150,7 +8165,17 @@ function assertCustomDnsSafe(cfg) {
    * must not cover; a localhost/LAN pin is the system-
    * resolver shape one layer indirect and refuses. */
   if (isPlainJsonObject(dns.hosts)) {
-    for (const host of resolverHosts.slice()) {
+    /* REPAIR 2094 final5 (part 2): the core resolves
+     * dns.hosts RECURSIVELY (depth 5) — a chain
+     * dns.google -> evil.example.net -> 192.168.1.1 moved
+     * the dialed destination two hops out, past a one-level
+     * audit. Follow newly discovered hosts to the fixed
+     * point, bounded at the core's own depth. */
+    const hostQueue = resolverHosts.map(h => ({ host: h, depth: 0 }));
+    const hostSeen = new Set(resolverHosts);
+    while (hostQueue.length) {
+      const { host, depth } = hostQueue.shift();
+      if (depth > 5) continue;
       for (const key of Object.keys(dns.hosts)) {
         let hit = dnsHostsKeyMatches(key, host);
         if (hit === 'unknown' && /^regexp:/i.test(key)) {
@@ -8180,6 +8205,10 @@ function assertCustomDnsSafe(cfg) {
                 '", a localhost/LAN resolver — queries would leave direct to the system/ISP resolver while Ember shows Connected. Pin the resolver host to a public resolver IP, or remove the hosts entry.');
             }
             if (!resolverHosts.includes(valHost)) resolverHosts.push(valHost);
+            if (!hostSeen.has(valHost)) {
+              hostSeen.add(valHost);
+              hostQueue.push({ host: valHost, depth: depth + 1 });
+            }
           }
         }
       }
@@ -8221,15 +8250,37 @@ function assertCustomDnsSafe(cfg) {
   for (const o of outbounds) {
     if (!o || String(o.protocol || '').trim().toLowerCase() !== 'dns') continue;
     const st = isPlainJsonObject(o.settings) ? o.settings : null;
-    const addr = st ? st.address : undefined;
-    if (addr === undefined || addr === null || String(addr).trim() === '') continue;
-    const refusal = String(addr).trim().toLowerCase() === 'fakedns'
-      ? '"fakedns" is not a resolver address a dns outbound can forward to'
-      : customDnsAddressRefusal(addr);
-    if (refusal) {
-      throw new Error('Custom config refused: dns outbound "' +
-        String(o.tag || 'dns').slice(0, 80) + '" settings.address ' + refusal +
-        '. A dns outbound forwards queries to that address itself, outside the audited "dns" section — remove "address" so it uses the "dns" section, or point it at a public resolver.');
+    /* REPAIR 2094 final5 (part 2): the shipped core's
+     * documented dns-outbound shape is settings.rewriteAddress
+     * (+ settings.rules [{action:"direct"}]), not only the
+     * legacy settings.address — rewriteAddress to a LAN
+     * resolver and a direct action both forwarded port-53
+     * queries bare/direct past the audit. Both spellings
+     * pass the same audit; a direct action refuses. */
+    for (const field of ['address', 'rewriteAddress']) {
+      const addr = st ? st[field] : undefined;
+      if (addr === undefined || addr === null || String(addr).trim() === '') continue;
+      const refusal = String(addr).trim().toLowerCase() === 'fakedns'
+        ? '"fakedns" is not a resolver address a dns outbound can forward to'
+        : customDnsAddressRefusal(addr);
+      if (refusal) {
+        throw new Error('Custom config refused: dns outbound "' +
+          String(o.tag || 'dns').slice(0, 80) + '" settings.' + field + ' ' + refusal +
+          '. A dns outbound forwards queries to that address itself, outside the audited "dns" section — remove "' + field + '" so it uses the "dns" section, or point it at a public resolver.');
+      }
+    }
+    const dnsRules = st && Array.isArray(st.rules) ? st.rules : [];
+    for (const dr of dnsRules) {
+      if (!isPlainJsonObject(dr)) continue;
+      const action = String(dr.action || '').trim().toLowerCase();
+      if (action === 'direct' ||
+          (dr.outboundTag && directTags.has(String(dr.outboundTag)))) {
+        throw new Error('Custom config refused: dns outbound "' +
+          String(o.tag || 'dns').slice(0, 80) + '" settings.rules sends queries ' +
+          'direct (action "direct") — port-53 queries would leave bare/direct ' +
+          'to the resolver while Ember shows Connected. Remove the direct ' +
+          'dns rule so queries use the audited "dns" section through your proxy.');
+      }
     }
   }
   const balancers = isPlainJsonObject(cfg.routing) &&
@@ -8286,7 +8337,6 @@ function assertCustomDnsSafe(cfg) {
      * matchers must cover a declared host AND a declared IP
      * (the core ANDs the fields). */
     const ipToks = ruleList(r.ip), domainToks = ruleList(r.domain);
-    if (!ipToks.length && !domainToks.length) continue;
     let via = null;
     if (r.outboundTag && directTags.has(String(r.outboundTag))) {
       via = 'direct outbound "' + String(r.outboundTag).slice(0, 80) + '"';
@@ -8300,6 +8350,39 @@ function assertCustomDnsSafe(cfg) {
       }
     }
     if (!via) continue;
+    /* REPAIR 2094 final5 M-2 (+ part 2 tcp/DoH form): a
+     * direct rule with NO destination matcher whose network
+     * covers DNS transport — {network:"udp", direct} is the
+     * named shape — captures the DNS module's own egress to
+     * the declared resolver (and every app's plain DNS)
+     * without naming port 53, a resolver IP, or a domain,
+     * so the destination audit below never saw it. The
+     * tcp form captures TCP DNS / DoH (443) / DoT (853) the
+     * same way. A port matcher that excludes every DNS
+     * transport port (53/443/853) is genuinely narrowed
+     * (e.g. UDP STUN on 3478 direct stays legal); a
+     * destination matcher is judged by the resolver-cover
+     * audit below. Inbound/process/source narrowing does
+     * not exempt it: some DNS still matches. */
+    if (!ipToks.length && !domainToks.length) {
+      const nets = ruleList(r.network)
+        .flatMap(x => String(x).split(','))
+        .map(x => x.trim().toLowerCase()).filter(Boolean);
+      const portPresent = r.port !== undefined && r.port !== null &&
+        String(r.port).trim() !== '';
+      const dnsPortHit = !portPresent ||
+        [53, 443, 853].some(dp => portSpecCovers(r.port, dp));
+      if (dnsPortHit && (nets.includes('udp') || nets.includes('tcp'))) {
+        throw new Error('Custom config refused: routing rule ' + (i + 1) +
+          ' sends all ' + nets.join('+') + ' traffic with no destination ' +
+          'matcher to the ' + via + ' — the DNS module\'s queries to the ' +
+          'declared resolver (and apps\' plain DNS/DoH) match it and leave ' +
+          'direct/plaintext while Ember shows Connected, even though the ' +
+          'rule never names port 53 or the resolver. Narrow the rule by ' +
+          'destination or by a non-DNS port, or route it through your proxy.');
+      }
+      continue;
+    }
     const ipHit = ipToks.length
       ? resolverIps.find(ip => ipRuleCoversResolver(ipToks, ip)) : null;
     const hostHit = domainToks.length
@@ -8346,6 +8429,22 @@ function assertCustomConfigRunnable(cfg) {
   }
   if ('reverse' in cfg) {
     throw new Error('Custom config refused: the "reverse" section is not supported in Ember. Remove it.');
+  }
+  /* REPAIR 2094 final5 (part 2): routing.script / dns.script
+   * (Lua) ride verbatim and replace the routing/DNS decision
+   * wholesale in the core — every gate above (direct-all,
+   * DNS audit) would judge rules the script never applies.
+   * Refuse by name; a scripted config cannot be audited. */
+  for (const section of ['routing', 'dns']) {
+    const sec = isPlainJsonObject(cfg[section]) ? cfg[section] : null;
+    if (sec && sec.script !== undefined && sec.script !== null &&
+        String(sec.script).trim() !== '') {
+      throw new Error('Custom config refused: "' + section + '.script" replaces ' +
+        'the core\'s ' + (section === 'routing' ? 'routing' : 'DNS') +
+        ' decision with a script Ember cannot audit — direct/DNS gates ' +
+        'would not apply to it. Remove the script and express the rules ' +
+        'in the "' + section + '" section.');
+    }
   }
   const inbounds = cfg.inbounds === undefined ? [] : cfg.inbounds;
   if (!Array.isArray(inbounds)) {

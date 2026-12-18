@@ -131,3 +131,35 @@ func TestSystemProxyTakenShowsInTheStatus(t *testing.T) {
 		t.Fatalf("still taken after clear: %+v", view.SystemProxyTaken)
 	}
 }
+
+// REPAIR 2094 final5 H-1: the apply verdict (the setting
+// actually written, or the write failed) shows in the status,
+// and a mode change forgets it — mode "set" alone never reads
+// as applied.
+func TestSystemProxyApplyStateShowsInTheStatus(t *testing.T) {
+	d := newTestDaemon(t)
+	if err := d.SetSystemProxy(config.SystemProxySet); err != nil {
+		t.Fatal(err)
+	}
+	view, err := d.StatusView()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if view.SystemProxyApplyState != "" {
+		t.Fatalf("apply state %q before any report, want empty", view.SystemProxyApplyState)
+	}
+	d.SetSystemProxyApplyState("failed")
+	if view, _ = d.StatusView(); view.SystemProxyApplyState != "failed" {
+		t.Fatalf("apply state %q, want failed", view.SystemProxyApplyState)
+	}
+	d.SetSystemProxyApplyState("applied")
+	if view, _ = d.StatusView(); view.SystemProxyApplyState != "applied" {
+		t.Fatalf("apply state %q, want applied", view.SystemProxyApplyState)
+	}
+	if err := d.SetSystemProxy(config.SystemProxyClear); err != nil {
+		t.Fatal(err)
+	}
+	if view, _ = d.StatusView(); view.SystemProxyApplyState != "" {
+		t.Fatalf("apply state %q after clear, want empty", view.SystemProxyApplyState)
+	}
+}

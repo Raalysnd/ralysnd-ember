@@ -198,7 +198,7 @@ func RunApp(paths service.DataPaths, verbose bool) error {
 
 	logx.Info("app: started pid=%d data_dir=%s", os.Getpid(), paths.Dir)
 	// Another program replacing the system proxy shows in the status.
-	sysproxy := systemProxySync{report: d.SetSystemProxyTaken}
+	sysproxy := systemProxySync{report: d.SetSystemProxyTaken, reportApply: d.SetSystemProxyApplyState}
 	cleaned := make(chan struct{})
 	var cleanOnce sync.Once
 	cleanup := func() {

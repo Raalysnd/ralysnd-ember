@@ -163,6 +163,10 @@ type StatusView struct {
 	// requests to set it again.
 	SystemProxyTaken  *SystemProxyTaken `json:"system_proxy_taken,omitempty"`
 	SystemProxyRetake uint64            `json:"system_proxy_retake"`
+	// SystemProxyApplyState: "applied" once the setting is
+	// actually written, "failed" when writing it failed,
+	// empty when no setting is wanted (H-1 above).
+	SystemProxyApplyState string `json:"system_proxy_apply_state,omitempty"`
 	// TunSupported: system_proxy.mode can be "tun" (the desktop app's
 	// core on Windows); Tun is then the TUN mode's state.
 	TunSupported bool       `json:"tun_supported,omitempty"`
@@ -252,6 +256,9 @@ func (d *Daemon) StatusView() (StatusView, error) {
 	view.SystemProxySupported = runtime.GOOS == "windows" || d.SystemProxySupported
 	view.SystemProxyByHost = d.SystemProxySupported
 	view.SystemProxyTaken = d.systemProxyTaken.Load()
+	if applyState := d.systemProxyApplyState.Load(); applyState != nil {
+		view.SystemProxyApplyState = *applyState
+	}
 	view.SystemProxyRetake = d.systemProxyRetakes.Load()
 	view.TunSupported = d.TunSupported
 	view.Tun = d.tunStatus(cfg)
@@ -1117,6 +1124,18 @@ func (d *Daemon) SetSystemProxyTaken(t *SystemProxyTaken) {
 	d.systemProxyTaken.Store(t)
 }
 
+// SetSystemProxyApplyState records whether the process applying
+// system_proxy.mode actually wrote the setting ("applied" /
+// "failed" / "" for nothing wanted), so a client never stamps
+// Connected on the mode alone (REPAIR 2094 final5 H-1).
+func (d *Daemon) SetSystemProxyApplyState(state string) {
+	if state == "" {
+		d.systemProxyApplyState.Store(nil)
+		return
+	}
+	d.systemProxyApplyState.Store(&state)
+}
+
 // SetSystemProxy stores system_proxy.mode. Set again while set asks to take
 // the system proxy back from a program that replaced it. The TUN mode only
 // where the process runs it.
@@ -1133,6 +1152,7 @@ func (d *Daemon) SetSystemProxy(mode string) error {
 		return nil
 	}
 	d.systemProxyTaken.Store(nil)
+	d.systemProxyApplyState.Store(nil)
 	cfg.SystemProxy.Mode = mode
 	if _, err := d.updateSettings(cfg, nil); err != nil {
 		return err

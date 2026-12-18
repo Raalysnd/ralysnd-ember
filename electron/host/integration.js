@@ -383,8 +383,23 @@ function createSvcRouter(deps) {
    * refusing (baseline-fresh could bind a foreign adapter).
    * Latch clears on stop/disconnect/new baseline snapshot. */
   let lanternPinLost = false;
+  /* REPAIR 2094 final5 M-4: negative-identification backoff.
+   * The pinned fast path is one GetIfEntry2, but every doubt
+   * fell through to identifyAndPinLantern() — a full adapter
+   * table sweep — on EVERY 2 s stats poll, forever, exactly
+   * in the broken-identification state (main-thread block +
+   * battery while the Lantern page sat open). Failed sweeps
+   * now back off exponentially (2 s -> 30 s cap); a success,
+   * a fresh baseline, connect/disconnect/stop resets it.
+   * The kill-switch ARM path never consults this cache — it
+   * identifies directly and refuses by name as before. */
+  let lanternSweepFailures = 0;
+  let lanternNextSweepAt = 0;
+  const lanternNow = () => (typeof deps.now === 'function' ? deps.now() : Date.now());
+  const lanternSweepReset = () => { lanternSweepFailures = 0; lanternNextSweepAt = 0; };
   const snapshotLanternBaseline = () => {
     lanternPinLost = false;
+    lanternSweepReset();
     try {
       const rows = ifTable();
       lanternBaseline = new Map((Array.isArray(rows) ? rows : [])
@@ -411,7 +426,7 @@ function createSvcRouter(deps) {
         if (!running || !lanternBaseline) snapshotLanternBaseline();
         return m.lantern.start(withExeKey(p, corePaths));
       }
-      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; lanternPinnedIndex = 0; lanternPinLost = false; return m.lantern.stop();
+      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; lanternPinnedIndex = 0; lanternPinLost = false; lanternSweepReset(); return m.lantern.stop();
       case 'lantern.state': return m.lantern.state();
       case 'lantern.adapterStats': {
         /* BUILD 2063 (H-6): real session bytes for Lantern.
@@ -453,11 +468,18 @@ function createSvcRouter(deps) {
               return { interfaceIndex: lanternPinnedIndex, upBytes: row.up, downBytes: row.down };
             }
           }
+          if (lanternNow() < lanternNextSweepAt) {
+            return { ok: false, interfaceIndex: 0, upBytes: null, downBytes: null };
+          }
           const idx = identifyAndPinLantern();
           const r = adapterBytesReader()(idx);
           if (!r || !r.ok) throw new Error('lantern: adapter counters unavailable for interface ' + idx);
+          lanternSweepReset();
           return { interfaceIndex: idx, upBytes: r.up, downBytes: r.down };
         } catch (e) {
+          lanternSweepFailures += 1;
+          lanternNextSweepAt = lanternNow() +
+            Math.min(30000, 2000 * Math.pow(2, lanternSweepFailures - 1));
           if (e && /no longer present/.test(String(e.message || e))) {
             lanternPinnedIdentity = null;
             lanternPinnedIndex = 0;
@@ -476,7 +498,8 @@ function createSvcRouter(deps) {
          * session (or by a stray stats poll). Baseline is kept
          * (radiance may keep its adapter while the daemon
          * lives); only the pin clears. */
-        if (path === '/vpn/disconnect') { lanternPinnedIdentity = null; lanternPinLost = false; }
+        if (path === '/vpn/disconnect') { lanternPinnedIdentity = null; lanternPinLost = false; lanternSweepReset(); }
+        if (path === '/vpn/connect') lanternSweepReset();
         if (path === '/vpn/disconnect') lanternPinnedIndex = 0; // AUDIT 2094 H5 pin index
         return result;
       }
@@ -556,6 +579,18 @@ function createSvcRouter(deps) {
           if (row) { lanternPinnedIdentity = adapterIdentity(row); lanternPinnedIndex = target.interfaceIndex; }
         }
         delete target.adapterRow; // resolver-internal; helper sees the old shape
+        /* REPAIR 2094 final5 (part 2): a ByeDPI hop session
+         * chains xray -> ciadpi -> server for the WHOLE
+         * session, but the full arm permitted only
+         * xray/singbox — the moment Connected armed, the hop
+         * died (fail-closed, undisclosed). When the renderer
+         * declares the hop, ciadpi (Ember's own shipped
+         * binary, loopback listener) joins the program list,
+         * exactly as the pending ruleset already permits it. */
+        if (p.engine === 'v2ray' && p.hop === true) {
+          target.programs = [...target.programs,
+            ...killSwitchPrograms(corePaths, ['ciadpi'])];
+        }
         return run('arm', target);
       }
       case 'killswitch.disarm': return run('disarm');
@@ -600,11 +635,26 @@ function createSvcRouter(deps) {
       }
       return 'socks=127.0.0.1:' + Number(m[1]);
     };
+    /* REPAIR 2094 final5 H-1: the Mozilla core sets the
+     * BARE form 127.0.0.1:10810 (its local proxy serves HTTP
+     * on the SOCKS port). sysproxy.state is READ-ONLY, so it
+     * also accepts that bare loopback shape — the renderer
+     * proves the WinINET setting actually landed (ours +
+     * enabled + not taken) before stamping Connected.
+     * set/restore stay socks=-only: Ember never writes or
+     * restores the Mozilla core's setting from here. */
+    const ownServerState = (v) => {
+      const m = /^(socks=)?127\.0\.0\.1:(\d{1,5})$/.exec(String(v || ''));
+      if (!m || Number(m[2]) < 1 || Number(m[2]) > 65535) {
+        throw new Error('sysproxy: server must be socks=127.0.0.1:<port> or 127.0.0.1:<port> (Ember\'s own local proxy)');
+      }
+      return (m[1] || '') + '127.0.0.1:' + Number(m[2]);
+    };
     switch (method) {
       case 'sysproxy.set': return run('set', { server: ownServer(p.server) });
       case 'sysproxy.restore': return run('restore', { server: ownServer(p.server) });
       case 'sysproxy.clear': return run('clear');
-      case 'sysproxy.state': return run('state', { server: ownServer(p.server) });
+      case 'sysproxy.state': return run('state', { server: ownServerState(p.server) });
       default: throw new Error('unknown sysproxy method ' + String(method));
     }
   });

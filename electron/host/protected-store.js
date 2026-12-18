@@ -24,6 +24,43 @@
  * must not claim a verification they did not get. */
 const fs = require('fs');
 
+/* REPAIR 2094 final5 L-1: parse a DACL SDDL string
+ * ("D:P(A;OICI;FA;;;SY)(A;;FR;;;BU)...") into its ACEs so a
+ * pin can be VERIFIED by trustee list, not only by the
+ * protected bit — an explicit ACE granting another local
+ * account survived a D:P root pin on pre-existing children
+ * and the old read-back could not see it. Pure. */
+function parseDaclSddl(sddl) {
+  const text = String(sddl || '');
+  const daclAt = text.indexOf('D:');
+  if (daclAt < 0) return null;
+  const rest = text.slice(daclAt + 2);
+  const flagsMatch = /^([A-Z]*)/.exec(rest);
+  const flags = flagsMatch ? flagsMatch[1] : '';
+  const aces = [];
+  const aceRe = /\(([^()]*)\)/g;
+  let m;
+  while ((m = aceRe.exec(rest)) !== null) {
+    const parts = m[1].split(';');
+    if (parts.length < 6) continue;
+    aces.push({ type: parts[0], flags: parts[1], rights: parts[2],
+      trustee: parts[5] });
+  }
+  return { protected: flags.includes('P'), flags, aces };
+}
+/* Trustees allowed on Ember's user-data tree: SYSTEM,
+ * BUILTIN\Administrators, and the owner's own SID. An
+ * inherited ACE (ID flag) from the pinned root carries
+ * exactly these; anything else explicit or inherited is
+ * unauthorized. Deny ACEs for others do not grant access
+ * and are not flagged. */
+function daclUnauthorizedAces(parsed, userSid) {
+  if (!parsed) return null;
+  const allowed = new Set(['SY', 'BA', String(userSid || '')]);
+  return parsed.aces.filter(a =>
+    (a.type === 'A' || a.type === 'OA') && !allowed.has(a.trustee));
+}
+
 const SDDL_FILE = 'D:P(A;;FA;;;SY)(A;;FA;;;BA)';
 const SDDL_DIR = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)';
 const SE_DACL_PROTECTED = 0x1000;
@@ -53,6 +90,7 @@ function createProtector(opts) {
           return { known: true, protected: (mode & 0o077) === 0 };
         } catch { return { known: false, protected: false }; }
       },
+      readDacl() { return { known: false, sddl: null, parsed: null }; },
     };
   }
   let lib = null, loadError = null;
@@ -85,6 +123,7 @@ function createProtector(opts) {
         GetNamed: adv.func('uint32 __stdcall GetNamedSecurityInfoW(char16 *pObjectName, int ObjectType, uint32 SecurityInfo, _Out_ void **ppsidOwner, _Out_ void **ppsidGroup, _Out_ void **ppDacl, _Out_ void **ppSacl, _Out_ void **ppSecurityDescriptor)'),
         GetControl: adv.func('bool __stdcall GetSecurityDescriptorControl(void *pSecurityDescriptor, _Out_ uint16 *pControl, _Out_ uint32 *lpdwRevision)'),
         GetDacl: adv.func('bool __stdcall GetSecurityDescriptorDacl(void *pSecurityDescriptor, _Out_ int32 *lpbDaclPresent, _Out_ void **pDacl, _Out_ int32 *lpbDaclDefaulted)'),
+        ConvertToString: adv.func('bool __stdcall ConvertSecurityDescriptorToStringSecurityDescriptorW(void *SecurityDescriptor, uint32 RequestedStringSDRevision, uint32 SecurityInformation, _Out_ void **StringSecurityDescriptor, _Out_ uint32 *StringSecurityDescriptorLen)'),
         LocalFree: koffi.load('kernel32.dll').func('void* __stdcall LocalFree(void *hMem)'),
       };
     } catch (e) { loadError = e; }
@@ -135,7 +174,35 @@ function createProtector(opts) {
         return { known: true, protected: (control[0] & SE_DACL_PROTECTED) !== 0 };
       } finally { try { L.LocalFree(sdOut[0]); } catch {} }
     },
+    /* L-1: read the DACL back as SDDL (trustee list), the
+     * verification the protected bit alone cannot give.
+     * koffi decodes the returned LPWSTR through a char16
+     * view of the LocalAlloc'd buffer; the buffer is freed
+     * with LocalFree exactly as the descriptor is. */
+    readDacl(p) {
+      const L = load();
+      if (!L) return { known: false, sddl: null, parsed: null };
+      const sdOut = [null];
+      const rc = L.GetNamed(p, 1, DACL_SECURITY_INFORMATION, null, null, null, null, sdOut);
+      if (rc !== 0 || !sdOut[0]) return { known: false, sddl: null, parsed: null };
+      try {
+        const strOut = [null]; const strLen = [0];
+        if (!L.ConvertToString(sdOut[0], 1, DACL_SECURITY_INFORMATION, strOut, strLen) ||
+            !strOut[0]) {
+          return { known: false, sddl: null, parsed: null };
+        }
+        try {
+          const len = Math.min(Math.max(strLen[0] || 0, 1), 8192);
+          const decoded = L.koffi.decode(strOut[0], L.koffi.array('char16', len));
+          const sddl = (Array.isArray(decoded) ? decoded.join('') : String(decoded || ''))
+            .replace(/\0.*$/, '');
+          return { known: true, sddl, parsed: parseDaclSddl(sddl) };
+        } finally { try { L.LocalFree(strOut[0]); } catch {} }
+      } catch { return { known: false, sddl: null, parsed: null }; }
+      finally { try { L.LocalFree(sdOut[0]); } catch {} }
+    },
   };
 }
 
-module.exports = { createProtector, SDDL_FILE, SDDL_DIR, SE_DACL_PROTECTED };
+module.exports = { createProtector, SDDL_FILE, SDDL_DIR, SE_DACL_PROTECTED,
+  parseDaclSddl, daclUnauthorizedAces };
