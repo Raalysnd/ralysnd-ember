@@ -931,7 +931,8 @@ class _LabAction extends StatelessWidget {
           // Build 2206 (rescan C5): min-height, not fixed —
           // the label wraps at large text scales and the
           // pill grows instead of shrinking the text.
-          constraints: const BoxConstraints(minHeight: 46),
+          // Build 2209 (visual lane): 48 dp target (was 46).
+          constraints: const BoxConstraints(minHeight: 48),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
@@ -1162,6 +1163,7 @@ class _LabPageView extends StatelessWidget {
                     Text(
                       AppLocalizations.of(context).emberSettingsDpiStrategyLab,
                       style: Ember.hero.copyWith(fontSize: Ember.fontStat),
+                      textScaler: Ember.heroScaler(context),
                       maxLines: 1,
                     ),
                     const SizedBox(height: 8),
@@ -1449,46 +1451,56 @@ class _LabPageView extends StatelessWidget {
                                           .emberDpiLabPageDisabledWhileRunning,
                                     )
                                   : onPickProfile,
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          localizeEngineMessage(
-                                            AppLocalizations.of(context),
-                                            (profile?.displayName ??
-                                                AppLocalizations.of(
-                                                  context,
-                                                ).emberDpiLabPageChooseAConfig),
-                                          ),
-                                          style: Ember.body.copyWith(
-                                            color: Ember.text,
-                                          ),
+                              // Build 2209 (visual lane): 48 dp
+                              // target (measured 32 dp tall).
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: Align(
+                                  alignment: Alignment.center,
+                                  child: Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                (profile?.displayName ??
+                                                    AppLocalizations.of(
+                                                      context,
+                                                    ).emberDpiLabPageChooseAConfig),
+                                              ),
+                                              style: Ember.body.copyWith(
+                                                color: Ember.text,
+                                              ),
+                                            ),
+                                            Text(
+                                              localizeEngineMessage(
+                                                AppLocalizations.of(context),
+                                                (profile != null
+                                                    ? '${localizeEngineMessage(AppLocalizations.of(context), profile.protocol.label)} · '
+                                                          '${profile.address}:${profile.port}'
+                                                    : AppLocalizations.of(
+                                                        context,
+                                                      ).emberDpiLabPageThePreviousConfigIs),
+                                              ),
+                                              style: Ember.caption,
+                                            ),
+                                          ],
                                         ),
-                                        Text(
-                                          localizeEngineMessage(
-                                            AppLocalizations.of(context),
-                                            (profile != null
-                                                ? '${localizeEngineMessage(AppLocalizations.of(context), profile.protocol.label)} · '
-                                                      '${profile.address}:${profile.port}'
-                                                : AppLocalizations.of(
-                                                    context,
-                                                  ).emberDpiLabPageThePreviousConfigIs),
-                                          ),
-                                          style: Ember.caption,
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                      const Icon(
+                                        Icons.unfold_more_rounded,
+                                        size: 18,
+                                        color: Ember.orange,
+                                      ),
+                                    ],
                                   ),
-                                  const Icon(
-                                    Icons.unfold_more_rounded,
-                                    size: 18,
-                                    color: Ember.orange,
-                                  ),
-                                ],
+                                ),
                               ),
                             ),
                           ),

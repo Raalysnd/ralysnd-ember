@@ -91,29 +91,6 @@ import '../../l10n/engine_message_localizer.dart';
 /// without rebuilding. A controller/settings identity
 /// swap while hidden is picked up on the next visible
 /// build, before the page can be seen or used.
-class _SettingsTabGate extends StatefulWidget {
-  const _SettingsTabGate({required this.builder});
-
-  final WidgetBuilder builder;
-
-  @override
-  State<_SettingsTabGate> createState() => _SettingsTabGateState();
-}
-
-class _SettingsTabGateState extends State<_SettingsTabGate> {
-  Widget? _cache;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!TickerMode.valuesOf(context).enabled) {
-      return _cache ?? const SizedBox.shrink();
-    }
-    final page = widget.builder(context);
-    _cache = page;
-    return page;
-  }
-}
-
 class EmberSettings extends StatelessWidget {
   const EmberSettings({
     super.key,
@@ -176,7 +153,7 @@ class EmberSettings extends StatelessWidget {
     // locale / settings before it is seen. Outside the
     // shell (pushed pages, tests) there is no disabling
     // TickerMode ancestor and behaviour is unchanged.
-    return _SettingsTabGate(
+    return EmberTabGate(
       builder: (context) =>
           // Build 2205 round 2 (scan 88): the Settings body
           // shows panel passwords / tokens / proxy logins —
@@ -208,7 +185,11 @@ class EmberSettings extends StatelessWidget {
         // page title is the samples' huge light hero word.
         Align(
           alignment: Alignment.centerLeft,
-          child: Text(l.navSettings, style: Ember.hero),
+          child: Text(
+            l.navSettings,
+            style: Ember.hero,
+            textScaler: Ember.heroScaler(context),
+          ),
         ),
         const SizedBox(height: 16),
         if (v2ray)
@@ -2797,13 +2778,18 @@ class _XraySection extends StatelessWidget {
                 ),
               ),
               // Concord engine switch (build 2197, owner
-              // order 2026-12-16). Off (the default),
-              // every profile connects exactly as before;
-              // on, profiles Concord can express are
-              // dialed by the Concord Rust core
-              // (concord-net, GPL-3.0) instead of the
-              // Xray core. Build 2206 (rescan C6):
-              // localized, en+fa.
+              // order 2026-12-16; build 2209, owner order
+              // 2026-12-18: ON by default). On, profiles
+              // Concord can express are dialed by the
+              // Concord Rust core (concord-net, GPL-3.0)
+              // instead of the Xray core, with a bounded
+              // fallback to the normal engine if Concord
+              // cannot start or carry traffic; off, every
+              // profile connects on its normal engine.
+              // Every toggle stamps the explicit choice
+              // (concordUserChoice) so it is respected
+              // forever over the default. Build 2206
+              // (rescan C6): localized, en+fa.
               MapSettingRow(
                 label: AppLocalizations.of(context).emberSettingsConcordEngine,
                 subtitle: AppLocalizations.of(context)
@@ -2812,6 +2798,7 @@ class _XraySection extends StatelessWidget {
                   value: s.concordEnabled,
                   onChanged: (v) async {
                     s.concordEnabled = v;
+                    s.concordUserChoice = v;
                     await _saveSection();
                   },
                 ),

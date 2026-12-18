@@ -59,14 +59,19 @@ class EmberAccounts extends StatelessWidget {
   @override
   // Build 2075 (item 30): the account pages hold sign-in
   // state and subscription URLs — overlay-guarded.
-  Widget build(BuildContext context) => OverlayGuard(
-    child: v2ray
-        ? _V2raySubs(xray: xray)
-        : _MozillaAccounts(
-            core: core,
-            bootstrap: bootstrap,
-            signinBrowserFallbackOffer: signinBrowserFallbackOffer,
-          ),
+  // Build 2209 (performance lane): gated like Settings
+  // (2207) — the hidden Accounts tab no longer builds
+  // on the shell's first frame.
+  Widget build(BuildContext context) => EmberTabGate(
+    builder: (context) => OverlayGuard(
+      child: v2ray
+          ? _V2raySubs(xray: xray)
+          : _MozillaAccounts(
+              core: core,
+              bootstrap: bootstrap,
+              signinBrowserFallbackOffer: signinBrowserFallbackOffer,
+            ),
+    ),
   );
 }
 
@@ -148,7 +153,13 @@ class _MozillaAccounts extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 14),
-              Center(child: Text(l.modeMozilla, style: Ember.hero)),
+              Center(
+                child: Text(
+                  l.modeMozilla,
+                  style: Ember.hero,
+                  textScaler: Ember.heroScaler(context),
+                ),
+              ),
               const SizedBox(height: 6),
               Center(
                 child: Text(
@@ -712,30 +723,49 @@ class _AccountCard extends StatelessWidget {
                       style: Ember.heading,
                     )
                   else ...[
+                    // Build 2209 (visual lane): at a 1.3
+                    // font scale this row overflowed by
+                    // 4 dp and 'GB REMAINING' clipped at
+                    // the card edge. The numeral+unit now
+                    // scale down as one piece inside a
+                    // Flexible; the label keeps its place
+                    // and ellipsises only if squeezed.
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
-                          localizeEngineMessage(
-                            AppLocalizations.of(context),
-                            (remainingParts.first),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (remainingParts.first),
+                                  ),
+                                  style: Ember.numeral,
+                                ),
+                                if (remainingParts.length > 1) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (remainingParts.sublist(1).join(' ')),
+                                    ),
+                                    style: Ember.heading.copyWith(
+                                      fontWeight: FontWeight.w300,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
                           ),
-                          style: Ember.numeral,
                         ),
-                        if (remainingParts.length > 1) ...[
-                          const SizedBox(width: 6),
-                          Text(
-                            localizeEngineMessage(
-                              AppLocalizations.of(context),
-                              (remainingParts.sublist(1).join(' ')),
-                            ),
-                            style: Ember.heading.copyWith(
-                              fontWeight: FontWeight.w300,
-                            ),
-                          ),
-                        ],
-                        const Spacer(),
+                        const SizedBox(width: 12),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
                           child: Text(
@@ -745,6 +775,8 @@ class _AccountCard extends StatelessWidget {
                                   .emberAccountsRemainingLabel),
                             ),
                             style: Ember.microLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
                       ],
@@ -1163,6 +1195,7 @@ class _V2raySubsState extends State<_V2raySubs> {
                             style: Ember.hero.copyWith(
                               fontSize: Ember.fontPageTitle,
                             ),
+                            textScaler: Ember.heroScaler(context),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                           ),

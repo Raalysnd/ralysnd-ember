@@ -494,12 +494,18 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
             child: IconButton(
               tooltip: AppLocalizations.of(context).emberLeakTestPageRunAgain,
               icon: const Icon(Icons.refresh_rounded, color: Ember.text),
+              // Build 2209 (visual lane): 48 dp target
+              // (measured 40x40).
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               onPressed: () => setState(() {}),
             ),
           ),
         ],
       ),
+      // Build 2209 (visual lane): banded ground — the
+      // body text sat on the full-strength dot field.
       body: EmberBackground(
+        banded: true,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             16,
@@ -511,6 +517,7 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
             Text(
               AppLocalizations.of(context).emberSettingsLeakTest,
               style: Ember.hero,
+              textScaler: Ember.heroScaler(context),
             ),
             const SizedBox(height: 8),
             Text(

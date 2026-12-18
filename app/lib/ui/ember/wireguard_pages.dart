@@ -783,17 +783,27 @@ class WireGuardHomePage extends StatelessWidget {
                   // the column's width instead. (A Flexible
                   // here broke layout: this column scrolls,
                   // so its height is unbounded.)
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (wgSelected != null
-                          ? wgSelected.displayName
-                          : AppLocalizations.of(context)
-                                .emberWireguardPagesWireguard),
+                  // Build 2209 (visual lane): scale-down
+                  // only when the name would ellipsise
+                  // ('WarpScout \u00b7 ...' at 1.3).
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (wgSelected != null
+                              ? wgSelected.displayName
+                              : AppLocalizations.of(context)
+                                    .emberWireguardPagesWireguard),
+                        ),
+                        style: Ember.hero,
+                        textScaler: Ember.heroScaler(context),
+                        maxLines: 1,
+                      ),
                     ),
-                    style: Ember.hero,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                   const SizedBox(height: 6),
                   if (wgSelected != null)

@@ -348,7 +348,7 @@ void main() {
       final at = controller.indexOf('A26-07');
       final slice = controller.substring(at, at + 900);
       expect(slice, contains('_reproofNextAtMs'));
-      expect(slice, contains('_reproofCadenceMs'));
+      expect(slice, contains('_reproofCadenceNowMs')); // 2209 battery
     });
   });
 

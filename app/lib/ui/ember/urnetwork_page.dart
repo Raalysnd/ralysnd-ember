@@ -257,6 +257,7 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
                 Text(
                   AppLocalizations.of(context).emberUrnetworkPageUrnetwork,
                   style: Ember.hero,
+                  textScaler: Ember.heroScaler(context),
                 ),
                 const SizedBox(height: 6),
                 Text(

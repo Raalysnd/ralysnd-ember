@@ -49,14 +49,14 @@ void main() {
       expect(enginePollPeriod(foreground: false), const Duration(seconds: 30));
     });
 
-    test('xray stats query: 30 s foreground, 120 s background', () {
+    test('xray stats query: 60 s foreground, 300 s background (2209)', () {
       expect(
         xrayStatsQueryPeriod(foreground: true),
-        const Duration(seconds: 30),
+        const Duration(seconds: 60),
       );
       expect(
         xrayStatsQueryPeriod(foreground: false),
-        const Duration(seconds: 120),
+        const Duration(seconds: 300),
       );
     });
 
@@ -87,8 +87,10 @@ void main() {
   group('build 2196 battery — controller wiring pins', () {
     test('xray stats gate reads the policy with the foreground flag', () {
       final c = dartSrc('xray/xray_controller.dart');
-      final at = c.indexOf('Future<void> _pollStats()');
-      final body = c.substring(at, at + 2400);
+      final at = c.indexOf('Future<void> _pollStats({bool force = false})');
+      // 2209: window widened — Bridge/AWG branches sit
+      // between the gate and the platform query now.
+      final body = c.substring(at, at + 6000);
       expect(
         body.contains('xrayStatsQueryPeriod(foreground: _foreground)'),
         isTrue,

@@ -940,6 +940,7 @@ class _ArenaPageState extends State<ArenaPage>
         foregroundColor: Ember.text,
       ),
       body: EmberBackground(
+        banded: true,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             18,

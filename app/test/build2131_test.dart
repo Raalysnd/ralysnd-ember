@@ -178,9 +178,9 @@ void main() {
   group('F4 — honest exit identity while pinned', () {
     test('applySelectedServer resolves from the full list '
         'when a session tag is pinned', () {
-      final at = kt.indexOf('private fun applySelectedServer()');
+      final at = kt.indexOf('private fun applySelectedServer(force: Boolean = false)');
       expect(at, greaterThanOrEqualTo(0));
-      final body = kt.substring(at, at + 2600);
+      final body = kt.substring(at, at + 4200);
       expect(body, contains('val pinned = sessionTag'));
       expect(body, contains('bridge.servers()'));
       expect(body, contains('LanternStateStore.selectedTag = pinned'));
@@ -194,6 +194,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2208'));
+    expect(pubspec, contains('version: 2.2.0+2209')); // 2209 battery lane
   });
 }

@@ -5815,8 +5815,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
               if (mode == 0)
                 InkWell(
                   onTap: () => setState(() => _tab = 2),
+                  borderRadius: BorderRadius.circular(8),
                   child: Padding(
-                    padding: const EdgeInsets.only(top: 4),
+                    // Build 2209 (visual lane): the tap
+                    // target was 57x20 dp; the padding is
+                    // part of the InkWell, the word and
+                    // its place are unchanged.
+                    padding: const EdgeInsets.fromLTRB(12, 8, 0, 8),
                     child: Text(
                       AppLocalizations.of(context).emberShellAccount,
                       style: Ember.microLabelOrange,
@@ -6200,8 +6205,15 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       backgroundColor: MapUi.baseBottom,
       body: Stack(
         children: [
+          // Build 2209 (performance lane): the static
+          // backdrop and the pulsing actors each sit in
+          // their own RepaintBoundary, so the actors'
+          // 12 fps pulse repaint and page rebuilds never
+          // re-raster the full-screen map image/gradients.
           Positioned.fill(
-            child: MapBackdropVisual(banded: bandedGround, faint: _tab == 0),
+            child: RepaintBoundary(
+              child: MapBackdropVisual(banded: bandedGround, faint: _tab == 0),
+            ),
           ),
           if (showActors)
             Positioned.fill(
@@ -6215,19 +6227,21 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                 listenable: _actorsListenable,
                 builder: (context, _) {
                   final a = _actors();
-                  return _ActorsLayer(
-                    pins: a.pins,
-                    selected: a.selected,
-                    connected: a.connected,
-                    badge: a.badge,
-                    // R1 (pro3 home): the actors wear the
-                    // filament composition. Build 2149 (audit
-                    // A48-05): the layer renders on the Home
-                    // tab only (see showActors above), so the
-                    // filament form and the TEHRAN label are
-                    // unconditional here.
-                    filament: true,
-                    homeLabel: 'TEHRAN',
+                  return RepaintBoundary(
+                    child: _ActorsLayer(
+                      pins: a.pins,
+                      selected: a.selected,
+                      connected: a.connected,
+                      badge: a.badge,
+                      // R1 (pro3 home): the actors wear the
+                      // filament composition. Build 2149 (audit
+                      // A48-05): the layer renders on the Home
+                      // tab only (see showActors above), so the
+                      // filament form and the TEHRAN label are
+                      // unconditional here.
+                      filament: true,
+                      homeLabel: 'TEHRAN',
+                    ),
                   );
                 },
               ),

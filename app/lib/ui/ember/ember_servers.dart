@@ -60,20 +60,25 @@ class EmberServers extends StatelessWidget {
   // its rows follow the approved sample-5 sheet design
   // and the shell deliberately keeps the actors layer
   // visible behind that tab.
+  // Build 2209 (performance lane): gated like Settings
+  // (2207) — the hidden Servers tab no longer builds its
+  // whole list on the shell's first frame.
   @override
-  Widget build(BuildContext context) => v2ray
-      ? MapListFrost(
-          child: _V2rayServers(
-            xray: xray,
-            onOpenAccounts: onOpenAccounts,
-            onClose: onClose,
-            psiphon: psiphon,
-          ),
-        )
-      // Build 2150 (audit E49-03): the Mozilla branch no
-      // longer takes onClose — its ✕ duplicated the shell
-      // BACK (see _MozillaServers).
-      : _MozillaServers(core: core);
+  Widget build(BuildContext context) => EmberTabGate(
+    builder: (context) => v2ray
+        ? MapListFrost(
+            child: _V2rayServers(
+              xray: xray,
+              onOpenAccounts: onOpenAccounts,
+              onClose: onClose,
+              psiphon: psiphon,
+            ),
+          )
+        // Build 2150 (audit E49-03): the Mozilla branch no
+        // longer takes onClose — its ✕ duplicated the shell
+        // BACK (see _MozillaServers).
+        : _MozillaServers(core: core),
+  );
 }
 
 /// Build 2133: the V2Ray tab as a dedicated full-screen
@@ -1610,6 +1615,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                               style: Ember.hero.copyWith(
                                 fontSize: Ember.fontPageTitle,
                               ),
+                              textScaler: Ember.heroScaler(context),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
@@ -1817,11 +1823,11 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 child: Text(l.manageSubscriptions),
                               ),
                             ],
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 8,
-                              ),
+                            // Build 2209 (visual lane): 48x48
+                            // target (measured 33x37).
+                            child: const SizedBox(
+                              width: 48,
+                              height: 48,
                               child: Icon(
                                 Icons.more_vert_rounded,
                                 color: MapUi.dim,

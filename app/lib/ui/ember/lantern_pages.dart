@@ -99,6 +99,7 @@ class LanternHomePage extends StatelessWidget {
               Text(
                 AppLocalizations.of(context).emberLanternPagesLantern,
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
               ),
               const SizedBox(height: 8),
               Row(
@@ -290,6 +291,7 @@ class LanternServersView extends StatelessWidget {
                   Text(
                     AppLocalizations.of(context).emberLanternPagesLantern,
                     style: Ember.hero,
+                    textScaler: Ember.heroScaler(context),
                   ),
                   const SizedBox(height: 8),
                   Row(
@@ -789,7 +791,8 @@ class _RefreshListPillState extends State<_RefreshListPill> {
     onTap: _busy ? null : () => unawaited(_refresh()),
     child: Container(
       width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      // Build 2209 (visual lane): 48 dp target (was 41).
+      padding: const EdgeInsets.symmetric(vertical: 16),
       decoration: const BoxDecoration(
         border: Border(top: BorderSide(color: MapUi.line, width: 1)),
       ),

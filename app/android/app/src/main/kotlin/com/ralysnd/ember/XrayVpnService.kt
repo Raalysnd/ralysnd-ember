@@ -2194,6 +2194,10 @@ class XrayVpnService : VpnService() {
     private fun watchProcessesLoop() {
         var probeFails = 0
         var tick = 0
+        // Build 2209 (battery): the traffic sample the
+        // probe-skip below is judged against, re-based
+        // every tick.
+        var lastProbeTraffic = sessionTraffic()
         // Build 2081 (verification V-8): the notification
         // speed line measures from this session's start —
         // sessionTraffic() is ~0 here (base captured in the
@@ -2260,8 +2264,26 @@ class XrayVpnService : VpnService() {
                 }
                 // A real greeting every tick (~5 s): process
                 // liveness alone does not prove the inbound.
+                // Build 2209 (battery): traffic-aware skip
+                // (the Aether supervision shape) — when the
+                // session counters moved BOTH ways by a real
+                // transfer since the last tick, the core
+                // demonstrably carried traffic and the
+                // greeting (720 SOCKS handshakes/hour
+                // screen-on) is skipped. A wedged core's
+                // retries move uplink alone, so they never
+                // earn the skip; the first quiet tick probes
+                // exactly as before and the three-failure
+                // budget is untouched.
                 if (x != null) {
-                    if (probeSocks(sessionPort)) {
+                    val trafficNow = sessionTraffic()
+                    val movedUp = trafficNow.first - lastProbeTraffic.first
+                    val movedDown =
+                        trafficNow.second - lastProbeTraffic.second
+                    lastProbeTraffic = trafficNow
+                    if (movedUp > 0 && movedDown >= 16_384L) {
+                        probeFails = 0
+                    } else if (probeSocks(sessionPort)) {
                         probeFails = 0
                     } else if (++probeFails >= 3) {
                         probeFails = 0

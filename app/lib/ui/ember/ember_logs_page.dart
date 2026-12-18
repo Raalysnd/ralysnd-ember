@@ -12,6 +12,7 @@
 /// get no row — a row that opens nothing is worse than no
 /// row.
 import 'package:flutter/material.dart';
+
 import '../../l10n/app_localizations.dart';
 
 import '../../core/core_controller.dart';
@@ -53,33 +54,42 @@ class EmberLogsPage extends StatelessWidget {
         backgroundColor: Colors.transparent,
         elevation: 0,
         foregroundColor: Ember.text,
-        title: Text(AppLocalizations.of(context).emberLogsPageLogs, style: Ember.heading),
+        title: Text(
+          AppLocalizations.of(context).emberLogsPageLogs,
+          style: Ember.heading,
+        ),
       ),
       body: EmberBackground(
+        banded: true,
         child: ListView(
-          padding: EdgeInsets.fromLTRB(16, MediaQuery.of(context).padding.top + kToolbarHeight + 6, 16, 24),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.of(context).padding.top + kToolbarHeight + 6,
+            16,
+            24,
+          ),
           children: [
             MapSettingsPanel(
               title: AppLocalizations.of(context).emberSettingsEngineLogs,
               children: [
                 MapSettingRow(
-                  label: AppLocalizations.of(context).emberLogsPageV2rayWireguard,
-                  subtitle:
-                      AppLocalizations.of(context).emberLogsPageCoreLogTunnelLog,
+                  label: AppLocalizations.of(context)
+                      .emberLogsPageV2rayWireguard,
+                  subtitle: AppLocalizations.of(context)
+                      .emberLogsPageCoreLogTunnelLog,
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: Ember.dim,
                     size: 20,
                   ),
                   onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => XrayLogsPage(xray: xray),
-                    ),
+                    MaterialPageRoute(builder: (_) => XrayLogsPage(xray: xray)),
                   ),
                 ),
                 MapSettingRow(
                   label: AppLocalizations.of(context).emberOpenvpnPagesOpenvpn,
-                  subtitle: AppLocalizations.of(context).emberLogsPageSessionLogAndConnection,
+                  subtitle: AppLocalizations.of(context)
+                      .emberLogsPageSessionLogAndConnection,
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: Ember.dim,
@@ -93,7 +103,8 @@ class EmberLogsPage extends StatelessWidget {
                 ),
                 MapSettingRow(
                   label: AppLocalizations.of(context).emberLanternPagesLantern,
-                  subtitle: AppLocalizations.of(context).emberOpenvpnPagesEngineLog,
+                  subtitle: AppLocalizations.of(context)
+                      .emberOpenvpnPagesEngineLog,
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: Ember.dim,
@@ -107,7 +118,8 @@ class EmberLogsPage extends StatelessWidget {
                 ),
                 MapSettingRow(
                   label: AppLocalizations.of(context).emberPsiphonPagesPsiphon,
-                  subtitle: AppLocalizations.of(context).emberOpenvpnPagesEngineLog,
+                  subtitle: AppLocalizations.of(context)
+                      .emberOpenvpnPagesEngineLog,
                   trailing: const Icon(
                     Icons.chevron_right_rounded,
                     color: Ember.dim,
@@ -130,8 +142,7 @@ class EmberLogsPage extends StatelessWidget {
                   ),
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                      builder: (_) =>
-                          LogsPage(core: core, emberChrome: true),
+                      builder: (_) => LogsPage(core: core, emberChrome: true),
                     ),
                   ),
                 ),
@@ -143,12 +154,14 @@ class EmberLogsPage extends StatelessWidget {
             if (xray.settings.diagnosticsQrPull) ...[
               const SizedBox(height: 12),
               MapSettingsPanel(
-                title: AppLocalizations.of(context).emberLogsPageDiagnosticsPull,
+                title: AppLocalizations.of(context)
+                    .emberLogsPageDiagnosticsPull,
                 children: [
                   MapSettingRow(
-                    label: AppLocalizations.of(context).emberLogsPagePullDiagnosticsByQr,
-                    subtitle:
-                        AppLocalizations.of(context).emberLogsPageServeTheProblemReport,
+                    label: AppLocalizations.of(context)
+                        .emberLogsPagePullDiagnosticsByQr,
+                    subtitle: AppLocalizations.of(context)
+                        .emberLogsPageServeTheProblemReport,
                     divider: false,
                     trailing: const Icon(
                       Icons.qr_code_rounded,

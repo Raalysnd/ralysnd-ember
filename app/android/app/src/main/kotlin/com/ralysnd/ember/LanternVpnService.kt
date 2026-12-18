@@ -727,6 +727,21 @@ class LanternVpnService : VpnService() {
      *  double-polling the new session. */
     @Volatile private var watchGen: Long = 0L
 
+    // Build 2209 (battery): last exit-identity readback.
+    // applySelectedServer ran on EVERY 3.5 s status poll
+    // screen-on — a gomobile call + JSON parse, and in a
+    // pinned session a full bridge.servers() fleet list
+    // fetch + parse (~1,028/hour) to re-derive an identity
+    // that only moves on a switch or a core auto-move.
+    @Volatile private var identityReadAtMs: Long = 0L
+
+    // Build 2209 (battery): the pinned tag whose identity
+    // a readback has already resolved — including the
+    // honest-blank synthesis for a public pin, whose
+    // exitCountry stays "" and would otherwise re-parse
+    // the full fleet list on every poll forever.
+    @Volatile private var identityResolvedTag: String = ""
+
     override fun onCreate() {
         super.onCreate()
         // Round-3 (scan 28): native power marker watch
@@ -843,7 +858,7 @@ class LanternVpnService : VpnService() {
                                     LanternStateStore.proven = false
                                     proofEpoch++
                                     LanternStateStore.switchSeq++
-                                    applySelectedServer()
+                                    applySelectedServer(force = true)
                                 }
                             } catch (e: Throwable) {
                                 CrashLog.append(
@@ -970,7 +985,7 @@ class LanternVpnService : VpnService() {
                         }
                         proofEpoch++
                         LanternStateStore.switchSeq++
-                        applySelectedServer()
+                        applySelectedServer(force = true)
                     } catch (e: Throwable) {
                         CrashLog.append(this, "LanternVpnService.switch", e)
                         if (LanternStateStore.serviceError == null) {
@@ -1358,7 +1373,31 @@ class LanternVpnService : VpnService() {
      *  JSON: {tag, location{city, country, country_code}} —
      *  the getAvailableServers entry shape. Unparseable or
      *  empty reads leave the previous identity in place. */
-    private fun applySelectedServer() {
+    private fun applySelectedServer(force: Boolean = false) {
+        // Build 2209 (battery): once an identity is known,
+        // re-read it at most every IDENTITY_REFRESH_MS —
+        // a core auto-move still lands within 30 s, and
+        // switch/reapply call sites force an immediate
+        // read. While the identity is still blank (or the
+        // pinned tag is not yet the published one) every
+        // poll reads, exactly as before, so the exit line
+        // fills as fast as it ever did.
+        val nowMs = System.currentTimeMillis()
+        val identityKnown =
+            LanternStateStore.exitCountry.isNotEmpty() ||
+                (sessionTag.isNotEmpty() &&
+                    identityResolvedTag == sessionTag &&
+                    LanternStateStore.selectedTag == sessionTag)
+        if (!force &&
+            identityKnown &&
+            nowMs - identityReadAtMs < IDENTITY_REFRESH_MS
+        ) {
+            return
+        }
+        identityReadAtMs = nowMs
+        if (sessionTag.isNotEmpty()) {
+            identityResolvedTag = sessionTag
+        }
         // Build 2131: in a PINNED session the core's
         // SelectedServer JSON prefers its auto-selected
         // server, which misreports the exit (the owner's
@@ -1618,6 +1657,9 @@ class LanternVpnService : VpnService() {
         private const val STATUS_POLL_SCREEN_OFF_MS = 30_000L
         private const val PRIVATE_EVENT_WAIT_MS = 20_000L
         private const val PROOF_WINDOW_MS = 20_000L
+        // Build 2209 (battery): exit-identity re-read
+        // cadence once known (see applySelectedServer).
+        private const val IDENTITY_REFRESH_MS = 30_000L
 
         /** Clamps a tunnel MTU to the offered range (build
          *  2038): 1280 floor, 1500 ceiling. */

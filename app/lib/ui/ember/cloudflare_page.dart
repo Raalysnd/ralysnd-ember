@@ -436,6 +436,7 @@ class _CloudflarePageState extends State<CloudflarePage> {
         foregroundColor: Ember.text,
       ),
       body: EmberBackground(
+        banded: true,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             18,

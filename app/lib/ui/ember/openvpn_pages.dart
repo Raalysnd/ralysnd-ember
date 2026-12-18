@@ -602,18 +602,27 @@ class OpenVpnHomePage extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
                   Flexible(
-                    child: Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (on
-                            ? AppLocalizations.of(context).emberHomeConnected
-                            : openVpnPhaseLabel(
-                                AppLocalizations.of(context),
-                                state,
-                              )),
+                    // Build 2209 (visual lane): the whole
+                    // status word, scaled down only when
+                    // it would ellipsise ('Not conne...'
+                    // at a 1.3 font scale).
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (on
+                              ? AppLocalizations.of(context).emberHomeConnected
+                              : openVpnPhaseLabel(
+                                  AppLocalizations.of(context),
+                                  state,
+                                )),
+                        ),
+                        style: Ember.hero,
+                        textScaler: Ember.heroScaler(context),
+                        maxLines: 1,
                       ),
-                      style: Ember.hero,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ],

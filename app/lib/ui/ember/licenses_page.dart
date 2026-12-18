@@ -381,18 +381,21 @@ class LicensesPage extends StatelessWidget {
             ),
             _entry(
               context,
-              // Build 2197: the optional Concord engine —
-              // concord-net's Rust core, built from source
-              // in CI at a pinned commit, GPL-3.0-or-later,
-              // credited by name (engine-copy ruling).
+              // Build 2197: the Concord engine (build
+              // 2209: on by default) — concord-net's Rust
+              // core, built from source in CI at a pinned
+              // commit, GPL-3.0-or-later, credited by
+              // name (engine-copy ruling).
               title: 'Concord core (concord-net)',
               license: 'GNU GPL-3.0-or-later',
               body:
-                  'The optional Concord engine is the Rust '
-                  'core by concord-net, built from source '
-                  'and driven over its C ABI. It dials V2Ray '
-                  'profiles only while its Settings switch '
-                  'is on.',
+                  'The Concord engine is the Rust core by '
+                  'concord-net, built from source and driven '
+                  'over its C ABI. It is on by default and '
+                  'dials V2Ray profiles while its Settings '
+                  'switch is on, falling back to the normal '
+                  'engine if it cannot start or carry '
+                  'traffic.',
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,

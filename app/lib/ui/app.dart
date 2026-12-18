@@ -93,6 +93,50 @@ ThemeData _theme(Brightness brightness, Locale locale) {
       color: dark ? const Color(0xFF101216) : null,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
     ),
+    // Build 2209 (visual lane, owner: optimise the
+    // buttons): stock Material buttons default to a
+    // 40 dp minimum height — under the 48 dp touch
+    // target every custom Ember control already keeps
+    // (header QR Scan/Add, Pause, and every dialog /
+    // pushed-page Filled/Outlined/Text button measured
+    // 40 dp on the owner's phone class). The theme now
+    // floors every stock button at 48x48 with padded
+    // tap targets; visuals (colour, shape) are the
+    // seed scheme's, unchanged.
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+        // Build 2209 (visual lane): the seed scheme's
+        // pale-peach primary read as a foreign Material
+        // button on the Ember pages (Arena, Assistant,
+        // Cloudflare). Stock filled buttons wear the
+        // app's own orange with dark text, like the
+        // DISCONNECT pill; disabled stays legible.
+        backgroundColor: dark ? const Color(0xFFFF7A29) : null,
+        foregroundColor: dark ? const Color(0xFF1A1206) : null,
+        disabledBackgroundColor: dark ? const Color(0x1FFFFFFF) : null,
+        disabledForegroundColor: dark ? const Color(0xFF9A9A9E) : null,
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
+      ),
+    ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)

@@ -454,6 +454,7 @@ class _RegionHopPageState extends State<RegionHopPage>
                 Text(
                   AppLocalizations.of(context).emberRegionhopPageRegionhop,
                   style: Ember.hero,
+                  textScaler: Ember.heroScaler(context),
                 ),
                 const SizedBox(height: 6),
                 // Build 2145 (composition rebuild, pro6-regionhop

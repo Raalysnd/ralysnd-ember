@@ -32,6 +32,7 @@ class EmberInfoPage extends StatelessWidget {
       // Build 2056 (audit §5): the Info page was fully off-theme
       // (default AppBar, no background).
       body: EmberBackground(
+        banded: true,
         child: ListView(
           padding: EdgeInsets.fromLTRB(
             18,

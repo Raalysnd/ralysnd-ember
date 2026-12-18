@@ -243,6 +243,7 @@ class _AetherStatusCard extends StatelessWidget {
               (_aetherHeroWord(controller)),
             ),
             style: Ember.hero,
+            textScaler: Ember.heroScaler(context),
             textAlign: TextAlign.center,
           ),
         ),

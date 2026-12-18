@@ -363,10 +363,24 @@ class LanternController extends ChangeNotifier {
 
   Future<void> refresh() async {
     final before = _state;
+    final beforeUpRate = upRate;
+    final beforeDownRate = downRate;
     _state = await LanternPlatform.state();
     _deriveRates(before);
     _syncPoller();
-    notifyListeners();
+    // Build 2209 (battery): an unchanged sample (state +
+    // rates) does not rebuild the shell — an idle Lantern
+    // session's 2 s foreground / 30 s background poll was
+    // a full notify + header/home rebuild every tick.
+    // Any real edge (connect, proof, exit, list, error,
+    // traffic) changes the comparison and notifies as
+    // before, so the battery-label listener still sees
+    // every session edge.
+    if (_state != before ||
+        upRate != beforeUpRate ||
+        downRate != beforeDownRate) {
+      notifyListeners();
+    }
   }
 
   /// App-foreground state for the poll cadence (build 2050).

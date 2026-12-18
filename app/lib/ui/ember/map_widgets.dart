@@ -500,11 +500,18 @@ class MapListFrost extends StatelessWidget {
   Widget build(BuildContext context) {
     return Stack(
       children: [
+        // Build 2209 (performance lane): the blur layer
+        // sits in its own RepaintBoundary — the backdrop
+        // under it is static, so scrolling/rebuilding the
+        // list above no longer re-runs the full-screen
+        // sigma-10 filter; the cached layer composites.
         Positioned.fill(
-          child: ClipRect(
-            child: BackdropFilter(
-              filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: const SizedBox.expand(),
+          child: RepaintBoundary(
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: const SizedBox.expand(),
+              ),
             ),
           ),
         ),
@@ -1400,6 +1407,12 @@ class MapBarCell extends StatelessWidget {
           ),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          // Build 2209 (visual lane): the bar cells cap
+          // their scale like the hero tier — at 1.3 the
+          // LOCATION value truncated mid-country
+          // ('Amsterdam \u2022 Netherlan...') in its
+          // quarter-width cell.
+          textScaler: Ember.heroScaler(context),
           style: const TextStyle(
             fontSize: 11,
             fontWeight: FontWeight.w700,
@@ -1419,6 +1432,7 @@ class MapBarCell extends StatelessWidget {
             color: MapUi.text,
             fontFeatures: [FontFeature.tabularFigures()],
           ),
+          textScaler: Ember.heroScaler(context),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),

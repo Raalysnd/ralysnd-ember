@@ -574,6 +574,64 @@ bool adoptionProofDue({
   return true;
 }
 
+/// Build 2209 (Concord default ON): the start-failure
+/// fallback's guard truth table, pure so it is
+/// unit-locked. True only when THIS connect attempt
+/// was dialing through Concord, the Concord start was
+/// actually attempted (a refusal before the sidecar
+/// start — quarantined, another engine's gate — is
+/// not a Concord failure), no disconnect/newer
+/// connect superseded the attempt (generation still
+/// the attempt's own), the fallback has not already
+/// been spent for this profile in this attempt, and
+/// the failure is not the superseded-start unwind.
+/// Every guard is a veto; the all-clear case is the
+/// only true. The retry itself is bounded: one
+/// fallback per connect attempt, never a loop back
+/// into Concord.
+bool concordFallbackDue({
+  required bool concordDial,
+  required bool concordStartAttempted,
+  required bool generationCurrent,
+  required bool alreadySuppressed,
+  required String errorText,
+}) {
+  if (!concordDial) return false;
+  if (!concordStartAttempted) return false;
+  if (!generationCurrent) return false;
+  if (alreadySuppressed) return false;
+  if (errorText.contains('start was superseded')) return false;
+  return true;
+}
+
+/// Build 2209 (Concord default ON): the proof-failure
+/// fallback's guard truth table, pure so it is
+/// unit-locked. True only when the live session is
+/// Concord-dialed, has NEVER passed a data-plane
+/// proof this session (a session that carried traffic
+/// and later stalls is the watchdog/failover's
+/// business, never an engine swap), the one fallback
+/// for this session start has not been spent, and no
+/// connect/Lab run owns the tunnel right now.
+bool concordProofFallbackDue({
+  required bool sessionRunning,
+  required String sessionSidecarKind,
+  required bool proofVerifiedThisSession,
+  required int sessionSinceMs,
+  required int fallbackSpentForSinceMs,
+  required bool connecting,
+  required bool labRunning,
+}) {
+  if (!sessionRunning) return false;
+  if (sessionSidecarKind != 'concord') return false;
+  if (proofVerifiedThisSession) return false;
+  if (sessionSinceMs == 0) return false;
+  if (fallbackSpentForSinceMs == sessionSinceMs) return false;
+  if (connecting) return false;
+  if (labRunning) return false;
+  return true;
+}
+
 /// Build 2167 (WS1, scan finding A-H1): the Connected
 /// proof's bridge-crossing target — the connect path's own
 /// exit-identity target family (exitInfo already reads this
@@ -1403,7 +1461,12 @@ class XrayController extends ChangeNotifier {
   int _proofVerifiedAtMs = 0;
   int _reproofNextAtMs = 0;
   bool _reproofInFlight = false;
-  static const int _reproofCadenceMs = 10 * 60 * 1000;
+  /// Build 2209 (battery): the live re-proof cadence —
+  /// 10 min foregrounded, 30 min backgrounded
+  /// (xrayReproofPeriod). The first foreground poll past
+  /// the 10-minute mark re-proves at once.
+  int get _reproofCadenceNowMs =>
+      xrayReproofPeriod(foreground: _foreground).inMilliseconds;
 
   /// The state.sinceMs the adopted-session proof in
   /// [refreshState] has already been fired for (build
@@ -1504,7 +1567,7 @@ class XrayController extends ChangeNotifier {
 
   /// Build 2125 (audit A25-11 / P-12): the verified
   /// latch's re-proof, driven from the poll. Fires at most
-  /// once per [_reproofCadenceMs] per session: when the
+  /// once per cadence per session: when the
   /// latch's proof has aged past the cadence, or when a
   /// previous re-proof failure cleared the latch and the
   /// retry time has come. The WireGuard leg and the
@@ -1527,7 +1590,7 @@ class XrayController extends ChangeNotifier {
         _proofVerifiedSinceMs != 0 && _proofVerifiedSinceMs == sample.sinceMs;
     if (latched) {
       if (_proofVerifiedAtMs != 0 &&
-          nowMs - _proofVerifiedAtMs < _reproofCadenceMs) {
+          nowMs - _proofVerifiedAtMs < _reproofCadenceNowMs) {
         return;
       }
     } else {
@@ -1540,7 +1603,7 @@ class XrayController extends ChangeNotifier {
       if (_reproofNextAtMs != 0 && nowMs < _reproofNextAtMs) return;
     }
     _reproofInFlight = true;
-    _reproofNextAtMs = nowMs + _reproofCadenceMs;
+    _reproofNextAtMs = nowMs + _reproofCadenceNowMs;
     final sinceMs = sample.sinceMs;
     unawaited(
       awaitXrayCarries(() {}, freshProof: true)
@@ -4041,6 +4104,31 @@ class XrayController extends ChangeNotifier {
   /// restart is saving; the supervision block skips while
   /// this is set.
   bool _sidecarRestartInFlight = false;
+
+  /// Build 2209 (Concord default ON): the profile whose
+  /// CURRENT connect attempt must not dial through
+  /// Concord — set only for the one bounded fallback
+  /// retry after a Concord start/connect failure, and
+  /// cleared when that retry ends, however it ends.
+  /// The setting itself is never touched: the next
+  /// user connect tries Concord first again.
+  String _concordSuppressedProfileId = '';
+
+  /// Build 2209: the profile whose Concord sidecar
+  /// start was attempted by the connect attempt in
+  /// flight (stamped in _startSidecarInner's Concord
+  /// branch, cleared at each _connectSelected entry).
+  /// The fallback fires only on a failure after this
+  /// stamp — an earlier refusal is not Concord's.
+  String _concordStartAttemptedProfileId = '';
+
+  /// Build 2209: the session start (state.sinceMs) the
+  /// one proof-failure fallback has been spent for.
+  /// Latched BEFORE the fallback connect starts, so a
+  /// failed adoption proof can never re-fire it; the
+  /// Xray session that replaces it is never swapped
+  /// back (no loop).
+  int _concordProofFallbackForSinceMs = 0;
   bool _statsBusy = false;
 
   bool isTesting(String id) => _testing.contains(id);
@@ -4938,6 +5026,10 @@ class XrayController extends ChangeNotifier {
         ssidKeysMigrated ||
         localProxyCredsGenerated ||
         (settings.localProxyAuthJustMigrated && (!docPresent || docDecoded)) ||
+        // Build 2209: the Concord default-ON migration
+        // persists at once, so the stamp + ON value land
+        // in this session and never re-fire.
+        (settings.concordJustMigrated2209 && (!docPresent || docDecoded)) ||
         (settings.defaultsJustMigrated2103 && (!docPresent || docDecoded))) {
       await _save();
     }
@@ -9230,6 +9322,14 @@ class XrayController extends ChangeNotifier {
       // backup already carries the flag beside its value.
       if (settings.defaultsMigrated2103) m['defaultsMigrated2103'] = true;
       if (settings.defaultsReset2114) m['defaultsReset2114'] = true;
+      // Build 2209: NO concordDefaultOnMigrated2209
+      // overlay — the 2187 shape above. The flag is
+      // always true in memory, so stamping it over a
+      // pre-2209 backup (stored concordEnabled false,
+      // no marker) restored onto a fresh install would
+      // defeat the default-ON migration forever. A
+      // backup carrying an explicit concordUserChoice
+      // is respected by fromJson as-is.
       if (settings.domainStrategyMigrated) {
         m['domainStrategyMigrated'] = true;
       }
@@ -9610,6 +9710,13 @@ class XrayController extends ChangeNotifier {
               // Build 2183 (W-REVIEWFIX M-5): automatic, so
               // once per session (see the re-proof site above).
               unawaited(runLiveDomainProbe(oncePerSession: true));
+              // Build 2209 (Concord default ON): a Concord
+              // session that never carried traffic falls
+              // back to the profile's normal engine once,
+              // surfaced — the 2149 stay-up model still
+              // rules every other dialer, and a Concord
+              // session that once verified never swaps.
+              _maybeConcordProofFallback(profile, sinceMs);
             }
           })
           .catchError((Object e) {
@@ -10770,8 +10877,52 @@ class XrayController extends ChangeNotifier {
     // Build 2162 (item 1): the priority-failover recovery
     // probe rides this same existing poll — no new timer.
     unawaited(_priorityRecoveryTick2162());
-    notifyListeners();
+    // Build 2209 (battery): an unchanged sample does not
+    // rebuild the shell (the CoreController signature
+    // shape). Every display field the tick can move is in
+    // the signature; side-effect paths that change
+    // anything else (drop, leak, stall, adaptive) notify
+    // on their own. An idle tunnel's 2 s foreground /
+    // 30 s background tick now costs the sample read only.
+    final signature = (
+      state.running,
+      state.name,
+      state.sinceMs,
+      state.upBytes,
+      state.downBytes,
+      state.coreRestarts,
+      state.coreProblem,
+      state.chainUnderlay,
+      state.chainProblem,
+      state.awg,
+      state.awgHandshakeAgeSec,
+      state.awgRxBytes,
+      state.awgTxBytes,
+      state.rotationGen,
+      state.killSwitchHeld,
+      state.paused,
+      state.userStopped,
+      state.verified,
+      upRate,
+      downRate,
+      chainNotice,
+      adaptiveNotice,
+      reconnectNotice,
+      leakWarning,
+      exitInfo?.ip ?? '',
+      bridgeSessionActive,
+      bridgeSessionProven,
+      _connectedProfileId,
+    );
+    if (signature != _lastPollNotifySignature) {
+      _lastPollNotifySignature = signature;
+      notifyListeners();
+    }
   }
+
+  /// Build 2209 (battery): the last poll signature the
+  /// shell was notified for (see _pollTick's tail).
+  Object? _lastPollNotifySignature;
 
   /// The adaptive failover watcher (build 2026, Stage A),
   /// driven from the 2 s state poll: every ~16 s of tunnel-up
@@ -18040,6 +18191,10 @@ class XrayController extends ChangeNotifier {
   /// asked for, ahead of Xray/sing-box.
   bool concordServed(Profile p) {
     if (!settings.concordEnabled) return false;
+    // Build 2209: the one bounded fallback retry dials
+    // this profile on its normal engine. Transient and
+    // per-attempt only — the setting stays ON.
+    if (p.id == _concordSuppressedProfileId) return false;
     if (concordConfigError(p) != null) return false;
     // Build 2198 (audit High 18): Concord must not
     // pre-empt another engine's gate or toggle —
@@ -18183,6 +18338,13 @@ class XrayController extends ChangeNotifier {
     // the generated Clash YAML carries no TUN and no
     // MITM section, ever.
     if (concordServed(p)) {
+      // Build 2209: stamp the attempt before any start
+      // step can throw, so the connect wrapper can tell
+      // a Concord start/connect failure from an earlier
+      // refusal. Test starts stamp too; the wrapper
+      // clears it at each connect entry, so a test's
+      // stamp never arms a connect fallback.
+      _concordStartAttemptedProfileId = p.id;
       diagnostics.add(
         'sidecar',
         'Concord: "${p.name}" is served by the Concord '
@@ -19495,7 +19657,143 @@ class XrayController extends ChangeNotifier {
     unawaited(_save());
   }
 
+  /// Build 2209 (Concord default ON): one bounded
+  /// fallback connect for [p] with Concord suppressed
+  /// for this attempt only — the profile dials its
+  /// normal engine (the Xray core, or its intrinsic
+  /// sidecar where the Xray core cannot speak the
+  /// protocol). The Concord setting is never touched
+  /// and the suppression clears however the attempt
+  /// ends, so the next user connect tries Concord
+  /// first again and no Concord↔Xray loop can form.
+  /// The failure and the fallback are journaled, and
+  /// on success the Home chain notice names the real
+  /// dialer — never a silent fake Connected. A failed
+  /// fallback rethrows its own error (the inner catch
+  /// has already journaled/recorded it); the Concord
+  /// failure that preceded it is in the journal above.
+  Future<void> _connectWithoutConcordOnce(
+    Profile p, {
+    required String concordFailure,
+  }) async {
+    _concordSuppressedProfileId = p.id;
+    final normalSidecar =
+        p.servedBySidecar ||
+        shadowTlsServed(p) ||
+        sudokuServed(p) ||
+        sshServed(p) ||
+        trustTunnelServed(p);
+    final engine = normalSidecar ? 'its normal engine' : 'the Xray core';
+    diagnostics.add(
+      'connect',
+      'Concord could not $concordFailure for "${p.name}" — '
+          'falling back to $engine for this session. '
+          'The Concord switch stays on.',
+      ok: false,
+    );
+    try {
+      await _connectSelectedInner(profileOverride: p);
+    } finally {
+      if (_concordSuppressedProfileId == p.id) {
+        _concordSuppressedProfileId = '';
+      }
+    }
+    // Set AFTER the fallback connect: the inner attempt
+    // clears chainNotice at its entry, so a notice set
+    // before it would be wiped by the very session it
+    // describes.
+    chainNotice =
+        'Concord could not $concordFailure for "${p.name}" — '
+        'this session runs on $engine instead.';
+    diagnostics.add(
+      'connect',
+      'Fallback session up on $engine for "${p.name}" '
+          '(Concord failed first).',
+      ok: true,
+    );
+    notifyListeners();
+  }
+
+  /// Build 2209 (Concord default ON): the connect
+  /// entry every caller already uses, now with the
+  /// one bounded Concord fallback around the attempt
+  /// itself. A Concord start/connect failure retries
+  /// the SAME profile once on its normal engine (see
+  /// [concordFallbackDue] for the guard table — a
+  /// superseded/disconnected attempt never retries).
+  /// Callers above this (fallback-group walk, auto-
+  /// reconnect) keep their own bounds; each of their
+  /// attempts gets at most this one fallback.
   Future<void> _connectSelected({Profile? profileOverride}) async {
+    final p = profileOverride ?? selected;
+    final concordDial = p != null && concordServed(p);
+    _concordStartAttemptedProfileId = '';
+    final genBefore = _tunnelGen;
+    try {
+      await _connectSelectedInner(profileOverride: profileOverride);
+    } catch (e) {
+      if (p == null ||
+          !concordFallbackDue(
+            concordDial: concordDial,
+            concordStartAttempted: _concordStartAttemptedProfileId == p.id,
+            // The inner attempt bumps the generation
+            // exactly once; anything beyond that is a
+            // disconnect or a newer connect superseding
+            // this attempt — never resurrect over it.
+            generationCurrent: _tunnelGen == genBefore + 1,
+            alreadySuppressed: _concordSuppressedProfileId == p.id,
+            errorText: e.toString(),
+          )) {
+        rethrow;
+      }
+      await _connectWithoutConcordOnce(p, concordFailure: 'start or connect');
+    }
+  }
+
+  /// Build 2209 (Concord default ON): the adoption
+  /// proof failed for a Concord-dialed session that
+  /// never carried traffic — switch THIS profile to
+  /// its normal engine once, honestly surfaced (see
+  /// [concordProofFallbackDue]). Mid-session re-proof
+  /// failures do NOT come here: a session that once
+  /// verified keeps the 2149 model (stays up,
+  /// unverified wording, re-proof cadence).
+  void _maybeConcordProofFallback(Profile profile, int sinceMs) {
+    if (!concordProofFallbackDue(
+      sessionRunning: state.running,
+      sessionSidecarKind: _sessionSidecarKind,
+      proofVerifiedThisSession: _proofVerifiedSinceMs == sinceMs,
+      sessionSinceMs: sinceMs,
+      fallbackSpentForSinceMs: _concordProofFallbackForSinceMs,
+      connecting: connecting,
+      labRunning: _dpiLabRunning || _labRealCheckActive,
+    )) {
+      return;
+    }
+    // Latched before the fallback starts: one switch
+    // per session start, whatever its outcome.
+    _concordProofFallbackForSinceMs = sinceMs;
+    unawaited(() async {
+      try {
+        await _connectWithoutConcordOnce(
+          profile,
+          concordFailure: 'carry traffic',
+        );
+      } catch (e) {
+        if (!_disposed) {
+          diagnostics.add(
+            'connect',
+            'Concord fallback for "${profile.name}" also '
+                'failed: $e',
+            ok: false,
+          );
+          notifyListeners();
+        }
+      }
+    }());
+  }
+
+  Future<void> _connectSelectedInner({Profile? profileOverride}) async {
     // Build 2183 (W-REVIEWFIX M-1): take the lowered-MTU
     // retry's override into a local and clear the field at
     // once — the override is consumed by THIS connect
@@ -19544,7 +19842,12 @@ class XrayController extends ChangeNotifier {
     // profile cannot be expressed for Concord — it keeps
     // its normal engine, journaled, never silently
     // half-converted.
-    if (settings.concordEnabled && !concordServed(p)) {
+    if (settings.concordEnabled &&
+        !concordServed(p) &&
+        // Build 2209: the fallback retry's suppression is
+        // journaled by the fallback itself, with the real
+        // reason — not as a setting keeping it there.
+        p.id != _concordSuppressedProfileId) {
       // Build 2205: name the real gate — a convertible
       // profile held back by a setting (mux/fragment/
       // another engine's switch) is not "not

@@ -11077,7 +11077,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsDialV2rayProfilesThrough =>
-      'پروفایل‌های V2Ray را از طریق هستهٔ Rust ‏Concord ‏(concord-net) به‌جای هستهٔ Xray شماره‌گیری می‌کند. پروفایل‌هایی که نمی‌تواند بیان کند موتور عادی خود را نگه می‌دارند. خاموش: هیچ چیز تغییر نمی‌کند.';
+      'به‌طور پیش‌فرض روشن است. پروفایل‌های V2Ray را از طریق هستهٔ Rust ‏Concord ‏(concord-net) به‌جای هستهٔ Xray شماره‌گیری می‌کند. پروفایل‌هایی که نمی‌تواند بیان کند موتور عادی خود را نگه می‌دارند. اگر Concord نتواند شروع شود یا ترافیک را عبور دهد، نشست به موتور عادی برمی‌گردد و این را اعلام می‌کند. خاموش: پروفایل‌ها از موتور عادی خود استفاده می‌کنند.';
 
   @override
   String get emberSettingsDoqQuicDirect => 'DoQ (QUIC، مستقیم)';
@@ -15331,7 +15331,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get engineText0981 =>
-      'موتور اختیاری Concord هستهٔ Rust از concord-net است که از منبع ساخته شده و از راه C ABI آن رانده می‌شود. فقط وقتی کلیدش در تنظیمات روشن است به پروفایل‌های V2Ray وصل می‌شود.';
+      'موتور Concord هستهٔ Rust از concord-net است که از منبع ساخته شده و از راه C ABI آن رانده می‌شود. به‌طور پیش‌فرض روشن است و وقتی کلیدش در تنظیمات روشن است به پروفایل‌های V2Ray وصل می‌شود و اگر نتواند شروع شود یا ترافیک را عبور دهد به موتور عادی برمی‌گردد.';
 
   @override
   String get engineText0982 => 'منبع: concord-net/concord';

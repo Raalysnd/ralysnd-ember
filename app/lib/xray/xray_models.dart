@@ -2842,9 +2842,42 @@ class XraySettings {
   /// GPL-3.0, libconcord.so built from source in CI)
   /// instead of the Xray core / sing-box sidecar; a
   /// profile it cannot express keeps its normal engine
-  /// with a journal line. Default OFF — off, every
-  /// profile's behaviour is byte-identical to 2196's.
-  bool concordEnabled = false;
+  /// with a journal line. Build 2209 (owner order
+  /// 2026-12-18): DEFAULT ON, overriding the 2197
+  /// default OFF. A Concord start/connect failure
+  /// falls back to the profile's normal engine (the
+  /// Xray core where it can dial the profile) for that
+  /// attempt, journaled and surfaced — never a silent
+  /// fake Connected (see XrayController's Concord
+  /// fallback). Off, every profile keeps its normal
+  /// engine exactly as before 2197.
+  bool concordEnabled = true;
+
+  /// The user's EXPLICIT Concord choice (build 2209):
+  /// true/false once the Settings switch has been
+  /// toggled, null while it never has been. The switch
+  /// is the only writer. An explicit choice always
+  /// wins over [concordEnabled] on load, so an
+  /// explicit OFF is respected forever; null means
+  /// "never touched" and the default (ON) rules.
+  bool? concordUserChoice;
+
+  /// Set once the build-2209 Concord default-ON
+  /// migration has run. In-memory TRUE / stored-false
+  /// fallback, the [defaultsMigrated2103] doctrine: a
+  /// fresh install has nothing to migrate (the default
+  /// above is already ON), a pre-2209 store migrates
+  /// exactly once. See [XraySettings.fromJson] for why
+  /// a stored pre-2209 false cannot be told apart
+  /// from an explicit OFF.
+  bool concordDefaultOnMigrated2209 = true;
+
+  /// Transient (never serialized): fromJson sets this
+  /// when the 2209 migration fired during this load,
+  /// so XrayController.load persists the migrated
+  /// store at once (the defaultsJustMigrated2103
+  /// doctrine).
+  bool concordJustMigrated2209 = false;
 
   /// Qeli engine (build 2209, owner pick): when on, the
   /// Qeli engine row appears and qeli:// profiles connect
@@ -3967,6 +4000,8 @@ class XraySettings {
     'sudokuEnabled': sudokuEnabled,
     'trustTunnelEnabled': trustTunnelEnabled,
     'concordEnabled': concordEnabled,
+    'concordUserChoice': concordUserChoice,
+    'concordDefaultOnMigrated2209': concordDefaultOnMigrated2209,
     'qeliEnabled': qeliEnabled,
     'logLevel': logLevel,
     'fakeDns': fakeDns,
@@ -4244,8 +4279,43 @@ class XraySettings {
       'trustTunnelEnabled',
       s.trustTunnelEnabled,
     );
-    // Concord (build 2197): plain stored read, default OFF.
-    s.concordEnabled = _storedBool(j, 'concordEnabled', s.concordEnabled);
+    // Concord (build 2209, owner order 2026-12-18):
+    // DEFAULT ON. Diagnosis of the pre-2209 shape:
+    // since 2197 `concordEnabled` was written on EVERY
+    // save with default false and no explicit-choice
+    // marker existed, so a stored false cannot be told
+    // apart from "never touched" — the exact shape the
+    // 2103/2114 migrations already ruled on. The
+    // one-time migration therefore turns Concord ON
+    // for every pre-2209 store with no explicit
+    // choice on record (fresh-equivalent, untouched
+    // existing, and — unavoidably, once — a pre-2209
+    // explicit OFF, which no stored data can prove).
+    // From 2209 the Settings switch stamps
+    // concordUserChoice on every toggle, and that
+    // marker wins here forever after: explicit OFF
+    // stays off, explicit ON stays on. A post-2209
+    // store (stamp present, no marker) keeps its
+    // stored value untouched.
+    final storedConcordChoice = j['concordUserChoice'];
+    s.concordUserChoice = storedConcordChoice is bool
+        ? storedConcordChoice
+        : null;
+    s.concordDefaultOnMigrated2209 = _storedBool(
+      j,
+      'concordDefaultOnMigrated2209',
+      false,
+    );
+    if (s.concordUserChoice != null) {
+      s.concordEnabled = s.concordUserChoice!;
+      s.concordDefaultOnMigrated2209 = true;
+    } else if (!s.concordDefaultOnMigrated2209) {
+      s.concordEnabled = true;
+      s.concordDefaultOnMigrated2209 = true;
+      s.concordJustMigrated2209 = true;
+    } else {
+      s.concordEnabled = _storedBool(j, 'concordEnabled', s.concordEnabled);
+    }
     // Qeli (build 2209): plain stored read, default OFF.
     s.qeliEnabled = _storedBool(j, 'qeliEnabled', s.qeliEnabled);
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);

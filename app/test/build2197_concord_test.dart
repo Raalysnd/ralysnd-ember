@@ -1,6 +1,10 @@
 // Build 2197 (owner order 2026-12-16): the Concord Rust
-// core (concord-net, GPL-3.0) as an optional sidecar
-// engine, default OFF. Locks: settings gate default OFF,
+// core (concord-net, GPL-3.0) as a sidecar engine.
+// Build 2209 (owner order 2026-12-18): DEFAULT ON —
+// the settings-gate lock below moved with it; the
+// migration/fallback locks live in
+// build2209_concord_default_on_test.dart. Locks:
+// settings gate default ON,
 // Clash YAML converter per protocol, MITM never emitted,
 // DNS defaults overridden, named refusal reasons,
 // wiring (controller/settings/licenses/backup/CI).
@@ -27,17 +31,17 @@ Profile _p(Protocol proto) => Profile(
 
 void main() {
   group('settings gate', () {
-    test('concordEnabled defaults OFF and round-trips', () {
+    test('concordEnabled defaults ON (2209) and round-trips', () {
       final s = XraySettings();
-      expect(s.concordEnabled, isFalse);
+      expect(s.concordEnabled, isTrue);
+      expect(s.concordUserChoice, isNull);
       final j = s.toJson();
-      expect(j['concordEnabled'], isFalse);
-      s.concordEnabled = true;
+      expect(j['concordEnabled'], isTrue);
       final back = XraySettings.fromJson(s.toJson());
       expect(back.concordEnabled, isTrue);
-      // A store written before 2197 reads OFF.
+      // A store written before 2197 migrates ON (2209).
       final old = XraySettings.fromJson(<String, dynamic>{});
-      expect(old.concordEnabled, isFalse);
+      expect(old.concordEnabled, isTrue);
     });
   });
 

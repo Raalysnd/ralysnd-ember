@@ -49,7 +49,25 @@ class LanternServer {
 /// Parses the bridge's server-list JSON (a string field of the
 /// published state) into servers. Malformed input reads as an
 /// empty list — the picker then offers Automatic only.
+// Build 2209 (battery): single-entry memo — serverList is
+// a getter read on every Lantern page build, and the list
+// JSON only changes on a fetch; re-decoding the whole
+// fleet per build was pure CPU. Keyed by the exact JSON
+// string, so a changed list parses fresh at once.
+String? _lanternServersMemoJson;
+List<LanternServer>? _lanternServersMemo;
+
 List<LanternServer> parseLanternServers(String json) {
+  if (json == _lanternServersMemoJson && _lanternServersMemo != null) {
+    return _lanternServersMemo!;
+  }
+  final parsed = _parseLanternServers(json);
+  _lanternServersMemoJson = json;
+  _lanternServersMemo = parsed;
+  return parsed;
+}
+
+List<LanternServer> _parseLanternServers(String json) {
   try {
     final decoded = jsonDecode(json);
     if (decoded is! List) return const [];
@@ -191,6 +209,53 @@ class LanternState {
 
   /// The parsed server list (picker entries after Automatic).
   List<LanternServer> get serverList => parseLanternServers(serversJson);
+
+  /// Build 2209 (battery): full value equality so the
+  /// controller's poll can skip notifyListeners (and the
+  /// shell rebuild behind it) on an unchanged sample —
+  /// the CoreController signature shape.
+  @override
+  bool operator ==(Object other) =>
+      other is LanternState &&
+      available == other.available &&
+      running == other.running &&
+      coreRunning == other.coreRunning &&
+      connected == other.connected &&
+      proven == other.proven &&
+      killSwitchHeld == other.killSwitchHeld &&
+      stage == other.stage &&
+      exitCity == other.exitCity &&
+      exitCountry == other.exitCountry &&
+      exitCode == other.exitCode &&
+      selectedTag == other.selectedTag &&
+      servers == other.servers &&
+      serversJson == other.serversJson &&
+      smartRouting == other.smartRouting &&
+      privateResult == other.privateResult &&
+      switchSeq == other.switchSeq &&
+      sinceMs == other.sinceMs &&
+      upBytes == other.upBytes &&
+      downBytes == other.downBytes &&
+      countersReported == other.countersReported &&
+      error == other.error;
+
+  @override
+  int get hashCode => Object.hash(
+    available,
+    running,
+    connected,
+    proven,
+    stage,
+    exitCity,
+    exitCountry,
+    selectedTag,
+    servers,
+    sinceMs,
+    upBytes,
+    downBytes,
+    switchSeq,
+    error,
+  );
 
   bool get starting => running && !connected;
 

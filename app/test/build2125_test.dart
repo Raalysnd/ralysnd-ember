@@ -480,7 +480,7 @@ void main() {
 
     test('A25-11: the verified latch re-proofs on a cadence', () {
       expect(xc, contains('_maybeReproof'));
-      expect(xc, contains('_reproofCadenceMs'));
+      expect(xc, contains('_reproofCadenceNowMs')); // 2209 battery
     });
 
     test('A25-19/20: the sink is a chain; readLogs is freshness-cached', () {

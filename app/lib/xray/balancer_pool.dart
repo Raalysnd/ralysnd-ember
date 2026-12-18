@@ -16,7 +16,7 @@
 ///
 /// Shape note (recon, config_builder.dart:2485-2517): this
 /// tree emits a plain `observatory` (subjectSelector
-/// `['proxy-']`, probeURL generate_204, probeInterval `30s`)
+/// `['proxy-']`, probeURL generate_204, probeInterval `60s`, build 2209 battery)
 /// and a `leastPing` balancer strategy — there is NO
 /// `burstObservatory` and NO `round_robin` anywhere in the
 /// tree. The compiler below matches the tree's real shape
@@ -627,7 +627,7 @@ class BalancerPool {
 /// emits (config_builder.dart:2485-2517):
 ///
 /// - `observatory`: subjectSelector `['proxy-']`, the
-///   generate_204 probe URL, a `30s` probe interval;
+///   generate_204 probe URL, a `60s` probe interval (2209 battery, was 30s);
 /// - outbounds: the members' already-built outbound maps
 ///   (from `buildOutbound`, supplied by the caller so this
 ///   compiler stays pure), re-tagged `proxy-0`, `proxy-1`, …
@@ -671,7 +671,7 @@ Map<String, dynamic> compileBalancerFragment(
     'observatory': {
       'subjectSelector': ['proxy-'],
       'probeURL': 'https://www.google.com/generate_204',
-      'probeInterval': '30s',
+      'probeInterval': '60s', // 2209 battery: was 30s — one HTTPS probe per member per interval; leastPing freshness halves, radio wakeups halve
     },
     'outbounds': [
       ...outbounds,

@@ -151,6 +151,18 @@ abstract final class Ember {
     letterSpacing: -0.5,
   );
 
+  /// Build 2209 (visual lane): hero/display words are
+  /// already 40-54 sp; at a 1.3 system font scale they
+  /// ellipsised mid-word ('Not conne...', 'DPI Strategy'
+  /// with the Lab cut, 'WarpScout ...') on the owner's
+  /// phone class. The hero tier's scale is capped at
+  /// 1.15 — still larger than the 1.0 rendering, never
+  /// clipped. Body text keeps the full system scale.
+  static TextScaler heroScaler(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return TextScaler.linear(scale.clamp(1.0, 1.15));
+  }
+
   /// The samples' hero numeral (the 38 ms / 62% figures):
   /// extra-light at display size, tabular by the font's own
   /// figures.
@@ -1047,58 +1059,66 @@ class EmberSegmented<T> extends StatelessWidget {
                 ),
                 excludeSemantics: true,
                 onTap: () => onChanged(v),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(v),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (icon != null) ...[
-                              Icon(
-                                icon,
-                                size: 16,
-                                color: value == v ? Ember.orange : MapUi.faint,
-                              ),
-                              const SizedBox(width: 6),
-                            ],
-                            Flexible(
-                              child: Text(
-                                localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (label.toUpperCase()),
-                                ),
-                                style: TextStyle(
-                                  fontSize: Ember.fontSmall,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 1.6,
+                // Build 2209 (visual lane): InkWell ripple
+                // feedback (was a bare GestureDetector) and
+                // a 49 dp target (was 43).
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => onChanged(v),
+                    borderRadius: BorderRadius.circular(10),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (icon != null) ...[
+                                Icon(
+                                  icon,
+                                  size: 16,
                                   color: value == v
                                       ? Ember.orange
                                       : MapUi.faint,
                                 ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
+                                const SizedBox(width: 6),
+                              ],
+                              Flexible(
+                                child: Text(
+                                  localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (label.toUpperCase()),
+                                  ),
+                                  style: TextStyle(
+                                    fontSize: Ember.fontSmall,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: 1.6,
+                                    color: value == v
+                                        ? Ember.orange
+                                        : MapUi.faint,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 7),
-                        Container(
-                          height: 2,
-                          width: 44,
-                          decoration: BoxDecoration(
-                            color: value == v
-                                ? Ember.orange
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(1),
+                            ],
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 7),
+                          Container(
+                            height: 2,
+                            width: 44,
+                            decoration: BoxDecoration(
+                              color: value == v
+                                  ? Ember.orange
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(1),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1457,5 +1477,44 @@ class _EmberPollBuilderState extends State<EmberPollBuilder> {
         return page;
       },
     );
+  }
+}
+
+/// Build 2209 (visual/performance lane): the shell keeps
+/// every tab mounted in an IndexedStack, so a tab page
+/// used to build its whole subtree on the first frame —
+/// before it was ever opened — and rebuild it on shell
+/// setState while hidden. This gate (the build-2207
+/// Settings gate, generalised) builds nothing until the
+/// tab is first visible (TickerMode is the shell's
+/// selected-tab signal), then returns the identical
+/// cached widget while hidden, so the subtree (scroll
+/// position, section state) is neither rebuilt nor lost.
+/// Becoming visible flips TickerMode, which the gate
+/// depends on, so the page rebuilds fresh with the
+/// latest mode/locale/settings before it is seen.
+/// Outside the shell (pushed pages, tests) there is no
+/// disabling TickerMode ancestor and behaviour is
+/// unchanged.
+class EmberTabGate extends StatefulWidget {
+  const EmberTabGate({super.key, required this.builder});
+
+  final WidgetBuilder builder;
+
+  @override
+  State<EmberTabGate> createState() => _EmberTabGateState();
+}
+
+class _EmberTabGateState extends State<EmberTabGate> {
+  Widget? _cache;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!TickerMode.valuesOf(context).enabled) {
+      return _cache ?? const SizedBox.shrink();
+    }
+    final page = widget.builder(context);
+    _cache = page;
+    return page;
   }
 }

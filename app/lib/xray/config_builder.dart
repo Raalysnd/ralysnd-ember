@@ -2915,7 +2915,7 @@ String buildBalancerTunnelConfig(
     'observatory': {
       'subjectSelector': ['proxy-'],
       'probeURL': 'https://www.google.com/generate_204',
-      'probeInterval': '30s',
+      'probeInterval': '60s', // 2209 battery: was 30s — one HTTPS probe per member per interval; leastPing freshness halves, radio wakeups halve
     },
     'outbounds': [
       ...outbounds,

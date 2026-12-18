@@ -297,51 +297,63 @@ class DenseProfileRow extends StatelessWidget {
         FlagCircle(code: profileDisplayCountryCode(profile) ?? '', size: 24),
         const SizedBox(width: 8),
         Expanded(
-          child: Row(
-            children: [
-              Flexible(
-                child: Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    ( // Build 2045: the name the user sees.
-                    profile.displayName),
+          // Build 2209 (visual lane): the protocol
+          // segment is capped at 48% of the line and the
+          // name takes everything else — at equal flex
+          // the name ellipsised ('Tokyo \u00b7
+          // Shadows...') while the segment kept its
+          // full width, and a fixed 3:2 split truncated
+          // the segment even when the name was short.
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      ( // Build 2045: the name the user sees.
+                      profile.displayName),
+                    ),
+                    style: const TextStyle(
+                      fontSize: Ember.fontRowName,
+                      color: MapUi.text,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  style: const TextStyle(
-                    fontSize: Ember.fontRowName,
-                    color: MapUi.text,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              if (activeHere) ...[
+                if (activeHere) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    AppLocalizations.of(context).emberProfileRowActive,
+                    style: TextStyle(
+                      fontSize: Ember.fontMicro,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                      color: Ember.orange,
+                    ),
+                  ),
+                ],
                 const SizedBox(width: 8),
-                Text(
-                  AppLocalizations.of(context).emberProfileRowActive,
-                  style: TextStyle(
-                    fontSize: Ember.fontMicro,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 1.2,
-                    color: Ember.orange,
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: constraints.maxWidth * 0.48,
+                  ),
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (segment),
+                    ),
+                    style: const TextStyle(
+                      fontSize: Ember.fontRowMeta,
+                      color: MapUi.faint,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (segment),
-                  ),
-                  style: const TextStyle(
-                    fontSize: Ember.fontRowMeta,
-                    color: MapUi.faint,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+            ),
           ),
         ),
         const SizedBox(width: 8),

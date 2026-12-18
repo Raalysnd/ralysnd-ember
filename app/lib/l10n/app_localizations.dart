@@ -18340,7 +18340,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsDialV2rayProfilesThrough.
   ///
   /// In en, this message translates to:
-  /// **'Dial V2Ray profiles through the Concord Rust core (concord-net) instead of the Xray core. Profiles it cannot express keep their normal engine. Off: nothing changes.'**
+  /// **'On by default. Dial V2Ray profiles through the Concord Rust core (concord-net) instead of the Xray core. Profiles it cannot express keep their normal engine. If Concord cannot start or carry traffic, the session falls back to the normal engine and says so. Off: profiles use their normal engine.'**
   String get emberSettingsDialV2rayProfilesThrough;
 
   /// No description provided for @emberSettingsDoqQuicDirect.
@@ -24906,7 +24906,7 @@ abstract class AppLocalizations {
   /// No description provided for @engineText0981.
   ///
   /// In en, this message translates to:
-  /// **'The optional Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It dials V2Ray profiles only while its Settings switch is on.'**
+  /// **'The Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It is on by default and dials V2Ray profiles while its Settings switch is on, falling back to the normal engine if it cannot start or carry traffic.'**
   String get engineText0981;
 
   /// No description provided for @engineText0982.

@@ -192,6 +192,7 @@ class _SmartIranPageState extends State<SmartIranPage> {
         foregroundColor: Ember.text,
       ),
       body: EmberBackground(
+        banded: true,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
           children: [

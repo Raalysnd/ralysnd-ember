@@ -134,14 +134,14 @@ void main() {
       );
     });
 
-    test('stats spawn cadence 30 s foreground / 120 s background', () {
+    test('stats spawn cadence 60 s foreground / 300 s background (2209)', () {
       expect(
         xrayStatsQueryPeriod(foreground: true),
-        const Duration(seconds: 30),
+        const Duration(seconds: 60),
       );
       expect(
         xrayStatsQueryPeriod(foreground: false),
-        const Duration(seconds: 120),
+        const Duration(seconds: 300),
       );
     });
   });

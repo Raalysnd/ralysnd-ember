@@ -247,6 +247,7 @@ class PsiphonRegionsPanel extends StatelessWidget {
           Text(
             AppLocalizations.of(context).emberPsiphonPagesExitRegion,
             style: Ember.hero,
+            textScaler: Ember.heroScaler(context),
           ),
           const SizedBox(height: 12),
         ],
@@ -367,6 +368,7 @@ class PsiphonAboutView extends StatelessWidget {
               child: Text(
                 AppLocalizations.of(context).emberPsiphonPagesPsiphon,
                 style: Ember.hero,
+                textScaler: Ember.heroScaler(context),
               ),
             ),
             const SizedBox(height: 16),

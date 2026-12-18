@@ -57,7 +57,7 @@ Duration corePollPeriod({required bool foreground, required bool active}) {
 /// next read, and session-end / backgrounding flushes still
 /// persist whatever is pending.
 Duration xrayStatsQueryPeriod({required bool foreground}) =>
-    foreground ? const Duration(seconds: 30) : const Duration(seconds: 120);
+    foreground ? const Duration(seconds: 60) : const Duration(seconds: 300);
 
 /// The minimum interval between Aether data-plane trace
 /// probes (build 2196, battery). Foreground keeps the
@@ -177,3 +177,17 @@ bool batteryLogRetryAllowed({
   required bool reportEnabled,
   required int failures,
 }) => reportEnabled || failures < batteryLogOffMaxAttempts;
+
+/// Build 2209 (battery): the verified latch's re-proof
+/// cadence. Foreground keeps the build-2125 10 minutes —
+/// the wording on screen is never older than that.
+/// Backgrounded/screen-off nobody reads the wording, and
+/// each re-proof is a tunnelCheck plus a bridge-crossing
+/// HTTPS fetch (radio wakeup), so it stretches to
+/// 30 minutes; the first foreground poll after the
+/// 10-minute mark re-proves at once, so returning to the
+/// app never shows a proof older than the foreground
+/// cadence. A FAILED re-proof's 60 s retry is unchanged
+/// in both states (failure detection is not stretched).
+Duration xrayReproofPeriod({required bool foreground}) =>
+    foreground ? const Duration(minutes: 10) : const Duration(minutes: 30);
