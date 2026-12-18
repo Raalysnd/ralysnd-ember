@@ -72,12 +72,34 @@ void main() {
       final ctx = SecurityContext()
         ..useCertificateChain('test/fixtures/build2171_tls_cert.pem')
         ..usePrivateKey('test/fixtures/build2171_tls_key.pem');
-      final server = await SecureServerSocket.bind(
-        '127.0.0.1',
-        443,
-        ctx,
-        requestClientCertificate: false,
-      );
+      // probeCfEdge always dials port 443 (not configurable), so
+      // the fake edge must bind 443. On runners where binding a
+      // privileged port is denied, skip honestly instead of
+      // failing; any other bind error still fails the test, and
+      // when the bind succeeds the assertions below are unchanged.
+      final SecureServerSocket server;
+      try {
+        server = await SecureServerSocket.bind(
+          '127.0.0.1',
+          443,
+          ctx,
+          requestClientCertificate: false,
+        );
+      } on SocketException catch (e) {
+        final code = e.osError?.errorCode;
+        final message = e.message.toLowerCase();
+        final permissionDenied = code == 1 || // EPERM
+            code == 13 || // EACCES
+            code == 10013 || // WSAEACCES (Windows)
+            message.contains('permission denied') ||
+            message.contains('operation not permitted');
+        if (!permissionDenied) rethrow;
+        markTestSkipped(
+          'cannot bind 127.0.0.1:443 on this runner '
+          '(permission denied): $e',
+        );
+        return;
+      }
       final sub = server.listen((socket) {
         socket.listen((_) async {
           // The status line arrives in two TCP chunks.
