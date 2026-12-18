@@ -141,6 +141,12 @@ Map<String, String> extractQeliSecrets(String ini) {
 /// [ini] with every credential value blanked — the only
 /// shape the store document may carry. Line-based and
 /// idempotent; non-secret lines pass through verbatim.
+String _qeliQuoteSecret(String secret) =>
+    (secret.isNotEmpty &&
+            (secret.trimLeft() != secret || secret.trimRight() != secret))
+        ? '"$secret"'
+        : secret;
+
 String scrubQeliIni(String ini) {
   final out = <String>[];
   for (final raw in ini.split('\n')) {
@@ -149,15 +155,19 @@ String scrubQeliIni(String ini) {
     // Commented credentials (`# pass = ...`) are still
     // plaintext secrets in the store document — redact
     // them too (round-3 L-2209R2-1).
-    final uncommented =
-        (line.startsWith('#') || line.startsWith(';'))
-            ? line.substring(1).trim()
-            : line;
+    var uncommented = line;
+    var commented = false;
+    while (uncommented.startsWith('#') || uncommented.startsWith(';')) {
+      commented = true;
+      uncommented = uncommented.substring(1).trim();
+    }
     final ueq = uncommented.indexOf('=');
     if (ueq > 0 && !uncommented.startsWith('[')) {
       final key = uncommented.substring(0, ueq).trim().toLowerCase();
       if (qeliSecretIniKeys.contains(key)) {
-        out.add('$key =');
+        // Drop commented secret lines entirely: blanking
+        // them active would duplicate the real key.
+        if (!commented) out.add('$key =');
         continue;
       }
     }
@@ -188,13 +198,10 @@ String applyQeliSecrets(String ini, Map<String, String> secrets) {
       final secret = secrets[key];
       if (qeliSecretIniKeys.contains(key) &&
           value.isEmpty &&
+          !filled.contains(key) &&
           secret != null &&
           secret.isNotEmpty) {
-        // Quote edge-space values so the round-trip
-        // preserves them (pairs unquotes).
-        final needsQuote =
-            secret.startsWith(' ') || secret.endsWith(' ');
-        out.add(needsQuote ? '$key = "$secret"' : '$key = $secret');
+        out.add('$key = ${_qeliQuoteSecret(secret)}');
         filled.add(key);
         continue;
       }
@@ -214,7 +221,7 @@ String applyQeliSecrets(String ini, Map<String, String> secrets) {
       if (!filled.contains(e.key) &&
           qeliSecretIniKeys.contains(e.key) &&
           e.value.isNotEmpty)
-        '${e.key} = ${e.value}',
+        '${e.key} = ${_qeliQuoteSecret(e.value)}',
   ];
   if (missing.isNotEmpty) {
     while (out.isNotEmpty && out.last.trim().isEmpty) {
