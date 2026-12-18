@@ -676,14 +676,14 @@ const DISK_FALLBACK_GLUED_STEMS = ('authorization authenticator ' +
   'passcode passkey recovery mnemonic refresh session cookie secret ' +
   'bearer digest wallet backup token vault nonce cnonce basic seed ' +
   'salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa').split(' ');
-const DISK_FALLBACK_PROSE_WORDS = new Set(('assault basalt saltwater ' +
+const DISK_FALLBACK_PROSE_WORDS = new Set(('assault basalt shipping saltwater ' +
   'hairpin kingpin linchpin clothespin linseed flaxseed birdseed ' +
   'pinpoint pinpoints pinterest pinata').split(' '));
 const DISK_FALLBACK_PROSE_SUFFIXES = new Set(('s es ed d ing er ers ' +
   'est ly ness ity ities or ors ary aries ive ively izer izers ize ' +
   'ized izing ism ist less ful able ible al ally ic ical ion ions ' +
   'ation ations ment ments ority entic enticate enticated entication ' +
-  'orize orized orizes orizing orization ling y ned ning').split(' '));
+  'orize orized orizes orizing orization ling ned ning').split(' '));
 function diskFallbackLabelQualifies(token) {
   const parts = diskLabelParts(token);
   for (let i = 0; i < parts.length; i++) {
@@ -702,6 +702,12 @@ function diskFallbackLabelQualifies(token) {
       if (lower.length > stem.length && lower.endsWith(stem) &&
           !DISK_FALLBACK_PROSE_SUFFIXES.has(
             lower.slice(0, lower.length - stem.length))) {
+        return true;
+      }
+      const at = lower.indexOf(stem, 1);
+      if (at > 0 && at + stem.length < lower.length &&
+          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(0, at)) &&
+          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(at + stem.length))) {
         return true;
       }
     }

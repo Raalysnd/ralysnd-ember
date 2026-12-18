@@ -371,14 +371,14 @@ var fallbackCompounds = func() map[string]bool {
 var fallbackGluedStems = strings.Fields(`authorization authenticator credentials credential passphrase signature verification password passcode passkey recovery mnemonic refresh session cookie secret bearer digest wallet backup token vault nonce cnonce basic seed salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa`)
 var fallbackProseWords = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`assault basalt saltwater hairpin kingpin linchpin clothespin linseed flaxseed birdseed pinpoint pinpoints pinterest pinata`) {
+	for _, w := range strings.Fields(`assault basalt shipping saltwater hairpin kingpin linchpin clothespin linseed flaxseed birdseed pinpoint pinpoints pinterest pinata`) {
 		m[w] = true
 	}
 	return m
 }()
 var fallbackProseSuffixes = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`s es ed d ing er ers est ly ness ity ities or ors ary aries ive ively izer izers ize ized izing ism ist less ful able ible al ally ic ical ion ions ation ations ment ments ority entic enticate enticated entication orize orized orizes orizing orization ling y ned ning`) {
+	for _, w := range strings.Fields(`s es ed d ing er ers est ly ness ity ities or ors ary aries ive ively izer izers ize ized izing ism ist less ful able ible al ally ic ical ion ions ation ations ment ments ority entic enticate enticated entication orize orized orizes orizing orization ling ned ning`) {
 		m[w] = true
 	}
 	return m
@@ -409,6 +409,14 @@ func fallbackLabelQualifies(token string) bool {
 			if len(lower) > len(stem) && strings.HasSuffix(lower, stem) &&
 				!fallbackProseSuffixes[lower[:len(lower)-len(stem)]] {
 				return true
+			}
+			if at := strings.Index(lower[1:], stem); at >= 0 {
+				at++
+				if at+len(stem) < len(lower) &&
+					!fallbackProseSuffixes[lower[:at]] &&
+					!fallbackProseSuffixes[lower[at+len(stem):]] {
+					return true
+				}
 			}
 		}
 	}
