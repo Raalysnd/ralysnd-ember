@@ -146,11 +146,16 @@ String scrubQeliIni(String ini) {
   for (final raw in ini.split('\n')) {
     final line = raw.trim();
     final eq = line.indexOf('=');
-    if (eq > 0 &&
-        !line.startsWith('#') &&
-        !line.startsWith(';') &&
-        !line.startsWith('[')) {
-      final key = line.substring(0, eq).trim().toLowerCase();
+    // Commented credentials (`# pass = ...`) are still
+    // plaintext secrets in the store document — redact
+    // them too (round-3 L-2209R2-1).
+    final uncommented =
+        (line.startsWith('#') || line.startsWith(';'))
+            ? line.substring(1).trim()
+            : line;
+    final ueq = uncommented.indexOf('=');
+    if (ueq > 0 && !uncommented.startsWith('[')) {
+      final key = uncommented.substring(0, ueq).trim().toLowerCase();
       if (qeliSecretIniKeys.contains(key)) {
         out.add('$key =');
         continue;
@@ -185,7 +190,11 @@ String applyQeliSecrets(String ini, Map<String, String> secrets) {
           value.isEmpty &&
           secret != null &&
           secret.isNotEmpty) {
-        out.add('$key = $secret');
+        // Quote edge-space values so the round-trip
+        // preserves them (pairs unquotes).
+        final needsQuote =
+            secret.startsWith(' ') || secret.endsWith(' ');
+        out.add(needsQuote ? '$key = "$secret"' : '$key = $secret');
         filled.add(key);
         continue;
       }
