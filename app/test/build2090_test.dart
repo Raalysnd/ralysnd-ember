@@ -186,14 +186,23 @@ void main() {
     });
   });
 
+  // CI fix (2209): engines/psiphonbox is the local vault,
+  // outside the repo checkout. The group body runs at
+  // declaration time, so the reads are guarded and the group
+  // skips with a reason when the vault is absent (CI); where
+  // present, every pin below runs unchanged. Unguarded, this
+  // was a file-level loading error that hid the whole suite
+  // file in CI.
   group('the fork patch (build 2090)', () {
-    final fork = src(
+    String vaultSrc(String rel) =>
+        File(rel).existsSync() ? src(rel) : '';
+    final fork = vaultSrc(
       '../../engines/psiphonbox/src/protocol/psiphon/psiphon.go',
     );
-    final forkOutbound = src(
+    final forkOutbound = vaultSrc(
       '../../engines/psiphonbox/src/protocol/psiphon/outbound.go',
     );
-    final forkOption = src(
+    final forkOption = vaultSrc(
       '../../engines/psiphonbox/src/option/psiphon.go',
     );
 
@@ -231,7 +240,11 @@ void main() {
       expect(fork.contains('p.logger.Info(fmt.Sprint("Notice '), isTrue);
       expect(fork.contains('p.logger.Debug(fmt.Sprint("Notice '), isFalse);
     });
-  });
+  },
+      skip: File('../../engines/psiphonbox/src/protocol/psiphon/psiphon.go')
+              .existsSync()
+          ? false
+          : 'engines/psiphonbox vault absent in this checkout (CI)');
 
   group('the Dart evidence surface (build 2090)', () {
     final controller = src('lib/psiphon/psiphon_controller.dart');

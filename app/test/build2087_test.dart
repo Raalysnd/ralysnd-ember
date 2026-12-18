@@ -539,7 +539,12 @@ void main() {
       // must never show.
       expect(c.settings.fallbackFailedAtMs.containsKey('a'), isTrue);
       expect(c.selectedProfileId, 'b');
-    });
+      // CI fix (2209): the connect above carries its own 30s
+      // timeout; the framework default is also 30s, so the two
+      // race and the test flakes as a timeout (seen in the
+      // CI-simulation run, and isolated in src2). Give the
+      // framework bound headroom; assertions unchanged.
+    }, timeout: const Timeout(Duration(seconds: 60)));
 
     test('only the reconnect path opts into the walk', () {
       final ctl = _dart('xray/xray_controller.dart');

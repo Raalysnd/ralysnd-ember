@@ -101,14 +101,36 @@ Future<void> _loadRealFonts() async {
     await loader.load();
   }
 
-  const dir =
-      '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts';
-  await load('Roboto', [
-    '$dir/Roboto-Regular.ttf',
-    '$dir/Roboto-Medium.ttf',
-    '$dir/Roboto-Bold.ttf',
-  ]);
-  await load('MaterialIcons', ['$dir/MaterialIcons-Regular.otf']);
+  // CI fix (2209): resolve material_fonts from the SDK that
+  // is actually running the tests (FLUTTER_ROOT, else derived
+  // from the flutter_tester binary), never a developer-machine
+  // path. The hardcoded path silently loaded nothing on the CI
+  // runner, so every golden/overflow gate measured the wide
+  // fallback font instead of Roboto (52 of the 90 CI failures).
+  // Failing loudly here keeps that from masquerading as golden
+  // diffs again.
+  final sdkFonts = <String>[
+    if (Platform.environment['FLUTTER_ROOT'] != null)
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
+    '${File(Platform.resolvedExecutable).parent.parent.parent.path}/material_fonts',
+    '/home/hatch/workspace/ember-app/toolchain/flutter/bin/cache/artifacts/material_fonts',
+    '/home/hatch/workspace/flutter/bin/cache/artifacts/material_fonts',
+  ];
+  var robotoLoaded = false;
+  for (final dir in sdkFonts) {
+    if (!File('$dir/Roboto-Regular.ttf').existsSync()) continue;
+    await load('Roboto', [
+      '$dir/Roboto-Regular.ttf',
+      '$dir/Roboto-Medium.ttf',
+      '$dir/Roboto-Bold.ttf',
+    ]);
+    await load('MaterialIcons', ['$dir/MaterialIcons-Regular.otf']);
+    robotoLoaded = true;
+    break;
+  }
+  if (!robotoLoaded) {
+    throw StateError('material_fonts not found in any of: $sdkFonts');
+  }
   await load('Vazirmatn', const [
     'assets/fonts/Vazirmatn-Regular.ttf',
     'assets/fonts/Vazirmatn-Medium.ttf',

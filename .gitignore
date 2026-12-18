@@ -40,6 +40,14 @@ key.properties
 *.pem
 # Public root certificates the Android core embeds (no key): source.
 !/core/mobile/extra-roots.pem
+# Test-only self-signed TLS fixtures (CN=localhost / CN=example.test,
+# generated for the local test servers in app/test; the keys protect
+# nothing and are never shipped — see app/test/fixtures/README.md).
+# Without these the CI test job cannot run the TLS pin/redirect tests.
+!/app/test/fixtures/sub_tls_cert.pem
+!/app/test/fixtures/sub_tls_key.pem
+!/app/test/fixtures/build2171_tls_cert.pem
+!/app/test/fixtures/build2171_tls_key.pem
 *.p12
 *.p8
 *.mobileprovision
@@ -71,3 +79,4 @@ desktop.ini
 # Build 2197: Concord core + JNI shim are CI-built, never vendored.
 /app/android/app/src/main/jniLibs/arm64-v8a/libconcord.so
 /app/android/app/src/main/jniLibs/arm64-v8a/libconcordjni.so
+/app/android/app/src/main/jniLibs/arm64-v8a/libqeli.so

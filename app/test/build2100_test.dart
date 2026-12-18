@@ -64,7 +64,12 @@ void main() {
         ['yes'],
         reason: 'makeConfig compressionMode assignments: $assignments',
       );
-    });
+    },
+        // CI fix (2209): openvpn/ source tree is outside the repo
+        // checkout; the pin runs wherever the tree is present.
+        skip: File('../../openvpn/src/bridge.cpp').existsSync()
+            ? false
+            : 'openvpn/ tree absent in this checkout (CI)');
   });
 
   // Build 2104: W-WG1's mechanism is a NAMED LOSS. The

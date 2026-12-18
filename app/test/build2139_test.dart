@@ -768,7 +768,15 @@ void main() {
       expect(source, contains('loadInterfacesNetlink'));
       expect(source, contains('fallbackInterfaces'));
       expect(source, contains('olcrtc-fallback'));
-    });
+    },
+        // CI fix (2209): engines/olcrtc source is the local
+        // vault, outside the repo checkout; the staged
+        // libolcrtc.so pin below still runs in CI.
+        skip: File('../../engines/olcrtc/src/internal/protect/'
+                'pionnet_android_nocgo.go')
+            .existsSync()
+            ? false
+            : 'engines/olcrtc vault absent in this checkout (CI)');
 
     test('the staged libolcrtc.so carries the patch', () {
       final so = File(

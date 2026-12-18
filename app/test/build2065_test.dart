@@ -298,12 +298,19 @@ void main() {
       '2069: the shipped core is ralysnd\u2019s stock v2.0.39; these '
       'pins now record the parked fork sources, nothing shipped)',
       () {
-    final dial = File(
+    // CI fix (2209): psiphon/ is the parked fork tree, outside
+    // the repo checkout. Group bodies run at declaration, so
+    // guard the reads and skip the group with a reason when
+    // absent (CI); unguarded this was a loading error hiding
+    // the whole file. Where present, pins run unchanged.
+    String vaultRead(String rel) =>
+        File(rel).existsSync() ? File(rel).readAsStringSync() : '';
+    final dial = vaultRead(
       '../../psiphon/tunnel-core/psiphon/dialParameters.go',
-    ).readAsStringSync();
-    final spec = File(
+    );
+    final spec = vaultRead(
       '../../psiphon/tunnel-core/psiphon/common/parameters/frontingSpec.go',
-    ).readAsStringSync();
+    );
 
     test('the fork SkipCertVerify flag is never honoured', () {
       expect(dial.contains('override.SkipCertVerify ||'), isFalse);
@@ -331,7 +338,11 @@ void main() {
       // build2069_test.dart.
       expect(config.contains('AggressiveEstablishment'), isTrue);
     });
-  });
+  },
+      skip: File('../../psiphon/tunnel-core/psiphon/dialParameters.go')
+              .existsSync()
+          ? false
+          : 'psiphon/ parked tree absent in this checkout (CI)');
 
   group('item 4 — network identity keys', () {
     test('wifi with SSID, wifi bare, mobile with carrier', () {

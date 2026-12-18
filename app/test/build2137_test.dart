@@ -222,7 +222,14 @@ contains('final proven = xraySessionProven(xray);'),
         spec.readAsStringSync(),
         contains('σ10 is the accepted production value'),
       );
-    });
+    },
+        // CI fix (2209): the design spec sheet lives in
+        // your_files/, outside the repo checkout.
+        skip: File('../../../your_files/ember-mobile-design/'
+                'gemini-mobile-spec.md')
+            .existsSync()
+            ? false
+            : 'design spec sheet absent in this checkout (CI)');
   });
 
   test('pubspec is 2.2.0+2148', () {

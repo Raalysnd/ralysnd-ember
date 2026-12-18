@@ -311,6 +311,14 @@ void main() {
         reason: 'the relay script drifted from the donor — diff it '
             'before blaming the worker for relay errors',
       );
-    });
+    },
+        // CI fix (2209): the donor tree (ralysnd-app-source) is
+        // outside the repo checkout; parity is pinned wherever
+        // the donor is present.
+        skip: File('${Directory.current.path}/../../../ralysnd-app-source/'
+                'src/app/src/main/assets/warp_id_worker.js')
+            .existsSync()
+            ? false
+            : 'donor tree absent in this checkout (CI)');
   });
 }
