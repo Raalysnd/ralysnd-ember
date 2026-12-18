@@ -906,6 +906,12 @@ function liveWordEngine() {
  * not require a live/in-flight v2ray word: the
  * mark-to-first-word gap is scaffolding too. */
 let v2rayDonorScaffolding = null; // ADV14-3 identity token {face} | null
+/* REPAIR 2094 final6 M-2: true when the donor SPAWN gate
+ * (startV2rayDonorFace) armed the prepare-window guard
+ * itself because no caller had — the donor stop then owns
+ * releasing it. A funnel/gated-prepare guard never sets
+ * this, so their release paths are untouched. */
+let mozillaDonorSpawnGuardArmed = false;
 function clearV2rayDonorScaffolding(token) {
   if (!token || v2rayDonorScaffolding === token) {
     v2rayDonorScaffolding = null;
@@ -3631,6 +3637,38 @@ async function startV2rayDonorFace() {
   const p = (sel && (sel.engine === 'v2ray' || sel.engine === 'singbox')) ? sel : selectedProfileFor('v2ray');
   if (!p) throw new Error('No V2Ray config selected — import one on the V2Ray page first.');
   if (p.quarantined) throw new Error('Profile "' + p.name + '" is quarantined — restore it on the V2Ray page first.');
+  /* REPAIR 2094 final6 M-2 (spawn gate): the prepare-window
+   * guard used to be armed only by gated callers of
+   * mozillaPrepareTracked. Two paths reached this spawn
+   * without one: a force caller joining a gated flight
+   * (guard released by the first caller before the force
+   * re-run — now also held by reference count) and
+   * pingLocations' internal prepareIfNeeded when the pass
+   * expired after the gated prepare settled. Gate at the
+   * spawn itself: with the kill switch on, no guard held
+   * and nothing covered busy, arm pending BEFORE the core
+   * starts; arm failure refuses the spawn. A borrowed
+   * donor never reaches here (entry returns above), and a
+   * funnel/gated prepare already holds phase 'pending'. */
+  let spawnGuardArmed = false;
+  if (settingGet('killSwitch') === true && !killSwitchAnyCoveredBusy() &&
+      !KILLSWITCH_ENGINES.some(e =>
+        killSwitchPhase[e] === 'pending' || killSwitchPhase[e] === 'armed')) {
+    await killSwitchGateConnect('mozilla');
+    spawnGuardArmed = true;
+    mozillaDonorSpawnGuardArmed = true;
+    /* The arm await is an interleave window: a user connect
+     * landing in it is borrowed/refused exactly like the
+     * ADV9-3 issue recheck, never spawned beside. The guard
+     * stays for that attempt; its word listener releases a
+     * pending guard that ends Idle/Failed. */
+    const liveAfterGate = [CTRLS.v2ray, sb].find(face => face && face.running);
+    if (liveAfterGate) { liveAfterGate.borrowed = true; return liveAfterGate; }
+    if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||
+        isInFlightWord(engineState.get('v2ray'))) {
+      throw new Error('V2Ray is still connecting — the Mozilla bootstrap donor cannot start a second core beside it.');
+    }
+  }
   /* ADV11-1: stamp the attempt profile before either face
    * starts, so Connected paint inside start() names this
    * profile, not a reselected row. Cleared token-guarded
@@ -3801,6 +3839,13 @@ async function startV2rayDonorFace() {
   } catch (e) {
     clearV2rayAttemptProfile(donorStampToken); // ADV12-2: no donor exit leaks the stamp
     clearV2rayDonorScaffolding(donorScaffoldToken); // ADV14-3: failed spawn is no scaffolding
+    /* final6 M-2: a spawn-gate guard whose spawn failed is
+     * released here (no donor stop will come); a gated
+     * caller's hold keeps it for that caller's release. */
+    if (spawnGuardArmed && mozillaPrepareGuardHolds <= 0) {
+      mozillaDonorSpawnGuardArmed = false;
+      killSwitchReleasePrepareGuard('mozilla donor spawn failed');
+    }
     throw e;
   }
 }
@@ -3829,6 +3874,14 @@ async function stopV2rayDonorFace(face) {
   } finally {
     if (scaffoldToken && (!face || scaffoldToken.face === face)) {
       clearV2rayDonorScaffolding(scaffoldToken);
+    }
+    /* final6 M-2: release a spawn-gate guard now the donor
+     * is down — unless a gated prepare caller still holds
+     * it (its settle releases) or a covered session is busy
+     * (killSwitchReleasePrepareGuard re-checks both). */
+    if (mozillaDonorSpawnGuardArmed && mozillaPrepareGuardHolds <= 0) {
+      mozillaDonorSpawnGuardArmed = false;
+      killSwitchReleasePrepareGuard('mozilla donor stopped');
     }
   }
 }
@@ -5820,6 +5873,15 @@ let mozillaChooseFlight = null;
  * the check-then-start ordering cannot interleave. */
 let mozillaPrepareFlights = new Set();
 let mozillaConnectFlight = null;
+/* REPAIR 2094 final6 M-2: prepare-window guard holds are
+ * reference-counted. A force caller joining a gated manual
+ * ping's flight used to evaluate gated=false (donor busy),
+ * so when the ping settled and released the guard, the
+ * controller's force re-run spawned the donor unguarded.
+ * Every gated caller now holds the guard for its whole
+ * tracked call — join + force re-run included — and only
+ * the last hold releases it. */
+let mozillaPrepareGuardHolds = 0;
 function mozillaPrepareTracked(opts) {
   if (mozillaSigningOut) {
     throw new Error('Sign-out is still in progress — wait for it to finish, then prepare.');
@@ -5851,14 +5913,26 @@ function mozillaPrepareTracked(opts) {
      * guard (and the donor then borrows it) — arming pending
      * over its full ruleset would cut its interface permit
      * and strand the pending phase. Gate only the bare
-     * prepare window. */
-    const gated = gate && !killSwitchAnyCoveredBusy() &&
-      !KILLSWITCH_ENGINES.some(e => killSwitchPhase[e] === 'armed');
-    if (gated) await killSwitchGateConnect('mozilla');
+     * prepare window. final6 M-2: the hold is taken BEFORE
+     * the gate decision and counted even when this caller
+     * does not arm (a joining force caller) — the guard
+     * then cannot be released by an earlier caller settling
+     * while this caller's prepare (or its force re-run) is
+     * still to spawn the donor. */
+    if (gate) mozillaPrepareGuardHolds++;
     try {
+      const gated = gate && !killSwitchAnyCoveredBusy() &&
+        !KILLSWITCH_ENGINES.some(e => killSwitchPhase[e] === 'armed');
+      if (gated) await killSwitchGateConnect('mozilla');
       return await CTRLS.mozilla.prepareIfNeeded(prepareOpts);
     } finally {
-      if (gated) killSwitchReleasePrepareGuard('mozilla prepare/ping finished');
+      if (gate) {
+        mozillaPrepareGuardHolds--;
+        if (mozillaPrepareGuardHolds <= 0) {
+          mozillaPrepareGuardHolds = 0;
+          killSwitchReleasePrepareGuard('mozilla prepare/ping finished');
+        }
+      }
     }
   })();
   const settle = () => { mozillaPrepareFlights.delete(token); };
@@ -6882,6 +6956,18 @@ async function setPinFlow() {
   if (p1.length < 4) { showSvcError(new Error('PIN must be at least 4 characters.')); return false; }
   const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
   if (p2 !== p1) { showSvcError(new Error('PINs do not match.')); return false; }
+  /* final6 L-3 sibling: while the legacy re-set demand is
+   * outstanding, re-setting the SAME PIN here must not
+   * clear it either (main enforces this on the forced
+   * path; this is the Settings path). */
+  const legacyOutstanding = await secretsHas(APP_LOCK_LEGACY_RESET_KEY).catch(() => false);
+  if (legacyOutstanding) {
+    const stored = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
+    if (stored && await pinVerify(p1, stored)) {
+      showSvcError(new Error('That is the current PIN — the old hash was weak, so the new PIN must be different.'));
+      return false;
+    }
+  }
   await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
   /* L-3: a completed re-set clears the legacy demand. */
   try { await secretsSet(APP_LOCK_LEGACY_RESET_KEY, ''); } catch {}
@@ -7042,10 +7128,16 @@ async function appLockGate() {
   if (status.legacyPin) await forceLegacyPinReset();
 }
 async function forceLegacyPinReset() {
-  for (;;) {
+  /* REPAIR 2094 final6 L-3: bounded attempts with a named
+   * exit — cancelling or a persistently failing vault used
+   * to loop forever holding the boot gate (only killing
+   * the app escaped). The demand marker stays set, so the
+   * re-set is asked again next launch and can be completed
+   * any time in Settings; main refuses the SAME PIN. */
+  for (let attempt = 0; attempt < 5; attempt++) {
     const p1 = await emberPrompt(
       'Your app-lock PIN was stored with an old, weak hash and may be known. ' +
-      'Set a NEW PIN (at least 4 characters) to continue:', '', 'password');
+      'Set a NEW PIN (at least 4 characters, different from the current one) to continue:', '', 'password');
     if (!p1 || p1.length < 4) {
       showSvcError(new Error('A new PIN of at least 4 characters is required — the old PIN hash was weak.'));
       continue;
@@ -7055,16 +7147,23 @@ async function forceLegacyPinReset() {
       showSvcError(new Error('PINs do not match.'));
       continue;
     }
+    let r = null;
     try {
-      await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(p1));
-      await secretsSet(APP_LOCK_LEGACY_RESET_KEY, '');
+      r = await apiPost('/api/app-lock/reset-legacy-pin', { pin: p1 });
     } catch (e) {
       showSvcError(e);
       continue;
     }
-    showSvcNote('App-lock PIN re-set with a strong hash.');
-    return;
+    if (r && r.reset) {
+      showSvcNote('App-lock PIN re-set with a strong hash.');
+      return true;
+    }
+    showSvcError(new Error((r && r.error) || 'The PIN re-set did not complete.'));
   }
+  showSvcError(new Error(
+    'PIN re-set postponed — the old PIN hash was weak, so Ember will ask again ' +
+    'next launch. You can also re-set it now in Settings (Privacy & sync).'));
+  return false;
 }
 
 /* ---------- backup / restore (task 6; BUILD 2063 NEW-3) ----------
@@ -10978,8 +11077,20 @@ function homeDnsProof(eng, sessP) {
   if (eng === 'lantern') {
     return { text: 'Daemon-managed DNS — not verified by Ember', color: AMBER };
   }
+  /* REPAIR 2094 final6 L-4: disclosures COMBINE instead of
+   * first-branch-wins. The proxy-mode branch used to return
+   * before the sing-box empty-DNS red and the bootstrap
+   * disclosure, and the bootstrap branch masked the per-app
+   * bypass disclosure — the named limit was incomplete
+   * exactly when several applied. Collect every applicable
+   * disclosure, paint the worst severity, name them all.
+   * TUN-only limits (per-app/split/direct-all/hijack) do
+   * not apply in proxy mode; the empty-DNS and bootstrap
+   * facts apply in both capture modes. */
+  const notes = []; // {text, rank} rank 2=red 1=amber
+  const note = (text, rank) => notes.push({ text, rank });
   if (sessP && sessP.protocol === 'custom') {
-    return { text: 'Custom config DNS (audited, runs verbatim) — not Ember DNS', color: AMBER };
+    note('Custom config DNS (audited, runs verbatim) — not Ember DNS', 1);
   }
   /* REPAIR 2094 final5 L-2: a custom OUTBOUND runs inside
    * Ember's generated config, but the outbound itself is
@@ -10987,18 +11098,18 @@ function homeDnsProof(eng, sessP) {
    * green "In-tunnel DNS" was unproven. Same amber as the
    * full custom config. */
   if (sessP && sessP.protocol === 'custom-outbound') {
-    return { text: 'Custom outbound (verbatim) — DNS path not Ember-proven', color: AMBER };
+    note('Custom outbound (verbatim) — DNS path not Ember-proven', 1);
   }
   if (proxyMode) {
     if (eng === 'v2ray' && !activeSysproxyServer) {
-      return { text: 'System proxy NOT set — apps go direct unless configured by hand', color: RED };
+      note('System proxy NOT set — apps go direct unless configured by hand', 2);
+    } else if (eng === 'mozilla' && mozillaSysproxyBad) {
+      /* H-1: Mozilla Proxy gets the same red not-applied
+       * state V2Ray has — taken/failed is never amber. */
+      note('System proxy NOT applied — apps go direct', 2);
+    } else {
+      note('System-proxy apps only — apps ignoring it / own DoH go direct', 1);
     }
-    /* H-1: Mozilla Proxy gets the same red not-applied
-     * state V2Ray has — taken/failed is never amber. */
-    if (eng === 'mozilla' && mozillaSysproxyBad) {
-      return { text: 'System proxy NOT applied — apps go direct', color: RED };
-    }
-    return { text: 'System-proxy apps only — apps ignoring it / own DoH go direct', color: AMBER };
   }
   /* L-2: an explicitly empty custom resolver on sing-box
    * emits NO dns block and NO port-53 hijack — green was
@@ -11007,7 +11118,7 @@ function homeDnsProof(eng, sessP) {
       settingGet('dnsPreset') === 'custom' &&
       !String(settingGet('remoteDns') || '').trim() &&
       !String(settingGet('localDns') || '').trim()) {
-    return { text: 'No DNS resolver configured — sing-box has no DNS block or hijack', color: RED };
+    note('No DNS resolver configured — sing-box has no DNS block or hijack', 2);
   }
   /* M-3 disclosure: a hostname sing-box profile resolves
    * its server name through the pinned-IP DoH bootstrap
@@ -11016,26 +11127,40 @@ function homeDnsProof(eng, sessP) {
   if (eng === 'v2ray' && sessP && sessP.engine === 'singbox' &&
       sessP.address && !/^[0-9.]+$/.test(String(sessP.address)) &&
       !String(sessP.address).includes(':')) {
-    return { text: 'In-tunnel DNS · server name via pinned DoH bootstrap', color: AMBER };
+    note('server name via pinned DoH bootstrap', 1);
   }
-  if (settingGet('perAppEnabled') === true) {
-    return settingGet('perAppMode') === 'include'
-      ? { text: 'Listed apps in-tunnel — other apps\u2019 UDP/DNS may go direct', color: AMBER }
-      : { text: 'In-tunnel except bypassed apps (their DNS may use the system resolver)', color: AMBER };
+  if (!proxyMode) {
+    if (settingGet('perAppEnabled') === true) {
+      note(settingGet('perAppMode') === 'include'
+        ? 'Listed apps in-tunnel — other apps\u2019 UDP/DNS may go direct'
+        : 'In-tunnel except bypassed apps (their DNS may use the system resolver)', 1);
+    }
+    if (eng === 'v2ray' && settingGet('dnsSplit') === true) {
+      note('Split DNS — domestic domains use the local resolver by design', 1);
+    }
+    if (eng === 'v2ray' && settingGet('routingPreset') === 'direct-all' &&
+        settingGet('inTunnelDnsOnly') !== true) {
+      note('Direct-all routing — DNS follows the direct rules', 2);
+    }
+    if (eng === 'v2ray' && !(sessP && sessP.engine === 'singbox') &&
+        settingGet('dnsHijack53') === false &&
+        settingGet('inTunnelDnsOnly') !== true) {
+      note('Port-53 hijack off — resolver choice not enforced', 1);
+    }
   }
-  if (eng === 'v2ray' && settingGet('dnsSplit') === true) {
-    return { text: 'Split DNS — domestic domains use the local resolver by design', color: AMBER };
+  if (!notes.length) return { text: 'In-tunnel DNS', color: GREEN };
+  const worst = Math.max(...notes.map(n => n.rank));
+  /* A lone bootstrap note keeps its full sentence; combined
+   * notes read as one list after the in-tunnel claim only
+   * when nothing redder contradicts it. */
+  const texts = notes.map(n => n.text);
+  if (texts.length === 1 && texts[0] === 'server name via pinned DoH bootstrap') {
+    return { text: 'In-tunnel DNS \u00b7 server name via pinned DoH bootstrap', color: AMBER };
   }
-  if (eng === 'v2ray' && settingGet('routingPreset') === 'direct-all' &&
-      settingGet('inTunnelDnsOnly') !== true) {
-    return { text: 'Direct-all routing — DNS follows the direct rules', color: RED };
-  }
-  if (eng === 'v2ray' && !(sessP && sessP.engine === 'singbox') &&
-      settingGet('dnsHijack53') === false &&
-      settingGet('inTunnelDnsOnly') !== true) {
-    return { text: 'Port-53 hijack off — resolver choice not enforced', color: AMBER };
-  }
-  return { text: 'In-tunnel DNS', color: GREEN };
+  return {
+    text: texts.join('; '),
+    color: worst === 2 ? RED : AMBER,
+  };
 }
 function homeKillProof(eng) {
   const GREEN = '#3ED598', AMBER = '#FFB347', RED = '#FF6B6B';

@@ -348,7 +348,8 @@ const SYNC_IO_DISPOSITIONS = [
   ['main.js', 'existsSync', '#10 + scope', 'tray-icon candidate probe at launch — not a per-call leg'],
   ['main.js', 'mkdtempSync', 'scope (#17 analogue, REPAIR 2094 56e526f L2)', 'uninstall-cleanup mode only: throwaway temp Chromium profile creation before app ready (setPath userData must precede any getPath) — once per uninstall, never a connect path'],
   ['main.js', 'rmSync', 'scope (#17 analogue, REPAIR 2094 56e526f L2)', 'uninstall-cleanup mode only: bounded-retry deletion of that temp profile after the duties, before exit — the leaves-behind duty itself, once per uninstall'],
-  ['main.js', 'readdirSync', '#27 (BUILD 2062 W-5)', 'boot/quit sweep of userData/engine-configs + tmpdir credential temps (RR-4) — tiny ephemeral dirs at startup/quit, never a connect path or a poll'], 
+  ['main.js', 'readdirSync', '#27 (BUILD 2062 W-5)', 'boot/quit sweep of userData/engine-configs + tmpdir credential temps (RR-4) — tiny ephemeral dirs at startup/quit, never a connect path or a poll; + the user-data ACL sensitive leg listing engine-configs once at launch (final6 M-4 — the full-tree sweep itself is async/chunked)'],
+  ['main.js', 'lstatSync', 'scope (REPAIR 2094 final6 M-4)', 'user-data ACL sensitive leg only: stat of the known sensitive entries (state/vault/Mozilla config/engine-configs children, capped) once at launch before app-ready, so an explicit foreign ACE on a credential file is repaired before any consumer reads it — the full-tree sweep is async fs.promises in time-budgeted slices, never this sync leg'], 
   /* host/converge.js — audit site #12 */
   ['host/converge.js', 'readFileSync', '#12', 'converge journal load — startup-only pass, never a connect path'],
   ['host/converge.js', 'writeFileSync', '#12', 'converge journal save — the pre-change entry must be on disk before the change'],

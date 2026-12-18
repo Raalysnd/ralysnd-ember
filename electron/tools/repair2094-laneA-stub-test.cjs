@@ -558,8 +558,11 @@ function main() {
 
   /* ================= M1: poller + ring source pins ================= */
   const mainSrc = fs.readFileSync(path.join(electronDir, 'main.js'), 'utf8');
+  /* final5 L-4 reshaped retain to one backward pass; the
+   * cap still applies to every retained message on ingest
+   * (behaviour locked in repair2094-final5-stub-test.cjs). */
   ok(/MOZILLA_LOG_MSG_CAP = 2048/.test(mainSrc) &&
-     /msgs\.push\(mozillaLogCapMessage\(e\.message\)\)/.test(mainSrc),
+     /newestFirst\.reverse\(\)\.map\(mozillaLogCapMessage\)/.test(mainSrc),
     'M1 poller caps ring message on ingest');
   ok(/async function mozillaLogScrubToDisk/.test(mainSrc) &&
      /MOZILLA_LOG_SCRUB_BUDGET_MS = 8/.test(mainSrc) &&

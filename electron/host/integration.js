@@ -465,6 +465,7 @@ function createSvcRouter(deps) {
             if (row && row.index === lanternPinnedIndex &&
                 adapterIdentity(row) === lanternPinnedIdentity &&
                 Number.isFinite(row.up) && Number.isFinite(row.down)) {
+              lanternSweepReset(); // M-4: healthy pin clears stale backoff
               return { interfaceIndex: lanternPinnedIndex, upBytes: row.up, downBytes: row.down };
             }
           }

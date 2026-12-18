@@ -90,6 +90,30 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     base(dnsOk, { rules: [{ type: 'field', network: 'udp', ip: ['geoip:ir'], outboundTag: 'direct' }] }));
   accepts('M-2 udp via proxy accepted',
     base(dnsOk, { rules: [{ type: 'field', network: 'udp', outboundTag: 'proxy' }] }));
+  throws('M-2 port-only 443 direct captures DoH egress, refused',
+    () => EP.assertCustomDnsSafe(base(dohOk,
+      { rules: [{ type: 'field', port: '443', outboundTag: 'direct' }] })),
+    /no destination/);
+  throws('M-2 port-only 853 direct captures DoT egress, refused',
+    () => EP.assertCustomDnsSafe(base(dnsOk,
+      { rules: [{ type: 'field', port: '853', outboundTag: 'direct' }] })),
+    /no destination/);
+  accepts('M-2 port-only 3478 direct accepted (non-DNS port)',
+    base(dnsOk, { rules: [{ type: 'field', port: '3478', outboundTag: 'direct' }] }));
+  /* final6 M-1: the remaining port-only spellings */
+  throws('M-1 port-range 400-900 direct covers 443/853, refused',
+    () => EP.assertCustomDnsSafe(base(dohOk,
+      { rules: [{ type: 'field', port: '400-900', outboundTag: 'direct' }] })),
+    /no destination/);
+  throws('M-1 inboundTag+port-only 443 direct refused (inbound does not exempt)',
+    () => EP.assertCustomDnsSafe(base(dohOk,
+      { rules: [{ type: 'field', inboundTag: ['socks-in'], port: '443', outboundTag: 'direct' }] })),
+    /no destination/);
+  throws('M-1 port-only 443 via balancer-can-select-direct refused',
+    () => EP.assertCustomDnsSafe(base(dohOk, {
+      balancers: [{ tag: 'pool', selector: ['proxy', 'direct'] }],
+      rules: [{ type: 'field', port: '443', balancerTag: 'pool' }] })),
+    /no destination/);
 
   /* part-2 dns-out modern shape */
   throws('P2 dns-out rewriteAddress LAN refused',
@@ -193,6 +217,9 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   const r2 = retain([{ id: 9, message: 'a' }, { message: 'b' }, null, { id: 3 }], 50, 5);
   ok(r2.total === 2 && r2.after === 9 && r2.msgs.join() === 'a,b',
      'L-4 retain tolerates malformed entries');
+  const r3 = retain([{ id: 1, message: 'x'.repeat(100000) }], 200, 0);
+  ok(r3.msgs[0].length < 2100 && /truncated/.test(r3.msgs[0]),
+     'L-4 retain caps each retained message on ingest', 'len=' + r3.msgs[0].length);
 }
 
 (async () => {
@@ -352,6 +379,14 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     ok(appSrc.includes('status.system_proxy_taken') &&
        appSrc.includes('mozillaSysproxyBad'),
        'H-1 taken/failed mid-session reaches the renderer');
+    /* A pre-existing foreign proxy is what the core write
+     * overwrites — taken must be a deadline reason in the
+     * wait, never a fail-fast throw before the write lands. */
+    const waitBody = slice(ctrlSrc, 'async _waitSystemProxyApplied()',
+      'async _waitCoreTunOn()');
+    ok(!/if \(r && r\.taken\) \{\s*throw/.test(waitBody) &&
+       waitBody.includes('lastWhy = \'another program'),
+       'H-1 wait does not fail-fast on a pre-existing taken proxy');
 
     /* L-2 / H-1 / M-3 proof rows */
     const PS = { settings: {} };
@@ -384,6 +419,27 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     const moz = PFbad.homeDnsProof('mozilla', null);
     ok(/NOT applied/.test(moz.text) && moz.color === '#FF6B6B',
        'H-1 Mozilla Proxy not-applied proof is red', JSON.stringify(moz));
+    /* final6 L-4: disclosures combine, worst severity wins */
+    set({ tunMode: false, dnsPreset: 'custom', remoteDns: '', localDns: '' });
+    const proxyEmpty = PF.homeDnsProof('v2ray',
+      { protocol: 'hy2', engine: 'singbox', address: '1.2.3.4' });
+    ok(/System-proxy apps only/.test(proxyEmpty.text) &&
+       /No DNS resolver/.test(proxyEmpty.text) && proxyEmpty.color === '#FF6B6B',
+       'L-4 proxy-mode + empty sing-box DNS: both named, red wins',
+       JSON.stringify(proxyEmpty));
+    set({ dnsPreset: 'google', localDns: '8.8.8.8',
+          perAppEnabled: true, perAppMode: 'exclude' });
+    const bootPerApp = PF.homeDnsProof('v2ray',
+      { protocol: 'hy2', engine: 'singbox', address: 'hy.example.net' });
+    ok(/pinned DoH bootstrap/.test(bootPerApp.text) &&
+       /bypassed apps/.test(bootPerApp.text) && bootPerApp.color === '#FFB347',
+       'L-4 bootstrap + per-app bypass: both named', JSON.stringify(bootPerApp));
+    set({ tunMode: false, dnsPreset: 'google', localDns: '8.8.8.8' });
+    const proxyBoot = PF.homeDnsProof('v2ray',
+      { protocol: 'hy2', engine: 'singbox', address: 'hy.example.net' });
+    ok(/System-proxy apps only/.test(proxyBoot.text) &&
+       /pinned DoH bootstrap/.test(proxyBoot.text),
+       'L-4 proxy-mode + bootstrap: both named', JSON.stringify(proxyBoot));
   }
 
   /* ============ M-5 + L-3 source locks ============ */
@@ -394,6 +450,72 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
      appSrc.includes('forceLegacyPinReset') &&
      appSrc.includes('status.legacyPin'),
      'L-3 legacyPin read in renderer, forced re-set, persistent marker');
+
+  /* ============ final6 locks ============ */
+  ok(appSrc.includes('mozillaPrepareGuardHolds') &&
+     appSrc.includes('mozillaDonorSpawnGuardArmed') &&
+     appSrc.includes("killSwitchGateConnect('mozilla')"),
+     'final6 M-2 prepare guard refcounted + donor spawn gate');
+  ok(mainSrc.includes('vaultValidatedFingerprint') &&
+     mainSrc.includes('ember-acl-sweep.json') &&
+     mainSrc.includes('fs.promises.readdir'),
+     'final6 M-3 validated fingerprint + M-4 async sweep with done-marker');
+  ok(mainSrc.includes('appLockResetLegacyPin') &&
+     mainSrc.includes('samePin: true') &&
+     appSrc.includes('/api/app-lock/reset-legacy-pin') &&
+     appSrc.includes('attempt < 5'),
+     'final6 L-3 main same-PIN refusal + bounded renderer attempts');
+  {
+    const integSrc = fs.readFileSync(path.join(hostDir, 'integration.js'), 'utf8');
+    const fastPath = slice(integSrc, 'lanternPinnedIndex', 'return { interfaceIndex: lanternPinnedIndex');
+    ok(fastPath.includes('lanternSweepReset()'),
+       'final6 L-5 Lantern fast-path success resets sweep backoff');
+  }
+  /* final6 M-3 behavioural: steady-state single-key write
+   * pays NO whole-vault read/parse (backup copy only), and
+   * .bak still advances to the pre-write version. */
+  {
+    const os = require('os');
+    const crypto = require('crypto');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-vault-final6-'));
+    const vaultFile = path.join(dir, 'ember-secrets.json');
+    const safeStorage = {
+      encryptString: (v) => Buffer.from('enc:' + v, 'utf8'),
+      decryptString: (buf) => {
+        const t = Buffer.from(buf).toString('utf8');
+        if (!t.startsWith('enc:')) throw new Error('bad cipher');
+        return t.slice(4);
+      },
+    };
+    const seed = {};
+    for (let i = 0; i < 50; i++) {
+      seed['k' + i] = safeStorage.encryptString('v' + i).toString('base64');
+    }
+    fs.writeFileSync(vaultFile, JSON.stringify(seed));
+    const counts = { vaultReads: 0, copies: 0 };
+    const fsCount = Object.create(fs);
+    fsCount.readFileSync = (f, ...a) => {
+      if (String(f) === vaultFile) counts.vaultReads++;
+      return fs.readFileSync(f, ...a);
+    };
+    fsCount.copyFileSync = (f, ...a) => { counts.copies++; return fs.copyFileSync(f, ...a); };
+    const vaultCode = slice(mainSrc, 'let secretsCache = null;', '/* BUILD 2062 FIX (C-3)');
+    const V = new Function('fs', 'crypto', 'secretsFile', 'safeStorage',
+      vaultCode + '\nreturn { secretSet, readSecrets };')(
+      fsCount, crypto, () => vaultFile, safeStorage);
+    V.secretSet('k1', 'first-write');
+    counts.vaultReads = 0; counts.copies = 0;
+    V.secretSet('k2', 'second-write');
+    ok(counts.vaultReads === 0 && counts.copies === 1,
+       'final6 M-3 steady-state write: no vault re-read/parse, backup copy only',
+       JSON.stringify(counts));
+    const bak = JSON.parse(fs.readFileSync(vaultFile + '.bak', 'utf8'));
+    const cur = JSON.parse(fs.readFileSync(vaultFile, 'utf8'));
+    const dec = (o, k) => safeStorage.decryptString(Buffer.from(o[k], 'base64'));
+    ok(dec(bak, 'k1') === 'first-write' && dec(cur, 'k2') === 'second-write',
+       'final6 M-3 .bak holds pre-write version, vault holds the new write');
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 
   console.log('\n' + (count - fails) + '/' + count + ' passed');
   process.exit(fails ? 1 : 0);

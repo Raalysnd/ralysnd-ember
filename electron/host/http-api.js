@@ -952,6 +952,18 @@ function createHttpApi(deps) {
         }
         return deps.appLock.unlock(c.body && c.body.pin);
       } },
+    /* REPAIR 2094 final6 L-3: forced legacy PIN re-set —
+     * main compares against the current hash and refuses
+     * the same PIN. Deliberately NOT in APP_LOCK_ALLOW: a
+     * locked session cannot re-set the PIN it has not
+     * proven; main re-checks unlocked + demand anyway. */
+    { method: 'POST', pattern: ['api', 'app-lock', 'reset-legacy-pin'],
+      run: async (c) => {
+        if (!deps.appLock || typeof deps.appLock.resetLegacyPin !== 'function') {
+          return { reset: false, error: 'PIN re-set is not available in this build.' };
+        }
+        return deps.appLock.resetLegacyPin(c.body && c.body.pin);
+      } },
     { method: 'POST', pattern: ['api', 'protection'], run: (c) => needFn('setProtection')(c.body.word) },
     { method: 'POST', pattern: ['api', 'reports', 'save-text'], run: (c) => needFn('saveTextFile')(c.body) },
     { method: 'POST', pattern: ['api', 'reports', 'daily'], run: (c) => needFn('saveDailyReport')(c.body) },

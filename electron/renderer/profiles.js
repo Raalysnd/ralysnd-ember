@@ -8372,9 +8372,15 @@ function assertCustomDnsSafe(cfg) {
         String(r.port).trim() !== '';
       const dnsPortHit = !portPresent ||
         [53, 443, 853].some(dp => portSpecCovers(r.port, dp));
-      if (dnsPortHit && (nets.includes('udp') || nets.includes('tcp'))) {
+      /* The port-only spelling ({port:"443", direct}, no
+       * network) captures DoH/DoT egress exactly the same
+       * way; a port matcher naming a DNS transport port is
+       * never a narrowing away from DNS. */
+      if (dnsPortHit && (nets.includes('udp') || nets.includes('tcp') ||
+          (portPresent && !nets.length))) {
         throw new Error('Custom config refused: routing rule ' + (i + 1) +
-          ' sends all ' + nets.join('+') + ' traffic with no destination ' +
+          ' sends all ' + (nets.length ? nets.join('+') : 'DNS-transport-port') +
+          ' traffic with no destination ' +
           'matcher to the ' + via + ' — the DNS module\'s queries to the ' +
           'declared resolver (and apps\' plain DNS/DoH) match it and leave ' +
           'direct/plaintext while Ember shows Connected, even though the ' +

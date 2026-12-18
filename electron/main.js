@@ -958,7 +958,8 @@ const httpApi = createHttpApi({
   /* REPAIR 2092 (A-M2): app-lock API state — main verifies
    * the PIN and gates sensitive routes while locked
    * (host/http-api.js APP_LOCK_ALLOW). */
-  appLock: { isLocked: appLockIsLocked, status: appLockStatus, unlock: appLockUnlock },
+  appLock: { isLocked: appLockIsLocked, status: appLockStatus, unlock: appLockUnlock,
+    resetLegacyPin: appLockResetLegacyPin },
 });
 
 /* ---------- paths ----------
@@ -1044,60 +1045,149 @@ function pinUserDataAcl(dir) {
      * INHERITED ACEs on existing children, but an EXPLICIT
      * ACE granting another local account (e.g. on a
      * pre-existing ember-state.json) survives it, and the
-     * protected-bit read-back cannot see it. Walk the
-     * existing tree (bounded), read each DACL's trustee
-     * list, and re-pin any entry carrying an unauthorized
-     * grant ACE. Failures and a truncated walk are named in
-     * the log AND surfaced to the UI via appMeta — never
-     * best-effort silent. New children inherit the root. */
+     * protected-bit read-back cannot see it. Existing
+     * children are therefore checked and re-pinned.
+     * REPAIR 2094 final6 M-4: that walk ran synchronously
+     * over the whole tree (up to 10000 koffi DACL reads on
+     * the main thread) at module load, before app-ready, on
+     * EVERY launch — a startup freeze on any real Chromium
+     * cache, plus a permanent truncated warning on big
+     * trees. Now: the known sensitive entries (state, vault,
+     * Mozilla config, engine-configs) are checked
+     * synchronously every launch (a handful of reads); the
+     * full-tree sweep runs ONCE in the background in
+     * time-budgeted slices, leaving a done-marker keyed by
+     * user SID — new children inherit the pinned root, so a
+     * clean completed sweep does not need repeating until
+     * the SID or sweep version changes. A bad verdict in
+     * the marker re-surfaces the warning at launch and
+     * re-runs the sweep. Truncation of the background walk
+     * alone (sensitive entries already verified) is logged,
+     * never a permanent UI warning. */
     const fileSddl = 'D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;' + userSid + ')';
-    let walked = 0, repaired = 0, failed = 0, truncated = false;
-    const stack = [dir];
-    while (stack.length) {
-      const cur = stack.pop();
-      let names = [];
-      try { names = fs.readdirSync(cur); } catch { continue; }
-      for (const name of names) {
-        if (walked >= 10000) { truncated = true; break; }
-        const child = path.join(cur, name);
+    const counts = { walked: 0, repaired: 0, failed: 0, unknown: 0 };
+    const checkEntry = (child, isDir) => {
+      counts.walked++;
+      let read = null;
+      try { read = protector.readDacl(child); } catch { read = null; }
+      /* An unreadable DACL is unverified, not clean — count
+       * it toward the UI warning instead of skipping silent
+       * (a broken readDacl would otherwise void the sweep). */
+      if (!read || !read.known || !read.parsed) { counts.unknown++; return; }
+      const bad = daclUnauthorizedAces(read.parsed, userSid);
+      if (!bad || !bad.length) return;
+      let err = null;
+      try { err = protector.applySddl(child, isDir ? sddl : fileSddl); }
+      catch (e) { err = e; }
+      if (err) {
+        counts.failed++;
+        hostLog.log('ember-host: user-data child DACL repair FAILED for ' + child +
+          ': ' + String((err && err.message) || err));
+      } else counts.repaired++;
+    };
+    const surfaceSweepWarning = (c, sensitiveUnchecked) => {
+      if (!c.failed && !c.unknown && !sensitiveUnchecked) return false;
+      userDataAclWarning = 'Ember could not fully lock down its data folder permissions (' +
+        (c.failed ? c.failed + ' item(s) could not be repaired'
+          : c.unknown ? c.unknown + ' item(s) could not be verified'
+          : 'some sensitive files could not be checked') +
+        ') — other local accounts may be able to read some Ember data. See the service log.';
+      return true;
+    };
+    /* Synchronous sensitive leg, every launch. */
+    let sensitiveUnchecked = 0;
+    const sensitiveFiles = ['ember-state.json', 'ember-state.json.bak',
+      'ember-secrets.json', 'ember-secrets.json.bak', 'config.json',
+      'ember-acl-sweep.json'];
+    for (const name of sensitiveFiles) {
+      const child = path.join(dir, name);
+      let st = null;
+      try { st = fs.lstatSync(child); } catch { continue; }
+      if (st.isSymbolicLink()) continue;
+      checkEntry(child, st.isDirectory());
+    }
+    const engineConfigsDir = path.join(dir, 'engine-configs');
+    try {
+      const names = fs.readdirSync(engineConfigsDir);
+      for (const name of names.slice(0, 1024)) {
+        const child = path.join(engineConfigsDir, name);
         let st = null;
         try { st = fs.lstatSync(child); } catch { continue; }
-        if (st.isSymbolicLink()) continue; // never follow links out of the tree
-        walked++;
-        if (st.isDirectory()) stack.push(child);
-        let read = null;
-        try { read = protector.readDacl(child); } catch { read = null; }
-        if (!read || !read.known || !read.parsed) continue;
-        const bad = daclUnauthorizedAces(read.parsed, userSid);
-        if (!bad || !bad.length) continue;
-        let err = null;
-        try { err = protector.applySddl(child, st.isDirectory() ? sddl : fileSddl); }
-        catch (e) { err = e; }
-        if (err) {
-          failed++;
-          hostLog.log('ember-host: user-data child DACL repair FAILED for ' + child +
-            ': ' + String((err && err.message) || err));
-        } else repaired++;
+        if (st.isSymbolicLink()) continue;
+        checkEntry(child, st.isDirectory());
       }
-      if (truncated) break;
+      if (names.length > 1024) sensitiveUnchecked += names.length - 1024;
+    } catch { /* no engine-configs yet */ }
+    const sensitiveCounts = { ...counts };
+    surfaceSweepWarning(sensitiveCounts, sensitiveUnchecked);
+    /* Done-marker: skip the full sweep when a previous one
+     * completed clean for this SID; surface + retry when it
+     * completed dirty. */
+    const markerFile = path.join(dir, 'ember-acl-sweep.json');
+    let marker = null;
+    try { marker = JSON.parse(fs.readFileSync(markerFile, 'utf8')); } catch { marker = null; }
+    const markerCurrent = marker && marker.version === 1 &&
+      marker.userSid === userSid && marker.done === true;
+    if (markerCurrent && !marker.failed && !marker.unknown &&
+        !sensitiveUnchecked && !sensitiveCounts.repaired &&
+        !sensitiveCounts.failed && !sensitiveCounts.unknown) {
+      return !userDataAclWarning;
     }
-    if (repaired || failed || truncated) {
-      hostLog.log('ember-host: user-data DACL child sweep: walked=' + walked +
-        ' repaired=' + repaired + ' failed=' + failed +
-        (truncated ? ' TRUNCATED at 10000 entries' : ''));
+    if (markerCurrent && (marker.failed || marker.unknown)) {
+      surfaceSweepWarning(
+        { failed: marker.failed || 0, unknown: marker.unknown || 0 }, 0);
     }
-    if (failed || truncated) {
-      userDataAclWarning = 'Ember could not fully lock down its data folder permissions (' +
-        (failed ? failed + ' item(s) could not be repaired' : 'the folder is too large to sweep fully') +
-        ') — other local accounts may be able to read some Ember data. See the service log.';
-      return false;
-    }
+    /* Background full-tree sweep, chunked. */
+    const bg = { walked: 0, repaired: 0, failed: 0, unknown: 0 };
+    const bgCounts = counts; // shared tallies via checkEntry
+    let truncated = false;
+    const stack = [dir];
+    let pending = [];
+    const step = async () => {
+      const sliceStart = Date.now();
+      while (pending.length || stack.length) {
+        if (!pending.length) {
+          const cur = stack.pop();
+          let names = [];
+          try { names = await fs.promises.readdir(cur); } catch { names = []; }
+          pending = names.map(name => path.join(cur, name));
+          continue;
+        }
+        const child = pending.pop();
+        if (bgCounts.walked >= 100000) { truncated = true; pending = []; stack.length = 0; break; }
+        let st = null;
+        try { st = await fs.promises.lstat(child); } catch { continue; }
+        if (st.isSymbolicLink()) continue; // never follow links out of the tree
+        if (st.isDirectory()) stack.push(child);
+        checkEntry(child, st.isDirectory());
+        if ((bgCounts.walked & 15) === 0 && Date.now() - sliceStart >= 8) break;
+      }
+      if (pending.length || stack.length) { setImmediate(() => step().catch(() => {})); return; }
+      bg.walked = bgCounts.walked; bg.repaired = bgCounts.repaired;
+      bg.failed = bgCounts.failed; bg.unknown = bgCounts.unknown;
+      if (bg.repaired || bg.failed || bg.unknown || truncated) {
+        hostLog.log('ember-host: user-data DACL child sweep: walked=' + bg.walked +
+          ' repaired=' + bg.repaired + ' failed=' + bg.failed +
+          ' unknown=' + bg.unknown +
+          (truncated ? ' TRUNCATED at 100000 entries (sensitive entries were verified)' : ''));
+      }
+      surfaceSweepWarning(bg, sensitiveUnchecked);
+      try {
+        await fs.promises.writeFile(markerFile, JSON.stringify({
+          version: 1, userSid, done: true, at: Date.now(),
+          walked: bg.walked, repaired: bg.repaired,
+          failed: bg.failed, unknown: bg.unknown, truncated,
+        }));
+      } catch { /* no marker: next launch sweeps again */ }
+    };
+    setImmediate(() => step().catch(() => {}));
     return true;
   } catch (e) {
     try {
       hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir + ': ' +
         String((e && e.message) || e));
     } catch {}
+    userDataAclWarning = 'Ember could not lock down its data folder permissions — other local accounts may be able to read Ember data. See the service log.';
     return false;
   }
 }
@@ -1654,17 +1744,39 @@ function vaultValuesNeedingValidation(values, validated) {
  * (mtime+size, the pair readSecrets' cache already trusts)
  * of the vault file last validated AND copied to .bak. An
  * unchanged file skips the read+parse+copy entirely — the
- * .bak already holds exactly it. */
+ * .bak already holds exactly it.
+ * REPAIR 2094 final6 M-3: writeSecrets replaced the file
+ * without rebinding any fingerprint, so the NEXT write's
+ * backup always mismatched and paid parse+copy of the whole
+ * vault again (plus verify's re-parse — three full passes
+ * per single-key write). Two fingerprints now: BACKUP (the
+ * file .bak holds) and VALIDATED (the file whose values are
+ * all proven decryptable). writeSecrets binds VALIDATED to
+ * the file it just wrote when the pre-write vault was
+ * validated, so the next backup is copy-only (the .bak must
+ * still advance to the pre-write version — binding BACKUP
+ * to the new file instead would freeze .bak at a stale
+ * version forever). */
 let vaultBackupFingerprint = null;
+let vaultValidatedFingerprint = null;
+function vaultFingerprintMatches(fp, st) {
+  return !!fp && fp.mtimeMs === st.mtimeMs && fp.size === st.size;
+}
 function backupVaultFile() {
   try {
     const f = secretsFile();
     if (!fs.existsSync(f)) return true;
     const st = fs.statSync(f);
-    if (vaultBackupFingerprint &&
-        vaultBackupFingerprint.mtimeMs === st.mtimeMs &&
-        vaultBackupFingerprint.size === st.size &&
+    if (vaultFingerprintMatches(vaultBackupFingerprint, st) &&
         fs.existsSync(f + '.bak')) {
+      return true;
+    }
+    if (vaultFingerprintMatches(vaultValidatedFingerprint, st)) {
+      /* Values already proven (our own last write, or a
+       * previous validation of this exact file): advance
+       * .bak with the copy alone, no read+parse. */
+      fs.copyFileSync(f, f + '.bak');
+      vaultBackupFingerprint = { mtimeMs: st.mtimeMs, size: st.size };
       return true;
     }
     const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -1678,6 +1790,7 @@ function backupVaultFile() {
     fs.copyFileSync(f, f + '.bak');
     vaultValidatedCiphertexts = new Set(values);
     vaultBackupFingerprint = { mtimeMs: st.mtimeMs, size: st.size };
+    vaultValidatedFingerprint = { mtimeMs: st.mtimeMs, size: st.size };
     return true;
   } catch { return false; }
 }
@@ -1735,7 +1848,29 @@ function writeSecrets(all) {
   const f = secretsFile(), tmp = f + '.tmp';
   const preValidated = backupVaultFile();
   fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, f);
-  secretsCache = null;
+  /* final6 M-3: seed the read cache with the file just
+   * written (keyed by its on-disk mtime+size, the pair the
+   * cache already trusts) instead of nulling it — verify
+   * and the next read then skip the whole-vault re-parse.
+   * An external change moves the fingerprint and the next
+   * readSecrets re-parses, exactly as before. */
+  try {
+    const st = fs.statSync(f);
+    secretsCache = { mtimeMs: st.mtimeMs, size: st.size, all };
+    secretsCorrupt = false;
+    /* Bind VALIDATED to the new file (see backupVaultFile):
+     * only when the pre-write vault was validated — if it
+     * held unproven garbage, the new file may still carry
+     * it and the next backup must re-check. */
+    if (preValidated) {
+      vaultValidatedFingerprint = { mtimeMs: st.mtimeMs, size: st.size };
+    } else {
+      vaultValidatedFingerprint = null;
+    }
+  } catch {
+    secretsCache = null;
+    vaultValidatedFingerprint = null;
+  }
   /* H6 seeding (above): only when the pre-write vault was
    * validated — if it held unproven garbage, the new file
    * may still carry it and the next backup must re-check. */
@@ -1755,7 +1890,13 @@ function writeSecrets(all) {
  * caller then stripped the only good copy. The host holds
  * safeStorage, so decrypt-compare is the cheap airtight check. */
 function verifySecretsOnDisk(expected) {
-  secretsCache = null;
+  /* final6 M-3: no forced cache drop — readSecrets stats
+   * the file and only re-reads+re-parses when mtime+size
+   * moved since writeSecrets seeded the cache, so verify
+   * of our own just-renamed file is the decrypt-compare
+   * below, not a third whole-vault parse. An external
+   * change between write and verify moves the fingerprint
+   * and is re-read for real. */
   const back = readSecrets();
   const bad = [];
   for (const [k, v] of Object.entries(expected || {})) {
@@ -3596,6 +3737,49 @@ async function appLockUnlock(pin) {
   }
   try { hostLog.log('ember-host: app-lock: unlocked'); } catch {}
   return { unlocked: true, armed: true };
+}
+/* REPAIR 2094 final6 L-3: the forced legacy re-set compared
+ * nothing — re-entering the same (possibly cracked) PIN
+ * cleared the demand. Main owns the comparison now: the
+ * new PIN is verified against the CURRENT stored hash
+ * here and refused when equal; the hash write and marker
+ * clear land as one vault batch. Only an unlocked session
+ * with the legacy demand outstanding may call this (the
+ * route is not in the locked allowlist either). */
+async function appLockResetLegacyPin(pin) {
+  const a = appLockArmed();
+  if (!a.armed || !a.legacyPin) {
+    return { reset: false, error: 'No legacy PIN re-set is outstanding.' };
+  }
+  if (!appLockSessionUnlocked) {
+    return { reset: false, error: 'Unlock Ember first, then re-set the PIN.' };
+  }
+  const next = pin == null ? '' : String(pin);
+  if (next.length < 4) {
+    return { reset: false, error: 'A new PIN of at least 4 characters is required.' };
+  }
+  let stored = null;
+  try { stored = secretGet(APP_LOCK_PIN_KEY); } catch {
+    return { reset: false, error: 'The PIN vault could not be read.' };
+  }
+  if (await appLockPinVerify(next, stored)) {
+    return { reset: false, samePin: true,
+      error: 'That is the current PIN — the old hash was weak, so the new PIN must be different.' };
+  }
+  try {
+    const salt = crypto.randomBytes(16);
+    const bits = crypto.pbkdf2Sync(next, salt, 210000, 32, 'sha256');
+    secretSetMany({
+      [APP_LOCK_PIN_KEY]:
+        'v2:' + salt.toString('hex') + ':210000:' + bits.toString('hex'),
+      [APP_LOCK_LEGACY_RESET_KEY]: '',
+    });
+  } catch (e) {
+    return { reset: false,
+      error: 'The new PIN could not be stored: ' + String((e && e.message) || e) };
+  }
+  try { hostLog.log('ember-host: app-lock: legacy PIN re-set completed'); } catch {}
+  return { reset: true };
 }
 /* ---------- window controls (owner requirement C) ----------
  * The frameless window's minimize / maximize / close, driven by the

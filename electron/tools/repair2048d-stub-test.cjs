@@ -76,6 +76,14 @@ async function svcImpl(method, params) {
       if (params.name === 'mozilla') S.mozRunning = false;
       return { ok: true };
     case 'tun.state': return { state: 'up' };
+    /* REPAIR 2094 final6 L-1: taken->ours async WinINET
+     * sequence (see repair2048b) — first read-back foreign/
+     * taken, the core write lands by the next poll. */
+    case 'sysproxy.state':
+      S.sysproxyPolls = (S.sysproxyPolls || 0) + 1;
+      return S.sysproxyPolls % 2 === 1
+        ? { ours: false, enabled: true, taken: true, takenBy: 'v2rayN (stub)', server: '127.0.0.1:10808' }
+        : { ours: true, enabled: true, taken: false, server: params.server };
     case 'lantern.state': return { running: false };
     case 'lantern.call': return { status: 200, body: JSON.stringify({ state: 'Disconnected' }) };
     default: return { ok: true };

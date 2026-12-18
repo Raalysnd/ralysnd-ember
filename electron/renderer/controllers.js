@@ -4463,8 +4463,12 @@ class MozillaController extends ProcEngine {
    * proxy. The server value is the core's bare form
    * 127.0.0.1:<listen port> (status.proxy.listen, falling
    * back to the cfg SOCKS port). Success needs the helper
-   * read-back ours+enabled+not-taken; a core apply-state of
-   * "failed" or a taken report fails fast by name. */
+   * read-back ours+enabled+not-taken. A taken/failed report
+   * is NOT fail-fast: a foreign setting that pre-dates the
+   * connect (v2rayN's, say) is exactly what the core's async
+   * write overwrites, and a failed write is retried on the
+   * core's next sync poll — both are deadline reasons, named
+   * if the setting still has not landed in 10 s. */
   async _waitSystemProxyApplied() {
     const deadline = Date.now() + 10000;
     let server = '127.0.0.1:' + (this.cfg.socksPort || 10810);
@@ -4477,14 +4481,6 @@ class MozillaController extends ProcEngine {
         const port = listen.slice(listen.lastIndexOf(':') + 1);
         if (/^\d+$/.test(port)) server = '127.0.0.1:' + port;
       }
-      if (st && st.system_proxy_taken) {
-        throw new Error('Mozilla Proxy mode: another program (' +
-          (st.system_proxy_taken.by || 'unknown') +
-          ') holds the Windows system proxy — refusing to show Connected while apps would go direct. Close that program\'s proxy, or use VPN · TUN capture mode.');
-      }
-      if (st && st.system_proxy_apply_state === 'failed') {
-        throw new Error('Mozilla Proxy mode: the Windows system proxy could not be applied (the core reported the write failed) — refusing to show Connected while apps would go direct. Use VPN · TUN capture mode, or try again.');
-      }
       let r = null;
       try { r = await svc('sysproxy.state', { server }); } catch (e) {
         lastWhy = String((e && e.message) || e);
@@ -4493,13 +4489,19 @@ class MozillaController extends ProcEngine {
         shellLogSvc('shell mozilla connect stage: system-proxy applied ' + server);
         return r;
       }
-      if (r && r.taken) {
-        throw new Error('Mozilla Proxy mode: another program (' +
-          (r.takenBy || 'unknown') +
-          ') holds the Windows system proxy — refusing to show Connected while apps would go direct. Close that program\'s proxy, or use VPN · TUN capture mode.');
+      if (st && st.system_proxy_apply_state === 'failed') {
+        lastWhy = 'the core reported the system-proxy write failed';
+      } else if (r && r.taken) {
+        lastWhy = 'another program (' + (r.takenBy || 'unknown') +
+          ') holds the Windows system proxy';
+      } else if (st && st.system_proxy_taken) {
+        lastWhy = 'another program (' +
+          (st.system_proxy_taken.by || 'unknown') +
+          ') holds the Windows system proxy';
+      } else if (r) {
+        lastWhy = 'WinINET points at ' + (r.server || '(nothing)') +
+          (r.enabled ? '' : ' (disabled)');
       }
-      if (r) lastWhy = 'WinINET points at ' + (r.server || '(nothing)') +
-        (r.enabled ? '' : ' (disabled)');
       if (Date.now() >= deadline) {
         throw new Error('Mozilla Proxy mode: the Windows system proxy did not land within 10 seconds (' +
           lastWhy + ') — refusing to show Connected while apps would go direct. Use VPN · TUN capture mode, or try again.');

@@ -140,6 +140,7 @@ const MH = {};
   try {
     const calls = [];
     let mozRunning = false;
+    let sysproxyPolls = 0; // final6 L-1 taken->ours sequence (below)
     let mozTraffic = 0;
     const svcImpl = async (method, params) => {
       calls.push([method, params]);
@@ -157,6 +158,17 @@ const MH = {};
         case 'proc.close-stdin': return { ok: true };
         case 'tun.start': return { ok: true };
         case 'tun.state': return { state: 'up' };
+        /* REPAIR 2094 final6 L-1: model the REAL async
+         * WinINET write — the first read-back after a Proxy
+         * connect still shows the pre-existing foreign
+         * setting (taken), the core's write lands by the
+         * next poll (ours). Ours-from-the-first-poll would
+         * hide the H-1 fail-fast regression class. */
+        case 'sysproxy.state':
+          sysproxyPolls++;
+          return sysproxyPolls % 2 === 1
+            ? { ours: false, enabled: true, taken: true, takenBy: 'v2rayN (stub)', server: '127.0.0.1:10808' }
+            : { ours: true, enabled: true, taken: false, server: params.server };
         default: return { ok: true };
       }
     };

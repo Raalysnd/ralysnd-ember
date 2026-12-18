@@ -455,7 +455,7 @@ check('F1 H-1 default-freedom with proxy beside it refused; universal proxy save
         { type: 'field', network: 'tcp,udp', outboundTag: 'proxy' }] },
     })), { socksPort: 10808 });
     return b.proofInbound.injected === true; })());
-check('F1 H-1 legit geoip:ir direct + proxy default builds; other-inbound direct builds',
+check('F1 H-1 legit geoip:ir direct + proxy default builds; no-destination direct refused (final5 M-2/final6 M-1)',
   (() => { const b = P.buildCustomXrayConfig(withCfg({ routing: { rules: [
       { type: 'field', ip: ['geoip:ir'], outboundTag: 'direct' },
       { type: 'field', network: 'tcp,udp', outboundTag: 'proxy' }] } }),
@@ -465,11 +465,16 @@ check('F1 H-1 legit geoip:ir direct + proxy default builds; other-inbound direct
       { type: 'field', domain: ['domain:ir'], outboundTag: 'direct' }] } }),
       { socksPort: 10808 });
     return b.proofInbound.injected === true; })() &&
-  (() => { const b = P.buildCustomXrayConfig(withCfg({ routing: { rules: [
+  /* REPAIR 2094 final5 M-2 / final6 M-1: a no-destination
+   * tcp/udp direct rule captures DNS-module egress and
+   * apps' plain DNS/DoH — inbound narrowing does not
+   * exempt it. (A freedom outbound whose dialerProxy
+   * chains through the proxy is not direct egress and
+   * still builds — leg below.) */
+  throws(() => P.buildCustomXrayConfig(withCfg({ routing: { rules: [
       { type: 'field', inboundTag: ['my-socks'], network: 'tcp,udp', outboundTag: 'direct' },
       { type: 'field', network: 'tcp,udp', outboundTag: 'proxy' }] } }),
-      { socksPort: 10808 });
-    return b.proofInbound.injected === true; })() &&
+      { socksPort: 10808 }), /no destination matcher to the direct outbound/) &&
   (() => { const c = JSON.parse(JSON.stringify(fullCfg));
     c.outbounds[1].streamSettings = { sockopt: { dialerProxy: 'proxy' } };
     c.routing.rules = [{ type: 'field', network: 'tcp,udp', outboundTag: 'direct' }];
@@ -1113,23 +1118,30 @@ check('F4 tiling network-split + port-halves + mixes refused by name',
   ].every(rules => throws(() => P.buildCustomXrayConfig(withCfg({
       routing: { rules: rules.map(r => ({ type: 'field', ...r })) } }),
       { socksPort: 10808 }), /together match all traffic/)));
-check('F4 tiling legit partial direct sets still build',
+check('F4 tiling legit partial direct sets still build; DNS-transport direct refused (final5 M-2/final6 M-1)',
+  /* Destination-narrowed partial direct still builds. */
+  [[{ ip: ['geoip:ir'], outboundTag: 'direct' },
+    { ip: ['geoip:cn'], outboundTag: 'direct' },
+    { network: 'tcp,udp', outboundTag: 'proxy' }]]
+    .every(rules => P.buildCustomXrayConfig(withCfg({
+      routing: { rules: rules.map(r => ({ type: 'field', ...r })) } }),
+      { socksPort: 10808 }).proofInbound.injected === true) &&
+  /* No-destination direct covering a DNS transport
+   * (tcp alone, port-only 443, tcp range covering
+   * 443/853) captures DNS-module egress / DoH / DoT and
+   * refuses by name — these legs built before the
+   * final5/final6 DNS audit. */
   [
     [{ network: 'tcp', outboundTag: 'direct' },
      { network: 'tcp,udp', outboundTag: 'proxy' }],
     [{ port: '80,443', outboundTag: 'direct' },
      { network: 'tcp,udp', outboundTag: 'proxy' }],
-    [{ ip: ['geoip:ir'], outboundTag: 'direct' },
-     { ip: ['geoip:cn'], outboundTag: 'direct' },
-     { network: 'tcp,udp', outboundTag: 'proxy' }],
-    /* AUDIT 2094 H4: tcp range starts at 54 — 1-32767 direct
-     * covers DNS port 53 and now refuses as a DNS leak. */
     [{ network: 'tcp', port: '54-32767', outboundTag: 'direct' },
      { network: 'udp', port: '32768-65535', outboundTag: 'direct' },
      { network: 'tcp,udp', outboundTag: 'proxy' }],
-  ].every(rules => P.buildCustomXrayConfig(withCfg({
+  ].every(rules => throws(() => P.buildCustomXrayConfig(withCfg({
       routing: { rules: rules.map(r => ({ type: 'field', ...r })) } }),
-      { socksPort: 10808 }).proofInbound.injected === true));
+      { socksPort: 10808 }), /no destination matcher to the direct outbound/)));
 
 /* ---------- BUILD 2064 fix F8: adversarial round-6 H-1R6 ---------- */
 /* The first-freedom credit over-approximated: a narrowed

@@ -192,7 +192,10 @@ function createProtector(opts) {
           return { known: false, sddl: null, parsed: null };
         }
         try {
-          const len = Math.min(Math.max(strLen[0] || 0, 1), 8192);
+          /* A truncated SDDL would parse as a clean partial
+           * DACL — oversize is unknown, never clean. */
+          if ((strLen[0] || 0) > 8192) return { known: false, sddl: null, parsed: null };
+          const len = Math.max(strLen[0] || 0, 1);
           const decoded = L.koffi.decode(strOut[0], L.koffi.array('char16', len));
           const sddl = (Array.isArray(decoded) ? decoded.join('') : String(decoded || ''))
             .replace(/\0.*$/, '');

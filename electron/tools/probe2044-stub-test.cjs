@@ -86,6 +86,7 @@ const ok = (cond, name) => {
    * set-on-start / clear-on-stop shape is pinned, not just
    * tolerated. */
   const sysproxyModes = [];
+  let sysproxyPolls = 0; // final6 L-1 taken->ours sequence (below)
   let httpLocalFn = async (opts) => {
     const p = (opts && opts.path) || '';
     if (p === '/api/system-proxy') {
@@ -108,6 +109,15 @@ const ok = (cond, name) => {
       calls.push({ method, params });
       if (method === 'proc.state') return procStateFn(params);
       if (method === 'tun.state') return { state: 'up' };
+      /* REPAIR 2094 final6 L-1: taken->ours async WinINET
+       * sequence — first read-back foreign/taken, the core
+       * write lands by the next poll (see repair2048b). */
+      if (method === 'sysproxy.state') {
+        sysproxyPolls++;
+        return sysproxyPolls % 2 === 1
+          ? { ours: false, enabled: true, taken: true, takenBy: 'v2rayN (stub)', server: '127.0.0.1:10808' }
+          : { ours: true, enabled: true, taken: false, server: params.server };
+      }
       return {};
     },
     mozillaDashboard: (opts) => httpLocalFn(opts),

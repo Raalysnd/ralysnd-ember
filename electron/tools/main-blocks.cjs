@@ -154,7 +154,9 @@ function loadMainHandlers(mainSrc, stubs) {
       throw new Error('main-blocks: handler block ' + i + ' marker moved in main.js');
     }
   }
-  const code = "let protectionWord = 'Not protected';\n" + blocks.join('\n') +
+  /* final5 L-1: appMeta reads module-scope userDataAclWarning
+   * (declared beside pinUserDataAcl, outside every slice). */
+  const code = "let protectionWord = 'Not protected';\nlet userDataAclWarning = null;\n" + blocks.join('\n') +
     '\nreturn { appRoot, engineDir, coreDir, loadState, saveState, readSecrets, ' +
     'secretGet, secretSet, secretDelete, secretHas, storeGet, storeSet, ' +
     'parseSemver, parseCurrentVersion, isNewerVersion, windowsAssetVersion, ' +

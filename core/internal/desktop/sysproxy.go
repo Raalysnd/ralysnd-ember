@@ -159,6 +159,10 @@ func (s *systemProxySync) watch(st *service.TrayStatus) {
 		s.setTaken(&service.SystemProxyTaken{By: by})
 	} else {
 		s.setTaken(nil)
+		// The setting in place is ours again (recovered, or
+		// the read-back race resolved): a stuck applyFailed
+		// must not keep reporting "failed" over it (H-1).
+		s.applyFailed = false
 	}
 }
 
@@ -240,13 +244,14 @@ func (s *systemProxySync) active() bool {
 func (s *systemProxySync) clear() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.applied == "" {
-		return
+	if s.applied != "" {
+		if err := restoreSystemProxy(s.applied); err != nil {
+			logx.Warn("restoring the system proxy setting failed err=%s", logx.Err(err))
+		}
+		s.applied = ""
 	}
-	if err := restoreSystemProxy(s.applied); err != nil {
-		logx.Warn("restoring the system proxy setting failed err=%s", logx.Err(err))
-	}
-	s.applied = ""
+	// Even with nothing applied (a failed set zeroed it), the
+	// apply verdict must not stick past clear (H-1).
 	s.setTaken(nil)
 	s.applyFailed = false
 	s.setApplyState("")
