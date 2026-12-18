@@ -79,7 +79,7 @@
  * or reboot (BFE stop clears static objects); no persistent
  * firewall rule, no resident service, no auto-connect is
  * added by this coverage. */
-const { findAdapterIndex, defaultAdapterTable, defaultAdapterBytes } = require('./tun-manager');
+const { findAdapterIndex, defaultAdapterTable, defaultAdapterBytes, defaultAdapterRow } = require('./tun-manager');
 const { TUN_SERVICE_NAME, SERVICE_STATE, tunServiceOwnedRoots } = require('./win-service');
 
 const MOZILLA_ADAPTER_NAME = 'Firefox VPN';   // tunservice.AdapterName (adapter_windows.go)
@@ -148,7 +148,13 @@ function resolveKillSwitchTarget(engine, seams) {
     case 'lantern': {
       const table = typeof s.ifTable === 'function' ? s.ifTable() : [];
       const idx = identifyLanternAdapter(table, s.lanternBaseline, s.lanternPinnedIdentity || null);
-      return { interfaceIndex: idx, programs: killSwitchPrograms(s.corePaths, 'lanternd') };
+      /* AUDIT 2094 H5: hand the matched row back with the
+       * target so the caller pins identity+index from THIS
+       * sweep — it used to sweep the whole adapter table a
+       * second time just to find this row again. The router
+       * strips adapterRow before the helper sees the target. */
+      const row = (Array.isArray(table) ? table : []).find(r => r && r.index === idx) || null;
+      return { interfaceIndex: idx, programs: killSwitchPrograms(s.corePaths, 'lanternd'), adapterRow: row };
     }
     default:
       throw new Error('killswitch: unknown engine ' + JSON.stringify(e) +
@@ -339,6 +345,27 @@ function createSvcRouter(deps) {
    * reconcile disarms any stale static block (app.js). */
   let lanternBaseline = null;
   let lanternPinnedIdentity = null; // L-R5
+  /* AUDIT 2094 H5: the pinned adapter's index rides the
+   * identity so the 2 s stats poll reads that ONE row
+   * (adapterRow: a single GetIfEntry2, identity re-verified
+   * from the same call) instead of sweeping 4,096 indices
+   * on the main thread every tick. Cleared wherever the
+   * identity pin clears. Readers are cached once — the old
+   * shape rebuilt the FFI closure (and re-loaded the DLL
+   * handle) on every poll. */
+  let lanternPinnedIndex = 0;
+  let cachedAdapterBytes = null;
+  let cachedAdapterRow = null;
+  const adapterBytesReader = () => {
+    if (typeof deps.adapterBytes === 'function') return deps.adapterBytes;
+    if (!cachedAdapterBytes) cachedAdapterBytes = defaultAdapterBytes();
+    return cachedAdapterBytes;
+  };
+  const adapterRowReader = () => {
+    if (typeof deps.adapterRow === 'function') return deps.adapterRow;
+    if (!cachedAdapterRow) cachedAdapterRow = defaultAdapterRow();
+    return cachedAdapterRow;
+  };
   /* BUILD 2086 (H2): pin-lost latch. The stats poll clears a
    * gone pin so counters can re-identify, but ARM must keep
    * refusing (baseline-fresh could bind a foreign adapter).
@@ -357,7 +384,7 @@ function createSvcRouter(deps) {
     const table = ifTable();
     const idx = identifyLanternAdapter(table, lanternBaseline, lanternPinnedIdentity);
     const row = (Array.isArray(table) ? table : []).find(r => r && r.index === idx);
-    if (row) lanternPinnedIdentity = adapterIdentity(row);
+    if (row) { lanternPinnedIdentity = adapterIdentity(row); lanternPinnedIndex = idx; }
     return idx;
   };
   const lanternCall = wrap('lantern-manager', async (method, params) => {
@@ -372,7 +399,7 @@ function createSvcRouter(deps) {
         if (!running || !lanternBaseline) snapshotLanternBaseline();
         return m.lantern.start(withExeKey(p, corePaths));
       }
-      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; lanternPinLost = false; return m.lantern.stop();
+      case 'lantern.stop': lanternBaseline = null; lanternPinnedIdentity = null; lanternPinnedIndex = 0; lanternPinLost = false; return m.lantern.stop();
       case 'lantern.state': return m.lantern.state();
       case 'lantern.adapterStats': {
         /* BUILD 2063 (H-6): real session bytes for Lantern.
@@ -399,14 +426,29 @@ function createSvcRouter(deps) {
          * the baseline instead of failing on the stale pin
          * forever. */
         try {
+          /* AUDIT 2094 H5: pinned fast path — one GetIfEntry2
+           * for the pinned index, identity re-verified from
+           * that same row before its counters are trusted.
+           * Any doubt (row gone, index reused by a foreign
+           * adapter, counters missing) falls through to the
+           * full sweep re-identification below, which keeps
+           * the fail-closed pin-lost latch semantics. */
+          if (lanternPinnedIdentity && lanternPinnedIndex > 0) {
+            const row = adapterRowReader()(lanternPinnedIndex);
+            if (row && row.index === lanternPinnedIndex &&
+                adapterIdentity(row) === lanternPinnedIdentity &&
+                Number.isFinite(row.up) && Number.isFinite(row.down)) {
+              return { interfaceIndex: lanternPinnedIndex, upBytes: row.up, downBytes: row.down };
+            }
+          }
           const idx = identifyAndPinLantern();
-          const read = typeof deps.adapterBytes === 'function' ? deps.adapterBytes : defaultAdapterBytes();
-          const r = read(idx);
+          const r = adapterBytesReader()(idx);
           if (!r || !r.ok) throw new Error('lantern: adapter counters unavailable for interface ' + idx);
           return { interfaceIndex: idx, upBytes: r.up, downBytes: r.down };
         } catch (e) {
           if (e && /no longer present/.test(String(e.message || e))) {
             lanternPinnedIdentity = null;
+            lanternPinnedIndex = 0;
             lanternPinLost = true; // H2: arm keeps refusing
           }
           return { ok: false, interfaceIndex: 0, upBytes: null, downBytes: null };
@@ -423,6 +465,7 @@ function createSvcRouter(deps) {
          * (radiance may keep its adapter while the daemon
          * lives); only the pin clears. */
         if (path === '/vpn/disconnect') { lanternPinnedIdentity = null; lanternPinLost = false; }
+        if (path === '/vpn/disconnect') lanternPinnedIndex = 0; // AUDIT 2094 H5 pin index
         return result;
       }
       default: throw new Error('unknown lantern method ' + String(method));
@@ -495,9 +538,12 @@ function createSvcRouter(deps) {
           tunManager: m.tun, ifTable, corePaths, lanternBaseline, lanternPinnedIdentity,
         });
         if (p.engine === 'lantern') { // L-R5 pin identity on first identification
-          const row = ifTable().find(r => r && r.index === target.interfaceIndex);
-          if (row) lanternPinnedIdentity = adapterIdentity(row);
+          /* AUDIT 2094 H5: pin from the resolver's own sweep
+           * row — no second adapter-table sweep here. */
+          const row = target.adapterRow;
+          if (row) { lanternPinnedIdentity = adapterIdentity(row); lanternPinnedIndex = target.interfaceIndex; }
         }
+        delete target.adapterRow; // resolver-internal; helper sees the old shape
         return run('arm', target);
       }
       case 'killswitch.disarm': return run('disarm');

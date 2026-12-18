@@ -278,8 +278,12 @@ async function main() {
   /* ---- (3) C-M3 store save shape ---- */
   {
     const mainSrc = read('main.js');
+    /* AUDIT 2094 L3: async path is chunked+yielding
+     * (stringifyStateChunked), quit sync path keeps the one
+     * atomic compact stringify — still no pretty form. */
     check('C-M3 compact stringify on both save paths, no pretty form',
-      (mainSrc.match(/JSON\.stringify\(stateCache\)/g) || []).length === 2 &&
+      (mainSrc.match(/JSON\.stringify\(stateCache\)/g) || []).length === 1 &&
+      mainSrc.includes('await stringifyStateChunked(stateCache)') &&
       !/JSON\.stringify\(stateCache, null/.test(mainSrc));
     check('C-M3 rename rotation helper, flag-gated',
       /function rotateStateTmp2092\(f, tmp\)/.test(mainSrc) &&

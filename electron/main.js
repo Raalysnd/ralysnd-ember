@@ -313,6 +313,24 @@ async function sysproxyRun(verb, target) {
   return r;
 }
 const quitSettle = new QuitSettle({ proc: procManager, lantern: lanternManager, tun: tunManager, log: hostLog,
+  /* AUDIT 2094 (M12): the driver-owned Mozilla core stops
+   * inside the settle, before TUN stop / kill-switch disarm
+   * / sysproxy restore (quit-settle step 2a). The closures
+   * run at quit, after mozillaStopDriverCore and the driver
+   * state below are constructed. stopSync is the
+   * session-end/deadline form: end the owned core by pid
+   * (the polite exit POST cannot run synchronously); an
+   * adopted core's pid is not ours to kill here — converge
+   * reaps it at next launch, as before. Leaves behind:
+   * nothing resident; no tunnel/proxy/rule is added. */
+  mozilla: { stop: () => mozillaStopDriverCore(),
+    stopSync: () => {
+      try { stopMozillaLogPoll(); } catch {}
+      const proc = _mozillaCoreProcess;
+      if (proc && proc.owned && proc.pid) {
+        try { process.kill(proc.pid); } catch {}
+      }
+    } },
   /* H-R3: quit/session-end cancels ping batches + throwaway
    * cores through the same svc verb the Stop button uses.
    * svcRouter is constructed below; the closure runs at quit,
@@ -580,6 +598,32 @@ function mozillaLogCapMessage(m) {
   if (ws > MOZILLA_LOG_MSG_CAP / 2) sample = sample.slice(0, ws);
   return sample + ' \u2026[truncated ' + (m.length - sample.length) + ' chars]';
 }
+/* AUDIT 2094 M11: cap WHILE iterating. The tick used to build
+ * (and length-cap) a msgs array for EVERY returned entry
+ * before slicing to the seed/tick cap — a huge entries array
+ * from a buggy/old core meant an unbounded main-thread loop
+ * + allocation before any cap applied. Two cheap passes, no
+ * per-entry allocation for dropped entries: pass 1 counts
+ * string messages and advances the id cursor; pass 2 retains
+ * only the newest `cap`, length-capping just those.
+ * Returns { msgs, total, after }. */
+function mozillaLogRetain(entries, cap, after) {
+  const list = Array.isArray(entries) ? entries : [];
+  let total = 0;
+  let cursor = after || 0;
+  for (const e of list) {
+    if (e && typeof e.id === 'number' && e.id > cursor) cursor = e.id;
+    if (e && typeof e.message === 'string') total++;
+  }
+  let skip = Math.max(0, total - Math.max(0, cap | 0));
+  const msgs = [];
+  for (const e of list) {
+    if (!e || typeof e.message !== 'string') continue;
+    if (skip > 0) { skip--; continue; }
+    msgs.push(mozillaLogCapMessage(e.message));
+  }
+  return { msgs, total, after: cursor };
+}
 async function mozillaLogScrubToDisk(lines, gen) {
   let sliceStart = Date.now();
   for (let i = 0; i < lines.length; i++) {
@@ -635,18 +679,20 @@ function startMozillaLogPoll(api) {
     try {
       const entries = await api.logs(mozillaLogAfter);
       if (gen !== mozillaLogPollGen) return;
-      const msgs = [];
-      for (const e of entries || []) {
-        if (e && typeof e.id === 'number' && e.id > mozillaLogAfter) mozillaLogAfter = e.id;
-        if (e && typeof e.message === 'string') msgs.push(mozillaLogCapMessage(e.message));
-      }
+      /* M11: retain only what this tick can emit (seed 50 /
+       * steady 200); total still counts every entry for the
+       * seed/flood log lines. */
+      const cap = mozillaLogPollSeeded ? MOZILLA_LOG_TICK_CAP : MOZILLA_LOG_SEED_EMIT;
+      const retained = mozillaLogRetain(entries, cap, mozillaLogAfter);
+      mozillaLogAfter = retained.after;
+      const msgs = retained.msgs;
       if (!mozillaLogPollSeeded) {
         mozillaLogPollSeeded = true;
-        const emit = msgs.slice(-MOZILLA_LOG_SEED_EMIT);
-        const skipped = msgs.length - emit.length;
+        const emit = msgs;
+        const skipped = retained.total - emit.length;
         try {
           hostLog.log('ember-service: mozilla log poll seeded at id ' + mozillaLogAfter +
-            ' (' + msgs.length + ' ring entries, ' + skipped +
+            ' (' + retained.total + ' ring entries, ' + skipped +
             ' older not replayed, newest ' + emit.length + ' shown)');
         } catch {}
         if (await mozillaLogScrubToDisk(emit, gen)) {
@@ -654,12 +700,8 @@ function startMozillaLogPoll(api) {
         }
         return;
       }
-      let dropped = 0;
+      const dropped = Math.max(0, retained.total - MOZILLA_LOG_TICK_CAP);
       let kept = msgs;
-      if (msgs.length > MOZILLA_LOG_TICK_CAP) {
-        dropped = msgs.length - MOZILLA_LOG_TICK_CAP;
-        kept = msgs.slice(-MOZILLA_LOG_TICK_CAP);
-      }
       if (!(await mozillaLogScrubToDisk(kept, gen))) return;
       if (dropped > 0) {
         try {
@@ -936,6 +978,67 @@ function coreDir() { return engineDir('core'); }
  * keep it on uninstall). Must be set before app ready, before any
  * getPath('userData') call — the store and the secret vault both live
  * under userData. Dev runs keep Electron's default userData. */
+/* AUDIT 2094 (M9): pin a protected DACL on the packaged
+ * user-data root. It sits beside the exe under the install
+ * dir, whose inherited ACL (Program Files: Users read) left
+ * ember-state.json — profile names/addresses, subscription
+ * names, session history — readable by every local account;
+ * a custom install dir could be looser still. Same proven
+ * shape as engine-configs (restrictEngineConfigDir):
+ * protected DACL (D:P, inheritance cut) granting full
+ * control to SYSTEM + Administrators + the TokenUser SID
+ * (the person's own SID even when elevated), object+
+ * container inherit so children created later inherit it
+ * and existing children's inherited ACEs are replaced.
+ * Runs at every packaged launch (existing installs are
+ * repaired, not just fresh ones), before app ready / any
+ * getPath('userData') consumer. Best-effort with a loud log
+ * on failure, like the service-log DACL: a tightening
+ * failure must not brick the app, and the failure line is
+ * the evidence. Leaves behind: this DACL on user-data,
+ * persisting after quit/reboot exactly like the log and
+ * engine-config DACLs; no service, tunnel, firewall rule
+ * or auto-connect. */
+function pinUserDataAcl(dir) {
+  if (process.platform !== 'win32') return false;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    const userSid = probeTokenUserSid();
+    if (!isUserSid(userSid)) {
+      hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir +
+        ': no TokenUser SID (got ' +
+        JSON.stringify(userSid == null ? null : String(userSid)) +
+        ') — the folder keeps its inherited ACL');
+      return false;
+    }
+    const sddl = 'D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;' + userSid + ')';
+    const protector = createProtector({});
+    let applyErr = null;
+    try { applyErr = protector.applySddl(dir, sddl); } catch (e) { applyErr = e; }
+    if (applyErr) {
+      hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir + ': ' +
+        String((applyErr && applyErr.message) || applyErr) +
+        ' — the folder keeps its inherited ACL');
+      return false;
+    }
+    let verdict = null;
+    try { verdict = protector.verifyProtected(dir); } catch (e) { verdict = null; }
+    if (!verdict || verdict.known !== true || verdict.protected !== true) {
+      hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir +
+        ': read-back did not prove a protected DACL (known=' +
+        String(!!(verdict && verdict.known)) + ' protected=' +
+        String(!!(verdict && verdict.protected)) + ')');
+      return false;
+    }
+    return true;
+  } catch (e) {
+    try {
+      hostLog.log('ember-host: user-data DACL pin FAILED for ' + dir + ': ' +
+        String((e && e.message) || e));
+    } catch {}
+    return false;
+  }
+}
 let cleanupTempProfileDir = null;
 if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
   /* REPAIR 2094 (CI 50179791783): cleanup mode must never
@@ -999,6 +1102,7 @@ if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
   }
 } else if (app.isPackaged) {
   try { app.setPath('userData', path.join(appRoot(), 'user-data')); } catch {}
+  pinUserDataAcl(path.join(appRoot(), 'user-data')); // AUDIT 2094 (M9)
 }
 
 /* ---------- persistent store (atomic write) ---------- */
@@ -1258,6 +1362,46 @@ function rotateStateTmp2092(f, tmp) {
   }
   stateFileOnDiskGood = true;
 }
+/* AUDIT 2094 L3: whole-store JSON.stringify ran on the main
+ * thread per coalesced save (~5k profiles = a multi-ms block,
+ * stacked on every traffic persist). The async flush now
+ * serializes large top-level arrays (profiles) in 256-entry
+ * slices, yielding to the event loop between slices, so no
+ * single block exceeds one slice. Output is byte-equivalent
+ * JSON for plain state data (undefined object values skipped,
+ * undefined array entries null — JSON.stringify semantics).
+ * A mutation during the yields sets saveStateDirty2084 again
+ * (saveState while in-flight) and the flush loop rewrites;
+ * the quit sync flush still supersedes via the generation
+ * check and keeps its one atomic stringify. Small stores
+ * keep the plain one-shot stringify. */
+async function stringifyStateChunked(state) {
+  const keys = Object.keys(state || {});
+  const hasLargeArray = keys.some((k) => Array.isArray(state[k]) && state[k].length > 512);
+  if (!hasLargeArray) return JSON.stringify(state);
+  const parts = [];
+  for (const k of keys) {
+    const v = state[k];
+    if (v === undefined || typeof v === 'function' || typeof v === 'symbol') continue;
+    if (Array.isArray(v) && v.length > 512) {
+      const len = v.length;
+      const elems = [];
+      for (let off = 0; off < len; off += 256) {
+        const slice = v.slice(off, Math.min(len, off + 256));
+        for (const el of slice) {
+          const s = JSON.stringify(el);
+          elems.push(s === undefined ? 'null' : s);
+        }
+        if (off + 256 < len) await new Promise((resolve) => setImmediate(resolve));
+      }
+      parts.push(JSON.stringify(k) + ':[' + elems.join(',') + ']');
+    } else {
+      const s = JSON.stringify(v);
+      if (s !== undefined) parts.push(JSON.stringify(k) + ':' + s);
+    }
+  }
+  return '{' + parts.join(',') + '}';
+}
 async function flushSaveStateAsync2084() {
   if (saveStateInFlight2084) return;
   saveStateInFlight2084 = true;
@@ -1268,8 +1412,9 @@ async function flushSaveStateAsync2084() {
       const f = stateFile(), tmp = f + '.tmp-async';
       /* REPAIR 2092 (C-M3): compact — the pretty form cost
        * main-thread stringify time and ~30% more bytes on
-       * every save for a file only JSON.parse reads. */
-      const text = JSON.stringify(stateCache);
+       * every save for a file only JSON.parse reads.
+       * AUDIT 2094 L3: chunked+yielding for large stores. */
+      const text = await stringifyStateChunked(stateCache);
       await fs.promises.mkdir(path.dirname(f), { recursive: true });
       await fs.promises.writeFile(tmp, text);
       /* REPAIR 2092 (Low 3 + C-M3): the generation check and
@@ -1364,6 +1509,18 @@ function readSecrets() {
  * the new keys. Every writer below refreshes first, so the flag
  * can never be stale at write time. */
 function refreshVaultCorruptFlag() {
+  /* AUDIT 2094 H6: the bypass-the-cache re-read+re-parse of
+   * the whole vault ran on EVERY write (thousands of entries
+   * = a main-thread JSON.parse per single-key write). The
+   * corrupt flag already reflects the cached file exactly;
+   * only a file whose mtime+size moved (external edit,
+   * quarantine, our own rename) can have changed the verdict
+   * — the same key readSecrets' cache already trusts. A
+   * vanished file still resets the flag via readSecrets. */
+  try {
+    const st = fs.statSync(secretsFile());
+    if (secretsCache && secretsCache.mtimeMs === st.mtimeMs && secretsCache.size === st.size) return;
+  } catch { /* missing/unreadable: fall through to the full refresh */ }
   secretsCache = null;
   readSecrets();
 }
@@ -1385,24 +1542,81 @@ function assertVaultWritable() {
  * values fail decrypt — e.g. DPAPI rotation on another machine —
  * the .bak is equally undecryptable there, so skipping loses
  * nothing.) */
+/* AUDIT 2094 H6: decrypt-validating EVERY value on EVERY write
+ * was thousands of synchronous DPAPI calls on the main thread
+ * per single-key write. Ciphertexts already proven decryptable
+ * this process (validated in a previous backup, freshly
+ * encrypted by a writer here, or decrypt-compared in
+ * verify/secretSetMany) are remembered by exact value in
+ * vaultValidatedCiphertexts; a backup decrypts only values
+ * never proven — in steady state just the entries an external
+ * writer changed. The R3-W1 guarantee is unchanged: a value
+ * that has not been proven decryptable is always decrypt-
+ * checked before it may overwrite the good .bak, and any
+ * failure keeps the .bak untouched. The set is replaced (not
+ * grown) per backup/write, so it tracks the live vault only.
+ * backupVaultFile returns true when the pre-write file was
+ * validated (or absent), so writeSecrets may seed the set
+ * with the new file's values: carried entries were just
+ * validated and new entries were freshly encrypted below. */
+let vaultValidatedCiphertexts = new Set();
+/* AUDIT 2094 H6 (dedup leg): secretSetMany decrypt-compared
+ * every submitted entry — a bulk resend of unchanged entries
+ * paid a DPAPI decrypt per entry. Remember, per key, the
+ * ciphertext last proven to hold a plaintext and an HMAC of
+ * that plaintext (per-process random key; the fingerprint is
+ * useless outside this process and never persisted). A resend
+ * whose ciphertext still matches and whose HMAC matches is
+ * unchanged with no DPAPI call; anything else falls back to
+ * the exact decrypt-compare below. */
+const vaultPlainHmacKey = crypto.randomBytes(32);
+const vaultPlainFingerprints = new Map(); // key -> { cipher, hmac }
+function vaultPlainHmac(value) {
+  return crypto.createHmac('sha256', vaultPlainHmacKey).update(String(value)).digest('hex');
+}
+function rememberVaultPlain(key, cipher, value) {
+  if (typeof cipher !== 'string') return;
+  if (vaultPlainFingerprints.size > 20000) vaultPlainFingerprints.clear();
+  vaultPlainFingerprints.set(key, { cipher, hmac: vaultPlainHmac(value) });
+  vaultValidatedCiphertexts.add(cipher);
+}
+function vaultValuesNeedingValidation(values, validated) {
+  const need = [];
+  for (const v of values) {
+    if (typeof v !== 'string') return null; // shape failure: never back up
+    if (!validated.has(v)) need.push(v);
+  }
+  return need;
+}
 function backupVaultFile() {
   try {
     const f = secretsFile();
-    if (!fs.existsSync(f)) return;
+    if (!fs.existsSync(f)) return true;
     const parsed = JSON.parse(fs.readFileSync(f, 'utf8'));
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return;
-    for (const v of Object.values(parsed)) {
-      if (typeof v !== 'string') return;
-      try { safeStorage.decryptString(Buffer.from(v, 'base64')); } catch { return; }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const values = Object.values(parsed);
+    const need = vaultValuesNeedingValidation(values, vaultValidatedCiphertexts);
+    if (!need) return false;
+    for (const v of need) {
+      try { safeStorage.decryptString(Buffer.from(v, 'base64')); } catch { return false; }
     }
     fs.copyFileSync(f, f + '.bak');
-  } catch {}
+    vaultValidatedCiphertexts = new Set(values);
+    return true;
+  } catch { return false; }
 }
 function writeSecrets(all) {
   const f = secretsFile(), tmp = f + '.tmp';
-  backupVaultFile();
+  const preValidated = backupVaultFile();
   fs.writeFileSync(tmp, JSON.stringify(all)); fs.renameSync(tmp, f);
   secretsCache = null;
+  /* H6 seeding (above): only when the pre-write vault was
+   * validated — if it held unproven garbage, the new file
+   * may still carry it and the next backup must re-check. */
+  if (preValidated) {
+    vaultValidatedCiphertexts = new Set(
+      Object.values(all).filter((v) => typeof v === 'string'));
+  }
 }
 /* Verify-back: re-read the vault from disk after a write and confirm
  * every key the caller asked to store is present AND decrypts to
@@ -1424,6 +1638,7 @@ function verifySecretsOnDisk(expected) {
     let dec = null, okDec = false;
     try { dec = safeStorage.decryptString(Buffer.from(back[k], 'base64')); okDec = true; } catch {}
     if (!okDec || dec !== String(v)) bad.push(k);
+    else rememberVaultPlain(k, back[k], v); // H6: proven pair, no re-decrypt next resend
   }
   return bad;
 }
@@ -1475,10 +1690,19 @@ function secretSetMany(entries) {
        * call rewrote the whole vault. Compare the stored
        * PLAINTEXT instead; an undecryptable stored value counts
        * as changed and is overwritten. */
+      /* AUDIT 2094 H6: fingerprint fast path first (ciphertext
+       * still the proven one + HMAC match = unchanged, zero
+       * DPAPI calls); decrypt-compare remains the fallback
+       * and the authority for anything unproven. */
+      const fp = vaultPlainFingerprints.get(key);
+      if (fp && key in all && fp.cipher === all[key] && fp.hmac === vaultPlainHmac(value)) {
+        continue;
+      }
       let cur = null, haveCur = false;
       if (key in all) {
         try { cur = safeStorage.decryptString(Buffer.from(all[key], 'base64')); haveCur = true; } catch { haveCur = false; }
       }
+      if (haveCur && cur === String(value)) rememberVaultPlain(key, all[key], value);
       if (!haveCur || cur !== String(value)) {
         all[key] = safeStorage.encryptString(String(value)).toString('base64');
         wanted[key] = String(value);
@@ -1988,6 +2212,67 @@ function tcpPingProbe(opts) { return new Promise((resolve) => {
  * by CORS, which subscription hosts do not grant; the main process is
  * not. GET only, bounded size and time. {url} → {ok:true, text} |
  * {ok:false, error}. */
+/* AUDIT 2094 M5: sing-box clash /connections carries the full
+ * per-connection metadata list (hostnames/destinations); the
+ * traffic poller needs only the two cumulative totals. The
+ * host now extracts ONLY {downloadTotal, uploadTotal} and
+ * returns that tiny JSON to the renderer — destination
+ * metadata never transits host→renderer every 5 s, and the
+ * renderer never JSON.parses megabytes for two numbers.
+ * Totals are the first fields in the mihomo/clash shape, so
+ * the streaming read stops as soon as both are seen (search
+ * window 256 KiB); an unexpected shape falls back to the
+ * capped full read + extraction, still returning totals
+ * only. No totals = a totals-null body the renderer already
+ * treats as an unhealthy endpoint — never the raw list. */
+function clashTotalsText(text) {
+  const s = String(text || '');
+  let down = null, up = null;
+  const re = /"(downloadTotal|uploadTotal|Download|Upload)"\s*:\s*(\d+(?:\.\d+)?)/g;
+  let m;
+  while ((down === null || up === null) && (m = re.exec(s))) {
+    if ((m[1] === 'downloadTotal' || m[1] === 'Download') && down === null) down = Number(m[2]);
+    else if ((m[1] === 'uploadTotal' || m[1] === 'Upload') && up === null) up = Number(m[2]);
+  }
+  if (down === null || up === null || !Number.isFinite(down) || !Number.isFinite(up)) return null;
+  return JSON.stringify({ downloadTotal: down, uploadTotal: up });
+}
+async function readClashTotalsBody(res, ctl) {
+  const SEARCH_CAP = 256 * 1024;
+  const HARD_CAP = 8 * 1024 * 1024;
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const text = await res.text();
+    if (text.length > HARD_CAP) throw new Error('body exceeds the 8 MiB cap');
+    return clashTotalsText(text) || '{"downloadTotal":null,"uploadTotal":null}';
+  }
+  const reader = res.body.getReader();
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > HARD_CAP) {
+      try { ctl.abort(); } catch {}
+      try { await reader.cancel(); } catch {}
+      throw new Error('body exceeds the 8 MiB cap');
+    }
+    chunks.push(Buffer.from(value));
+    /* Totals sit at the head of the body: search the first
+     * few chunks only (re-concatenating per tiny chunk would
+     * be quadratic); a shape that hides them deeper still
+     * extracts from the full capped read below. */
+    if (size <= SEARCH_CAP && chunks.length <= 4) {
+      const found = clashTotalsText(Buffer.concat(chunks).toString('utf8'));
+      if (found) {
+        try { await reader.cancel(); } catch {}
+        return found;
+      }
+    }
+  }
+  return clashTotalsText(Buffer.concat(chunks).toString('utf8')) ||
+    '{"downloadTotal":null,"uploadTotal":null}';
+}
 /* BUILD 2063 fix (M-R11): read a response body with the cap
  * enforced DURING the read (streaming, abort on overflow) —
  * never res.text() first and measure after. The caller's
@@ -2224,7 +2509,14 @@ async function fetchTextNet(opts) {
     }
     if (!res.ok) { clearTimeout(timer); return { ok: false, error: 'HTTP ' + res.status }; }
     try {
-      const text = await readBodyCapped(res, 8 * 1024 * 1024, ctl); // M-R11: timer covers body
+      /* AUDIT 2094 M5: loopback clash /connections returns
+       * totals only (see readClashTotalsBody); every other
+       * fetch keeps the capped full-body shape. */
+      let isClashConnections = false;
+      try { isClashConnections = isLoopback && new URL(currentUrl).pathname === '/connections'; } catch {}
+      const text = isClashConnections
+        ? await readClashTotalsBody(res, ctl)
+        : await readBodyCapped(res, 8 * 1024 * 1024, ctl); // M-R11: timer covers body
       /* BUILD 2064 (L-2): surface ONLY the subscription quota
        * header to the renderer (its own subscription fetch);
        * no other response header is exposed. */
@@ -3072,17 +3364,34 @@ function appLockArmed() {
   const all = readSecrets();
   if (secretsCorrupt) return { armed: true, error: 'the PIN vault could not be read' };
   if (!(typeof all[APP_LOCK_PIN_KEY] === 'string' && all[APP_LOCK_PIN_KEY])) return { armed: false };
-  return { armed: true };
+  /* AUDIT 2094 (L8): a legacy unsalted hash is named in the
+   * status so the renderer can force a PIN re-set; main
+   * cannot rehash it without the PIN (any wrapped format
+   * would break the renderer's own verifier), and refusing
+   * unlock would lock the owner out with no re-set path
+   * behind the gate. Until the renderer acts on the flag,
+   * the hash still upgrades on the next successful unlock. */
+  return { armed: true, legacyPin: !String(all[APP_LOCK_PIN_KEY]).startsWith('v2:') };
 }
 function appLockIsLocked() {
   const a = appLockArmed();
   if (!a.armed) { appLockSessionUnlocked = true; return false; }
   return !appLockSessionUnlocked;
 }
+let appLockLegacyLogged = false;
 function appLockStatus() {
   const a = appLockArmed();
   if (!a.armed) appLockSessionUnlocked = true;
+  if (a.legacyPin && !appLockLegacyLogged) {
+    appLockLegacyLogged = true;
+    try {
+      hostLog.log('ember-host: app-lock: legacy unsalted PIN hash detected — ' +
+        'it upgrades on the next successful unlock; re-setting the PIN ' +
+        'in Settings replaces it immediately');
+    } catch {}
+  }
   return { armed: a.armed, locked: a.armed && !appLockSessionUnlocked,
+    legacyPin: !!a.legacyPin,
     error: a.error || null,
     retryAfterMs: Math.max(0, appLockLockedUntil - Date.now()) };
 }
@@ -4088,15 +4397,26 @@ else {
     const QUIT_SYNC_TAIL_RESERVE_MS = 1500;
     const quitRemaining = (cap) => Math.max(0, Math.min(cap,
       quitDeadlineMs - QUIT_SYNC_TAIL_RESERVE_MS - Date.now()));
-    await quitStepBounded('quit settle', 11000, () => quitSettle.settleForQuit());
+    let settleResult = null;
+    await quitStepBounded('quit settle', 11000, async () => {
+      settleResult = await quitSettle.settleForQuit();
+    });
     /* BUILD 2060: the driver-owned Mozilla core is stopped
-     * politely here (exit POST + close stdin, ≤3 s) — the
-     * proc-manager stopAll above never sees it. A session-end
-     * quit never reaches this handler; there the stdin-pipe
-     * leash ends the core when this process dies. REPAIR 2090:
-     * bounded (quitStepBounded) so the whole WM_CLOSE quit
-     * stays inside the uninstaller's 20 s grace. */
-    if (quitRemaining(3500) > 0) {
+     * politely (exit POST + close stdin, ≤3 s) — the
+     * proc-manager stopAll never sees it. AUDIT 2094 (M12):
+     * that stop now runs INSIDE the settle, before the TUN
+     * stop / kill-switch disarm / sysproxy restore; this
+     * post-settle stop is only the backstop for a settle
+     * that timed out or failed before reaching it
+     * (settleResult.mozillaStopped). A session-end quit
+     * never reaches this handler; there the settle's sync
+     * Mozilla stop + the stdin-pipe leash end the core.
+     * REPAIR 2090: bounded (quitStepBounded) so the whole
+     * WM_CLOSE quit stays inside the uninstaller's 20 s
+     * grace. */
+    if (settleResult && settleResult.mozillaStopped) {
+      /* Already stopped inside the settle, in order. */
+    } else if (quitRemaining(3500) > 0) {
       await quitStepBounded('mozilla core stop', quitRemaining(3500), () => mozillaStopDriverCore());
     } else {
       try { hostLog.log('ember-host: quit budget: mozilla core stop skipped (sync-tail reserve) — stdin leash ends the core'); } catch {}
@@ -4108,7 +4428,12 @@ else {
      * settle's own stop) so quit leaves no resident service.
      * REPAIR 2090: bounded for the same WM_CLOSE budget — its
      * SCM stop-prove alone allows 30 s. */
-    if (quitRemaining(2500) > 0) {
+    if (settleResult && settleResult.mozillaStopped &&
+        settleResult.tunServiceStopped) {
+      /* Core stopped before the TUN stop inside the settle
+       * (AUDIT 2094 M12 order) — nothing held the session
+       * past it, so no second stop is owed. */
+    } else if (quitRemaining(2500) > 0) {
       await quitStepBounded('TUN service stop', quitRemaining(2500), () => tunManager.serviceStop());
     } else {
       try { hostLog.log('ember-host: quit budget: TUN service stop skipped (sync-tail reserve) — converge/uninstall cleanup backstop'); } catch {}

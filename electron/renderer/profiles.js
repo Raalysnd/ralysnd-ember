@@ -5929,7 +5929,11 @@ function buildXrayConfig(profile, opts) {
       /* BUILD 2086 (M2): inTunnelDnsOnly explicit guarantee
        * wins even on direct-all. */
       outboundTag: (preset === 'direct-all' && o.inTunnelDnsOnly !== true) ? 'direct' : 'proxy' });
-    if (dnsHijack) dnsRules.push({ type: 'field', inboundTag: ['socks-in'], port: '53', outboundTag: 'dns-out' });
+    /* REPAIR 2094 lane B (audit L4): the HTTP inbound can carry
+     * TCP CONNECT to port 53 — hijack it too when it exists. */
+    if (dnsHijack) dnsRules.push({ type: 'field',
+      inboundTag: o.httpInbound === true ? ['socks-in', 'http-in'] : ['socks-in'],
+      port: '53', outboundTag: 'dns-out' });
     const metricsAt = rules.findIndex(r => Array.isArray(r.inboundTag) && r.inboundTag.includes('metrics'));
     rules.splice(metricsAt >= 0 ? metricsAt + 1 : 0, 0, ...dnsRules);
   } else if (dnsServers.length || dnsHosts) {
@@ -6116,8 +6120,21 @@ function buildSingboxConfig(profile, settings, opts) {
    * connect, never silently dropped. No rules = the exact
    * pre-editor shape (no route.rules key). */
   const sbRules = compileSingboxRules(Array.isArray(o.customRules) ? o.customRules : []);
-  if (sbRules.rules.length) {
-    cfg.route.rules = sbRules.rules;
+  /* REPAIR 2094 lane B (audit H3): DNS entering the SOCKS
+   * inbound (proxy/sysproxy mode, per-app tools) must be
+   * hijacked to Ember's chosen resolver — without this rule
+   * sing-box forwarded port 53 (UDP and TCP) through the proxy
+   * to the ORIGINAL resolver, often the ISP/router one
+   * (resolver-choice bypass). The hijack sits BEFORE custom
+   * rules: a custom direct rule cannot exempt port 53, the
+   * same guarantee the Xray builder's dns-out rule gives.
+   * Only with a DNS block to hijack TO (an explicitly empty
+   * custom resolver list keeps the no-DNS shape). */
+  const dnsServers = resolveDnsServers(o);
+  const hijackRule = dnsServers.length
+    ? [{ inbound: ['in'], port: 53, action: 'hijack-dns' }] : [];
+  if (hijackRule.length || sbRules.rules.length) {
+    cfg.route.rules = [...hijackRule, ...sbRules.rules];
     if (sbRules.needsDirect) outbounds.push({ type: 'direct', tag: 'direct' });
   }
   /* BUILD 2062 (M-3): sing-box traffic accounting. The Xray
@@ -6140,34 +6157,46 @@ function buildSingboxConfig(profile, settings, opts) {
   if (o.clashSecret && typeof o.clashSecret === 'string' && o.clashSecret) {
     cfg.experimental = { clash_api: { external_controller: '127.0.0.1:49202', secret: o.clashSecret } };
   }
-  const dnsServers = resolveDnsServers(o);
   if (dnsServers.length) {
+    /* REPAIR 2094 lane B (audit H3): every chosen resolver
+     * detours through the proxy outbound explicitly — the
+     * default detour was whatever sing-box chose (unverified),
+     * so DNS-module egress had no in-tunnel guarantee. */
     const servers = dnsServers.map((s, i) => {
       if (/^https?:\/\//i.test(s)) {
         try {
           const u = new URL(s);
-          return { type: 'https', tag: 'dns-' + i, server: u.hostname, path: u.pathname || '/dns-query' };
+          return { type: 'https', tag: 'dns-' + i, server: u.hostname,
+            path: u.pathname || '/dns-query', detour: 'proxy' };
         } catch { /* fall through to udp form */ }
       }
-      return { type: 'udp', tag: 'dns-' + i, server: s };
+      return { type: 'udp', tag: 'dns-' + i, server: s, detour: 'proxy' };
     });
-    /* sing-box 1.14 refuses an https DNS server whose hostname has
-     * no resolver ("missing domain resolver for domain server
-     * address" — proven against the real binary): point each https
-     * server's domain_resolver at the first plain-udp server (the
-     * app's localDns entry, appended by resolveDnsServers), or at
-     * a bootstrap udp server when the list carries none. */
-    let bootstrap = servers.find(s => s.type === 'udp');
-    if (servers.some(s => s.type === 'https') && !bootstrap) {
-      bootstrap = { type: 'udp', tag: 'dns-bootstrap', server: '8.8.8.8' };
-      servers.push(bootstrap);
-    }
-    if (bootstrap) for (const s of servers) if (s.type === 'https') s.domain_resolver = bootstrap.tag;
-    cfg.dns = { servers };
+    /* Bootstrap resolver, deliberately WITHOUT a detour and
+     * never the dns.final: it only resolves the DoH hostname
+     * and the proxy server's own hostname (both must resolve
+     * before the tunnel exists — pointing them at a
+     * detour-proxy server would deadlock a hostname-address
+     * profile). sing-box 1.14 refuses an https DNS server
+     * whose hostname has no resolver ("missing domain
+     * resolver for domain server address" — proven against
+     * the real binary). The bootstrap address is the app's
+     * localDns when it is an IP literal (v2rayNG default
+     * 8.8.8.8), else 8.8.8.8 — never the system/ISP resolver.
+     * Hijacked queries never land here: dns.final pins the
+     * first chosen resolver. */
+    const localIp = String(o.localDns || '').trim();
+    const bootstrap = { type: 'udp', tag: 'dns-bootstrap',
+      server: /^\d{1,3}(\.\d{1,3}){3}$/.test(localIp) || localIp.includes(':')
+        ? localIp : '8.8.8.8' };
+    servers.push(bootstrap);
+    for (const s of servers) if (s.type === 'https') s.domain_resolver = bootstrap.tag;
+    cfg.dns = { servers, final: servers[0].tag };
     /* With a dns block present, 1.14 also requires the outbound's
      * domain server address to name a resolver: route's
-     * default_domain_resolver points at the first DNS server. */
-    cfg.route.default_domain_resolver = servers[0].tag;
+     * default_domain_resolver points at the bootstrap (the
+     * proxy hostname must resolve before the tunnel is up). */
+    cfg.route.default_domain_resolver = bootstrap.tag;
   }
   return cfg;
 }
@@ -7952,6 +7981,132 @@ function assertCustomJsonCaseKeys(profile) {
   try { parsed = JSON.parse(profile.configText); } catch { return; }
   assertNoCaseVariantKeys(parsed, '');
 }
+/* REPAIR 2094 lane B (audit H4): pre-connect DNS audit for a
+ * full custom config. It runs verbatim, so Ember DNS does not
+ * apply and the kill switch permits xray.exe egress by
+ * program — a config with no dns section, a system/localhost/
+ * LAN resolver, or a direct port-53 / DNS-module rule would
+ * send DNS direct/plaintext under a Connected word. Those
+ * shapes refuse by name; a public resolver (IP literal, or
+ * https/quic DoH) routed via a non-direct outbound builds.
+ * This is a floor, not a proof: the config's own routing
+ * still decides everything else, and the UI says so. */
+function customDnsAddressRefusal(raw) {
+  const addr = String(raw == null ? '' : raw).trim();
+  if (!addr) return 'an empty DNS server address';
+  if (addr.toLowerCase() === 'fakedns') return null; // local answers; a real server is required separately
+  const isPrivateV4 = (h) => {
+    if (!isIpv4Literal(h)) return false;
+    const [a, b] = h.split('.').map(Number);
+    return a === 0 || a === 10 || a === 127 ||
+      (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) ||
+      (a === 169 && b === 254) || (a === 100 && b >= 64 && b <= 127);
+  };
+  const isPrivateHost = (h) => {
+    const host = String(h || '').trim().toLowerCase().replace(/^\[(.*)\]$/, '$1');
+    if (!host || host === 'localhost' || host.endsWith('.localhost') ||
+        host.endsWith('.local') || host.endsWith('.lan') ||
+        host.endsWith('.home') || host.endsWith('.internal')) return true;
+    if (isPrivateV4(host)) return true;
+    if (host.startsWith('::ffff:')) return isPrivateV4(host.slice(7));
+    if (isIpv6Literal(host)) {
+      return host === '::1' || host === '::' ||
+        /^f[cd]/.test(host) || /^fe[89ab]/.test(host);
+    }
+    return false;
+  };
+  const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(addr);
+  if (scheme) {
+    const kind = scheme[1].toLowerCase();
+    let host = '';
+    try { host = new URL(addr).hostname; } catch { return '"' + addr.slice(0, 80) + '" is not a parseable DNS server URL'; }
+    if (kind === 'http') {
+      return '"' + addr.slice(0, 80) + '" is plaintext HTTP DNS — use https:// (DoH) or a public resolver IP';
+    }
+    if (!['https', 'quic', 'tcp', 'udp'].includes(kind)) {
+      return '"' + addr.slice(0, 80) + '" uses an unsupported DNS scheme "' + kind + '"';
+    }
+    if (isPrivateHost(host)) {
+      return '"' + addr.slice(0, 80) + '" points at a localhost/LAN resolver — DNS would leave direct to the system/ISP resolver';
+    }
+    /* Plain tcp/udp to a hostname resolves that hostname via
+     * the system resolver first; encrypted https/quic may
+     * name a host (only the resolver's own name bootstraps). */
+    if ((kind === 'tcp' || kind === 'udp') &&
+        !isIpv4Literal(host) && !isIpv6Literal(host.replace(/^\[(.*)\]$/, '$1'))) {
+      return '"' + addr.slice(0, 80) + '" names a hostname for plain DNS — use the resolver IP or https:// (DoH)';
+    }
+    return null;
+  }
+  if (isPrivateHost(addr)) {
+    return '"' + addr.slice(0, 80) + '" is a localhost/LAN/system resolver — DNS would leave direct to the ISP resolver';
+  }
+  if (!isIpv4Literal(addr) && !isIpv6Literal(addr.replace(/^\[(.*)\]$/, '$1'))) {
+    return '"' + addr.slice(0, 80) + '" is a bare hostname — it resolves via the system resolver; use a public resolver IP or https:// (DoH)';
+  }
+  return null;
+}
+function portSpecCovers(spec, want) {
+  const toks = Array.isArray(spec) ? spec : [spec];
+  for (const tok of toks) {
+    for (const part of String(tok == null ? '' : tok).split(',')) {
+      const m = /^\s*(\d+)(?:-(\d+))?\s*$/.exec(part);
+      if (!m) continue;
+      const lo = Number(m[1]), hi = m[2] ? Number(m[2]) : lo;
+      if (want >= Math.min(lo, hi) && want <= Math.max(lo, hi)) return true;
+    }
+  }
+  return false;
+}
+function assertCustomDnsSafe(cfg) {
+  const dns = isPlainJsonObject(cfg.dns) ? cfg.dns : null;
+  const servers = dns && Array.isArray(dns.servers) ? dns.servers : null;
+  if (!servers || !servers.length) {
+    throw new Error('Custom config refused: it has no "dns" section with servers, so DNS would use Xray/system defaults and can leave direct to the ISP resolver while Ember shows Connected. Add a "dns" section with a public resolver (for example "https://8.8.8.8/dns-query") routed through your proxy outbound — Ember DNS does not apply to a verbatim custom config.');
+  }
+  let realServers = 0;
+  const dnsTags = new Set(['dns', 'domestic-dns']);
+  if (typeof dns.tag === 'string' && dns.tag) dnsTags.add(dns.tag);
+  for (const s of servers) {
+    const addr = typeof s === 'string' ? s
+      : (isPlainJsonObject(s) ? s.address : null);
+    if (isPlainJsonObject(s) && typeof s.tag === 'string' && s.tag) dnsTags.add(s.tag);
+    const refusal = customDnsAddressRefusal(addr);
+    if (refusal) {
+      throw new Error('Custom config refused: DNS server ' + refusal +
+        '. Ember DNS and the kill switch do not constrain a verbatim custom config\'s DNS — fix the "dns" section and import again.');
+    }
+    if (String(addr).trim().toLowerCase() !== 'fakedns') realServers++;
+  }
+  if (!realServers) {
+    throw new Error('Custom config refused: its only DNS server is "fakedns", with no real resolver behind it. Add a public resolver (for example "https://8.8.8.8/dns-query").');
+  }
+  const directTags = new Set(['direct']);
+  for (const o of cfg.outbounds || []) {
+    if (o && String(o.protocol || '').trim().toLowerCase() === 'freedom' && o.tag) {
+      directTags.add(String(o.tag));
+    }
+  }
+  const rules = isPlainJsonObject(cfg.routing) && Array.isArray(cfg.routing.rules)
+    ? cfg.routing.rules : [];
+  for (const r of rules) {
+    if (!isPlainJsonObject(r)) continue;
+    const inbound = (Array.isArray(r.inboundTag) ? r.inboundTag : [r.inboundTag])
+      .filter(Boolean).map(String);
+    const isDnsRule = inbound.some(t => dnsTags.has(t)) ||
+      portSpecCovers(r.port, 53) ||
+      String(r.protocol || '').toLowerCase().split(',').map(x => x.trim()).includes('dns');
+    if (!isDnsRule) continue;
+    if (r.balancerTag) {
+      throw new Error('Custom config refused: a DNS/port-53 routing rule sends DNS to balancer "' +
+        String(r.balancerTag).slice(0, 80) + '", whose members Ember cannot prove are non-direct. Route DNS to a named proxy outbound instead.');
+    }
+    if (r.outboundTag && directTags.has(String(r.outboundTag))) {
+      throw new Error('Custom config refused: a routing rule sends DNS/port-53 traffic to the direct outbound "' +
+        String(r.outboundTag).slice(0, 80) + '" — queries would leave direct/plaintext to the resolver while Ember shows Connected. Route DNS through your proxy outbound.');
+    }
+  }
+}
 function assertCustomConfigRunnable(cfg) {
   assertNoCaseVariantKeys(cfg, ''); // B-1: before any exact-case read below
   const log = isPlainJsonObject(cfg.log) ? cfg.log : null;
@@ -8178,6 +8333,10 @@ function buildCustomXrayConfig(profile, opts) {
    * that the proof inbound tag is known (injected or the
    * reused user SOCKS tag). */
   assertCustomRoutingNotDirectAll(cfg, proofInbound.tag);
+  /* REPAIR 2094 lane B (audit H4): DNS audit last, so the
+   * older named refusals (re-entry, direct-all, proof
+   * inbound) keep priority in their messages. */
+  assertCustomDnsSafe(cfg);
   return { config: cfg, proofInbound, metricsPort,
     trafficAvailable: !!(isPlainJsonObject(cfg.stats) && metricsPort) };
 }
@@ -8661,6 +8820,6 @@ window.EmberProfiles = { parseLink, parseSubscriptionBody, parseSubscriptionBody
   isCustomProtocol, isCustomProfile, customConfigHash,
   parseCustomJson, parseCustomJsonList, validateCustomProfile,
   applyCustomProfileEdits, buildCustomXrayConfig,
-  customIncompatibleFeatures, assertCustomCompatible,
+  customIncompatibleFeatures, assertCustomCompatible, assertCustomDnsSafe,
   /* BUILD 2064 (L-2): subscription quota. */
   parseSubscriptionUserinfo, subscriptionQuotaText, pickSubscriptionQuota, sanitizeSubscriptionQuota };

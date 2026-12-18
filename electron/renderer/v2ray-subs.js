@@ -789,27 +789,56 @@
    * the caller falls back to the renderer slot pool; a real batch
    * failure throws honestly after cancelling the run. */
   var PING_BATCH_CHUNK = 256;
+  var PING_BUILD_SLICE = 64; // AUDIT 2094 M4 build slice between yields
   async function pingViaHostBatch(ordered, runId, concurrency, onProgress, tally) {
-    var items = [];
-    ordered.forEach(function (profile, i) {
-      try {
-        items.push({ key: i, profile: profile, configText: buildProbeConfig(profile, POOL_PORT_BASE),
-          address: profile.address, port: profile.port, prefilter: needsTcpPrefilter(profile),
-          engine: profile.engine === 'singbox' ? 'singbox' : 'xray' }); // H-R2
-      } catch (e) {
-        tally.apply(profile, { ms: null, error: String((e && e.message) || e), viaTunnel: true });
-      }
-    });
-    if (!items.length) return { concurrency: concurrency };
+    /* AUDIT 2094 M4: configs used to ALL be built in one
+     * synchronous renderer loop before the first dispatch —
+     * a 5k subscription froze the UI building probe configs
+     * while the host pool sat idle. Build and dispatch now
+     * interleave chunk-by-chunk (host starts measuring chunk
+     * 1 while later configs build), building in 64-profile
+     * slices with an event-loop yield between slices so no
+     * single long task spans the subscription. Build
+     * failures before the first successful dispatch are held
+     * pending: on a missing-route host the caller falls back
+     * to the renderer pool, which re-measures everything —
+     * tallying them here too would double-count. */
     var byKey = {};
-    items.forEach(function (it) { byKey[it.key] = it.profile; });
     var dispatched = 0;
-    for (var off = 0; off < items.length; off += PING_BATCH_CHUNK) {
+    var pendingBuildFailures = [];
+    var flushBuildFailures = function () {
+      pendingBuildFailures.forEach(function (f) { tally.apply(f.profile, f.result); });
+      pendingBuildFailures = [];
+    };
+    for (var off = 0; off < ordered.length; off += PING_BATCH_CHUNK) {
       if (stopRequested) break;
-      var chunk = items.slice(off, off + PING_BATCH_CHUNK).map(function (it) {
-        return { key: it.key, configText: it.configText, address: it.address, port: it.port, prefilter: it.prefilter, engine: it.engine };
-      });
-      var last = off + PING_BATCH_CHUNK >= items.length;
+      var chunk = [];
+      var sliceEnd = Math.min(ordered.length, off + PING_BATCH_CHUNK);
+      for (var i = off; i < sliceEnd; i++) {
+        var profile = ordered[i];
+        try {
+          chunk.push({ key: i, configText: buildProbeConfig(profile, POOL_PORT_BASE),
+            address: profile.address, port: profile.port, prefilter: needsTcpPrefilter(profile),
+            engine: profile.engine === 'singbox' ? 'singbox' : 'xray' }); // H-R2
+          byKey[i] = profile;
+        } catch (e) {
+          var failure = { profile: profile,
+            result: { ms: null, error: String((e && e.message) || e), viaTunnel: true } };
+          if (dispatched > 0) tally.apply(failure.profile, failure.result);
+          else pendingBuildFailures.push(failure);
+        }
+        if ((i - off + 1) % PING_BUILD_SLICE === 0 && i + 1 < sliceEnd) await sleep(0);
+        if (stopRequested) break;
+      }
+      var last = sliceEnd >= ordered.length;
+      if (!chunk.length) {
+        /* Every profile in this chunk failed to build. Only
+         * the final chunk still owes the host a close-out
+         * dispatch (empty + final) when earlier chunks are
+         * already measuring; otherwise keep building. */
+        if (!last || !dispatched) continue;
+      }
+      if (stopRequested && !dispatched) break;
       try {
         await apiPost('/api/v2ray/ping-batch', { runId: runId, concurrency: concurrency, items: chunk, final: last });
       } catch (e) {
@@ -819,6 +848,7 @@
           await sleep(700);
           await apiPost('/api/v2ray/ping-batch', { runId: runId, concurrency: concurrency, items: chunk, final: last });
           dispatched += chunk.length;
+          flushBuildFailures();
           continue;
         }
         if (dispatched === 0 && isMissingRouteError(e)) return null;
@@ -826,7 +856,10 @@
         throw e;
       }
       dispatched += chunk.length;
+      flushBuildFailures();
+      if (off + PING_BATCH_CHUNK < ordered.length) await sleep(0);
     }
+    flushBuildFailures();
     if (!dispatched) return { concurrency: concurrency };
     if (stopRequested) {
       /* Stopped mid-dispatch: close the run host-side so workers

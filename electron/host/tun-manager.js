@@ -135,9 +135,10 @@ function readIfRowName(row, off) {
   return out;
 }
 
-/* parseIfRow(row) → { index, alias, description } | null: one
- * MIB_IF_ROW2 buffer in the shape GetIfEntry2 fills. Pure, so
- * the stub suite can drive it with fixture buffers. */
+/* parseIfRow(row) → { index, alias, description, up, down } |
+ * null: one MIB_IF_ROW2 buffer in the shape GetIfEntry2 fills
+ * (up = OutOctets, down = InOctets, the adapterBytes shape).
+ * Pure, so the stub suite can drive it with fixture buffers. */
 function parseIfRow(row) {
   if (!row || row.length < IF_ROW2_SIZE) return null;
   const index = row.readUInt32LE(IF_ROW2_INDEX_OFF);
@@ -146,6 +147,8 @@ function parseIfRow(row) {
     index,
     alias: readIfRowName(row, IF_ROW2_ALIAS_OFF),
     description: readIfRowName(row, IF_ROW2_DESC_OFF),
+    up: Number(row.readBigUInt64LE(IF_ROW2_OUT_OCTETS_OFF)),
+    down: Number(row.readBigUInt64LE(IF_ROW2_IN_OCTETS_OFF)),
   };
 }
 
@@ -193,9 +196,15 @@ function win32AdapterTable(opts) {
     if (!L) return [];
     const rows = [];
     let lastAnswered = false;
+    /* AUDIT 2094 H5: one reused row buffer for the whole sweep
+     * (was a fresh 1,368-byte alloc per index — 4,096 allocs
+     * per sweep on the main thread). Zeroed each iteration so
+     * a failed/partial fill can never leak the previous
+     * adapter's name bytes into parseIfRow. */
+    const row = Buffer.alloc(IF_ROW2_SIZE);
     try {
       for (let idx = 1; idx <= sweepMax; idx++) {
-        const row = Buffer.alloc(IF_ROW2_SIZE);
+        row.fill(0);
         row.writeUInt32LE(idx >>> 0, IF_ROW2_INDEX_OFF);
         if (L.GetIfEntry2(row) !== 0) { lastAnswered = false; continue; }
         const parsed = parseIfRow(row);
@@ -228,6 +237,47 @@ function win32AdapterTable(opts) {
 function defaultAdapterTable() {
   if (process.platform === 'win32') return win32AdapterTable();
   return () => [];
+}
+
+/* AUDIT 2094 H5: win32AdapterRow(opts) → adapterRow(ifIndex) →
+ * { index, alias, description, up, down } | null — ONE
+ * GetIfEntry2 call for a KNOWN index (the pinned Lantern
+ * adapter), instead of the 4,096-index sweep the 2 s stats
+ * poll used to run on the Electron main thread. Identity
+ * (alias+description) rides the same call, so the caller can
+ * verify the pinned adapter is still the same adapter before
+ * trusting its counters — fail-closed, never a guess. Fails
+ * soft (null) when the FFI leg is unavailable or the index
+ * does not answer; the caller then re-identifies by sweep. */
+function win32AdapterRow(opts) {
+  opts = opts || {};
+  let lib = null, loadError = null;
+  function load() {
+    if (lib || loadError) return lib;
+    try {
+      const koffi = opts.koffi || require('koffi');
+      const iphlp = koffi.load('iphlpapi.dll');
+      lib = { koffi,
+        GetIfEntry2: iphlp.func('uint32 __stdcall GetIfEntry2(void *Row)'),
+      };
+    } catch (e) { loadError = e; }
+    return lib;
+  }
+  return function adapterRow(ifIndex) {
+    if (!(ifIndex > 0)) return null;
+    const L = load();
+    if (!L) return null;
+    try {
+      const row = Buffer.alloc(IF_ROW2_SIZE);
+      row.writeUInt32LE(ifIndex >>> 0, IF_ROW2_INDEX_OFF);
+      if (L.GetIfEntry2(row) !== 0) return null;
+      return parseIfRow(row);
+    } catch { return null; }
+  };
+}
+function defaultAdapterRow() {
+  if (process.platform === 'win32') return win32AdapterRow();
+  return () => null;
 }
 
 /* BUILD 2063 (W-E, O-2 per-app): the per-app rule the renderer
@@ -796,4 +846,5 @@ class TunManager {
 
 module.exports = { TunManager, bridgeFailureMessage, win32AdapterBytes, NAME_RE, normalizePerApp,
   win32AdapterTable, defaultAdapterTable, defaultAdapterBytes, parseIfRow, findAdapterIndex, IF_SWEEP_MAX,
+  win32AdapterRow, defaultAdapterRow,
   IF_ROW2_IN_OCTETS_OFF, IF_ROW2_OUT_OCTETS_OFF };

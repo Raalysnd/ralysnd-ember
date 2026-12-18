@@ -17,7 +17,11 @@
  * Also home of the shell.log successor (R-32): sanitizeShellLine
  * flattens CR/LF and caps at 500 chars — the exact sanitisation
  * the service applied to the shell.log verb (server.go) — and
- * HostLog.shell(line) writes it with the `shell:` lineage. */
+ * HostLog.shell(line) writes it with the `shell:` lineage.
+ * AUDIT 2094 (M7): shell lines are renderer-supplied and
+ * interpolate profile names and free-form errors, so shell()
+ * additionally runs the disk scrubber (scrubShellLine) — the
+ * raw line never reaches disk. */
 const fs = require('fs');
 const path = require('path');
 const { createProtector } = require('./protected-store');
@@ -502,6 +506,15 @@ const DISK_SCRUB_RES = [
   [/\b(?:bearer|basic|digest)\s+(?!(?:token|auth|secret|password|cookie|session|value|key|code|id|is|was|are|were|equals|missing|expired|expires|invalid|required|failed|refreshed)(?![A-Za-z0-9+/=_.-]))[A-Za-z0-9+/=_.-]{4,}/gi, '[redacted]'],
   [/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, '[uuid]'],
   [/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b/g, '[ip]'],
+  /* AUDIT 2094 (M8): encoded IPs — hex integer/dotted
+   * (0x7f000001, 0x7f.0.0.1) and octal dotted forms are
+   * addresses by shape; the dotted-host rule kept them
+   * because the last label is numeric. A bare decimal
+   * integer IP (2130706433) is redacted after a destination
+   * label below (standalone it is indistinguishable from an
+   * epoch/id). */
+  [/\b0x[0-9a-fA-F]{1,8}(?:\.[0-9a-fA-F]{1,4}){0,3}\b/g, '[ip]'],
+  [/\b0[0-7]{2,}(?:\.\d{1,3}){1,3}\b/g, '[ip]'],
   /* Dotted host: ONE maximal dotted token per match, decided
    * by callback (last label alphabetic, 2+ — the old TLD
    * shape; versions/decimals like 1.2.3 stay). The old
@@ -591,7 +604,11 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
   'cookie session auth credential credentials signature jwt seed mnemonic ' +
   'vault nonce salt wallet recovery backup verification refresh string ' +
   'text data answer expiry phrase word label content hash ' +
-  'complete completed scheduled planted done finished').split(' '));
+  'complete completed scheduled planted done finished ' +
+  /* AUDIT 2094 (M8): destination/identity prose the widened
+   * label rules below must not eat (server unreachable, host
+   * listening, account joined). Mirrored in scrub.go. */
+  'unreachable reachable listening bound joined refused').split(' '));
 /* Diagnostic-value judgement shared by the assign and space
  * forms (Go isDiagnosticValue mirrors it): a quoted value is
  * never diagnostic; a bare diagnostic word is prose.
@@ -753,8 +770,116 @@ function scrubDiskFallbackLabels(text) {
  * way — the label grammar above covers the whole family. */
 const DISK_SCRUB_CRED_SPACE_RE = new RegExp(
   String.raw`\b(${DISK_CRED_LABEL})(\s+(?:(?:${DISK_CRED_COPULA})\s+(?:${DISK_CRED_MIDDLE})\s+|(?:${DISK_CRED_MIDDLE})(?:\s+(?:${DISK_CRED_COPULA})\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:${DISK_CRED_COPULA})\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`, 'g');
-const DISK_SCRUB_DEST_SPACE_RE =
-  /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
+/* AUDIT 2094 (M8): the disk scrubber now shares the export
+ * scrubber's normalization pre-pass (bounded: it runs only
+ * when the capped sample carries a non-ASCII/control byte —
+ * the common ASCII child line pays one regex test). NFKD +
+ * diacritic strip folds fullwidth/circled/accented labels
+ * (ｐａｓｓｗｏｒｄ, pässword), the homoglyph map folds
+ * Cyrillic/Greek lookalikes (pаssword), and ANSI/control/
+ * zero-width/bidi characters become a sentinel. The export
+ * scrubber lets that sentinel sit inside labels AND act as a
+ * separator via zwPat patterns; the disk grammar is too
+ * large to expand that way at child-line rates, so the
+ * sentinel is resolved per token instead: a token split by
+ * sentinels is REJOINED when the joined form is a credential/
+ * destination/identity/profile label or a diagnostic word
+ * (pass<ZW>word, tok<ZW>en, miss<ZW>ing), SPLIT when its
+ * first part alone is such a label (exit<ZW>myserver,
+ * password<ZW>hunter2), and rejoined otherwise (a value or
+ * prose word split mid-way: hunt<ZW>er2, my<ZW>server).
+ * Leftover sentinels become spaces (password<ZW>=…).
+ * The ellipsis is protected from NFKD behind \u0002 exactly
+ * as in export and restored after scrubbing. Mirrored in
+ * core/internal/logx/scrub.go (normalizeScrubInput). */
+const DISK_HOMOGLYPH = { 'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p',
+  'с': 'c', 'х': 'x', 'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's',
+  'һ': 'h', 'ԁ': 'd', 'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K',
+  'М': 'M', 'Н': 'H', 'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T',
+  'Х': 'X', 'І': 'I', 'Ј': 'J', 'Ѕ': 'S', 'α': 'a', 'ε': 'e',
+  'ι': 'i', 'κ': 'k', 'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't',
+  'χ': 'x', 'υ': 'u', 'ω': 'w', 'Α': 'A', 'Β': 'B', 'Ε': 'E',
+  'Η': 'H', 'Ι': 'I', 'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O',
+  'Ρ': 'P', 'Τ': 'T', 'Χ': 'X', 'Ζ': 'Z', 'օ': 'o', 'ս': 'u' };
+/* AUDIT 2094 (M8): single-label destinations after labels
+ * other than dial/exit/lookup leaked (server myserver,
+ * host: myserver, sni=myserver), as did bare identity values
+ * (user: alice, username=alice). The label families below
+ * mirror the export DEST_WORDS / identity stems, narrowed to
+ * the shapes child/shell lines actually carry; the
+ * diagnostic-word guard keeps prose (server ready, host is
+ * missing, user is missing) byte-identical. */
+const DISK_DEST_LABELS = new Set(('dial dialing exit lookup hostname ' +
+  'servername destination endpoint upstream gateway resolver backend ' +
+  'target remote server host sni peer node relay origin domain address')
+  .split(' '));
+const DISK_IDENTITY_LABELS = new Set('username user login account uid'
+  .split(' '));
+const DISK_PROFILE_LABELS = new Set('profile subscription remark'
+  .split(' '));
+function normalizeDiskScrubInput(text) {
+  if (!/[^\x09\x20-\x7E]/.test(text)) return text;
+  let out = text;
+  if (out.includes('\u001b')) {
+    out = out
+      .replace(/\u001b\][^\u0007\u001b]*(?:\u0007|\u001b\\)?/g, '\u0001')
+      .replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '\u0001')
+      .replace(/\u001b[ -/]*[@-~]/g, '\u0001');
+  }
+  /* Each fold is gated on its character class being present:
+   * the ungated chain measured ~1.4 ms on a shaped
+   * non-ASCII line at the 2048-char cap. */
+  if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(out)) {
+    out = out.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '\u0001');
+  }
+  out = out.replace(/\u2026/g, '\u0002').normalize('NFKD');
+  if (/[\u0300-\u036f]/.test(out)) out = out.replace(/[\u0300-\u036f]/g, '');
+  if (/[\u0370-\u03ff\u0400-\u04ff\u0560-\u058f]/.test(out)) {
+    out = out.replace(/[аеорсхуіјѕһԁАВЕКМНОРСТХІЈЅαειικνορτχυωΑΒΕΗΙΚΜΝΟΡΤΧΖօս]/g,
+      (ch) => DISK_HOMOGLYPH[ch] || ch);
+  }
+  if (/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(out)) {
+    out = out.replace(/[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,
+      '\u0001');
+  }
+  /* Sentinel-token resolution only when a sentinel exists,
+   * anchored at a token boundary: the unanchored form
+   * backtracked quadratically over a long folded token
+   * (ü×2048 measured 12 ms/line). */
+  if (!out.includes('\u0001')) return out;
+  out = out.replace(/(^|[^A-Za-z0-9_-])([A-Za-z0-9_-]+(?:\u0001+[A-Za-z0-9_-]+)+)/g,
+    (match, prefix, token) => prefix + (() => {
+    const parts = token.split(/\u0001+/);
+    const joined = parts.join('');
+    const lower = joined.toLowerCase();
+    if (DISK_DEST_LABELS.has(lower) || DISK_IDENTITY_LABELS.has(lower) ||
+        DISK_PROFILE_LABELS.has(lower) ||
+        DISK_SCRUB_DIAG_VALUES.has(lower) ||
+        diskFallbackLabelQualifies(joined)) return joined;
+    const first = parts[0].toLowerCase();
+    if (DISK_DEST_LABELS.has(first) || DISK_IDENTITY_LABELS.has(first) ||
+        DISK_PROFILE_LABELS.has(first) ||
+        diskFallbackLabelQualifies(parts[0])) return parts.join(' ');
+    return joined;
+    })());
+  return out.replace(/\u0001/g, ' ');
+}
+const DISK_SCRUB_DEST_SPACE_RE = new RegExp(
+  String.raw`\b(${[...DISK_DEST_LABELS].join('|')})` +
+  String.raw`((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))` +
+  String.raw`([A-Za-z0-9\u0080-\uFFFF][^\s"',;\]}:=]{0,254})(:\d{1,5})?`, 'gi');
+const DISK_SCRUB_IDENTITY_RE = new RegExp(
+  String.raw`\b(${[...DISK_IDENTITY_LABELS].join('|')})` +
+  String.raw`((?:\s*[:=]\s*|\s+(?:is\s+)?))` +
+  String.raw`("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\s"',;\]}:=]{1,254})`, 'gi');
+/* Profile/subscription names are free-form multi-word
+ * remarks (routinely embedding server hostnames, locations
+ * and account labels — AUDIT 2094 M7): no token boundary
+ * inside the value can be trusted, so an assign-form value
+ * is redacted to end-of-line, fail-closed. The trailing
+ * diagnostic fields on the same line are the accepted cost. */
+const DISK_SCRUB_PROFILE_RE =
+  /\b(profile|subscription|remark)(\s*[:=]\s*).+/gi;
 /* REPAIR 2094 (rescan 2093 M1): the disk sample is capped
  * BEFORE any scrub regex runs. Child lines arrive capped at
  * 8 KiB (proc-manager MAX_LINE) and Mozilla ring messages are
@@ -777,6 +902,10 @@ function scrubChildLineForDisk(text) {
     dropped = out.length - sample.length;
     out = sample;
   }
+  /* AUDIT 2094 (M8): normalization before every rule, so an
+   * obfuscated label is judged in its folded form. */
+  out = normalizeDiskScrubInput(out);
+  out = out.replace(DISK_SCRUB_PROFILE_RE, '$1$2[redacted]');
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
   if (DISK_SCRUB_CRED_GATE_RE.test(out)) {
     out = out.replace(DISK_SCRUB_CRED_ASSIGN_RE,
@@ -795,10 +924,20 @@ function scrubChildLineForDisk(text) {
    * After the credential forms (above) so a long label
    * segment cannot shield its value. */
   out = out.replace(/\b[A-Za-z0-9+/=_-]{40,}/g, '[token]');
-  out = out.replace(DISK_SCRUB_DEST_SPACE_RE, (m, label, sep, value, port) =>
-    (/^\d+$/.test(value) ||
-     DISK_SCRUB_DIAG_VALUES.has(value.replace(/[.]+$/, '').toLowerCase()))
-      ? m : label + sep + '[host]' + (port || ''));
+  out = out.replace(DISK_SCRUB_DEST_SPACE_RE, (m, label, sep, value, port) => {
+    const bare = value.replace(/[.]+$/, '').toLowerCase();
+    /* A short number after a destination label is a port/
+     * count (server 443); a 7+-digit one is an encoded
+     * integer IP (dial 2130706433, AUDIT 2094 M8). localhost
+     * names no destination. */
+    if (bare === 'localhost' ||
+        DISK_SCRUB_DIAG_VALUES.has(bare) ||
+        (/^\d+$/.test(bare) && bare.length < 7)) return m;
+    return label + sep + '[host]' + (port || '');
+  });
+  out = out.replace(DISK_SCRUB_IDENTITY_RE, (m, label, sep, value) =>
+    isDiskDiagValue(value, /[:=]/.test(sep), label, sep)
+      ? m : label + sep + '[redacted]');
   /* Generic single-label host:port (dial myserver:443). */
   out = out.replace(/\b([a-z][a-z0-9-]{1,30}):(\d{2,5})\b/gi, (m, label, port) =>
     DISK_SCRUB_SAFE_LABELS.has(label.toLowerCase()) ? m : '[host]:' + port);
@@ -813,8 +952,16 @@ function scrubChildLineForDisk(text) {
       digits >= 3 || /^[0-9a-fA-F]+$/.test(m);
     return tokenish ? '[token]' : m;
   });
+  out = out.replace(/\u0002/g, '\u2026');
   return dropped > 0
     ? out + ' \u2026[truncated ' + dropped + ' chars]' : out;
+}
+/* AUDIT 2094 (M7): the shell.log successor's disk form —
+ * R-32 sanitisation (flatten + 500-byte cap) THEN the disk
+ * scrubber, so a renderer-supplied profile name / free-form
+ * error never reaches service.log raw. */
+function scrubShellLine(line) {
+  return scrubChildLineForDisk(sanitizeShellLine(line));
 }
 function scrubLogLineForExport(text) {
   /* BUILD 2084 (freeze): compile the scrub machinery ONCE
@@ -2523,8 +2670,10 @@ class HostLog {
   }
   log(line) { this.write(String(line)); }
   /* R-32: the renderer's shell.log successor — a direct host-log
-   * write with the service verb's sanitisation and prefix. */
-  shell(line) { this.write('ember-service: shell: ' + sanitizeShellLine(line)); }
+   * write with the service verb's sanitisation and prefix.
+   * AUDIT 2094 (M7): scrubbed for disk first (profile names /
+   * free-form errors are renderer-supplied). */
+  shell(line) { this.write('ember-service: shell: ' + scrubShellLine(line)); }
   close() {
     if (this._closed) return;
     this.flush(); // pending records land BEFORE the seal
@@ -2606,5 +2755,5 @@ module.exports = { HostLog, RotatingLogWriter, sanitizeShellLine, defaultLogPath
   /* BUILD 2069 (Worker C): copyable log — user-SID read ACE
    * builders + probe, scrubbed export. */
   isUserSid, sddlLogDirFor, sddlLogFileFor, probeTokenUserSid,
-  scrubLogLineForExport, scrubChildLineForDisk, DISK_SCRUB_MAX_CHARS, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
+  scrubLogLineForExport, scrubChildLineForDisk, scrubShellLine, DISK_SCRUB_MAX_CHARS, scrubLogText, scrubLogTextAsync, exportServiceLogText, exportServiceLogTextAsync, EXPORT_COPY_LINES, diagnosticSummaryLines,
   readServiceLogLines, serviceLogViewText, LOG_VIEW_LINES };

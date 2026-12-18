@@ -4420,10 +4420,28 @@ class MozillaController extends ProcEngine {
       }
     }
     if (this._connectProxyMode) {
-      /* BUILD 2069: a crashed TUN session can leave
-       * system_proxy.mode=tun in the core config; proxy mode
-       * must never raise the TUN. Best-effort clear. */
-      try { await this._arman().setSystemProxy('clear'); } catch {}
+      /* REPAIR 2094 lane B (audit H1): Proxy capture mode must
+       * capture SOMETHING. The old shape only cleared the
+       * core's system-proxy mode, so a Mozilla Proxy session
+       * painted Connected while every app that did not
+       * manually use the Mozilla SOCKS — essentially all of
+       * them — sent traffic and DNS direct to the ISP. Drive
+       * the core's own system-proxy mode instead (the arman
+       * shape: mode "set" points WinINET at the local proxy
+       * only while the core phase is Running, and restores
+       * the previous setting when it stops — core
+       * wantedSystemProxy gating). Fail CLOSED: if the mode
+       * cannot be set, the connect fails by name rather than
+       * earning a bare Connected over direct traffic. Apps
+       * ignoring the Windows system proxy still go direct in
+       * Proxy mode; the UI copy and Home proof row say so. */
+      try {
+        await this._arman().setSystemProxy('set');
+        this._coreSysproxySet = true;
+      } catch (e) {
+        throw new Error('Mozilla Proxy mode could not set the Windows system proxy (' +
+          String((e && e.message) || e) + ') — refusing to show Connected while apps would go direct. Use VPN · TUN capture mode, or try again.');
+      }
     }
     shellLogSvc('shell mozilla connect stage: traffic-proof');
     const st = await this.mozillaTrafficProof();
@@ -4473,6 +4491,19 @@ class MozillaController extends ProcEngine {
     if (this._coreTunRaised) { await this._coreTunDown(); this.tunRaised = false; return; }
     try { if (this.tunRaised) await svc('tun.stop', { name: this.cfg.proc }); } catch {}
     this.tunRaised = false;
+  }
+  /* REPAIR 2094 lane B (audit H1): a Proxy-mode session set
+   * the core system-proxy mode to "set". The core restores
+   * the previous WinINET setting itself when its phase
+   * leaves Running (disconnect); clear the MODE afterwards
+   * so a later core start/auto-connect cannot re-apply a
+   * system proxy nobody asked for. Best-effort, called only
+   * after disconnect — clearing while still Running would
+   * open a direct window under a live session. */
+  async _coreSysproxyDown() {
+    if (!this._coreSysproxySet) return;
+    this._coreSysproxySet = false;
+    try { await this._arman().setSystemProxy('clear'); } catch {}
   }
 
   /* ---------- funnel start/stop (ProcEngine single-flight) ---------- */
@@ -4557,6 +4588,7 @@ class MozillaController extends ProcEngine {
          * running flag (ADV2-1). */
         await this._tunDown();
         try { await this._arman().disconnect().catch(() => {}); } catch {}
+        await this._coreSysproxyDown();
         throw (e && e.cancelled) ? e : connectCancelledError(this.engine);
       }
       await this._tunDown();
@@ -4566,6 +4598,7 @@ class MozillaController extends ProcEngine {
        * branch disconnected. Current-attempt failure tears
        * down fully: proxy off too (core process stays). */
       try { await this._arman().disconnect().catch(() => {}); } catch {}
+      await this._coreSysproxyDown();
       this.running = false;
       /* BUILD 2067 fix ADV6-1 (adversarial round 6 Low): the
        * staleness check at catch entry is not enough — the
@@ -4653,6 +4686,7 @@ class MozillaController extends ProcEngine {
       } catch (e) {
         if (!(e && e.statusCode === 0)) throw e;
       }
+      await this._coreSysproxyDown();
     } catch (e) {
       if (!this._gen.stale(gen)) {
         this.running = true; engineState.set(this.engine, 'Failed');
@@ -5304,6 +5338,25 @@ const trafficPoller = {
    * shape as parseTotals, so the baseline/delta logic below is
    * shared. */
   parseClashTotals(text) {
+    /* AUDIT 2094 M5: totals-only fast path. The host already
+     * strips /connections to the two totals (main.js
+     * readClashTotalsBody), but if a full snapshot ever
+     * arrives here, read the two numbers by regex instead of
+     * JSON.parsing megabytes of per-connection metadata in
+     * the renderer every 5 s. JSON.parse remains the fallback
+     * for shapes the regex does not cover. */
+    const s = String(text || '');
+    let upFast = null, downFast = null;
+    const re = /"(downloadTotal|uploadTotal|Download|Upload)"\s*:\s*(\d+(?:\.\d+)?)/g;
+    let m;
+    while ((upFast === null || downFast === null) && (m = re.exec(s))) {
+      if ((m[1] === 'downloadTotal' || m[1] === 'Download') && downFast === null) downFast = Number(m[2]);
+      else if ((m[1] === 'uploadTotal' || m[1] === 'Upload') && upFast === null) upFast = Number(m[2]);
+    }
+    if (upFast !== null && downFast !== null &&
+        Number.isFinite(upFast) && Number.isFinite(downFast)) {
+      return { up: upFast, down: downFast };
+    }
     let j = null;
     try { j = JSON.parse(text); } catch { return null; }
     if (!j || typeof j !== 'object') return null;

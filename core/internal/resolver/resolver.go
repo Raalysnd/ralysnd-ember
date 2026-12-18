@@ -43,6 +43,16 @@ const (
 	serversDownFor = time.Minute
 	// systemTTL keeps a system answer briefly: the servers may work again.
 	systemTTL = time.Minute
+	// maxCacheEntries bounds the answer cache (AUDIT 2094
+	// M6): expired entries were never deleted, only
+	// overwritten for the same host, and the core stays
+	// resident across disconnects — growth was
+	// process-lifetime, a retained record of resolved names
+	// included. The names this resolver is asked for are
+	// Mozilla's own infrastructure, so 512 is far past the
+	// working set; past it, expired entries go first, then
+	// the earliest to expire.
+	maxCacheEntries = 512
 )
 
 // iranBlockPageV6 holds the IPv6 addresses of Iran's filtering page (its IPv4
@@ -213,12 +223,9 @@ func (r *Resolver) Lookup(ctx context.Context, host string) (Result, error) {
 	if r.System() || host == "localhost" {
 		return systemLookup(ctx, host)
 	}
-	r.mu.Lock()
-	if entry, ok := r.cache[host]; ok && time.Now().Before(entry.expires) {
-		r.mu.Unlock()
+	if entry, ok := r.cached(host); ok {
 		return Result{Addrs: entry.addrs, Source: entry.source, Cached: true}, nil
 	}
-	r.mu.Unlock()
 
 	if r.fallback {
 		return r.lookupWithSystem(ctx, host)
@@ -235,10 +242,55 @@ func (r *Resolver) Lookup(ctx context.Context, host string) (Result, error) {
 	return result, nil
 }
 
+// cached returns host's unexpired entry. An expired entry
+// is deleted on sight (AUDIT 2094 M6), so a name resolved
+// once does not stay recorded for the process lifetime.
+func (r *Resolver) cached(host string) (cacheEntry, bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry, ok := r.cache[host]
+	if !ok {
+		return cacheEntry{}, false
+	}
+	if !time.Now().Before(entry.expires) {
+		delete(r.cache, host)
+		return cacheEntry{}, false
+	}
+	return entry, true
+}
+
 func (r *Resolver) remember(host string, result Result, ttl time.Duration) {
 	r.mu.Lock()
-	r.cache[host] = cacheEntry{addrs: result.Addrs, source: result.Source, expires: time.Now().Add(ttl)}
+	r.rememberLocked(host, result, ttl)
 	r.mu.Unlock()
+}
+
+// rememberLocked stores an answer under the cache cap: a
+// new host past maxCacheEntries evicts expired entries
+// first, then the earliest to expire. The caller holds r.mu.
+func (r *Resolver) rememberLocked(host string, result Result, ttl time.Duration) {
+	if _, ok := r.cache[host]; !ok && len(r.cache) >= maxCacheEntries {
+		now := time.Now()
+		for name, entry := range r.cache {
+			if !now.Before(entry.expires) {
+				delete(r.cache, name)
+			}
+		}
+		for len(r.cache) >= maxCacheEntries {
+			oldest := ""
+			var oldestExpiry time.Time
+			for name, entry := range r.cache {
+				if oldest == "" || entry.expires.Before(oldestExpiry) {
+					oldest, oldestExpiry = name, entry.expires
+				}
+			}
+			if oldest == "" {
+				break
+			}
+			delete(r.cache, oldest)
+		}
+	}
+	r.cache[host] = cacheEntry{addrs: result.Addrs, source: result.Source, expires: time.Now().Add(ttl)}
 }
 
 // ipv6Key is a name's cache key for its IPv6 addresses (LookupIPv6).
@@ -257,12 +309,9 @@ func (r *Resolver) LookupIPv6(ctx context.Context, host string) (Result, error) 
 		result.Addrs = KeepFamily("ip6", result.Addrs)
 		return result, err
 	}
-	r.mu.Lock()
-	if entry, ok := r.cache[ipv6Key+host]; ok && time.Now().Before(entry.expires) {
-		r.mu.Unlock()
+	if entry, ok := r.cached(ipv6Key + host); ok {
 		return Result{Addrs: entry.addrs, Source: entry.source, Cached: true}, nil
 	}
-	r.mu.Unlock()
 	result, ttl, err := r.raceWith(ctx, host, server.lookup6)
 	if err != nil {
 		if !r.fallback {
@@ -302,7 +351,7 @@ func (r *Resolver) lookupWithSystem(ctx context.Context, host string) (Result, e
 			r.serversFailed = time.Now()
 		} else {
 			r.serversFailed = time.Time{}
-			r.cache[host] = cacheEntry{addrs: result.Addrs, source: result.Source, expires: time.Now().Add(clampTTL(ttl))}
+			r.rememberLocked(host, result, clampTTL(ttl))
 		}
 		r.mu.Unlock()
 		servers <- answer{result, err}

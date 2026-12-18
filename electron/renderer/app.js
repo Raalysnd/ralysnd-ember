@@ -566,7 +566,11 @@ function killSwitchAnyCoveredLive() {
  * tunnel: its guard is released (killSwitchOnWord), or a failed
  * connect would leave the machine blocked with no session to
  * disconnect. */
-const killSwitchPhase = {};
+/* killSwitchArmFailed (REPAIR 2094 lane B, audit H2/M2):
+ * engines whose last arm FAILED, so the Home proof row can
+ * say NOT armed instead of reading the setting alone.
+ * Cleared on a successful arm and on disarm. */
+const killSwitchPhase = {}, killSwitchArmFailed = {}, killSwitchTeardownInFlight = {};
 function killSwitchAnyCoveredBusy() {
   /* 'stopping' is a disconnect in progress, not a session to
    * protect — it must not hold the guard after user intent. */
@@ -592,29 +596,92 @@ function killSwitchCall(method, params) {
   return run;
 }
 async function killSwitchArm(engine, pending) {
-  if (!killSwitchCovered(engine)) return;
-  if (settingGet('killSwitch') !== true) return;
-  if (pending && killSwitchPhase[engine] !== 'armed') killSwitchPhase[engine] = 'pending';
-  if (!pending) killSwitchPhase[engine] = 'armed';
+  if (!killSwitchCovered(engine)) return true;
+  if (settingGet('killSwitch') !== true) return true;
   try {
     await killSwitchCall('killswitch.arm', pending ? { engine, pending: true } : { engine });
+    /* Phase stamps only AFTER the helper confirms — the old
+     * shape stamped 'armed' before the await, so a failed arm
+     * still read as protected everywhere the phase is read. */
+    if (pending) {
+      if (killSwitchPhase[engine] !== 'armed') killSwitchPhase[engine] = 'pending';
+    } else killSwitchPhase[engine] = 'armed';
+    delete killSwitchArmFailed[engine];
     shellLog('shell killswitch ' + (pending ? 'pending-armed (connect window)' : 'armed') +
       ' engine=' + engine);
+    try { if (typeof paintHome === 'function') paintHome(); } catch {}
+    return true;
   } catch (e) {
     /* Never silent, never claim protection: the failure is named
      * on the face's own error surface (Mozilla's page error line
      * via paintMozillaError, plus the sticky bar every face's
-     * failures use — the mozillaAction shape). The session itself
-     * is NOT torn down. */
+     * failures use — the mozillaAction shape). A pending guard
+     * that DID land stays in force (phase stays 'pending': the
+     * connect-window ruleset blocks everything but the engine,
+     * so the session fails closed); with no guard held the
+     * phase reads 'failed'. Callers decide teardown/refusal —
+     * killSwitchGateConnect refuses the connect,
+     * a full-arm failure disconnects a live session. */
+    if (killSwitchPhase[engine] !== 'pending' &&
+        killSwitchPhase[engine] !== 'armed') {
+      killSwitchPhase[engine] = 'failed';
+    }
+    killSwitchArmFailed[engine] = true;
     const err = new Error('Kill switch could not be armed for ' + (ENGINE_LABEL[engine] || engine) +
       ' — this session is NOT protected by the kill switch: ' + (e && e.message ? e.message : String(e)));
     if (engine === 'mozilla') paintMozillaError(err);
     showSvcError(err);
     shellLog('shell killswitch ARM FAILED engine=' + engine + ' error=' + (e && e.message ? e.message : String(e)));
+    try { if (typeof paintHome === 'function') paintHome(); } catch {}
+    /* Full-arm failure on a LIVE session (Connected word,
+     * boot adoption, Settings flip-on): fail closed by
+     * disconnecting through the normal funnel (which also
+     * releases the switch as user intent) instead of leaving
+     * the session up unprotected — or, when a pending guard
+     * is holding, blocked under a Connected word. Pending-arm
+     * failure is the connect gate's refusal, never a teardown
+     * of an attempt that has not started. Guarded against
+     * re-entry: the disconnect's word transitions never arm. */
+    if (!pending && typeof toggleConnect === 'function' &&
+        typeof engineState !== 'undefined' &&
+        isConnectedWord(engineState.get(engine)) &&
+        !killSwitchTeardownInFlight[engine]) {
+      killSwitchTeardownInFlight[engine] = true;
+      shellLog('shell killswitch ARM FAILED on live session engine=' + engine +
+        ' — disconnecting (fail closed)');
+      Promise.resolve().then(() => toggleConnect(engine))
+        .catch((te) => shellLog('shell killswitch fail-closed disconnect FAILED engine=' +
+          engine + ' error=' + (te && te.message ? te.message : String(te))))
+        .finally(() => { delete killSwitchTeardownInFlight[engine]; });
+    }
+    return false;
+  }
+}
+/* REPAIR 2094 lane B (audit H2): the connect gate. When the
+ * kill switch setting is ON, the pending (connect-window)
+ * ruleset must LAND before any TUN/core/daemon connect work
+ * starts — the word-transition listener alone raced the
+ * connect paths, leaving a direct DNS/traffic window on
+ * every connect and profile/engine switch. Arm failure
+ * refuses the connect (fail closed): no core starts
+ * unprotected under a setting that reads On. The listener's
+ * own pending arm may already be queued on the serialized
+ * chain; this call queues behind it as a confirming retry. */
+async function killSwitchGateConnect(engine) {
+  if (!killSwitchCovered(engine)) return;
+  if (settingGet('killSwitch') !== true) return;
+  const ok = await killSwitchArm(engine, true);
+  if (!ok) {
+    throw new Error('Kill switch is on but could not be armed for ' +
+      (ENGINE_LABEL[engine] || engine) +
+      ' — connect refused so traffic cannot leave unprotected. Turn the kill switch off in Settings to connect without it, or fix the cause above and retry.');
   }
 }
 async function killSwitchDisarm(reason) {
-  for (const e of KILLSWITCH_ENGINES) delete killSwitchPhase[e];
+  for (const e of KILLSWITCH_ENGINES) {
+    delete killSwitchPhase[e];
+    delete killSwitchArmFailed[e];
+  }
   try {
     await killSwitchCall('killswitch.disarm', {});
     shellLog('shell killswitch disarmed (' + reason + ')');
@@ -643,7 +710,9 @@ async function killSwitchUserDisconnected(engine) {
 async function killSwitchOnToggleFlip(on) {
   if (!on) { await killSwitchDisarm('kill switch turned off in Settings'); return; }
   for (const e of KILLSWITCH_ENGINES) {
-    if (isConnectedWord(engineState.get(e))) await killSwitchArm(e);
+    if (isConnectedWord(engineState.get(e))) {
+      await killSwitchArm(e);
+    }
     else if (isInFlightWord(engineState.get(e)) &&
         String(engineState.get(e)).trim().toLowerCase() !== 'stopping') {
       await killSwitchArm(e, true);
@@ -10745,6 +10814,64 @@ function verifiedAgoText(at, eng) {
   if (s < 60) return verb + ' ' + s + ' s ago';
   return verb + ' ' + Math.floor(s / 60) + ' min ago';
 }
+/* REPAIR 2094 lane B (audit M2/L5/M10): honest Home proof
+ * rows. The template used to hardcode a green "In-tunnel DNS"
+ * and paint the kill row from the setting alone — false
+ * assurance in exactly the leaking configurations (Proxy
+ * mode, custom config, split/direct routing, per-app
+ * bypass, Lantern black box, failed arm). Derive both rows
+ * from session facts; anything not proven paints amber/red
+ * with the limit named. */
+function homeDnsProof(eng, sessP) {
+  const GREEN = '#3ED598', AMBER = '#FFB347', RED = '#FF6B6B';
+  const proxyMode = settingGet('tunMode') === false;
+  if (eng === 'lantern') {
+    return { text: 'Daemon-managed DNS — not verified by Ember', color: AMBER };
+  }
+  if (sessP && sessP.protocol === 'custom') {
+    return { text: 'Custom config DNS (audited, runs verbatim) — not Ember DNS', color: AMBER };
+  }
+  if (proxyMode) {
+    if (eng === 'v2ray' && !activeSysproxyServer) {
+      return { text: 'System proxy NOT set — apps go direct unless configured by hand', color: RED };
+    }
+    return { text: 'System-proxy apps only — apps ignoring it / own DoH go direct', color: AMBER };
+  }
+  if (settingGet('perAppEnabled') === true) {
+    return settingGet('perAppMode') === 'include'
+      ? { text: 'Listed apps in-tunnel — other apps\u2019 UDP/DNS may go direct', color: AMBER }
+      : { text: 'In-tunnel except bypassed apps (their DNS may use the system resolver)', color: AMBER };
+  }
+  if (eng === 'v2ray' && settingGet('dnsSplit') === true) {
+    return { text: 'Split DNS — domestic domains use the local resolver by design', color: AMBER };
+  }
+  if (eng === 'v2ray' && settingGet('routingPreset') === 'direct-all' &&
+      settingGet('inTunnelDnsOnly') !== true) {
+    return { text: 'Direct-all routing — DNS follows the direct rules', color: RED };
+  }
+  if (eng === 'v2ray' && !(sessP && sessP.engine === 'singbox') &&
+      settingGet('dnsHijack53') === false &&
+      settingGet('inTunnelDnsOnly') !== true) {
+    return { text: 'Port-53 hijack off — resolver choice not enforced', color: AMBER };
+  }
+  return { text: 'In-tunnel DNS', color: GREEN };
+}
+function homeKillProof(eng) {
+  const GREEN = '#3ED598', AMBER = '#FFB347', RED = '#FF6B6B';
+  if (settingGet('killSwitch') !== true) {
+    return { text: 'Off · reboot clears any block', color: '' };
+  }
+  if (killSwitchArmFailed[eng] || killSwitchPhase[eng] === 'failed') {
+    return { text: 'On in Settings but NOT armed — session not protected', color: RED };
+  }
+  if (killSwitchPhase[eng] === 'armed') {
+    return { text: 'On · armed · reboot clears any block', color: GREEN };
+  }
+  if (killSwitchPhase[eng] === 'pending') {
+    return { text: 'On · connect-window guard only (full arm pending)', color: AMBER };
+  }
+  return { text: 'On · arming…', color: AMBER };
+}
 function paintHome() {
   /* ADV12-1: eng is the LIVE/in-flight engine when one
    * exists (engineOf('home') = homeWordEngine), so the
@@ -10815,34 +10942,53 @@ function paintHome() {
      * subscription members by .lastPingMs (the subs ping writes the
      * members, not the store copies), deduped by id, with the sample's
      * country chip + protocol · security · Built-in · group line. */
+    /* AUDIT 2094 M3: groupOf scanned every group's members
+     * per pinged store profile AND re-ran subscriptionGroups()
+     * (which rebuilds every member object) on each call —
+     * O(profiles x members) plus thousands of rebuilds per
+     * Home paint. One groups fetch, one id→group map (first
+     * group wins, the old find() semantics), members folded
+     * in the same pass, stable top-3 without sorting all. */
     const byId = new Map();
-    const groupOf = (id) => {
-      try {
-        const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
-        const gs = S ? (S.subscriptionGroups() || []) : [];
-        return gs.find(gg => (gg.profiles || []).some(rr => rr.id === id)) || null;
-      } catch (e) { return null; }
-    };
+    let subGroups = [];
+    try {
+      const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
+      subGroups = S ? (S.subscriptionGroups() || []) : [];
+    } catch (e) { subGroups = []; /* subs unavailable: store profiles only */ }
+    const groupByProfileId = new Map();
+    for (const g of subGroups) {
+      for (const r of (g.profiles || [])) {
+        if (r.id && !groupByProfileId.has(r.id)) groupByProfileId.set(r.id, g);
+      }
+    }
     for (const x of profiles) {
       if (typeof x.ping === 'number' && x.ping > 0) {
-        const g0 = groupOf(x.id);
+        const g0 = groupByProfileId.get(x.id) || null;
         byId.set(x.id, { id: x.id, name: x.name, protocol: x.protocol, security: x.security, address: x.address, ms: x.ping, group: g0 ? g0.name : null, builtin: g0 ? !!g0.builtin : false });
       }
     }
-    try {
-      const S = (typeof window !== 'undefined' && window.EmberV2raySubs) || null;
-      for (const g of (S ? (S.subscriptionGroups() || []) : [])) {
-        for (const r of (g.profiles || [])) {
-          if (typeof r.ms === 'number' && r.ms > 0) byId.set(r.id, { id: r.id, name: r.name, protocol: r.protocol, security: r.security, address: r.address, ms: r.ms, group: g.name, builtin: !!g.builtin });
-        }
+    for (const g of subGroups) {
+      for (const r of (g.profiles || [])) {
+        if (typeof r.ms === 'number' && r.ms > 0) byId.set(r.id, { id: r.id, name: r.name, protocol: r.protocol, security: r.security, address: r.address, ms: r.ms, group: g.name, builtin: !!g.builtin });
       }
-    } catch (e) { /* subs unavailable: store profiles only */ }
-    const ranked = [...byId.values()].sort((a, b) => a.ms - b.ms).slice(0, 3);
+    }
+    const ranked = [];
+    for (const r of byId.values()) {
+      let pos = ranked.length;
+      while (pos > 0 && r.ms < ranked[pos - 1].ms) pos--;
+      if (pos < 3) { ranked.splice(pos, 0, r); if (ranked.length > 3) ranked.length = 3; }
+    }
+    const fastestSig = JSON.stringify(ranked.map(r => [r.id, r.ms, r.name, r.protocol, r.security, r.address, r.group, r.builtin ? 1 : 0]));
+    if (host.dataset && host.dataset.fastestSig === fastestSig) {
+      /* rows unchanged — skip innerHTML rebuild */
+    } else {
+    if (host.dataset) host.dataset.fastestSig = fastestSig;
     host.innerHTML = ranked.length ? ranked.map(r => {
       const ph = pingHealth(r.ms); // BUILD 2071 (T-4): shared thresholds on Home too
       const sub = r.group ? ' · ' + (r.builtin ? 'Built-in · ' : '') + r.group : '';
       return '<div class="srow"><span class="flag">' + esc(profileFlag(r)) + '</span><div><div class="nm">' + esc(r.name) + '</div><div class="mt">' + esc((PROTO_LABEL[r.protocol] || r.protocol) + (r.security ? ' · ' + secLabel(r.security) : '') + sub) + '</div></div><div class="ping"><div class="p ' + ph.cls + '">' + r.ms + ' ms</div><div class="h ' + ph.cls + '">' + ph.label + '</div></div></div>';
     }).join('') : '<div class="note" style="margin-top:6px">No measured configs yet — ping a subscription on the V2Ray page.</div>';
+    }
   }
   const connected = homeConnected;
   const proof = document.getElementById('home-proof');
@@ -10875,7 +11021,18 @@ function paintHome() {
     const t = document.querySelector('#app .cs-sess-time');
     set('home-proof-time', t ? t.textContent : '00:00:00');
     set('home-proof-route', 'Tehran → ' + (sessP ? cityCountryOf(sessP) : (ENGINE_LABEL[eng] || eng)));
-    set('home-proof-kill', (settingGet('killSwitch') ? 'On · reboot clears any block' : 'Off · reboot clears any block'));
+    /* REPAIR 2094 lane B (audit M2): the DNS and kill-switch
+     * proof rows derive from the actual session, never a
+     * static template claim or the setting alone. */
+    const dnsProof = typeof homeDnsProof === 'function'
+      ? homeDnsProof(eng, sessP) : { text: '—', color: '' };
+    const dnsEl = document.getElementById('home-proof-dns');
+    if (dnsEl) { dnsEl.textContent = dnsProof.text; dnsEl.style.color = dnsProof.color; }
+    const killProof = typeof homeKillProof === 'function'
+      ? homeKillProof(eng)
+      : { text: settingGet('killSwitch') ? 'On · reboot clears any block' : 'Off · reboot clears any block', color: '' };
+    const killEl = document.getElementById('home-proof-kill');
+    if (killEl) { killEl.textContent = killProof.text; killEl.style.color = killProof.color; }
   }
 }
 /* paintGuardianPanel: the Guardian relay panel's live values from
@@ -12004,7 +12161,22 @@ function sysproxyCall(op) {
  * dead Xray 10808. */
 function sysproxyOnWord(eng, word) {
   if (eng !== 'v2ray') return;
-  if (isConnectedWord(word)) {
+  /* REPAIR 2094 lane B (audit M1): set the system proxy at
+   * connect START, not after Connected. During
+   * Starting/Connecting/proof, WinINET apps previously stayed
+   * on direct settings — a connect-window DNS/traffic leak.
+   * Pointing them at the (not yet answering) local SOCKS
+   * fails closed instead: connection refused beats direct.
+   * Restore only on Stopping/Idle/Failed. Apps ignoring
+   * WinINET or using their own DNS/DoH are never captured in
+   * Proxy mode — the Settings copy and Home proof row state
+   * that limit. */
+  const captureActive = (w) => {
+    const s = String(w || '').trim().toLowerCase();
+    return ['connected', 'unproven', 'starting', 'connecting',
+      'registering', 'reconnecting'].includes(s);
+  };
+  if (captureActive(word)) {
     if (settingGet('tunMode') === false && !activeSysproxyServer) {
       const server = 'socks=127.0.0.1:' + v2rayLiveSocksPort();
       /* ADV7-1: ownership at issue (see the chain comment). */
@@ -12017,11 +12189,11 @@ function sysproxyOnWord(eng, word) {
          * or the word already left Connected) issues nothing;
          * the restore queued behind it still runs. */
         if (activeSysproxyId !== id ||
-            !isConnectedWord(engineState.get('v2ray'))) return;
+            !captureActive(engineState.get('v2ray'))) return;
         try {
           const r = await svc('sysproxy.set', { server });
           if (r && r.taken && activeSysproxyId === id &&
-              isConnectedWord(engineState.get('v2ray'))) {
+              captureActive(engineState.get('v2ray'))) {
             showSvcNote('Proxy mode: another program (' + (r.takenBy || 'unknown') + ') replaced the system proxy — your apps may not be using Ember.');
           }
         } catch (e) {
@@ -12031,8 +12203,9 @@ function sysproxyOnWord(eng, word) {
           if (activeSysproxyId !== id) return;
           activeSysproxyServer = null;
           activeSysproxyId = 0;
-          if (isConnectedWord(engineState.get('v2ray'))) {
+          if (captureActive(engineState.get('v2ray'))) {
             showSvcNote('Proxy mode: the Windows system proxy could not be set (' + String((e && e.message) || e) + ') — configure apps to use 127.0.0.1:' + v2rayLiveSocksPort() + ' by hand.');
+            try { if (typeof paintHome === 'function') paintHome(); } catch {}
           }
         }
       });
@@ -12225,11 +12398,31 @@ function startLanternLivePolling() {
 function paintLanternSessions() {
   const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
   const list = lanternSessions();
-  const closed = list.filter(s => s && s.endedAt);
-  /* Interrupted sessions (endedAt null, interrupted true — the app
-   * closed mid-session) are shown in Recent too; only closed
-   * sessions feed the time totals below. */
-  const displayable = list.filter(s => s && (s.endedAt || s.interrupted));
+  /* AUDIT 2094 L1: one pass over the sessions for everything
+   * this paint needs (was filter+filter+filter/reduce+loop
+   * over all closed sessions every 2 s tick, plus an
+   * unconditional week-chart innerHTML rebuild below).
+   * Interrupted sessions (endedAt null, interrupted true — the
+   * app closed mid-session) are shown in Recent too; only
+   * closed sessions feed the time totals. */
+  const displayable = [];
+  let last = null;
+  let todayMin = 0;
+  const weekMin = [0, 0, 0, 0, 0, 0, 0]; // index 0 = 6 days ago, 6 = today
+  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
+  for (const s of list) {
+    if (!s) continue;
+    if ((s.endedAt || s.interrupted) && displayable.length < 3) displayable.push(s);
+    if (!s.endedAt) continue;
+    if (!last) last = s;
+    const dStart = new Date(s.startedAt); dStart.setHours(0, 0, 0, 0);
+    const d = Math.floor((todayStart - dStart) / 86400000);
+    if (d >= 0 && d < 7) {
+      const mins = lanternSessionMinutes(s) || 0;
+      weekMin[6 - d] += mins;
+      if (d === 0) todayMin += mins;
+    }
+  }
   const box = document.getElementById('lantern-sessions');
   /* BUILD 2084 (freeze): the 2 s live poll rebuilt the
    * sessions + week-chart innerHTML every tick even when
@@ -12261,7 +12454,6 @@ function paintLanternSessions() {
       }).join('');
     }
   }
-  const last = closed[0] || null;
   /* BUILD 2063 (H-6): Download/Upload are the last session's
    * adapter-counter bytes when recorded; "—" only when the
    * adapter could not be identified (never fabricated). */
@@ -12275,25 +12467,20 @@ function paintLanternSessions() {
       ? lanternLiveLatencyMs + ' ms'
       : (last && last.latencyMs != null && last.latencyMs > 0
         ? last.latencyMs + ' ms' : '—'));
-  const today = new Date().toDateString();
-  const todayMin = closed.filter(s => new Date(s.startedAt).toDateString() === today)
-    .reduce((acc, s) => acc + (lanternSessionMinutes(s) || 0), 0);
   set('lantern-data-today', fmtDurationMin(todayMin));
   /* BUILD 2062 FIX (MATRIX-3): set() assigns textContent, so the
    * literal middle dot (U+00B7) is used here — '&middot;' rendered
    * as visible text. The innerHTML rows above keep '&middot;'. */
   if (currentLanternSession) set('lantern-data-session', fmtDurationMin((Date.now() - new Date(currentLanternSession.startedAt)) / 60000) + ' · connected');
   else set('lantern-data-session', last ? fmtDurationMin(lanternSessionMinutes(last)) + ' · last session' : '0 min · not connected');
-  const weekMin = [0, 0, 0, 0, 0, 0, 0]; // index 0 = 6 days ago, 6 = today
-  const todayStart = new Date(); todayStart.setHours(0, 0, 0, 0);
-  for (const s of closed) {
-    const dStart = new Date(s.startedAt); dStart.setHours(0, 0, 0, 0);
-    const d = Math.floor((todayStart - dStart) / 86400000);
-    if (d >= 0 && d < 7) weekMin[6 - d] += (lanternSessionMinutes(s) || 0);
-  }
   set('lantern-data-week', fmtDurationMin(weekMin.reduce((a, b) => a + b, 0)));
   const weekBox = document.getElementById('lantern-week-chart');
-  if (weekBox) {
+  /* AUDIT 2094 L1: signature-skip the week chart like the
+   * sessions list above — it rebuilt innerHTML (DOM/layout
+   * churn) on every 2 s tick even when nothing changed. */
+  const weekSig = weekMin.join(',') + '|' + new Date().getDay();
+  if (weekBox && !(weekBox.dataset && weekBox.dataset.weekSig === weekSig)) {
+    if (weekBox.dataset) weekBox.dataset.weekSig = weekSig;
     const max = Math.max.apply(null, weekMin.concat([1]));
     const days = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
     const todayDow = new Date().getDay();
@@ -12416,6 +12603,20 @@ async function toggleConnect(engine) {
     (engine === 'v2ray' && (v2rayFaceActive(CTRLS.v2ray) || v2rayFaceActive(CTRLS.singbox)));
   engineState.set(engine, faceLive ? 'Stopping' : 'Connecting');
   try {
+    /* REPAIR 2094 lane B (audit H2): kill-switch connect gate
+     * — a connect (never a disconnect) waits for the pending
+     * ruleset to land before ANY engine branch below starts
+     * TUN/core/daemon work, and refuses on arm failure. Every
+     * funnel lands here (hero, shortcut, emergency walk,
+     * auto-reconnect, switch-by-reconnect), so the gate lives
+     * here, not at call sites. faceLive is exactly the
+     * disconnect intent the branches below re-derive.
+     * Mozilla defers its gate to after the bootstrap-donor
+     * prepare inside its branch: the pending ruleset permits
+     * only the Mozilla core program, so arming before prepare
+     * would block the donor core's egress deterministically. */
+    if (!faceLive && engine !== 'mozilla' &&
+        typeof killSwitchGateConnect === 'function') await killSwitchGateConnect(engine);
     if (engine === 'lantern') {
       if (wasConnected) {
         await c.disconnect();
@@ -12651,6 +12852,17 @@ async function toggleConnect(engine) {
          * (paintCancelledIdle refuses a stale token; the
          * cancel or the reconnect owns the word), a genuine
          * current proceed still connects. */
+        if (!toggleAttemptCurrent(engine, attemptToken)) {
+          paintCancelledIdle(engine, attemptToken);
+          refreshRailStates(); refreshConnectBar();
+          return;
+        }
+        /* REPAIR 2094 lane B (audit H2): Mozilla's kill-switch
+         * gate, deferred past the donor prepare (see the
+         * funnel gate) — the pending ruleset must land before
+         * the core is told to connect, and arm failure
+         * refuses the connect. */
+        if (typeof killSwitchGateConnect === 'function') await killSwitchGateConnect(engine);
         if (!toggleAttemptCurrent(engine, attemptToken)) {
           paintCancelledIdle(engine, attemptToken);
           refreshRailStates(); refreshConnectBar();
@@ -13031,7 +13243,8 @@ async function boot() {
       killSwitchArm(eng, true).catch(() => {});
       return;
     }
-    if ((w === 'idle' || w === 'failed') && killSwitchPhase[eng] === 'pending' &&
+    if ((w === 'idle' || w === 'failed') &&
+        (killSwitchPhase[eng] === 'pending' || killSwitchPhase[eng] === 'failed') &&
         settingGet('killSwitch') === true && !killSwitchAnyCoveredBusy()) {
       /* The attempt ended without ever connecting (failure or
        * cancel): release the connect-window guard — there is

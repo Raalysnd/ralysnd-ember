@@ -31,10 +31,19 @@ import (
 //   - email addresses (the local part; Email() already does this
 //     at call sites, this catches the ones inside errors).
 //
-// A single-label destination without a port ("dial myserver") is
-// deliberately not scrubbed here: in Go's own log lines that
-// shape is ordinary prose, and destinations are already gated
-// by Target/Verbose at the call sites that know them.
+// AUDIT 2094 (M8): a single-label destination after a
+// destination label ("dial myserver", "server myserver",
+// "host: myserver", "sni=myserver"), a bare identity value
+// ("user: alice", "username=alice"), a profile/subscription
+// remark, and encoded IPs (0x7f000001, dial 2130706433) are
+// scrubbed here too — call-site gating (Target/Verbose)
+// missed the shapes inside free-form errors, and the host
+// disk scrubber (scrubChildLineForDisk) now redacts the same
+// family. Obfuscated labels (homoglyph/fullwidth/accented/
+// zero-width-split) are folded by normalizeScrubInput first,
+// mirroring the disk scrubber's pre-pass. The
+// diagnostic-word guard keeps prose ("server ready", "host
+// is missing", "user is missing") byte-identical.
 
 // credentialLabelPattern is the shared secret-bearing label
 // GRAMMAR for every form below — the same grammar as the host
@@ -115,7 +124,104 @@ var (
 	profileWinRE     = regexp.MustCompile(`(?i)([a-z]:\\Users\\)[^\\]+`)
 	profileUnixRE    = regexp.MustCompile(`(/(?:home|Users)/)[^/\s]+`)
 	emailRE          = regexp.MustCompile(`[A-Za-z0-9._%+-]+@([A-Za-z0-9.-]+\.[A-Za-z]{2,})`)
+	// AUDIT 2094 (M8): destination/identity/profile label
+	// forms + encoded IPs, mirroring DISK_SCRUB_DEST_SPACE_RE
+	// / DISK_SCRUB_IDENTITY_RE / DISK_SCRUB_PROFILE_RE in
+	// electron/host/host-log.js.
+	destLabelRE     = regexp.MustCompile(`(?i)\b(dial|dialing|exit|lookup|hostname|servername|destination|endpoint|upstream|gateway|resolver|backend|target|remote|server|host|sni|peer|node|relay|origin|domain|address)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9\x{0080}-\x{10FFFF}][^\s"',;\]}:=]{0,254})(:\d{1,5})?`)
+	identityLabelRE = regexp.MustCompile(`(?i)\b(username|user|login|account|uid)((?:\s*[:=]\s*|\s+(?:is\s+)?))("[^"]*"?|'[^']*'?|[^\s"',;\]}:=]{1,254})`)
+	profileLabelRE  = regexp.MustCompile(`(?i)\b(profile|subscription|remark)(\s*[:=]\s*).+`)
+	encodedHexIPRE  = regexp.MustCompile(`\b0x[0-9a-fA-F]{1,8}(?:\.[0-9a-fA-F]{1,4}){0,3}\b`)
+	encodedOctIPRE  = regexp.MustCompile(`\b0[0-7]{2,}(?:\.\d{1,3}){1,3}\b`)
 )
+
+var destLabels = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`dial dialing exit lookup hostname servername destination endpoint upstream gateway resolver backend target remote server host sni peer node relay origin domain address`) {
+		m[w] = true
+	}
+	return m
+}()
+var identityLabels = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`username user login account uid`) {
+		m[w] = true
+	}
+	return m
+}()
+var profileLabels = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`profile subscription remark`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// scrubDestLabels redacts the value after a destination
+// label unless it is diagnostic prose or a short number
+// (a port/count); a 7+-digit number is an encoded integer
+// IP. Index-based, like scrubSpaceForm.
+func scrubDestLabels(s string) string {
+	matches := destLabelRE.FindAllStringSubmatchIndex(s, -1)
+	if matches == nil {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	last := 0
+	for _, m := range matches {
+		// m: [full, label, separator, value, port] pairs.
+		value := s[m[6]:m[7]]
+		bare := strings.ToLower(strings.TrimRight(value, "."))
+		numeric := bare != ""
+		for _, r := range bare {
+			if r < '0' || r > '9' {
+				numeric = false
+				break
+			}
+		}
+		if diagnosticValues[bare] || (numeric && len(bare) < 7) {
+			continue
+		}
+		b.WriteString(s[last:m[0]])
+		b.WriteString(s[m[2]:m[3]])
+		b.WriteString(s[m[4]:m[5]])
+		b.WriteString("[host]")
+		if m[8] >= 0 {
+			b.WriteString(s[m[8]:m[9]])
+		}
+		last = m[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
+// scrubIdentityLabels redacts a bare identity value
+// (user: alice) unless it is diagnostic prose.
+func scrubIdentityLabels(s string) string {
+	matches := identityLabelRE.FindAllStringSubmatchIndex(s, -1)
+	if matches == nil {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	last := 0
+	for _, m := range matches {
+		// m: [full, label, separator, value] pairs.
+		if isDiagnosticValue(s[m[6]:m[7]],
+			strings.ContainsAny(s[m[4]:m[5]], ":="),
+			s[m[2]:m[3]], s[m[4]:m[5]]) {
+			continue
+		}
+		b.WriteString(s[last:m[0]])
+		b.WriteString(s[m[2]:m[3]])
+		b.WriteString(s[m[4]:m[5]])
+		b.WriteString("****")
+		last = m[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
 
 // scrubCredentialLabels applies the assign, explicit-separator
 // and bare space forms. Explicit before bare: a bare match
@@ -194,9 +300,166 @@ func scrubSpaceForm(re *regexp.Regexp, s string) string {
 	return b.String()
 }
 
+// normalizeScrubInput folds obfuscated labels to the form
+// the rules below judge, mirroring normalizeDiskScrubInput
+// in electron/host/host-log.js (AUDIT 2094 M8): fullwidth/
+// circled letters to ASCII, Cyrillic/Greek homoglyphs and
+// Latin diacritics folded, combining marks dropped, and
+// ANSI/control/zero-width/bidi characters resolved per
+// token — rejoined when the joined token is a credential/
+// destination/identity/profile label or a diagnostic word
+// (pass<ZW>word), split when its first part alone is such a
+// label (exit<ZW>myserver), rejoined otherwise (a split
+// value). Bounded: a pure-ASCII line (the common case)
+// returns untouched after one scan. The ellipsis rides
+// behind \x02 and is restored by scrubLogLine.
+var homoglyphs = map[rune]rune{
+	'а': 'a', 'е': 'e', 'о': 'o', 'р': 'p', 'с': 'c', 'х': 'x',
+	'у': 'y', 'і': 'i', 'ј': 'j', 'ѕ': 's', 'һ': 'h', 'ԁ': 'd',
+	'А': 'A', 'В': 'B', 'Е': 'E', 'К': 'K', 'М': 'M', 'Н': 'H',
+	'О': 'O', 'Р': 'P', 'С': 'C', 'Т': 'T', 'Х': 'X', 'І': 'I',
+	'Ј': 'J', 'Ѕ': 'S', 'α': 'a', 'ε': 'e', 'ι': 'i', 'κ': 'k',
+	'ν': 'v', 'ο': 'o', 'ρ': 'p', 'τ': 't', 'χ': 'x', 'υ': 'u',
+	'ω': 'w', 'Α': 'A', 'Β': 'B', 'Ε': 'E', 'Η': 'H', 'Ι': 'I',
+	'Κ': 'K', 'Μ': 'M', 'Ν': 'N', 'Ο': 'O', 'Ρ': 'P', 'Τ': 'T',
+	'Χ': 'X', 'Ζ': 'Z', 'օ': 'o', 'ս': 'u',
+}
+
+func foldRune(r rune) rune {
+	if folded, ok := homoglyphs[r]; ok {
+		return folded
+	}
+	switch {
+	case r >= 0xFF01 && r <= 0xFF5E: // fullwidth ASCII
+		return r - 0xFEE0
+	case r == 0x3000:
+		return ' '
+	case r >= 0x24B6 && r <= 0x24CF: // circled capitals
+		return 'A' + (r - 0x24B6)
+	case r >= 0x24D0 && r <= 0x24E9: // circled smalls
+		return 'a' + (r - 0x24D0)
+	case r >= 'À' && r <= 'Å':
+		return 'A'
+	case r >= 'È' && r <= 'Ë':
+		return 'E'
+	case r >= 'Ì' && r <= 'Ï':
+		return 'I'
+	case (r >= 'Ò' && r <= 'Ö') || r == 'Ø':
+		return 'O'
+	case r >= 'Ù' && r <= 'Ü':
+		return 'U'
+	case r == 'Ý' || r == 'Ÿ':
+		return 'Y'
+	case r == 'Ñ':
+		return 'N'
+	case r == 'Ç':
+		return 'C'
+	case r >= 'à' && r <= 'å':
+		return 'a'
+	case r >= 'è' && r <= 'ë':
+		return 'e'
+	case r >= 'ì' && r <= 'ï':
+		return 'i'
+	case (r >= 'ò' && r <= 'ö') || r == 'ø':
+		return 'o'
+	case r >= 'ù' && r <= 'ü':
+		return 'u'
+	case r == 'ý' || r == 'ÿ':
+		return 'y'
+	case r == 'ñ':
+		return 'n'
+	case r == 'ç':
+		return 'c'
+	}
+	return r
+}
+
+var sentinelTokenRE = regexp.MustCompile(
+	"[A-Za-z0-9_-]+(?:\x01+[A-Za-z0-9_-]+)+")
+
+func normalizeScrubInput(s string) string {
+	needs := false
+	for _, r := range s {
+		if r > 0x7E || (r < 0x20 && r != '\t') || r == 0x7F {
+			needs = true
+			break
+		}
+	}
+	if !needs {
+		return s
+	}
+	runes := []rune(s)
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(runes); i++ {
+		r := runes[i]
+		switch {
+		case r == 0x1B: // ANSI escape: one sentinel per sequence
+			b.WriteByte('\x01')
+			if i+1 < len(runes) && runes[i+1] == ']' {
+				i++
+				for i+1 < len(runes) && runes[i+1] != 0x07 &&
+					runes[i+1] != 0x1B {
+					i++
+				}
+				if i+1 < len(runes) && runes[i+1] == 0x07 {
+					i++
+				}
+			} else if i+1 < len(runes) && runes[i+1] == '[' {
+				i++
+				for i+1 < len(runes) &&
+					!(runes[i+1] >= 0x40 && runes[i+1] <= 0x7E) {
+					i++
+				}
+				if i+1 < len(runes) {
+					i++
+				}
+			} else if i+1 < len(runes) {
+				i++
+			}
+		case r == '…':
+			b.WriteByte('\x02')
+		case r >= 0x0300 && r <= 0x036F: // combining mark: drop
+		case r < 0x20 && r != '\t' || r >= 0x7F && r <= 0x9F ||
+			r == 0x00AD || r == 0x061C || r == 0x180E ||
+			r >= 0x200B && r <= 0x200F ||
+			r >= 0x202A && r <= 0x202E ||
+			r >= 0x2060 && r <= 0x2069 || r == 0xFEFF:
+			b.WriteByte('\x01')
+		default:
+			b.WriteRune(foldRune(r))
+		}
+	}
+	out := sentinelTokenRE.ReplaceAllStringFunc(b.String(),
+		func(token string) string {
+			parts := strings.FieldsFunc(token, func(r rune) bool {
+				return r == '\x01'
+			})
+			joined := strings.Join(parts, "")
+			lower := strings.ToLower(joined)
+			if destLabels[lower] || identityLabels[lower] ||
+				profileLabels[lower] || diagnosticValues[lower] ||
+				fallbackLabelQualifies(joined) {
+				return joined
+			}
+			first := strings.ToLower(parts[0])
+			if destLabels[first] || identityLabels[first] ||
+				profileLabels[first] ||
+				fallbackLabelQualifies(parts[0]) {
+				return strings.Join(parts, " ")
+			}
+			return joined
+		})
+	return strings.ReplaceAll(out, "\x01", " ")
+}
+
 // scrubLogLine is s with credentials, UNC servers/shares,
 // profile names, and email local parts replaced by ****.
 func scrubLogLine(s string) string {
+	s = normalizeScrubInput(s)
+	// Profile/subscription remarks are free-form multi-word
+	// names: redacted to end-of-line, fail-closed (JS parity).
+	s = profileLabelRE.ReplaceAllString(s, "${1}${2}****")
 	// Bearer/Basic first: "Authorization: Bearer <token>" would
 	// otherwise lose only the word Bearer to the label rule and
 	// keep the token.
@@ -224,7 +487,11 @@ func scrubLogLine(s string) string {
 	s = profileWinRE.ReplaceAllString(s, "${1}****")
 	s = profileUnixRE.ReplaceAllString(s, "${1}****")
 	s = emailRE.ReplaceAllString(s, "****@$1")
-	return s
+	s = encodedHexIPRE.ReplaceAllString(s, "[ip]")
+	s = encodedOctIPRE.ReplaceAllString(s, "[ip]")
+	s = scrubDestLabels(s)
+	s = scrubIdentityLabels(s)
+	return strings.ReplaceAll(s, "\x02", "…")
 }
 
 // diagnosticValues is the host disk scrubber's diagnostic-word
@@ -235,7 +502,7 @@ func scrubLogLine(s string) string {
 // Keep the two lists in sync.
 var diagnosticValues = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`expires expired required invalid missing failed failure changed reset strength auth authentication mode check checks policy consent banner started closed opened established locked unlocked enabled disabled accepted denied timeout ok success successful ready available unavailable present absent found set unset empty none null true false is was are the a an not no for to of in on at by with from this that it its new old current valid verified verification login user username account service services file files key keys value values length count type name id code status error errors attempt attempts retry retries limit limits window windows bucket buckets rate rates header headers field fields based using used use uses point points node nodes host hosts server servers endpoint endpoints relay relays list lists total version result results reason reasons path paths interface adapter route routes table tables names ids types address addresses resolved resolving connecting connected disconnected online offline unknown exit exits dial dialing via through without tcp udp http https socks proxy proxies tunnel tunnels link links hop hops peer peers gateway gateways dns ip ipv4 ipv6 port ports latency ping pings ms second seconds minute minutes state states phase phases rotation rotated management generation derivation exchange agreement refresh refreshed renewal renew correct incorrect wrong basic bearer digest balance sealed unsealed strict relaxed enforced optional mandatory always never auto manual default custom primary secondary active inactive healthy unhealthy pending open granted blocked allowed permitted forbidden were equals token secret password cookie session auth credential credentials signature jwt seed mnemonic vault nonce salt wallet recovery backup verification refresh string text data answer expiry phrase word label content hash complete completed scheduled planted done finished`) {
+	for _, w := range strings.Fields(`expires expired required invalid missing failed failure changed reset strength auth authentication mode check checks policy consent banner started closed opened established locked unlocked enabled disabled accepted denied timeout ok success successful ready available unavailable present absent found set unset empty none null true false is was are the a an not no for to of in on at by with from this that it its new old current valid verified verification login user username account service services file files key keys value values length count type name id code status error errors attempt attempts retry retries limit limits window windows bucket buckets rate rates header headers field fields based using used use uses point points node nodes host hosts server servers endpoint endpoints relay relays list lists total version result results reason reasons path paths interface adapter route routes table tables names ids types address addresses resolved resolving connecting connected disconnected online offline unknown exit exits dial dialing via through without tcp udp http https socks proxy proxies tunnel tunnels link links hop hops peer peers gateway gateways dns ip ipv4 ipv6 port ports latency ping pings ms second seconds minute minutes state states phase phases rotation rotated management generation derivation exchange agreement refresh refreshed renewal renew correct incorrect wrong basic bearer digest balance sealed unsealed strict relaxed enforced optional mandatory always never auto manual default custom primary secondary active inactive healthy unhealthy pending open granted blocked allowed permitted forbidden were equals token secret password cookie session auth credential credentials signature jwt seed mnemonic vault nonce salt wallet recovery backup verification refresh string text data answer expiry phrase word label content hash complete completed scheduled planted done finished unreachable reachable listening bound joined refused`) {
 		m[w] = true
 	}
 	return m

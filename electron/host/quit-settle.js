@@ -32,10 +32,17 @@
 const SETTLE_DEADLINE_MS = 8000;    // the P6 bound on the whole async settle
 
 class QuitSettle {
-  /* deps: { proc, lantern, log, deadlineMs, setTimeoutImpl,
-   *         clearTimeoutImpl, killswitch, sysproxy } — proc is
+  /* deps: { proc, lantern, mozilla, log, deadlineMs,
+   *         setTimeoutImpl, clearTimeoutImpl, killswitch,
+   *         sysproxy } — proc is
    *         the host proc-manager; lantern (optional) is
-   *         anything with settleForQuit(); killswitch
+   *         anything with settleForQuit(); mozilla (optional,
+   *         AUDIT 2094 M12) is anything with stop() →
+   *         Promise and/or stopSync() — the driver-owned
+   *         Mozilla core, stopped INSIDE the settle before
+   *         the TUN service stop, kill-switch disarm and
+   *         sysproxy restore, so the block never comes down
+   *         while the core/TUN may still be up; killswitch
    *         (optional) is anything with disarm() → Promise
    *         (async settle) and/or disarmSync() (sync settle).
    *         BUILD 2062 (H-3): the settle disarms the kill
@@ -53,6 +60,7 @@ class QuitSettle {
     deps = deps || {};
     this.proc = deps.proc || null;
     this.lantern = deps.lantern || null;
+    this.mozilla = deps.mozilla || null;
     this.killswitch = deps.killswitch || null;
     this.sysproxy = deps.sysproxy || null;
     this.ping = deps.ping || null; // H-R3: cancel ping batches/cores at quit
@@ -79,7 +87,7 @@ class QuitSettle {
   }
 
   async _run() {
-    const result = { lanternStopped: false, timedOut: false, syncFinished: false, killSwitchDisarmed: false, sysproxyRestored: false, tunServiceStopped: false };
+    const result = { lanternStopped: false, mozillaStopped: false, timedOut: false, syncFinished: false, killSwitchDisarmed: false, sysproxyRestored: false, tunServiceStopped: false };
     let timer = null;
     const deadline = new Promise((resolve) => {
       timer = this._setTimeout(() => resolve('deadline'), this.deadlineMs);
@@ -108,6 +116,28 @@ class QuitSettle {
       // (2) proc-family children, serially (R-11).
       if (this.proc && typeof this.proc.stopAll === 'function') {
         try { await this.proc.stopAll(); } catch {}
+      }
+      // (2a) AUDIT 2094 (M12): the driver-owned Mozilla core
+      // stops HERE, inside the settle — before the TUN
+      // service stop, the kill-switch disarm and the
+      // sysproxy restore below. It used to stop after the
+      // whole settle in before-quit, leaving a quit window
+      // with the block down and the proxy restored while
+      // the core/TUN could still be up. The before-quit
+      // post-settle stop remains as the backstop for a
+      // settle that timed out before this step (it keys off
+      // result.mozillaStopped). Best-effort, logged, never
+      // throws; the stdin leash ends the core at process
+      // exit if this fails.
+      if (!abandoned && this.mozilla && typeof this.mozilla.stop === 'function') {
+        try {
+          await this.mozilla.stop();
+          result.mozillaStopped = true;
+        } catch (e) {
+          this._log('ember-host: quit settle: Mozilla core stop FAILED: ' +
+            String((e && e.message) || e) +
+            ' — TUN stop/disarm/restore still run; the stdin leash ends the core at exit');
+        }
       }
       // (2b) BUILD 2069 (adversarial F1): stop the demand-started
       // FirefoxVPNTun service — Mozilla core-TUN and the bridge
@@ -185,6 +215,13 @@ class QuitSettle {
     }
     if (this.proc && typeof this.proc.killAllSync === 'function') {
       try { this.proc.killAllSync(); } catch {}
+    }
+    /* AUDIT 2094 (M12): sync Mozilla core stop BEFORE the
+     * TUN stop/disarm/restore — the async order (2a Mozilla,
+     * 2b TUN, 3 disarm, 4 restore) on the session-end /
+     * deadline path too. */
+    if (this.mozilla && typeof this.mozilla.stopSync === 'function') {
+      try { this.mozilla.stopSync(); } catch {}
     }
     /* REPAIR 2091 (M18) + round 2 (Low): sync TUN service
      * stop (owned only) BEFORE the disarm/restore — the

@@ -6,6 +6,7 @@
 package tun
 
 import (
+	"container/list"
 	"crypto/rand"
 	"encoding/binary"
 	"errors"
@@ -26,13 +27,33 @@ var fakeRange = netip.MustParsePrefix("198.18.0.0/15")
 // fakeTTL is short: an address is reused once the range wraps.
 const fakeTTL = 60
 
+// fakeDNSMaxEntries bounds the remembered names (AUDIT 2094
+// M6): the maps used to grow for the whole session — a local
+// app minting unique names grew SYSTEM-service memory without
+// limit and left a retained record of queried names. 8192
+// names is far past a real session's working set (the answer
+// TTL is 60 s); eviction is least-recently-used, and both a
+// re-query and a connection lookup refresh an entry, so a
+// name in active use is never the one forgotten. An evicted
+// name's fake address is refused like a forgotten one and
+// the app re-resolves.
+const fakeDNSMaxEntries = 8192
+
+type fakeEntry struct {
+	name string
+	addr netip.Addr
+}
+
 // FakeDNS answers A queries with an address from fakeRange per name and
 // remembers which name each address stands for. AAAA and other types get
 // no answers, so apps use IPv4 and the fake addresses.
 type FakeDNS struct {
 	mu     sync.Mutex
-	byName map[string]netip.Addr
+	byName map[string]*list.Element
 	byAddr map[netip.Addr]string
+	// lru holds *fakeEntry, most recently used at the front.
+	lru        *list.List
+	maxEntries int
 	// next is the offset of the next address to hand out in fakeRange.
 	// step is odd, so offsets cycle the whole range; on the desktop
 	// both start and step are random per session, so one app cannot
@@ -71,12 +92,14 @@ func NewDesktopFakeDNS() *FakeDNS {
 // use a small size.
 func newFakeDNS(first, size uint32) *FakeDNS {
 	return &FakeDNS{
-		byName: map[string]netip.Addr{},
-		byAddr: map[netip.Addr]string{},
-		next:   first,
-		first:  first,
-		size:   size,
-		step:   1,
+		byName:     map[string]*list.Element{},
+		byAddr:     map[netip.Addr]string{},
+		lru:        list.New(),
+		maxEntries: fakeDNSMaxEntries,
+		next:       first,
+		first:      first,
+		size:       size,
+		step:       1,
 	}
 }
 
@@ -88,21 +111,44 @@ func FakeNet() (network, netmask string) {
 	return fakeRange.Addr().String(), net.IP(net.CIDRMask(fakeRange.Bits(), 32)).String()
 }
 
-// Name returns the name a fake address stands for.
+// Name returns the name a fake address stands for. A hit
+// refreshes the entry: a name being connected to is in
+// active use and must not be evicted under it.
 func (f *FakeDNS) Name(addr netip.Addr) (string, bool) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	name, ok := f.byAddr[addr.Unmap()]
+	if ok {
+		if el, found := f.byName[name]; found {
+			f.lru.MoveToFront(el)
+		}
+	}
 	return name, ok
 }
 
+// forget drops name's entry from both maps and the LRU.
+// The caller holds f.mu.
+func (f *FakeDNS) forget(name string) {
+	el, ok := f.byName[name]
+	if !ok {
+		return
+	}
+	entry := el.Value.(*fakeEntry)
+	delete(f.byAddr, entry.addr)
+	delete(f.byName, name)
+	f.lru.Remove(el)
+}
+
 // addrFor returns name's fake address, handing out the next one (and
-// forgetting the name that had it) for a new name.
+// forgetting the name that had it) for a new name. The
+// remembered set is capped (fakeDNSMaxEntries): past the
+// cap the least recently used names are forgotten.
 func (f *FakeDNS) addrFor(name string) netip.Addr {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if addr, ok := f.byName[name]; ok {
-		return addr
+	if el, ok := f.byName[name]; ok {
+		f.lru.MoveToFront(el)
+		return el.Value.(*fakeEntry).addr
 	}
 	base := fakeRange.Addr().As4()
 	n := uint32(base[0])<<24 | uint32(base[1])<<16 | uint32(base[2])<<8 | uint32(base[3])
@@ -111,10 +157,17 @@ func (f *FakeDNS) addrFor(name string) netip.Addr {
 	span := f.size - 1 - f.first
 	f.next = f.first + (f.next-f.first+f.step)%span
 	if old, ok := f.byAddr[addr]; ok {
-		delete(f.byName, old)
+		f.forget(old)
 	}
 	f.byAddr[addr] = name
-	f.byName[name] = addr
+	f.byName[name] = f.lru.PushFront(&fakeEntry{name: name, addr: addr})
+	for f.maxEntries > 0 && len(f.byName) > f.maxEntries {
+		back := f.lru.Back()
+		if back == nil {
+			break
+		}
+		f.forget(back.Value.(*fakeEntry).name)
+	}
 	return addr
 }
 
