@@ -391,8 +391,15 @@ const echDialer = (cfg, tag) => {
   const cc58 = ('de fr it es nl be ch at pl se no dk fi ie pt gr cz hu ro bg ' +
     'hr sk si lt lv ee mt cy lu is al ba me mk rs ua by md ge am az kz uz pk ' +
     'in bd lk np mm kh vn th id my ph sg hk tw').split(' ');
+  /* REPAIR 2094 final4 M1: the declared resolver sits
+   * outside every legit-narrow direct token below (the
+   * 0.0.0.0/1 positive half, the 192.0.0.0/2 reverse
+   * complement quarter) — a direct rule covering the
+   * declared resolver now refuses by name, so 8.8.8.8
+   * would make the narrow-split builds below M1 refusals
+   * instead of direct-all-gate evidence. */
   const customCfg = rules => ({ inbounds: [],
-    dns: { servers: ['https://8.8.8.8/dns-query'] }, outbounds: [
+    dns: { servers: ['https://149.112.112.112/dns-query'] }, outbounds: [
       { tag: 'proxy', protocol: 'vless', settings: { address: 'de.example.net',
         port: 443, id: UUID, encryption: 'none' } },
       { tag: 'direct', protocol: 'freedom' }],
@@ -1140,14 +1147,18 @@ const echDialer = (cfg, tag) => {
     throws(() => buildCustomIp(['geoip:cn', '!geoip:cn']),
       CUSTOM_NAMED));
   check('2066 FA H-2 pooled narrow geoip subsets build, ' +
-    'port-443 reverse builds, editor refuses reverse by name',
+    'port-443 reverse refuses as M1 resolver-direct, ' +
+    'editor refuses reverse by name',
     buildCustomRules([
       { type: 'field', ip: ['geoip:cn'], outboundTag: 'direct' },
       { type: 'field', ip: ['ext-ip:geoip.dat:ir'],
         outboundTag: 'direct' }]).config.routing.rules.length === 3 &&
-    buildCustomRules([{ type: 'field', ip: ['!geoip:cn'],
-      port: '443', outboundTag: 'direct' }])
-      .config.routing.rules.length === 2 &&
+    /* REPAIR 2094 final4 M1 re-pin: port narrowing no
+     * longer builds — !geoip:cn covers the declared
+     * resolver, so DoH to it on 443 would leave direct. */
+    throws(() => buildCustomRules([{ type: 'field',
+      ip: ['!geoip:cn'], port: '443', outboundTag: 'direct' }]),
+      /declared DNS resolver 149\.112\.112\.112/) &&
     throws(() => P.compileRoutingRules(
       [{ ip: ['!geoip:cn'], outboundTag: 'direct' }]), /bad IP/));
   for (const [name, tok] of [

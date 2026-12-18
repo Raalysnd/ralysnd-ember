@@ -1166,6 +1166,7 @@ const firstIdxAfter = (method, idx) =>
       const refreshConnectBar = () => {};
       const perAppOpts = () => ({});
       const killSwitchUserDisconnected = async () => {};
+      const killSwitchReleasePendingIfIdle = () => false; // REPAIR 2094 final4 L2
       const resolveFromRealState = async () => null;
       const store = {};
       const EP = {};
@@ -1858,15 +1859,23 @@ const firstIdxAfter = (method, idx) =>
     }
     /* ---- JA-13 MUTATION: funnel token recheck removed —
      * proceed after cancel toggles and resurrects Connected.
-     * REPAIR 2094 (audit H2) added a SECOND identical recheck
-     * after Mozilla's deferred kill-switch gate, so the
-     * mutation removes BOTH funnel rechecks (the only two
-     * occurrences of this exact block in app.js); removing
-     * one alone leaves the other guarding, by design. */
+     * REPAIR 2094 final4 L2: the kill-switch gate moved into
+     * the funnel before prepare, so the second recheck that
+     * guarded the old deferred gate is gone — ONE funnel
+     * recheck remains, now carrying the pending-guard release
+     * (killSwitchReleasePendingIfIdle). The mutation removes
+     * that single exact block. */
     {
       const funnelRecheck =
         '        if (!toggleAttemptCurrent(engine, attemptToken)) {\n' +
         '          paintCancelledIdle(engine, attemptToken);\n' +
+        '          /* REPAIR 2094 final4 L2: release the gate\'s pending\n' +
+        '           * guard if this superseded attempt left nothing\n' +
+        '           * busy (a newer attempt is busy by word and keeps\n' +
+        '           * its own guard). No second gate here: the funnel\n' +
+        '           * gate already landed before prepare. */\n' +
+        '          killSwitchReleasePendingIfIdle(engine,\n' +
+        '            \'mozilla connect superseded before connecting\');\n' +
         '          refreshRailStates(); refreshConnectBar();\n' +
         '          return;\n        }\n';
       const mutatedApp = appSrc.split(funnelRecheck).join(
@@ -1875,8 +1884,8 @@ const firstIdxAfter = (method, idx) =>
         '          refreshRailStates(); refreshConnectBar();\n' +
         '          return;\n        }\n');
       ok(mutatedApp !== appSrc &&
-         appSrc.split(funnelRecheck).length - 1 === 2,
-        'JA-13 harness: funnel-recheck mutation applied (both rechecks)');
+         appSrc.split(funnelRecheck).length - 1 === 1,
+        'JA-13 harness: funnel-recheck mutation applied (single recheck, final4 L2)');
       const h = loadMozillaFunnel(mutatedApp);
       const hold = deferred();
       h.F.prepareImpl = async () => {
@@ -2886,6 +2895,7 @@ const firstIdxAfter = (method, idx) =>
         const refreshConnectBar = () => {};
         const perAppOpts = () => ({});
         const killSwitchUserDisconnected = async () => {};
+        const killSwitchReleasePendingIfIdle = () => false; // REPAIR 2094 final4 L2
         const resolveFromRealState = async () => null;
         const store = {};
         const EP = {};

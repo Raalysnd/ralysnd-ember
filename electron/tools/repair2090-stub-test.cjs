@@ -107,9 +107,10 @@ check('suite registered in ps1 + runner',
 const integrationSrc = read('electron/host/integration.js');
 const helperSrc = read('electron/host/killswitch-helper.js');
 const httpApiSrc = read('electron/host/http-api.js');
-check('killswitch: pending programs resolver exported (v2ray xray+singbox)',
+check('killswitch: pending programs resolver exported (v2ray xray+singbox+ciadpi hop; mozilla core+donor faces+hop, REPAIR 2094 final4 L2)',
   /resolveKillSwitchPendingPrograms/.test(integrationSrc) &&
-  /case 'v2ray': return killSwitchPrograms\(corePaths, \['xray', 'singbox'\]\);/.test(integrationSrc));
+  /case 'v2ray': return killSwitchPrograms\(corePaths, \['xray', 'singbox', 'ciadpi'\]\);/.test(integrationSrc) &&
+  /case 'mozilla': return killSwitchPrograms\(corePaths, \['mozillaCore', 'xray', 'singbox', 'ciadpi'\]\);/.test(integrationSrc));
 check('killswitch: pending arm sends no ifindex (helper + integration)',
   /verb === 'arm-pending'/.test(helperSrc) &&
   /pending === true/.test(integrationSrc));

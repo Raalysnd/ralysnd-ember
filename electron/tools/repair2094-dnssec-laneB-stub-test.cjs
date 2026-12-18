@@ -113,6 +113,148 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
                 { type: 'field', port: '443', outboundTag: 'direct' }] }));
   } catch (e) { accepted = false; console.log('   accept-case threw: ' + e.message); }
   ok(accepted, 'H4 public DoH + fakedns + DNS-via-proxy accepted');
+
+  /* final4 M1: indirect forms — a direct rule covering a
+   * declared resolver destination, and a dns-type outbound
+   * forwarding outside the audited dns section. */
+  const directRule = (patch) => ({ rules: [
+    { type: 'field', ...patch, outboundTag: 'direct' },
+    { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] });
+  throws('M1 ip rule covering declared resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['8.8.8.8'] }))), /declared DNS resolver 8\.8\.8\.8/);
+  throws('M1 CIDR covering declared resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['8.8.8.0/24'] }))), /declared DNS resolver/);
+  throws('M1 reverse-CIDR covering declared resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['!1.1.1.1/32'] }))), /declared DNS resolver/);
+  throws('M1 inverse geoip covering declared resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['geoip:!cn'] }))), /declared DNS resolver/);
+  throws('M1 IPv6 CIDR covering declared resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['2606:4700:4700::1111'], tag: 'dns' },
+      directRule({ ip: ['2606:4700:4700::/48'] }))), /declared DNS resolver/);
+  throws('M1 port-narrowed ip rule covering resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['8.8.8.8'], port: '443' }))), /declared DNS resolver/);
+  throws('M1 inbound-narrowed ip rule covering resolver direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ ip: ['8.8.8.8'], inboundTag: ['socks-in'] }))), /declared DNS resolver/);
+  throws('M1 domain rule covering declared DoH host direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      directRule({ domain: ['domain:dns.google'] }))), /declared DNS resolver "dns\.google"/);
+  throws('M1 domain suffix covering declared DoH host direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      directRule({ domain: ['domain:google'] }))), /declared DNS resolver/);
+  throws('M1 bare keyword covering declared DoH host direct refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      directRule({ domain: ['dns.google'] }))), /declared DNS resolver/);
+  throws('M1 hosts pin IP covered by direct ip rule refused',
+    () => EP.assertCustomDnsSafe(base(
+      { servers: ['https://dns.google/dns-query'], tag: 'dns',
+        hosts: { 'dns.google': ['8.8.8.8'] } },
+      directRule({ ip: ['8.8.8.8'] }))), /declared DNS resolver 8\.8\.8\.8/);
+  throws('M1 hosts pin of resolver host to LAN refused',
+    () => EP.assertCustomDnsSafe(base(
+      { servers: ['https://dns.google/dns-query'], tag: 'dns',
+        hosts: { 'dns.google': '192.168.1.1' } },
+      { rules: [{ type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] })),
+    /dns\.hosts maps declared DNS resolver/);
+  const withOutbounds = (dns, routing, extra) => {
+    const c = base(dns, routing);
+    c.outbounds = c.outbounds.concat(extra || []);
+    return c;
+  };
+  throws('M1 dns outbound LAN address refused',
+    () => EP.assertCustomDnsSafe(withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' },
+                { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] },
+      [{ protocol: 'dns', tag: 'dns-out', settings: { address: '192.168.1.1' } }])),
+    /dns outbound "dns-out" settings\.address .*localhost\/LAN/);
+  throws('M1 dns outbound localhost address refused',
+    () => EP.assertCustomDnsSafe(withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' }] },
+      [{ protocol: 'dns', tag: 'dns-out', settings: { address: 'localhost' } }])),
+    /dns outbound .*settings\.address/);
+  throws('M1 dns outbound bare-hostname address refused',
+    () => EP.assertCustomDnsSafe(withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' }] },
+      [{ protocol: 'DNS', tag: 'dns-out', settings: { address: 'dns.example.net' } }])),
+    /bare hostname/);
+  throws('M1 balancer selecting direct covering resolver refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      { balancers: [{ tag: 'pool', selector: ['proxy', 'direct'] }],
+        rules: [{ type: 'field', ip: ['8.8.8.8'], balancerTag: 'pool' }] })),
+    /declared DNS resolver .*balancer "pool", which can select a direct/);
+  throws('M1 unknown balancer covering resolver refused',
+    () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', ip: ['8.8.8.8'], balancerTag: 'nope' }] })),
+    /declared DNS resolver .*cannot prove are non-direct/);
+
+  /* Accepted neighbours: the audit is a floor on the
+   * declared resolver destination, not a ban on split
+   * routing or on the dns-out shape itself. */
+  const accepts = (name, cfg) => {
+    let err = null;
+    try { EP.assertCustomDnsSafe(cfg); } catch (e) { err = e; }
+    ok(!err, name, err && err.message);
+  };
+  accepts('M1 direct ip rule for a non-resolver IP accepted',
+    base({ servers: ['8.8.8.8'], tag: 'dns' }, directRule({ ip: ['1.1.1.1'] })));
+  accepts('M1 geoip/geosite split direct accepted',
+    base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      { rules: [{ type: 'field', ip: ['geoip:ir'], outboundTag: 'direct' },
+                { type: 'field', domain: ['domain:ir', 'geosite:category-ir'], outboundTag: 'direct' },
+                { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] }));
+  accepts('M1 direct domain rule for a non-resolver host accepted',
+    base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      directRule({ domain: ['domain:example.com'] })));
+  accepts('M1 resolver destination routed via proxy accepted',
+    base({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', ip: ['8.8.8.8'], outboundTag: 'proxy' }] }));
+  accepts('M1 domain+ip rule not covering both declared dests accepted',
+    base({ servers: ['8.8.8.8'], tag: 'dns' },
+      directRule({ domain: ['domain:example.com'], ip: ['8.8.8.8'] })));
+  accepts('M1 balancer selecting only proxy covering resolver accepted',
+    base({ servers: ['8.8.8.8'], tag: 'dns' },
+      { balancers: [{ tag: 'pool', selector: ['proxy'] }],
+        rules: [{ type: 'field', ip: ['8.8.8.8'], balancerTag: 'pool' }] }));
+  accepts('M1 dns outbound without address accepted (built-in DNS client)',
+    withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' },
+                { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] },
+      [{ protocol: 'dns', tag: 'dns-out', settings: { userLevel: 12 } }]));
+  accepts('M1 dns outbound public address accepted',
+    withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' },
+                { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] },
+      [{ protocol: 'dns', tag: 'dns-out', settings: { address: '1.1.1.1' } }]));
+  accepts('M1 freedom chained via dialerProxy to proxy is not direct',
+    (() => {
+      const c = base({ servers: ['8.8.8.8'], tag: 'dns' },
+        directRule({ ip: ['8.8.8.8'] }));
+      c.outbounds[1].streamSettings = { sockopt: { dialerProxy: 'proxy' } };
+      return c;
+    })());
+
+  /* End-to-end on the rescan probe shapes: the refusal
+   * fires in buildCustomXrayConfig, not only in the audit. */
+  const buildThrows = (name, cfg, re) => throws(name,
+    () => EP.buildCustomXrayConfig(EP.parseCustomJson(JSON.stringify(cfg)), {}), re);
+  buildThrows('M1 build refuses ip-direct-to-resolver config',
+    base({ servers: ['8.8.8.8'], tag: 'dns' }, directRule({ ip: ['8.8.8.8'] })),
+    /declared DNS resolver 8\.8\.8\.8/);
+  buildThrows('M1 build refuses domain-direct-to-DoH-host config',
+    base({ servers: ['https://dns.google/dns-query'], tag: 'dns' },
+      directRule({ domain: ['domain:dns.google'] })),
+    /declared DNS resolver "dns\.google"/);
+  buildThrows('M1 build refuses dns-out LAN address config',
+    withOutbounds({ servers: ['8.8.8.8'], tag: 'dns' },
+      { rules: [{ type: 'field', port: '53', outboundTag: 'dns-out' },
+                { type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' }] },
+      [{ protocol: 'dns', tag: 'dns-out', settings: { address: '192.168.1.1' } }]),
+    /dns outbound "dns-out" settings\.address/);
 }
 
 /* ================= H1: Mozilla Proxy system-proxy (source lock) ================= */
@@ -147,7 +289,8 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
 (async () => {
   /* ================= H2: kill-switch arm/gate/teardown ================= */
   {
-    const S = { setting: true, armMode: 'ok', calls: [], toggles: [], word: 'Connecting' };
+    const S = { setting: true, armMode: 'ok', calls: [], toggles: [], word: 'Connecting',
+      busy: false, disarms: [] };
     const ctx = {
       settingGet: () => S.setting,
       svc: async (m, p) => {
@@ -163,6 +306,8 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
       isConnectedWord: (w) => String(w || '').toLowerCase() === 'connected',
       engineState: { get: () => S.word },
       toggleConnect: async (e) => { S.toggles.push(e); S.word = 'Idle'; },
+      killSwitchAnyCoveredBusy: () => S.busy,
+      killSwitchDisarm: async (reason) => { S.disarms.push(reason); },
     };
     let chain = Promise.resolve();
     ctx.killSwitchCall = (m, p) => {
@@ -172,7 +317,7 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
     };
     const code = slice(appSrc, 'async function killSwitchArm', 'async function killSwitchDisarm');
     const F = new Function(...Object.keys(ctx),
-      code + '\nreturn { killSwitchArm, killSwitchGateConnect };')
+      code + '\nreturn { killSwitchArm, killSwitchGateConnect, killSwitchReleasePendingIfIdle };')
       (...Object.values(ctx));
 
     S.armMode = 'fail';
@@ -202,6 +347,54 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
        'H2 full-arm failure on live session disconnects (fail closed)');
     ok(ctx.killSwitchPhase.v2ray === 'pending',
        'H2 pending guard phase retained after full-arm failure (blocked, not claimed armed)');
+
+    /* REPAIR 2094 final4 L2: Mozilla gates BEFORE prepare.
+     * Source order in the funnel: the single gate call site
+     * precedes mozillaPrepareTracked, with no Mozilla
+     * exclusion and no deferred second gate in the branch. */
+    const gateAt = appSrc.indexOf('await killSwitchGateConnect(engine)');
+    const prepareAt = appSrc.indexOf('await mozillaPrepareTracked()', gateAt);
+    ok(gateAt >= 0 && prepareAt > gateAt &&
+       (appSrc.match(/await killSwitchGateConnect\(engine\)/g) || []).length === 1 &&
+       !appSrc.includes("engine !== 'mozilla' &&\n        typeof killSwitchGateConnect"),
+       'L2 Mozilla kill-switch gate lands before donor prepare (single funnel gate, no deferral)');
+    ok((appSrc.match(/killSwitchReleasePendingIfIdle\(engine,/g) || []).length >= 4,
+       'L2 Mozilla non-proceed returns release the pending guard (no stranded block)');
+
+    /* The pending ruleset permits the donor programs, so
+     * gating first does not block prepare. Drive the REAL
+     * host resolver sliced from integration.js. */
+    const intSrc = fs.readFileSync(path.join(__dirname, '..', 'host', 'integration.js'), 'utf8');
+    const intCode = slice(intSrc, 'function killSwitchPrograms', 'function resolveKillSwitchTarget');
+    const resolvePending = new Function(intCode +
+      '\nreturn resolveKillSwitchPendingPrograms;')();
+    const fakePaths = { root: 'C:\\ember', path: (k) => 'C:\\ember\\' + k + '.exe' };
+    ok(JSON.stringify(resolvePending('mozilla', fakePaths)) ===
+       JSON.stringify(['C:\\ember\\mozillaCore.exe', 'C:\\ember\\xray.exe',
+         'C:\\ember\\singbox.exe', 'C:\\ember\\ciadpi.exe']),
+       'L2 Mozilla pending ruleset permits core + donor faces + ByeDPI hop',
+       JSON.stringify(resolvePending('mozilla', fakePaths)));
+    ok(JSON.stringify(resolvePending('v2ray', fakePaths)) ===
+       JSON.stringify(['C:\\ember\\xray.exe', 'C:\\ember\\singbox.exe', 'C:\\ember\\ciadpi.exe']) &&
+       JSON.stringify(resolvePending('lantern', fakePaths)) ===
+       JSON.stringify(['C:\\ember\\lanternd.exe']),
+       'L2 V2Ray pending permits its hop; Lantern pending unchanged');
+
+    /* Release helper semantics: pending+idle releases,
+     * pending+busy holds (newer attempt/donor), armed never
+     * releases (unexpected death holds). */
+    ctx.killSwitchPhase.mozilla = 'pending'; S.busy = true; S.disarms = [];
+    ok(F.killSwitchReleasePendingIfIdle('mozilla', 'test busy') === false &&
+       S.disarms.length === 0 && ctx.killSwitchPhase.mozilla === 'pending',
+       'L2 pending guard held while a covered session is busy');
+    S.busy = false;
+    ok(F.killSwitchReleasePendingIfIdle('mozilla', 'test idle') === true &&
+       S.disarms.join() === 'test idle' && !('mozilla' in ctx.killSwitchPhase),
+       'L2 pending guard released when nothing is busy (cancel-during-prepare cannot strand)');
+    ctx.killSwitchPhase.mozilla = 'armed'; S.disarms = [];
+    ok(F.killSwitchReleasePendingIfIdle('mozilla', 'test armed') === false &&
+       S.disarms.length === 0 && ctx.killSwitchPhase.mozilla === 'armed',
+       'L2 armed guard never released by the pending-release path');
   }
 
   /* ================= M1: sysproxy early set ================= */

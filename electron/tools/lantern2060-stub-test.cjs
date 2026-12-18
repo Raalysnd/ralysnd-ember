@@ -1748,6 +1748,7 @@ async function partB() {
       const clearV2rayAttemptProfile = (t) => { if (v2rayAttemptProfile && v2rayAttemptProfile.token === t) v2rayAttemptProfile = null; };
       const settingGet = () => undefined;
       const killSwitchUserDisconnected = async () => {};
+      const killSwitchReleasePendingIfIdle = () => false; // REPAIR 2094 final4 L2
       const mozillaSigningOut = false;
       const appLocked = false; // REPAIR 2090 H15 lock read in toggleConnect
       const mozillaPrepareTracked = async () => ({ verdict: 'proceed' });

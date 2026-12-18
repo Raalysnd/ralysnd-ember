@@ -677,6 +677,28 @@ async function killSwitchGateConnect(engine) {
       ' — connect refused so traffic cannot leave unprotected. Turn the kill switch off in Settings to connect without it, or fix the cause above and retry.');
   }
 }
+/* REPAIR 2094 final4 L2: release a connect-window (pending)
+ * guard whose attempt ended without connecting — but only when
+ * no covered session is live or in flight. A phase of 'armed'
+ * (a session that did connect) is NEVER released here:
+ * unexpected death holds protection. The word listener calls
+ * this on Idle/Failed; the Mozilla branch calls it on its
+ * non-proceed returns, because a cancel during prepare paints
+ * Idle while the donor face is still busy (the listener's
+ * busy-check then holds the guard) and the donor's later Idle
+ * carries no Mozilla phase to release — without this call the
+ * pending ruleset would strand, blocking the machine with no
+ * session to disconnect. A newer attempt is busy by word, so
+ * its guard is never released from under it. */
+function killSwitchReleasePendingIfIdle(engine, reason) {
+  if (settingGet('killSwitch') !== true) return false;
+  if (killSwitchPhase[engine] !== 'pending' &&
+      killSwitchPhase[engine] !== 'failed') return false;
+  if (killSwitchAnyCoveredBusy()) return false;
+  delete killSwitchPhase[engine];
+  killSwitchDisarm(reason).catch(() => {});
+  return true;
+}
 async function killSwitchDisarm(reason) {
   for (const e of KILLSWITCH_ENGINES) {
     delete killSwitchPhase[e];
@@ -12611,11 +12633,14 @@ async function toggleConnect(engine) {
      * auto-reconnect, switch-by-reconnect), so the gate lives
      * here, not at call sites. faceLive is exactly the
      * disconnect intent the branches below re-derive.
-     * Mozilla defers its gate to after the bootstrap-donor
-     * prepare inside its branch: the pending ruleset permits
-     * only the Mozilla core program, so arming before prepare
-     * would block the donor core's egress deterministically. */
-    if (!faceLive && engine !== 'mozilla' &&
+     * REPAIR 2094 final4 L2: Mozilla gates HERE too, before
+     * its bootstrap-donor prepare — the pending ruleset now
+     * permits the donor programs (host integration.js
+     * resolveKillSwitchPendingPrograms), so arming first no
+     * longer blocks the donor, and the prepare window no
+     * longer leaves other apps' traffic/DNS direct under a
+     * kill switch that reads On. */
+    if (!faceLive &&
         typeof killSwitchGateConnect === 'function') await killSwitchGateConnect(engine);
     if (engine === 'lantern') {
       if (wasConnected) {
@@ -12819,6 +12844,16 @@ async function toggleConnect(engine) {
          * sign-out sees the prepare flight too. */
         const verdict = await mozillaPrepareTracked();
         if (verdict && verdict.verdict === 'failed') {
+          /* REPAIR 2094 final4 L2: the gate armed pending
+           * before prepare; if a cancel already settled this
+           * attempt Idle while the donor was busy, the word
+           * listener held the guard and the funnel catch will
+           * settle stale painting nothing — release here now
+           * that prepare (and its donor stop) has settled.
+           * Still-Connecting attempts are busy and keep the
+           * guard for the catch's Failed paint to release. */
+          killSwitchReleasePendingIfIdle(engine,
+            'mozilla prepare failed before connecting');
           throw new Error(verdict.message || 'Bootstrap via the chosen donor failed.');
         }
         if (verdict && verdict.verdict === 'cancelled') {
@@ -12826,6 +12861,8 @@ async function toggleConnect(engine) {
            * a cancel + reconnect must not paint Idle over
            * the newer session either. */
           paintCancelledIdle(engine, attemptToken);
+          killSwitchReleasePendingIfIdle(engine,
+            'mozilla prepare cancelled before connecting');
           refreshRailStates(); refreshConnectBar();
           return;
         }
@@ -12838,6 +12875,8 @@ async function toggleConnect(engine) {
           if (paintCancelledIdle(engine, attemptToken)) {
             showSvcNote('Mozilla sign-out is in progress — the connect was not started.');
           }
+          killSwitchReleasePendingIfIdle(engine,
+            'mozilla connect not started (sign-out)');
           refreshRailStates(); refreshConnectBar();
           return;
         }
@@ -12854,17 +12893,13 @@ async function toggleConnect(engine) {
          * current proceed still connects. */
         if (!toggleAttemptCurrent(engine, attemptToken)) {
           paintCancelledIdle(engine, attemptToken);
-          refreshRailStates(); refreshConnectBar();
-          return;
-        }
-        /* REPAIR 2094 lane B (audit H2): Mozilla's kill-switch
-         * gate, deferred past the donor prepare (see the
-         * funnel gate) — the pending ruleset must land before
-         * the core is told to connect, and arm failure
-         * refuses the connect. */
-        if (typeof killSwitchGateConnect === 'function') await killSwitchGateConnect(engine);
-        if (!toggleAttemptCurrent(engine, attemptToken)) {
-          paintCancelledIdle(engine, attemptToken);
+          /* REPAIR 2094 final4 L2: release the gate's pending
+           * guard if this superseded attempt left nothing
+           * busy (a newer attempt is busy by word and keeps
+           * its own guard). No second gate here: the funnel
+           * gate already landed before prepare. */
+          killSwitchReleasePendingIfIdle(engine,
+            'mozilla connect superseded before connecting');
           refreshRailStates(); refreshConnectBar();
           return;
         }
@@ -13243,17 +13278,15 @@ async function boot() {
       killSwitchArm(eng, true).catch(() => {});
       return;
     }
-    if ((w === 'idle' || w === 'failed') &&
-        (killSwitchPhase[eng] === 'pending' || killSwitchPhase[eng] === 'failed') &&
-        settingGet('killSwitch') === true && !killSwitchAnyCoveredBusy()) {
+    if (w === 'idle' || w === 'failed') {
       /* The attempt ended without ever connecting (failure or
        * cancel): release the connect-window guard — there is
        * no session whose death it would protect, and holding
        * it would block the machine until toggle-off/reboot.
        * A phase of 'armed' (a session that did connect) is
        * never released here: unexpected death holds. */
-      delete killSwitchPhase[eng];
-      killSwitchDisarm('connect attempt ended before connecting (' + eng + ')').catch(() => {});
+      killSwitchReleasePendingIfIdle(eng,
+        'connect attempt ended before connecting (' + eng + ')');
     }
   });
   /* BUILD 2062 (appearance/H-4): auto-reconnect + notifications ride

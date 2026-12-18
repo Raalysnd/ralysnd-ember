@@ -104,11 +104,23 @@ function killSwitchPrograms(corePaths, exeKey) {
  * programs for the helper's arm-pending verb (the connect-window
  * guard, armed when a connect STARTS, before any tunnel adapter
  * exists to permit). Same coverage and same named refusal for
- * an unknown engine as resolveKillSwitchTarget. */
+ * an unknown engine as resolveKillSwitchTarget.
+ * REPAIR 2094 final4 L2: Mozilla's pending set also permits the
+ * bootstrap donor programs (the V2Ray faces + the ByeDPI hop
+ * the donor may chain through), so the connect gate can land
+ * BEFORE mozillaPrepareTracked instead of after it — the old
+ * deferral left every other app's traffic/DNS direct for the
+ * whole prepare window under a kill switch that read On. The
+ * donor is Ember's own shipped cores, permitted only in the
+ * connect-window ruleset; the full arm at Connected still
+ * permits the Mozilla core + tunnel interface only (the donor
+ * is stopped by then). V2Ray's own pending set gains ciadpi
+ * for the same reason: its connect may start the ByeDPI hop
+ * inside the window the gate now guards. */
 function resolveKillSwitchPendingPrograms(engine, corePaths) {
   switch (String(engine || '')) {
-    case 'v2ray': return killSwitchPrograms(corePaths, ['xray', 'singbox']);
-    case 'mozilla': return killSwitchPrograms(corePaths, 'mozillaCore');
+    case 'v2ray': return killSwitchPrograms(corePaths, ['xray', 'singbox', 'ciadpi']);
+    case 'mozilla': return killSwitchPrograms(corePaths, ['mozillaCore', 'xray', 'singbox', 'ciadpi']);
     case 'lantern': return killSwitchPrograms(corePaths, 'lanternd');
     default:
       throw new Error('killswitch: unknown engine ' + JSON.stringify(String(engine || '')) +

@@ -7989,8 +7989,15 @@ function assertCustomJsonCaseKeys(profile) {
  * send DNS direct/plaintext under a Connected word. Those
  * shapes refuse by name; a public resolver (IP literal, or
  * https/quic DoH) routed via a non-direct outbound builds.
- * This is a floor, not a proof: the config's own routing
- * still decides everything else, and the UI says so. */
+ * REPAIR 2094 final4 M1: the indirect spellings refuse too —
+ * a direct rule whose destination matcher covers a declared
+ * resolver (ip:["8.8.8.8"] / domain:["domain:dns.google"]
+ * before the DNS rule, never naming port 53), and a dns-type
+ * outbound whose settings.address forwards queries to a
+ * localhost/LAN/bare-hostname resolver outside the audited
+ * dns section. This is a floor, not a proof: the config's
+ * own routing still decides everything else, and the UI
+ * says so. */
 function customDnsAddressRefusal(raw) {
   const addr = String(raw == null ? '' : raw).trim();
   if (!addr) return 'an empty DNS server address';
@@ -8058,6 +8065,45 @@ function portSpecCovers(spec, want) {
   }
   return false;
 }
+/* REPAIR 2094 final4 M1: does one rule's ip matcher cover a
+ * declared resolver IP? Same matcher semantics the direct-
+ * all gate judges (parseIpTokenForGuard / ipTokensCoverAll):
+ * positive CIDRs union, reverse CIDRs complement-of-union,
+ * a positive inverse category (geoip:!cn) covers a public
+ * resolver, a reverse category (!geoip:cn) is its complement
+ * and covers one too — unless the reversed set already
+ * contains an inverse category, whose complement is the
+ * named subset. A plain positive category (geoip:ir) stays
+ * narrowing: its contents are the core's data, and split
+ * routing by category is the legitimate shape. */
+function ipRuleCoversResolver(tokens, destIp) {
+  const dest = ipTokenInterval(destIp);
+  if (!dest) return false;
+  const parsed = tokens.map(parseIpTokenForGuard);
+  const contains = iv => iv.family === dest.family &&
+    dest.start >= iv.start && dest.start <= iv.end;
+  if (parsed.some(p => p.cidr && !p.reverse && contains(p.interval))) return true;
+  const neg = parsed.filter(p => p.cidr && p.reverse);
+  if (neg.length && !neg.some(p => contains(p.interval))) return true;
+  if (parsed.some(p => p.geo && !p.reverse && p.inverse)) return true;
+  const negGeo = parsed.filter(p => p.geo && p.reverse);
+  if (negGeo.length && !negGeo.some(p => p.inverse)) return true;
+  return false;
+}
+/* REPAIR 2094 final4 M1: does one rule's domain matcher
+ * cover a declared DoH resolver host? Judged with the same
+ * guard normalization + matcher as the direct-all gate
+ * (domain: suffix, full: exact, keyword:/bare substring,
+ * regexp: through the RE2 translator, inverse geosite:
+ * complement; a plain geosite: category stays narrowing).
+ * A token the guard cannot judge fails closed. */
+function domainRuleCoversResolver(tokens, host) {
+  return tokens.some(tok => {
+    try {
+      return domainTokenMatchesHost(normalizeDomainTokenForGuard(tok), host);
+    } catch { return true; }
+  });
+}
 function assertCustomDnsSafe(cfg) {
   const dns = isPlainJsonObject(cfg.dns) ? cfg.dns : null;
   const servers = dns && Array.isArray(dns.servers) ? dns.servers : null;
@@ -8067,6 +8113,11 @@ function assertCustomDnsSafe(cfg) {
   let realServers = 0;
   const dnsTags = new Set(['dns', 'domestic-dns']);
   if (typeof dns.tag === 'string' && dns.tag) dnsTags.add(dns.tag);
+  /* Declared resolver destinations (final4 M1): the IP a
+   * plain/URL-IP server dials, the host a DoH/DoQ server
+   * dials — a direct rule covering either sends the queries
+   * around the tunnel without ever naming port 53. */
+  const resolverIps = [], resolverHosts = [];
   for (const s of servers) {
     const addr = typeof s === 'string' ? s
       : (isPlainJsonObject(s) ? s.address : null);
@@ -8076,35 +8127,192 @@ function assertCustomDnsSafe(cfg) {
       throw new Error('Custom config refused: DNS server ' + refusal +
         '. Ember DNS and the kill switch do not constrain a verbatim custom config\'s DNS — fix the "dns" section and import again.');
     }
-    if (String(addr).trim().toLowerCase() !== 'fakedns') realServers++;
+    const addrText = String(addr).trim();
+    if (addrText.toLowerCase() === 'fakedns') continue;
+    realServers++;
+    let dest = addrText;
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(addrText)) {
+      try { dest = new URL(addrText).hostname; } catch { dest = ''; }
+    }
+    dest = dest.replace(/^\[(.*)\]$/, '$1').replace(/\.+$/, '').toLowerCase();
+    if (isIpv4Literal(dest) || isIpv6Literal(dest)) {
+      if (!resolverIps.includes(dest)) resolverIps.push(dest);
+    } else if (dest && !resolverHosts.includes(dest)) {
+      resolverHosts.push(dest);
+    }
   }
   if (!realServers) {
     throw new Error('Custom config refused: its only DNS server is "fakedns", with no real resolver behind it. Add a public resolver (for example "https://8.8.8.8/dns-query").');
   }
-  const directTags = new Set(['direct']);
-  for (const o of cfg.outbounds || []) {
-    if (o && String(o.protocol || '').trim().toLowerCase() === 'freedom' && o.tag) {
-      directTags.add(String(o.tag));
+  /* A dns.hosts pin for a declared resolver host moves the
+   * dialed destination: a public pin (the DoH host-pin
+   * shape) joins the declared destinations a direct rule
+   * must not cover; a localhost/LAN pin is the system-
+   * resolver shape one layer indirect and refuses. */
+  if (isPlainJsonObject(dns.hosts)) {
+    for (const host of resolverHosts.slice()) {
+      for (const key of Object.keys(dns.hosts)) {
+        let hit = dnsHostsKeyMatches(key, host);
+        if (hit === 'unknown' && /^regexp:/i.test(key)) {
+          hit = domainRuleCoversResolver([key], host);
+        }
+        if (hit !== true) continue;
+        const raw = dns.hosts[key];
+        for (const v of (Array.isArray(raw) ? raw : [raw])) {
+          if (typeof v !== 'string') continue; // named in customDnsHostsEntries
+          const val = v.trim().replace(/^\[(.*)\]$/, '$1').replace(/\.+$/, '');
+          if (!val) continue;
+          if (isIpv4Literal(val) || isIpv6Literal(val)) {
+            const refusal = customDnsAddressRefusal(val);
+            if (refusal) {
+              throw new Error('Custom config refused: dns.hosts maps declared DNS resolver "' +
+                host + '" to ' + refusal +
+                ' — queries would leave direct to that resolver while Ember shows Connected. Pin the resolver host to a public resolver IP, or remove the hosts entry.');
+            }
+            const pin = val.toLowerCase();
+            if (!resolverIps.includes(pin)) resolverIps.push(pin);
+          } else {
+            const valHost = val.toLowerCase();
+            if (valHost === 'localhost' ||
+                /\.(localhost|local|lan|home|internal)$/.test(valHost)) {
+              throw new Error('Custom config refused: dns.hosts maps declared DNS resolver "' +
+                host + '" to "' + val.slice(0, 80) +
+                '", a localhost/LAN resolver — queries would leave direct to the system/ISP resolver while Ember shows Connected. Pin the resolver host to a public resolver IP, or remove the hosts entry.');
+            }
+            if (!resolverHosts.includes(valHost)) resolverHosts.push(valHost);
+          }
+        }
+      }
     }
   }
+  const outbounds = Array.isArray(cfg.outbounds) ? cfg.outbounds : [];
+  const byTag = new Map();
+  for (const o of outbounds) if (o && o.tag) byTag.set(String(o.tag), o);
+  /* Direct = freedom that really dials direct: a freedom
+   * chained through dialerProxy to a proxy outbound is not
+   * direct (same semantics as assertCustomRoutingNotDirectAll;
+   * a dangling/cyclic chain falls back to a freedom dial). */
+  const isDirectOutbound = (o, seen) => {
+    if (!o || String(o.protocol || '').toLowerCase() !== 'freedom') return false;
+    const dp = o.streamSettings && o.streamSettings.sockopt &&
+      o.streamSettings.sockopt.dialerProxy;
+    if (typeof dp !== 'string' || !dp.trim()) return true;
+    const target = byTag.get(dp.trim());
+    if (!target || (seen && seen.has(dp.trim()))) return true;
+    const next = new Set(seen || []); next.add(dp.trim());
+    return isDirectOutbound(target, next);
+  };
+  const directTags = new Set();
+  for (const o of outbounds) {
+    if (o && o.tag && isDirectOutbound(o)) directTags.add(String(o.tag));
+  }
+  /* The conventional name with no outbound behind it stays
+   * presumed direct, as before; a real outbound tagged
+   * "direct" is judged by what it is. */
+  if (!byTag.has('direct')) directTags.add('direct');
+  /* REPAIR 2094 final4 M1: a dns-type outbound with
+   * settings.address forwards the queries it receives to
+   * that address itself, outside the audited dns section —
+   * port 53 -> dns-out with address 192.168.1.1 was plain
+   * DNS to the LAN/router resolver under Connected. The
+   * address passes the same audit as a declared server.
+   * No address = the built-in DNS client (the audited dns
+   * section decides), the PattNG/v2rayNG dns-out shape. */
+  for (const o of outbounds) {
+    if (!o || String(o.protocol || '').trim().toLowerCase() !== 'dns') continue;
+    const st = isPlainJsonObject(o.settings) ? o.settings : null;
+    const addr = st ? st.address : undefined;
+    if (addr === undefined || addr === null || String(addr).trim() === '') continue;
+    const refusal = String(addr).trim().toLowerCase() === 'fakedns'
+      ? '"fakedns" is not a resolver address a dns outbound can forward to'
+      : customDnsAddressRefusal(addr);
+    if (refusal) {
+      throw new Error('Custom config refused: dns outbound "' +
+        String(o.tag || 'dns').slice(0, 80) + '" settings.address ' + refusal +
+        '. A dns outbound forwards queries to that address itself, outside the audited "dns" section — remove "address" so it uses the "dns" section, or point it at a public resolver.');
+    }
+  }
+  const balancers = isPlainJsonObject(cfg.routing) &&
+    Array.isArray(cfg.routing.balancers) ? cfg.routing.balancers : [];
+  /* 'direct' when the balancer can select a direct outbound
+   * (selector entries are raw tag prefixes; fallbackTag
+   * counts), 'unknown' when Ember cannot prove its members
+   * non-direct, null when it provably cannot select direct. */
+  const balancerDirectState = tag => {
+    const b = balancers.find(x => x && String(x.tag || '') === tag);
+    if (!b) return 'unknown';
+    if (typeof b.fallbackTag === 'string' &&
+        directTags.has(b.fallbackTag.trim())) return 'direct';
+    const raw = b.selector;
+    const entries = typeof raw === 'string' ? raw.split(',')
+      : Array.isArray(raw) ? raw : null;
+    if (!entries || !entries.length) return 'direct'; // core rejects it; fail closed
+    return entries.some(e => {
+      const prefix = e == null ? '' : String(e);
+      return [...directTags].some(t => t.startsWith(prefix));
+    }) ? 'direct' : null;
+  };
   const rules = isPlainJsonObject(cfg.routing) && Array.isArray(cfg.routing.rules)
     ? cfg.routing.rules : [];
-  for (const r of rules) {
+  for (let i = 0; i < rules.length; i++) {
+    const r = rules[i];
     if (!isPlainJsonObject(r)) continue;
     const inbound = (Array.isArray(r.inboundTag) ? r.inboundTag : [r.inboundTag])
       .filter(Boolean).map(String);
     const isDnsRule = inbound.some(t => dnsTags.has(t)) ||
       portSpecCovers(r.port, 53) ||
       String(r.protocol || '').toLowerCase().split(',').map(x => x.trim()).includes('dns');
-    if (!isDnsRule) continue;
-    if (r.balancerTag) {
-      throw new Error('Custom config refused: a DNS/port-53 routing rule sends DNS to balancer "' +
-        String(r.balancerTag).slice(0, 80) + '", whose members Ember cannot prove are non-direct. Route DNS to a named proxy outbound instead.');
+    if (isDnsRule) {
+      if (r.balancerTag) {
+        throw new Error('Custom config refused: a DNS/port-53 routing rule sends DNS to balancer "' +
+          String(r.balancerTag).slice(0, 80) + '", whose members Ember cannot prove are non-direct. Route DNS to a named proxy outbound instead.');
+      }
+      if (r.outboundTag && directTags.has(String(r.outboundTag))) {
+        throw new Error('Custom config refused: a routing rule sends DNS/port-53 traffic to the direct outbound "' +
+          String(r.outboundTag).slice(0, 80) + '" — queries would leave direct/plaintext to the resolver while Ember shows Connected. Route DNS through your proxy outbound.');
+      }
     }
+    /* REPAIR 2094 final4 M1: a direct rule whose destination
+     * matcher covers a declared resolver leaks the same way
+     * without naming port 53 or the DNS module — the DNS
+     * module's own queries, and any app's DNS/DoH to that
+     * resolver, match it first and leave direct. Narrowing
+     * by port/network/inboundTag/process does not exempt it:
+     * some DNS form from some inbound still matches, and the
+     * destination is the audited resolver itself. Rule
+     * order does not exempt it either — an earlier proxy
+     * rule for the DNS module does not cover app traffic to
+     * the resolver. A rule carrying BOTH domain and ip
+     * matchers must cover a declared host AND a declared IP
+     * (the core ANDs the fields). */
+    const ipToks = ruleList(r.ip), domainToks = ruleList(r.domain);
+    if (!ipToks.length && !domainToks.length) continue;
+    let via = null;
     if (r.outboundTag && directTags.has(String(r.outboundTag))) {
-      throw new Error('Custom config refused: a routing rule sends DNS/port-53 traffic to the direct outbound "' +
-        String(r.outboundTag).slice(0, 80) + '" — queries would leave direct/plaintext to the resolver while Ember shows Connected. Route DNS through your proxy outbound.');
+      via = 'direct outbound "' + String(r.outboundTag).slice(0, 80) + '"';
+    } else if (r.balancerTag) {
+      const state = balancerDirectState(String(r.balancerTag));
+      if (state) {
+        via = 'balancer "' + String(r.balancerTag).slice(0, 80) + '"' +
+          (state === 'direct'
+            ? ', which can select a direct (freedom) outbound'
+            : ', whose members Ember cannot prove are non-direct');
+      }
     }
+    if (!via) continue;
+    const ipHit = ipToks.length
+      ? resolverIps.find(ip => ipRuleCoversResolver(ipToks, ip)) : null;
+    const hostHit = domainToks.length
+      ? resolverHosts.find(h => domainRuleCoversResolver(domainToks, h)) : null;
+    const covers = (ipToks.length && domainToks.length)
+      ? !!(ipHit && hostHit) : !!(ipHit || hostHit);
+    if (!covers) continue;
+    const dest = ipHit && hostHit
+      ? '"' + hostHit + '" / ' + ipHit
+      : ipHit ? ipHit : '"' + hostHit + '"';
+    throw new Error('Custom config refused: routing rule ' + (i + 1) +
+      ' sends traffic for declared DNS resolver ' + dest + ' to the ' + via +
+      ' — DNS queries to that resolver would leave direct/plaintext, or bypass the audited resolver path, while Ember shows Connected, even though the rule never names port 53 or the DNS module. Route the resolver destination through your proxy outbound, or remove the direct rule.');
   }
 }
 function assertCustomConfigRunnable(cfg) {

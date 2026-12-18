@@ -13,7 +13,11 @@
  *  3. [RETIRED with the 2059 engine cut: PsiphonEngine.start —
  *     Psiphon is deleted.]
  *  4. MozillaController.start: prepares the data dir and spawns
- *     ['-app', '-data-dir', dir] — never bare.
+ *     ['-app', '-data-dir', dir] — never bare. REPAIR 2094
+ *     (audit H1, re-pinned final4 L1): Proxy mode drives the
+ *     core system-proxy mode "set" (fail-closed — an
+ *     unanswered dashboard refuses Connected), and stop
+ *     clears the mode again.
  *  5. [RETIRED with the 2059 engine cut: the WarpEngine aether
  *     pick — EmberWarp/aether is deleted.]
  *  6. FIX ROUND 1 (M2): MozillaController.sessionLink rides a
@@ -75,8 +79,19 @@ const ok = (cond, name) => {
    * the full 45 s and lose the inner controller's 45 s race —
    * the old flow's instant return needed a THROWING dashboard,
    * which prepareIfNeeded no longer tolerates). */
+  /* REPAIR 2094 (audit H1): Proxy-mode start drives the core
+   * system-proxy mode "set" through the dashboard and fails
+   * CLOSED when it cannot — the leg must answer
+   * /api/system-proxy, and the modes are recorded so the
+   * set-on-start / clear-on-stop shape is pinned, not just
+   * tolerated. */
+  const sysproxyModes = [];
   let httpLocalFn = async (opts) => {
     const p = (opts && opts.path) || '';
+    if (p === '/api/system-proxy') {
+      sysproxyModes.push(opts && opts.body && opts.body.mode);
+      return { status: 200, json: {}, text: '' };
+    }
     if (p === '/api/status') return { status: 200, json: {
       accounts: { total: 1 }, active_account: { id: 'a1' },
       pass_expires_at: Math.floor(Date.now() / 1000) + 3600,
@@ -141,7 +156,13 @@ const ok = (cond, name) => {
   const mozStart = calls.find(c => c.method === 'proc.start' && c.params.name === 'mozilla');
   ok(!!mozEnsure && !mozStart && moz.running === true && EC.engineState.get('mozilla') === 'Connected',
     'mozilla: start goes through ensure-core (no proc.start), earns Connected');
+  ok(sysproxyModes.join(',') === 'set',
+    'mozilla H1: Proxy-mode start drives core system-proxy mode "set" (captures, not clear-only)',
+    'modes=' + sysproxyModes.join(','));
   await moz.stop();
+  ok(sysproxyModes.join(',') === 'set,clear',
+    'mozilla H1: stop clears the core system-proxy mode it set (leaves-behind)',
+    'modes=' + sysproxyModes.join(','));
 
   // ---- 6. FIX ROUND 1 (M2): sessionLink rides a 403, then succeeds ----
   let linkCalls = 0;

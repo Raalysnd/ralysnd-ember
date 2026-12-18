@@ -1013,6 +1013,7 @@ async function pingInFlight(src) {
       refreshRailStates: () => {}, refreshConnectBar: () => {},
       perAppOpts: () => ({}),
       killSwitchUserDisconnected: async () => {},
+      killSwitchReleasePendingIfIdle: () => false, // REPAIR 2094 final4 L2
       cancelInFlightConnect: async () => {},
     };
     vm.createContext(sandbox);

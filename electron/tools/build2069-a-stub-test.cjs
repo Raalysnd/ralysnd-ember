@@ -55,9 +55,22 @@ check('Mozilla TUN mode: waits core tun on before proof',
 check('Mozilla bridge TUN only for per-app include (no core equivalent)',
   moz.includes("perApp.mode === 'include'") &&
   moz.indexOf("svc('tun.start'") < moz.indexOf("svc('tun.service-start'"));
-check('Mozilla proxy mode clears stale mode=tun',
-  ctrl.includes("BUILD 2069: a crashed TUN session") &&
-  ctrl.includes("setSystemProxy('clear')"));
+/* REPAIR 2094 (audit H1, re-pinned final4 L1): the old pin
+ * ("proxy mode clears stale mode=tun", keyed on a BUILD 2069
+ * comment string) described the pre-H1 shape, where Proxy mode
+ * only cleared the core mode and captured nothing. Intentional
+ * behavior now: TUN mode clears a stale mode first (BUILD 2083
+ * M2, inside the TUN branch, before service-start), and Proxy
+ * mode drives mode "set" fail-closed instead of clearing. */
+check('Mozilla TUN mode clears stale system-proxy mode before service-start',
+  moz.includes('a crashed/failed TUN session') &&
+  moz.indexOf("setSystemProxy('clear')") >= 0 &&
+  moz.indexOf("setSystemProxy('clear')") < moz.indexOf("svc('tun.service-start'"));
+check('Mozilla proxy mode sets (not clears) the core system-proxy mode, fail-closed',
+  moz.includes('if (this._connectProxyMode)') &&
+  moz.indexOf("setSystemProxy('set')") > moz.indexOf('if (this._connectProxyMode)') &&
+  moz.includes('refusing to show Connected') &&
+  !moz.slice(moz.indexOf('if (this._connectProxyMode)')).includes("setSystemProxy('clear')"));
 check('Mozilla core-TUN teardown: mode clear + service-stop (leaves-behind)',
   ctrl.includes('async _coreTunDown()') &&
   ctrl.indexOf("setSystemProxy('clear')") < ctrl.indexOf("svc('tun.service-stop'"));
