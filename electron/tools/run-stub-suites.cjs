@@ -170,6 +170,9 @@ const SUITES = [
   'repair2094-laneA-stub-test.cjs', // REPAIR 2094 lane A (rescan 2093 M1 disk-scrub quadratic + ring/poller cap, L3 secret key/token value forms)
   'repair2094-laneB-stub-test.cjs', // REPAIR 2094 lane B (rescan 2093 L1 converge trim/custom port + L2 kill honesty/401/death verify)
   'repair2094-laneC-stub-test.cjs', // REPAIR 2094 lane C (delete-data ACL recovery, CI 50154564430)
+  'audit2094-laneC-privacy-stub-test.cjs', // AUDIT 2094 lane C privacy/security (M6-M9/M12/L6/L8)
+  'audit2094-perf-laneA-stub-test.cjs', // AUDIT 2094 perf lane A (H5/H6/M3/M4/M5/M11/L1/L3)
+  'repair2094-dnssec-laneB-stub-test.cjs', // REPAIR 2094 DNS/security lane B (audit H1-H4/M1/M2/M10/L4/L5/L7)
   'build2076-stub-test.cjs', // BUILD 2076 strict-2075 Y-1 scrub locks
 
   // HTTP contract suites (the ps1 runs http-api-contract

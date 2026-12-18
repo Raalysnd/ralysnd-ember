@@ -670,12 +670,30 @@ function isDiskDiagValue(value, assign, label, sep) {
  * fallback scan closes the class: every single-token label
  * (joined/camel/glued, any segment count or length) is
  * judged by its parts — a stem part, a stem compound, or a
- * stem glued to a non-prose suffix/prefix qualifies — and
- * its separator+value is then judged exactly like the main
- * forms. Known prose derivations stay prose (author,
- * secretary, tokenizer, seedling, basically, hairpin …):
- * deny-by-default like export, with the prose exceptions
- * named. Mirrored in scrub.go (scrubFallbackLabels). */
+ * glued stem qualifies — and its separator+value is then
+ * judged exactly like the main forms. Known prose
+ * derivations stay prose (author, secretary, tokenizer,
+ * seedling, basically, hairpin …): deny-by-default like
+ * export, with the prose exceptions named. Mirrored in
+ * scrub.go (scrubFallbackLabels).
+ * REPAIR 2094 (rescan final3 L1): the first infix fix only
+ * checked the FIRST stem occurrence and only when both
+ * glued sides were non-prose, so mytokenizer, my<stem>
+ * {izer,ing,er,s}, stokenfoo, ingtokenfoo and
+ * stokenstokenfoo still leaked, and compounds were not
+ * glued stems at all, so apikeyfoo, xapikeyy,
+ * presharedkeyfoo and xpresharedkey leaked in every glued
+ * shape. Structural rule now: a compound occurrence
+ * anywhere in a segment (exact/head/tail/infix, any affix
+ * — a compound is never a prose derivation) qualifies; a
+ * plain stem occurrence anywhere but the head (infix or
+ * tail, any affix) qualifies; a head plain stem qualifies
+ * unless its suffix is a prose derivation (tokenizer,
+ * author, secretary, seedling, basically). Every
+ * occurrence is checked, not just the first, and the
+ * separator-joined form is judged as a segment too
+ * (my-tokenizer, api-keyfoo). Named prose words are the
+ * only exception (shipping, hairpin, spin …). */
 const DISK_FALLBACK_STEM_PARTS = new Set(('passphrase password passwd ' +
   'passcode passkey authorization authenticator credentials credential ' +
   'signature token secret cookie session csrf xsrf jwt bearer digest ' +
@@ -693,9 +711,10 @@ const DISK_FALLBACK_GLUED_STEMS = ('authorization authenticator ' +
   'passcode passkey recovery mnemonic refresh session cookie secret ' +
   'bearer digest wallet backup token vault nonce cnonce basic seed ' +
   'salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa').split(' ');
+const DISK_FALLBACK_COMPOUND_LIST = [...DISK_FALLBACK_COMPOUNDS];
 const DISK_FALLBACK_PROSE_WORDS = new Set(('assault basalt shipping saltwater ' +
   'hairpin kingpin linchpin clothespin linseed flaxseed birdseed ' +
-  'pinpoint pinpoints pinterest pinata').split(' '));
+  'pinpoint pinpoints pinterest pinata spin').split(' '));
 const DISK_FALLBACK_PROSE_SUFFIXES = new Set(('s es ed d ing er ers ' +
   'est ly ness ity ities or ors ary aries ive ively izer izers ize ' +
   'ized izing ism ist less ful able ible al ally ic ical ion ions ' +
@@ -708,24 +727,23 @@ function diskFallbackLabelQualifies(token) {
     if (i + 1 < parts.length &&
         DISK_FALLBACK_COMPOUNDS.has(parts[i] + parts[i + 1])) return true;
   }
-  for (const seg of token.split(/[_-]+/)) {
+  const segs = token.split(/[_-]+/).filter(Boolean);
+  if (segs.length > 1) segs.push(segs.join(''));
+  for (const seg of segs) {
     const lower = seg.toLowerCase();
     if (DISK_FALLBACK_PROSE_WORDS.has(lower)) continue;
+    for (const compound of DISK_FALLBACK_COMPOUND_LIST) {
+      if (lower.includes(compound)) return true;
+    }
     for (const stem of DISK_FALLBACK_GLUED_STEMS) {
-      if (lower.length > stem.length && lower.startsWith(stem) &&
-          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(stem.length))) {
-        return true;
-      }
-      if (lower.length > stem.length && lower.endsWith(stem) &&
-          !DISK_FALLBACK_PROSE_SUFFIXES.has(
-            lower.slice(0, lower.length - stem.length))) {
-        return true;
-      }
-      const at = lower.indexOf(stem, 1);
-      if (at > 0 && at + stem.length < lower.length &&
-          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(0, at)) &&
-          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(at + stem.length))) {
-        return true;
+      let at = lower.indexOf(stem);
+      while (at !== -1) {
+        if (at > 0) return true;
+        const suffix = lower.slice(stem.length);
+        if (!suffix || !DISK_FALLBACK_PROSE_SUFFIXES.has(suffix)) {
+          return true;
+        }
+        at = lower.indexOf(stem, at + 1);
       }
     }
   }

@@ -615,12 +615,29 @@ func isDiagnosticValue(value string, assign bool, label, sep string) bool {
 // linear fallback scan closes the class: every
 // single-token label (joined/camel/glued, any segment
 // count or length) is judged by its parts — a stem part, a
-// stem compound, or a stem glued to a non-prose
-// suffix/prefix qualifies — and its separator+value is
-// judged exactly like the main forms. Known prose
-// derivations stay prose (author, secretary, tokenizer,
-// seedling, basically, hairpin …). JS
+// stem compound, or a glued stem qualifies — and its
+// separator+value is judged exactly like the main forms.
+// Known prose derivations stay prose (author, secretary,
+// tokenizer, seedling, basically, hairpin …). JS
 // scrubDiskFallbackLabels parity.
+// REPAIR 2094 (rescan final3 L1): the first infix fix only
+// checked the FIRST stem occurrence and only when both
+// glued sides were non-prose, so mytokenizer, my<stem>
+// {izer,ing,er,s}, stokenfoo, ingtokenfoo and
+// stokenstokenfoo still leaked, and compounds were not
+// glued stems at all, so apikeyfoo, xapikeyy,
+// presharedkeyfoo and xpresharedkey leaked in every glued
+// shape. Structural rule now: a compound occurrence
+// anywhere in a segment (exact/head/tail/infix, any affix
+// — a compound is never a prose derivation) qualifies; a
+// plain stem occurrence anywhere but the head (infix or
+// tail, any affix) qualifies; a head plain stem qualifies
+// unless its suffix is a prose derivation (tokenizer,
+// author, secretary, seedling, basically). Every
+// occurrence is checked, not just the first, and the
+// separator-joined form is judged as a segment too
+// (my-tokenizer, api-keyfoo). Named prose words are the
+// only exception (shipping, hairpin, spin …).
 var fallbackStemParts = func() map[string]bool {
 	m := make(map[string]bool)
 	for _, w := range strings.Fields(`passphrase password passwd passcode passkey authorization authenticator credentials credential signature token secret cookie session csrf xsrf jwt bearer digest basic mnemonic seed vault nonce cnonce salt wallet recovery backup verification refresh pwd psk otp pin 2fa mfa auth`) {
@@ -628,9 +645,10 @@ var fallbackStemParts = func() map[string]bool {
 	}
 	return m
 }()
+var fallbackCompoundList = strings.Fields(`privatekey publickey masterkey encryptionkey signingkey accesskey clientkey appkey userkey sharedkey apikey secretkey sessionkey bearerkey refreshkey csrfkey xsrfkey presharedkey keyid keypair keystore keyfile keytab keychain keyring passphrase password passcode passkey securitycode accesscode unlockcode resetcode verifycode onetimecode twofactorcode multifactorcode sessionid`)
 var fallbackCompounds = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`privatekey publickey masterkey encryptionkey signingkey accesskey clientkey appkey userkey sharedkey apikey secretkey sessionkey bearerkey refreshkey csrfkey xsrfkey presharedkey keyid keypair keystore keyfile keytab keychain keyring passphrase password passcode passkey securitycode accesscode unlockcode resetcode verifycode onetimecode twofactorcode multifactorcode sessionid`) {
+	for _, w := range fallbackCompoundList {
 		m[w] = true
 	}
 	return m
@@ -638,7 +656,7 @@ var fallbackCompounds = func() map[string]bool {
 var fallbackGluedStems = strings.Fields(`authorization authenticator credentials credential passphrase signature verification password passcode passkey recovery mnemonic refresh session cookie secret bearer digest wallet backup token vault nonce cnonce basic seed salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa`)
 var fallbackProseWords = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`assault basalt shipping saltwater hairpin kingpin linchpin clothespin linseed flaxseed birdseed pinpoint pinpoints pinterest pinata`) {
+	for _, w := range strings.Fields(`assault basalt shipping saltwater hairpin kingpin linchpin clothespin linseed flaxseed birdseed pinpoint pinpoints pinterest pinata spin`) {
 		m[w] = true
 	}
 	return m
@@ -661,29 +679,37 @@ func fallbackLabelQualifies(token string) bool {
 			return true
 		}
 	}
-	for _, seg := range strings.FieldsFunc(token, func(r rune) bool {
+	segs := strings.FieldsFunc(token, func(r rune) bool {
 		return r == '_' || r == '-'
-	}) {
+	})
+	if len(segs) > 1 {
+		segs = append(segs, strings.Join(segs, ""))
+	}
+	for _, seg := range segs {
 		lower := strings.ToLower(seg)
 		if fallbackProseWords[lower] {
 			continue
 		}
+		for _, compound := range fallbackCompoundList {
+			if strings.Contains(lower, compound) {
+				return true
+			}
+		}
 		for _, stem := range fallbackGluedStems {
-			if len(lower) > len(stem) && strings.HasPrefix(lower, stem) &&
-				!fallbackProseSuffixes[lower[len(stem):]] {
-				return true
-			}
-			if len(lower) > len(stem) && strings.HasSuffix(lower, stem) &&
-				!fallbackProseSuffixes[lower[:len(lower)-len(stem)]] {
-				return true
-			}
-			if at := strings.Index(lower[1:], stem); at >= 0 {
-				at++
-				if at+len(stem) < len(lower) &&
-					!fallbackProseSuffixes[lower[:at]] &&
-					!fallbackProseSuffixes[lower[at+len(stem):]] {
+			at := strings.Index(lower, stem)
+			for at >= 0 {
+				if at > 0 {
 					return true
 				}
+				suffix := lower[len(stem):]
+				if suffix == "" || !fallbackProseSuffixes[suffix] {
+					return true
+				}
+				next := strings.Index(lower[at+1:], stem)
+				if next < 0 {
+					break
+				}
+				at = at + 1 + next
 			}
 		}
 	}

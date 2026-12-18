@@ -152,7 +152,10 @@ for (const [name, link] of [
 }
 
 /* parseConfigJson flat + legacy + readback */
-const flatCfg = JSON.stringify({ outbounds: [{ protocol: 'vless', tag: 'proxy',
+/* AUDIT 2094 H4: public dns section — a no-dns custom now
+ * refuses by name at build (verbatim check is on outbounds). */
+const flatCfg = JSON.stringify({ dns: { servers: ['https://8.8.8.8/dns-query'] },
+  outbounds: [{ protocol: 'vless', tag: 'proxy',
   settings: { address: 'h.example.net', port: 443, id: UUID, encryption: 'none' },
   streamSettings: { network: 'kcp', kcpSettings: { mtu: 1350 },
     finalmask: { udp: [{ type: 'mkcp-legacy', settings: { value: 'seed1' } }] },

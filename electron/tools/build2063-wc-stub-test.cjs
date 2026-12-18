@@ -34,10 +34,11 @@ check('F-1 default config identical with no/empty/disabled rules',
   baseCfg === JSON.stringify(P.buildXrayConfig(prof, { customRules: [
     { name: 'off', enabled: false, domain: ['example.com'], outboundTag: 'block' }] })));
 const hy = P.parseLink('hysteria2://pw@h.example.net:443?sni=h.example.net#x');
-check('F-1 sing-box default identical with no rules',
+check('F-1 sing-box default identical with no rules [re-pinned AUDIT 2094 H3: hijack-dns rule first, always present with a DNS block]',
   JSON.stringify(P.buildSingboxConfig(hy, {})) ===
   JSON.stringify(P.buildSingboxConfig(hy, { customRules: [] })) &&
-  !('rules' in P.buildSingboxConfig(hy, {}).route));
+  eq(P.buildSingboxConfig(hy, {}).route.rules,
+    [{ inbound: ['in'], port: 53, action: 'hijack-dns' }]));
 check('F-1 settings default customRules [] in app + main',
   /customRules: \[\]/.test(appSrc) && /customRules: \[\]/.test(mainSrc));
 
@@ -103,15 +104,16 @@ const sbCfg = P.buildSingboxConfig(hy, { customRules: [
     network: ['tcp'], protocol: ['tls'], outboundTag: 'direct' },
   { name: 'b', enabled: true, domain: ['blocked.example.com'], outboundTag: 'block' },
 ] });
-check('F-1 sing-box sniff first, translated matchers, direct outbound added',
-  sbCfg.route.rules[0].action === 'sniff' &&
-  eq(sbCfg.route.rules[1].domain_suffix, ['example.com']) &&
-  eq(sbCfg.route.rules[1].domain, ['exact.example.com']) &&
-  eq(sbCfg.route.rules[1].ip_cidr, ['10.0.0.0/8', '1.2.3.4/32', '2001:db8::1/128']) &&
-  eq(sbCfg.route.rules[1].port, [443]) && eq(sbCfg.route.rules[1].port_range, ['1000:2000']) &&
-  sbCfg.route.rules[1].outbound === 'direct' &&
+check('F-1 sing-box hijack-dns first, sniff second, translated matchers, direct outbound added [re-pinned AUDIT 2094 H3]',
+  eq(sbCfg.route.rules[0], { inbound: ['in'], port: 53, action: 'hijack-dns' }) &&
+  sbCfg.route.rules[1].action === 'sniff' &&
+  eq(sbCfg.route.rules[2].domain_suffix, ['example.com']) &&
+  eq(sbCfg.route.rules[2].domain, ['exact.example.com']) &&
+  eq(sbCfg.route.rules[2].ip_cidr, ['10.0.0.0/8', '1.2.3.4/32', '2001:db8::1/128']) &&
+  eq(sbCfg.route.rules[2].port, [443]) && eq(sbCfg.route.rules[2].port_range, ['1000:2000']) &&
+  sbCfg.route.rules[2].outbound === 'direct' &&
   sbCfg.outbounds.some(o => o.type === 'direct' && o.tag === 'direct'));
-check('F-1 sing-box block = reject action', sbCfg.route.rules[2].action === 'reject' && !sbCfg.route.rules[2].outbound);
+check('F-1 sing-box block = reject action', sbCfg.route.rules[3].action === 'reject' && !sbCfg.route.rules[3].outbound);
 for (const [name, rule, re] of [
   ['geosite', { enabled: true, domain: ['geosite:cn'], outboundTag: 'direct' }, /geosite:cn.*sing-box/],
   ['geoip', { enabled: true, ip: ['geoip:ir'], outboundTag: 'direct' }, /geoip:ir.*sing-box/],

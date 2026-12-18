@@ -1857,18 +1857,26 @@ const firstIdxAfter = (method, idx) =>
         'verdict=' + verdict.status);
     }
     /* ---- JA-13 MUTATION: funnel token recheck removed —
-     * proceed after cancel toggles and resurrects Connected. */
+     * proceed after cancel toggles and resurrects Connected.
+     * REPAIR 2094 (audit H2) added a SECOND identical recheck
+     * after Mozilla's deferred kill-switch gate, so the
+     * mutation removes BOTH funnel rechecks (the only two
+     * occurrences of this exact block in app.js); removing
+     * one alone leaves the other guarding, by design. */
     {
-      const mutatedApp = appSrc.replace(
+      const funnelRecheck =
         '        if (!toggleAttemptCurrent(engine, attemptToken)) {\n' +
         '          paintCancelledIdle(engine, attemptToken);\n' +
         '          refreshRailStates(); refreshConnectBar();\n' +
-        '          return;\n        }\n        /* BUILD 2062 FIX',
+        '          return;\n        }\n';
+      const mutatedApp = appSrc.split(funnelRecheck).join(
         '        if (false) {\n' +
         '          paintCancelledIdle(engine, attemptToken);\n' +
         '          refreshRailStates(); refreshConnectBar();\n' +
-        '          return;\n        }\n        /* BUILD 2062 FIX');
-      ok(mutatedApp !== appSrc, 'JA-13 harness: funnel-recheck mutation applied');
+        '          return;\n        }\n');
+      ok(mutatedApp !== appSrc &&
+         appSrc.split(funnelRecheck).length - 1 === 2,
+        'JA-13 harness: funnel-recheck mutation applied (both rechecks)');
       const h = loadMozillaFunnel(mutatedApp);
       const hold = deferred();
       h.F.prepareImpl = async () => {
@@ -2447,8 +2455,11 @@ const firstIdxAfter = (method, idx) =>
       /* LA-15 MUTATION: execution word recheck removed —
        * LA-3 shape issues the superseded set under Idle. */
       {
+        /* REPAIR 2094 (audit M1): the execution recheck now
+         * reads captureActive (set at connect START, not only
+         * Connected) — same guard, new anchor. */
         const mutated = sysBlock.replace(
-          "if (activeSysproxyId !== id ||\n            !isConnectedWord(engineState.get('v2ray'))) return;",
+          "if (activeSysproxyId !== id ||\n            !captureActive(engineState.get('v2ray'))) return;",
           'if (false) return;');
         ok(mutated !== sysBlock, 'LA-15 harness: word-recheck mutation applied');
         const { P, word, drain } = makeSysproxy(mutated);

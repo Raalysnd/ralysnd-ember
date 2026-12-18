@@ -1454,17 +1454,29 @@ test('T7 net probes — tcp-ping + fetch-text against live endpoints', async () 
   /* R-HTTP §5 T7 says http:// is refused — the SHIPPED code
    * (main.js fetchTextNet, /^https?:\\/\\//) ACCEPTS http://, so
    * the suite asserts the real behaviour, not the doc's claim. */
+  /* AUDIT 2094 M5: loopback /connections returns totals ONLY
+   * (host-side extraction; destination metadata never reaches
+   * the renderer), so the echo body no longer rides back.
+   * Record the request headers server-side instead, answer
+   * with a clash-shaped body carrying a destination, and pin
+   * that only the two totals come back. */
+  let echoHeaders = null;
   const echo = http.createServer((req, res) => {
-    res.writeHead(200, { 'content-type': 'text/plain' });
-    res.end('echo-headers:' + JSON.stringify(req.headers));
+    echoHeaders = req.headers;
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ downloadTotal: 7, uploadTotal: 8,
+      connections: [{ metadata: { host: 'dest.example' } }] }));
   });
   await new Promise((resolve) => echo.listen(0, '127.0.0.1', resolve));
   const echoPort = echo.address().port;
   try {
     const ftHttp = await api('POST', '/api/net/fetch-text', { url: 'http://127.0.0.1:' + echoPort + '/connections' });
     eq(ftHttp.json.result.ok, true, 'fetch-text ACCEPTS http:// (shipped behaviour, doc claim corrected)');
-    ok(String(ftHttp.json.result.text || '').includes('echo-headers:'), 'fetch-text returns the echo body');
-    const hdrs = JSON.parse(String(ftHttp.json.result.text).slice('echo-headers:'.length));
+    eq(ftHttp.json.result.text, '{"downloadTotal":7,"uploadTotal":8}',
+      'fetch-text /connections returns totals only (AUDIT 2094 M5)');
+    ok(!String(ftHttp.json.result.text || '').includes('dest.example'),
+      'fetch-text /connections never returns destination metadata');
+    const hdrs = echoHeaders || {};
     eq(hdrs['x-hwid'], undefined, 'fetch-text passes no x-hwid unless the caller sets one');
     ok(!('x-ember-api-token' in hdrs), 'fetch-text never forwards the API token');
   } finally {

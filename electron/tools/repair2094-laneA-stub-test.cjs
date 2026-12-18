@@ -367,6 +367,121 @@ function main() {
     }
   }
 
+  /* ============ L1 (rescan final3): infix + compound glued ====
+   * The first infix fix checked only the first stem
+   * occurrence and only when both glued sides were
+   * non-prose, and compounds were not glued stems:
+   * mytokenizer, apikeyfoo, xapikeyy, presharedkeyfoo,
+   * xpresharedkey, my<stem>{izer,ing,er,s}, stokenfoo,
+   * ingtokenfoo, stokenstokenfoo leaked on disk/Go while
+   * export redacted them, and no regression test pinned
+   * any infix form. Structural rule: compound occurrence
+   * anywhere qualifies, plain stem occurrence anywhere but
+   * the head qualifies, head plain stem + prose suffix
+   * stays prose (tokenizer/author/secretary/seedling/
+   * basically), named prose words excepted (hairpin,
+   * shipping, spin …), every occurrence checked, joined
+   * form judged too. Mirrored in Go (repair2094_test.go). */
+  {
+    const infixLabels = [
+      'mytokenizer', 'apikeyfoo', 'xapikeyy', 'presharedkeyfoo',
+      'xpresharedkey', 'stokenfoo', 'ingtokenfoo', 'ssecretfoo',
+      'stokenstokenfoo', 'mytokens', 'mysecrets', 'mypasswords',
+      'mytokening', 'mytokener', 'myapikey', 'sapikey',
+      'ingapikey', 'apikeyizer', 'stoken', 'ingtoken',
+      'my-tokenizer', 'api-keyfoo', 'tokenizertokenfoo',
+      /* final2 named forms, closed then, pinned now: */
+      'usertokenfoo', 'mytokenvalue', 'xtokeny',
+      'aaapasswordbbb', 'myotpcode', 'xpinx', 'theauthheader',
+    ];
+    for (const label of infixLabels) {
+      for (const line of [label + ' is abc123secret',
+        label + ': abc123secret', label + '=abc123secret',
+        label + ' abc123secret',
+        JSON.stringify({ [label]: 'abc123secret' })]) {
+        const disk = scrubChildLineForDisk(line);
+        ok(!disk.includes('abc123secret'),
+          'L1-final3 infix/compound glued hides: ' + line, disk);
+      }
+    }
+    /* Systematic: every glued stem infix with prose affixes,
+     * every compound in every glued shape. */
+    const gluedStems = ('authorization authenticator credentials ' +
+      'credential passphrase signature verification password ' +
+      'passcode passkey recovery mnemonic refresh session cookie ' +
+      'secret bearer digest wallet backup token vault nonce ' +
+      'cnonce basic seed salt auth csrf xsrf jwt pwd psk otp pin ' +
+      '2fa mfa').split(' ');
+    const stemLeaks = [];
+    for (const stem of gluedStems) {
+      for (const pre of ['my', 's', 'ing', 'x']) {
+        for (const suf of ['izer', 'ing', 'er', 's']) {
+          const line = pre + stem + suf + ' is abc123secret';
+          if (scrubChildLineForDisk(line).includes('abc123secret')) {
+            stemLeaks.push(line);
+          }
+        }
+      }
+    }
+    ok(stemLeaks.length === 0,
+      'L1-final3 my/s/ing/x<stem>{izer,ing,er,s} all hide (' +
+      gluedStems.length * 16 + ' shapes)', stemLeaks.join(' | '));
+    const compounds = ('privatekey publickey masterkey ' +
+      'encryptionkey signingkey accesskey clientkey appkey ' +
+      'userkey sharedkey apikey secretkey sessionkey bearerkey ' +
+      'refreshkey csrfkey xsrfkey presharedkey keyid keypair ' +
+      'keystore keyfile keytab keychain keyring passphrase ' +
+      'password passcode passkey securitycode accesscode ' +
+      'unlockcode resetcode verifycode onetimecode ' +
+      'twofactorcode multifactorcode sessionid').split(' ');
+    const compoundLeaks = [];
+    for (const c of compounds) {
+      for (const label of [c + 'foo', 'x' + c, 'x' + c + 'y',
+        'my' + c, c + 'izer', 's' + c, 'my' + c + 's',
+        's' + c + 'foo']) {
+        const line = label + ' is abc123secret';
+        if (scrubChildLineForDisk(line).includes('abc123secret')) {
+          compoundLeaks.push(line);
+        }
+      }
+    }
+    ok(compoundLeaks.length === 0,
+      'L1-final3 compounds glued in every shape hide (' +
+      compounds.length * 8 + ' shapes)', compoundLeaks.join(' | '));
+    const proseFinal3 = [
+      'tokenizer is ready', 'author is alice',
+      'secretary is alice', 'seedling is green',
+      'basically is fine', 'hairpin is bent',
+      'shipping is fast', 'spin is fast',
+      'assault is alice', 'basalt is alice',
+      'saltwater is alice', 'kingpin is alice',
+      'linchpin is alice', 'clothespin is alice',
+      'linseed is alice', 'flaxseed is alice',
+      'birdseed is alice', 'pinpoint is alice',
+      'pinpoints is alice', 'pinterest is alice',
+      'pinata is alice', 'token_count=5', 'otp_attempts=3',
+    ];
+    for (const line of proseFinal3) {
+      ok(scrubChildLineForDisk(line) === line,
+        'L1-final3 disk keeps prose: ' + line,
+        scrubChildLineForDisk(line));
+    }
+    const shapesFinal3 = [
+      ['infix-repeat', 'mytokenizer is abc123tok '.repeat(80)],
+      ['compound-repeat', 'xapikeyy is abc123tok '.repeat(80)],
+      ['joined-repeat', 'my-tokenizer is abc123tok '.repeat(80)],
+    ];
+    for (const [name, line] of shapesFinal3) {
+      const t0 = Date.now();
+      for (let i = 0; i < 200; i++) scrubChildLineForDisk(line);
+      const ms = Date.now() - t0;
+      ok(ms < 2000, 'L1-final3 perf 200 ' + name + ' lines < 2000ms',
+        ms + 'ms');
+      ok(!scrubChildLineForDisk(line).includes('abc123tok'),
+        'L1-final3 shape hides secret: ' + name);
+    }
+  }
+
   /* ================= M1: sample cap before scrub ================= */
   ok(DISK_SCRUB_MAX_CHARS === 2048, 'M1 disk sample cap is 2048 chars');
   const longTail = 'head ok ' + 'x'.repeat(5000) + ' secret key is tailsecret99';

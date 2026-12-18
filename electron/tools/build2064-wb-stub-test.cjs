@@ -325,7 +325,10 @@ const echDialer = (cfg, tag) => {
       { domain: cc(6), outboundTag: 'direct' },
       { domain: cc(12).slice(6), outboundTag: 'direct' }]), /catch-all across rules/));
   /* Custom-config gate rides the same bar. */
-  const custom = dom => ({ inbounds: [], outbounds: [
+  /* AUDIT 2094 H4: buildable custom fixtures carry a public
+   * dns section (no-dns customs now refuse by name). */
+  const custom = dom => ({ inbounds: [],
+    dns: { servers: ['https://8.8.8.8/dns-query'] }, outbounds: [
       { tag: 'proxy', protocol: 'vless', settings: { address: 'de.example.net',
         port: 443, id: UUID, encryption: 'none' } },
       { tag: 'direct', protocol: 'freedom' }],
@@ -388,7 +391,8 @@ const echDialer = (cfg, tag) => {
   const cc58 = ('de fr it es nl be ch at pl se no dk fi ie pt gr cz hu ro bg ' +
     'hr sk si lt lv ee mt cy lu is al ba me mk rs ua by md ge am az kz uz pk ' +
     'in bd lk np mm kh vn th id my ph sg hk tw').split(' ');
-  const customCfg = rules => ({ inbounds: [], outbounds: [
+  const customCfg = rules => ({ inbounds: [],
+    dns: { servers: ['https://8.8.8.8/dns-query'] }, outbounds: [
       { tag: 'proxy', protocol: 'vless', settings: { address: 'de.example.net',
         port: 443, id: UUID, encryption: 'none' } },
       { tag: 'direct', protocol: 'freedom' }],

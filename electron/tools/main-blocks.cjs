@@ -179,11 +179,16 @@ function loadMainHandlers(mainSrc, stubs) {
    * on Windows without icacls ever running. */
   const { probeTokenUserSid, isUserSid } = require('../host/host-log');
   const { createProtector } = require('../host/protected-store');
+  /* AUDIT 2094 H6: the store/vault slice mints its HMAC key
+   * via main.js's module-scope `crypto` (Node's, with
+   * randomBytes/createHmac) — without the parameter the
+   * WebCrypto global shadows it and evaluation dies. Pass
+   * the real module, same pattern as above. */
   const fn = new Function('__dirname', 'app', 'dialog', 'safeStorage', 'session', 'shell', 'globalShortcut',
     'fetch', 'net', 'fs', 'path', 'https', 'tls', 'emitSvcEvent', 'refreshTray', 'win', 'SHOOT',
-    'mozillaDashboardPort', 'probeTokenUserSid', 'isUserSid', 'createProtector', code);
+    'mozillaDashboardPort', 'probeTokenUserSid', 'isUserSid', 'createProtector', 'crypto', code);
   return fn(path.dirname(require.resolve('../main.js')), s.app, s.dialog, s.safeStorage, s.session, s.shell, s.globalShortcut,
     s.fetch, s.net, s.fs, s.path, s.https, s.tls || require('tls'), s.emitSvcEvent, s.refreshTray,
     s.win == null ? null : s.win, !!s.SHOOT, s.mozillaDashboardPort,
-    probeTokenUserSid, isUserSid, createProtector);
+    probeTokenUserSid, isUserSid, createProtector, require('crypto'));
 }

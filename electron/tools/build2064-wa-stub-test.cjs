@@ -443,6 +443,9 @@ check('F1 H-1 default-freedom with proxy beside it refused; universal proxy save
       { type: 'field', domain: ['domain:speed.cloudflare.com'], outboundTag: 'proxy' }] },
   })), { socksPort: 10808 }), /first outbound "direct" is freedom/) &&
   (() => { const b = P.buildCustomXrayConfig(P.parseCustomJson(JSON.stringify({
+      /* AUDIT 2094 H4: public dns section, or the buildable
+       * half refuses on DNS before proving the routing shape. */
+      dns: { servers: ['https://8.8.8.8/dns-query'] },
       outbounds: [
         { tag: 'direct', protocol: 'freedom' },
         { tag: 'proxy', protocol: 'vless',
@@ -656,6 +659,8 @@ check('F4 H-1R legit local-chain + remote proxy configs still build',
  * (servers[] / flat / vnext[] / peers[].endpoint / nested),
  * balancer-selected or not. */
 const advPairCfg = (pairIn, pairOut) => ({
+  /* AUDIT 2094 H4: public dns section for the buildable legs. */
+  dns: { servers: ['https://8.8.8.8/dns-query'] },
   inbounds: [{ tag: 'socks-in', listen: '127.0.0.1', port: 10808,
     protocol: 'socks', settings: { auth: 'noauth', udp: true },
     sniffing: { enabled: true, destOverride: ['http', 'tls'] } }, pairIn],
@@ -1001,6 +1006,7 @@ check('F6 H-1R3 malformed dns/hosts shapes refuse by name (core rejects/panics)'
     { socksPort: 10808 }), /"dns\.hosts" is not an object/));
 /* H-1R4: empty-string balancer selector selects freedom. */
 const advBalCfg = selector => ({
+  dns: { servers: ['https://8.8.8.8/dns-query'] }, // AUDIT 2094 H4 buildable legs
   inbounds: [{ tag: 'socks-in', listen: '127.0.0.1', port: 10808,
     protocol: 'socks', settings: { auth: 'noauth', udp: true } }],
   outbounds: [{ tag: 'proxy', protocol: 'blackhole' },
@@ -1116,7 +1122,9 @@ check('F4 tiling legit partial direct sets still build',
     [{ ip: ['geoip:ir'], outboundTag: 'direct' },
      { ip: ['geoip:cn'], outboundTag: 'direct' },
      { network: 'tcp,udp', outboundTag: 'proxy' }],
-    [{ network: 'tcp', port: '1-32767', outboundTag: 'direct' },
+    /* AUDIT 2094 H4: tcp range starts at 54 — 1-32767 direct
+     * covers DNS port 53 and now refuses as a DNS leak. */
+    [{ network: 'tcp', port: '54-32767', outboundTag: 'direct' },
      { network: 'udp', port: '32768-65535', outboundTag: 'direct' },
      { network: 'tcp,udp', outboundTag: 'proxy' }],
   ].every(rules => P.buildCustomXrayConfig(withCfg({
@@ -1136,6 +1144,7 @@ const advCreditCfg = (credit, opts) => {
     settings: { address: 'de.example.net', port: 443, id: UUID, encryption: 'none' } };
   const direct = { tag: 'direct', protocol: 'freedom' };
   return {
+    dns: { servers: ['https://8.8.8.8/dns-query'] }, // AUDIT 2094 H4 buildable legs
     inbounds: [{ tag: 'socks-in', listen: '127.0.0.1', port: 10808,
       protocol: 'socks', settings: { auth: 'noauth', udp: true },
       sniffing: { enabled: opts.sniffing !== false,

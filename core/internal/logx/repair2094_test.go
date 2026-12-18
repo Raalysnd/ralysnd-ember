@@ -378,3 +378,114 @@ func TestScrubLogLineNumericAndCapsForms(t *testing.T) {
 		}
 	}
 }
+
+// REPAIR 2094 (rescan final3 L1): infix + compound glued
+// forms — the first infix fix checked only the first stem
+// occurrence and only when both glued sides were
+// non-prose, and compounds were not glued stems:
+// mytokenizer, apikeyfoo, xapikeyy, presharedkeyfoo,
+// xpresharedkey, my<stem>{izer,ing,er,s}, stokenfoo,
+// ingtokenfoo, stokenstokenfoo leaked in Go while export
+// redacted them, and no regression test pinned any infix
+// form. Structural rule: compound occurrence anywhere
+// qualifies, plain stem occurrence anywhere but the head
+// qualifies, head plain stem + prose suffix stays prose
+// (tokenizer/author/secretary/seedling/basically), named
+// prose words excepted (hairpin, shipping, spin …), every
+// occurrence checked, joined form judged too. JS side
+// locked in repair2094-laneA-stub-test.cjs.
+func TestScrubLogLineInfixGluedCompoundForms(t *testing.T) {
+	labels := []string{
+		"mytokenizer", "apikeyfoo", "xapikeyy", "presharedkeyfoo",
+		"xpresharedkey", "stokenfoo", "ingtokenfoo", "ssecretfoo",
+		"stokenstokenfoo", "mytokens", "mysecrets", "mypasswords",
+		"mytokening", "mytokener", "myapikey", "sapikey",
+		"ingapikey", "apikeyizer", "stoken", "ingtoken",
+		"my-tokenizer", "api-keyfoo", "tokenizertokenfoo",
+		// final2 named forms, closed then, pinned now:
+		"usertokenfoo", "mytokenvalue", "xtokeny",
+		"aaapasswordbbb", "myotpcode", "xpinx", "theauthheader",
+	}
+	for _, label := range labels {
+		for _, line := range []string{
+			label + " is abc123secret",
+			label + ": abc123secret",
+			label + "=abc123secret",
+			label + " abc123secret",
+			`{"` + label + `":"abc123secret"}`,
+		} {
+			if got := scrubLogLine(line); strings.Contains(got, "abc123secret") {
+				t.Errorf("scrub %q leaked: %q", line, got)
+			}
+		}
+	}
+	// Systematic: every glued stem infix with prose affixes,
+	// every compound in every glued shape.
+	for _, stem := range strings.Fields(`authorization authenticator credentials credential passphrase signature verification password passcode passkey recovery mnemonic refresh session cookie secret bearer digest wallet backup token vault nonce cnonce basic seed salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa`) {
+		for _, pre := range []string{"my", "s", "ing", "x"} {
+			for _, suf := range []string{"izer", "ing", "er", "s"} {
+				line := pre + stem + suf + " is abc123secret"
+				if got := scrubLogLine(line); strings.Contains(got, "abc123secret") {
+					t.Errorf("scrub %q leaked: %q", line, got)
+				}
+			}
+		}
+	}
+	for _, c := range strings.Fields(`privatekey publickey masterkey encryptionkey signingkey accesskey clientkey appkey userkey sharedkey apikey secretkey sessionkey bearerkey refreshkey csrfkey xsrfkey presharedkey keyid keypair keystore keyfile keytab keychain keyring passphrase password passcode passkey securitycode accesscode unlockcode resetcode verifycode onetimecode twofactorcode multifactorcode sessionid`) {
+		for _, label := range []string{
+			c + "foo", "x" + c, "x" + c + "y", "my" + c,
+			c + "izer", "s" + c, "my" + c + "s", "s" + c + "foo",
+		} {
+			line := label + " is abc123secret"
+			if got := scrubLogLine(line); strings.Contains(got, "abc123secret") {
+				t.Errorf("scrub %q leaked: %q", line, got)
+			}
+		}
+	}
+	cases := map[string]string{
+		`tokenizer is ready`:  `tokenizer is ready`,
+		`author is alice`:     `author is alice`,
+		`secretary is alice`:  `secretary is alice`,
+		`seedling is green`:   `seedling is green`,
+		`basically is fine`:   `basically is fine`,
+		`hairpin is bent`:     `hairpin is bent`,
+		`shipping is fast`:    `shipping is fast`,
+		`spin is fast`:        `spin is fast`,
+		`assault is alice`:    `assault is alice`,
+		`basalt is alice`:     `basalt is alice`,
+		`saltwater is alice`:  `saltwater is alice`,
+		`kingpin is alice`:    `kingpin is alice`,
+		`linchpin is alice`:   `linchpin is alice`,
+		`clothespin is alice`: `clothespin is alice`,
+		`linseed is alice`:    `linseed is alice`,
+		`flaxseed is alice`:   `flaxseed is alice`,
+		`birdseed is alice`:   `birdseed is alice`,
+		`pinpoint is alice`:   `pinpoint is alice`,
+		`pinpoints is alice`:  `pinpoints is alice`,
+		`pinterest is alice`:  `pinterest is alice`,
+		`pinata is alice`:     `pinata is alice`,
+		`token_count=5`:       `token_count=5`,
+		`otp_attempts=3`:      `otp_attempts=3`,
+	}
+	for in, want := range cases {
+		if got := scrubLogLine(in); got != want {
+			t.Errorf("scrub %q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+	for name, line := range map[string]string{
+		"infix":    strings.Repeat("mytokenizer is abc123tok ", 80),
+		"compound": strings.Repeat("xapikeyy is abc123tok ", 80),
+		"joined":   strings.Repeat("my-tokenizer is abc123tok ", 80),
+	} {
+		start := time.Now()
+		for i := 0; i < 20; i++ {
+			scrubLogLine(line)
+		}
+		if ms := time.Since(start).Milliseconds(); ms > 2000 {
+			t.Errorf("scrub perf %s: 20 lines took %dms", name, ms)
+		}
+		if strings.Contains(scrubLogLine(line), "abc123tok") {
+			t.Errorf("scrub %s shape leaked secret", name)
+		}
+	}
+}

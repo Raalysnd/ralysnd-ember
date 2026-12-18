@@ -550,13 +550,21 @@ function loadSubs(stub) {
       if (ch === '{') depth++;
       else if (ch === '}') { depth--; if (depth === 0) { end = i + 1; break; } }
     }
-    const rbStart = src('main.js').indexOf('async function readBodyCapped');
+    /* AUDIT 2094 M5: the host extracts clash totals before
+     * returning, so the extracted slice starts at
+     * clashTotalsText (readClashTotalsBody sits between it
+     * and readBodyCapped) — starting at readBodyCapped left
+     * readClashTotalsBody undefined and the poll failed. */
+    const rbStart = src('main.js').indexOf('function clashTotalsText');
     const ftSrc = src('main.js').slice(rbStart, start) + src('main.js').slice(start, end);
-    const ftCtx = { console, Buffer, AbortController, setTimeout, clearTimeout, URL, fetch: async (url, o) => { ftCtx.__last = { url, headers: (o && o.headers) || {} }; return { ok: true, status: 200, headers: { get: () => null }, body: null, text: async () => 'ok' }; } };
+    const ftCtx = { console, Buffer, AbortController, setTimeout, clearTimeout, URL, fetch: async (url, o) => { ftCtx.__last = { url, headers: (o && o.headers) || {} }; return { ok: true, status: 200, headers: { get: () => null }, body: null, text: async () => (String(url).includes('/connections') ? JSON.stringify({ downloadTotal: 123, uploadTotal: 45, connections: [{ metadata: { host: 'dest.example' } }] }) : 'ok') }; } };
     vm.createContext(ftCtx);
     vm.runInContext(ftSrc + '\nthis.__ft = fetchTextNet;', ftCtx);
     let r = await vm.runInContext('__ft({ url: "http://127.0.0.1:49202/connections", headers: { authorization: "Bearer secret1" } })', ftCtx);
-    check('M-3 loopback fetch carries Authorization (the clash poll)', r.ok === true && ftCtx.__last.headers.authorization === 'Bearer secret1', JSON.stringify(ftCtx.__last));
+    check('M-3 loopback fetch carries Authorization (the clash poll) [re-pinned AUDIT 2094 M5: totals-only body back]',
+      r.ok === true && ftCtx.__last.headers.authorization === 'Bearer secret1' &&
+      r.text === '{"downloadTotal":123,"uploadTotal":45}' && !r.text.includes('dest.example'),
+      JSON.stringify(ftCtx.__last) + ' text=' + r.text + ' error=' + r.error);
     r = await vm.runInContext('__ft({ url: "https://example.com/sub", headers: { authorization: "Bearer secret1", "x-hwid": "HWID-1" } })', ftCtx);
     check('M-3 external fetch DROPS Authorization but keeps x-hwid', r.ok === true && !('authorization' in ftCtx.__last.headers) && ftCtx.__last.headers['x-hwid'] === 'HWID-1', JSON.stringify(ftCtx.__last));
     r = await vm.runInContext('__ft({ url: "https://example.com/sub", headers: { "user-agent": "Evil/1.0" } })', ftCtx);
@@ -1185,7 +1193,10 @@ function loadSubs(stub) {
      * the whole vault on every bulk call. */
     let encCounter = 0;
     const vaultCtx = {
-      console, fs, path, Buffer,
+      /* AUDIT 2094 H6: the vault block now mints a per-process
+       * HMAC key via crypto (required at main.js top in
+       * production) — the extracted block needs it in scope. */
+      console, fs, path, Buffer, crypto: require('crypto'),
       app: { getPath: () => vaultTmp },
       safeStorage: {
         encryptString: (s) => Buffer.from('enc:' + (++encCounter) + ':' + String(s), 'utf8'),
