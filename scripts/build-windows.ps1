@@ -2042,7 +2042,7 @@ public static class EmberSmokeProfile {
                 try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
                 throw 'SMOKE 2093: the wizard did not exit within 30 s of WM_CLOSE (L5)'
             }
-            if ($smokeWizard.ExitCode -ne 0) { throw "SMOKE 2093: the wizard exited $($smokeWizard.ExitCode) on a clean close (L5)" }
+            if ($smokeWizard.ExitCode -ne 0) { $smokeWizardLogText = if (Test-Path $smokeWizardLog) { Get-Content $smokeWizardLog -Raw } else { '' }; throw "SMOKE 2093: the wizard exited $($smokeWizard.ExitCode) on a clean close — wizard log: $smokeWizardLogText (L5)" }
             $smokeWizardTempDeadline = (Get-Date).AddSeconds(30)
             while ((Get-Date) -lt $smokeWizardTempDeadline -and @(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { Start-Sleep -Seconds 2 }
             if (@(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { throw 'SMOKE 2093 leaves-behind: the wizard payload temp dir survived its clean close (L5)' }
