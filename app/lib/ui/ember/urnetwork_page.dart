@@ -597,7 +597,9 @@ class _AccountSection extends StatelessWidget {
             (entry.label).toString(),
             (urFormatBytes(entry.balanceBytes)).toString(),
             (entry.startBytes >= 0
-                    ? ' of ${urFormatBytes(entry.startBytes)}'
+                    ? AppLocalizations.of(context).emberUrnetworkPageOfTotal(
+                        urFormatBytes(entry.startBytes),
+                      )
                     : '')
                 .toString(),
           ),

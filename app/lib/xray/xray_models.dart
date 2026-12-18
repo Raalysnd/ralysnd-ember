@@ -2846,6 +2846,14 @@ class XraySettings {
   /// profile's behaviour is byte-identical to 2196's.
   bool concordEnabled = false;
 
+  /// Qeli engine (build 2209, owner pick): when on, the
+  /// Qeli engine row appears and qeli:// profiles connect
+  /// through the Qeli Rust core (litvinovtd/qeli,
+  /// AGPL-3.0-only, libqeli.so built from source in CI)
+  /// as a top-level TUN engine; off, the row is absent
+  /// and connect refuses in plain words. Default OFF.
+  bool qeliEnabled = false;
+
   /// Build 2095 (V2Ray journey audit #28): the core log
   /// level the builder writes ('warning' | 'info' |
   /// 'debug'); it hardcoded 'warning', so the logs page
@@ -3959,6 +3967,7 @@ class XraySettings {
     'sudokuEnabled': sudokuEnabled,
     'trustTunnelEnabled': trustTunnelEnabled,
     'concordEnabled': concordEnabled,
+    'qeliEnabled': qeliEnabled,
     'logLevel': logLevel,
     'fakeDns': fakeDns,
     'muxEnabled': muxEnabled,
@@ -4237,6 +4246,8 @@ class XraySettings {
     );
     // Concord (build 2197): plain stored read, default OFF.
     s.concordEnabled = _storedBool(j, 'concordEnabled', s.concordEnabled);
+    // Qeli (build 2209): plain stored read, default OFF.
+    s.qeliEnabled = _storedBool(j, 'qeliEnabled', s.qeliEnabled);
     s.logLevel = _storedStr(j, 'logLevel', s.logLevel);
     s.fakeDns = _storedBool(j, 'fakeDns', s.fakeDns);
     s.muxEnabled = _storedBool(j, 'muxEnabled', s.muxEnabled);

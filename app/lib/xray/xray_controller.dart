@@ -10730,11 +10730,26 @@ class XrayController extends ChangeNotifier {
         );
       }
       if (_sessionDnsCrypt) {
-        _sessionDnsCrypt = false;
+        // 2209 (LA-2): the marker clears only on a
+        // CONFIRMED stop — it used to clear first, so a
+        // surviving proxy lost supervision and its name.
+        // Kept, the next teardown/connect retries the
+        // stop and sessionDnsCryptActive still names it.
+        // The generation guard keeps a late confirmation
+        // from clearing a newer session's claim.
+        final reapGen = _tunnelGen;
         unawaited(
-          DnsCryptPlatform.stop().catchError((Object e) {
-            diagnostics.add('dnscrypt', 'DNSCrypt stop failed: $e', ok: false);
-          }),
+          DnsCryptPlatform.stop()
+              .then((_) {
+                if (_tunnelGen == reapGen) _sessionDnsCrypt = false;
+              })
+              .catchError((Object e) {
+                diagnostics.add(
+                  'dnscrypt',
+                  'DNSCrypt stop failed: $e',
+                  ok: false,
+                );
+              }),
         );
       }
       if (wasExpected && sample.userStopped) {
@@ -18915,11 +18930,20 @@ class XrayController extends ChangeNotifier {
       // 2208 (L4): superseded inside the start — reap
       // the spawn when no current session owns it.
       if (_helperSuperseded(supervisionEpoch)) {
-        if (!_sessionDnsCrypt) await DnsCryptPlatform.stop();
+        // 2209 (LA-2): an unconfirmed reap claims the
+        // marker, so the possibly-live proxy stays
+        // named/supervised instead of orphaned.
+        if (!_sessionDnsCrypt &&
+            !await _stopHelperJournaled('dnscrypt', DnsCryptPlatform.stop)) {
+          _sessionDnsCrypt = true;
+        }
         return;
       }
       if (!started) {
-        await DnsCryptPlatform.stop();
+        // 2209 (LA-2): stop() throws unconfirmed now;
+        // journal it and let the strict read below
+        // judge the marker, as before.
+        await _stopHelperJournaled('dnscrypt', DnsCryptPlatform.stop);
         // Marker stands only if it may still be running.
         try {
           if (!(await DnsCryptPlatform.stateStrict()).running) {
@@ -18944,7 +18968,11 @@ class XrayController extends ChangeNotifier {
         // 2208 (L4): teardown inside the ready wait ends
         // it; an unowned spawn is reaped, never orphaned.
         if (_helperSuperseded(supervisionEpoch)) {
-          if (!_sessionDnsCrypt) await DnsCryptPlatform.stop();
+          // 2209 (LA-2): see the start-window arm above.
+          if (!_sessionDnsCrypt &&
+              !await _stopHelperJournaled('dnscrypt', DnsCryptPlatform.stop)) {
+            _sessionDnsCrypt = true;
+          }
           return;
         }
         final st = await DnsCryptPlatform.state();
@@ -20066,9 +20094,21 @@ class XrayController extends ChangeNotifier {
       // The DNSCrypt transport (build 2075): the local proxy
       // comes up before the core, whose DNS section points
       // at it. Non-fatal on failure (see _startDnsCrypt).
-      _sessionDnsCrypt = false;
+      // 2209 (LA-2): no unconditional marker reset — a
+      // marker kept by an unconfirmed stop names a
+      // possibly-live proxy. This session either adopts
+      // it through _startDnsCrypt (native start stops
+      // the old process first) or stops it here, clearing
+      // the marker only on confirmation; unconfirmed, it
+      // stays supervised under this session and the next
+      // Disconnect retries.
       if (settings.remoteDnsProto == 'dnscrypt') {
         await _startDnsCrypt();
+        checkAlive();
+      } else if (_sessionDnsCrypt) {
+        if (await _stopHelperJournaled('dnscrypt', DnsCryptPlatform.stop)) {
+          _sessionDnsCrypt = false;
+        }
         checkAlive();
       }
       // The Zapret desync proxy (build 2127, H1): when the
@@ -20717,15 +20757,20 @@ class XrayController extends ChangeNotifier {
         );
       }
       if (freshRunning == false) {
-        Future<void> reap(String name, Future<void> Function() stop) async {
+        // 2209 (LA-2): reap reports its verdict so the
+        // DNSCrypt marker below clears only on a
+        // confirmed stop; other helpers ignore it.
+        Future<bool> reap(String name, Future<void> Function() stop) async {
           try {
             await stop().timeout(const Duration(seconds: 15));
+            return true;
           } catch (e) {
             diagnostics.add(
               'connect',
               'Cleanup stop $name failed: $e',
               ok: false,
             );
+            return false;
           }
         }
 
@@ -20741,8 +20786,10 @@ class XrayController extends ChangeNotifier {
           _stopSidecars(),
           if (_sessionDnsCrypt)
             () async {
-              _sessionDnsCrypt = false;
-              await reap('dnscrypt', DnsCryptPlatform.stop);
+              // 2209 (LA-2): marker until confirmed.
+              if (await reap('dnscrypt', DnsCryptPlatform.stop)) {
+                _sessionDnsCrypt = false;
+              }
             }(),
         ]);
       }
@@ -21114,8 +21161,11 @@ class XrayController extends ChangeNotifier {
           ),
           if (_sessionDnsCrypt)
             () async {
-              _sessionDnsCrypt = false;
-              await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop);
+              // 2209 (LA-2): marker until confirmed,
+              // like the Bridge arm below.
+              if (await _teardownStep('dnscrypt-stop', DnsCryptPlatform.stop)) {
+                _sessionDnsCrypt = false;
+              }
             }(),
           if (bridgeSessionActive)
             () async {
@@ -21263,6 +21313,15 @@ class XrayController extends ChangeNotifier {
         _sessionZapretMarker = endingZapretMarker;
         _sessionDnsCryptMarker = endingDnsCryptMarker;
         _sessionWgWstunnelMarker = endingWgWstunnelMarker;
+        unawaited(_save());
+      }
+      // 2209 (LA-2): an unconfirmed DNSCrypt stop keeps
+      // the ownership marker above (dnscryptStopped
+      // false) and its label marker too, so the
+      // surviving proxy stays named and supervised and
+      // the next Disconnect retries its stop.
+      if (!dnscryptStopped && _sessionDnsCrypt) {
+        _sessionDnsCryptMarker = true;
         unawaited(_save());
       }
       // 2208r2 (A1): the kept Bridge session (if any)

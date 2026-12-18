@@ -648,11 +648,12 @@ class AppSettings extends ChangeNotifier {
       // mode pointing outside the valid range falls back to
       // Mozilla, never a crash or a dead page. Build 2156:
       // URnetwork joins as mode 8. Build 2194 removes the
-      // Proton mode 9 (owner order) — a stored 9 falls
-      // back to Mozilla. (The fallback chain below stays
-      // 0..7 — the chain editor offers the classic
-      // engines only.)
-      emberMode = v >= 0 && v <= 8 ? v : 0;
+      // Proton mode 9 (owner order). Build 2209 reuses 9
+      // for Qeli (default OFF; a stored Proton-era 9 opens
+      // its page, connect refuses until enabled). (The
+      // fallback chain below stays 0..7 — the chain editor
+      // offers the classic engines only.)
+      emberMode = v >= 0 && v <= 9 ? v : 0;
     }
     if (j['mozilla_bootstrap'] case final String v
         when bootstrapChoices.contains(v)) {

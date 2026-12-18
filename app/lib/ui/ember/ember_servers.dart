@@ -143,14 +143,21 @@ class _MozillaServers extends StatefulWidget {
 class _MozillaServersState extends State<_MozillaServers> {
   List<Location> _locations = [];
   bool _loading = true;
+  bool _pinging = false;
   String _query = '';
 
   // Build 2074 (audit item 17): a failed load is its own
   // state (with Retry), not "no servers found".
-  // Build 2183: the Ping-all button is removed (owner
-  // order — no Ping All / Test All); the stale marker it
-  // fed is gone with it.
+  // Build 2209 (owner report 2026-12-18): build 2183
+  // removed this page's Ping button as collateral of the
+  // V2Ray no-Ping-All order — Mozilla's per-country delay
+  // test is not a V2Ray config sweep, and the owner wants
+  // the button back. Restored below as a visible Ping
+  // button driving the core's real delay measurement
+  // (POST /api/locations/ping); a failed run marks the
+  // numbers it left behind stale instead of fresh.
   bool _loadFailed = false;
+  bool _pingsStale = false;
 
   @override
   void initState() {
@@ -183,6 +190,87 @@ class _MozillaServersState extends State<_MozillaServers> {
           _loadFailed = true;
         });
       }
+    }
+  }
+
+  /// Build 2209: the Mozilla Ping button's real effect —
+  /// asks the core to measure every loaded country's real
+  /// delay (POST /api/locations/ping, the same endpoint
+  /// this page used before 2183) and renders the returned
+  /// per-country numbers in their health colours. No
+  /// locations loaded yet (load failed / still empty):
+  /// reload first, and say so honestly if there is still
+  /// nothing to measure. A failed measurement keeps the
+  /// old numbers, dims them stale, and shows the error —
+  /// never a fabricated number.
+  Future<void> _pingMozilla() async {
+    if (_pinging) return;
+    if (_locations.isEmpty) {
+      await _load();
+      if (!mounted) return;
+      if (_locations.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberServersCouldNotLoadLocations,
+            ),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+        return;
+      }
+    }
+    setState(() => _pinging = true);
+    try {
+      final list = await widget.core.call(
+        (api) => api.pingLocations([for (final l in _locations) l.code]),
+      );
+      if (!mounted) return;
+      if (list.locations.isEmpty) {
+        // An empty answer measured nothing; the old rows
+        // stay, marked stale, and the failure is said.
+        setState(() => _pingsStale = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              AppLocalizations.of(context).emberServersCouldNotLoadLocations,
+            ),
+            duration: const Duration(seconds: 5),
+          ),
+        );
+        return;
+      }
+      setState(() {
+        _locations = list.locations;
+        _pingsStale = false;
+      });
+      final answered = list.locations.where((l) => l.answered).length;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            AppLocalizations.of(context)
+                .delaySummary(answered, list.locations.length),
+          ),
+          duration: const Duration(seconds: 4),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _pingsStale = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            localizeEngineMessageTruncated(
+              AppLocalizations.of(context),
+              e.toString(),
+              140,
+            ),
+          ),
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _pinging = false);
     }
   }
 
@@ -269,10 +357,24 @@ class _MozillaServersState extends State<_MozillaServers> {
                       // the same screen (the A48-04 class,
                       // removed from WireGuard in 2149). The
                       // shell BACK is the one way out.
-                      // Build 2183: the Ping-all action is
-                      // removed (owner order — no Ping All /
-                      // Test All); locations keep the pings
-                      // the load fetched.
+                      // Build 2209 (owner report
+                      // 2026-12-18): the visible Ping
+                      // button is back on the Mozilla
+                      // page — it measures every
+                      // country's real delay through the
+                      // core. Label reuses pingLabel
+                      // (en/fa already carry it); the
+                      // V2Ray no-Ping-All order is
+                      // untouched.
+                      actions: [
+                        MapGhostButton(
+                          key: const ValueKey('mozilla-ping-button'),
+                          icon: Icons.speed_rounded,
+                          label: l.pingLabel,
+                          busy: _pinging,
+                          onTap: () => unawaited(_pingMozilla()),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -437,6 +539,7 @@ class _MozillaServersState extends State<_MozillaServers> {
                         (selection.isEmpty && shown[i].recommended),
                     onTap: () => _pick(shown[i].code),
                     divider: i < shown.length - 1,
+                    stale: _pingsStale,
                   ),
                   childCount: shown.length,
                 ),
@@ -527,6 +630,7 @@ class _LocationRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.divider = true,
+    this.stale = false,
   });
   final Location location;
   final bool selected;
@@ -535,6 +639,11 @@ class _LocationRow extends StatelessWidget {
   /// A hairline under an UNSELECTED row (unselected rows wear no
   /// box in sample 5 — dividers on the sheet instead).
   final bool divider;
+
+  /// Build 2209 (restoring 2074): the last Ping run failed,
+  /// so this row's number is an old measurement — rendered
+  /// dimmed instead of looking fresh.
+  final bool stale;
 
   @override
   Widget build(BuildContext context) {
@@ -575,7 +684,13 @@ class _LocationRow extends StatelessWidget {
               AppLocalizations.of(context),
               ('${latDigits(ms)} ${l.msUnit}'),
             ),
-            style: TextStyle(fontSize: Ember.fontBody, color: mapPingColor(ms)),
+            style: TextStyle(
+              fontSize: Ember.fontBody,
+              // Build 2209: stale pings dim; fresh ones wear
+              // the house thresholds via mapPingColor
+              // (<=120 green, 121-399 yellow, >=400 red).
+              color: stale ? MapUi.faint : mapPingColor(ms),
+            ),
           ),
         ] else if (location.pingError.isNotEmpty) ...[
           Text(

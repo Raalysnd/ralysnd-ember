@@ -49,6 +49,24 @@ class UrEngineController extends ChangeNotifier {
   DateTime? _proofConnectedSince;
   bool _proofSettled = false;
 
+  /// 2209 (rescan 2208 lane A, LA-1): proof belongs to
+  /// ONE session. It used to clear only when a refresh
+  /// poll observed not-connected, so the supported
+  /// stop-then-start reconnect could inherit the old
+  /// session's proof when the new session reported
+  /// connected before any poll saw the gap (and kept
+  /// it for the whole session when counters were not
+  /// reported). Cleared at connect() entry (the
+  /// Psiphon shape) and on a confirmed stop, so a new
+  /// session always re-earns it.
+  void _clearTrafficProof() {
+    trafficProven = false;
+    _proofBaseUp = null;
+    _proofBaseDown = null;
+    _proofConnectedSince = null;
+    _proofSettled = false;
+  }
+
   /// 2205r3 (R2-8): counter-proof bar, shared by the
   /// poll and the connect wait — settle, then real
   /// volume both ways (control traffic alone is neither).
@@ -326,11 +344,7 @@ class UrEngineController extends ChangeNotifier {
     // here too, so the Connected word/colour never rides
     // control traffic.
     if (!_state.connected) {
-      trafficProven = false;
-      _proofBaseUp = null;
-      _proofBaseDown = null;
-      _proofConnectedSince = null;
-      _proofSettled = false;
+      _clearTrafficProof();
     } else if (_state.countersReported && !trafficProven) {
       _proofConnectedSince ??= DateTime.now();
       if (!_proofSettled) {
@@ -414,6 +428,9 @@ class UrEngineController extends ChangeNotifier {
     final busyToken = Object();
     _busyToken = busyToken;
     _lastError = null;
+    // 2209 (LA-1): a new connect never inherits the
+    // previous session's proof (see _clearTrafficProof).
+    _clearTrafficProof();
     _startRequested = true;
     notifyListeners();
     try {
@@ -609,7 +626,14 @@ class UrEngineController extends ChangeNotifier {
       } catch (_) {
         // A failed read confirms nothing (2205r2 scan 5).
       }
-      if (strictOk && !_state.running) return true;
+      if (strictOk && !_state.running) {
+        // 2209 (LA-1): a confirmed stop ends the proof
+        // with the session — _stopAndAwait writes _state
+        // directly and never refreshes, so the poll's
+        // not-connected clear may never be observed.
+        _clearTrafficProof();
+        return true;
+      }
       if (!DateTime.now().isBefore(deadline)) return false;
       if (++polls % 5 == 0) {
         try {

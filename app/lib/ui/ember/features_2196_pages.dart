@@ -179,10 +179,11 @@ class _UsageRankingPage2196State extends State<UsageRankingPage2196> {
             final r = ranks[i - 2];
             return MapSettingRow(
               label: r.profile.displayName,
-              subtitle:
-                  '${formatBytes(r.totalBytes)} · '
-                  'up ${formatBytes(r.upBytes)} · '
-                  'down ${formatBytes(r.downBytes)}',
+              subtitle: l.ember2196UsageRankingTraffic(
+                formatBytes(r.totalBytes),
+                formatBytes(r.upBytes),
+                formatBytes(r.downBytes),
+              ),
               trailing: MapValueChip(
                 text: localizeEngineMessage(
                   AppLocalizations.of(context),

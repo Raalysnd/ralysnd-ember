@@ -1052,7 +1052,9 @@ class _V2raySubsState extends State<_V2raySubs> {
             content: Text(
               AppLocalizations.of(context).emberAccountsExportedToTheClipboard(
                 (latDigits(count)).toString(),
-                (count == 1 ? 'config' : 'configs').toString(),
+                count == 1
+                    ? AppLocalizations.of(context).emberAccountsExportedConfig
+                    : AppLocalizations.of(context).emberAccountsExportedConfigs,
               ),
             ),
           ),

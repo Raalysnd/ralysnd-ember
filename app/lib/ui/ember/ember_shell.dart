@@ -26,6 +26,7 @@ import '../../net/network_info.dart';
 import '../../openvpn/openvpn_controller.dart';
 import '../../openvpn/ovpn_link.dart';
 import '../../psiphon/psiphon_controller.dart';
+import '../../qeli/qeli_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../warp_country/warp_country.dart';
 import '../../xray/bridge_platform.dart';
@@ -56,6 +57,7 @@ import 'map_widgets.dart';
 import 'openvpn_pages.dart';
 import 'profile_country.dart';
 import 'psiphon_pages.dart';
+import 'qeli_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'wireguard_pages.dart';
 import 'world_map.dart';
@@ -216,6 +218,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   // in the :urnetwork process; the build-2154 accounts are
   // its sign-in — no login UI of its own).
   late final UrEngineController _ur = UrEngineController();
+  // Build 2209 (owner pick): the Qeli engine (mode 9,
+  // litvinovtd/qeli Rust core, own VpnService). Optional,
+  // default OFF — the chip/row exist only while
+  // settings.qeliEnabled is on.
+  late final QeliController _qeli = QeliController();
 
   /// The Mozilla bootstrap helper (build 2034): runs the
   /// one-handoff pass fetch before a Mozilla connect when the
@@ -327,6 +334,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.setForeground(_foreground);
     _masque.setForeground(_foreground);
     _ur.setForeground(_foreground);
+    _qeli.setForeground(_foreground);
     core.setForeground(_foreground);
     core.setEngineFocus(mode == 0);
   }
@@ -403,13 +411,16 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// carrier's own section), 6 = WARP and 7 = MASQUE (the
   /// ralysnd Aether engines). Build 2156 adds 8 = URnetwork
   /// (the SDK engine). Build 2194 removes the Proton mode 9
-  /// (added 2193, removed by owner order); a stored 9 — or
-  /// any value outside 0..8 — reads as
-  /// Mozilla here too (AppSettings.load already clamps it),
-  /// never a dead page.
+  /// (added 2193, removed by owner order). Build 2209
+  /// (owner pick) reuses 9 for Qeli: a stored 9 from the
+  /// Proton era now opens the Qeli page — benign like the
+  /// Lantern/WARP resurrections above, since the engine is
+  /// default OFF and its connect refuses plainly until
+  /// switched on in Settings. Values outside 0..9 read as
+  /// Mozilla, never a dead page.
   int get mode {
     final m = widget.settings.emberMode;
-    return m >= 0 && m <= 8 ? m : 0;
+    return m >= 0 && m <= 9 ? m : 0;
   }
 
   set mode(int value) => widget.settings.update(emberMode: value);
@@ -479,6 +490,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       return ok;
     };
     // Build 2190 (LC2-1): the Lab run-start refusal and
@@ -514,7 +526,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _engineActive(4) ||
         _engineActive(6) ||
         _engineActive(7) ||
-        _engineActive(8);
+        _engineActive(8) ||
+        _engineActive(9);
     // Build 2191 (R2191-1 round 9): per-engine
     // identity for the non-snapshot engines — the
     // OR above masks a Mozilla waiting->running
@@ -664,6 +677,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Build 2158: it no longer reads the tunnel MTU — the
     // UR TUN takes the SDK's own MTU inside the service.
     _ur.killSwitchEnabled = () => _xray.settings.killSwitch;
+    // Build 2209: Qeli reads its gate + the kill switch
+    // at connect time, the same callback shape.
+    _qeli.enabled = () => _xray.settings.qeliEnabled;
+    _qeli.killSwitchEnabled = () => _xray.settings.killSwitch;
     _ur.accountsProvider = () => _xray.urAccounts;
     // Build 2097 (post-2096 audit C7): the kill switch
     // reaches the Aether slots' TUN starts the same way —
@@ -728,6 +745,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       return ok;
     };
     _lantern.stopOtherEngine = () async {
@@ -738,6 +756,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       return ok;
     };
     _openvpn.stopOtherEngine = () async {
@@ -748,6 +767,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopLantern() && ok;
       ok = await _stopAether() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       return ok;
     };
     _ur.stopOtherEngine = () async {
@@ -758,6 +778,17 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
+      return ok;
+    };
+    _qeli.stopOtherEngine = () async {
+      var ok = true;
+      ok = await _stopMozilla(cascadeFrom: 'qeli') && ok;
+      if (_xraySessionLive) ok = await _xray.disconnect() && ok; // 2206 A1
+      ok = await _stopPsiphon() && ok;
+      ok = await _stopLantern() && ok;
+      ok = await _stopOpenVpn() && ok;
+      ok = await _stopAether() && ok;
+      ok = await _stopUr() && ok;
       return ok;
     };
     // Build 2125 (audit A25-04): the kill switch reaches
@@ -771,6 +802,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       if (_masque.state.running || _masque.tunRunning) {
         ok = await _masque.disconnect() && ok;
       }
@@ -784,6 +816,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopUr() && ok;
+      ok = await _stopQeli() && ok;
       if (_warp.state.running || _warp.tunRunning) {
         ok = await _warp.disconnect() && ok;
       }
@@ -824,6 +857,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.load();
     _masque.load();
     _ur.load();
+    _qeli.load();
     // Build 2065: per-network winner memory, auto-connect
     // triggers and the scheduled-health tick all ride the
     // platform network callback armed here.
@@ -890,6 +924,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp.dispose();
     _masque.dispose();
     _ur.dispose();
+    _qeli.dispose();
     super.dispose();
   }
 
@@ -1226,6 +1261,17 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     return true;
   }
 
+  /// The Qeli engine goes off (build 2209; the other
+  /// engines' hooks pass through here). A kill-switch hold
+  /// counts as running — the held TUN must be released
+  /// before another engine claims the slot.
+  Future<bool> _stopQeli() async {
+    if (_qeli.state.running || _qeli.connecting) {
+      return _qeli.disconnect();
+    }
+    return true;
+  }
+
   /// The Mozilla engine's matching hook, used by the home page:
   /// all other engines go off before Mozilla starts.
   Future<bool> stopXray() async {
@@ -1246,6 +1292,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     ok = await _stopOpenVpn() && ok;
     ok = await _stopAether() && ok;
     ok = await _stopUr() && ok;
+    ok = await _stopQeli() && ok;
     return ok;
   }
 
@@ -1708,6 +1755,41 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     }
   }
 
+  /// The Qeli engine's toggle (build 2209): the URnetwork
+  /// shape — loud failure with the platform's own words.
+  Future<void> _toggleQeli(BuildContext context) async {
+    try {
+      if (_qeli.state.running) {
+        await _qeli.disconnect();
+      } else {
+        await _qeli.connect();
+      }
+    } on StateError catch (e) {
+      if (!context.mounted) return;
+      final message = _qeli.lastError ?? e.message;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            localizeEngineMessageTruncated(
+              AppLocalizations.of(context),
+              message,
+              160,
+            ),
+          ),
+        ),
+      );
+      _offerAlternative(context, 9, message);
+    } catch (e) {
+      if (context.mounted && _showVpnDenied(context, e)) return;
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppLocalizations.of(context).startFailed)),
+        );
+        _offerAlternative(context, 9, '$e');
+      }
+    }
+  }
+
   Future<void> _toggleOpenVpn(BuildContext context) async {
     try {
       if (_openvpn.state.running) {
@@ -1968,6 +2050,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _masque.connected;
       case 8:
         return _ur.state.connected;
+      case 9:
+        // Build 2209: connected is proven-only in the
+        // Qeli state itself.
+        return _qeli.state.connected;
     }
     return false;
   }
@@ -2033,6 +2119,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             (_masque.state.running && !_masque.connected);
       case 8:
         return _ur.connecting || (_ur.state.running && !_ur.state.connected);
+      case 9:
+        return _qeli.connecting ||
+            (_qeli.state.running && !_qeli.state.connected);
     }
     return false;
   }
@@ -2148,6 +2237,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // counters in the snapshot, no verdict.
         return _ur.state.countersReported
             ? _ur.state.upBytes + _ur.state.downBytes
+            : null;
+      case 9:
+        // Build 2209: the same M19 rule.
+        return _qeli.state.countersReported
+            ? _qeli.state.upBytes + _qeli.state.downBytes
             : null;
       default:
         return null;
@@ -2293,7 +2387,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   }
 
   String? _batteryLabel() {
-    for (var m = 0; m <= 8; m++) {
+    for (var m = 0; m <= 9; m++) {
       if (_engineActive(m)) {
         return (m == 1 || m == 5) ? _xrayBatteryLabel(m) : _engineLabel(m);
       }
@@ -2334,6 +2428,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     _warp,
     _masque,
     _ur,
+    _qeli,
   ];
 
   bool _batteryTickBusy = false;
@@ -2870,6 +2965,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return _toggleAether(context, _masque);
       case 8:
         return _toggleUr(context);
+      case 9:
+        return _toggleQeli(context);
     }
   }
 
@@ -2902,7 +2999,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _engineActive(5) ||
       _engineActive(6) ||
       _engineActive(7) ||
-      _engineActive(8);
+      _engineActive(8) ||
+      _engineActive(9);
 
   /// Build 2095 (verification loop, third-pass audit 2.2
   /// shell half): an engine CONNECTING counts for the
@@ -2922,7 +3020,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       _engineConnecting(5) ||
       _engineConnecting(6) ||
       _engineConnecting(7) ||
-      _engineConnecting(8);
+      _engineConnecting(8) ||
+      _engineConnecting(9);
 
   /// Build 2095 (whole-app journey audit #1): the mode whose
   /// engine is actually carrying (or starting) a session, or
@@ -2979,6 +3078,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
             _masque.exitTrace != null;
       case 8:
         return _ur.state.connected && _ur.trafficProven;
+      case 9:
+        // Build 2209: Qeli's connected is already
+        // proven-only (the service's through-tunnel proof).
+        return _qeli.state.connected;
       default:
         return false;
     }
@@ -3003,6 +3106,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_engineActive(3) || _engineConnecting(3)) return 3;
     if (_engineActive(4) || _engineConnecting(4)) return 4;
     if (_engineActive(8) || _engineConnecting(8)) return 8;
+    if (_engineActive(9) || _engineConnecting(9)) return 9;
     return null;
   }
 
@@ -3045,6 +3149,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // Build 2156: the URnetwork engine claims under its
       // EngineClaim name, like the other own-process engines.
       'urnetwork': {8},
+      // Build 2209: Qeli claims under its EngineClaim name.
+      'qeli': {9},
       // Build 2190 (LC5-1): the L3 Bridge session claims
       // 'bridge' (BridgeVpnService, its own process) and
       // is the V2Ray/WireGuard sections' session — its
@@ -3197,6 +3303,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     if (_engineActive(3)) return 'lantern';
     if (_engineActive(4)) return 'openvpn';
     if (_engineActive(8)) return 'urnetwork';
+    if (_engineActive(9)) return 'qeli';
     return null;
   }
 
@@ -3276,6 +3383,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     6 => 'WARP',
     7 => 'MASQUE',
     8 => 'URnetwork',
+    9 => 'Qeli',
     _ => 'Engine',
   };
 
@@ -3458,6 +3566,19 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           }
           if (!_masque.connected) return false;
           break;
+        case 9:
+          // Build 2209: reachable only when the owner put
+          // Qeli in the chain; the controller's gate refuses
+          // plainly while the engine is switched off.
+          if (!await _connectWithBudget(
+            m,
+            _qeli.connect(),
+            const Duration(seconds: 60),
+          )) {
+            return false;
+          }
+          if (!_qeli.state.running) return false;
+          break;
         default:
           return false;
       }
@@ -3569,6 +3690,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           stopped = await _stopAether();
         case 8:
           stopped = await _stopUr();
+        case 9:
+          stopped = await _stopQeli();
       }
     } catch (_) {
       // 2205r3 (R2-6): a failed stop is reported false —
@@ -4104,6 +4227,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       await _importOvpnLink(link);
       return;
     }
+    // Build 2209: a qeli:// link routes to the Qeli
+    // importer (same confirm-first rule above).
+    if (link.trim().toLowerCase().startsWith('qeli://')) {
+      await _importQeliLink(link);
+      return;
+    }
     await importScannedCode(context, _xray, link);
   }
 
@@ -4155,6 +4284,28 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           _tab = 1;
         });
         await importOpenVpnText(context, _openvpn, name, text);
+    }
+  }
+
+  /// A qeli:// link opened from another app (build
+  /// 2209): imports onto the Qeli list, never
+  /// auto-connects; the engine gate still applies at
+  /// connect time.
+  Future<void> _importQeliLink(String link) async {
+    if (!mounted) return;
+    if (_pausedMode != null) _cancelPause();
+    _bootstrap.cancel();
+    setState(() {
+      mode = 9;
+      _tab = 1;
+    });
+    try {
+      await _qeli.importText(link);
+    } on FormatException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
     }
   }
 
@@ -4938,6 +5089,23 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           connected: state.connected,
           badge: badge,
         );
+      case 9:
+        // Build 2209: the pin is the proven exit's country
+        // (the Lantern shape); no pin before proof.
+        final state = _qeli.state;
+        final code = state.connected && state.exitCountry.length == 2
+            ? state.exitCountry
+            : null;
+        final badge = !state.connected || state.exitLine.isEmpty
+            ? null
+            : AppLocalizations.of(context)
+                  .emberShellExit2((state.exitLine.toUpperCase()).toString());
+        return (
+          pins: <String>{},
+          selected: code,
+          connected: state.connected,
+          badge: badge,
+        );
     }
     return home;
   }
@@ -4958,6 +5126,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Build 2156: URnetwork gets its own listenable — the
     // wildcard below means MASQUE and must not swallow it.
     8 => _ur,
+    9 => _qeli,
     _ => _masque,
   };
 
@@ -5410,6 +5579,46 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           microLine: 'URNETWORK',
           onToggle: () => unawaited(_powerToggle(context, mode)),
         );
+      case 9:
+        // Build 2209: the Qeli bar — Connected only when
+        // proven; an up-but-unproven tunnel says so.
+        final state = _qeli.state;
+        final on = state.connected;
+        final busy = _qeli.connecting || (state.running && !on);
+        return (
+          on: on,
+          busy: busy,
+          stateWord: on
+              ? AppLocalizations.of(context)
+                    .emberShellConnectedVia(('Qeli').toString())
+              : state.killSwitchHeld
+              ? AppLocalizations.of(context).qeliKillSwitchHolding
+              : busy
+              ? (state.phase == 'unproven'
+                    ? AppLocalizations.of(context).emberShellTunnelUpNotProven
+                    : AppLocalizations.of(context).emberShellConnecting)
+              : AppLocalizations.of(context).emberShellNotConnected,
+          cells: [
+            (
+              label: AppLocalizations.of(context).emberLabelExit,
+              value: state.exitLine.isEmpty ? '—' : state.exitLine,
+            ),
+            (
+              label: AppLocalizations.of(context).emberLabelEndpoint,
+              value: _qeli.selected?.summary.endpoint ?? '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellUp,
+              value: state.running ? fmtRate(_qeli.upRate) : '—',
+            ),
+            (
+              label: AppLocalizations.of(context).emberShellDown,
+              value: state.running ? fmtRate(_qeli.downRate) : '—',
+            ),
+          ],
+          microLine: 'QELI',
+          onToggle: () => unawaited(_powerToggle(context, mode)),
+        );
     }
     throw StateError(
       AppLocalizations.of(context).emberShellUnknownMode((mode).toString()),
@@ -5430,12 +5639,29 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     'MASQUE',
     // Build 2156: the URnetwork engine joins the board.
     'URnetwork',
+    // Build 2209: Qeli (mode 9) — shown only while its
+    // Settings switch is on (see _visibleHomeEngineOrder).
+    'Qeli',
   ];
 
   /// The samples' engine order for the Home switcher
   /// (pro3 line / pro5 chip row), MASQUE last until build
   /// 2156 appended URnetwork after it.
-  static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8];
+  static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8, 9];
+
+  /// Build 2209: Qeli's chip exists only while the engine
+  /// is switched on in Settings (default OFF) — or while a
+  /// Qeli session is live, so a running tunnel never loses
+  /// its way back. Every other engine is always shown.
+  List<int> get _visibleHomeEngineOrder => [
+    for (final m in _homeEngineOrder)
+      if (m != 9 ||
+          mode == 9 ||
+          _xray.settings.qeliEnabled ||
+          _qeli.state.running ||
+          _qeli.connecting)
+        m,
+  ];
 
   /// Home fidelity round R1 (owner order 2026-11-23, restated
   /// 20:17 — functionality preserved, appearance rebuilt 0–100
@@ -5621,30 +5847,32 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       // reverted by order in 2159); never auto-fix.
       Widget name(int k) => Semantics(
         button: true,
-        selected: _homeEngineOrder[k] == mode,
+        selected: _visibleHomeEngineOrder[k] == mode,
         label: localizeEngineMessage(
           AppLocalizations.of(context),
-          (_engineNames[_homeEngineOrder[k]]),
+          (_engineNames[_visibleHomeEngineOrder[k]]),
         ),
         excludeSemantics: true,
-        onTap: () => _chipTap(_homeEngineOrder[k]),
+        onTap: () => _chipTap(_visibleHomeEngineOrder[k]),
         child: InkWell(
-          onTap: () => _chipTap(_homeEngineOrder[k]),
+          onTap: () => _chipTap(_visibleHomeEngineOrder[k]),
           borderRadius: BorderRadius.circular(6),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 1, vertical: 4),
             child: Text(
               localizeEngineMessage(
                 AppLocalizations.of(context),
-                (_engineNames[_homeEngineOrder[k]]),
+                (_engineNames[_visibleHomeEngineOrder[k]]),
               ),
               style: TextStyle(
                 fontSize: Ember.fontMicro,
                 letterSpacing: -0.4,
-                fontWeight: _homeEngineOrder[k] == mode
+                fontWeight: _visibleHomeEngineOrder[k] == mode
                     ? FontWeight.w600
                     : FontWeight.w400,
-                color: _homeEngineOrder[k] == mode ? Ember.orange : MapUi.dim,
+                color: _visibleHomeEngineOrder[k] == mode
+                    ? Ember.orange
+                    : MapUi.dim,
               ),
             ),
           ),
@@ -5672,7 +5900,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             row([for (var k = 0; k < 5; k++) k]),
-            row([for (var k = 5; k < _homeEngineOrder.length; k++) k]),
+            row([for (var k = 5; k < _visibleHomeEngineOrder.length; k++) k]),
           ],
         ),
       );
@@ -5684,9 +5912,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // the 2149 chip: filled, pill radius, fontSmall, the
     // selected engine in orange rim and text, every chip
     // on the same _chipTap.
+    final visibleOrder = _visibleHomeEngineOrder;
     final rows = <List<int>>[
-      _homeEngineOrder.sublist(0, 5),
-      _homeEngineOrder.sublist(5),
+      visibleOrder.sublist(0, 5),
+      visibleOrder.sublist(5),
     ];
     Widget chip(int i) => Semantics(
       button: true,
@@ -5767,6 +5996,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         _warp,
         _masque,
         _ur,
+        _qeli,
       ]),
       builder: (context, _) {
         // R1 (2026-11-23): the Home tab wears the samples'
@@ -5817,6 +6047,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     final warpMode = mode == 6;
     final masqueMode = mode == 7;
     final urMode = mode == 8;
+    final qeliMode = mode == 9;
     final pages = [
       EmberHome(
         core: core,
@@ -5827,6 +6058,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         warp: _warp,
         masque: _masque,
         ur: _ur,
+        qeli: _qeli,
         mode: mode,
         onModeChanged: (m) {
           setState(() => mode = m);
@@ -5859,6 +6091,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         AetherServersView(controller: _masque)
       else if (urMode)
         UrServersView(ur: _ur)
+      else if (qeliMode)
+        QeliServersView(qeli: _qeli)
       else
         EmberServers(
           core: core,
@@ -5882,6 +6116,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         AetherAboutView(controller: _masque)
       else if (urMode)
         UrAboutView(ur: _ur)
+      else if (qeliMode)
+        QeliStatusView(qeli: _qeli)
       else
         EmberAccounts(
           core: core,
@@ -5907,6 +6143,8 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         bootstrap: _bootstrap,
         // Build 2156: the URnetwork engine's Settings section.
         ur: _ur,
+        // Build 2209: the Qeli engine's Settings section.
+        qeli: _qeli,
       ),
     ];
     // Build 2050 (battery): hidden tabs get no tickers.
@@ -5995,6 +6233,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                         _warp,
                         _masque,
                         _ur,
+                        _qeli,
                       ]),
                       builder: (context, _) {
                         final bar = _barModel(context);

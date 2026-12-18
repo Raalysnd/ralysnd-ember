@@ -1,4 +1,5 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Build 2161 (Android TV): the app is launchable on
          leanback devices (the LEANBACK_LAUNCHER categories
          on the launcher aliases below) without REQUIRING
@@ -32,8 +33,30 @@
          Google Play, whose rules limit this permission. -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
-        xmlns:tools="http://schemas.android.com/tools"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Build 2209 (rescan2208-1218 lane B, LB1218-2): three
+         permissions library manifests merge in that no Ember
+         source uses (grep over app/lib + app/android for
+         ACCESS_LOCAL_NETWORK / SCHEDULE_EXACT_ALARM /
+         AlarmManager / setExact = 0 hits; every packaged
+         foreground service is specialUse, none is
+         systemExempted) are stripped at merge time.
+         SCHEDULE_EXACT_ALARM is a user-visible special-access
+         permission with no function here; the other two are
+         attack/consent surface with no caller. CAMERA, merged
+         in by mobile_scanner for the QR scanner, stays — it
+         is runtime-granted and load-bearing. The packaged
+         gate scripts/check-packaged-manifest.py fails CI if
+         any of the three re-enters the built APK. -->
+    <uses-permission
+        android:name="android.permission.ACCESS_LOCAL_NETWORK"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        tools:node="remove" />
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED"
+        tools:node="remove" />
     <!-- Build 2205 (scan 23): cloud backup is OFF.
              The app's stores carry credentials, server
              addresses and network history; the exclude
@@ -145,6 +168,11 @@
                      importer (ovpn_link.dart). -->
                 <data android:scheme="ovpn" />
                 <data android:scheme="openvpn" />
+                <!-- Build 2209: Qeli profile links — the
+                     Dart side routes them to the Qeli
+                     importer (qeli_link.dart), confirm-first,
+                     never auto-connect. -->
+                <data android:scheme="qeli" />
             </intent-filter>
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -335,6 +363,26 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="A VPN that carries the device's traffic through the OpenVPN core." />
         </service>
+        <!-- The Qeli engine's VPN (build 2209): the
+             litvinovtd/qeli Rust core (libqeli.so, built
+             from source in CI) drives this service's TUN
+             through its transport-core events. Main
+             process (no gomobile runtime to isolate).
+             Never up at the same time as the other
+             engines; the app turns one off before another
+             on. -->
+        <service
+            android:name=".QeliVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="A VPN that carries the device's traffic through the Qeli core." />
+        </service>
         <!-- The Quick Settings tile that turns the proxy on or off. -->
         <service
             android:name=".QuickTile"
@@ -407,6 +455,55 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Build 2209 (rescan2208-1218 lane B, LB1218-1):
+             ML Kit firelog telemetry stripped. mobile_scanner's
+             bundled ML Kit barcode engine transitively merges
+             Google's datatransport (CCT/Firebase-logging)
+             pipeline into this manifest: a backend-discovery
+             service plus JobScheduler/AlarmManager upload
+             schedulers that queue ML Kit usage/device events
+             for upload to Google (dex: MLKitLoggingOptions
+             enableFirelog=true). No Ember source declares any
+             of it; under the privacy law (no telemetry uploads,
+             no identifiers to third parties) it must not ship.
+             Google documents no ML Kit logging opt-out, so the
+             upload path is removed at merge time: no discovery
+             service = no backend to send to, no schedulers =
+             nothing wakes to flush a queue. On-device barcode
+             scanning does not depend on this pipeline.
+             KEPT, deliberately: MlKitInitProvider (initializes
+             ML Kit at process start; removing it without a
+             manual MlKit.initialize call breaks the scanner),
+             MlKitComponentDiscoveryService (its meta-data
+             registers the barcode/vision/common component
+             registrars the scanner client is built from), and
+             GoogleApiActivity (exported=false, inert Play
+             services resolution UI, carries no telemetry;
+             removing it risks ActivityNotFoundException in
+             library code paths for zero privacy gain).
+             scripts/check-packaged-manifest.py gates the built
+             APK on exactly this shape. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            tools:node="remove" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            tools:node="remove" />
+        <!-- Defence in depth (LB1218-1): no Firebase Analytics
+             SDK ships today, so these documented opt-outs are
+             inert meta-data now; if a future transitive
+             dependency merges Firebase Analytics in, collection
+             is already disabled and permanently deactivated
+             before any of its code can run. -->
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="firebase_analytics_collection_deactivated"
+            android:value="true" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

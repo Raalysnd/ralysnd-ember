@@ -168,3 +168,11 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# Build 2209 (Qeli): libqeli.so resolves its JNI entry
+# points by class name (Java_com_qeli_TransportCore_*,
+# Java_com_qeli_ConfigCore_*) — R8 must not rename or
+# shrink the com.qeli owner classes, and QeliVpnService
+# is named from the manifest + EngineClaim intents.
+-keep class com.qeli.** { *; }
+-keep class com.ralysnd.ember.QeliVpnService { *; }

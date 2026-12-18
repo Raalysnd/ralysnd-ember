@@ -1,4 +1,5 @@
 import '../../l10n/app_localizations.dart';
+
 /// Build 2095 (feature 1 — emergency mode): the pure walk
 /// behind the one-tap "try everything" flow. Engines are
 /// tried in [emergencyModeOrder] until one attempt reports
@@ -91,13 +92,16 @@ Future<bool> runEmergencyAttempt({
     await disconnectMode(runningMode);
   }
   var toggleDone = false;
-  final toggleFuture = toggle(mode).then((_) {
-    toggleDone = true;
-  }, onError: (Object _) {
-    // The toggles surface their own errors; the walk
-    // judges by the engine's active signal only.
-    toggleDone = true;
-  });
+  final toggleFuture = toggle(mode).then(
+    (_) {
+      toggleDone = true;
+    },
+    onError: (Object _) {
+      // The toggles surface their own errors; the walk
+      // judges by the engine's active signal only.
+      toggleDone = true;
+    },
+  );
   while (!toggleDone) {
     if (cancelled()) {
       await disconnectMode(mode);
@@ -167,9 +171,14 @@ Future<bool> runEmergencyAttempt({
 /// / DPI signatures) and names the alternative worth one
 /// tap. Returns (mode, label) or null when the failure does
 /// not look like blocking. Modes are the shell's.
-(int, String)? alternativeForFailure(int failedMode, String errorText, [AppLocalizations? l]) {
+(int, String)? alternativeForFailure(
+  int failedMode,
+  String errorText, [
+  AppLocalizations? l,
+]) {
   final t = errorText.toLowerCase();
-  final blocking = t.contains('timeout') ||
+  final blocking =
+      t.contains('timeout') ||
       t.contains('timed out') ||
       t.contains('handshake') ||
       t.contains('connection reset') ||
@@ -197,6 +206,8 @@ Future<bool> runEmergencyAttempt({
     case 0: // Mozilla blocked → V2Ray.
       return (1, l?.emberEmergencyTryAV2rayConfig ?? 'Try a V2Ray config');
     case 8: // URnetwork blocked → V2Ray (build 2156).
+      return (1, l?.emberEmergencyTryAV2rayConfig ?? 'Try a V2Ray config');
+    case 9: // Qeli blocked → V2Ray (build 2209).
       return (1, l?.emberEmergencyTryAV2rayConfig ?? 'Try a V2Ray config');
     default:
       return null;

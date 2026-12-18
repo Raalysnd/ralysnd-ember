@@ -428,7 +428,7 @@ void main() {
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(const MethodChannel('app/android'), null);
-      await controller.disconnect().catchError((_) {});
+      await controller.disconnect().catchError((_) => false);
       controller.dispose();
       for (var i = 0; i < 10; i++) {
         try {
@@ -482,7 +482,7 @@ void main() {
       expect(shell, contains("8 => 'URnetwork'"));
       expect(shell, contains('return _toggleUr(context);'));
       expect(shell, contains("'URnetwork',"));
-      expect(shell, contains('2, 4, 7, 8]')); // 2194: Proton removed
+      expect(shell, contains('2, 4, 7, 8, 9]')); // 2209: Qeli mode 9
     });
 
     test('starting UR stops the others; starting others stops UR', () {
@@ -508,7 +508,7 @@ void main() {
 
     test('the stored mode clamp admits 8', () {
       final settings = dartSrc('app_settings.dart');
-      expect(settings, contains('v >= 0 && v <= 8 ? v : 0')); // 2194: Proton removed
+      expect(settings, contains('v >= 0 && v <= 9 ? v : 0')); // 2209: mode 9 reused by Qeli
     });
   });
 

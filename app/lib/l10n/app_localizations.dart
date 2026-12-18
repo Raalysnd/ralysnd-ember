@@ -25100,6 +25100,258 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'SKIPPED'**
   String get cfDoctorVerdictSkipped;
+
+  /// No description provided for @emberUrnetworkPageOfTotal.
+  ///
+  /// In en, this message translates to:
+  /// **' of {total}'**
+  String emberUrnetworkPageOfTotal(String total);
+
+  /// No description provided for @emberAccountsExportedConfig.
+  ///
+  /// In en, this message translates to:
+  /// **'config'**
+  String get emberAccountsExportedConfig;
+
+  /// No description provided for @emberAccountsExportedConfigs.
+  ///
+  /// In en, this message translates to:
+  /// **'configs'**
+  String get emberAccountsExportedConfigs;
+
+  /// No description provided for @ember2196UsageRankingTraffic.
+  ///
+  /// In en, this message translates to:
+  /// **'{total} · up {up} · down {down}'**
+  String ember2196UsageRankingTraffic(String total, String up, String down);
+
+  /// No description provided for @arenaLaneLatency.
+  ///
+  /// In en, this message translates to:
+  /// **'Lat {ms}ms'**
+  String arenaLaneLatency(String ms);
+
+  /// No description provided for @arenaLaneReach.
+  ///
+  /// In en, this message translates to:
+  /// **'Reach {ms}ms'**
+  String arenaLaneReach(String ms);
+
+  /// No description provided for @arenaLaneUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Up {percent}%'**
+  String arenaLaneUp(String percent);
+
+  /// No description provided for @emberSettingsQeliEngine.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli engine'**
+  String get emberSettingsQeliEngine;
+
+  /// No description provided for @emberSettingsServesQeliProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.'**
+  String get emberSettingsServesQeliProfiles;
+
+  /// No description provided for @qeliConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get qeliConnected;
+
+  /// No description provided for @qeliUnproven.
+  ///
+  /// In en, this message translates to:
+  /// **'Tunnel up — traffic unproven'**
+  String get qeliUnproven;
+
+  /// No description provided for @qeliConnecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Connecting…'**
+  String get qeliConnecting;
+
+  /// No description provided for @qeliFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get qeliFailed;
+
+  /// No description provided for @qeliNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get qeliNotConnected;
+
+  /// No description provided for @qeliKillSwitchHolding.
+  ///
+  /// In en, this message translates to:
+  /// **'Kill switch holding — traffic is blocked'**
+  String get qeliKillSwitchHolding;
+
+  /// No description provided for @qeliNoProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'No Qeli profile yet. Import a qeli:// link from your server panel.'**
+  String get qeliNoProfile;
+
+  /// No description provided for @qeliProfiles.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli profiles'**
+  String get qeliProfiles;
+
+  /// No description provided for @qeliImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get qeliImport;
+
+  /// No description provided for @qeliImportHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste a qeli:// link or a [qeli] INI config'**
+  String get qeliImportHint;
+
+  /// No description provided for @qeliAddManual.
+  ///
+  /// In en, this message translates to:
+  /// **'Add manually'**
+  String get qeliAddManual;
+
+  /// No description provided for @qeliPinnedKey.
+  ///
+  /// In en, this message translates to:
+  /// **'pinned key'**
+  String get qeliPinnedKey;
+
+  /// No description provided for @qeliTofu.
+  ///
+  /// In en, this message translates to:
+  /// **'trust on first use'**
+  String get qeliTofu;
+
+  /// No description provided for @qeliTofuNote.
+  ///
+  /// In en, this message translates to:
+  /// **'No server key: the first connection pins the server identity (trust on first use).'**
+  String get qeliTofuNote;
+
+  /// No description provided for @qeliSplitTunnel.
+  ///
+  /// In en, this message translates to:
+  /// **'split tunnel'**
+  String get qeliSplitTunnel;
+
+  /// No description provided for @qeliPing.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping'**
+  String get qeliPing;
+
+  /// No description provided for @qeliPingFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Ping failed'**
+  String get qeliPingFailed;
+
+  /// No description provided for @qeliSelect.
+  ///
+  /// In en, this message translates to:
+  /// **'Select'**
+  String get qeliSelect;
+
+  /// No description provided for @qeliShareLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy link'**
+  String get qeliShareLink;
+
+  /// No description provided for @qeliLinkCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'qeli:// link copied'**
+  String get qeliLinkCopied;
+
+  /// No description provided for @qeliDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get qeliDelete;
+
+  /// No description provided for @qeliDeleteLive.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile is live — disconnect before deleting it.'**
+  String get qeliDeleteLive;
+
+  /// No description provided for @qeliCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get qeliCancel;
+
+  /// No description provided for @qeliName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get qeliName;
+
+  /// No description provided for @qeliServerHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Server host'**
+  String get qeliServerHost;
+
+  /// No description provided for @qeliPort.
+  ///
+  /// In en, this message translates to:
+  /// **'Port'**
+  String get qeliPort;
+
+  /// No description provided for @qeliUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User'**
+  String get qeliUser;
+
+  /// No description provided for @qeliPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'Password'**
+  String get qeliPassword;
+
+  /// No description provided for @qeliServerKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Server key (hex, optional)'**
+  String get qeliServerKey;
+
+  /// No description provided for @qeliObfsKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Obfs key (optional)'**
+  String get qeliObfsKey;
+
+  /// No description provided for @qeliAbout.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.'**
+  String get qeliAbout;
+
+  /// No description provided for @qeliCoreMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli core is missing from this build.'**
+  String get qeliCoreMissing;
+
+  /// No description provided for @qeliLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli log'**
+  String get qeliLog;
 }
 
 class _AppLocalizationsDelegate

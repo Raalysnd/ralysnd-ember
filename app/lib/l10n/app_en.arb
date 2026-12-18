@@ -6619,17 +6619,50 @@
   "emberShellServers": "SERVERS",
   "emberShellProfile": "PROFILE",
   "emberBatteryReportMeasuredOf": "Measured in {measured} of {sessions} sessions",
-  "@emberBatteryReportMeasuredOf": {"placeholders": {"measured": {"type": "String"}, "sessions": {"type": "String"}}},
+  "@emberBatteryReportMeasuredOf": {
+    "placeholders": {
+      "measured": {
+        "type": "String"
+      },
+      "sessions": {
+        "type": "String"
+      }
+    }
+  },
   "emberBatteryReportChargingExcluded": "{count} charging session(s) excluded from drain",
-  "@emberBatteryReportChargingExcluded": {"placeholders": {"count": {"type": "String"}}},
+  "@emberBatteryReportChargingExcluded": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "emberBatteryReportIncompleteSessions": "{count} incomplete session(s) (app stopped)",
-  "@emberBatteryReportIncompleteSessions": {"placeholders": {"count": {"type": "String"}}},
+  "@emberBatteryReportIncompleteSessions": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "emberBatteryReportLastSession": "Last session {date}",
-  "@emberBatteryReportLastSession": {"placeholders": {"date": {"type": "String"}}},
+  "@emberBatteryReportLastSession": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
   "emberBatteryReportRateNeedsMore": "Per-hour rate appears after 30 min of measured sessions",
   "emberBatteryReportHistoryWindow": "History keeps the last 90 days (up to 200 sessions).",
   "emberProfileRowMoreActions": "More actions for {name}",
-  "@emberProfileRowMoreActions": {"placeholders": {"name": {"type": "String"}}},
+  "@emberProfileRowMoreActions": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "emberStageStartingCore": "Starting the core…",
   "emberStageFailed": "Failed",
   "emberStageVerifyingTunnel": "Verifying the tunnel…",
@@ -6647,30 +6680,78 @@
   "emberStageStopped": "Stopped",
   "emberStageEngineCrashed": "Engine crashed",
   "emberStageEngineExited": "Engine exited (code {code})",
-  "@emberStageEngineExited": {"placeholders": {"code": {"type": "String"}}},
+  "@emberStageEngineExited": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "emberSettingsAutomaticRefresh": "Automatic refresh",
   "emberSettingsAutomaticRefreshSub": "Master switch: periodically refresh subscriptions (and URnetwork accounts) while the app is open; missed refreshes catch up when you return. Off means nothing refreshes on its own.",
   "emberSettingsSubPipeline": "Subscription update pipeline",
   "emberSettingsSubPipelineSub": "After each refresh: test the new configs, delete the dead ones, sort by delay, and drop duplicate copies.",
   "emberImportFromLinkTitle": "Import from link?",
   "emberImportFromLinkMessage": "Another app sent Ember a {scheme} link{hostPart}{countPart}. Import it? Nothing connects automatically.",
-  "@emberImportFromLinkMessage": {"placeholders": {"scheme": {"type": "String"}, "hostPart": {"type": "String"}, "countPart": {"type": "String"}}},
+  "@emberImportFromLinkMessage": {
+    "placeholders": {
+      "scheme": {
+        "type": "String"
+      },
+      "hostPart": {
+        "type": "String"
+      },
+      "countPart": {
+        "type": "String"
+      }
+    }
+  },
   "emberImportLinkHostPart": " for {host}",
-  "@emberImportLinkHostPart": {"placeholders": {"host": {"type": "String"}}},
+  "@emberImportLinkHostPart": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "emberImportLinkCountPart": " ({count} profile(s))",
-  "@emberImportLinkCountPart": {"placeholders": {"count": {"type": "String"}}},
+  "@emberImportLinkCountPart": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "emberImportThisFileTitle": "Import this file?",
   "emberImportThisFileMessage": "Another app sent Ember \"{name}\". Import it? Nothing connects automatically.",
-  "@emberImportThisFileMessage": {"placeholders": {"name": {"type": "String"}}},
+  "@emberImportThisFileMessage": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "emberImportInsecureWarning": "{count} imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.",
-  "@emberImportInsecureWarning": {"placeholders": {"count": {"type": "String"}}},
+  "@emberImportInsecureWarning": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "emberServersDirectScan": "Direct scan",
   "emberProbeExposureWarning": "This scan connects directly, outside the tunnel: your network can see the server addresses and names being tested.",
   "emberAccountsBalancerReserves": "Balancer reserves",
   "emberAccountsBalancerReservesSub": "Held back from the pool. A reserve takes over when a member is quarantined after repeated failures. At least 2 configs stay in the pool.",
   "emberAccountsReservesNone": "Reserves: none held back",
   "emberAccountsReservesHeldBack": "Reserves: {count} held back",
-  "@emberAccountsReservesHeldBack": {"placeholders": {"count": {"type": "String"}}},
+  "@emberAccountsReservesHeldBack": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "emberAccountsPickReserves": "Pick reserves",
   "emberRegionhopLocationWord": "LOCATION",
   "emberRegionhopLocationsWord": "LOCATIONS",
@@ -6684,36 +6765,90 @@
   "arenaWillUpdate": "For this race, the race will update:",
   "arenaAndUpdate": "And update:",
   "arenaInstallSuffix": "{name} — Install",
-  "@arenaInstallSuffix": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaInstallSuffix": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaUpdateSuffix": "{name} — Update",
-  "@arenaUpdateSuffix": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaUpdateSuffix": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaPrepNote": "Everything goes on your own Cloudflare account. A panel that fails to install sits out and the others go on.",
   "arenaPrepareAndStart": "Prepare and start",
   "arenaPanelRace": "Panel race",
   "arenaPanelRaceSub": "Every panel on one clean IP — the best one wins.",
   "arenaIntro": "Every installed panel, one clean IP, measured for real. The race compares panels — not the addresses each one hands out — and the best one wins.",
   "arenaLastWinner": "Last winner: {name}",
-  "@arenaLastWinner": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaLastWinner": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaFullRace": "Full race: adds speed and stability rounds.",
   "arenaQuickRace": "Quick race: qualify, latency and reach.",
   "arenaRunRace": "Run the race",
   "arenaLanes": "Lanes",
   "arenaWinnerSuffix": "{name} — Winner",
-  "@arenaWinnerSuffix": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaWinnerSuffix": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaRedeployed": "Redeployed — run the race again.",
   "arenaRedeploying": "Redeploying…",
   "arenaRedeploy": "Redeploy {name}",
-  "@arenaRedeploy": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaRedeploy": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaResults": "Results",
   "arenaRacedOnCleanIp": "Raced on one clean IP: {ip}",
-  "@arenaRacedOnCleanIp": {"placeholders": {"ip": {"type": "String"}}},
+  "@arenaRacedOnCleanIp": {
+    "placeholders": {
+      "ip": {
+        "type": "String"
+      }
+    }
+  },
   "arenaNoCleanIp": "No clean IP held steady; each panel raced on its own address.",
   "arenaBestPanel": "Best panel: {name}",
-  "@arenaBestPanel": {"placeholders": {"name": {"type": "String"}}},
+  "@arenaBestPanel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "arenaScore": "Score {score} / 100",
-  "@arenaScore": {"placeholders": {"score": {"type": "String"}}},
+  "@arenaScore": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
   "arenaMedianSuffix": " · median {ms}ms",
-  "@arenaMedianSuffix": {"placeholders": {"ms": {"type": "String"}}},
+  "@arenaMedianSuffix": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
   "arenaCopyWinnerConfig": "Copy winner config",
   "arenaSaveWinnerConnect": "Save winner & connect",
   "arenaSavedConnected": "Saved & connected",
@@ -6739,9 +6874,21 @@
   "arenaErrorNotStarted": "The race did not start.",
   "arenaErrorNoResult": "The race ended with no result — no panel produced a result.",
   "arenaErrorFailed": "The race failed: {error}",
-  "@arenaErrorFailed": {"placeholders": {"error": {"type": "String"}}},
+  "@arenaErrorFailed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "arenaErrorNoInstaller": "No installer for {code}.",
-  "@arenaErrorNoInstaller": {"placeholders": {"code": {"type": "String"}}},
+  "@arenaErrorNoInstaller": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
   "arenaErrorFetchConfigs": "Could not fetch configs.",
   "emberSettingsUnencryptedRuleset": "Unencrypted rule-set",
   "emberSettingsThisRulesetAddressUses": "This rule-set address uses plain http, not https. Anyone on the network path could replace the routing rules it returns. Import it only if you trust this network.",
@@ -6774,17 +6921,53 @@
   "profileShadowTlsUnsupported": "This ShadowTLS plugin cannot be fronted (unsupported version) — the profile connects without it.",
   "profileShadowTlsNoHost": "This ShadowTLS plugin has no host= value — it cannot be fronted until one is set.",
   "profileShadowTlsNoPassword": "This ShadowTLS v{version} plugin has no password= value — it cannot be fronted until one is set.",
-  "@profileShadowTlsNoPassword": {"placeholders": {"version": {"type": "String"}}},
+  "@profileShadowTlsNoPassword": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
   "profileShadowTlsFrontOn": "ShadowTLS v{version} front (host {host}) — applied by the sing-box engine while ShadowTLS fronting is on in Settings. TCP only.",
-  "@profileShadowTlsFrontOn": {"placeholders": {"version": {"type": "String"}, "host": {"type": "String"}}},
+  "@profileShadowTlsFrontOn": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "profileShadowTlsFrontOff": "ShadowTLS v{version} front (host {host}) — NOT applied while ShadowTLS fronting is off in Settings; the profile connects without it.",
-  "@profileShadowTlsFrontOff": {"placeholders": {"version": {"type": "String"}, "host": {"type": "String"}}},
+  "@profileShadowTlsFrontOff": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "profileEchConfigListBase64": "ECH config list (base64)",
   "profileSkipCertVerification": "Skip certificate verification (insecure)",
   "profileNotAppliedByEngine": "Not applied by the engine: {fields}.",
-  "@profileNotAppliedByEngine": {"placeholders": {"fields": {"type": "String"}}},
+  "@profileNotAppliedByEngine": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "profileNaiveUnapplied": "Link parameters the engine cannot apply: {fields}. They are kept and shared, but the session runs without them.",
-  "@profileNaiveUnapplied": {"placeholders": {"fields": {"type": "String"}}},
+  "@profileNaiveUnapplied": {
+    "placeholders": {
+      "fields": {
+        "type": "String"
+      }
+    }
+  },
   "profileTrustTunnelSni": "SNI (server name)",
   "profileTrustTunnelAntiDpi": "Anti-DPI (TLS fragment)",
   "profileTrustTunnelAntiDpiHttp3": "Anti-DPI fragmentation does not apply to HTTP/3 (QUIC has no TLS records to fragment).",
@@ -6795,25 +6978,91 @@
   "aetherTestedAutomatically": "Tested automatically",
   "cloudflareNoConfigsCameBack": "No configs came back.",
   "cloudflareConfigsReceived": "{count} configs received",
-  "@cloudflareConfigsReceived": {"placeholders": {"count": {"type": "String"}}},
+  "@cloudflareConfigsReceived": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "cloudflareUsageLine": "{script}: {requests} requests, {errors} errors",
-  "@cloudflareUsageLine": {"placeholders": {"script": {"type": "String"}, "requests": {"type": "String"}, "errors": {"type": "String"}}},
+  "@cloudflareUsageLine": {
+    "placeholders": {
+      "script": {
+        "type": "String"
+      },
+      "requests": {
+        "type": "String"
+      },
+      "errors": {
+        "type": "String"
+      }
+    }
+  },
   "cloudflareUsageBreakdown": "{status}: {requests} requests, {errors} errors · {subrequests} subrequests · CPU p99 {cpu} ms",
-  "@cloudflareUsageBreakdown": {"placeholders": {"status": {"type": "String"}, "requests": {"type": "String"}, "errors": {"type": "String"}, "subrequests": {"type": "String"}, "cpu": {"type": "String"}}},
+  "@cloudflareUsageBreakdown": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      },
+      "requests": {
+        "type": "String"
+      },
+      "errors": {
+        "type": "String"
+      },
+      "subrequests": {
+        "type": "String"
+      },
+      "cpu": {
+        "type": "String"
+      }
+    }
+  },
   "cloudflareErrorsLast24": "Errors in the last 24 hours: {total} (worst hour {hour}: {worst})",
-  "@cloudflareErrorsLast24": {"placeholders": {"total": {"type": "String"}, "hour": {"type": "String"}, "worst": {"type": "String"}}},
+  "@cloudflareErrorsLast24": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "hour": {
+        "type": "String"
+      },
+      "worst": {
+        "type": "String"
+      }
+    }
+  },
   "cloudflareUpdateOnCloudflare": "Update on Cloudflare",
   "cloudflareInstallOnCloudflare": "Install on Cloudflare",
   "iranStopCaps": "STOP",
   "iranRetryLowerMtu": "Retry with lower MTU ({mtu})",
-  "@iranRetryLowerMtu": {"placeholders": {"mtu": {"type": "String"}}},
+  "@iranRetryLowerMtu": {
+    "placeholders": {
+      "mtu": {
+        "type": "String"
+      }
+    }
+  },
   "warpPingIdentityError": "The Warp ping identity could not be made — Ping needs one before it can measure. Check the connection and try again.",
   "warpPingCountry": "Ping {country}",
-  "@warpPingCountry": {"placeholders": {"country": {"type": "String"}}},
+  "@warpPingCountry": {
+    "placeholders": {
+      "country": {
+        "type": "String"
+      }
+    }
+  },
   "dpiBestCaps": "BEST",
   "dpiQuickMs": "quick ms",
   "dpiForgetNetwork": "Forget {network}",
-  "@dpiForgetNetwork": {"placeholders": {"network": {"type": "String"}}},
+  "@dpiForgetNetwork": {
+    "placeholders": {
+      "network": {
+        "type": "String"
+      }
+    }
+  },
   "appLockBackspace": "Backspace",
   "shellTrustTunnelOff": "TrustTunnel is off. Enable the TrustTunnel engine in Settings to connect this config.",
   "psiphonMethodAuto": "Auto (ladder)",
@@ -6847,11 +7096,29 @@
   "combineStartScan": "Start scan",
   "combineScanning": "Scanning clean Cloudflare IPs…",
   "combineScanningProgress": "Scanning clean Cloudflare IPs… {done} of {total}",
-  "@combineScanningProgress": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+  "@combineScanningProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "combineBuilding": "Building combinations…",
   "combineMeasuring": "Measuring combinations…",
   "combineMeasuringProgress": "Measuring combinations… {done} of {total}",
-  "@combineMeasuringProgress": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+  "@combineMeasuringProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "combineFiling": "Filing the healthy ones…",
   "combineDoneStatus": "Done.",
   "combineFailedStatus": "Failed.",
@@ -6862,14 +7129,35 @@
   "combineCombinedMeasured": "Combined and measured",
   "combineCleanIpsAnswered": "Clean IPs that answered",
   "combineAnsweredOfTried": "{answered} of {tried} tried",
-  "@combineAnsweredOfTried": {"placeholders": {"answered": {"type": "String"}, "tried": {"type": "String"}}},
+  "@combineAnsweredOfTried": {
+    "placeholders": {
+      "answered": {
+        "type": "String"
+      },
+      "tried": {
+        "type": "String"
+      }
+    }
+  },
   "combineCombinationsBuilt": "Combinations built",
   "combineHealthyFiled": "Healthy — filed and transferred",
   "combineCombinedGroup": "Combined group",
   "combineMoreCount": "+{count} more",
-  "@combineMoreCount": {"placeholders": {"count": {"type": "String"}}},
+  "@combineMoreCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "combineDelayMs": "{ms}ms",
-  "@combineDelayMs": {"placeholders": {"ms": {"type": "String"}}},
+  "@combineDelayMs": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
   "combineOpenConnectionList": "Open connection list",
   "combineNothingToCombine": "Nothing to combine",
   "combineDiagEmptyBase": "The base config is empty — pick a config first.",
@@ -6878,12 +7166,30 @@
   "combineDiagTunnelRunning": "A tunnel is up, and scanning from inside it measures the tunnel, not the line. Disconnect and scan again.",
   "combineDiagNoneTested": "No IP was tested — check the device connection and try again.",
   "combineDiagNoneAnswered": "None of the {count} IPs tested answered. The line may have just blocked the Cloudflare range — try again, or raise the count so a working address is found.",
-  "@combineDiagNoneAnswered": {"placeholders": {"count": {"type": "String"}}},
+  "@combineDiagNoneAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "combineDiagNoCombinations": "Working IPs were found, but no combination could be built — the group had no configs to combine.",
   "combineDiagNoneHealthy": "{count} combinations were built, but none answered. The base config itself probably does not work on this line — check it, then try again.",
-  "@combineDiagNoneHealthy": {"placeholders": {"count": {"type": "String"}}},
+  "@combineDiagNoneHealthy": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0001": "State refresh failed: {a}",
-  "@engineText0001": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0001": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0002": "Another engine did not stop, so this engine was not started. Disconnect it first, then connect again.",
   "engineText0003": "all WARP protocols were recently blocked on this network; try again later",
   "engineText0004": "a WARP identity could not be made on this network",
@@ -6892,37 +7198,97 @@
   "engineText0007": "the engine said this tunnel was validated, but no data passed this app's own check and the exit check never answered — the connection was not started",
   "engineText0008": "the VPN tunnel did not come up",
   "engineText0009": "{a} — the saved identity was refused; use Reset identity on this page to register a fresh one.",
-  "@engineText0009": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0009": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0010": "the engine failed ({a})",
-  "@engineText0010": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0010": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0011": "the engine exited before connecting",
   "engineText0012": "the tunnel answered, but not through WARP (warp=off)",
   "engineText0013": "the engine exited before its data could be proven",
   "engineText0014": "The VPN tunnel did not stop: {a}",
-  "@engineText0014": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0014": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0015": "The engine did not stop: {a}",
-  "@engineText0015": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0015": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0016": "Disconnect did not finish — the session may still be running. Try Disconnect again.",
   "engineText0017": "disconnect before scanning",
   "engineText0018": "aether state unavailable",
   "engineText0019": "version {a} is not published yet",
-  "@engineText0019": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0019": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0020": "HTTP {a}",
-  "@engineText0020": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0020": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0021": "The settings file could not be read, so the restore was not applied.",
   "engineText0022": "settings file unreadable — saves are paused so the original is not overwritten",
   "engineText0023": "Pinging {a} Cloudflare IPs…",
-  "@engineText0023": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0023": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0024": "Real test of {a} IPs with the base config…",
-  "@engineText0024": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0024": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0025": "Speed of the top {a}…",
-  "@engineText0025": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0025": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0026": "Installing…",
   "engineText0027": "Getting configs…",
   "engineText0028": "Retrying…",
   "engineText0029": "Config fetch failed.",
   "engineText0030": "{a} configs",
-  "@engineText0030": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0030": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0031": "No config answered on the clean IP; everyone races on their own address.",
   "engineText0032": "Finding a clean IP…",
   "engineText0033": "Choosing a test config…",
@@ -6950,53 +7316,152 @@
   "engineText0055": "Config Studio: no config made for the arena user.",
   "engineText0056": "Config Studio: the arena user’s subscription had no config.",
   "engineText0057": "Config Studio: http_{a}.",
-  "@engineText0057": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0057": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0058": "Config Studio: network — the worker did not answer.",
   "engineText0059": "The MLM panel answered HTTP {a}.",
-  "@engineText0059": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0059": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0060": "The MLM panel refused the arena user.",
   "engineText0061": "The MLM panel gave the arena user no config.",
   "engineText0062": "Unknown panel.",
   "engineText0063": "No {a} worker on this account.",
-  "@engineText0063": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0063": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0064": "No BPB worker or subscription path on this account.",
   "engineText0065": "Subscription answered HTTP {a}.",
-  "@engineText0065": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0065": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0066": "Subscription fetch failed.",
   "engineText0067": "No Edge worker or UUID on this account.",
   "engineText0068": "No Nahan worker on this account.",
   "engineText0069": "No Netra worker or subscription path on this account.",
   "engineText0070": "{a} is reachable: DNS, TCP, TLS and HTTP all passed.",
-  "@engineText0070": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0070": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0071": "{a} failed at the {b} stage: {c}",
-  "@engineText0071": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0071": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0072": "The assistant is not allowed to read Ember's state. Turn on \"Assistant can check\" in Settings to allow {a}.",
-  "@engineText0072": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0072": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0073": "The assistant is not allowed to change Ember's connection. Turn on \"Assistant can switch exits\" in Settings to allow {a}.",
-  "@engineText0073": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0073": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0074": "the name resolves",
   "engineText0075": "the name does not resolve",
   "engineText0076": "a TCP connection to port {a} opens",
-  "@engineText0076": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0076": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0077": "no TCP connection to port {a}",
-  "@engineText0077": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0077": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0078": "the TLS handshake completes",
   "engineText0079": "the TLS handshake fails",
   "engineText0080": "the server answers HTTP {a}",
-  "@engineText0080": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0080": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0081": "no HTTP response arrives",
   "engineText0082": "Switched the exit to {a}.",
-  "@engineText0082": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0082": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0083": "The engine did not accept the switch to {a}.",
-  "@engineText0083": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0083": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0084": "Could not save to disk — changes are kept only until the app closes.",
   "engineText0085": "The saved data was damaged and could not be read, so this section started fresh. The damaged file was kept aside.",
   "engineText0086": "The saved data could not be read, so changes are kept in memory only — the original file is not overwritten.",
   "engineText0087": "The device vault could not store your credentials, so changes are not being saved to disk (no unencrypted fallback). Saving again will retry the vault.",
   "engineText0088": "bad DNS query: {a}/{b}",
-  "@engineText0088": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0088": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0089": "bad DNS label: {a}",
-  "@engineText0089": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0089": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0090": "bad DNS name",
   "engineText0091": "bad DNS pointer",
   "engineText0092": "bad DNS label",
@@ -7020,21 +7485,81 @@
   "engineText0110": "no DATA measure wired",
   "engineText0111": "CFNet is off (build 2176: diagnosis only, DEFAULT OFF)",
   "engineText0112": "GraphQL: {a}",
-  "@engineText0112": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0112": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0113": "This account has no workers.dev subdomain yet.",
   "engineText0114": "Could not create a workers.dev subdomain. Create one in the Cloudflare dashboard.",
   "engineText0115": "{a} for \"{b}\".",
-  "@engineText0115": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0115": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0116": "{a} for \"{b}\" ({c}).",
-  "@engineText0116": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0116": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0117": "Could not write the KV value (HTTP {a}): {b}",
-  "@engineText0117": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0117": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0118": "Uploading the Worker failed (HTTP {a}): {b}",
-  "@engineText0118": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0118": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0119": "Could not enable the Worker address (HTTP {a})",
-  "@engineText0119": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0119": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0120": "HTTP {a}: {b}",
-  "@engineText0120": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0120": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0121": "Token is empty",
   "engineText0122": "Cloudflare could not be reached reliably. This network may be blocked or slow.",
   "engineText0123": "The credentials were rejected. If you entered a Global API Key, add the account email too.",
@@ -7043,36 +7568,129 @@
   "engineText0126": "This Cloudflare account is already added.",
   "engineText0127": "Secure device storage is unavailable.",
   "engineText0128": "Cloudflare error {a}",
-  "@engineText0128": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0128": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0129": "Could not fetch {a} (HTTP {b}).",
-  "@engineText0129": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0129": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0130": "Response from {a} is larger than the {b}-byte cap.",
-  "@engineText0130": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0130": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0131": "No commits for {a}/{b} {c}.",
-  "@engineText0131": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0131": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0132": "The latest {a}/{b} release has no {c}.",
-  "@engineText0132": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0132": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0133": "no asset loader for {a}",
-  "@engineText0133": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0133": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0134": "Your Cloudflare account has reached its D1 database limit (max 10 on the Free plan), and none of the existing ones belong to {a}, so a new one can't be created.\n\nExisting databases on this account:\n{b}\n\nDelete one you don't need at dash.cloudflare.com -> Workers & Pages -> D1, then try deploying again.",
-  "@engineText0134": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0134": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0135": "This MLM panel is managed by Config Studio; deploy it from Studio, not here.",
   "engineText0136": "Spider's new code no longer has a place for {a} — not installed.",
-  "@engineText0136": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0136": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0137": "The code received is not Spider's Worker.",
   "engineText0138": "The code received is not Nova.",
   "engineText0139": "Nova's code does not match the developer's own SHA-256; not installed.",
   "engineText0140": "Nova did not take a password after the install ({a})",
-  "@engineText0140": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0140": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0141": "The code received is not Netra.",
   "engineText0142": "The code received is not Gozargah.",
   "engineText0143": "Gozargah did not answer after the install. ({a})",
-  "@engineText0143": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0143": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0144": "Could not secure the Gozargah panel (HTTP {a}).",
-  "@engineText0144": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0144": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0145": "Could not upload the Gemini exit worker.",
   "engineText0146": "Could not upload the Gemini exit worker ({a}).",
-  "@engineText0146": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0146": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0147": "The gateway id is not valid.",
   "engineText0148": "The Worker address is not valid.",
   "engineText0149": "The tunnel path is not valid.",
@@ -7080,9 +7698,21 @@
   "engineText0151": "The gateway is not installed on this account.",
   "engineText0152": "Zeus has no deployer in Ember, so there is no install to fetch configs from.",
   "engineText0153": "No config fetch for panel {a}.",
-  "@engineText0153": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0153": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0154": "Gateway fetch is blocked: Ember holds no shared gateway record (no registry key GW, no wsPath, no connected-panel ids), so the donor pull that builds {a} links has nothing to read.",
-  "@engineText0154": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0154": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0155": "No configs came back.",
   "engineText0156": "The Netra panel is not installed on this account.",
   "engineText0157": "Netra's subscription was empty.",
@@ -7092,27 +7722,75 @@
   "engineText0161": "Gozargah gave no subscription token.",
   "engineText0162": "Gozargah's subscription was empty.",
   "engineText0163": "Could not sign in to Nova (HTTP {a}).",
-  "@engineText0163": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0163": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0164": "The Nova panel is not installed on this account.",
   "engineText0165": "Nova's subscription was empty.",
   "engineText0166": "The Spider panel is not installed on this account.",
   "engineText0167": "Registry read failed (HTTP {a}): {b}",
-  "@engineText0167": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0167": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0168": "Could not create the panel registry namespace.",
   "engineText0169": "Registry write failed (HTTP {a}): {b}",
-  "@engineText0169": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0169": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0170": "unknown account URL field: {a}",
-  "@engineText0170": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0170": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0171": "Checking the subdomain…",
   "engineText0172": "Uploading the worker…",
   "engineText0173": "Uploading the worker failed (HTTP {a}).",
-  "@engineText0173": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0173": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0174": "Enabling the address…",
   "engineText0175": "Could not enable the worker address (HTTP {a}).",
-  "@engineText0175": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0175": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0176": "Ready. From now on the WireGuard, WARP-in-WARP and MASQUE identity is made through your own worker.",
   "engineText0177": "Cloudflare rate-limited this request (HTTP {a}). Try again in a minute.",
-  "@engineText0177": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0177": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0178": "Worker setup failed.",
   "engineText0179": "Bad answer from the WARP API",
   "engineText0180": "no device id in the answer",
@@ -7126,145 +7804,568 @@
   "engineText0188": "the TUN mode is not available here",
   "engineText0189": "Mozilla could not connect.",
   "engineText0190": "Mozilla did not reach a running state (phase: {a}).",
-  "@engineText0190": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0190": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0191": "mozilla setOn(false) timed out in phase {a}",
-  "@engineText0191": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0191": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0192": "connection test did not answer",
   "engineText0193": "Mozilla session running — {a}; {b}.",
-  "@engineText0193": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0193": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0194": "{a} is missing",
-  "@engineText0194": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0194": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0195": "exit code {a}",
-  "@engineText0195": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0195": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0196": "Lantern did not connect in four minutes. Try again a little later — the first server list is needed only once, and later connects take seconds.",
   "engineText0197": "Smart routing could not be changed: {a}",
-  "@engineText0197": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0197": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0198": "VIP · {a}",
-  "@engineText0198": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0198": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0199": "Switching the Lantern server failed: {a}",
-  "@engineText0199": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0199": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0200": "Adding your private server failed: {a}",
-  "@engineText0200": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0200": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0201": "Your private server was not confirmed by the Lantern core — check the key and try again.",
   "engineText0202": "Another engine did not stop, so Lantern was not started. Disconnect it first, then connect again.",
   "engineText0203": "Lantern connected, but no traffic has moved yet — the session is unproven.",
   "engineText0204": "Lantern did not stop: {a}",
-  "@engineText0204": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0204": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0205": "Lantern did not stop — the session may still be running. Try Disconnect again.",
   "engineText0206": "Starting the core…",
   "engineText0207": "Tunnel up — traffic not proven",
   "engineText0208": "lantern state unavailable",
   "engineText0209": "Config Studio: {a}.",
-  "@engineText0209": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0209": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0210": "Could not reach the Lantern server at {a}:{b} ({c}). Check your connection and try again.",
-  "@engineText0210": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0210": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0211": "Could not reach the Lantern server at {a}:{b}. Check your connection and try again.",
-  "@engineText0211": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0211": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0212": "Domain",
   "engineText0213": "Fallback group: switched to {a} (another group).",
-  "@engineText0213": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0213": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0214": "Fallback group: switched to {a} (same group).",
-  "@engineText0214": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0214": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0215": "Import warning: {a}. The rest of the subscription imported normally.",
-  "@engineText0215": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0215": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0216": "Inbound tag",
   "engineText0217": "Installed",
   "engineText0218": "Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker",
   "engineText0219": "Making a WARP identity is filtered on this network — the WARP identity could not be made directly or through the worker ({a})",
-  "@engineText0219": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0219": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0220": "Making a WARP identity is filtered on this network.",
   "engineText0221": "Network",
   "engineText0222": "Port",
   "engineText0223": "Protocol",
   "engineText0224": "Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists.",
-  "@engineText0224": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0224": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0225": "Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists; {d} entries were skipped ({e}).",
-  "@engineText0225": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0225": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0226": "Rule-set imported: {a} rule value(s) from {b} of {c} entries added to the custom routing lists; {d} entry was skipped ({e}).",
-  "@engineText0226": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0226": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0227": "Switching the Lantern server was not confirmed — the session is still on {a}.",
-  "@engineText0227": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0227": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0228": "The WARP identity could not be made",
   "engineText0229": "The WARP identity could not be made ({a})",
-  "@engineText0229": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0229": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0230": "The Warp ping identity could not be made ({a}) — Ping-all needs one before it can measure. Check the connection and try again.",
-  "@engineText0230": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0230": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0231": "The Warp ping identity could not be made — Ping-all needs one before it can measure. Check the connection and try again.",
   "engineText0232": "The server answered HTTP {a} ({b}) for {c} — the link may be wrong or expired.",
-  "@engineText0232": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0232": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0233": "The server answered HTTP {a} for {b} — the link may be wrong or expired.",
-  "@engineText0233": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0233": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0234": "This config points at external files ({a}) that are not inside it. Re-export it with the certificates and keys inlined (<ca>, <cert>, <key> blocks) and import that file.",
-  "@engineText0234": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0234": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0235": "Traffic leaves through {a} ({b}).",
-  "@engineText0235": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0235": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0236": "Traffic leaves through {a}.",
-  "@engineText0236": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0236": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0237": "Unsupported protocol scheme skipped: {a} — no engine in Ember serves them.",
-  "@engineText0237": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0237": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0238": "Unsupported protocol schemes skipped: {a} — no engine in Ember serves them.",
-  "@engineText0238": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0238": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0239": "Update pipeline: {a}, sorted by delay.",
-  "@engineText0239": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0239": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0240": "Update pipeline: {a}, sorted by delay; {b}.",
-  "@engineText0240": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0240": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0241": "Update pipeline: {a}.",
-  "@engineText0241": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0241": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0242": "Update pipeline: {a}; {b}.",
-  "@engineText0242": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0242": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0243": "core-rejected:validator-unavailable",
   "engineText0244": "core-rejected:{a}",
-  "@engineText0244": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0244": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0245": "its previous server",
   "engineText0246": "kept {a}",
-  "@engineText0246": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0246": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0247": "removed {a} duplicate",
-  "@engineText0247": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0247": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0248": "removed {a} duplicates",
-  "@engineText0248": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0248": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0249": "tested {a}",
-  "@engineText0249": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0249": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0250": "tested {a} of {b}",
-  "@engineText0250": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0250": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0251": "the core did not answer the start request in time",
   "engineText0252": "the core did not answer the stop request in time",
   "engineText0253": "the engine answered, but real data did not pass through it ({a}) — the connection was not started",
-  "@engineText0253": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0253": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0254": "the engine answered, but real data did not pass through it — the connection was not started",
   "engineText0255": "the engine did not connect in time — most probes failed with: {a}",
-  "@engineText0255": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0255": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0256": "{a} Clash entries were skipped (a type Ember does not serve)",
-  "@engineText0256": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0256": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0257": "{a} Clash entry was skipped (a type Ember does not serve)",
-  "@engineText0257": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0257": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0258": "{a} arrived during the run and was left untouched",
-  "@engineText0258": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0258": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0259": "{a} arrived during the run and were left untouched",
-  "@engineText0259": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0259": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0260": "{a} config has a protocol this build does not know and was read as VLESS.",
-  "@engineText0260": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0260": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0261": "{a} config quarantined — the core cannot run it as fetched",
-  "@engineText0261": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0261": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0262": "{a} configs have a protocol this build does not know and was read as VLESS.",
-  "@engineText0262": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0262": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0263": "{a} configs quarantined — the core cannot run them as fetched",
-  "@engineText0263": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0263": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0264": "{a} duplicate WireGuard config was skipped (already in the list)",
-  "@engineText0264": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0264": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0265": "{a} duplicate WireGuard configs were skipped (already in the list)",
-  "@engineText0265": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0265": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0266": "{a} from the start of the run was no longer in the subscription",
-  "@engineText0266": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0266": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0267": "{a} from the start of the run were no longer in the subscription",
-  "@engineText0267": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0267": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0268": "{a} unreadable config line set aside ({b})",
-  "@engineText0268": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0268": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0269": "{a} unreadable config lines set aside ({b})",
-  "@engineText0269": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0269": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0270": "{a} unsupported protocol scheme set aside ({b})",
-  "@engineText0270": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0270": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0271": "{a} unsupported protocol schemes set aside ({b})",
-  "@engineText0271": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0271": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0272": "Proxy and hosting flags are not reported by this source",
   "engineText0273": "Flagged as a proxy",
   "engineText0274": "Datacenter / hosting address",
@@ -7272,35 +8373,101 @@
   "engineText0276": "No proxy or hosting flags",
   "engineText0277": "checked just now",
   "engineText0278": "checked {a} min ago",
-  "@engineText0278": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0278": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0279": "checked {a} h ago",
-  "@engineText0279": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0279": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0280": "The check did not run.",
   "engineText0281": "All {a} services answered through this node.",
-  "@engineText0281": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0281": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0282": "No service answered — the node may be dead, or its exit blocks these sites.",
   "engineText0283": "{a} of {b} services answered through this node.",
-  "@engineText0283": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0283": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0284": "Could not save the OpenVPN profile securely (device vault unavailable) — nothing was written unencrypted.",
   "engineText0285": "Imported profile",
   "engineText0286": "Another engine did not stop, so OpenVPN was not started. Disconnect it first, then connect again.",
   "engineText0287": "OpenVPN did not stop: {a}",
-  "@engineText0287": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0287": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0288": "OpenVPN did not stop — the session may still be running. Try Disconnect again.",
   "engineText0289": "auth-user-pass file ({a})",
-  "@engineText0289": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0289": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0290": "{a} file ({b})",
-  "@engineText0290": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0290": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0291": "Verifying the tunnel…",
   "engineText0292": "openvpn state unavailable",
   "engineText0293": "Found {a} reachable edge(s).",
-  "@engineText0293": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0293": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0294": "No CDN edge answered — every candidate failed its TLS handshake.",
   "engineText0295": "Only {a} edge(s) answered before the list ran out.",
-  "@engineText0295": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0295": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0296": "No CDN edge answered within the scan time budget.",
   "engineText0297": "Scan time budget ran out with {a} reachable edge(s).",
-  "@engineText0297": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0297": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0298": "No CDN edges are configured to scan.",
   "engineText0299": "TLS Obfuscated SSH",
   "engineText0300": "Meek (fronted HTTP)",
@@ -7314,12 +8481,24 @@
   "engineText0308": "Clean IP needs at least one reachable CDN edge — open Psiphon settings → CDN edges and run Test all.",
   "engineText0309": "Proxy server method needs an upstream proxy address.",
   "engineText0310": "connect-timeout — the Psiphon log tail:\n{a}",
-  "@engineText0310": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0310": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0311": "Psiphon reported connected, but no traffic passed through it — the connection was not started.",
   "engineText0312": "Psiphon did not stop — the session may still be running. Try Disconnect again.",
   "engineText0313": "Psiphon got stuck while starting and its process was restarted. Tap Connect to try again.",
   "engineText0314": "running past {a}s with no tunnel; the session log tail follows.",
-  "@engineText0314": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0314": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0315": "(the session log wrote nothing)",
   "engineText0316": "psiphon state unavailable",
   "engineText0317": "Direct (all protocols)",
@@ -7334,7 +8513,13 @@
   "engineText0326": "status row name is not a panel name",
   "engineText0327": "probe payload is not an object",
   "engineText0328": "RegionHop · {a}",
-  "@engineText0328": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0328": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0329": "URnetwork did not connect in four minutes. Try again a little later.",
   "engineText0330": "The location list could not be loaded.",
   "engineText0331": "This account has no saved key — remove the account and add it again.",
@@ -7353,18 +8538,42 @@
   "engineText0344": "proxies payload is not an object",
   "engineText0345": "locations payload is not an object",
   "engineText0346": "{a} · SOCKS",
-  "@engineText0346": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0346": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0347": "{a} · HTTP",
-  "@engineText0347": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0347": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0348": "{a} · HTTPS",
-  "@engineText0348": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0348": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0349": "createProxy needs a country or bestAvailable",
   "engineText0350": "The normal search connected — no deep search needed.",
   "engineText0351": "A deep search already ran for this attempt.",
   "engineText0352": "The normal search found candidates but none connected — a longer search would find the same candidates.",
   "engineText0353": "The normal search found nothing — a deep search (up to 3 minutes) scans more endpoints.",
   "engineText0354": "Could not resolve an endpoint for {a} — the previous peer is still in force. Check the connection and try again.",
-  "@engineText0354": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0354": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0355": "Cloudflare did not enable WARP for this account.",
   "engineText0356": "Cloudflare answered without a usable identity.",
   "engineText0357": "Mirage · ClientHello split",
@@ -7387,34 +8596,109 @@
   "engineText0374": "Z5 · Zapret multisplit, dense cuts",
   "engineText0375": "Cipher suites are set, but the core only honours them with the \"unsafe\" fingerprint. Set the fingerprint to unsafe, or clear the cipher suites.",
   "engineText0376": "This transport usually needs ALPN http/1.1 (the profile currently offers {a}).",
-  "@engineText0376": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0376": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0377": "Fingerprint looks like a certificate pin (64 hex characters) — put it in the Certificate pin field instead.",
   "engineText0378": "pool definition names unknown node: {a}",
-  "@engineText0378": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0378": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0379": "unknown pool node: {a}",
-  "@engineText0379": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0379": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0380": "node quarantined",
   "engineText0381": "balancer needs at least two servable members",
   "engineText0382": "L3 bridge applies only to WireGuard / Tailscale profiles — {a} runs on the normal path.",
-  "@engineText0382": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0382": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0383": "The WireGuard profile {a} has no private key, so the L3 bridge cannot start it.",
-  "@engineText0383": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0383": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0384": "The WireGuard profile {a} has no assigned address, so the L3 bridge cannot start it.",
-  "@engineText0384": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0384": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0385": "The WireGuard profile {a} has no peer, so the L3 bridge cannot start it.",
-  "@engineText0385": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0385": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0386": "The WireGuard profile {a} has no valid peer port, so the L3 bridge cannot start it.",
-  "@engineText0386": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0386": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0387": "The WireGuard profile {a} has an invalid AllowedIPs entry ({b}), so the L3 bridge cannot start it.",
-  "@engineText0387": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0387": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0388": "The Tailscale profile {a} has no auth key, so the L3 bridge cannot start it.",
-  "@engineText0388": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0388": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0389": "stop failed: {a}",
-  "@engineText0389": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0389": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0390": "bridgeState state unavailable",
   "engineText0391": "invalid IPv4 address",
   "engineText0392": "Concord does not serve {a} profiles",
-  "@engineText0392": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0392": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0393": "the profile has no server address",
   "engineText0394": "the profile has no valid server port",
   "engineText0395": "the profile carries a finalMask Concord cannot apply",
@@ -7435,39 +8719,102 @@
   "engineText0410": "the profile carries a TLS fingerprint Concord cannot apply",
   "engineText0411": "the profile carries ALPN settings Concord cannot apply",
   "engineText0412": "Concord does not serve the \"{a}\" security layer",
-  "@engineText0412": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0412": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0413": "Concord does not serve REALITY for {a} profiles",
-  "@engineText0413": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0413": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0414": "a REALITY profile needs its public key",
   "engineText0415": "the REALITY public key is not one Concord can apply",
   "engineText0416": "the REALITY short ID is not one Concord can apply",
   "engineText0417": "Concord does not serve REALITY over the \"{a}\" transport",
-  "@engineText0417": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0417": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0418": "Concord does not serve a TLS layer for {a} profiles",
-  "@engineText0418": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0418": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0419": "Concord does not serve the \"{a}\" transport",
-  "@engineText0419": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0419": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0420": "Concord does not serve the \"{a}\" transport for Trojan",
-  "@engineText0420": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0420": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0421": "the profile carries an h2 transport without TLS Concord cannot apply",
   "engineText0422": "the profile carries a header camouflage type Concord cannot apply",
   "engineText0423": "the profile carries transport headers Concord cannot apply",
   "engineText0424": "the profile carries WebSocket early data Concord cannot apply",
   "engineText0425": "the profile carries XHTTP extra settings Concord cannot apply",
   "engineText0426": "the profile carries XHTTP extra settings ({a}) Concord cannot apply",
-  "@engineText0426": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0426": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0427": "the profile carries an XHTTP mode Concord cannot apply",
   "engineText0428": "the profile carries a gRPC mode Concord cannot apply",
   "engineText0429": "the profile carries a gRPC service name Concord cannot apply",
   "engineText0430": "the profile carries a transport mode Concord cannot apply",
   "engineText0431": "Concord does not serve the \"{a}\" transport for Mieru",
-  "@engineText0431": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0431": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0432": "Concord does not serve the \"{a}\" transport for {b}",
-  "@engineText0432": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0432": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0433": "the profile carries a flow Concord cannot apply",
   "engineText0434": "the profile carries a vision flow without TLS Concord cannot apply",
   "engineText0435": "Concord does not serve a vision flow over the \"{a}\" transport",
-  "@engineText0435": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0435": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0436": "the profile has no UUID",
   "engineText0437": "the profile UUID is not one Concord can apply",
   "engineText0438": "the profile carries a VMess cipher Concord cannot apply",
@@ -7478,33 +8825,87 @@
   "engineText0443": "the profile carries a TUIC heartbeat Concord cannot apply",
   "engineText0444": "the profile has no Shadowsocks method",
   "engineText0445": "Concord does not serve the Shadowsocks cipher \"{a}\"",
-  "@engineText0445": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0445": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0446": "the WireGuard profile has no key pair",
   "engineText0447": "the WireGuard keys are not ones Concord can apply",
   "engineText0448": "the SSH profile has no password or private key",
   "engineText0449": "the profile has no username",
   "engineText0450": "Concord does not serve the Hysteria2 obfs \"{a}\"",
-  "@engineText0450": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0450": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0451": "the profile carries Hysteria2 obfs without a password Concord cannot apply",
   "engineText0452": "the profile carries gecko packet sizes Concord cannot apply",
   "engineText0453": "the profile carries a Hysteria2 congestion choice Concord cannot apply",
   "engineText0454": "the profile carries a Hysteria2 port range Concord cannot apply",
   "engineText0455": "Concord does not serve Snell version {a}",
-  "@engineText0455": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0455": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0456": "Concord does not serve the Snell obfs \"{a}\"",
-  "@engineText0456": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0456": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0457": "the profile carries NaiveProxy options (insecure_concurrency) Concord cannot apply",
   "engineText0458": "the profile carries NaiveProxy options ({a}) Concord cannot apply",
-  "@engineText0458": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0458": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0459": "the Shadowsocks shadow-tls plugin has no host or password Concord can apply",
   "engineText0460": "Concord cannot apply the Shadowsocks plugin option \"{a}\"",
-  "@engineText0460": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0460": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0461": "Concord does not serve the Shadowsocks plugin \"{a}\"",
-  "@engineText0461": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0461": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0462": "Concord does not serve the Shadowsocks plugin mode \"{a}\"",
-  "@engineText0462": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0462": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0463": "Concord does not serve the Shadowsocks obfs mode \"{a}\"",
-  "@engineText0463": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0463": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0464": "the profile carries WireGuard fallback endpoints the plain-WireGuard walk dials and Concord cannot",
   "engineText0465": "the profile carries WireGuard interface extras Concord cannot apply",
   "engineText0466": "the WireGuard local address is not one Concord can apply",
@@ -7513,51 +8914,141 @@
   "engineText0469": "the WireGuard reserved bytes are not ones Concord can apply",
   "engineText0470": "the profile carries AmneziaWG parameters Concord cannot apply",
   "engineText0471": "protocol not supported by the core: {a}",
-  "@engineText0471": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0471": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0472": "Invalid JSON: {a}",
-  "@engineText0472": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0472": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0473": "Top level must be a JSON object: \"key\": ...",
   "engineText0474": "Another VPN ({a}) is active right now and holds the tunnel — Ember cannot connect until it is disconnected.",
-  "@engineText0474": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0474": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0475": "Another VPN is active right now and holds the tunnel — Ember cannot connect until it is disconnected.",
   "engineText0476": "An always-on VPN with lockdown is set in the system settings: the system blocks all traffic outside that VPN and will keep reclaiming the tunnel from Ember.",
   "engineText0477": "An always-on VPN is set in the system settings: the system may reclaim the tunnel from Ember whenever that VPN restarts.",
   "engineText0478": "Another VPN ({a}) is installed and may fight Ember for the tunnel.",
-  "@engineText0478": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0478": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0479": "The STUN test itself could not run, so the NAT type is unknown — this says nothing about whether UDP is blocked on this path.",
   "engineText0480": "Cone NAT — every STUN server saw the same mapped port, so inbound mappings are reusable ({a}).",
-  "@engineText0480": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0480": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0481": "Symmetric NAT — each STUN server saw a different mapped port, so a new mapping is made per destination ({a}).",
-  "@engineText0481": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0481": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0482": "No STUN server answered over UDP — UDP appears blocked or filtered on this path.",
   "engineText0483": "Only one STUN server answered ({a}) — not enough to tell cone from symmetric NAT.",
-  "@engineText0483": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0483": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0484": "Server answers a plain connection",
   "engineText0485": "{a}:{b} answered in {c} ms.",
-  "@engineText0485": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0485": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0486": "TLS handshake answers",
   "engineText0487": "The server completed a TLS handshake with this profile's name.",
   "engineText0488": "The TLS handshake was reset or timed out — on a filtered network this is the classic sign the server's name is being blocked. A fragment or ECH shape may get through.",
   "engineText0489": "A real request crosses",
   "engineText0490": "A request through this profile answered in {a} ms, resolved by the core itself.",
-  "@engineText0490": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0490": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0491": "The entry point may answer, but no real request came back through the profile. The server may be full or dead, or the session is being frozen after the handshake.",
   "engineText0492": "NAT type (STUN)",
   "engineText0493": "L3 bridge",
   "engineText0494": "L3 bridge session is up",
   "engineText0495": "The live session runs through the {a} bridge tunnel; it has no local proxy port to probe.",
-  "@engineText0495": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0495": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0496": "Traffic crosses inside the tunnel",
   "engineText0497": "The bridge has reported traffic flowing through the tunnel — the data plane is proven.",
   "engineText0498": "The bridge is up but no traffic has proven through it yet, so names and data inside the tunnel are not verified.",
   "engineText0499": "Local proxy port is open",
   "engineText0500": "The tunnel core is listening on {a}:{b}.",
-  "@engineText0500": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0500": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0501": "Nothing is listening on {a}:{b} — the tunnel core is not running.",
-  "@engineText0501": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0501": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0502": "Names resolve and data crosses inside the tunnel",
   "engineText0503": "A request by name answered through the tunnel in {a} ms — DNS inside the tunnel works.",
-  "@engineText0503": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0503": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0504": "The port is open but a request by name did not come back: either DNS inside the tunnel is failing or the data path is frozen.",
   "engineText0505": "Exit identity",
   "engineText0506": "Control D",
@@ -7624,19 +9115,49 @@
   "engineText0567": "TCP noise",
   "engineText0568": "Freedom noise packets ahead of UDP traffic — in this core they are sent only for UDP destinations, so a TCP profile sees no change from this strategy.",
   "engineText0569": "The strategy feed answered HTTP {a} — try again later.",
-  "@engineText0569": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0569": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0570": "The strategy feed is too large to accept safely.",
   "engineText0571": "Could not reach the strategy feed — check your connection and try again.",
   "engineText0572": "The strategy feed is not valid JSON.",
   "engineText0573": "The strategy feed is not a strategy document.",
   "engineText0574": "The strategy feed uses format version {a}, which this build cannot read — update the app to receive new strategies.",
-  "@engineText0574": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0574": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0575": "The strategy feed is missing its strategy list.",
   "engineText0576": "No profiles to choose from.",
   "engineText0577": "No delay-test results on this network yet — run a delay test first.",
   "engineText0578": "Every tested profile failed its last delay tests on this network — no safe pick.",
   "engineText0579": "{a} ({b}/{c}) is the fastest stable on this network — {d} good tests, about {e} ms.",
-  "@engineText0579": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0579": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0580": "builder output",
   "engineText0581": "stream-settings completion",
   "engineText0582": "DNS injection",
@@ -7649,17 +9170,53 @@
   "engineText0589": "(effective config unavailable)",
   "engineText0590": "(effective config has no dns/routing/sniffing sections)",
   "engineText0591": "No engine in Ember serves {a} yet.",
-  "@engineText0591": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0591": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0592": "Its Shadowsocks plugin ({a}) cannot be applied by the bundled core.",
-  "@engineText0592": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0592": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0593": "Default source 1",
   "engineText0594": "Default source 2",
   "engineText0595": "{a}: endpoint {b} is a local/private address — it cannot be a public server.",
-  "@engineText0595": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0595": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0596": "{a}: endpoint {b} is a public DNS resolver address — a known DNS-carriage trap shape.",
-  "@engineText0596": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0596": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0597": "A link carries a \"{a}\" parameter — a device identifier payload; it was not imported into any field.",
-  "@engineText0597": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0597": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0598": "DNS does not resolve — try the managed DNS-over-TCP / DNSCrypt shapes in Settings, or the DPI Lab.",
   "engineText0599": "TCP never connects — the endpoint is unreachable or reset; try another config, or the SNI scan for a whitelisted front.",
   "engineText0600": "TLS is reset mid-handshake — the classic SNI filter signature; run the DPI Lab or enable a scanned SNI front.",
@@ -7668,68 +9225,215 @@
   "engineText0603": "No specific signature matched — see the session journal.",
   "engineText0604": "the connect-config answer is too large to import safely",
   "engineText0605": "The Lantern server at {a} did not answer in time. Check your connection and try again.",
-  "@engineText0605": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0605": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0606": "TLS handshake with the Lantern server at {a}:{b} failed, so the config could not be fetched securely.",
-  "@engineText0606": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0606": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0607": "Could not fetch the config from the Lantern server at {a}:{b}: {c}",
-  "@engineText0607": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0607": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0608": "The server rejected this link's access token (HTTP {a}). These links expire — get a fresh one and try again.",
-  "@engineText0608": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0608": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0609": "The Lantern server answered HTTP {a}; no config was imported.",
-  "@engineText0609": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0609": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0610": "The Lantern server returned a response that was not valid JSON; no config was imported.",
   "engineText0611": "The Lantern server returned an unexpected response; no config was imported.",
   "engineText0612": "The Lantern server response has no outbounds; no config was imported.",
   "engineText0613": "The Shadowsocks config from this Lantern server is incomplete (missing server, method or password); nothing was imported.",
   "engineText0614": "This Lantern server did not return a Shadowsocks config, so it cannot be imported into the V2Ray engine.",
   "engineText0615": "{a} imported config(s) disable TLS certificate verification (allowInsecure) — anyone on the path could impersonate those servers.",
-  "@engineText0615": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0615": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0616": "Not a Mieru config.",
   "engineText0617": "This Mieru config has no server.",
   "engineText0618": "This Mieru config has no valid server port.",
   "engineText0619": "This Mieru config has transport \"{a}\"; the client speaks tcp or udp.",
-  "@engineText0619": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0619": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0620": "This Mieru config has no username.",
   "engineText0621": "This Mieru config has no password.",
   "engineText0622": "olcrtcState state unavailable",
   "engineText0623": "Provider DNS bootstrap target {a} stayed silent for its share of the lookup budget; trying the next address.",
-  "@engineText0623": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0623": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0624": "provider DNS answer too large",
   "engineText0625": "Kill switch on — traffic is blocked. Reconnecting in ",
   "engineText0626": "Connection dropped — reconnecting in ",
   "engineText0627": "{a}s (attempt {b} of {c}).",
-  "@engineText0627": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0627": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0628": "Auto-reconnect gave up after {a} attempts — tap Connect to try again.",
-  "@engineText0628": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0628": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0629": " Traffic stays blocked until you disconnect.",
   "engineText0630": "Xray path: per-rule HTTPS/SVCB blocking is not expressible — the vendored XTLS v26.11.1 DNS server entries carry no query-type field (config_builder.dart _dnsSection) and the only qtype knob, the dns outbound nonIPQuery, is global. The flag compiles on the sing-box DNS path only.",
   "engineText0631": "Rule \"{a}\": a branch with no conditions would match everything and was not emitted.",
-  "@engineText0631": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0631": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0632": "Rule \"{a}\": {b}",
-  "@engineText0632": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0632": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0633": "Rule \"{a}\": HTTPS/SVCB blocking skips the negated domain \"{b}\" — a negated domain has no finite scope.",
-  "@engineText0633": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0633": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0634": "Rule \"{a}\": HTTPS/SVCB blocking skips \"{b}\" — only plain domains can be scoped.",
-  "@engineText0634": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0634": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0635": "A condition group nested deeper than one level was dropped — the builder nests one level only.",
   "engineText0636": "Two \"{a}\" conditions in one AND group cannot both be expressed (a field list is an OR in the core rule); the branch was dropped.",
-  "@engineText0636": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0636": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0637": "A NOT network condition covering both tcp and udp matches nothing.",
   "engineText0638": "A NOT protocol condition covering every sniffed protocol matches nothing.",
   "engineText0639": "A NOT {a} condition cannot be expressed — the core rule has no negation and the complement is not a finite list. The branch was dropped.",
-  "@engineText0639": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0639": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0640": "A NOT ip condition over \"{a}\" cannot be expressed — only plain IPv4 addresses and CIDRs have a finite complement. The branch was dropped.",
-  "@engineText0640": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0640": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0641": "rule #{a}: {b}",
-  "@engineText0641": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0641": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0642": "the document holds no rule list (expected a JSON array, or an object with a \"rules\" list)",
   "engineText0643": "the entry is not a JSON object",
   "engineText0644": "rule type \"{a}\" is not a field rule",
-  "@engineText0644": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0644": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0645": "balancer rules have no Ember equivalent",
   "engineText0646": "the rule names no outboundTag",
   "engineText0647": "outbound \"{a}\" is not one of Ember’s direct / proxy / block rule targets",
-  "@engineText0647": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0647": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0648": "the rule carries no domains or IPs",
   "engineText0649": "the rule mixes domains and IPs in one entry; Ember keeps them in separate lists — split it in the source and import again",
   "engineText0650": "IP rules can only target direct in Ember (there is no proxy/block IP list)",
@@ -7750,14 +9454,41 @@
   "engineText0665": "GitHub web and its main host.",
   "engineText0666": "The X web endpoint named in-tree.",
   "engineText0667": "Session froze after {a} s",
-  "@engineText0667": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0667": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0668": "Small traffic passed, then nothing came back — the classic MTU black-hole sign. Retry with a lowered MTU ({a} instead of {b}).",
-  "@engineText0668": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0668": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0669": "unsafe fingerprint + cipher suites",
   "engineText0670": "{a} state unavailable",
-  "@engineText0670": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0670": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0671": "This {a} config has no valid server port.",
-  "@engineText0671": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0671": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0672": "This TUIC config has no UUID.",
   "engineText0673": "This TUIC config has no server.",
   "engineText0674": "This AnyTLS config has no password.",
@@ -7765,9 +9496,21 @@
   "engineText0676": "This Snell config has no key (PSK).",
   "engineText0677": "This Snell config has no server.",
   "engineText0678": "This Snell config has version {a}; the engine loads versions 1-4.",
-  "@engineText0678": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0678": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0679": "This Snell config has obfs \"{a}\"; the engine loads http or tls.",
-  "@engineText0679": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0679": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0680": "This Snell config has an obfs host but no obfs mode.",
   "engineText0681": "This NaiveProxy config has no server.",
   "engineText0682": "This Shadowsocks config has no ShadowTLS plugin.",
@@ -7782,16 +9525,46 @@
   "engineText0691": "This SSH config has no server.",
   "engineText0692": "This SSH config has no credential. Add a password or a private key in the editor.",
   "engineText0693": "{a} is not a sing-box protocol.",
-  "@engineText0693": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0693": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0694": "fingerprint \"{a}\" (not one the engine accepts)",
-  "@engineText0694": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0694": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0695": "ech (query form; the engine takes a base64 list)",
   "engineText0696": "Name contains “{a}”",
-  "@engineText0696": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0696": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0697": "Server contains “{a}”",
-  "@engineText0697": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0697": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0698": "Latency ≤ {a} ms",
-  "@engineText0698": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0698": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0699": "The subscription address could not be found — this network may be blocking name lookups.",
   "engineText0700": "Check the link for typos, or try again after connecting. If it keeps failing, pin the host under Settings → Custom DNS hosts.",
   "engineText0701": "The subscription server’s certificate is not trusted — it may be self-signed, expired, or issued for another name.",
@@ -7799,10 +9572,22 @@
   "engineText0703": "The subscription server took too long to answer.",
   "engineText0704": "The network may be slow or blocking the connection. Try again after connecting, or enable the resilient download so the refresh can ride the running tunnel.",
   "engineText0705": "The subscription server is having trouble (HTTP {a}) — the link itself is probably fine.",
-  "@engineText0705": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0705": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0706": "Wait a little and refresh again.",
   "engineText0707": "The subscription server refused the link (HTTP {a}) — it may be wrong, expired or revoked.",
-  "@engineText0707": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0707": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0708": "Copy a fresh subscription link from your panel and update the stored one, then refresh.",
   "engineText0709": "The server answered, but what came back was not a readable subscription.",
   "engineText0710": "Use the panel’s subscription (/sub/) link rather than a Clash or sing-box link, then refresh again.",
@@ -7818,25 +9603,97 @@
   "engineText0720": "The server returned JSON Ember cannot read as a subscription — use the panel’s subscription (/sub/) link.",
   "engineText0721": "The subscription held no configs Ember can read.",
   "engineText0722": "The certificate of {a} is not trusted — it is self-signed, expired, or issued for another name.",
-  "@engineText0722": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0722": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0723": "The server at {a} took too long to answer.",
-  "@engineText0723": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0723": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0724": "Could not resolve {a} on this network — check the address, or pin the host under Settings → Custom DNS hosts.",
-  "@engineText0724": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0724": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0725": "Could not reach {a}: {b}",
-  "@engineText0725": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0725": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0726": "Fetch from {a} failed: {b}",
-  "@engineText0726": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0726": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0727": "Subscription fetch failed: {a}",
-  "@engineText0727": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0727": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0728": "Line {a}: write headers as \"Name: value\" — this line has no colon.",
-  "@engineText0728": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0728": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0729": "Line {a}: \"{b}\" is not a valid header name.",
-  "@engineText0729": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0729": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0730": "Line {a}: User-Agent is set by the app and cannot be changed here.",
-  "@engineText0730": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0730": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0731": "Line {a}: \"{b}\" has no value after the colon.",
-  "@engineText0731": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0731": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0732": "At most 10 extra headers — remove some lines.",
   "engineText0733": "v2go — All verified",
   "engineText0734": "Every config that passed the publisher’s last hourly live test.",
@@ -7854,25 +9711,70 @@
   "engineText0746": "The verified pool, Hysteria2 configs only.",
   "engineText0747": "That address is plain http and was not confirmed for cleartext — the fetch was refused before any request was sent.",
   "engineText0748": "The server answered a redirect (HTTP {a}) with no destination — the link may be wrong or expired.",
-  "@engineText0748": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0748": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0749": "The server redirected too many times — the link may be wrong or expired.",
   "engineText0750": "The server answered a redirect (HTTP {a}) that would turn this {b} into a GET — that was refused rather than silently changing the request.",
-  "@engineText0750": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0750": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0751": "That subscription is too large to import safely (over 16 MB of configs).",
   "engineText0752": "confirmation-retested {a} failed",
-  "@engineText0752": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0752": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0753": "deleted {a} dead",
-  "@engineText0753": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0753": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0754": "Could not resolve {a} — the profile keeps its hostname and resolves at connect time.",
-  "@engineText0754": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0754": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0755": "not a Sudoku profile",
   "engineText0756": "A Sudoku profile needs a server address.",
   "engineText0757": "A Sudoku profile needs a valid server port.",
   "engineText0758": "A Sudoku profile needs its key (a password or a keypair).",
   "engineText0759": "Sudoku AEAD method \"{a}\" is not one the engine accepts (chacha20-poly1305, aes-128-gcm, none).",
-  "@engineText0759": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0759": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0760": "Sudoku table type \"{a}\" is not one the engine accepts.",
-  "@engineText0760": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0760": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0761": "Sudoku padding minimum is above its maximum.",
   "engineText0762": "not a TrustTunnel profile",
   "engineText0763": "A TrustTunnel profile needs a server address.",
@@ -7881,27 +9783,78 @@
   "engineText0766": "A TrustTunnel profile needs a password.",
   "engineText0767": "A TrustTunnel profile addressed by IP needs a server name (SNI) — the endpoint routes by it.",
   "engineText0768": "TrustTunnel QUIC congestion control \"{a}\" is not one the engine accepts (bbr, cubic, reno).",
-  "@engineText0768": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0768": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0769": "subscription_url (not fetched)",
   "engineText0770": "anti_dpi (no effect on HTTP/3)",
   "engineText0771": "quic_congestion_control (HTTP/2 session)",
   "engineText0772": "skip_verification + certificate both set (contradictory)",
   "engineText0773": "fingerprint (no uTLS on HTTP/3)",
   "engineText0774": "fingerprint \"{a}\" (not one the engine accepts; chrome used)",
-  "@engineText0774": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0774": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0775": "warpState state unavailable",
   "engineText0776": "{a}: preparing its identity failed; its scan was still tried",
-  "@engineText0776": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0776": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0777": "{a}: pinned {b}",
-  "@engineText0777": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0777": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0778": "{a}: the scan was interrupted, so its previous result was not pinned",
-  "@engineText0778": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0778": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0779": "{a}: the scan found no endpoint",
-  "@engineText0779": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0779": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0780": "{a}: the scan could not run",
-  "@engineText0780": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0780": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0781": "WireGuard leg: pinned {a}",
-  "@engineText0781": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0781": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0782": "WireGuard leg: no endpoint answered",
   "engineText0783": "WireGuard leg: the scan could not run",
   "engineText0784": "no [Interface] section",
@@ -7918,19 +9871,49 @@
   "engineText0795": "<c> takes no parameter",
   "engineText0796": "<wt> needs up to 5000 ms",
   "engineText0797": "unknown tag <{a}>",
-  "@engineText0797": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0797": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0798": "not a WireGuard key",
   "engineText0799": "a WireGuard key is 32 bytes",
   "engineText0800": "wstunnelState state unavailable",
   "engineText0801": "cannot grow a Profile list by length",
   "engineText0802": "Failed {a} times on this network (build 2147 quarantine)",
-  "@engineText0802": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0802": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0803": "The disconnect could not be confirmed, so {a} was not done — the session may still be live. Disconnect manually, then try again.",
-  "@engineText0803": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0803": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0804": "Provider DNS did not pin {a} — the subscription carries no DNS.",
-  "@engineText0804": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0804": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0805": "Provider DNS did not pin {a} — connected through the tunnel DNS instead.",
-  "@engineText0805": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0805": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0806": "server name lookup",
   "engineText0807": "the on-device lookup failed twice",
   "engineText0808": "The saved data was damaged and could not be read, so this section started fresh.",
@@ -7940,24 +9923,69 @@
   "engineText0812": "no usable config in the pasted text",
   "engineText0813": "That rule-set link is not a valid URL.",
   "engineText0814": "The rule-set server answered HTTP {a}.",
-  "@engineText0814": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0814": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0815": "Rule-set import failed: {a}",
-  "@engineText0815": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0815": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0816": "That text looks like a WireGuard config, but it is not valid — nothing was imported",
   "engineText0817": "Lantern import failed: {a}",
-  "@engineText0817": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0817": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0818": "A subscription link was skipped: it uses unencrypted http. Add it from the Subscriptions tab if you want to confirm it there.",
   "engineText0819": "the subscription server",
   "engineText0820": "A subscription link could not be fetched.",
   "engineText0821": "1 duplicate was skipped (already in the list)",
   "engineText0822": "{a} duplicates were skipped (already in the list)",
-  "@engineText0822": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0822": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0823": "1 line could not be read: {a}",
-  "@engineText0823": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0823": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0824": "{a} lines could not be read (first: {b})",
-  "@engineText0824": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0824": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0825": "Ping sweep: no answer in {a} consecutive sweeps",
-  "@engineText0825": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0825": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0826": "A connection is starting from this subscription — wait for it to finish, then refresh.",
   "engineText0827": "a subscription",
   "engineText0828": "Paste the account’s API key first.",
@@ -7969,13 +9997,43 @@
   "engineText0834": "the subscription deletion",
   "engineText0835": "the profile deletion",
   "engineText0836": "The proxy ports were reset to {a}/{b} (the backup pair was not usable).",
-  "@engineText0836": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0836": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0837": "The tunnel MTU was clamped to {a}.",
-  "@engineText0837": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0837": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0838": "the session has not answered a proof yet (dialer: {a})",
-  "@engineText0838": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0838": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0839": "the session has not answered a proof yet (failed at the {a} stage, dialer: {b})",
-  "@engineText0839": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0839": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0840": "state read timed out",
   "engineText0841": "DNSCrypt proxy",
   "engineText0842": "Zapret desync proxy",
@@ -7983,14 +10041,32 @@
   "engineText0844": "Fallback group: the tunnel stopped answering and no profile is available to switch to.",
   "engineText0845": "Fallback group: the tunnel stopped answering and no other member in its group — or anywhere else — is available to switch to.",
   "engineText0846": "Fallback group: switching to {a} failed.",
-  "@engineText0846": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0846": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0847": "The previous engine did not stop, so the new connection was not started. Disconnect it first, then connect again.",
   "engineText0848": "The tunnel did not stop, so the lowered-MTU retry was not started.",
   "engineText0849": "Priority failover: recovered to {a}, earlier in the group list.",
-  "@engineText0849": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0849": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0850": "No direct baseline yet — the leak check cannot compare this session. It is captured when no session runs.",
   "engineText0851": "The exit address ({a}) is the same as your direct connection — traffic may be escaping the tunnel.",
-  "@engineText0851": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0851": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0852": "the session exit equals the direct address",
   "engineText0853": "the TLS handshake was reset or timed out",
   "engineText0854": "Underlay set to Psiphon: the next V2Ray session will run over a Psiphon tunnel.",
@@ -7999,78 +10075,270 @@
   "engineText0857": "Underlay set to OLCRTC: the next V2Ray session will run over a WebRTC video-call tunnel.",
   "engineText0858": "Underlay off: the next V2Ray session connects directly.",
   "engineText0859": "start-failed: {a}",
-  "@engineText0859": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0859": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0860": "The AmneziaWG session for {a} ended before it carried traffic — this session runs as plain WireGuard, without obfuscation.",
-  "@engineText0860": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0860": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0861": "A switch is already in progress.",
   "engineText0862": "{a} cannot connect.",
-  "@engineText0862": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0862": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0863": "The session is served by the sing-box sidecar — switching needs a full reconnect.",
   "engineText0864": "The live session runs on the L3 bridge — switching needs a full reconnect.",
   "engineText0865": "There is no live session to switch.",
   "engineText0866": "Already on {a}.",
-  "@engineText0866": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0866": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0867": "The tunnel is not running — a switch needs a live session.",
   "engineText0868": "The session is a standalone WARP session — switching needs a full reconnect.",
   "engineText0869": "The network gateway is unavailable — the switch to {a} cannot dial.",
-  "@engineText0869": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0869": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0870": "The switch needs a different ByeDPI hop — a full reconnect restarts it.",
   "engineText0871": "A DPI Lab run is active — the automatic switch stands down until it finishes.",
   "engineText0872": "The core did not take the new config for {a}.",
-  "@engineText0872": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0872": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0873": "The session state could not be read while proving the switch to {a}.",
-  "@engineText0873": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0873": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0874": "The core stopped while proving the switch to {a}.",
-  "@engineText0874": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0874": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0875": "Switched to {a} — connection kept.",
-  "@engineText0875": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0875": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0876": "Switched to {a} — not answering yet.",
-  "@engineText0876": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0876": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0877": "Switch to {a} failed ({b}); falling back to a full reconnect.",
-  "@engineText0877": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0877": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0878": "Switch to {a} failed; the tunnel did not start.",
-  "@engineText0878": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0878": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0879": "{a}: confirmed — the real check loaded YouTube through the strategy in {b} ms (quick test {c} ms, probes {d} / {e} / {f} ms).",
-  "@engineText0879": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}, "f": {"type": "String"}}},
+  "@engineText0879": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      },
+      "f": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0880": "{a}: answered the quick test ({b} ms) but the real check could not run — nothing is proven about this strategy.",
-  "@engineText0880": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0880": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0881": "{a}: answered in {b} ms but the session froze (probes {c} / {d} / {e} ms).",
-  "@engineText0881": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0881": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0882": "{a}: answered in {b} ms but the confirmation round could not run — nothing is proven about this strategy.",
-  "@engineText0882": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0882": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0883": "{a}: no answer.",
-  "@engineText0883": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0883": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0884": "froze in confirmation",
   "engineText0885": "failed the real check",
   "engineText0886": "its real check could not run",
   "engineText0887": "its confirmation could not run",
   "engineText0888": "Strategy updates wait until the Lab run finishes.",
   "engineText0889": "The feed carried no usable strategies — your {a} installed ones were kept.",
-  "@engineText0889": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0889": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0890": "The feed validated but carries no strategies yet.",
   "engineText0891": "The strategy update failed — try again later.",
   "engineText0892": "Fallback group: {a} failed, connected via {b}.",
-  "@engineText0892": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0892": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0893": "Fallback group: {a} failed and no other member in its group connected.",
-  "@engineText0893": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0893": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0894": "The {a} start was superseded.",
-  "@engineText0894": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0894": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0895": "The {a} stopped while starting.",
-  "@engineText0895": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0895": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0896": "the sidecar did not open its listener in time",
   "engineText0897": "The {a} did not open its listener in time.",
-  "@engineText0897": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0897": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0898": "The Concord engine could not start.",
   "engineText0899": "The Sudoku engine could not start.",
   "engineText0900": "The TrustTunnel engine could not start.",
   "engineText0901": "The Mieru client could not start.",
   "engineText0902": "The sing-box engine could not start.",
   "engineText0903": "{a} runs on its sidecar engine, so this session does not chain through the {b} underlay.",
-  "@engineText0903": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0903": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0904": "the chained underlay never became ready",
   "engineText0905": "the connect attempt failed",
   "engineText0906": "the connect attempt failed ({a})",
-  "@engineText0906": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0906": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0907": "The tunnel did not stop — it may still be running. Try Disconnect again.",
   "engineText0908": "A helper engine did not stop — it may still be running. Try Disconnect again.",
   "engineText0909": "no engine in the app serves this protocol yet",
@@ -8089,84 +10357,315 @@
   "engineText0922": "SOCKS and HTTP ports must be different.",
   "engineText0923": "SOCKS port must be 60535 or below — the stats port is SOCKS + 5000 and must stay below 65536.",
   "engineText0924": "SOCKS port {a} is already used by another engine — pick a different one.",
-  "@engineText0924": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0924": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0925": "HTTP port {a} is already used by another engine — pick a different one.",
-  "@engineText0925": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0925": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0926": "HTTP port must not be the stats port (SOCKS + 5000 = {a}).",
-  "@engineText0926": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0926": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0927": "This tunnel carries no IPv6 — the \"IPv6 route\" setting is off (the v2rayNG default), so IPv6 is captured and dropped inside the tunnel (never sent direct) and apps fall back to IPv4 through it. Turn the setting on to carry IPv6.",
   "engineText0928": "Could not read that file",
   "engineText0929": "xray state unavailable",
   "engineText0930": "config validation unavailable: {a}",
-  "@engineText0930": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0930": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0931": "not a zap candidate: {a}",
-  "@engineText0931": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0931": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0932": "Nothing answered at {a}:{b}. The address may be blocked on this network, or the server is down.",
-  "@engineText0932": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0932": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0933": "Kill switch on — traffic is blocked. Reconnecting in {a}s (attempt {b} of {c}).",
-  "@engineText0933": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0933": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0934": "Kill switch on — traffic is blocked. Reconnecting in {a}s (attempt {b} of {c}). Traffic stays blocked until you disconnect.",
-  "@engineText0934": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0934": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0935": "Connection dropped — reconnecting in {a}s (attempt {b} of {c}).",
-  "@engineText0935": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0935": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0936": "Connection dropped — reconnecting in {a}s (attempt {b} of {c}). Traffic stays blocked until you disconnect.",
-  "@engineText0936": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0936": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0937": "Unstable connection",
   "engineText0938": "session age unknown",
   "engineText0939": "session age {a} min",
-  "@engineText0939": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0939": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0940": "the pass is already past its expiry",
   "engineText0941": "pass expires in {a} min",
-  "@engineText0941": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0941": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0942": "Mozilla pass renewed — {a}; {b}.",
-  "@engineText0942": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0942": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0943": "A filtering app ({a}) is installed and may fight Ember for the tunnel or filter its traffic.",
-  "@engineText0943": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0943": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0944": "The tunnel carried the request, but the exit did not identify itself.",
   "engineText0945": "{a} ({b}/{c}) is the best available on this network — about {d} ms across {e} good test(s).",
-  "@engineText0945": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0945": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0946": "{a} ({b}/{c}) is the best available on this network — about {d} ms across {e} good test(s), with {f} failed test(s) counted against it.",
-  "@engineText0946": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}, "f": {"type": "String"}}},
+  "@engineText0946": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      },
+      "f": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0947": "the rule is conditioned on {a}, which Ember’s custom rule lists cannot express",
-  "@engineText0947": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0947": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0948": "The server tried to redirect this fetch to an address that is not http(s) — it was refused.",
   "engineText0949": "The DNS for {a} ({b}) does not match this tunnel's address families — the engine would drop every server and leave the tunnel with no resolver at all. Using {c} inside the tunnel instead.",
-  "@engineText0949": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0949": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0950": "The tunnel DNS ({a}) is IPv6-only, but this session's TUN carries no IPv6 (the IPv6 route setting is off) — the engine would drop every server and leave the tunnel with no resolver at all. Using 1.1.1.1 inside the tunnel instead.",
-  "@engineText0950": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0950": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0951": "extra endpoints ({a} not dialed)",
-  "@engineText0951": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0951": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0952": "already up to date",
   "engineText0953": "Update pipeline failed — nothing deleted.",
   "engineText0954": "Update pipeline failed while applying results.",
   "engineText0955": "The L3 bridge would not start",
   "engineText0956": "The L3 bridge would not start: {a}",
-  "@engineText0956": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0956": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0957": "The L3 bridge started but no traffic proved through it within 30 s — the session runs on the normal path instead.",
   "engineText0958": "The session is AmneziaWG — switching needs a full reconnect.",
   "engineText0959": "The session rides a wstunnel forwarder bound to the current peer — switching needs a full reconnect.",
   "engineText0960": "The session is chained under {a} — switching needs a full reconnect.",
-  "@engineText0960": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0960": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0961": "{a} community strategy installed.",
-  "@engineText0961": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0961": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0962": "{a} community strategies installed.",
-  "@engineText0962": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0962": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0963": "Could not create the KV namespace",
   "engineText0964": "Could not create the D1 database",
   "engineText0965": "Worker setup failed ({a}).",
-  "@engineText0965": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0965": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0966": "The Lantern core did not take the smart-routing change.",
   "engineText0967": "the sandbox test did not answer: {a}",
-  "@engineText0967": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0967": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0968": "the service check did not answer: {a}",
-  "@engineText0968": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0968": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0969": "EmberWarp (no V2Ray profile)",
   "engineText0970": "DPI Lab run cancelled: another engine connected while the run was measuring, so the network changed under the run.",
   "engineText0971": "DPI Lab run cancelled: another app's VPN connected while the run was measuring, so the network changed under the run.",
   "engineText0972": "DPI Lab run cancelled: the session that was connected when the run started is gone or could not be read, so the network changed under the run.",
   "engineText0973": "Personal Conduit needs a pairing — paste a psiphon://pair/ link in Psiphon settings first.",
   "engineText0974": "Country could not be re-applied: {a}",
-  "@engineText0974": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0974": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0975": "The winner config did not parse.",
   "engineText0976": "Warp country list and per-country ping",
   "engineText0977": "Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.",
@@ -8184,12 +10683,30 @@
   "engineText0989": "Unknown network",
   "engineText0990": "Mobile",
   "engineText0991": "Ethernet",
-  "engineText0992": "Mobile \u00b7 {a}",
-  "@engineText0992": {"placeholders": {"a": {"type": "String"}}},
-  "engineText0993": "Ethernet \u00b7 {a}",
-  "@engineText0993": {"placeholders": {"a": {"type": "String"}}},
-  "engineText0994": "Network \u00b7 {a}",
-  "@engineText0994": {"placeholders": {"a": {"type": "String"}}},
+  "engineText0992": "Mobile · {a}",
+  "@engineText0992": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
+  "engineText0993": "Ethernet · {a}",
+  "@engineText0993": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
+  "engineText0994": "Network · {a}",
+  "@engineText0994": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0995": "idle",
   "engineText0996": "starting",
   "engineText0997": "running",
@@ -8208,5 +10725,88 @@
   "cfDoctorVerdictPass": "PASS",
   "cfDoctorVerdictDegraded": "DEGRADED",
   "cfDoctorVerdictFail": "FAIL",
-  "cfDoctorVerdictSkipped": "SKIPPED"
+  "cfDoctorVerdictSkipped": "SKIPPED",
+  "emberUrnetworkPageOfTotal": " of {total}",
+  "@emberUrnetworkPageOfTotal": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "emberAccountsExportedConfig": "config",
+  "emberAccountsExportedConfigs": "configs",
+  "ember2196UsageRankingTraffic": "{total} · up {up} · down {down}",
+  "@ember2196UsageRankingTraffic": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "up": {
+        "type": "String"
+      },
+      "down": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneLatency": "Lat {ms}ms",
+  "@arenaLaneLatency": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneReach": "Reach {ms}ms",
+  "@arenaLaneReach": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneUp": "Up {percent}%",
+  "@arenaLaneUp": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "emberSettingsQeliEngine": "Qeli engine",
+  "emberSettingsServesQeliProfiles": "Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.",
+  "qeliConnected": "Connected",
+  "qeliUnproven": "Tunnel up — traffic unproven",
+  "qeliConnecting": "Connecting…",
+  "qeliFailed": "Failed",
+  "qeliNotConnected": "Not connected",
+  "qeliKillSwitchHolding": "Kill switch holding — traffic is blocked",
+  "qeliNoProfile": "No Qeli profile yet. Import a qeli:// link from your server panel.",
+  "qeliProfiles": "Qeli profiles",
+  "qeliImport": "Import",
+  "qeliImportHint": "Paste a qeli:// link or a [qeli] INI config",
+  "qeliAddManual": "Add manually",
+  "qeliPinnedKey": "pinned key",
+  "qeliTofu": "trust on first use",
+  "qeliTofuNote": "No server key: the first connection pins the server identity (trust on first use).",
+  "qeliSplitTunnel": "split tunnel",
+  "qeliPing": "Ping",
+  "qeliPingFailed": "Ping failed",
+  "qeliSelect": "Select",
+  "qeliShareLink": "Copy link",
+  "qeliLinkCopied": "qeli:// link copied",
+  "qeliDelete": "Delete",
+  "qeliDeleteLive": "This profile is live — disconnect before deleting it.",
+  "qeliCancel": "Cancel",
+  "qeliName": "Name",
+  "qeliServerHost": "Server host",
+  "qeliPort": "Port",
+  "qeliUser": "User",
+  "qeliPassword": "Password",
+  "qeliServerKey": "Server key (hex, optional)",
+  "qeliObfsKey": "Obfs key (optional)",
+  "qeliAbout": "Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.",
+  "qeliCoreMissing": "The Qeli core is missing from this build.",
+  "qeliLog": "Qeli log"
 }

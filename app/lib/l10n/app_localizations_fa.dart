@@ -15434,4 +15434,145 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get cfDoctorVerdictSkipped => 'رد شد';
+
+  @override
+  String emberUrnetworkPageOfTotal(String total) {
+    return ' از $total';
+  }
+
+  @override
+  String get emberAccountsExportedConfig => 'کانفیگ';
+
+  @override
+  String get emberAccountsExportedConfigs => 'کانفیگ';
+
+  @override
+  String ember2196UsageRankingTraffic(String total, String up, String down) {
+    return '$total · آپلود $up · دانلود $down';
+  }
+
+  @override
+  String arenaLaneLatency(String ms) {
+    return 'تأخیر ${ms}ms';
+  }
+
+  @override
+  String arenaLaneReach(String ms) {
+    return 'دسترسی ${ms}ms';
+  }
+
+  @override
+  String arenaLaneUp(String percent) {
+    return 'پایداری $percent%';
+  }
+
+  @override
+  String get emberSettingsQeliEngine => 'موتور Qeli';
+
+  @override
+  String get emberSettingsServesQeliProfiles =>
+      'موتور Qeli (litvinovtd/qeli، AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.';
+
+  @override
+  String get qeliConnected => 'Connected';
+
+  @override
+  String get qeliUnproven => 'Tunnel up — traffic unproven';
+
+  @override
+  String get qeliConnecting => 'Connecting…';
+
+  @override
+  String get qeliFailed => 'Failed';
+
+  @override
+  String get qeliNotConnected => 'Not connected';
+
+  @override
+  String get qeliKillSwitchHolding =>
+      'Kill switch holding — traffic is blocked';
+
+  @override
+  String get qeliNoProfile =>
+      'هنوز پروفایل Qeli نیست. یک لینک qeli:// از پنل سرورت وارد کن.';
+
+  @override
+  String get qeliProfiles => 'پروفایل‌های Qeli';
+
+  @override
+  String get qeliImport => 'وارد کردن';
+
+  @override
+  String get qeliImportHint => 'لینک qeli:// یا کانفیگ INI ‏[qeli] را بچسبان';
+
+  @override
+  String get qeliAddManual => 'افزودن دستی';
+
+  @override
+  String get qeliPinnedKey => 'کلید پین‌شده';
+
+  @override
+  String get qeliTofu => 'اعتماد در اولین اتصال';
+
+  @override
+  String get qeliTofuNote =>
+      'بدون کلید سرور: اولین اتصال هویت سرور را پین می‌کند (اعتماد در اولین اتصال).';
+
+  @override
+  String get qeliSplitTunnel => 'تونل جدا';
+
+  @override
+  String get qeliPing => 'Ping';
+
+  @override
+  String get qeliPingFailed => 'Ping failed';
+
+  @override
+  String get qeliSelect => 'انتخاب';
+
+  @override
+  String get qeliShareLink => 'کپی لینک';
+
+  @override
+  String get qeliLinkCopied => 'لینک qeli:// کپی شد';
+
+  @override
+  String get qeliDelete => 'حذف';
+
+  @override
+  String get qeliDeleteLive => 'این پروفایل فعال است — قبل از حذف قطعش کن.';
+
+  @override
+  String get qeliCancel => 'لغو';
+
+  @override
+  String get qeliName => 'نام';
+
+  @override
+  String get qeliServerHost => 'هاست سرور';
+
+  @override
+  String get qeliPort => 'پورت';
+
+  @override
+  String get qeliUser => 'کاربر';
+
+  @override
+  String get qeliPassword => 'رمز';
+
+  @override
+  String get qeliServerKey => 'کلید سرور (hex، اختیاری)';
+
+  @override
+  String get qeliObfsKey => 'کلید Obfs (اختیاری)';
+
+  @override
+  String get qeliAbout =>
+      'Qeli (litvinovtd/qeli) یک VPN تونلی خودمیزبان با حالت‌های REALITY / ضد DPI و هندشیک پساکوانتومی X25519 + ML-KEM-768 است. Ember هستهٔ Rust آن (AGPL-3.0-only) را به‌عنوان موتور اصلی اجرا می‌کند؛ Connected فقط بعد از اثبات عبور ترافیک از تونل نشان داده می‌شود.';
+
+  @override
+  String get qeliCoreMissing => 'هستهٔ Qeli در این بیلد نیست.';
+
+  @override
+  String get qeliLog => 'لاگ Qeli';
 }

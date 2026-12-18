@@ -1,0 +1,178 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// The Qeli engine's state, as QeliVpnService reports it
+/// (build 2209). [connected] is traffic-proven only: the
+/// service reports phase `connected` after its
+/// through-tunnel proof answers; a tunnel that is up but
+/// unproven reads phase `unproven`, never Connected.
+class QeliState {
+  const QeliState({
+    this.available = false,
+    this.running = false,
+    this.connected = false,
+    this.phase = 'idle',
+    this.profileId = '',
+    this.profileName = '',
+    this.sinceMs = 0,
+    this.upBytes = 0,
+    this.downBytes = 0,
+    this.countersReported = false,
+    this.exitIp = '',
+    this.exitCountry = '',
+    this.ipv6Captured = false,
+    this.killSwitchHeld = false,
+    this.error,
+    this.logTail = const [],
+  });
+
+  factory QeliState.fromMap(Map<dynamic, dynamic> m) => QeliState(
+    available: m['available'] == true,
+    running: m['running'] == true,
+    connected: m['connected'] == true,
+    phase: m['phase'] is String ? m['phase'] as String : 'idle',
+    profileId: m['profileId'] is String ? m['profileId'] as String : '',
+    profileName: m['profileName'] is String ? m['profileName'] as String : '',
+    sinceMs: m['sinceMs'] is num ? (m['sinceMs'] as num).toInt() : 0,
+    upBytes: m['up'] is num ? (m['up'] as num).toInt() : 0,
+    downBytes: m['down'] is num ? (m['down'] as num).toInt() : 0,
+    countersReported: m['up'] is num && m['down'] is num,
+    exitIp: m['exitIp'] is String ? m['exitIp'] as String : '',
+    exitCountry: m['exitCountry'] is String ? m['exitCountry'] as String : '',
+    ipv6Captured: m['ipv6Captured'] == true,
+    killSwitchHeld: m['killSwitchHeld'] == true,
+    error: m['error'] is String ? m['error'] as String : null,
+    logTail: m['logTail'] is List
+        ? (m['logTail'] as List).map((e) => e.toString()).toList()
+        : const [],
+  );
+
+  final bool available;
+  final bool running;
+
+  /// Traffic proven through the tunnel.
+  final bool connected;
+
+  /// idle | connecting | unproven | connected | error
+  final String phase;
+  final String profileId;
+  final String profileName;
+  final int sinceMs;
+  final int upBytes;
+  final int downBytes;
+  final bool countersReported;
+  final String exitIp;
+  final String exitCountry;
+  final bool ipv6Captured;
+  final bool killSwitchHeld;
+  final String? error;
+  final List<String> logTail;
+
+  bool get starting =>
+      phase == 'connecting' || phase == 'unproven' || phase == 'verifying';
+
+  String get phaseLabel => switch (phase) {
+    'connecting' => 'Connecting…',
+    'unproven' || 'verifying' => 'Tunnel up — traffic unproven',
+    'connected' => 'Connected',
+    'error' => 'Failed',
+    _ => running ? 'Connecting…' : 'Not connected',
+  };
+
+  String get exitLine {
+    if (exitIp.isEmpty) return exitCountry;
+    if (exitCountry.isEmpty) return exitIp;
+    return '$exitIp · $exitCountry';
+  }
+}
+
+class QeliPing {
+  const QeliPing({required this.ms, required this.method, this.error});
+  final int ms;
+
+  /// QELI_UDP_HELLO | TCP_CONNECT | NO_RESPONSE | ERROR
+  final String method;
+  final String? error;
+  bool get measured => ms >= 0;
+  factory QeliPing.fromMap(Map<dynamic, dynamic> m) => QeliPing(
+    ms: m['ms'] is num ? (m['ms'] as num).toInt() : -1,
+    method: m['method'] is String ? m['method'] as String : 'NO_RESPONSE',
+    error: m['error'] is String ? m['error'] as String : null,
+  );
+}
+
+/// Platform-channel surface (MainActivity's qeli* cases).
+class QeliPlatform {
+  static const _channel = MethodChannel('app/android');
+
+  static Future<void> start({
+    required String profileId,
+    required String name,
+    required String ini,
+    required bool killSwitch,
+  }) async {
+    await _channel
+        .invokeMethod('qeliStart', {
+          'profileId': profileId,
+          'name': name,
+          'ini': ini,
+          'killSwitch': killSwitch,
+        })
+        .timeout(const Duration(seconds: 60));
+  }
+
+  /// Stop is confirmed by the native verdict: anything
+  /// but true throws, so teardown never believes a stop
+  /// that did not happen (the R2-3 doctrine).
+  static Future<void> stop() async {
+    final v = await _channel
+        .invokeMethod<bool>('qeliStop')
+        .timeout(const Duration(seconds: 20));
+    if (v != true) throw StateError('Qeli stop unconfirmed');
+  }
+
+  static Future<QeliState> state() async {
+    try {
+      final m = await _channel
+          .invokeMapMethod<dynamic, dynamic>('qeliState')
+          .timeout(const Duration(seconds: 10));
+      if (m == null) return const QeliState();
+      return QeliState.fromMap(m);
+    } catch (e) {
+      return QeliState(phase: 'error', error: '$e');
+    }
+  }
+
+  /// Strict read for stop confirmation: a broken channel
+  /// throws instead of reading running=false.
+  static Future<QeliState> stateStrict() async {
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('qeliState')
+        .timeout(const Duration(seconds: 10));
+    if (m == null || m['running'] is! bool) {
+      throw StateError('qeliState unavailable');
+    }
+    return QeliState.fromMap(m);
+  }
+
+  static Future<QeliPing> ping({
+    required String ini,
+    required String host,
+    required int port,
+    required String proto,
+  }) async {
+    final m = await _channel
+        .invokeMapMethod<dynamic, dynamic>('qeliPing', {
+          'ini': ini,
+          'host': host,
+          'port': port,
+          'proto': proto,
+        })
+        .timeout(const Duration(seconds: 15));
+    if (m == null) {
+      return const QeliPing(ms: -1, method: 'ERROR', error: 'no answer');
+    }
+    return QeliPing.fromMap(m);
+  }
+}

@@ -22,22 +22,22 @@ void main() {
       expect(shell.contains('ProtonController'), isFalse);
       expect(shell.contains("'Proton'"), isFalse);
       expect(
-        shell.contains('_homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8]'),
+        shell.contains('_homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8, 9]'),
         isTrue,
       );
     });
 
-    test('stored mode 9 falls back to Mozilla, 0..8 kept', () {
+    test('stored mode clamp admits 0..9 (2209: Qeli reuses 9)', () {
       // The decode clamp is the gate (private _decode); pin
       // its shape plus the shell's own clamp.
       expect(
         _dart('app_settings.dart')
-            .contains('emberMode = v >= 0 && v <= 8 ? v : 0;'),
+            .contains('emberMode = v >= 0 && v <= 9 ? v : 0;'),
         isTrue,
       );
       expect(
         _dart('ui/ember/ember_shell.dart')
-            .contains('return m >= 0 && m <= 8 ? m : 0;'),
+            .contains('return m >= 0 && m <= 9 ? m : 0;'),
         isTrue,
       );
       expect(AppSettings().emberMode, 0);

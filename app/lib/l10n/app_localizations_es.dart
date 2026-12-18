@@ -15472,4 +15472,146 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get cfDoctorVerdictSkipped => 'SKIPPED';
+
+  @override
+  String emberUrnetworkPageOfTotal(String total) {
+    return ' of $total';
+  }
+
+  @override
+  String get emberAccountsExportedConfig => 'config';
+
+  @override
+  String get emberAccountsExportedConfigs => 'configs';
+
+  @override
+  String ember2196UsageRankingTraffic(String total, String up, String down) {
+    return '$total · up $up · down $down';
+  }
+
+  @override
+  String arenaLaneLatency(String ms) {
+    return 'Lat ${ms}ms';
+  }
+
+  @override
+  String arenaLaneReach(String ms) {
+    return 'Reach ${ms}ms';
+  }
+
+  @override
+  String arenaLaneUp(String percent) {
+    return 'Up $percent%';
+  }
+
+  @override
+  String get emberSettingsQeliEngine => 'Qeli engine';
+
+  @override
+  String get emberSettingsServesQeliProfiles =>
+      'Shows the Qeli engine (litvinovtd/qeli, AGPL-3.0) and connects qeli:// profiles through its Rust core. Off by default.';
+
+  @override
+  String get qeliConnected => 'Connected';
+
+  @override
+  String get qeliUnproven => 'Tunnel up — traffic unproven';
+
+  @override
+  String get qeliConnecting => 'Connecting…';
+
+  @override
+  String get qeliFailed => 'Failed';
+
+  @override
+  String get qeliNotConnected => 'Not connected';
+
+  @override
+  String get qeliKillSwitchHolding =>
+      'Kill switch holding — traffic is blocked';
+
+  @override
+  String get qeliNoProfile =>
+      'No Qeli profile yet. Import a qeli:// link from your server panel.';
+
+  @override
+  String get qeliProfiles => 'Qeli profiles';
+
+  @override
+  String get qeliImport => 'Import';
+
+  @override
+  String get qeliImportHint => 'Paste a qeli:// link or a [qeli] INI config';
+
+  @override
+  String get qeliAddManual => 'Add manually';
+
+  @override
+  String get qeliPinnedKey => 'pinned key';
+
+  @override
+  String get qeliTofu => 'trust on first use';
+
+  @override
+  String get qeliTofuNote =>
+      'No server key: the first connection pins the server identity (trust on first use).';
+
+  @override
+  String get qeliSplitTunnel => 'split tunnel';
+
+  @override
+  String get qeliPing => 'Ping';
+
+  @override
+  String get qeliPingFailed => 'Ping failed';
+
+  @override
+  String get qeliSelect => 'Select';
+
+  @override
+  String get qeliShareLink => 'Copy link';
+
+  @override
+  String get qeliLinkCopied => 'qeli:// link copied';
+
+  @override
+  String get qeliDelete => 'Delete';
+
+  @override
+  String get qeliDeleteLive =>
+      'This profile is live — disconnect before deleting it.';
+
+  @override
+  String get qeliCancel => 'Cancel';
+
+  @override
+  String get qeliName => 'Name';
+
+  @override
+  String get qeliServerHost => 'Server host';
+
+  @override
+  String get qeliPort => 'Port';
+
+  @override
+  String get qeliUser => 'User';
+
+  @override
+  String get qeliPassword => 'Password';
+
+  @override
+  String get qeliServerKey => 'Server key (hex, optional)';
+
+  @override
+  String get qeliObfsKey => 'Obfs key (optional)';
+
+  @override
+  String get qeliAbout =>
+      'Qeli (litvinovtd/qeli) is a self-hosted TUN VPN with REALITY / anti-DPI wire modes and a post-quantum X25519 + ML-KEM-768 handshake. Ember runs its Rust core (AGPL-3.0-only) as a top-level engine; Connected is shown only after traffic is proven through the tunnel.';
+
+  @override
+  String get qeliCoreMissing => 'The Qeli core is missing from this build.';
+
+  @override
+  String get qeliLog => 'Qeli log';
 }

@@ -78,6 +78,12 @@ class MainActivity : FlutterActivity() {
     /** The OpenVPN start to run once the permission is given. */
     private var pendingOpenVpnStart: (() -> Unit)? = null
 
+    /** The same wait for the Qeli engine's VPN permission. */
+    private var pendingQeliOn: Result? = null
+
+    /** The Qeli start to run once the permission is given. */
+    private var pendingQeliStart: (() -> Unit)? = null
+
     /** The same wait for the standalone WARP session's permission. */
     private var pendingWarpOn: Result? = null
 
@@ -1980,10 +1986,16 @@ class MainActivity : FlutterActivity() {
                 }
                 "dnscryptStop" -> {
                     val sg = DnsCryptCore.noteStopIntent()
-                    inControl(result) {
-                        DnsCryptCore.stop(sg)
-                        null
-                    }
+                    // 2209 (rescan 2208 lane A, LA-2): the
+                    // stop verdict reaches Dart — false
+                    // means the proxy survived the kill
+                    // (SubprocessCore keeps running=true,
+                    // stage=error), and Dart must not read
+                    // that as a finished disconnect or drop
+                    // the ownership marker. A native throw
+                    // still answers null via inOn, which
+                    // Dart also treats as unconfirmed.
+                    inControl(result) { DnsCryptCore.stop(sg) }
                 }
                 "dnscryptState" -> {
                     inControl(result) { DnsCryptCore.state(this) }
@@ -2845,6 +2857,71 @@ class MainActivity : FlutterActivity() {
                         OpenVpnProbe.measure(host, port, proto, authCtl)
                     }
                 }
+                // The Qeli engine (QeliVpnService.kt, build
+                // 2209): the litvinovtd/qeli Rust core drives
+                // its own TUN; profiles are qeli:// links /
+                // [qeli] INI text.
+                "qeliStart" -> {
+                    askForNotifications()
+                    val start = {
+                        QeliVpnService.start(
+                            this,
+                            call.argument<String>("profileId") ?: "",
+                            call.argument<String>("name") ?: "",
+                            call.argument<String>("ini") ?: "",
+                            call.argument<Boolean>("killSwitch") ?: false,
+                        )
+                    }
+                    startVpnGuarded(
+                        result,
+                        needsConsent = true,
+                        park = { parkedResult, parkedStart ->
+                            pendingQeliOn?.error("vpn_denied", "superseded", null)
+                            pendingQeliOn = parkedResult
+                            pendingQeliStart = parkedStart
+                        },
+                        unpark = {
+                            pendingQeliOn = null
+                            pendingQeliStart = null
+                        },
+                        start = start,
+                    )
+                }
+                "qeliStop" -> {
+                    // Confirmed verdict (R2-3): true only when
+                    // nothing runs afterwards.
+                    inControl(result) { QeliVpnService.stop(this) }
+                }
+                "qeliState" -> {
+                    result.success(
+                        mapOf(
+                            "available" to QeliVpnService.available(this),
+                            "running" to QeliVpnService.running,
+                            "connected" to (QeliVpnService.running &&
+                                QeliVpnService.phase == "connected"),
+                            "phase" to QeliVpnService.phase,
+                            "profileId" to QeliVpnService.profileId,
+                            "profileName" to QeliVpnService.profileName,
+                            "sinceMs" to QeliVpnService.startedAtMs,
+                            "up" to QeliVpnService.upBytes,
+                            "down" to QeliVpnService.downBytes,
+                            "exitIp" to QeliVpnService.exitIp,
+                            "exitCountry" to QeliVpnService.exitCountry,
+                            "ipv6Captured" to (QeliVpnService.running &&
+                                QeliVpnService.ipv6Captured),
+                            "killSwitchHeld" to QeliVpnService.killSwitchHeld,
+                            "error" to QeliVpnService.error,
+                            "logTail" to QeliVpnService.logTail(),
+                        ),
+                    )
+                }
+                "qeliPing" -> {
+                    val ini = call.argument<String>("ini") ?: ""
+                    val host = call.argument<String>("host") ?: ""
+                    val port = call.argument<Int>("port") ?: 443
+                    val proto = call.argument<String>("proto") ?: "tcp"
+                    inBackground(result) { qeliPing(ini, host, port, proto) }
+                }
                 "openVpnPickFile" -> {
                     // Build 2098 (post-2097 audit M9): a second
                     // pick no longer supersedes the first — the
@@ -3424,6 +3501,91 @@ class MainActivity : FlutterActivity() {
      *  crash.log and the call answers null, exactly as an
      *  Exception always did; Dart's state poll then names the
      *  failure instead of the app dying. */
+
+    /**
+     * Qeli profile ping (build 2209): UDP profiles use the
+     * core's own ClientHello reachability probe on a
+     * credential-free probe profile (ConfigCore "probe"
+     * op, falling back to a credential-stripped INI); TCP
+     * profiles measure a real TCP connect. The measured
+     * thing is named in "method"; failures carry the real
+     * error, never a fabricated number.
+     */
+    private fun qeliPing(
+        ini: String,
+        host: String,
+        port: Int,
+        proto: String,
+    ): Map<String, Any?> {
+        if (!QeliVpnService.available(this)) {
+            return mapOf(
+                "ms" to -1,
+                "method" to "ERROR",
+                "error" to "the Qeli core is missing from this build",
+            )
+        }
+        if (host.isEmpty() || port !in 1..65535) {
+            return mapOf(
+                "ms" to -1,
+                "method" to "ERROR",
+                "error" to "no server address",
+            )
+        }
+        return try {
+            if (proto == "udp") {
+                val probeIni = try {
+                    com.qeli.ConfigCore.call(
+                        org.json.JSONObject()
+                            .put("version", 1)
+                            .put("op", "probe")
+                            .put("source", ini),
+                    ).getString("text")
+                } catch (_: Throwable) {
+                    // Credential-stripped fallback: dummy
+                    // user/pass, handshake fields kept.
+                    ini.lineSequence()
+                        .filterNot {
+                            val k = it.substringBefore('=').trim().lowercase()
+                            k == "pass" || k == "password_file" ||
+                                k == "password_command"
+                        }
+                        .joinToString("\n") + "\n"
+                }
+                val ms = com.qeli.TransportCore.udpReachability(
+                    probeIni,
+                    host,
+                    System.nanoTime().let { if (it <= 0) 1 else it },
+                    3_000,
+                )
+                if (ms >= 0) {
+                    mapOf("ms" to ms.toInt(), "method" to "QELI_UDP_HELLO")
+                } else {
+                    mapOf(
+                        "ms" to -1,
+                        "method" to "NO_RESPONSE",
+                        "error" to "no reply to the Qeli UDP hello",
+                    )
+                }
+            } else {
+                val started = System.nanoTime()
+                java.net.Socket().use { socket ->
+                    socket.connect(
+                        java.net.InetSocketAddress(host, port),
+                        5_000,
+                    )
+                }
+                val ms = ((System.nanoTime() - started) / 1_000_000).toInt()
+                mapOf("ms" to ms, "method" to "TCP_CONNECT")
+            }
+        } catch (e: Throwable) {
+            mapOf(
+                "ms" to -1,
+                "method" to "ERROR",
+                "error" to (e.message ?: e.javaClass.simpleName),
+            )
+        }
+    }
+
     private fun inBackground(result: Result, work: () -> Any?) =
         inOn(worker, result, work)
 
@@ -3789,6 +3951,17 @@ class MainActivity : FlutterActivity() {
             val start = pendingLanternStart
             pendingLanternOn = null
             pendingLanternStart = null
+            if (resultCode == RESULT_OK) {
+                runDeferredVpnStart(pending, start)
+            } else {
+                pending.error("vpn_denied", "the VPN was not allowed", null)
+            }
+            return
+        }
+        pendingQeliOn?.let { pending ->
+            val start = pendingQeliStart
+            pendingQeliOn = null
+            pendingQeliStart = null
             if (resultCode == RESULT_OK) {
                 runDeferredVpnStart(pending, start)
             } else {

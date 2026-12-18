@@ -3174,11 +3174,29 @@
   "combineStartScan": "شروع اسکن",
   "combineScanning": "در حال اسکن IPهای پاک Cloudflare…",
   "combineScanningProgress": "در حال اسکن IPهای پاک Cloudflare… {done} از {total}",
-  "@combineScanningProgress": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+  "@combineScanningProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "combineBuilding": "در حال ساخت ترکیب‌ها…",
   "combineMeasuring": "در حال سنجش ترکیب‌ها…",
   "combineMeasuringProgress": "در حال سنجش ترکیب‌ها… {done} از {total}",
-  "@combineMeasuringProgress": {"placeholders": {"done": {"type": "String"}, "total": {"type": "String"}}},
+  "@combineMeasuringProgress": {
+    "placeholders": {
+      "done": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      }
+    }
+  },
   "combineFiling": "در حال ثبت سالم‌ها…",
   "combineDoneStatus": "تمام شد.",
   "combineFailedStatus": "ناموفق بود.",
@@ -3189,14 +3207,35 @@
   "combineCombinedMeasured": "ترکیب و سنجیده شد",
   "combineCleanIpsAnswered": "IPهای پاکی که پاسخ دادند",
   "combineAnsweredOfTried": "{answered} از {tried} امتحان‌شده",
-  "@combineAnsweredOfTried": {"placeholders": {"answered": {"type": "String"}, "tried": {"type": "String"}}},
+  "@combineAnsweredOfTried": {
+    "placeholders": {
+      "answered": {
+        "type": "String"
+      },
+      "tried": {
+        "type": "String"
+      }
+    }
+  },
   "combineCombinationsBuilt": "ترکیب‌های ساخته‌شده",
   "combineHealthyFiled": "سالم — ثبت و منتقل‌شده",
   "combineCombinedGroup": "گروه ترکیبی",
   "combineMoreCount": "+{count} دیگر",
-  "@combineMoreCount": {"placeholders": {"count": {"type": "String"}}},
+  "@combineMoreCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "combineDelayMs": "{ms} میلی‌ثانیه",
-  "@combineDelayMs": {"placeholders": {"ms": {"type": "String"}}},
+  "@combineDelayMs": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
   "combineOpenConnectionList": "باز کردن فهرست اتصال‌ها",
   "combineNothingToCombine": "چیزی برای ترکیب نیست",
   "combineDiagEmptyBase": "کانفیگ پایه خالی است — اول یک کانفیگ انتخاب کنید.",
@@ -3205,12 +3244,30 @@
   "combineDiagTunnelRunning": "یک تونل برقرار است و اسکن از داخل آن تونل را می‌سنجد، نه خط را. قطع کنید و دوباره اسکن کنید.",
   "combineDiagNoneTested": "هیچ IPای امتحان نشد — اتصال دستگاه را بررسی کنید و دوباره امتحان کنید.",
   "combineDiagNoneAnswered": "هیچ‌کدام از {count} IP امتحان‌شده پاسخ ندادند. شاید خط همین حالا بازهٔ Cloudflare را مسدود کرده باشد — دوباره امتحان کنید، یا تعداد را بالا ببرید تا آدرس کارآمد پیدا شود.",
-  "@combineDiagNoneAnswered": {"placeholders": {"count": {"type": "String"}}},
+  "@combineDiagNoneAnswered": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "combineDiagNoCombinations": "IPهای کارآمد پیدا شدند، ولی هیچ ترکیبی ساخته نشد — گروه کانفیگی برای ترکیب نداشت.",
   "combineDiagNoneHealthy": "{count} ترکیب ساخته شد، ولی هیچ‌کدام پاسخ ندادند. احتمالاً خود کانفیگ پایه روی این خط کار نمی‌کند — بررسی‌اش کنید و دوباره امتحان کنید.",
-  "@combineDiagNoneHealthy": {"placeholders": {"count": {"type": "String"}}},
+  "@combineDiagNoneHealthy": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0001": "بازخوانی وضعیت ناموفق بود: {a}",
-  "@engineText0001": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0001": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0002": "موتور دیگری متوقف نشد، پس این موتور شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.",
   "engineText0003": "همهٔ پروتکل‌های WARP اخیراً روی این شبکه مسدود شده‌اند؛ بعداً دوباره امتحان کنید",
   "engineText0004": "روی این شبکه هویت WARP ساخته نشد",
@@ -3219,37 +3276,97 @@
   "engineText0007": "موتور گفت این تونل تأیید شده، ولی هیچ داده‌ای از بررسی خود برنامه رد نشد و بررسی خروجی هم هرگز پاسخ نداد — اتصال شروع نشد",
   "engineText0008": "تونل VPN بالا نیامد",
   "engineText0009": "{a} — هویت ذخیره‌شده رد شد؛ با «بازنشانی هویت» در همین صفحه یک هویت تازه ثبت کنید.",
-  "@engineText0009": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0009": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0010": "موتور ناموفق بود ({a})",
-  "@engineText0010": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0010": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0011": "موتور پیش از وصل شدن خارج شد",
   "engineText0012": "تونل پاسخ داد، ولی نه از راه WARP (warp=off)",
   "engineText0013": "موتور پیش از اثبات داده‌اش خارج شد",
   "engineText0014": "تونل VPN متوقف نشد: {a}",
-  "@engineText0014": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0014": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0015": "موتور متوقف نشد: {a}",
-  "@engineText0015": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0015": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0016": "قطع اتصال تمام نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0017": "پیش از اسکن قطع کنید",
   "engineText0018": "وضعیت Aether در دسترس نیست",
   "engineText0019": "نسخهٔ {a} هنوز منتشر نشده است",
-  "@engineText0019": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0019": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0020": "HTTP {a}",
-  "@engineText0020": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0020": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0021": "فایل تنظیمات خوانده نشد، پس بازیابی اعمال نشد.",
   "engineText0022": "فایل تنظیمات خوانا نیست — ذخیره‌ها متوقف‌اند تا اصل فایل بازنویسی نشود",
   "engineText0023": "پینگ {a} IP کلادفلر…",
-  "@engineText0023": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0023": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0024": "تست واقعی {a} IP با کانفیگ پایه…",
-  "@engineText0024": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0024": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0025": "سرعت {a} تای برتر…",
-  "@engineText0025": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0025": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0026": "در حال نصب…",
   "engineText0027": "در حال گرفتن کانفیگ‌ها…",
   "engineText0028": "تلاش دوباره…",
   "engineText0029": "گرفتن کانفیگ ناموفق بود.",
   "engineText0030": "{a} کانفیگ",
-  "@engineText0030": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0030": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0031": "هیچ کانفیگی روی IP تمیز پاسخ نداد؛ همه با آدرس خودشان مسابقه می‌دهند.",
   "engineText0032": "در حال پیدا کردن IP تمیز…",
   "engineText0033": "در حال انتخاب کانفیگ تست…",
@@ -3277,53 +3394,152 @@
   "engineText0055": "Config Studio: برای کاربر آرنا کانفیگی ساخته نشد.",
   "engineText0056": "Config Studio: اشتراک کاربر آرنا کانفیگی نداشت.",
   "engineText0057": "Config Studio: http_{a}.",
-  "@engineText0057": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0057": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0058": "Config Studio: شبکه — کارگر پاسخ نداد.",
   "engineText0059": "پنل MLM پاسخ HTTP {a} داد.",
-  "@engineText0059": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0059": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0060": "پنل MLM کاربر آرنا را رد کرد.",
   "engineText0061": "پنل MLM به کاربر آرنا کانفیگی نداد.",
   "engineText0062": "پنل ناشناخته.",
   "engineText0063": "روی این حساب کارگر {a} نیست.",
-  "@engineText0063": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0063": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0064": "روی این حساب کارگر BPB یا مسیر اشتراک نیست.",
   "engineText0065": "اشتراک پاسخ HTTP {a} داد.",
-  "@engineText0065": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0065": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0066": "گرفتن اشتراک ناموفق بود.",
   "engineText0067": "روی این حساب کارگر Edge یا UUID نیست.",
   "engineText0068": "روی این حساب کارگر Nahan نیست.",
   "engineText0069": "روی این حساب کارگر Netra یا مسیر اشتراک نیست.",
   "engineText0070": "{a} دسترس‌پذیر است: DNS و TCP و TLS و HTTP همه قبول شدند.",
-  "@engineText0070": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0070": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0071": "{a} در مرحلهٔ {b} ناموفق بود: {c}",
-  "@engineText0071": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0071": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0072": "دستیار اجازهٔ خواندن وضعیت Ember را ندارد. برای اجازه به {a} گزینهٔ «دستیار می‌تواند بررسی کند» را در تنظیمات روشن کنید.",
-  "@engineText0072": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0072": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0073": "دستیار اجازهٔ تغییر اتصال Ember را ندارد. برای اجازه به {a} گزینهٔ «دستیار می‌تواند خروجی عوض کند» را در تنظیمات روشن کنید.",
-  "@engineText0073": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0073": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0074": "نام حل می‌شود",
   "engineText0075": "نام حل نمی‌شود",
   "engineText0076": "اتصال TCP به پورت {a} باز می‌شود",
-  "@engineText0076": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0076": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0077": "اتصال TCP به پورت {a} نیست",
-  "@engineText0077": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0077": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0078": "دست‌دادن TLS کامل می‌شود",
   "engineText0079": "دست‌دادن TLS ناموفق است",
   "engineText0080": "سرور پاسخ HTTP {a} می‌دهد",
-  "@engineText0080": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0080": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0081": "پاسخ HTTP نمی‌رسد",
   "engineText0082": "خروجی به {a} عوض شد.",
-  "@engineText0082": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0082": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0083": "موتور تعویض به {a} را نپذیرفت.",
-  "@engineText0083": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0083": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0084": "ذخیره روی دیسک نشد — تغییرات فقط تا بسته شدن برنامه نگه داشته می‌شوند.",
   "engineText0085": "دادهٔ ذخیره‌شده خراب بود و خوانده نشد، پس این بخش از نو شروع شد. فایل خراب کنار گذاشته شد.",
   "engineText0086": "دادهٔ ذخیره‌شده خوانده نشد، پس تغییرات فقط در حافظه نگه داشته می‌شوند — اصل فایل بازنویسی نمی‌شود.",
   "engineText0087": "گاوصندوق دستگاه نتوانست اعتبارنامه‌های شما را ذخیره کند، پس تغییرات روی دیسک ذخیره نمی‌شوند (بدون جایگزین رمزنشده). ذخیرهٔ دوباره گاوصندوق را دوباره امتحان می‌کند.",
   "engineText0088": "پرس‌وجوی DNS بد: {a}/{b}",
-  "@engineText0088": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0088": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0089": "برچسب DNS بد: {a}",
-  "@engineText0089": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0089": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0090": "نام DNS بد",
   "engineText0091": "اشاره‌گر DNS بد",
   "engineText0092": "برچسب DNS بد",
@@ -3347,21 +3563,81 @@
   "engineText0110": "سنجش DATA وصل نشده است",
   "engineText0111": "CFNet خاموش است (بیلد 2176: فقط تشخیص، پیش‌فرض خاموش)",
   "engineText0112": "GraphQL: {a}",
-  "@engineText0112": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0112": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0113": "این حساب هنوز زیردامنهٔ workers.dev ندارد.",
   "engineText0114": "زیردامنهٔ workers.dev ساخته نشد. در داشبورد کلادفلر یکی بسازید.",
   "engineText0115": "{a} برای «{b}».",
-  "@engineText0115": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0115": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0116": "{a} برای «{b}» ({c}).",
-  "@engineText0116": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0116": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0117": "مقدار KV نوشته نشد (HTTP {a}): {b}",
-  "@engineText0117": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0117": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0118": "بارگذاری Worker ناموفق بود (HTTP {a}): {b}",
-  "@engineText0118": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0118": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0119": "آدرس Worker فعال نشد (HTTP {a})",
-  "@engineText0119": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0119": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0120": "HTTP {a}: {b}",
-  "@engineText0120": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0120": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0121": "توکن خالی است",
   "engineText0122": "کلادفلر به‌طور مطمئن دسترس‌پذیر نبود. شاید این شبکه مسدود یا کند باشد.",
   "engineText0123": "اعتبارنامه‌ها رد شدند. اگر کلید Global API وارد کرده‌اید، ایمیل حساب را هم اضافه کنید.",
@@ -3370,36 +3646,129 @@
   "engineText0126": "این حساب کلادفلر قبلاً اضافه شده است.",
   "engineText0127": "ذخیره‌سازی امن دستگاه در دسترس نیست.",
   "engineText0128": "خطای کلادفلر {a}",
-  "@engineText0128": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0128": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0129": "{a} گرفته نشد (HTTP {b}).",
-  "@engineText0129": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0129": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0130": "پاسخ {a} از سقف {b} بایتی بزرگ‌تر است.",
-  "@engineText0130": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0130": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0131": "برای {a}/{b} {c} کامیت نیست.",
-  "@engineText0131": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0131": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0132": "آخرین انتشار {a}/{b} {c} ندارد.",
-  "@engineText0132": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0132": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0133": "برای {a} بارگذار دارایی نیست",
-  "@engineText0133": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0133": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0134": "حساب کلادفلر شما به سقف پایگاه دادهٔ D1 رسیده است (حداکثر 10 در طرح رایگان) و هیچ‌کدام از موجودها مال {a} نیستند، پس یکی تازه ساخته نمی‌شود.\n\nپایگاه‌های موجود روی این حساب:\n{b}\n\nیکی را که لازم ندارید در dash.cloudflare.com -> Workers & Pages -> D1 حذف کنید، بعد دوباره استقرار را امتحان کنید.",
-  "@engineText0134": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0134": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0135": "این پنل MLM را Config Studio مدیریت می‌کند؛ از Studio مستقرش کنید، نه اینجا.",
   "engineText0136": "کد تازهٔ Spider دیگر جایی برای {a} ندارد — نصب نشد.",
-  "@engineText0136": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0136": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0137": "کد رسیده Worker اسپایدر نیست.",
   "engineText0138": "کد رسیده Nova نیست.",
   "engineText0139": "کد Nova با SHA-256 خود توسعه‌دهنده نمی‌خواند؛ نصب نشد.",
   "engineText0140": "Nova بعد از نصب رمز نگرفت ({a})",
-  "@engineText0140": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0140": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0141": "کد رسیده Netra نیست.",
   "engineText0142": "کد رسیده Gozargah نیست.",
   "engineText0143": "Gozargah بعد از نصب پاسخ نداد. ({a})",
-  "@engineText0143": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0143": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0144": "پنل Gozargah امن نشد (HTTP {a}).",
-  "@engineText0144": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0144": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0145": "کارگر خروجی Gemini بارگذاری نشد.",
   "engineText0146": "کارگر خروجی Gemini بارگذاری نشد ({a}).",
-  "@engineText0146": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0146": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0147": "شناسهٔ درگاه معتبر نیست.",
   "engineText0148": "آدرس Worker معتبر نیست.",
   "engineText0149": "مسیر تونل معتبر نیست.",
@@ -3407,9 +3776,21 @@
   "engineText0151": "درگاه روی این حساب نصب نیست.",
   "engineText0152": "Zeus در Ember مستقرکننده ندارد، پس نصبی نیست که از آن کانفیگ گرفته شود.",
   "engineText0153": "برای پنل {a} گرفتن کانفیگ نیست.",
-  "@engineText0153": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0153": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0154": "گرفتن درگاه مسدود است: Ember رکورد درگاه مشترک ندارد (نه کلید رجیستری GW، نه wsPath، نه شناسهٔ پنل‌های وصل)، پس کشش اهداکننده که پیوندهای {a} را می‌سازد چیزی برای خواندن ندارد.",
-  "@engineText0154": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0154": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0155": "کانفیگی برنگشت.",
   "engineText0156": "پنل Netra روی این حساب نصب نیست.",
   "engineText0157": "اشتراک Netra خالی بود.",
@@ -3419,27 +3800,75 @@
   "engineText0161": "Gozargah توکن اشتراک نداد.",
   "engineText0162": "اشتراک Gozargah خالی بود.",
   "engineText0163": "ورود به Nova نشد (HTTP {a}).",
-  "@engineText0163": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0163": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0164": "پنل Nova روی این حساب نصب نیست.",
   "engineText0165": "اشتراک Nova خالی بود.",
   "engineText0166": "پنل Spider روی این حساب نصب نیست.",
   "engineText0167": "خواندن رجیستری ناموفق بود (HTTP {a}): {b}",
-  "@engineText0167": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0167": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0168": "فضای نام رجیستری پنل ساخته نشد.",
   "engineText0169": "نوشتن رجیستری ناموفق بود (HTTP {a}): {b}",
-  "@engineText0169": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0169": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0170": "فیلد URL حساب ناشناخته: {a}",
-  "@engineText0170": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0170": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0171": "در حال بررسی زیردامنه…",
   "engineText0172": "در حال بارگذاری کارگر…",
   "engineText0173": "بارگذاری کارگر ناموفق بود (HTTP {a}).",
-  "@engineText0173": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0173": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0174": "در حال فعال کردن آدرس…",
   "engineText0175": "آدرس کارگر فعال نشد (HTTP {a}).",
-  "@engineText0175": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0175": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0176": "آماده است. از حالا هویت WireGuard و WARP-in-WARP و MASQUE از راه کارگر خودتان ساخته می‌شود.",
   "engineText0177": "کلادفلر این درخواست را محدود کرد (HTTP {a}). یک دقیقه دیگر امتحان کنید.",
-  "@engineText0177": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0177": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0178": "راه‌اندازی کارگر ناموفق بود.",
   "engineText0179": "پاسخ بد از API وارپ",
   "engineText0180": "در پاسخ شناسهٔ دستگاه نیست",
@@ -3453,145 +3882,568 @@
   "engineText0188": "حالت TUN اینجا در دسترس نیست",
   "engineText0189": "Mozilla وصل نشد.",
   "engineText0190": "Mozilla به حالت اجرا نرسید (مرحله: {a}).",
-  "@engineText0190": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0190": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0191": "mozilla setOn(false) در مرحلهٔ {a} به مهلت خورد",
-  "@engineText0191": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0191": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0192": "تست اتصال پاسخ نداد",
   "engineText0193": "نشست Mozilla در حال اجراست — {a}؛ {b}.",
-  "@engineText0193": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0193": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0194": "{a} نیست",
-  "@engineText0194": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0194": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0195": "کد خروج {a}",
-  "@engineText0195": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0195": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0196": "Lantern در چهار دقیقه وصل نشد. کمی بعد دوباره امتحان کنید — فهرست اول سرورها فقط یک بار لازم است و اتصال‌های بعدی چند ثانیه طول می‌کشند.",
   "engineText0197": "مسیریابی هوشمند عوض نشد: {a}",
-  "@engineText0197": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0197": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0198": "VIP · {a}",
-  "@engineText0198": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0198": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0199": "تعویض سرور Lantern ناموفق بود: {a}",
-  "@engineText0199": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0199": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0200": "افزودن سرور خصوصی شما ناموفق بود: {a}",
-  "@engineText0200": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0200": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0201": "سرور خصوصی شما را هستهٔ Lantern تأیید نکرد — کلید را بررسی کنید و دوباره امتحان کنید.",
   "engineText0202": "موتور دیگری متوقف نشد، پس Lantern شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.",
   "engineText0203": "Lantern وصل شد، ولی هنوز ترافیکی حرکت نکرده است — نشست اثبات نشده است.",
   "engineText0204": "Lantern متوقف نشد: {a}",
-  "@engineText0204": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0204": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0205": "Lantern متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0206": "در حال شروع هسته…",
   "engineText0207": "تونل برقرار است — ترافیک اثبات نشده",
   "engineText0208": "وضعیت Lantern در دسترس نیست",
   "engineText0209": "Config Studio: {a}.",
-  "@engineText0209": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0209": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0210": "به سرور Lantern در {a}:{b} نرسیدیم ({c}). اتصال‌تان را بررسی کنید و دوباره امتحان کنید.",
-  "@engineText0210": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0210": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0211": "به سرور Lantern در {a}:{b} نرسیدیم. اتصال‌تان را بررسی کنید و دوباره امتحان کنید.",
-  "@engineText0211": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0211": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0212": "دامنه",
   "engineText0213": "گروه جایگزین: به {a} عوض شد (گروهی دیگر).",
-  "@engineText0213": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0213": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0214": "گروه جایگزین: به {a} عوض شد (همان گروه).",
-  "@engineText0214": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0214": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0215": "هشدار درون‌ریزی: {a}. بقیهٔ اشتراک عادی درون‌ریزی شد.",
-  "@engineText0215": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0215": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0216": "برچسب ورودی",
   "engineText0217": "نصب شد",
   "engineText0218": "ساختن هویت WARP روی این شبکه فیلتر است — هویت WARP نه مستقیم ساخته شد نه از راه کارگر",
   "engineText0219": "ساختن هویت WARP روی این شبکه فیلتر است — هویت WARP نه مستقیم ساخته شد نه از راه کارگر ({a})",
-  "@engineText0219": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0219": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0220": "ساختن هویت WARP روی این شبکه فیلتر است.",
   "engineText0221": "شبکه",
   "engineText0222": "پورت",
   "engineText0223": "پروتکل",
   "engineText0224": "مجموعه‌قانون درون‌ریزی شد: {a} مقدار قانون از {b} از {c} ورودی به فهرست‌های مسیریابی سفارشی اضافه شد.",
-  "@engineText0224": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0224": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0225": "مجموعه‌قانون درون‌ریزی شد: {a} مقدار قانون از {b} از {c} ورودی به فهرست‌های مسیریابی سفارشی اضافه شد؛ {d} ورودی رد شد ({e}).",
-  "@engineText0225": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0225": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0226": "مجموعه‌قانون درون‌ریزی شد: {a} مقدار قانون از {b} از {c} ورودی به فهرست‌های مسیریابی سفارشی اضافه شد؛ {d} ورودی رد شد ({e}).",
-  "@engineText0226": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0226": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0227": "تعویض سرور Lantern تأیید نشد — نشست هنوز روی {a} است.",
-  "@engineText0227": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0227": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0228": "هویت WARP ساخته نشد",
   "engineText0229": "هویت WARP ساخته نشد ({a})",
-  "@engineText0229": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0229": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0230": "هویت پینگ Warp ساخته نشد ({a}) — پینگ همه پیش از سنجش به یکی نیاز دارد. اتصال را بررسی کنید و دوباره امتحان کنید.",
-  "@engineText0230": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0230": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0231": "هویت پینگ Warp ساخته نشد — پینگ همه پیش از سنجش به یکی نیاز دارد. اتصال را بررسی کنید و دوباره امتحان کنید.",
   "engineText0232": "سرور برای {c} پاسخ HTTP {a} ({b}) داد — شاید پیوند اشتباه یا منقضی باشد.",
-  "@engineText0232": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0232": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0233": "سرور برای {b} پاسخ HTTP {a} داد — شاید پیوند اشتباه یا منقضی باشد.",
-  "@engineText0233": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0233": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0234": "این کانفیگ به فایل‌های بیرونی اشاره می‌کند ({a}) که داخلش نیستند. با گواهی‌ها و کلیدهای درون‌خطی (بلوک‌های <ca> و <cert> و <key>) دوباره خروجی بگیرید و آن فایل را درون‌ریزی کنید.",
-  "@engineText0234": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0234": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0235": "ترافیک از {a} ({b}) بیرون می‌رود.",
-  "@engineText0235": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0235": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0236": "ترافیک از {a} بیرون می‌رود.",
-  "@engineText0236": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0236": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0237": "طرح پروتکل پشتیبانی‌نشده رد شد: {a} — هیچ موتوری در Ember آن‌ها را سرویس نمی‌دهد.",
-  "@engineText0237": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0237": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0238": "طرح‌های پروتکل پشتیبانی‌نشده رد شدند: {a} — هیچ موتوری در Ember آن‌ها را سرویس نمی‌دهد.",
-  "@engineText0238": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0238": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0239": "خط لولهٔ به‌روزرسانی: {a}، مرتب‌شده بر اساس تأخیر.",
-  "@engineText0239": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0239": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0240": "خط لولهٔ به‌روزرسانی: {a}، مرتب‌شده بر اساس تأخیر؛ {b}.",
-  "@engineText0240": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0240": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0241": "خط لولهٔ به‌روزرسانی: {a}.",
-  "@engineText0241": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0241": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0242": "خط لولهٔ به‌روزرسانی: {a}؛ {b}.",
-  "@engineText0242": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0242": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0243": "هسته رد کرد: اعتبارسنج در دسترس نیست",
   "engineText0244": "هسته رد کرد: {a}",
-  "@engineText0244": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0244": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0245": "سرور قبلی‌اش",
   "engineText0246": "{a} نگه داشته شد",
-  "@engineText0246": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0246": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0247": "{a} تکراری حذف شد",
-  "@engineText0247": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0247": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0248": "{a} تکراری حذف شد",
-  "@engineText0248": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0248": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0249": "{a} تست شد",
-  "@engineText0249": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0249": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0250": "{a} از {b} تست شد",
-  "@engineText0250": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0250": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0251": "هسته به‌موقع به درخواست شروع پاسخ نداد",
   "engineText0252": "هسته به‌موقع به درخواست توقف پاسخ نداد",
   "engineText0253": "موتور پاسخ داد، ولی دادهٔ واقعی از آن رد نشد ({a}) — اتصال شروع نشد",
-  "@engineText0253": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0253": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0254": "موتور پاسخ داد، ولی دادهٔ واقعی از آن رد نشد — اتصال شروع نشد",
   "engineText0255": "موتور به‌موقع وصل نشد — بیشتر پروب‌ها با این ناموفق بودند: {a}",
-  "@engineText0255": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0255": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0256": "{a} ورودی Clash رد شد (نوعی که Ember سرویس نمی‌دهد)",
-  "@engineText0256": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0256": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0257": "{a} ورودی Clash رد شد (نوعی که Ember سرویس نمی‌دهد)",
-  "@engineText0257": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0257": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0258": "{a} در حین اجرا رسید و دست‌نخورده ماند",
-  "@engineText0258": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0258": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0259": "{a} در حین اجرا رسیدند و دست‌نخورده ماندند",
-  "@engineText0259": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0259": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0260": "{a} کانفیگ پروتکلی دارد که این بیلد نمی‌شناسد و VLESS خوانده شد.",
-  "@engineText0260": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0260": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0261": "{a} کانفیگ قرنطینه شد — هسته نمی‌تواند آن را همان‌طور که گرفته شده اجرا کند",
-  "@engineText0261": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0261": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0262": "{a} کانفیگ پروتکلی دارند که این بیلد نمی‌شناسد و VLESS خوانده شدند.",
-  "@engineText0262": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0262": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0263": "{a} کانفیگ قرنطینه شدند — هسته نمی‌تواند آن‌ها را همان‌طور که گرفته شده‌اند اجرا کند",
-  "@engineText0263": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0263": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0264": "{a} کانفیگ تکراری WireGuard رد شد (از قبل در فهرست بود)",
-  "@engineText0264": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0264": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0265": "{a} کانفیگ تکراری WireGuard رد شد (از قبل در فهرست بودند)",
-  "@engineText0265": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0265": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0266": "{a} از شروع اجرا دیگر در اشتراک نبود",
-  "@engineText0266": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0266": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0267": "{a} از شروع اجرا دیگر در اشتراک نبودند",
-  "@engineText0267": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0267": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0268": "{a} خط کانفیگ خواناناپذیر کنار گذاشته شد ({b})",
-  "@engineText0268": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0268": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0269": "{a} خط کانفیگ خواناناپذیر کنار گذاشته شد ({b})",
-  "@engineText0269": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0269": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0270": "{a} طرح پروتکل پشتیبانی‌نشده کنار گذاشته شد ({b})",
-  "@engineText0270": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0270": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0271": "{a} طرح پروتکل پشتیبانی‌نشده کنار گذاشته شد ({b})",
-  "@engineText0271": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0271": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0272": "این منبع پرچم‌های پروکسی و میزبانی را گزارش نمی‌کند",
   "engineText0273": "به‌عنوان پروکسی علامت خورده",
   "engineText0274": "آدرس مرکز داده / میزبانی",
@@ -3599,35 +4451,101 @@
   "engineText0276": "بدون پرچم پروکسی یا میزبانی",
   "engineText0277": "همین حالا بررسی شد",
   "engineText0278": "{a} دقیقه پیش بررسی شد",
-  "@engineText0278": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0278": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0279": "{a} ساعت پیش بررسی شد",
-  "@engineText0279": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0279": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0280": "بررسی اجرا نشد.",
   "engineText0281": "هر {a} سرویس از این گره پاسخ دادند.",
-  "@engineText0281": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0281": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0282": "هیچ سرویسی پاسخ نداد — شاید گره مرده باشد، یا خروجی‌اش این سایت‌ها را مسدود می‌کند.",
   "engineText0283": "{a} از {b} سرویس از این گره پاسخ دادند.",
-  "@engineText0283": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0283": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0284": "پروفایل OpenVPN به‌طور امن ذخیره نشد (گاوصندوق دستگاه در دسترس نیست) — چیزی رمزنشده نوشته نشد.",
   "engineText0285": "پروفایل درون‌ریزی‌شده",
   "engineText0286": "موتور دیگری متوقف نشد، پس OpenVPN شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.",
   "engineText0287": "OpenVPN متوقف نشد: {a}",
-  "@engineText0287": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0287": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0288": "OpenVPN متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0289": "فایل auth-user-pass ({a})",
-  "@engineText0289": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0289": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0290": "فایل {a} ({b})",
-  "@engineText0290": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0290": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0291": "در حال راستی‌آزمایی تونل…",
   "engineText0292": "وضعیت OpenVPN در دسترس نیست",
   "engineText0293": "{a} لبهٔ دسترس‌پذیر پیدا شد.",
-  "@engineText0293": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0293": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0294": "هیچ لبهٔ CDN پاسخ نداد — هر نامزد در دست‌دادن TLS ناموفق بود.",
   "engineText0295": "فقط {a} لبه پیش از تمام شدن فهرست پاسخ دادند.",
-  "@engineText0295": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0295": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0296": "هیچ لبهٔ CDN در بودجهٔ زمانی اسکن پاسخ نداد.",
   "engineText0297": "بودجهٔ زمانی اسکن با {a} لبهٔ دسترس‌پذیر تمام شد.",
-  "@engineText0297": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0297": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0298": "هیچ لبهٔ CDN برای اسکن پیکربندی نشده است.",
   "engineText0299": "SSH مبهم‌سازی‌شده با TLS",
   "engineText0300": "Meek (HTTP پوششی)",
@@ -3641,12 +4559,24 @@
   "engineText0308": "IP تمیز دست‌کم به یک لبهٔ CDN دسترس‌پذیر نیاز دارد — تنظیمات Psiphon ← لبه‌های CDN را باز کنید و تست همه را اجرا کنید.",
   "engineText0309": "روش سرور پروکسی به آدرس پروکسی بالادستی نیاز دارد.",
   "engineText0310": "مهلت اتصال تمام شد — انتهای لاگ Psiphon:\n{a}",
-  "@engineText0310": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0310": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0311": "Psiphon گفت وصل است، ولی ترافیکی از آن رد نشد — اتصال شروع نشد.",
   "engineText0312": "Psiphon متوقف نشد — شاید نشست هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0313": "Psiphon هنگام شروع گیر کرد و فرایندش دوباره راه افتاد. برای تلاش دوباره «اتصال» را بزنید.",
   "engineText0314": "{a} ثانیه گذشته و تونلی نیست؛ انتهای لاگ نشست در ادامه می‌آید.",
-  "@engineText0314": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0314": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0315": "(لاگ نشست چیزی ننوشت)",
   "engineText0316": "وضعیت Psiphon در دسترس نیست",
   "engineText0317": "مستقیم (همهٔ پروتکل‌ها)",
@@ -3661,7 +4591,13 @@
   "engineText0326": "نام ردیف وضعیت نام پنل نیست",
   "engineText0327": "بار پروب شیء نیست",
   "engineText0328": "RegionHop · {a}",
-  "@engineText0328": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0328": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0329": "URnetwork در چهار دقیقه وصل نشد. کمی بعد دوباره امتحان کنید.",
   "engineText0330": "فهرست مکان‌ها بارگذاری نشد.",
   "engineText0331": "این حساب کلید ذخیره‌شده ندارد — حساب را حذف کنید و دوباره اضافه کنید.",
@@ -3680,18 +4616,42 @@
   "engineText0344": "بار پروکسی‌ها شیء نیست",
   "engineText0345": "بار مکان‌ها شیء نیست",
   "engineText0346": "{a} · SOCKS",
-  "@engineText0346": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0346": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0347": "{a} · HTTP",
-  "@engineText0347": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0347": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0348": "{a} · HTTPS",
-  "@engineText0348": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0348": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0349": "createProxy به کشور یا bestAvailable نیاز دارد",
   "engineText0350": "جست‌وجوی عادی وصل شد — جست‌وجوی عمیق لازم نیست.",
   "engineText0351": "برای این تلاش جست‌وجوی عمیق قبلاً اجرا شده است.",
   "engineText0352": "جست‌وجوی عادی نامزد پیدا کرد ولی هیچ‌کدام وصل نشدند — جست‌وجوی طولانی‌تر همان نامزدها را پیدا می‌کند.",
   "engineText0353": "جست‌وجوی عادی چیزی پیدا نکرد — جست‌وجوی عمیق (تا 3 دقیقه) نقطه‌پایان‌های بیشتری را اسکن می‌کند.",
   "engineText0354": "برای {a} نقطه‌پایانی حل نشد — همتای قبلی هنوز برقرار است. اتصال را بررسی کنید و دوباره امتحان کنید.",
-  "@engineText0354": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0354": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0355": "کلادفلر برای این حساب WARP را فعال نکرد.",
   "engineText0356": "کلادفلر بدون هویت قابل استفاده پاسخ داد.",
   "engineText0357": "Mirage · تقسیم ClientHello",
@@ -3714,34 +4674,109 @@
   "engineText0374": "Z5 · تقسیم چندگانهٔ Zapret، برش‌های متراکم",
   "engineText0375": "مجموعه‌های رمز تنظیم شده‌اند، ولی هسته فقط با اثرانگشت «unsafe» آن‌ها را رعایت می‌کند. اثرانگشت را unsafe کنید، یا مجموعه‌های رمز را پاک کنید.",
   "engineText0376": "این ترنسپورت معمولاً ALPN http/1.1 می‌خواهد (پروفایل فعلاً {a} پیشنهاد می‌دهد).",
-  "@engineText0376": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0376": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0377": "اثرانگشت شبیه پین گواهی است (64 نویسهٔ هگز) — آن را در فیلد پین گواهی بگذارید.",
   "engineText0378": "تعریف استخر گره ناشناخته نام می‌برد: {a}",
-  "@engineText0378": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0378": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0379": "گرهٔ استخر ناشناخته: {a}",
-  "@engineText0379": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0379": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0380": "گره قرنطینه شد",
   "engineText0381": "متعادل‌کننده دست‌کم به دو عضو قابل سرویس نیاز دارد",
   "engineText0382": "پل L3 فقط برای پروفایل‌های WireGuard / Tailscale است — {a} روی مسیر عادی اجرا می‌شود.",
-  "@engineText0382": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0382": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0383": "پروفایل WireGuard ‏{a} کلید خصوصی ندارد، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0383": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0383": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0384": "پروفایل WireGuard ‏{a} آدرس اختصاص‌یافته ندارد، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0384": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0384": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0385": "پروفایل WireGuard ‏{a} همتا ندارد، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0385": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0385": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0386": "پروفایل WireGuard ‏{a} پورت همتای معتبر ندارد، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0386": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0386": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0387": "پروفایل WireGuard ‏{a} ورودی AllowedIPs نامعتبر دارد ({b})، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0387": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0387": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0388": "پروفایل Tailscale ‏{a} کلید احراز هویت ندارد، پس پل L3 نمی‌تواند آن را شروع کند.",
-  "@engineText0388": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0388": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0389": "توقف ناموفق بود: {a}",
-  "@engineText0389": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0389": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0390": "وضعیت پل در دسترس نیست",
   "engineText0391": "آدرس IPv4 نامعتبر",
   "engineText0392": "Concord پروفایل‌های {a} را سرویس نمی‌دهد",
-  "@engineText0392": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0392": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0393": "پروفایل آدرس سرور ندارد",
   "engineText0394": "پروفایل پورت سرور معتبر ندارد",
   "engineText0395": "پروفایل finalMask دارد که Concord نمی‌تواند اعمال کند",
@@ -3762,39 +4797,102 @@
   "engineText0410": "پروفایل اثرانگشت TLS دارد که Concord نمی‌تواند اعمال کند",
   "engineText0411": "پروفایل تنظیمات ALPN دارد که Concord نمی‌تواند اعمال کند",
   "engineText0412": "Concord لایهٔ امنیتی «{a}» را سرویس نمی‌دهد",
-  "@engineText0412": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0412": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0413": "Concord برای پروفایل‌های {a} ‏REALITY سرویس نمی‌دهد",
-  "@engineText0413": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0413": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0414": "پروفایل REALITY به کلید عمومی‌اش نیاز دارد",
   "engineText0415": "کلید عمومی REALITY از آن‌هایی نیست که Concord بتواند اعمال کند",
   "engineText0416": "شناسهٔ کوتاه REALITY از آن‌هایی نیست که Concord بتواند اعمال کند",
   "engineText0417": "Concord روی ترنسپورت «{a}» ‏REALITY سرویس نمی‌دهد",
-  "@engineText0417": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0417": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0418": "Concord برای پروفایل‌های {a} لایهٔ TLS سرویس نمی‌دهد",
-  "@engineText0418": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0418": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0419": "Concord ترنسپورت «{a}» را سرویس نمی‌دهد",
-  "@engineText0419": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0419": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0420": "Concord ترنسپورت «{a}» را برای Trojan سرویس نمی‌دهد",
-  "@engineText0420": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0420": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0421": "پروفایل ترنسپورت h2 بدون TLS دارد که Concord نمی‌تواند اعمال کند",
   "engineText0422": "پروفایل نوع استتار سرآیند دارد که Concord نمی‌تواند اعمال کند",
   "engineText0423": "پروفایل سرآیندهای ترنسپورت دارد که Concord نمی‌تواند اعمال کند",
   "engineText0424": "پروفایل دادهٔ زودهنگام WebSocket دارد که Concord نمی‌تواند اعمال کند",
   "engineText0425": "پروفایل تنظیمات اضافی XHTTP دارد که Concord نمی‌تواند اعمال کند",
   "engineText0426": "پروفایل تنظیمات اضافی XHTTP ({a}) دارد که Concord نمی‌تواند اعمال کند",
-  "@engineText0426": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0426": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0427": "پروفایل حالت XHTTP دارد که Concord نمی‌تواند اعمال کند",
   "engineText0428": "پروفایل حالت gRPC دارد که Concord نمی‌تواند اعمال کند",
   "engineText0429": "پروفایل نام سرویس gRPC دارد که Concord نمی‌تواند اعمال کند",
   "engineText0430": "پروفایل حالت ترنسپورت دارد که Concord نمی‌تواند اعمال کند",
   "engineText0431": "Concord ترنسپورت «{a}» را برای Mieru سرویس نمی‌دهد",
-  "@engineText0431": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0431": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0432": "Concord ترنسپورت «{a}» را برای {b} سرویس نمی‌دهد",
-  "@engineText0432": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0432": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0433": "پروفایل flow دارد که Concord نمی‌تواند اعمال کند",
   "engineText0434": "پروفایل flow ویژن بدون TLS دارد که Concord نمی‌تواند اعمال کند",
   "engineText0435": "Concord روی ترنسپورت «{a}» flow ویژن سرویس نمی‌دهد",
-  "@engineText0435": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0435": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0436": "پروفایل UUID ندارد",
   "engineText0437": "UUID پروفایل از آن‌هایی نیست که Concord بتواند اعمال کند",
   "engineText0438": "پروفایل رمز VMess دارد که Concord نمی‌تواند اعمال کند",
@@ -3805,33 +4903,87 @@
   "engineText0443": "پروفایل ضربان TUIC دارد که Concord نمی‌تواند اعمال کند",
   "engineText0444": "پروفایل روش Shadowsocks ندارد",
   "engineText0445": "Concord رمز Shadowsocks «{a}» را سرویس نمی‌دهد",
-  "@engineText0445": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0445": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0446": "پروفایل WireGuard جفت‌کلید ندارد",
   "engineText0447": "کلیدهای WireGuard از آن‌هایی نیستند که Concord بتواند اعمال کند",
   "engineText0448": "پروفایل SSH رمز یا کلید خصوصی ندارد",
   "engineText0449": "پروفایل نام کاربری ندارد",
   "engineText0450": "Concord ‏obfs هیستریا2 «{a}» را سرویس نمی‌دهد",
-  "@engineText0450": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0450": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0451": "پروفایل obfs هیستریا2 بدون رمز دارد که Concord نمی‌تواند اعمال کند",
   "engineText0452": "پروفایل اندازه‌های بستهٔ gecko دارد که Concord نمی‌تواند اعمال کند",
   "engineText0453": "پروفایل انتخاب ازدحام Hysteria2 دارد که Concord نمی‌تواند اعمال کند",
   "engineText0454": "پروفایل بازهٔ پورت Hysteria2 دارد که Concord نمی‌تواند اعمال کند",
   "engineText0455": "Concord نسخهٔ Snell ‏{a} را سرویس نمی‌دهد",
-  "@engineText0455": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0455": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0456": "Concord ‏obfs اسنل «{a}» را سرویس نمی‌دهد",
-  "@engineText0456": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0456": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0457": "پروفایل گزینه‌های NaiveProxy (insecure_concurrency) دارد که Concord نمی‌تواند اعمال کند",
   "engineText0458": "پروفایل گزینه‌های NaiveProxy ({a}) دارد که Concord نمی‌تواند اعمال کند",
-  "@engineText0458": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0458": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0459": "افزونهٔ shadow-tls شدوساکس میزبان یا رمزی ندارد که Concord بتواند اعمال کند",
   "engineText0460": "Concord گزینهٔ افزونهٔ Shadowsocks «{a}» را نمی‌تواند اعمال کند",
-  "@engineText0460": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0460": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0461": "Concord افزونهٔ Shadowsocks «{a}» را سرویس نمی‌دهد",
-  "@engineText0461": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0461": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0462": "Concord حالت افزونهٔ Shadowsocks «{a}» را سرویس نمی‌دهد",
-  "@engineText0462": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0462": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0463": "Concord حالت obfs شدوساکس «{a}» را سرویس نمی‌دهد",
-  "@engineText0463": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0463": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0464": "پروفایل نقطه‌پایان‌های جایگزین WireGuard دارد که مسیر WireGuard ساده به آن‌ها شماره می‌گیرد و Concord نمی‌تواند",
   "engineText0465": "پروفایل افزونه‌های رابط WireGuard دارد که Concord نمی‌تواند اعمال کند",
   "engineText0466": "آدرس محلی WireGuard از آن‌هایی نیست که Concord بتواند اعمال کند",
@@ -3840,51 +4992,141 @@
   "engineText0469": "بایت‌های رزروشدهٔ WireGuard از آن‌هایی نیستند که Concord بتواند اعمال کند",
   "engineText0470": "پروفایل پارامترهای AmneziaWG دارد که Concord نمی‌تواند اعمال کند",
   "engineText0471": "پروتکل را هسته پشتیبانی نمی‌کند: {a}",
-  "@engineText0471": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0471": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0472": "JSON نامعتبر: {a}",
-  "@engineText0472": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0472": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0473": "سطح بالا باید شیء JSON باشد: \"key\": ...",
   "engineText0474": "VPN دیگری ({a}) همین حالا فعال است و تونل را نگه داشته — Ember تا قطع شدن آن وصل نمی‌شود.",
-  "@engineText0474": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0474": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0475": "VPN دیگری همین حالا فعال است و تونل را نگه داشته — Ember تا قطع شدن آن وصل نمی‌شود.",
   "engineText0476": "VPN همیشه‌روشن با قفل در تنظیمات سیستم تنظیم شده است: سیستم همهٔ ترافیک بیرون آن VPN را مسدود می‌کند و تونل را از Ember پس می‌گیرد.",
   "engineText0477": "VPN همیشه‌روشن در تنظیمات سیستم تنظیم شده است: سیستم هر بار آن VPN دوباره راه بیفتد شاید تونل را از Ember پس بگیرد.",
   "engineText0478": "VPN دیگری ({a}) نصب است و شاید برای تونل با Ember بجنگد.",
-  "@engineText0478": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0478": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0479": "خود تست STUN اجرا نشد، پس نوع NAT ناشناخته است — این چیزی دربارهٔ مسدود بودن UDP در این مسیر نمی‌گوید.",
   "engineText0480": "NAT مخروطی — هر سرور STUN همان پورت نگاشته‌شده را دید، پس نگاشت‌های ورودی دوباره قابل استفاده‌اند ({a}).",
-  "@engineText0480": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0480": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0481": "NAT متقارن — هر سرور STUN پورت نگاشته‌شدهٔ متفاوتی دید، پس برای هر مقصد نگاشت تازه‌ای ساخته می‌شود ({a}).",
-  "@engineText0481": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0481": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0482": "هیچ سرور STUN روی UDP پاسخ نداد — UDP در این مسیر مسدود یا فیلتر به نظر می‌رسد.",
   "engineText0483": "فقط یک سرور STUN پاسخ داد ({a}) — برای تشخیص NAT مخروطی از متقارن کافی نیست.",
-  "@engineText0483": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0483": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0484": "سرور به اتصال ساده پاسخ می‌دهد",
   "engineText0485": "{a}:{b} در {c} میلی‌ثانیه پاسخ داد.",
-  "@engineText0485": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0485": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0486": "دست‌دادن TLS پاسخ می‌دهد",
   "engineText0487": "سرور دست‌دادن TLS را با نام این پروفایل کامل کرد.",
   "engineText0488": "دست‌دادن TLS ریست شد یا به مهلت خورد — روی شبکهٔ فیلترشده این نشانهٔ کلاسیک مسدود شدن نام سرور است. شکل قطعه‌بندی یا ECH شاید رد شود.",
   "engineText0489": "درخواست واقعی رد می‌شود",
   "engineText0490": "درخواستی از این پروفایل در {a} میلی‌ثانیه پاسخ داد، با حل خود هسته.",
-  "@engineText0490": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0490": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0491": "شاید نقطهٔ ورود پاسخ دهد، ولی هیچ درخواست واقعی از پروفایل برنگشت. شاید سرور پر یا مرده باشد، یا نشست بعد از دست‌دادن منجمد می‌شود.",
   "engineText0492": "نوع NAT (STUN)",
   "engineText0493": "پل L3",
   "engineText0494": "نشست پل L3 برقرار است",
   "engineText0495": "نشست زنده از تونل پل {a} اجرا می‌شود؛ پورت پروکسی محلی برای پروب ندارد.",
-  "@engineText0495": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0495": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0496": "ترافیک داخل تونل رد می‌شود",
   "engineText0497": "پل گزارش داده ترافیک از تونل جریان دارد — صفحهٔ داده اثبات شده است.",
   "engineText0498": "پل برقرار است ولی هنوز ترافیکی از آن اثبات نشده، پس نام‌ها و دادهٔ داخل تونل راستی‌آزمایی نشده‌اند.",
   "engineText0499": "پورت پروکسی محلی باز است",
   "engineText0500": "هستهٔ تونل روی {a}:{b} گوش می‌دهد.",
-  "@engineText0500": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0500": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0501": "روی {a}:{b} چیزی گوش نمی‌دهد — هستهٔ تونل در حال اجرا نیست.",
-  "@engineText0501": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0501": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0502": "نام‌ها حل می‌شوند و داده داخل تونل رد می‌شود",
   "engineText0503": "درخواستی با نام از تونل در {a} میلی‌ثانیه پاسخ داد — DNS داخل تونل کار می‌کند.",
-  "@engineText0503": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0503": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0504": "پورت باز است ولی درخواستی با نام برنگشت: یا DNS داخل تونل ناموفق است یا مسیر داده منجمد است.",
   "engineText0505": "هویت خروجی",
   "engineText0506": "Control D",
@@ -3951,19 +5193,49 @@
   "engineText0567": "نویز TCP",
   "engineText0568": "بسته‌های نویز Freedom پیش از ترافیک UDP — در این هسته فقط برای مقصدهای UDP فرستاده می‌شوند، پس پروفایل TCP از این استراتژی تغییری نمی‌بیند.",
   "engineText0569": "خوراک استراتژی پاسخ HTTP {a} داد — بعداً دوباره امتحان کنید.",
-  "@engineText0569": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0569": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0570": "خوراک استراتژی برای پذیرش امن بیش از حد بزرگ است.",
   "engineText0571": "به خوراک استراتژی نرسیدیم — اتصال‌تان را بررسی کنید و دوباره امتحان کنید.",
   "engineText0572": "خوراک استراتژی JSON معتبر نیست.",
   "engineText0573": "خوراک استراتژی سند استراتژی نیست.",
   "engineText0574": "خوراک استراتژی نسخهٔ قالب {a} را به کار می‌برد که این بیلد نمی‌تواند بخواند — برای گرفتن استراتژی‌های تازه برنامه را به‌روز کنید.",
-  "@engineText0574": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0574": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0575": "خوراک استراتژی فهرست استراتژی‌اش را ندارد.",
   "engineText0576": "پروفایلی برای انتخاب نیست.",
   "engineText0577": "هنوز روی این شبکه نتیجهٔ تست تأخیر نیست — اول تست تأخیر اجرا کنید.",
   "engineText0578": "هر پروفایل تست‌شده در آخرین تست‌های تأخیرش روی این شبکه ناموفق بود — انتخاب امنی نیست.",
   "engineText0579": "{a} ({b}/{c}) سریع‌ترین پایدار روی این شبکه است — {d} تست خوب، حدود {e} میلی‌ثانیه.",
-  "@engineText0579": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0579": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0580": "خروجی سازنده",
   "engineText0581": "تکمیل تنظیمات جریان",
   "engineText0582": "تزریق DNS",
@@ -3976,17 +5248,53 @@
   "engineText0589": "(کانفیگ مؤثر در دسترس نیست)",
   "engineText0590": "(کانفیگ مؤثر بخش‌های dns/routing/sniffing ندارد)",
   "engineText0591": "هنوز هیچ موتوری در Ember ‏{a} را سرویس نمی‌دهد.",
-  "@engineText0591": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0591": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0592": "افزونهٔ Shadowsocks آن ({a}) را هستهٔ همراه نمی‌تواند اعمال کند.",
-  "@engineText0592": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0592": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0593": "منبع پیش‌فرض 1",
   "engineText0594": "منبع پیش‌فرض 2",
   "engineText0595": "{a}: نقطه‌پایان {b} آدرس محلی/خصوصی است — نمی‌تواند سرور عمومی باشد.",
-  "@engineText0595": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0595": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0596": "{a}: نقطه‌پایان {b} آدرس حل‌کنندهٔ DNS عمومی است — شکل شناخته‌شدهٔ تلهٔ حمل DNS.",
-  "@engineText0596": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0596": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0597": "پیوندی پارامتر «{a}» دارد — بار شناسهٔ دستگاه؛ در هیچ فیلدی درون‌ریزی نشد.",
-  "@engineText0597": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0597": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0598": "DNS حل نمی‌شود — شکل‌های مدیریت‌شدهٔ DNS-over-TCP / DNSCrypt را در تنظیمات امتحان کنید، یا آزمایشگاه DPI را.",
   "engineText0599": "TCP هرگز وصل نمی‌شود — نقطه‌پایان دسترس‌ناپذیر است یا ریست می‌شود؛ کانفیگ دیگری امتحان کنید، یا اسکن SNI برای جلوی فهرست‌سفید را.",
   "engineText0600": "TLS وسط دست‌دادن ریست می‌شود — امضای کلاسیک فیلتر SNI؛ آزمایشگاه DPI را اجرا کنید یا جلوی SNI اسکن‌شده را فعال کنید.",
@@ -3995,68 +5303,215 @@
   "engineText0603": "امضای خاصی نخورد — ژورنال نشست را ببینید.",
   "engineText0604": "پاسخ کانفیگ اتصال برای درون‌ریزی امن بیش از حد بزرگ است",
   "engineText0605": "سرور Lantern در {a} به‌موقع پاسخ نداد. اتصال‌تان را بررسی کنید و دوباره امتحان کنید.",
-  "@engineText0605": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0605": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0606": "دست‌دادن TLS با سرور Lantern در {a}:{b} ناموفق بود، پس کانفیگ به‌طور امن گرفته نشد.",
-  "@engineText0606": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0606": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0607": "کانفیگ از سرور Lantern در {a}:{b} گرفته نشد: {c}",
-  "@engineText0607": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0607": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0608": "سرور توکن دسترسی این پیوند را رد کرد (HTTP {a}). این پیوندها منقضی می‌شوند — یکی تازه بگیرید و دوباره امتحان کنید.",
-  "@engineText0608": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0608": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0609": "سرور Lantern پاسخ HTTP {a} داد؛ کانفیگی درون‌ریزی نشد.",
-  "@engineText0609": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0609": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0610": "سرور Lantern پاسخی برگرداند که JSON معتبر نبود؛ کانفیگی درون‌ریزی نشد.",
   "engineText0611": "سرور Lantern پاسخ نامنتظره برگرداند؛ کانفیگی درون‌ریزی نشد.",
   "engineText0612": "پاسخ سرور Lantern خروجی ندارد؛ کانفیگی درون‌ریزی نشد.",
   "engineText0613": "کانفیگ Shadowsocks این سرور Lantern ناقص است (سرور، روش یا رمز نیست)؛ چیزی درون‌ریزی نشد.",
   "engineText0614": "این سرور Lantern کانفیگ Shadowsocks برنگرداند، پس در موتور V2Ray درون‌ریزی نمی‌شود.",
   "engineText0615": "{a} کانفیگ درون‌ریزی‌شده راستی‌آزمایی گواهی TLS را غیرفعال می‌کنند (allowInsecure) — هر کس در مسیر می‌تواند خود را جای آن سرورها جا بزند.",
-  "@engineText0615": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0615": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0616": "کانفیگ Mieru نیست.",
   "engineText0617": "این کانفیگ Mieru سرور ندارد.",
   "engineText0618": "این کانفیگ Mieru پورت سرور معتبر ندارد.",
   "engineText0619": "این کانفیگ Mieru ترنسپورت «{a}» دارد؛ کلاینت tcp یا udp حرف می‌زند.",
-  "@engineText0619": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0619": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0620": "این کانفیگ Mieru نام کاربری ندارد.",
   "engineText0621": "این کانفیگ Mieru رمز ندارد.",
   "engineText0622": "وضعیت olcrtc در دسترس نیست",
   "engineText0623": "هدف راه‌انداز DNS ارائه‌دهنده {a} در سهمش از بودجهٔ جست‌وجو ساکت ماند؛ آدرس بعدی امتحان می‌شود.",
-  "@engineText0623": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0623": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0624": "پاسخ DNS ارائه‌دهنده بیش از حد بزرگ است",
   "engineText0625": "کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در ",
   "engineText0626": "اتصال افتاد — اتصال دوباره در ",
   "engineText0627": "{a} ثانیه (تلاش {b} از {c}).",
-  "@engineText0627": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0627": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0628": "اتصال دوبارهٔ خودکار بعد از {a} تلاش تسلیم شد — برای تلاش دوباره «اتصال» را بزنید.",
-  "@engineText0628": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0628": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0629": " ترافیک تا قطع کردن شما مسدود می‌ماند.",
   "engineText0630": "مسیر Xray: مسدود کردن HTTPS/SVCB برای هر قانون قابل بیان نیست — ورودی‌های سرور DNS ‏XTLS v26.11.1 همراه فیلد نوع پرس‌وجو ندارند (config_builder.dart ‏_dnsSection) و تنها دستگیرهٔ qtype، یعنی nonIPQuery خروجی dns، سراسری است. پرچم فقط روی مسیر DNS سینگ‌باکس کامپایل می‌شود.",
   "engineText0631": "قانون «{a}»: شاخهٔ بدون شرط با همه چیز می‌خواند و منتشر نشد.",
-  "@engineText0631": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0631": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0632": "قانون «{a}»: {b}",
-  "@engineText0632": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0632": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0633": "قانون «{a}»: مسدود کردن HTTPS/SVCB دامنهٔ نفی‌شدهٔ «{b}» را رد می‌کند — دامنهٔ نفی‌شده دامنهٔ متناهی ندارد.",
-  "@engineText0633": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0633": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0634": "قانون «{a}»: مسدود کردن HTTPS/SVCB «{b}» را رد می‌کند — فقط دامنه‌های ساده دامنه‌پذیرند.",
-  "@engineText0634": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0634": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0635": "گروه شرطی عمیق‌تر از یک سطح دور انداخته شد — سازنده فقط یک سطح تو در تو می‌کند.",
   "engineText0636": "دو شرط «{a}» در یک گروه AND هر دو قابل بیان نیستند (فهرست فیلد در قانون هسته OR است)؛ شاخه دور انداخته شد.",
-  "@engineText0636": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0636": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0637": "شرط NOT شبکه که هر دو tcp و udp را پوشش دهد با هیچ چیز نمی‌خواند.",
   "engineText0638": "شرط NOT پروتکل که هر پروتکل بوکشیده‌شده را پوشش دهد با هیچ چیز نمی‌خواند.",
   "engineText0639": "شرط NOT ‏{a} قابل بیان نیست — قانون هسته نفی ندارد و مکمل فهرست متناهی نیست. شاخه دور انداخته شد.",
-  "@engineText0639": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0639": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0640": "شرط NOT ip روی «{a}» قابل بیان نیست — فقط آدرس‌های IPv4 ساده و CIDRها مکمل متناهی دارند. شاخه دور انداخته شد.",
-  "@engineText0640": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0640": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0641": "قانون #{a}: {b}",
-  "@engineText0641": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0641": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0642": "سند فهرست قانون ندارد (آرایهٔ JSON انتظار می‌رفت، یا شیئی با فهرست «rules»)",
   "engineText0643": "ورودی شیء JSON نیست",
   "engineText0644": "نوع قانون «{a}» قانون فیلد نیست",
-  "@engineText0644": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0644": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0645": "قانون‌های متعادل‌کننده معادل Ember ندارند",
   "engineText0646": "قانون outboundTag نام نمی‌برد",
   "engineText0647": "خروجی «{a}» یکی از هدف‌های قانون مستقیم / پروکسی / مسدود Ember نیست",
-  "@engineText0647": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0647": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0648": "قانون دامنه یا IP ندارد",
   "engineText0649": "قانون دامنه‌ها و IPها را در یک ورودی قاطی می‌کند؛ Ember آن‌ها را در فهرست‌های جدا نگه می‌دارد — در منبع جداش کنید و دوباره درون‌ریزی کنید",
   "engineText0650": "قانون‌های IP در Ember فقط می‌توانند مستقیم را هدف بگیرند (فهرست IP پروکسی/مسدود نیست)",
@@ -4077,14 +5532,41 @@
   "engineText0665": "وب گیت‌هاب و میزبان اصلی‌اش.",
   "engineText0666": "نقطه‌پایان وب X که در درخت نام برده شده است.",
   "engineText0667": "نشست بعد از {a} ثانیه منجمد شد",
-  "@engineText0667": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0667": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0668": "ترافیک کوچک رد شد، بعد چیزی برنگشت — نشانهٔ کلاسیک سیاه‌چالهٔ MTU. با MTU پایین‌تر دوباره امتحان کنید ({a} به‌جای {b}).",
-  "@engineText0668": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0668": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0669": "اثرانگشت unsafe + مجموعه‌های رمز",
   "engineText0670": "وضعیت {a} در دسترس نیست",
-  "@engineText0670": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0670": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0671": "این کانفیگ {a} پورت سرور معتبر ندارد.",
-  "@engineText0671": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0671": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0672": "این کانفیگ TUIC ‏UUID ندارد.",
   "engineText0673": "این کانفیگ TUIC سرور ندارد.",
   "engineText0674": "این کانفیگ AnyTLS رمز ندارد.",
@@ -4092,9 +5574,21 @@
   "engineText0676": "این کانفیگ Snell کلید (PSK) ندارد.",
   "engineText0677": "این کانفیگ Snell سرور ندارد.",
   "engineText0678": "این کانفیگ Snell نسخهٔ {a} دارد؛ موتور نسخه‌های 1 تا 4 را بار می‌کند.",
-  "@engineText0678": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0678": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0679": "این کانفیگ Snell ‏obfs «{a}» دارد؛ موتور http یا tls بار می‌کند.",
-  "@engineText0679": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0679": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0680": "این کانفیگ Snell میزبان obfs دارد ولی حالت obfs ندارد.",
   "engineText0681": "این کانفیگ NaiveProxy سرور ندارد.",
   "engineText0682": "این کانفیگ Shadowsocks افزونهٔ ShadowTLS ندارد.",
@@ -4109,16 +5603,46 @@
   "engineText0691": "این کانفیگ SSH سرور ندارد.",
   "engineText0692": "این کانفیگ SSH اعتبارنامه ندارد. در ویرایشگر رمز یا کلید خصوصی اضافه کنید.",
   "engineText0693": "{a} پروتکل sing-box نیست.",
-  "@engineText0693": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0693": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0694": "اثرانگشت «{a}» (از آن‌هایی نیست که موتور بپذیرد)",
-  "@engineText0694": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0694": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0695": "ech (شکل پرس‌وجو؛ موتور فهرست base64 می‌گیرد)",
   "engineText0696": "نام شامل «{a}» است",
-  "@engineText0696": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0696": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0697": "سرور شامل «{a}» است",
-  "@engineText0697": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0697": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0698": "تأخیر ≤ {a} میلی‌ثانیه",
-  "@engineText0698": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0698": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0699": "آدرس اشتراک پیدا نشد — شاید این شبکه جست‌وجوی نام را مسدود کند.",
   "engineText0700": "پیوند را برای غلط تایپی بررسی کنید، یا بعد از وصل شدن دوباره امتحان کنید. اگر باز ناموفق بود، میزبان را زیر تنظیمات ← میزبان‌های DNS سفارشی سنجاق کنید.",
   "engineText0701": "گواهی سرور اشتراک مورد اعتماد نیست — شاید خودامضا، منقضی، یا برای نام دیگری صادر شده باشد.",
@@ -4126,10 +5650,22 @@
   "engineText0703": "سرور اشتراک برای پاسخ خیلی طول کشید.",
   "engineText0704": "شاید شبکه کند باشد یا اتصال را مسدود کند. بعد از وصل شدن دوباره امتحان کنید، یا دانلود مقاوم را فعال کنید تا تازه‌سازی سوار تونل در حال اجرا شود.",
   "engineText0705": "سرور اشتراک مشکل دارد (HTTP {a}) — خود پیوند احتمالاً سالم است.",
-  "@engineText0705": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0705": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0706": "کمی صبر کنید و دوباره تازه کنید.",
   "engineText0707": "سرور اشتراک پیوند را رد کرد (HTTP {a}) — شاید اشتباه، منقضی یا باطل باشد.",
-  "@engineText0707": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0707": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0708": "پیوند اشتراک تازه‌ای از پنل‌تان کپی کنید و ذخیره‌شده را به‌روز کنید، بعد تازه کنید.",
   "engineText0709": "سرور پاسخ داد، ولی آنچه برگشت اشتراک خوانا نبود.",
   "engineText0710": "به‌جای پیوند Clash یا sing-box از پیوند اشتراک پنل (/sub/) استفاده کنید، بعد دوباره تازه کنید.",
@@ -4145,25 +5681,97 @@
   "engineText0720": "سرور JSON برگرداند که Ember نمی‌تواند اشتراک بخواند — از پیوند اشتراک پنل (/sub/) استفاده کنید.",
   "engineText0721": "اشتراک کانفیگی که Ember بتواند بخواند نداشت.",
   "engineText0722": "گواهی {a} مورد اعتماد نیست — خودامضا، منقضی، یا برای نام دیگری صادر شده است.",
-  "@engineText0722": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0722": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0723": "سرور در {a} برای پاسخ خیلی طول کشید.",
-  "@engineText0723": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0723": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0724": "{a} روی این شبکه حل نشد — آدرس را بررسی کنید، یا میزبان را زیر تنظیمات ← میزبان‌های DNS سفارشی سنجاق کنید.",
-  "@engineText0724": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0724": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0725": "به {a} نرسیدیم: {b}",
-  "@engineText0725": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0725": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0726": "گرفتن از {a} ناموفق بود: {b}",
-  "@engineText0726": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0726": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0727": "گرفتن اشتراک ناموفق بود: {a}",
-  "@engineText0727": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0727": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0728": "خط {a}: سرآیندها را «Name: value» بنویسید — این خط دونقطه ندارد.",
-  "@engineText0728": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0728": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0729": "خط {a}: «{b}» نام سرآیند معتبر نیست.",
-  "@engineText0729": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0729": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0730": "خط {a}: User-Agent را برنامه تنظیم می‌کند و اینجا عوض نمی‌شود.",
-  "@engineText0730": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0730": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0731": "خط {a}: «{b}» بعد از دونقطه مقدار ندارد.",
-  "@engineText0731": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0731": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0732": "حداکثر 10 سرآیند اضافی — چند خط را حذف کنید.",
   "engineText0733": "v2go — همهٔ تأییدشده",
   "engineText0734": "هر کانفیگی که از آخرین تست زندهٔ ساعتی ناشر قبول شد.",
@@ -4181,25 +5789,70 @@
   "engineText0746": "استخر تأییدشده، فقط کانفیگ‌های Hysteria2.",
   "engineText0747": "آن آدرس http ساده است و برای متن آشکار تأیید نشده بود — گرفتن پیش از فرستادن هر درخواست رد شد.",
   "engineText0748": "سرور تغییرمسیر (HTTP {a}) بدون مقصد پاسخ داد — شاید پیوند اشتباه یا منقضی باشد.",
-  "@engineText0748": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0748": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0749": "سرور بارها تغییرمسیر داد — شاید پیوند اشتباه یا منقضی باشد.",
   "engineText0750": "سرور تغییرمسیری (HTTP {a}) پاسخ داد که این {b} را GET می‌کرد — به‌جای عوض کردن بی‌صدای درخواست، رد شد.",
-  "@engineText0750": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0750": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0751": "آن اشتراک برای درون‌ریزی امن بیش از حد بزرگ است (بیش از 16 مگابایت کانفیگ).",
   "engineText0752": "تست تأییدی دوبارهٔ {a} ناموفق بود",
-  "@engineText0752": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0752": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0753": "{a} مرده حذف شد",
-  "@engineText0753": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0753": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0754": "{a} حل نشد — پروفایل نام میزبانش را نگه می‌دارد و هنگام اتصال حل می‌کند.",
-  "@engineText0754": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0754": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0755": "پروفایل Sudoku نیست",
   "engineText0756": "پروفایل Sudoku به آدرس سرور نیاز دارد.",
   "engineText0757": "پروفایل Sudoku به پورت سرور معتبر نیاز دارد.",
   "engineText0758": "پروفایل Sudoku به کلیدش نیاز دارد (رمز یا جفت‌کلید).",
   "engineText0759": "روش AEAD سودوکو «{a}» از آن‌هایی نیست که موتور بپذیرد (chacha20-poly1305، aes-128-gcm، none).",
-  "@engineText0759": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0759": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0760": "نوع جدول Sudoku «{a}» از آن‌هایی نیست که موتور بپذیرد.",
-  "@engineText0760": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0760": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0761": "کمینهٔ پدینگ Sudoku بالای بیشینه‌اش است.",
   "engineText0762": "پروفایل TrustTunnel نیست",
   "engineText0763": "پروفایل TrustTunnel به آدرس سرور نیاز دارد.",
@@ -4208,27 +5861,78 @@
   "engineText0766": "پروفایل TrustTunnel به رمز نیاز دارد.",
   "engineText0767": "پروفایل TrustTunnel با آدرس IP به نام سرور (SNI) نیاز دارد — نقطه‌پایان با آن مسیریابی می‌کند.",
   "engineText0768": "کنترل ازدحام QUIC تراست‌تانل «{a}» از آن‌هایی نیست که موتور بپذیرد (bbr، cubic، reno).",
-  "@engineText0768": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0768": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0769": "subscription_url (گرفته نشد)",
   "engineText0770": "anti_dpi (روی HTTP/3 اثری ندارد)",
   "engineText0771": "quic_congestion_control (نشست HTTP/2)",
   "engineText0772": "skip_verification + certificate هر دو تنظیم شده‌اند (متناقض)",
   "engineText0773": "اثرانگشت (روی HTTP/3 ‏uTLS نیست)",
   "engineText0774": "اثرانگشت «{a}» (از آن‌هایی نیست که موتور بپذیرد؛ chrome به کار رفت)",
-  "@engineText0774": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0774": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0775": "وضعیت Warp در دسترس نیست",
   "engineText0776": "{a}: آماده کردن هویتش ناموفق بود؛ اسکنش باز امتحان شد",
-  "@engineText0776": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0776": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0777": "{a}: {b} سنجاق شد",
-  "@engineText0777": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0777": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0778": "{a}: اسکن قطع شد، پس نتیجهٔ قبلی‌اش سنجاق نشد",
-  "@engineText0778": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0778": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0779": "{a}: اسکن نقطه‌پایانی پیدا نکرد",
-  "@engineText0779": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0779": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0780": "{a}: اسکن اجرا نشد",
-  "@engineText0780": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0780": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0781": "پای WireGuard: {a} سنجاق شد",
-  "@engineText0781": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0781": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0782": "پای WireGuard: هیچ نقطه‌پایانی پاسخ نداد",
   "engineText0783": "پای WireGuard: اسکن اجرا نشد",
   "engineText0784": "بخش [Interface] نیست",
@@ -4245,19 +5949,49 @@
   "engineText0795": "<c> پارامتر نمی‌گیرد",
   "engineText0796": "<wt> تا 5000 میلی‌ثانیه می‌خواهد",
   "engineText0797": "تگ ناشناخته <{a}>",
-  "@engineText0797": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0797": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0798": "کلید WireGuard نیست",
   "engineText0799": "کلید WireGuard ‏32 بایت است",
   "engineText0800": "وضعیت wstunnel در دسترس نیست",
   "engineText0801": "فهرست Profile با طول بزرگ نمی‌شود",
   "engineText0802": "{a} بار روی این شبکه ناموفق بود (قرنطینهٔ بیلد 2147)",
-  "@engineText0802": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0802": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0803": "قطع اتصال تأیید نشد، پس {a} انجام نشد — شاید نشست هنوز زنده باشد. دستی قطع کنید، بعد دوباره امتحان کنید.",
-  "@engineText0803": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0803": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0804": "DNS ارائه‌دهنده {a} را سنجاق نکرد — اشتراک DNS ندارد.",
-  "@engineText0804": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0804": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0805": "DNS ارائه‌دهنده {a} را سنجاق نکرد — به‌جای آن از DNS تونل وصل شد.",
-  "@engineText0805": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0805": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0806": "جست‌وجوی نام سرور",
   "engineText0807": "جست‌وجوی روی دستگاه دو بار ناموفق بود",
   "engineText0808": "دادهٔ ذخیره‌شده خراب بود و خوانده نشد، پس این بخش از نو شروع شد.",
@@ -4267,24 +6001,69 @@
   "engineText0812": "در متن چسبانده‌شده کانفیگ قابل استفاده نیست",
   "engineText0813": "آن پیوند مجموعه‌قانون URL معتبر نیست.",
   "engineText0814": "سرور مجموعه‌قانون پاسخ HTTP {a} داد.",
-  "@engineText0814": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0814": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0815": "درون‌ریزی مجموعه‌قانون ناموفق بود: {a}",
-  "@engineText0815": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0815": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0816": "آن متن شبیه کانفیگ WireGuard است، ولی معتبر نیست — چیزی درون‌ریزی نشد",
   "engineText0817": "درون‌ریزی Lantern ناموفق بود: {a}",
-  "@engineText0817": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0817": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0818": "پیوند اشتراکی رد شد: از http رمزنشده استفاده می‌کند. اگر می‌خواهید آنجا تأییدش کنید، از برگهٔ اشتراک‌ها اضافه‌اش کنید.",
   "engineText0819": "سرور اشتراک",
   "engineText0820": "پیوند اشتراکی گرفته نشد.",
   "engineText0821": "1 تکراری رد شد (از قبل در فهرست بود)",
   "engineText0822": "{a} تکراری رد شد (از قبل در فهرست بودند)",
-  "@engineText0822": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0822": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0823": "1 خط خوانده نشد: {a}",
-  "@engineText0823": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0823": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0824": "{a} خط خوانده نشد (اولی: {b})",
-  "@engineText0824": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0824": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0825": "جاروی پینگ: در {a} جاروی پیاپی پاسخی نیست",
-  "@engineText0825": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0825": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0826": "اتصالی از این اشتراک در حال شروع است — صبر کنید تمام شود، بعد تازه کنید.",
   "engineText0827": "یک اشتراک",
   "engineText0828": "اول کلید API حساب را بچسبانید.",
@@ -4296,13 +6075,43 @@
   "engineText0834": "حذف اشتراک",
   "engineText0835": "حذف پروفایل",
   "engineText0836": "پورت‌های پروکسی به {a}/{b} بازنشانی شدند (جفت پشتیبان قابل استفاده نبود).",
-  "@engineText0836": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0836": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0837": "MTU تونل به {a} محدود شد.",
-  "@engineText0837": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0837": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0838": "نشست هنوز به اثبات پاسخ نداده است (شماره‌گیر: {a})",
-  "@engineText0838": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0838": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0839": "نشست هنوز به اثبات پاسخ نداده است (در مرحلهٔ {a} ناموفق بود، شماره‌گیر: {b})",
-  "@engineText0839": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0839": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0840": "خواندن وضعیت به مهلت خورد",
   "engineText0841": "پروکسی DNSCrypt",
   "engineText0842": "پروکسی ناهمگام‌سازی Zapret",
@@ -4310,14 +6119,32 @@
   "engineText0844": "گروه جایگزین: تونل از پاسخ دادن ایستاد و پروفایلی برای تعویض به آن نیست.",
   "engineText0845": "گروه جایگزین: تونل از پاسخ دادن ایستاد و هیچ عضو دیگری در گروهش — یا هیچ جای دیگر — برای تعویض نیست.",
   "engineText0846": "گروه جایگزین: تعویض به {a} ناموفق بود.",
-  "@engineText0846": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0846": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0847": "موتور قبلی متوقف نشد، پس اتصال تازه شروع نشد. اول آن را قطع کنید، بعد دوباره وصل شوید.",
   "engineText0848": "تونل متوقف نشد، پس تلاش دوباره با MTU پایین‌تر شروع نشد.",
   "engineText0849": "جایگزینی اولویت: به {a} برگشت، زودتر در فهرست گروه.",
-  "@engineText0849": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0849": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0850": "هنوز خط مبنای مستقیم نیست — بررسی نشت نمی‌تواند این نشست را مقایسه کند. وقتی نشستی اجرا نمی‌شود گرفته می‌شود.",
   "engineText0851": "آدرس خروجی ({a}) همان اتصال مستقیم شماست — شاید ترافیک از تونل فرار کند.",
-  "@engineText0851": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0851": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0852": "خروجی نشست برابر آدرس مستقیم است",
   "engineText0853": "دست‌دادن TLS ریست شد یا به مهلت خورد",
   "engineText0854": "زیرلایه روی Psiphon تنظیم شد: نشست بعدی V2Ray روی تونل Psiphon اجرا می‌شود.",
@@ -4326,78 +6153,270 @@
   "engineText0857": "زیرلایه روی OLCRTC تنظیم شد: نشست بعدی V2Ray روی تونل تماس ویدیویی WebRTC اجرا می‌شود.",
   "engineText0858": "زیرلایه خاموش: نشست بعدی V2Ray مستقیم وصل می‌شود.",
   "engineText0859": "شروع ناموفق بود: {a}",
-  "@engineText0859": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0859": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0860": "نشست AmneziaWG برای {a} پیش از حمل ترافیک تمام شد — این نشست WireGuard ساده اجرا می‌شود، بدون مبهم‌سازی.",
-  "@engineText0860": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0860": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0861": "تعویضی از قبل در جریان است.",
   "engineText0862": "{a} وصل نمی‌شود.",
-  "@engineText0862": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0862": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0863": "نشست را سایدکار sing-box سرویس می‌دهد — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
   "engineText0864": "نشست زنده روی پل L3 اجرا می‌شود — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
   "engineText0865": "نشست زنده‌ای برای تعویض نیست.",
   "engineText0866": "از قبل روی {a} است.",
-  "@engineText0866": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0866": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0867": "تونل در حال اجرا نیست — تعویض به نشست زنده نیاز دارد.",
   "engineText0868": "نشست، نشست مستقل WARP است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
   "engineText0869": "درگاه شبکه در دسترس نیست — تعویض به {a} شماره نمی‌گیرد.",
-  "@engineText0869": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0869": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0870": "تعویض به پرش ByeDPI دیگری نیاز دارد — اتصال دوبارهٔ کامل آن را دوباره راه می‌اندازد.",
   "engineText0871": "اجرای آزمایشگاه DPI فعال است — تعویض خودکار تا تمام شدنش کنار می‌ایستد.",
   "engineText0872": "هسته کانفیگ تازهٔ {a} را نگرفت.",
-  "@engineText0872": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0872": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0873": "وضعیت نشست هنگام اثبات تعویض به {a} خوانده نشد.",
-  "@engineText0873": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0873": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0874": "هسته هنگام اثبات تعویض به {a} متوقف شد.",
-  "@engineText0874": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0874": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0875": "به {a} عوض شد — اتصال نگه داشته شد.",
-  "@engineText0875": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0875": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0876": "به {a} عوض شد — هنوز پاسخ نمی‌دهد.",
-  "@engineText0876": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0876": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0877": "تعویض به {a} ناموفق بود ({b})؛ به اتصال دوبارهٔ کامل برمی‌گردیم.",
-  "@engineText0877": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0877": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0878": "تعویض به {a} ناموفق بود؛ تونل شروع نشد.",
-  "@engineText0878": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0878": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0879": "{a}: تأیید شد — بررسی واقعی یوتیوب را از استراتژی در {b} میلی‌ثانیه بار کرد (تست سریع {c} میلی‌ثانیه، پروب‌ها {d} / {e} / {f} میلی‌ثانیه).",
-  "@engineText0879": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}, "f": {"type": "String"}}},
+  "@engineText0879": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      },
+      "f": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0880": "{a}: به تست سریع پاسخ داد ({b} میلی‌ثانیه) ولی بررسی واقعی اجرا نشد — دربارهٔ این استراتژی چیزی اثبات نشده است.",
-  "@engineText0880": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0880": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0881": "{a}: در {b} میلی‌ثانیه پاسخ داد ولی نشست منجمد شد (پروب‌ها {c} / {d} / {e} میلی‌ثانیه).",
-  "@engineText0881": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0881": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0882": "{a}: در {b} میلی‌ثانیه پاسخ داد ولی دور تأیید اجرا نشد — دربارهٔ این استراتژی چیزی اثبات نشده است.",
-  "@engineText0882": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0882": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0883": "{a}: پاسخی نیست.",
-  "@engineText0883": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0883": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0884": "در تأیید منجمد شد",
   "engineText0885": "در بررسی واقعی ناموفق بود",
   "engineText0886": "بررسی واقعی‌اش اجرا نشد",
   "engineText0887": "تأییدش اجرا نشد",
   "engineText0888": "به‌روزرسانی‌های استراتژی تا تمام شدن اجرای آزمایشگاه صبر می‌کنند.",
   "engineText0889": "خوراک استراتژی قابل استفاده نداشت — {a} استراتژی نصب‌شدهٔ شما نگه داشته شدند.",
-  "@engineText0889": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0889": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0890": "خوراک اعتبارسنجی شد ولی هنوز استراتژی ندارد.",
   "engineText0891": "به‌روزرسانی استراتژی ناموفق بود — بعداً دوباره امتحان کنید.",
   "engineText0892": "گروه جایگزین: {a} ناموفق بود، از راه {b} وصل شد.",
-  "@engineText0892": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0892": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0893": "گروه جایگزین: {a} ناموفق بود و هیچ عضو دیگری در گروهش وصل نشد.",
-  "@engineText0893": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0893": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0894": "شروع {a} جایگزین شد.",
-  "@engineText0894": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0894": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0895": "{a} هنگام شروع متوقف شد.",
-  "@engineText0895": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0895": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0896": "سایدکار شنونده‌اش را به‌موقع باز نکرد",
   "engineText0897": "{a} شنونده‌اش را به‌موقع باز نکرد.",
-  "@engineText0897": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0897": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0898": "موتور Concord شروع نشد.",
   "engineText0899": "موتور Sudoku شروع نشد.",
   "engineText0900": "موتور TrustTunnel شروع نشد.",
   "engineText0901": "کلاینت Mieru شروع نشد.",
   "engineText0902": "موتور sing-box شروع نشد.",
   "engineText0903": "{a} روی موتور سایدکار خودش اجرا می‌شود، پس این نشست از زیرلایهٔ {b} زنجیره نمی‌شود.",
-  "@engineText0903": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0903": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0904": "زیرلایهٔ زنجیره‌شده هرگز آماده نشد",
   "engineText0905": "تلاش اتصال ناموفق بود",
   "engineText0906": "تلاش اتصال ناموفق بود ({a})",
-  "@engineText0906": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0906": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0907": "تونل متوقف نشد — شاید هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0908": "موتور کمکی متوقف نشد — شاید هنوز در حال اجرا باشد. دوباره «قطع اتصال» را امتحان کنید.",
   "engineText0909": "هنوز هیچ موتوری در برنامه این پروتکل را سرویس نمی‌دهد",
@@ -4416,84 +6435,315 @@
   "engineText0922": "پورت‌های SOCKS و HTTP باید متفاوت باشند.",
   "engineText0923": "پورت SOCKS باید 60535 یا کمتر باشد — پورت آمار SOCKS + 5000 است و باید زیر 65536 بماند.",
   "engineText0924": "پورت SOCKS ‏{a} را موتور دیگری به کار می‌برد — یکی دیگر انتخاب کنید.",
-  "@engineText0924": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0924": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0925": "پورت HTTP ‏{a} را موتور دیگری به کار می‌برد — یکی دیگر انتخاب کنید.",
-  "@engineText0925": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0925": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0926": "پورت HTTP نباید پورت آمار باشد (SOCKS + 5000 = {a}).",
-  "@engineText0926": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0926": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0927": "این تونل IPv6 حمل نمی‌کند — تنظیم «مسیر IPv6» خاموش است (پیش‌فرض v2rayNG)، پس IPv6 داخل تونل گرفته و دور انداخته می‌شود (هرگز مستقیم فرستاده نمی‌شود) و برنامه‌ها از آن به IPv4 برمی‌گردند. برای حمل IPv6 تنظیم را روشن کنید.",
   "engineText0928": "آن فایل خوانده نشد",
   "engineText0929": "وضعیت xray در دسترس نیست",
   "engineText0930": "اعتبارسنجی کانفیگ در دسترس نیست: {a}",
-  "@engineText0930": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0930": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0931": "نامزد zap نیست: {a}",
-  "@engineText0931": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0931": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0932": "در {a}:{b} چیزی پاسخ نداد. شاید آدرس روی این شبکه مسدود باشد، یا سرور خاموش باشد.",
-  "@engineText0932": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0932": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0933": "کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در {a} ثانیه (تلاش {b} از {c}).",
-  "@engineText0933": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0933": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0934": "کلید قطع روشن است — ترافیک مسدود است. اتصال دوباره در {a} ثانیه (تلاش {b} از {c}). ترافیک تا قطع کردن شما مسدود می‌ماند.",
-  "@engineText0934": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0934": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0935": "اتصال افتاد — اتصال دوباره در {a} ثانیه (تلاش {b} از {c}).",
-  "@engineText0935": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0935": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0936": "اتصال افتاد — اتصال دوباره در {a} ثانیه (تلاش {b} از {c}). ترافیک تا قطع کردن شما مسدود می‌ماند.",
-  "@engineText0936": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0936": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0937": "اتصال ناپایدار",
   "engineText0938": "سن نشست ناشناخته است",
   "engineText0939": "سن نشست {a} دقیقه",
-  "@engineText0939": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0939": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0940": "گذرنامه از انقضایش گذشته است",
   "engineText0941": "گذرنامه در {a} دقیقه منقضی می‌شود",
-  "@engineText0941": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0941": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0942": "گذرنامهٔ Mozilla تازه شد — {a}؛ {b}.",
-  "@engineText0942": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "@engineText0942": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0943": "برنامهٔ فیلترینگی ({a}) نصب است و شاید برای تونل با Ember بجنگد یا ترافیکش را فیلتر کند.",
-  "@engineText0943": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0943": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0944": "تونل درخواست را حمل کرد، ولی خروجی خودش را معرفی نکرد.",
   "engineText0945": "{a} ({b}/{c}) بهترین موجود روی این شبکه است — حدود {d} میلی‌ثانیه در {e} تست خوب.",
-  "@engineText0945": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}}},
+  "@engineText0945": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0946": "{a} ({b}/{c}) بهترین موجود روی این شبکه است — حدود {d} میلی‌ثانیه در {e} تست خوب، با {f} تست ناموفق که علیه‌اش شمرده شده است.",
-  "@engineText0946": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}, "d": {"type": "String"}, "e": {"type": "String"}, "f": {"type": "String"}}},
+  "@engineText0946": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      },
+      "d": {
+        "type": "String"
+      },
+      "e": {
+        "type": "String"
+      },
+      "f": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0947": "قانون مشروط به {a} است که فهرست‌های قانون سفارشی Ember نمی‌توانند بیانش کنند",
-  "@engineText0947": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0947": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0948": "سرور خواست این گرفتن را به آدرسی که http(s) نیست تغییرمسیر دهد — رد شد.",
   "engineText0949": "DNS برای {a} ({b}) با خانواده‌های آدرس این تونل نمی‌خواند — موتور هر سروری را دور می‌انداخت و تونل را بی‌حل‌کننده می‌گذاشت. به‌جای آن {c} داخل تونل به کار می‌رود.",
-  "@engineText0949": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}, "c": {"type": "String"}}},
+  "@engineText0949": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      },
+      "b": {
+        "type": "String"
+      },
+      "c": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0950": "DNS تونل ({a}) فقط IPv6 است، ولی TUN این نشست IPv6 حمل نمی‌کند (تنظیم مسیر IPv6 خاموش است) — موتور هر سروری را دور می‌انداخت و تونل را بی‌حل‌کننده می‌گذاشت. به‌جای آن 1.1.1.1 داخل تونل به کار می‌رود.",
-  "@engineText0950": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0950": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0951": "نقطه‌پایان‌های اضافی ({a} شماره گرفته نشد)",
-  "@engineText0951": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0951": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0952": "از قبل به‌روز است",
   "engineText0953": "خط لولهٔ به‌روزرسانی ناموفق بود — چیزی حذف نشد.",
   "engineText0954": "خط لولهٔ به‌روزرسانی هنگام اعمال نتیجه‌ها ناموفق بود.",
   "engineText0955": "پل L3 شروع نشد",
   "engineText0956": "پل L3 شروع نشد: {a}",
-  "@engineText0956": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0956": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0957": "پل L3 شروع شد ولی در 30 ثانیه ترافیکی از آن اثبات نشد — نشست به‌جای آن روی مسیر عادی اجرا می‌شود.",
   "engineText0958": "نشست AmneziaWG است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
   "engineText0959": "نشست سوار فورواردر wstunnel بسته به همتای فعلی است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
   "engineText0960": "نشست زیر {a} زنجیره شده است — تعویض به اتصال دوبارهٔ کامل نیاز دارد.",
-  "@engineText0960": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0960": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0961": "{a} استراتژی اجتماع نصب شد.",
-  "@engineText0961": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0961": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0962": "{a} استراتژی اجتماع نصب شد.",
-  "@engineText0962": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0962": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0963": "فضای نام KV ساخته نشد",
   "engineText0964": "پایگاه دادهٔ D1 ساخته نشد",
   "engineText0965": "راه‌اندازی کارگر ناموفق بود ({a}).",
-  "@engineText0965": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0965": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0966": "هستهٔ Lantern تغییر مسیریابی هوشمند را نگرفت.",
   "engineText0967": "تست سندباکس پاسخ نداد: {a}",
-  "@engineText0967": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0967": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0968": "بررسی سرویس پاسخ نداد: {a}",
-  "@engineText0968": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0968": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0969": "EmberWarp (بدون پروفایل V2Ray)",
   "engineText0970": "اجرای آزمایشگاه DPI لغو شد: موتور دیگری هنگام سنجش اجرا وصل شد، پس شبکه زیر اجرا عوض شد.",
   "engineText0971": "اجرای آزمایشگاه DPI لغو شد: VPN برنامهٔ دیگری هنگام سنجش اجرا وصل شد، پس شبکه زیر اجرا عوض شد.",
   "engineText0972": "اجرای آزمایشگاه DPI لغو شد: نشستی که هنگام شروع اجرا وصل بود رفته است یا خوانده نشد، پس شبکه زیر اجرا عوض شد.",
   "engineText0973": "Personal Conduit به جفت‌سازی نیاز دارد — اول یک لینک psiphon://pair/ در تنظیمات سایفون بچسبانید.",
   "engineText0974": "کشور دوباره اعمال نشد: {a}",
-  "@engineText0974": {"placeholders": {"a": {"type": "String"}}},
+  "@engineText0974": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0975": "کانفیگ برنده خوانده نشد.",
   "engineText0976": "فهرست کشورهای Warp و پینگ هر کشور",
   "engineText0977": "فهرست کشورهای Warp و پینگ هر کشور، منتقل‌شده از Ralysnd (MLM)، GPL-3.0.",
@@ -4511,12 +6761,30 @@
   "engineText0989": "شبکهٔ ناشناخته",
   "engineText0990": "موبایل",
   "engineText0991": "اترنت",
-  "engineText0992": "موبایل \u00b7 {a}",
-  "@engineText0992": {"placeholders": {"a": {"type": "String"}}},
-  "engineText0993": "اترنت \u00b7 {a}",
-  "@engineText0993": {"placeholders": {"a": {"type": "String"}}},
-  "engineText0994": "شبکه \u00b7 {a}",
-  "@engineText0994": {"placeholders": {"a": {"type": "String"}}},
+  "engineText0992": "موبایل · {a}",
+  "@engineText0992": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
+  "engineText0993": "اترنت · {a}",
+  "@engineText0993": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
+  "engineText0994": "شبکه · {a}",
+  "@engineText0994": {
+    "placeholders": {
+      "a": {
+        "type": "String"
+      }
+    }
+  },
   "engineText0995": "بیکار",
   "engineText0996": "در حال شروع",
   "engineText0997": "در حال اجرا",
@@ -4535,5 +6803,88 @@
   "cfDoctorVerdictPass": "قبول",
   "cfDoctorVerdictDegraded": "تنزل‌یافته",
   "cfDoctorVerdictFail": "ناموفق",
-  "cfDoctorVerdictSkipped": "رد شد"
+  "cfDoctorVerdictSkipped": "رد شد",
+  "emberUrnetworkPageOfTotal": " از {total}",
+  "@emberUrnetworkPageOfTotal": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      }
+    }
+  },
+  "emberAccountsExportedConfig": "کانفیگ",
+  "emberAccountsExportedConfigs": "کانفیگ",
+  "ember2196UsageRankingTraffic": "{total} · آپلود {up} · دانلود {down}",
+  "@ember2196UsageRankingTraffic": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "up": {
+        "type": "String"
+      },
+      "down": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneLatency": "تأخیر {ms}ms",
+  "@arenaLaneLatency": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneReach": "دسترسی {ms}ms",
+  "@arenaLaneReach": {
+    "placeholders": {
+      "ms": {
+        "type": "String"
+      }
+    }
+  },
+  "arenaLaneUp": "پایداری {percent}%",
+  "@arenaLaneUp": {
+    "placeholders": {
+      "percent": {
+        "type": "String"
+      }
+    }
+  },
+  "emberSettingsQeliEngine": "موتور Qeli",
+  "emberSettingsServesQeliProfiles": "موتور Qeli (litvinovtd/qeli، AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.",
+  "qeliConnected": "Connected",
+  "qeliUnproven": "Tunnel up — traffic unproven",
+  "qeliConnecting": "Connecting…",
+  "qeliFailed": "Failed",
+  "qeliNotConnected": "Not connected",
+  "qeliKillSwitchHolding": "Kill switch holding — traffic is blocked",
+  "qeliNoProfile": "هنوز پروفایل Qeli نیست. یک لینک qeli:// از پنل سرورت وارد کن.",
+  "qeliProfiles": "پروفایل‌های Qeli",
+  "qeliImport": "وارد کردن",
+  "qeliImportHint": "لینک qeli:// یا کانفیگ INI ‏[qeli] را بچسبان",
+  "qeliAddManual": "افزودن دستی",
+  "qeliPinnedKey": "کلید پین‌شده",
+  "qeliTofu": "اعتماد در اولین اتصال",
+  "qeliTofuNote": "بدون کلید سرور: اولین اتصال هویت سرور را پین می‌کند (اعتماد در اولین اتصال).",
+  "qeliSplitTunnel": "تونل جدا",
+  "qeliPing": "Ping",
+  "qeliPingFailed": "Ping failed",
+  "qeliSelect": "انتخاب",
+  "qeliShareLink": "کپی لینک",
+  "qeliLinkCopied": "لینک qeli:// کپی شد",
+  "qeliDelete": "حذف",
+  "qeliDeleteLive": "این پروفایل فعال است — قبل از حذف قطعش کن.",
+  "qeliCancel": "لغو",
+  "qeliName": "نام",
+  "qeliServerHost": "هاست سرور",
+  "qeliPort": "پورت",
+  "qeliUser": "کاربر",
+  "qeliPassword": "رمز",
+  "qeliServerKey": "کلید سرور (hex، اختیاری)",
+  "qeliObfsKey": "کلید Obfs (اختیاری)",
+  "qeliAbout": "Qeli (litvinovtd/qeli) یک VPN تونلی خودمیزبان با حالت‌های REALITY / ضد DPI و هندشیک پساکوانتومی X25519 + ML-KEM-768 است. Ember هستهٔ Rust آن (AGPL-3.0-only) را به‌عنوان موتور اصلی اجرا می‌کند؛ Connected فقط بعد از اثبات عبور ترافیک از تونل نشان داده می‌شود.",
+  "qeliCoreMissing": "هستهٔ Qeli در این بیلد نیست.",
+  "qeliLog": "لاگ Qeli"
 }

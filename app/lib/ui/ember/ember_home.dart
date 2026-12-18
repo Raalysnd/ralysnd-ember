@@ -15,6 +15,7 @@ import '../../l10n/app_localizations.dart';
 import '../../openvpn/openvpn_controller.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../psiphon/psiphon_platform.dart';
+import '../../qeli/qeli_controller.dart';
 import '../../urnetwork/ur_engine_controller.dart';
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
@@ -30,6 +31,7 @@ import 'map_widgets.dart';
 import 'quick_presets.dart';
 import 'openvpn_pages.dart';
 import 'psiphon_pages.dart';
+import 'qeli_pages.dart';
 import 'urnetwork_engine_pages.dart';
 import 'warp_settings_page.dart';
 import 'wireguard_pages.dart';
@@ -46,6 +48,7 @@ class EmberHome extends StatefulWidget {
     required this.warp,
     required this.masque,
     this.ur,
+    this.qeli,
     required this.mode,
     required this.onModeChanged,
     required this.onOpenServers,
@@ -67,6 +70,11 @@ class EmberHome extends StatefulWidget {
   /// controller falls back to the Mozilla home rather than
   /// crashing.
   final UrEngineController? ur;
+
+  /// The Qeli engine (build 2209, mode 9). Optional like
+  /// [ur]: mode 9 without a controller falls back to the
+  /// Mozilla home rather than crashing.
+  final QeliController? qeli;
 
   final int mode;
   final ValueChanged<int> onModeChanged;
@@ -108,6 +116,7 @@ class _EmberHomeState extends State<EmberHome> {
     final warp = widget.warp;
     final masque = widget.masque;
     final ur = widget.ur;
+    final qeli = widget.qeli;
     final onOpenServers = widget.onOpenServers;
     final onOpenAccounts = widget.onOpenAccounts;
     final stopOtherEngine = widget.stopOtherEngine;
@@ -131,6 +140,7 @@ class _EmberHomeState extends State<EmberHome> {
         6 => warp,
         7 => masque,
         8 => ur ?? core,
+        9 => qeli ?? core,
         _ => core,
       },
       builder: (context, _) {
@@ -160,6 +170,10 @@ class _EmberHomeState extends State<EmberHome> {
             ur == null
                 ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
                 : UrHomePage(ur: ur),
+          9 =>
+            qeli == null
+                ? _MozillaHome(core: core, onOpenAccounts: onOpenAccounts)
+                : QeliHomePage(qeli: qeli, onOpenServers: onOpenServers),
           _ => _MozillaHome(core: core, onOpenAccounts: onOpenAccounts),
         };
         _hiddenCache = page;

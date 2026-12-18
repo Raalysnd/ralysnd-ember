@@ -27,6 +27,7 @@ String emberEngineLabel(int m, [AppLocalizations? l]) => switch (m) {
   6 => 'WARP',
   7 => 'MASQUE',
   8 => 'URnetwork',
+  9 => 'Qeli',
   _ => l?.emberAutomationPagesEngine((m).toString()) ?? 'Engine $m',
 };
 

@@ -1058,13 +1058,14 @@ class _ArenaPageState extends State<ArenaPage>
 
   Widget _laneCard(ArenaLaneState lane) {
     final e = lane.entry;
+    final l = AppLocalizations.of(context);
     final numbers = <String>[
       if (e.qualifyMs != null) 'Q ${e.qualifyMs}ms',
-      if (e.latencyMedian != null) 'Lat ${e.latencyMedian}ms',
-      if (e.reachMs != null) 'Reach ${e.reachMs}ms',
+      if (e.latencyMedian != null) l.arenaLaneLatency('${e.latencyMedian}'),
+      if (e.reachMs != null) l.arenaLaneReach('${e.reachMs}'),
       if (e.mbps != null) '${e.mbps!.toStringAsFixed(1)} Mbit/s',
       if (e.stabilitySuccess != null)
-        'Up ${(e.stabilitySuccess! * 100).round()}%',
+        l.arenaLaneUp('${(e.stabilitySuccess! * 100).round()}'),
     ];
     final isWinner = _session?.board.winner == lane.panelId;
     return Container(

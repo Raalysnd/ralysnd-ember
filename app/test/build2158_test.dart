@@ -398,7 +398,7 @@ void main() {
     tearDown(() async {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(const MethodChannel('app/android'), null);
-      await controller.disconnect().catchError((_) {});
+      await controller.disconnect().catchError((_) => false);
       controller.dispose();
       for (var i = 0; i < 10; i++) {
         try {

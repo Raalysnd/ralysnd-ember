@@ -128,6 +128,10 @@ object EngineClaim {
     // (BridgeVpnService, its own :bridge process).
     const val BRIDGE = "bridge"
 
+    // Build 2209: the Qeli engine (QeliVpnService, main
+    // process — the Rust core has no gomobile clash).
+    const val QELI = "qeli"
+
     private const val FILE_NAME = "engine_claim"
 
     private fun file(context: Context) = File(context.filesDir, FILE_NAME)
@@ -395,6 +399,12 @@ object EngineClaim {
                     // Build 2190 (LC3-2): a displacement is
                     // not a shade stop — never advances
                     // the Lab stop sequence.
+                    .putExtra("stopOrigin", "app"),
+            )
+            QELI -> stopByIntent(
+                context,
+                Intent(context, QeliVpnService::class.java)
+                    .setAction(QeliVpnService.ACTION_STOP)
                     .putExtra("stopOrigin", "app"),
             )
             BRIDGE -> stopByIntent(

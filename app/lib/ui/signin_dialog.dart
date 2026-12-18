@@ -230,7 +230,7 @@ class _SignInDialogState extends State<_SignInDialog> {
       final next = await call(api);
       if (!mounted) return;
       setState(() => _follow(next));
-    } on CoreApiException catch (e) {
+    } on CoreApiException {
       // Build 2074 (audit item 19): a generic plain sentence —
       // the core's raw text (e.message) goes to diagnostics
       // only, never into the dialog.

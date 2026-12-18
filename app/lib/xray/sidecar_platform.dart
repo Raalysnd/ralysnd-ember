@@ -551,19 +551,44 @@ class DnsCryptPlatform {
       // the native start — issue the stop so its receipt
       // bumps the generation and a queued/late spawn is
       // refused or killed, never orphaned unsupervised.
-      if (e is TimeoutException) await stop();
+      // 2209 (LA-2): stop() throws on an unconfirmed
+      // stop now; start() keeps its bool contract — the
+      // failure is recorded in lastStopError and the
+      // caller's marker/stateStrict check judges it.
+      if (e is TimeoutException) {
+        try {
+          await stop();
+        } catch (_) {}
+      }
       return false;
     }
   }
 
+  /// 2209 (rescan 2208 lane A, LA-2): stop failures
+  /// PROPAGATE, and only the native verdict confirms.
+  /// Up to 2208 this swallowed every channel error and
+  /// the native handler discarded
+  /// SubprocessCore.stop()'s Boolean, so a proxy that
+  /// survived the kill read as a finished disconnect
+  /// and lost its ownership marker — the one helper
+  /// outside the R2-3 strict-confirmation doctrine.
+  /// The handler returns the verdict now; anything but
+  /// true (false, null from a native throw, a channel
+  /// error, a timeout) throws, recorded in
+  /// [lastStopError] like the Bridge/DNSTT shape, so
+  /// teardown steps keep the marker and journal it.
   static Future<void> stop() async {
     try {
-      await _channel
-          .invokeMethod('dnscryptStop')
+      final v = await _channel
+          .invokeMethod<bool>('dnscryptStop')
           .timeout(const Duration(seconds: 15));
+      if (v != true) {
+        throw StateError('dnscrypt stop unconfirmed');
+      }
       lastStopError = '';
     } catch (e) {
       lastStopError = '$e';
+      rethrow;
     }
   }
 

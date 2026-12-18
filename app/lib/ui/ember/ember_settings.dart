@@ -28,6 +28,7 @@ import 'iran_pages_2147.dart';
 import 'smart_iran_page.dart';
 import '../../platform.dart';
 import '../../psiphon/psiphon_controller.dart';
+import '../../qeli/qeli_controller.dart';
 import '../../xray/config_builder.dart'
     show primaryResolver, dnsGroupMembers, resolverUnderTransport;
 import '../../xray/config_mixins.dart';
@@ -63,6 +64,7 @@ import 'ember_dialogs.dart';
 import 'map_widgets.dart';
 import 'openvpn_pages.dart';
 import 'psiphon_pages.dart';
+import 'qeli_pages.dart';
 import 'dpi_lab_page.dart';
 import 'assistant_page.dart';
 import 'regionhop_page.dart';
@@ -125,6 +127,7 @@ class EmberSettings extends StatelessWidget {
     this.masque,
     this.bootstrap,
     this.ur,
+    this.qeli,
   });
 
   final CoreController core;
@@ -138,6 +141,11 @@ class EmberSettings extends StatelessWidget {
   /// URnetwork mode could only fall through to Mozilla's
   /// section. Null in tests that do not cover the mode.
   final UrEngineController? ur;
+
+  /// The Qeli engine (build 2209, mode 9): without it the
+  /// Qeli mode could only fall through to Mozilla's
+  /// section. Null in tests that do not cover the mode.
+  final QeliController? qeli;
 
   /// The Aether engines (build 2056, audit A-H5): without them
   /// the WARP/MASQUE modes could only fall through to Mozilla's
@@ -189,6 +197,7 @@ class EmberSettings extends StatelessWidget {
     final warpMode = settings.emberMode == 6;
     final masqueMode = settings.emberMode == 7;
     final urMode = settings.emberMode == 8;
+    final qeliMode = settings.emberMode == 9;
     return ListView(
       // Build 2074 (audit item 26): the bottom padding was
       // 8 dp — the last rows and the credit sat flush against
@@ -237,6 +246,8 @@ class EmberSettings extends StatelessWidget {
           )
         else if (urMode)
           _UrSection(ur: ur)
+        else if (qeliMode)
+          _QeliSection(qeli: qeli)
         else
           _MozillaSection(core: core, bootstrap: bootstrap, settings: settings),
         // Build 2147: the Iran-features panel — every gate
@@ -1370,6 +1381,83 @@ class _UrSection extends StatelessWidget {
             divider: false,
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(builder: (_) => UrLogsPage(ur: controller)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Qeli engine's section (build 2209): the _UrSection
+/// shape — status into the profiles page, logs into the
+/// status page. Connected is proven-only in Qeli state.
+class _QeliSection extends StatelessWidget {
+  const _QeliSection({required this.qeli});
+  final QeliController? qeli;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final controller = qeli;
+    if (controller == null) {
+      return MapSettingsPanel(
+        title: l.connectionSection,
+        children: [
+          MapSettingRow(
+            label: 'Qeli',
+            trailing: _valueTrailing(l.statusDisconnected),
+            divider: false,
+          ),
+        ],
+      );
+    }
+    return EmberPollBuilder(
+      listenable: controller,
+      builder: (context, _) => MapSettingsPanel(
+        title: l.connectionSection,
+        children: [
+          MapSettingRow(
+            label: 'Qeli',
+            trailing: _valueTrailing(
+              controller.state.connected
+                  ? l.statusConnected
+                  : controller.state.running
+                  ? l.emberShellTunnelUpNotProven
+                  : l.statusDisconnected,
+            ),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  backgroundColor: Ember.bg,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    foregroundColor: Ember.text,
+                    title: Text(l.qeliProfiles, style: Ember.heading),
+                  ),
+                  body: QeliServersView(qeli: controller),
+                ),
+              ),
+            ),
+          ),
+          MapSettingRow(
+            label: AppLocalizations.of(context).emberSettingsEngineLogs,
+            trailing: _navChevron,
+            divider: false,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => Scaffold(
+                  backgroundColor: Ember.bg,
+                  appBar: AppBar(
+                    backgroundColor: Colors.transparent,
+                    elevation: 0,
+                    foregroundColor: Ember.text,
+                    title: Text('Qeli', style: Ember.heading),
+                  ),
+                  body: QeliStatusView(qeli: controller),
+                ),
+              ),
             ),
           ),
         ],
@@ -2724,6 +2812,27 @@ class _XraySection extends StatelessWidget {
                   value: s.concordEnabled,
                   onChanged: (v) async {
                     s.concordEnabled = v;
+                    await _saveSection();
+                  },
+                ),
+              ),
+              // Qeli engine switch (build 2209, owner pick).
+              // Off (the default), no Qeli chip exists and
+              // nothing changes; on, the Qeli engine
+              // (litvinovtd/qeli, AGPL-3.0) joins Home as
+              // mode 9 and serves qeli:// profiles through
+              // its Rust core. Turning it off while a Qeli
+              // session is live leaves the session stoppable
+              // (the chip stays while it runs); the gate
+              // refuses the NEXT connect.
+              MapSettingRow(
+                label: AppLocalizations.of(context).emberSettingsQeliEngine,
+                subtitle: AppLocalizations.of(context)
+                    .emberSettingsServesQeliProfiles,
+                trailing: MapToggle(
+                  value: s.qeliEnabled,
+                  onChanged: (v) async {
+                    s.qeliEnabled = v;
                     await _saveSection();
                   },
                 ),

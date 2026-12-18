@@ -31,6 +31,7 @@ const _wstunnelSourceUrl = 'https://github.com/erebe/wstunnel';
 const _wgTunnelSourceUrl = 'https://github.com/wgtunnel/android';
 const _wgTunnelCoreSourceUrl = 'https://github.com/wgtunnel/core';
 const _concordSourceUrl = 'https://github.com/concord-net/concord';
+const _qeliSourceUrl = 'https://github.com/litvinovtd/qeli';
 
 class LicensesPage extends StatelessWidget {
   const LicensesPage({super.key});
@@ -405,6 +406,39 @@ class LicensesPage extends StatelessWidget {
                   'Source: concord-net/concord',
                   () {
                     unawaited(AndroidCore.openUrl(_concordSourceUrl));
+                  },
+                ),
+              ],
+            ),
+            _entry(
+              context,
+              // Build 2209: the optional Qeli engine —
+              // litvinovtd's Rust core, built from source
+              // in CI at a pinned commit. The core is
+              // AGPL-3.0-only; the Android client parts
+              // Ember adapts are MPL-2.0. Credited by
+              // name (engine-copy ruling).
+              title: 'Qeli core (litvinovtd)',
+              license: 'GNU AGPL-3.0-only · MPL-2.0 (client parts)',
+              body:
+                  'The optional Qeli engine is the Rust '
+                  'core by litvinovtd, built from source '
+                  'and driven over its JNI transport-core '
+                  'ABI. It serves qeli:// profiles only '
+                  'while its Settings switch is on.',
+              links: [
+                (
+                  'Read the AGPL-3.0',
+                  () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const _AgplTextPage()),
+                    );
+                  },
+                ),
+                (
+                  'Source: litvinovtd/qeli',
+                  () {
+                    unawaited(AndroidCore.openUrl(_qeliSourceUrl));
                   },
                 ),
               ],
