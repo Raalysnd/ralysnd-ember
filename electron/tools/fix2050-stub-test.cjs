@@ -346,6 +346,8 @@ const SYNC_IO_DISPOSITIONS = [
   ['main.js', 'copyFileSync', '#8', 'Mozilla prepare: backup of an unparseable config.json before refusing — once per prepare; + the vault .bak (BUILD 2062 FIX W-9): a copy of the last good ember-secrets.json before any vault write'], 
   ['main.js', 'unlinkSync', '#22', 'port-file removal on quit (before-quit + session-end, BUILD 2059 Phase 2 scan-to-zero F3) — the main.js half of the #22 port-file lifecycle; session-end is sync-only so async cannot run there, and the quit path is never a connect path'],
   ['main.js', 'existsSync', '#10 + scope', 'tray-icon candidate probe at launch — not a per-call leg'],
+  ['main.js', 'mkdtempSync', 'scope (#17 analogue, REPAIR 2094 56e526f L2)', 'uninstall-cleanup mode only: throwaway temp Chromium profile creation before app ready (setPath userData must precede any getPath) — once per uninstall, never a connect path'],
+  ['main.js', 'rmSync', 'scope (#17 analogue, REPAIR 2094 56e526f L2)', 'uninstall-cleanup mode only: bounded-retry deletion of that temp profile after the duties, before exit — the leaves-behind duty itself, once per uninstall'],
   ['main.js', 'readdirSync', '#27 (BUILD 2062 W-5)', 'boot/quit sweep of userData/engine-configs + tmpdir credential temps (RR-4) — tiny ephemeral dirs at startup/quit, never a connect path or a poll'], 
   /* host/converge.js — audit site #12 */
   ['host/converge.js', 'readFileSync', '#12', 'converge journal load — startup-only pass, never a connect path'],
@@ -401,6 +403,7 @@ const SYNC_IO_DISPOSITIONS = [
   ['host/uninstall-cleanup.js', 'rmSync', 'scope (#17 analogue)', 'uninstall cleanup only: data-folder deletion when --delete-data was explicitly requested'],
   ['host/uninstall-cleanup.js', 'writeFileSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: the aggregated failure report (one short write, once per failed run, on the explicit uninstall path — the file Inno reads back into its abort message)'],
   ['host/uninstall-cleanup.js', 'unlinkSync', 'scope (#17 analogue, BUILD 2061)', 'uninstall cleanup only: removal of a stale failure report at the start of a run, once per uninstall'],
+  ['host/uninstall-cleanup.js', 'appendFileSync', 'scope (#17 analogue, REPAIR 2094 56e526f L3)', 'uninstall cleanup only: per-duty evidence-log append (one short line per duty, no open handle, sync so the hang evidence lands before the duty it names) — explicit uninstall path, never a connect path or poll'],
   ['host/uninstall-cleanup.js', 'readdirSync', 'scope (#17 analogue, REPAIR 2094 lane C)', 'uninstall cleanup only: naming the surviving entries (bounded recursive walk, capped 24 paths/depth 4) after the delete-data ACL recovery still fails — failure evidence on the explicit uninstall path, never a connect path or poll'],
   /* host/http-api.js — audit site #22 (BUILD 2059 R-HTTP) */
   ['host/http-api.js', 'statSync', '#22', 'static renderer-file handler: the isFile check before serving a renderer asset — a handful of stats per window open, never per poll'],

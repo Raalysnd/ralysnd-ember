@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	webview2 "github.com/jchv/go-webview2"
@@ -244,6 +245,15 @@ func (wz *wizard) onPageReadyTimeout(page string, epoch uint64) {
 		// timer: the page did load — do not report a failure.
 		return
 	}
+	if wz.isClosed() {
+		// REPAIR 2094: the user closed the wizard before the
+		// page reported ready (an OS-close bypasses
+		// requestCancel/terminate, and the smoke closes the
+		// welcome window the same way). A clean close is not a
+		// page-load failure: no error dialog racing the exit,
+		// no terminate post into a dead loop.
+		return
+	}
 	wz.logf("page %s: no ready callback within %s — showing an explicit error instead of a white window", page, pageReadyTimeout)
 	msgBox(fmt.Sprintf("The installer wizard could not show the %s page within %s. The page did not load — run Setup again. If the problem continues, install \"Microsoft Edge WebView2 Runtime\" from Microsoft and run Setup again.", page, pageReadyTimeout), "Ralysnd Ember Setup")
 	wz.terminate()
@@ -420,6 +430,27 @@ func (wz *wizard) requestCancel() {
 	}()
 }
 
+// isClosed reports whether the wizard is closing/closed.
+func (wz *wizard) isClosed() bool {
+	wz.mu.Lock()
+	defer wz.mu.Unlock()
+	return wz.closed
+}
+
+// markClosed records that the wizard is closed and disarms the
+// ready watchdog, without posting a quit. main() calls it the
+// moment the message loop ends — an OS-close (Alt+F4 /
+// taskbar-close / the smoke's WM_CLOSE) bypasses terminate(), so
+// without this the watchdog stayed armed through cleanup and
+// could fire its error dialog at a user who had simply closed
+// the wizard before the page reported ready (REPAIR 2094).
+func (wz *wizard) markClosed() {
+	wz.mu.Lock()
+	wz.closed = true
+	wz.mu.Unlock()
+	wz.disarmReadyWatchdog()
+}
+
 func (wz *wizard) terminate() {
 	// Idempotent (model review, 2026-12-10): X / CLOSE / FINISH can
 	// race each other on the Finished / failure pages, and a second
@@ -433,7 +464,55 @@ func (wz *wizard) terminate() {
 	}
 	wz.closed = true
 	wz.mu.Unlock()
+	// Closing on purpose: the ready watchdog has nothing left
+	// to watch and must not fire during teardown.
+	wz.disarmReadyWatchdog()
 	wz.wv.Terminate()
+}
+
+// removeAllRetry removes a per-process temp dir, retrying
+// briefly while another process still holds files in it. The
+// WebView2 browser process outlives the wizard window by a
+// moment and keeps the profile (dataDir) locked; a single
+// RemoveAll then leaves the dir behind on an otherwise clean
+// close (the smoke's leaves-behind check). Bounded: ~5 s, then
+// it logs and gives up — cleanup must never hang the exit.
+func removeAllRetry(path string) {
+	if path == "" {
+		return
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		err := os.RemoveAll(path)
+		if err == nil {
+			if _, serr := os.Stat(path); os.IsNotExist(serr) {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			log.Printf("cleanup: could not remove %s: %v", path, err)
+			return
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
+}
+
+// cleanupTempDirs removes every per-process temp dir the wizard
+// owns. dataDir/pageDir fall back to their deterministic
+// per-pid names when the close happened before main() recorded
+// them on wz (a close during newWebView startup).
+func cleanupTempDirs(wz *wizard, payloadDir string) {
+	dataDir := wz.dataDir
+	if dataDir == "" {
+		dataDir = filepath.Join(os.TempDir(), fmt.Sprintf("ember-wizard-%d", os.Getpid()))
+	}
+	removeAllRetry(dataDir)
+	pageDir := wz.pageDir
+	if pageDir == "" {
+		pageDir = filepath.Join(os.TempDir(), fmt.Sprintf("ember-wizard-pages-%d", os.Getpid()))
+	}
+	removeAllRetry(pageDir)
+	removeAllRetry(payloadDir)
 }
 
 func (wz *wizard) startInstall() {
@@ -723,6 +802,70 @@ func main() {
 	wz.shieldURI = dataURI(assetShield)
 	wz.iconURI = dataURI(assetIcon16)
 
+	// REPAIR 2094 (wizard clean-close exit 2, CI smoke): the
+	// go-webview2 window is created and shown BEFORE Embed()
+	// finishes creating the WebView2 controller — its pump is
+	// what waits for the controller. A WM_CLOSE in that window
+	// (the smoke closes the welcome window as soon as its title
+	// appears; a user can Alt+F4 just as early) destroys the
+	// window, posts WM_QUIT, and Embed's pump breaks on the
+	// quit and then dereferences the never-created controller's
+	// webview: a nil-pointer panic, Go exit 2, on a clean close.
+	// The wizard's own exit codes are 0 (clean close / finish)
+	// and 1 (explicit startup failure) — 2 is never ours.
+	// Recover exactly that shape: a panic with NO wizard window
+	// left (wizardWindowExists) is the library tearing down
+	// after a clean close, so clean up and exit 0. A panic with
+	// the window still up is a genuine failure and re-panics
+	// loudly (exit 2 + stack in stderr). Registered here, after
+	// wz/payloadDir exist; main() ends in os.Exit, which never
+	// runs defers, so this only ever fires on a panic.
+	// The discriminator needs "the window existed and is now
+	// gone", not merely "no window now": during the WebView2
+	// bootstrapper recovery no wizard window exists yet, and a
+	// panic there is genuine. A short-lived watcher records
+	// that the library window appeared; it stops once startup
+	// completes (startupDone, closed after the isWindow check).
+	var sawWizardWindow atomic.Bool
+	startupDone := make(chan struct{})
+	go func() {
+		for {
+			if wizardWindowExists() {
+				sawWizardWindow.Store(true)
+				return
+			}
+			select {
+			case <-startupDone:
+				return
+			case <-time.After(25 * time.Millisecond):
+			}
+		}
+	}()
+	defer func() {
+		r := recover()
+		if r == nil {
+			return
+		}
+		if !sawWizardWindow.Load() || wizardWindowExists() {
+			panic(r)
+		}
+		log.Printf("clean close during startup/teardown: recovered library panic after the window was destroyed: %v", r)
+		wz.markClosed()
+		// Never leave a setup.exe running behind a closed
+		// wizard, even on this path.
+		wz.mu.Lock()
+		proc := wz.proc
+		wz.mu.Unlock()
+		if proc != nil && !proc.exited() {
+			if !closeSetupGracefully(proc) && proc.cmd.Process != nil {
+				_ = proc.cmd.Process.Kill()
+				_, _ = proc.result(5 * time.Second)
+			}
+		}
+		cleanupTempDirs(wz, payloadDir)
+		os.Exit(0)
+	}()
+
 	wv, failStage := newWebView(webview2.WebViewOptions{
 		Debug:     false,
 		AutoFocus: true,
@@ -768,6 +911,25 @@ func main() {
 	wz.dataDir = filepath.Join(os.TempDir(), fmt.Sprintf("ember-wizard-%d", os.Getpid()))
 	hwnd := uintptr(wv.Window())
 	wz.hwnd = hwnd
+	if !isWindow(hwnd) {
+		// REPAIR 2094, the non-panic half of the same race:
+		// the user closed the window while Embed() was still
+		// creating the controller, but the controller won the
+		// race, so Embed returned normally — with its pump
+		// having already consumed the WM_QUIT. Going on to
+		// Bind/showPage/Run on the destroyed handle would
+		// block in Run() forever (no window, no quit left).
+		// This is a clean close during startup: exit 0.
+		log.Printf("clean close during startup: window destroyed before the wizard finished starting")
+		wz.markClosed()
+		cleanupTempDirs(wz, payloadDir)
+		os.Exit(0)
+	}
+	// Startup completed with a live window: the watcher has
+	// done its job, and the recover discriminator now rests on
+	// this confirmed sighting.
+	sawWizardWindow.Store(true)
+	close(startupDone)
 	makeFrameless(hwnd, winWidth, winHeight)
 	wv.SetTitle("Ralysnd Ember Setup")
 	if err := wv.Bind("ember", wz.call); err != nil {
@@ -779,7 +941,13 @@ func main() {
 
 	// The message loop ended (Finish / Cancel / close): never leave a
 	// setup.exe running behind the wizard, and never leave the
-	// WebView2 profile dir behind.
+	// WebView2 profile dir behind. markClosed first: an OS-close
+	// bypassed terminate(), so the ready watchdog may still be
+	// armed — disarm it before cleanup so it cannot fire its
+	// error dialog during teardown (REPAIR 2094). A clean close
+	// from here exits 0 below.
+	wz.markClosed()
+	log.Printf("message loop ended: clean close")
 	wz.mu.Lock()
 	proc := wz.proc
 	installing := wz.installing
@@ -822,23 +990,21 @@ func main() {
 			}
 		}
 	}
-	if wz.dataDir != "" {
-		_ = os.RemoveAll(wz.dataDir)
-	}
+	// REPAIR 2094: removeAllRetry, not a single RemoveAll — the
+	// WebView2 browser process can still hold the profile dir
+	// locked for a moment after the window is destroyed, and a
+	// single attempt left it behind on a clean close.
+	removeAllRetry(wz.dataDir)
 	// BUILD 2061: the rendered page files (file:// delivery) are
 	// per-process temp files and must not linger in Temp — the
 	// wizard already cleans its Temp files, and these are no
 	// exception. No user data is ever in them (public page markup
 	// only), and no other process reads them after this point.
-	if wz.pageDir != "" {
-		_ = os.RemoveAll(wz.pageDir)
-	}
+	removeAllRetry(wz.pageDir)
 	// The embedded setup payload (primary Setup exe only) is
 	// removed best-effort now that no setup.exe is running: it
 	// is a ~180 MB temp file and must not linger in Temp.
-	if payloadDir != "" {
-		_ = os.RemoveAll(payloadDir)
-	}
+	removeAllRetry(payloadDir)
 	// REPAIR 2091 (Low, Temp logs): a successful install deletes
 	// its wizard + Inno setup logs; a failed/cancelled one keeps
 	// them for diagnosis (the failure state names the setup log)

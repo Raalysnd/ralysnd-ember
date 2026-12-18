@@ -87,6 +87,7 @@ const { execFile } = require('child_process');
 const AWG_TUNNEL_PREFIX = 'AmneziaWGTunnel$';
 const OVPN_ADAPTER_NAME = 'Ralysnd Ember OpenVPN';
 const FAILURE_REPORT_NAME = 'uninstall-cleanup-failures.txt';
+const EVIDENCE_LOG_NAME = 'uninstall-cleanup.log';
 // BUILD 2061 (GATE, M4): helper output folded into a failure
 // line (or the log) is truncated to 500 chars — a chatty
 // helper must not make the failure report megabytes or the
@@ -155,23 +156,49 @@ function defaultRun(file, args, opts) {
   });
 }
 
-function defaultLog(deleteData) {
+function defaultLog(deleteData, evidencePath) {
   // Install-time logging (R-37): the helper's lines land in the
   // host log at the old service.log path, so an uninstall's
   // evidence survives even though no app start follows it.
-  if (deleteData) {
-    return { log: (line) => { try { process.stderr.write('uninstall-cleanup: ' + line + '\n'); } catch {} }, close: () => {} };
+  // REPAIR 2094 (rescan 56e526f L3): delete-data was
+  // stderr-only from the start and Inno Execs SW_HIDE, so the
+  // duty / 'running ...' lines (the hang evidence) reached no
+  // file at all, and a 120 s timeout returned reportPath=null
+  // with no report — a delete-data hang was exit 1 with zero
+  // diagnosis. With the HostLogs sealed before the rm (M1),
+  // stderr-only was never needed: every line now ALSO lands
+  // in <installRoot>\uninstall-cleanup.log (appendFileSync per
+  // line, no open handle, outside both deleted trees, beside
+  // the failure report Inno reads; a successful uninstall
+  // deletes it with {app}, an abort leaves it as evidence).
+  // The file is truncated at creation so a shown log is this
+  // run's; Inno also deletes a stale copy before Exec in case
+  // the child dies on launch. close() seals only the HostLog
+  // half — evidence lines after the delete-data logger close
+  // (release/sweep/delete verdicts) must still land.
+  let evidenceOk = false;
+  if (evidencePath) {
+    try { fs.writeFileSync(evidencePath, '', 'utf8'); evidenceOk = true; } catch {}
   }
-  try {
-    const { HostLog } = require('./host-log');
-    const hl = new HostLog({});
-    return {
-      log: (line) => hl.log('ember-host: uninstall-cleanup: ' + line),
-      close: () => hl.close(),
-    };
-  } catch {
-    return { log: (line) => { try { process.stderr.write('uninstall-cleanup: ' + line + '\n'); } catch {} }, close: () => {} };
+  let hl = null;
+  if (!deleteData) {
+    try {
+      const { HostLog } = require('./host-log');
+      hl = new HostLog({});
+    } catch { hl = null; }
   }
+  return {
+    log: (line) => {
+      const text = 'uninstall-cleanup: ' + line;
+      if (evidenceOk) {
+        try { fs.appendFileSync(evidencePath, new Date().toISOString() + ' ' + text + '\r\n', 'utf8'); }
+        catch { evidenceOk = false; }
+      }
+      if (hl) { try { hl.log('ember-host: ' + text); } catch {} }
+      try { process.stderr.write(text + '\n'); } catch {}
+    },
+    close: () => { if (hl) { try { hl.close(); } catch {} hl = null; } },
+  };
 }
 
 /* sc.exe output parsing — pure, pinned by the stub suite. */
@@ -642,7 +669,14 @@ function createCleanup(deps) {
         const msg = 'uninstall cleanup timed out after ' + Math.round(cleanupDeadlineMs / 1000) +
           's — a duty never returned; the uninstall aborts (nothing was deleted)';
         logLine(msg);
-        resolve({ ok: false, failures: [msg], reportPath: null, timedOut: true });
+        // REPAIR 2094 (56e526f L3): a timeout is a failure like
+        // any other — it writes the failure report Inno reads
+        // into the abort message and returns its path, instead
+        // of reportPath=null with no diagnosis anywhere. The
+        // evidence log's last 'running ...' line names the
+        // stalled duty.
+        if (writeFailureReport([msg])) logLine('failure report written to ' + failureReportPath);
+        resolve({ ok: false, failures: [msg], reportPath: failureReportPath, timedOut: true });
       }, cleanupDeadlineMs);
     });
     try {
@@ -916,11 +950,13 @@ function createCleanup(deps) {
 async function runUninstallCleanup(opts) {
   opts = opts || {};
   const ownLog = !opts.log;
-  const logger = opts.log || defaultLog(!!opts.deleteData);
+  const installRoot = opts.installRoot || path.dirname(process.execPath);
+  const logger = opts.log || defaultLog(!!opts.deleteData,
+    opts.evidenceLogPath || path.join(installRoot, EVIDENCE_LOG_NAME));
   const cleanup = createCleanup({
     ...opts,
     log: logger,
-    installRoot: opts.installRoot || path.dirname(process.execPath),
+    installRoot,
   });
   try {
     return await cleanup.runCleanup({ deleteData: !!opts.deleteData });
@@ -932,10 +968,10 @@ async function runUninstallCleanup(opts) {
 }
 
 module.exports = {
-  runUninstallCleanup, createCleanup, defaultRun,
+  runUninstallCleanup, createCleanup, defaultRun, defaultLog,
   parseServiceNames, parseServiceState, isAWGTunnelService,
   defaultProgramData, isPathUnderDir, selectOwnedProcesses,
-  AWG_TUNNEL_PREFIX, OVPN_ADAPTER_NAME, FAILURE_REPORT_NAME, SC_ABSENT,
+  AWG_TUNNEL_PREFIX, OVPN_ADAPTER_NAME, FAILURE_REPORT_NAME, EVIDENCE_LOG_NAME, SC_ABSENT,
   STOP_POLL_MS, STOP_TIMEOUT_MS, GONE_TIMEOUT_MS,
   DEFAULT_RUN_TIMEOUT_MS, CLEANUP_DEADLINE_MS,
 };

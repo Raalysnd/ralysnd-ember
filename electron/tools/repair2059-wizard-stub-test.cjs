@@ -350,6 +350,30 @@ function sectionWizard() {
   ok(postRun.includes('closeSetupGracefully(proc)') &&
      postRun.indexOf('closeSetupGracefully(proc)') < postRun.indexOf('proc.cmd.Process.Kill()'),
     'F9: the post-Run cleanup tries the graceful cancel (WM_CLOSE) before the forced kill on OS-close');
+  /* REPAIR 2094 (wizard clean-close exit 2, CI smoke): the
+   * go-webview2 window shows before Embed() finishes creating
+   * the controller; a WM_CLOSE in that window makes Embed's
+   * pump break on WM_QUIT and dereference the never-created
+   * webview — nil-pointer panic, Go exit 2, on a clean close.
+   * The wizard's own codes are 0/1 only. Locks: recover exits
+   * 0 only with no wizard window left (window up = re-panic),
+   * isWindow check between newWebView and showPage, markClosed
+   * after Run() disarming the watchdog, temp cleanup retries. */
+  ok(mainGo.includes('r := recover()') && mainGo.includes('if !sawWizardWindow.Load() || wizardWindowExists() {') &&
+     mainGo.includes('panic(r)') && !mainGo.includes('os.Exit(2)'),
+    'WIZ2094: clean-close panic recovery exits 0 only when no wizard window remains; a panic with the window up re-panics, and the wizard never exits 2 itself');
+  ok(mainGo.indexOf('r := recover()') < mainGo.indexOf('newWebView(webview2.WebViewOptions{'),
+    'WIZ2094: the clean-close recover is registered before newWebView (the panic happens inside it)');
+  ok(mainGo.includes('if !isWindow(hwnd) {') &&
+     mainGo.indexOf('if !isWindow(hwnd) {') > mainGo.indexOf('newWebView(webview2.WebViewOptions{') &&
+     mainGo.indexOf('if !isWindow(hwnd) {') < mainGo.lastIndexOf('wz.showPage("welcome", pageWelcome)'),
+    'WIZ2094: a window destroyed during startup is a clean close (exit 0) checked between newWebView and showPage — never Run() on a dead handle');
+  ok(postRun.includes('wz.markClosed()') &&
+     postRun.indexOf('wz.markClosed()') < postRun.indexOf('removeAllRetry(wz.dataDir)') &&
+     postRun.includes('os.Exit(0)'),
+    'WIZ2094: markClosed runs right after Run() (watchdog disarmed before teardown) and the clean-close path exits 0');
+  ok(mainGo.includes('if wz.isClosed() {') && mainGo.includes('func removeAllRetry(path string)'),
+    'WIZ2094: the ready watchdog no-ops after a clean close and temp-dir cleanup retries while WebView2 still holds the profile locked');
   ok(build.includes("'repair2059-wizard-stub-test.cjs'"),
     'WIZ: this suite is registered in the blocking stub list');
   const listBlock = build.slice(build.indexOf('$stubSuites = @('), build.indexOf(')\n$stubSuitesRun'));

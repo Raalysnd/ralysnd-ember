@@ -83,3 +83,30 @@ func TestStaleReadyIgnored(t *testing.T) {
 		t.Fatal("current ready did not set readySeen (L2)")
 	}
 }
+
+// TestWatchdogAfterCleanCloseIsNoop (REPAIR 2094): a clean close
+// before the page reports ready must not fire the watchdog's
+// error dialog during teardown. markClosed (called by main()
+// the moment Run() ends, and by the startup-close paths) sets
+// closed + disarms; a timer callback already running then
+// no-ops on isClosed. Bare &wizard{}: if the guard regresses,
+// onPageReadyTimeout reaches msgBox/terminate on a nil WebView
+// and the test fails loudly instead of passing silently.
+func TestWatchdogAfterCleanCloseIsNoop(t *testing.T) {
+	wz := &wizard{}
+	wz.armReadyWatchdog("welcome")
+	epoch := wz.readyEpoch
+	wz.markClosed()
+	if !wz.isClosed() {
+		t.Fatal("markClosed did not set closed")
+	}
+	wz.readyMu.Lock()
+	armed := wz.readyTimer != nil
+	wz.readyMu.Unlock()
+	if armed {
+		t.Fatal("markClosed did not disarm the ready watchdog")
+	}
+	// The already-running timer callback: current epoch, page
+	// never ready, wizard closed — must return silently.
+	wz.onPageReadyTimeout("welcome", epoch)
+}

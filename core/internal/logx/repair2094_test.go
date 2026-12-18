@@ -219,3 +219,72 @@ func TestScrubLogLineCompoundCamelForms(t *testing.T) {
 		t.Errorf("compound repeat leaked secret")
 	}
 }
+
+// REPAIR 2094 (rescan 56e526f L1): suffix/stem/caps residual —
+// tokenString/token_type/secret_answer (suffix outside the
+// old list), credentials/pass_phrase/jwt/bearer/digest/
+// key_id/verification_code family (stem outside the old
+// list), a_b_c_d_token and >32-char segments (caps) leaked
+// in Go while the host export redacted them. Generic
+// joined/camel suffix + complete secret-material stems +
+// raised caps, mirrored from the host disk scrubber; the JS
+// side is locked in repair2094-laneA-stub-test.cjs.
+func TestScrubLogLineSuffixStemCapsForms(t *testing.T) {
+	labels := []string{
+		"tokenString", "secretText", "passwordField", "authHeader",
+		"cookieHeader", "authorization_header", "tokenData",
+		"secretData", "secret_answer", "token_type", "token_expiry",
+		"credentials", "pass_phrase", "jwt", "bearer", "digest",
+		"basic", "key_id", "keyId", "verification_code",
+		"recovery_code", "backup_code", "one_time_code",
+		"two_factor_code", "security_code", "access_code",
+		"a_b_c_d_token", strings.Repeat("x", 40) + "_token",
+		"token_" + strings.Repeat("y", 40), "myCustomTokenString",
+		"verificationCode", "passPhrase", "myJwt", "myCredentials",
+		"seed", "mnemonic", "vault", "nonce", "salt", "keypair",
+		"passkey", "2fa", "mfa", "authenticator", "presharedkey",
+		"clientsecret", "bearertoken", "token_foo", "secret_bar",
+		"tokenStringValue", "token string", "secret answer",
+	}
+	for _, label := range labels {
+		for _, line := range []string{
+			label + " is abc123secret",
+			label + ": abc123secret",
+			label + "=abc123secret",
+			label + " abc123secret",
+			`{"` + label + `":"abc123secret"}`,
+		} {
+			if got := scrubLogLine(line); strings.Contains(got, "abc123secret") {
+				t.Errorf("scrub %q leaked: %q", line, got)
+			}
+		}
+	}
+	cases := map[string]string{
+		`credentials are abc123secret`: `credentials are ****`,
+		`tokens are abc123secret`:      `tokens are ****`,
+		`bearer equals abc123secret`:   `bearer equals ****`,
+		`author is alice`:              `author is alice`,
+		`secretary is alice`:           `secretary is alice`,
+		`tokenizer is ready`:           `tokenizer is ready`,
+		`token_only=false`:             `token_only=false`,
+		`token_count=5`:                `token_count=5`,
+		`token count is 5`:             `token count is 5`,
+		`session_state=connected`:      `session_state=connected`,
+		`invalid refresh token`:        `invalid refresh token`,
+		`no refresh token available`:   `no refresh token available`,
+		`seed count`:                   `seed count`,
+		`vault sealed`:                 `vault sealed`,
+		`jwt expired`:                  `jwt expired`,
+		`backup is ready`:              `backup is ready`,
+		`verification is required`:     `verification is required`,
+		`recovery mode`:                `recovery mode`,
+		`digest is missing`:            `digest is missing`,
+		`credentials are missing`:      `credentials are missing`,
+		`key_id is missing`:            `key_id is missing`,
+	}
+	for in, want := range cases {
+		if got := scrubLogLine(in); got != want {
+			t.Errorf("scrub %q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+}

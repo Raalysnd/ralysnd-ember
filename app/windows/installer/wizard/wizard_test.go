@@ -720,7 +720,7 @@ func TestShowPageUsesFileNavigation(t *testing.T) {
 		"wz.disarmReadyWatchdog()",             // the ready callback cancels the watchdog
 		"wz.readySeen = true",                  // ... and records the ready under the timeout mutex
 		"could not show the %s page within %s", // the timeout error names the page AND the timeout
-		"os.RemoveAll(wz.pageDir)",             // page temp files cleaned on exit
+		"removeAllRetry(wz.pageDir)",           // page temp files cleaned on exit (REPAIR 2094 retry)
 		"ember-wizard-pages-%d",                // per-process temp dir
 		// BUILD 2061 (GATE, H1): the watchdog epoch — a timer
 		// whose callback is already running must not act after
@@ -751,8 +751,8 @@ func TestShowPageUsesFileNavigation(t *testing.T) {
 	// The cleanup must sit beside the existing dataDir cleanup in
 	// main()'s post-Run block, so it runs on every exit path that
 	// reaches it (Finish / Cancel / close).
-	if strings.Index(m, "os.RemoveAll(wz.dataDir)") < 0 ||
-		strings.Index(m, "os.RemoveAll(wz.pageDir)") < strings.Index(m, "os.RemoveAll(wz.dataDir)") {
+	if strings.Index(m, "removeAllRetry(wz.dataDir)") < 0 ||
+		strings.Index(m, "removeAllRetry(wz.pageDir)") < strings.Index(m, "removeAllRetry(wz.dataDir)") {
 		t.Fatal("pageDir cleanup must follow the dataDir cleanup in main()'s post-Run block")
 	}
 }
@@ -848,5 +848,90 @@ func TestSecureTempExecution(t *testing.T) {
 	start := strings.Index(main, "cmd := newCmd(wz.setupExe, args...)")
 	if verify < 0 || start < 0 || verify > start {
 		t.Fatal("startInstall must verify the payload hash before creating the setup process")
+	}
+}
+
+// REPAIR 2094 (wizard clean-close exit 2, CI smoke) regression
+// lock. Diagnosis: the wizard's own exit codes are 0 (clean
+// close / finish) and 1 (explicit startup failure); exit 2 is a
+// Go panic. go-webview2 creates+shows its window BEFORE Embed()
+// finishes creating the WebView2 controller, so a WM_CLOSE in
+// that window (the smoke closes the welcome window on title; a
+// user can Alt+F4 just as early) destroys the window, Embed's
+// pump breaks on WM_QUIT and dereferences the never-created
+// controller's webview — nil-pointer panic, exit 2, on a clean
+// close. The fix, pinned here: (1) a recover in main() that
+// exits 0 only when NO wizard window remains (a panic with the
+// window up re-panics loudly), (2) an isWindow check the moment
+// newWebView returns (the non-panic half: controller won the
+// race, WM_QUIT already consumed, Run() would hang), (3)
+// markClosed after Run() so the ready watchdog cannot fire
+// during teardown, and the watchdog itself no-ops when closed,
+// (4) temp-dir cleanup retries while the WebView2 browser
+// process still holds the profile locked.
+func TestCleanCloseExitsZero(t *testing.T) {
+	read := func(name string) string {
+		b, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	main := read("main_windows.go")
+	host := read("host_windows.go")
+	for _, need := range []string{
+		"r := recover()",
+		"if !sawWizardWindow.Load() || wizardWindowExists() {",
+		"sawWizardWindow.Store(true)",
+		"panic(r)", // window still up: genuine failure stays loud
+		"clean close during startup/teardown",
+		"cleanupTempDirs(wz, payloadDir)",
+		"if !isWindow(hwnd) {",
+		"clean close during startup: window destroyed",
+		"func (wz *wizard) markClosed()",
+		"func (wz *wizard) isClosed() bool",
+		"if wz.isClosed() {", // watchdog no-ops after a clean close
+		"func removeAllRetry(path string)",
+		"removeAllRetry(wz.dataDir)",
+		"removeAllRetry(wz.pageDir)",
+		"removeAllRetry(payloadDir)",
+	} {
+		if !strings.Contains(main, need) {
+			t.Fatalf("main_windows.go must contain %q (REPAIR 2094 clean-close exit 0)", need)
+		}
+	}
+	for _, need := range []string{
+		"func isWindow(hwnd uintptr) bool",
+		"func wizardWindowExists() bool",
+		`windows.UTF16ToString(classBuf[:n]) == "webview"`,
+	} {
+		if !strings.Contains(host, need) {
+			t.Fatalf("host_windows.go must contain %q (REPAIR 2094 clean-close exit 0)", need)
+		}
+	}
+	// The recover must be registered BEFORE newWebView (the
+	// panic happens inside it), and the isWindow check must sit
+	// between newWebView and showPage/Run.
+	if strings.Index(main, "r := recover()") > strings.Index(main, "newWebView(webview2.WebViewOptions{") {
+		t.Fatal("the clean-close recover must be registered before newWebView is called")
+	}
+	isWin := strings.Index(main, "if !isWindow(hwnd) {")
+	if isWin < strings.Index(main, "newWebView(webview2.WebViewOptions{") ||
+		isWin > strings.LastIndex(main, `wz.showPage("welcome", pageWelcome)`) {
+		t.Fatal("the isWindow clean-close check must sit between newWebView and showPage")
+	}
+	// markClosed must follow Run() (disarm the watchdog before
+	// teardown cleanup), and the post-Run path must still end
+	// in exit 0 — never a new non-zero code for a clean close.
+	postRun := main[strings.Index(main, "wv.Run()"):]
+	if !strings.Contains(postRun, "wz.markClosed()") ||
+		strings.Index(postRun, "wz.markClosed()") > strings.Index(postRun, "removeAllRetry(wz.dataDir)") {
+		t.Fatal("markClosed must run right after Run(), before temp-dir cleanup")
+	}
+	if !strings.Contains(postRun, "os.Exit(0)") {
+		t.Fatal("the post-Run clean-close path must exit 0")
+	}
+	if strings.Contains(main, "os.Exit(2)") {
+		t.Fatal("the wizard must never exit 2 itself — 2 is a Go panic, not a wizard exit code")
 	}
 }

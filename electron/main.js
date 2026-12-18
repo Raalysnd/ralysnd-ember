@@ -936,6 +936,7 @@ function coreDir() { return engineDir('core'); }
  * keep it on uninstall). Must be set before app ready, before any
  * getPath('userData') call — the store and the secret vault both live
  * under userData. Dev runs keep Electron's default userData. */
+let cleanupTempProfileDir = null;
 if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
   /* REPAIR 2094 (CI 50179791783): cleanup mode must never
    * adopt <installRoot>\user-data as the Chromium profile
@@ -948,10 +949,24 @@ if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
    * user-data (nor the %APPDATA% profile a running app
    * instance may hold). The cleanup reads the configured
    * SOCKS port from <installRoot>\user-data directly. */
+  /* REPAIR 2094 (rescan 56e526f L2): the temp profile was
+   * never deleted — a fresh Chromium profile stayed in %TEMP%
+   * after every uninstall (keep-data and delete-data alike).
+   * mkdtemp (unpredictable suffix, no pid guessing / junction
+   * planting) + the runCleanup wrapper deletes it after the
+   * duties, and Inno sweeps the same prefix after Exec as the
+   * backstop for handles Chromium still holds at exit. */
   try {
-    app.setPath('userData', path.join(os.tmpdir(),
-      'ralysnd-ember-uninstall-cleanup-' + process.pid));
-  } catch {}
+    cleanupTempProfileDir = fs.mkdtempSync(path.join(os.tmpdir(),
+      'ralysnd-ember-uninstall-cleanup-'));
+    app.setPath('userData', cleanupTempProfileDir);
+  } catch {
+    try {
+      cleanupTempProfileDir = path.join(os.tmpdir(),
+        'ralysnd-ember-uninstall-cleanup-' + process.pid);
+      app.setPath('userData', cleanupTempProfileDir);
+    } catch { cleanupTempProfileDir = null; }
+  }
 } else if (app.isPackaged) {
   try { app.setPath('userData', path.join(appRoot(), 'user-data')); } catch {}
 }
@@ -3945,7 +3960,7 @@ function setProtection(word) { protectionWord = String(word || 'Not protected');
 const { runMainEntry } = require('./host/main-entry');
 runMainEntry({
   argv: process.argv,
-  runCleanup: ({ deleteData }) => {
+  runCleanup: async ({ deleteData }) => {
     /* REPAIR 2094 (CI 50179791783): release EVERY handle
      * this process took at module load before the cleanup
      * duties run, and again (idempotently, via
@@ -3971,7 +3986,25 @@ runMainEntry({
     };
     releaseHandles();
     const { runUninstallCleanup } = require('./host/uninstall-cleanup');
-    return runUninstallCleanup({ deleteData, releaseHandles });
+    try {
+      return await runUninstallCleanup({ deleteData, releaseHandles });
+    } finally {
+      /* REPAIR 2094 (56e526f L2): delete the throwaway temp
+       * profile (bounded retries — Chromium children may still
+       * be exiting; Inno's post-Exec sweep of the same prefix
+       * is the backstop, so a survivor here is not a failure
+       * of the cleanup verdict). */
+      if (cleanupTempProfileDir) {
+        for (let i = 0; i < 10; i++) {
+          try {
+            fs.rmSync(cleanupTempProfileDir,
+              { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+          } catch {}
+          if (!fs.existsSync(cleanupTempProfileDir)) break;
+          await new Promise((r) => setTimeout(r, 200));
+        }
+      }
+    }
   },
   exit: (code) => process.exit(code),
   /* FIX ROUND 2 (W-a): the W-1 job probe is launch-only work

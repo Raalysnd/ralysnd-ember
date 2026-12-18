@@ -197,6 +197,97 @@ function main() {
     }
   }
 
+
+  /* ============ L1 (rescan 56e526f): suffix/stem/caps ============
+   * tokenString/secretText/passwordField/authHeader/token_type/
+   * secret_answer (suffix outside the old list), credentials/
+   * pass_phrase/jwt/bearer/digest/key_id/verification_code
+   * family (stem outside the old list), a_b_c_d_token and
+   * >32-char segments (caps) leaked on disk/Go while export
+   * redacted them. Generic joined/camel suffix + complete
+   * secret-material stems + raised caps, mirrored in Go
+   * (repair2094_test.go). */
+  {
+    const { scrubLogLineForExport } =
+      require(path.join(hostDir, 'host-log'));
+    const appSrc = fs.readFileSync(
+      path.join(electronDir, 'renderer', 'app.js'), 'utf8');
+    const extractFn = (src, marker) => {
+      const a = src.indexOf(marker);
+      let depth = 0;
+      for (let i = src.indexOf('{', a); i < src.length; i++) {
+        if (src[i] === '{') depth++;
+        else if (src[i] === '}') { depth--; if (!depth) return src.slice(a, i + 1); }
+      }
+      throw new Error('extract: ' + marker);
+    };
+    const scrubReportLogLine = new Function(
+      extractFn(appSrc, 'function scrubReportLogLine') +
+      '\n;return scrubReportLogLine;')();
+    const labels = [
+      'tokenString', 'secretText', 'passwordField', 'authHeader',
+      'cookieHeader', 'authorization_header', 'tokenData',
+      'secretData', 'secret_answer', 'token_type', 'token_expiry',
+      'credentials', 'pass_phrase', 'jwt', 'bearer', 'digest',
+      'basic', 'key_id', 'keyId', 'verification_code',
+      'recovery_code', 'backup_code', 'one_time_code',
+      'two_factor_code', 'security_code', 'access_code',
+      'a_b_c_d_token', 'x'.repeat(40) + '_token',
+      'token_' + 'y'.repeat(40), 'myCustomTokenString',
+      'verificationCode', 'passPhrase', 'myJwt', 'myCredentials',
+      'seed', 'mnemonic', 'vault', 'nonce', 'salt', 'keypair',
+      'passkey', '2fa', 'mfa', 'authenticator', 'presharedkey',
+      'clientsecret', 'bearertoken', 'token_foo', 'secret_bar',
+      'tokenStringValue', 'token string', 'secret answer',
+    ];
+    for (const label of labels) {
+      for (const line of [label + ' is abc123secret',
+        label + ': abc123secret', label + '=abc123secret',
+        label + ' abc123secret',
+        JSON.stringify({ [label]: 'abc123secret' })]) {
+        const disk = scrubChildLineForDisk(line);
+        const exp = scrubLogLineForExport(line);
+        const rep = scrubReportLogLine(line);
+        ok(!disk.includes('abc123secret') && !exp.includes('abc123secret') &&
+           !rep.includes('abc123secret'),
+          'L1-56e suffix/stem/caps scrub hides: ' + line,
+          disk + ' | ' + exp + ' | ' + rep);
+      }
+    }
+    for (const line of ['credentials are abc123secret',
+      'tokens are abc123secret', 'bearer equals abc123secret']) {
+      ok(!scrubChildLineForDisk(line).includes('abc123secret'),
+        'L1-56e copula scrub hides: ' + line, scrubChildLineForDisk(line));
+    }
+    const prose56 = [
+      'author is alice', 'secretary is alice', 'tokenizer is ready',
+      'token_only=false', 'token_count=5', 'token count is 5',
+      'session_state=connected', 'invalid refresh token',
+      'no refresh token available', 'seed count', 'vault sealed',
+      'jwt expired', 'backup is ready', 'verification is required',
+      'recovery mode', 'digest is missing',
+      'credentials are missing', 'key_id is missing',
+    ];
+    for (const line of prose56) {
+      ok(scrubChildLineForDisk(line) === line,
+        'L1-56e disk keeps prose: ' + line, scrubChildLineForDisk(line));
+    }
+    const shapes56 = [
+      ['camel-chain', 'aA'.repeat(1024)],
+      ['suffix-chain', 'tokenValue'.repeat(200)],
+      ['prefix-chain', 'a_b_c_d_e_f_token is abc123tok '.repeat(60)],
+      ['key-repeat', 'key '.repeat(512)],
+    ];
+    for (const [name, line] of shapes56) {
+      const t0 = Date.now();
+      for (let i = 0; i < 200; i++) scrubChildLineForDisk(line);
+      const ms = Date.now() - t0;
+      ok(ms < 2000, 'L1-56e perf 200 ' + name + ' lines < 2000ms', ms + 'ms');
+      ok(!scrubChildLineForDisk(line).includes('abc123tok'),
+        'L1-56e shape hides secret: ' + name);
+    }
+  }
+
   /* ================= M1: sample cap before scrub ================= */
   ok(DISK_SCRUB_MAX_CHARS === 2048, 'M1 disk sample cap is 2048 chars');
   const longTail = 'head ok ' + 'x'.repeat(5000) + ' secret key is tailsecret99';

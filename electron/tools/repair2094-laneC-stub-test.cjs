@@ -197,7 +197,8 @@ async function main() {
   {
     const fs = require('fs');
     const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
-    ok(mainSrc.includes("ralysnd-ember-uninstall-cleanup-' + process.pid"),
+    ok(mainSrc.includes("fs.mkdtempSync(path.join(os.tmpdir(),") &&
+       mainSrc.includes("'ralysnd-ember-uninstall-cleanup-'))"),
       'main.js: cleanup mode userData is a temp profile, never user-data');
     ok(mainSrc.includes('closeAllHostLogs()') &&
        mainSrc.includes('runUninstallCleanup({ deleteData, releaseHandles })'),
@@ -206,6 +207,95 @@ async function main() {
       'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
     ok(iss.includes("Exec(FileName, Params, ExpandConstant('{tmp}')"),
       'Inno: cleanup Exec WorkingDir is {tmp}, not the inherited cwd');
+  }
+
+  /* REPAIR 2094 (rescan 56e526f L2+L3): temp profile
+   * leaves-behind + delete-data evidence logger + timeout
+   * report. */
+  {
+    const fs = require('fs');
+    const os = require('os');
+    // L3: defaultLog(deleteData) writes an evidence file
+    // (not stderr-only), truncated per run, and close() does
+    // not silence it (post-close delete verdicts still land).
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember2094-evidence-'));
+    const evidence = path.join(dir, UC.EVIDENCE_LOG_NAME);
+    fs.writeFileSync(evidence, 'stale line from an earlier run\n');
+    const logger = UC.defaultLog(true, evidence);
+    logger.log('starting (deleteData=true)');
+    logger.log('running data-folder deletion …');
+    logger.close();
+    logger.log('deleted data folder C:\\ProgramData\\Ralysnd Ember');
+    const text = fs.readFileSync(evidence, 'utf8');
+    ok(!text.includes('stale line') &&
+       text.includes('running data-folder deletion') &&
+       text.includes('deleted data folder'),
+      'L3 delete-data evidence log: truncated, duty lines land, close does not silence',
+      text);
+    // L3 integration: runUninstallCleanup(deleteData) with no
+    // injected logger leaves the evidence log in installRoot
+    // and deletes both data trees.
+    const installRoot = path.join(dir, 'app');
+    const programData = path.join(dir, 'pd');
+    fs.mkdirSync(path.join(installRoot, 'user-data'), { recursive: true });
+    fs.writeFileSync(path.join(installRoot, 'user-data', 'ember-state.json'), '{}');
+    fs.mkdirSync(path.join(programData, 'Ralysnd Ember'), { recursive: true });
+    fs.writeFileSync(path.join(programData, 'Ralysnd Ember', 'service.log'), 'x');
+    const r = await UC.runUninstallCleanup({
+      deleteData: true, installRoot, programData,
+      run: async (file, args) => (args[0] === 'query' && args.length > 1
+        ? { code: 0, stdout: '', stderr: '' }
+        : { code: 1060, stdout: '', stderr: '' }),
+      scExe: 'sc.exe', pollMs: 1,
+    });
+    const evText = fs.readFileSync(path.join(installRoot, UC.EVIDENCE_LOG_NAME), 'utf8');
+    ok(r.ok === true &&
+       !fs.existsSync(path.join(installRoot, 'user-data')) &&
+       !fs.existsSync(path.join(programData, 'Ralysnd Ember')) &&
+       evText.includes('running data-folder deletion') &&
+       evText.includes('complete'),
+      'L3 delete-data run: trees deleted, evidence log in installRoot names the duties',
+      JSON.stringify(r.failures) + ' | ' + evText);
+    // L3 timeout: a hung duty writes the failure report and
+    // returns its path (was reportPath=null, no report).
+    const hungRoot = path.join(dir, 'hung-app');
+    fs.mkdirSync(hungRoot, { recursive: true });
+    const c = UC.createCleanup({
+      run: () => new Promise(() => {}),
+      log: () => {}, scExe: 'sc.exe', installRoot: hungRoot,
+      programData, cleanupDeadlineMs: 50, pollMs: 1,
+    });
+    const rt = await c.runCleanup({ deleteData: true });
+    const report = path.join(hungRoot, UC.FAILURE_REPORT_NAME);
+    ok(rt.ok === false && rt.timedOut === true &&
+       rt.reportPath === report &&
+       fs.existsSync(report) &&
+       fs.readFileSync(report, 'utf8').includes('timed out'),
+      'L3 timeout writes the failure report and returns reportPath',
+      JSON.stringify(rt));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* L2 wiring pins: main deletes the temp profile after the
+   * duties; Inno sweeps the prefix after Exec (success or
+   * failure) and deletes stale evidence before Exec. */
+  {
+    const fs = require('fs');
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ok(mainSrc.includes('cleanupTempProfileDir') &&
+       mainSrc.includes('fs.rmSync(cleanupTempProfileDir'),
+      'L2 main.js: temp profile deleted after cleanup duties');
+    const iss = fs.readFileSync(path.join(__dirname, '..', '..',
+      'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
+    ok(iss.includes('procedure SweepCleanupTempProfiles;') &&
+       iss.includes("'ralysnd-ember-uninstall-cleanup-*'") &&
+       iss.includes('SweepCleanupTempProfiles;'),
+      'L2 Inno: temp-profile prefix swept after cleanup Exec');
+    ok(iss.includes("DeleteFile(ExpandConstant('{app}\\uninstall-cleanup.log'));"),
+      'L3 Inno: stale evidence log deleted before cleanup Exec');
+    ok(iss.includes('[UninstallDelete]') &&
+       iss.includes('Name: "{app}\\uninstall-cleanup.log"'),
+      'L3 Inno: evidence log deleted with a successful uninstall (no leaves-behind)');
   }
   console.log(count + ' checks, ' + fails + ' fails');
   process.exit(fails ? 1 : 0);

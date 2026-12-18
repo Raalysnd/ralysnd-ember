@@ -220,6 +220,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 ; (CurStepChanged at ssPostInstall), below. This [Run]
 ; section intentionally has NO entries.
 
+[UninstallDelete]
+; REPAIR 2094 (56e526f L3): the cleanup evidence log (and a
+; failure report a clean run somehow left) are Ember's own
+; files in {app} — delete them with the uninstall so a
+; successful uninstall leaves neither behind; an abort
+; before the deletion phase keeps both as evidence.
+Type: files; Name: "{app}\uninstall-cleanup.log"
+Type: files; Name: "{app}\uninstall-cleanup-failures.txt"
+
 [Code]
 var
   // BUILD 2050 (§2.8): the old per-user install's folder,
@@ -3077,9 +3086,66 @@ end;
 // raises, aborting the uninstall — the RemoveBundledServices
 // discipline: never leave an auto-start tunnel service or an
 // adapter pointing at files the uninstaller then deletes.
+// SweepCleanupTempProfiles removes the cleanup child's
+// throwaway Chromium profile(s) from %TEMP% after Exec
+// returns (REPAIR 2094, rescan 56e526f L2: main.js points
+// cleanup userData at %TEMP%\ralysnd-ember-uninstall-
+// cleanup-<random> and deletes it after the duties, but
+// Chromium handles held until process exit can strand it —
+// and a crashed earlier cleanup strands one too). Only
+// directories with exactly that prefix and an alphanumeric
+// suffix are touched; names are collected before deletion.
+procedure SweepCleanupTempProfiles;
+var
+  TempDir, Suffix: String;
+  FindRec: TFindRec;
+  Stale: TArrayOfString;
+  I, J: Integer;
+  SuffixOk: Boolean;
+begin
+  TempDir := ExpandConstant('{%TEMP}');
+  if TempDir = '' then
+    Exit;
+  SetArrayLength(Stale, 0);
+  if FindFirst(AddBackslash(TempDir) + 'ralysnd-ember-uninstall-cleanup-*', FindRec) then
+  begin
+    try
+      repeat
+        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+           (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+        begin
+          Suffix := Copy(FindRec.Name,
+            Length('ralysnd-ember-uninstall-cleanup-') + 1, MaxInt);
+          SuffixOk := Suffix <> '';
+          for J := 1 to Length(Suffix) do
+            if Pos(Suffix[J],
+              'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') = 0 then
+              SuffixOk := False;
+          if SuffixOk then
+          begin
+            SetArrayLength(Stale, GetArrayLength(Stale) + 1);
+            Stale[GetArrayLength(Stale) - 1] :=
+              AddBackslash(TempDir) + FindRec.Name;
+          end;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  for I := 0 to GetArrayLength(Stale) - 1 do
+  begin
+    Log('RunUninstallCleanup: sweeping cleanup temp profile ' + Stale[I]);
+    if not DelTree(Stale[I], True, True, True) then
+      Log('RunUninstallCleanup: cleanup temp profile ' + Stale[I] +
+        ' could not be fully deleted (locked file?) — it holds no user data');
+  end;
+end;
+
 procedure RunUninstallCleanup;
 var
   Params: String;
+  CleanupOk: Boolean;
 begin
   // BUILD 2055 (CI run 47284789348): the cleanup child died
   // ~0.3 s after launch with exit 0x80000003 — the convicted
@@ -3111,8 +3177,20 @@ begin
   // Best-effort: the return is ignored, the verb below is the
   // verdict either way.
   DeleteFile(ExpandConstant('{app}\uninstall-cleanup-failures.txt'));
-  if not RunServiceUninstall(ExpandConstant('{app}\{#AppExe}'), 'uninstall cleanup', Params,
-    ExpandConstant('{app}\uninstall-cleanup-failures.txt')) then
+  // REPAIR 2094 (56e526f L3): same stale-evidence discipline
+  // for the cleanup evidence log — the child truncates it when
+  // it starts, this covers a child that dies on launch.
+  DeleteFile(ExpandConstant('{app}\uninstall-cleanup.log'));
+  CleanupOk := False;
+  try
+    CleanupOk := RunServiceUninstall(ExpandConstant('{app}\{#AppExe}'), 'uninstall cleanup', Params,
+      ExpandConstant('{app}\uninstall-cleanup-failures.txt'));
+  finally
+    // REPAIR 2094 (56e526f L2): the temp profile goes whether
+    // the cleanup succeeded, failed or could not start.
+    SweepCleanupTempProfiles;
+  end;
+  if not CleanupOk then
     RaiseException('The uninstall cleanup did not complete; the uninstall is aborting with Ralysnd Ember still installed.');
 end;
 

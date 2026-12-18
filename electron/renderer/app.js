@@ -8675,7 +8675,7 @@ function scrubReportLogLine(text) {
       'pwd|otp|psk|login|account|phone|mobile|' +
       'email|uid|mfa|pin|auth|user|username|keystore|keys|mykey|' +
       /* BUILD 2077 (Z-1): passkey-class credential labels. */
-      'passkey|pass[_-]?key|onetimecode|one[_-]?time[_-]?code|yubikey|' +
+      'passkey|pass[_-]?key|onetimecode|one[_-]?time[_-]?code|yubikey|key[_-]?id|keyid|' +
       'fido|biometric|bearer|basic|digest|xsrf|webauthn|smartcard|twofactor|' +
       /* BUILD 2078 (AA-2): combination/cipher/keyfile-class and
        * accesscode/productkey-class credential synonyms. */

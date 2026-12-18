@@ -34,6 +34,7 @@ var (
 	procSendMessageW                  = user32.NewProc("SendMessageW")
 	procPostMessageW                  = user32.NewProc("PostMessageW")
 	procEnumWindows                   = user32.NewProc("EnumWindows")
+	procIsWindow                      = user32.NewProc("IsWindow")
 	procGetClassNameW                 = user32.NewProc("GetClassNameW")
 	procGetWindowThreadProcessId      = user32.NewProc("GetWindowThreadProcessId")
 	procMessageBoxW                   = user32.NewProc("MessageBoxW")
@@ -105,6 +106,59 @@ func makeFrameless(hwnd uintptr, width, height int) {
 	}
 	procSetWindowPos.Call(hwnd, 0, uintptr(x), uintptr(y),
 		uintptr(width), uintptr(height), uintptr(swpNoZOrder|swpFrameChanged))
+}
+
+// isWindow reports whether hwnd is still a live window handle.
+// REPAIR 2094 (wizard clean-close exit 2): the go-webview2 window
+// is created and shown BEFORE its Embed() pump finishes creating
+// the WebView2 controller, so a WM_CLOSE in that window destroys
+// the window while startup is still inside the library. main()
+// checks this the moment newWebView returns: a destroyed window
+// there is a clean close during startup (exit 0), never a wizard
+// that goes on to Bind/showPage/Run on a dead handle — Run()
+// would block forever, because Embed's pump already consumed
+// the WM_QUIT.
+func isWindow(hwnd uintptr) bool {
+	if hwnd == 0 {
+		return false
+	}
+	r, _, _ := procIsWindow.Call(hwnd)
+	return r != 0
+}
+
+// wizardWindowExists reports whether this process still owns a
+// live go-webview2 window (the library registers its window
+// class as "webview"). It is the discriminator for the
+// clean-close panic recovery in main(): a panic with NO wizard
+// window left is the library tearing down after the user closed
+// the window during startup (Embed's pump breaks on WM_QUIT and
+// then dereferences the never-created controller's webview — a
+// nil dereference, Go exit 2); a panic WITH the window still up
+// is a genuine failure and must stay loud. The WebView2-recovery
+// progress window carries a different class
+// (EmberWizardWebView2Progress), so it never satisfies this.
+func wizardWindowExists() bool {
+	found := false
+	classBuf := make([]uint16, 64)
+	cb := windows.NewCallback(func(hwnd, _ uintptr) uintptr {
+		var wpid uint32
+		procGetWindowThreadProcessId.Call(hwnd, uintptr(unsafe.Pointer(&wpid)))
+		if int(wpid) != os.Getpid() {
+			return 1 // not our window — keep looking
+		}
+		n, _, _ := procGetClassNameW.Call(hwnd,
+			uintptr(unsafe.Pointer(&classBuf[0])), uintptr(len(classBuf)))
+		if n == 0 {
+			return 1
+		}
+		if windows.UTF16ToString(classBuf[:n]) == "webview" {
+			found = true
+			return 0 // stop enumerating
+		}
+		return 1
+	})
+	procEnumWindows.Call(cb, 0)
+	return found
 }
 
 func beginDrag(hwnd uintptr) {
