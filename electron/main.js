@@ -1063,63 +1063,63 @@ function pinUserDataAcl(dir) {
      * the marker re-surfaces the warning at launch and
      * re-runs the sweep. Truncation of the background walk
      * alone (sensitive entries already verified) is logged,
-     * never a permanent UI warning. */
+     * never a permanent UI warning.
+     * REPAIR 2094 final7 L-3: the synchronous leg had crept
+     * back up to 1024 engine-configs entries read before
+     * app-ready, and entries past that cap re-warned +
+     * re-swept every launch even after a clean full sweep.
+     * Now the sync leg is only the handful of known
+     * sensitive entries (the engine-configs DIRECTORY, not
+     * its children — children inherit its pinned DACL and
+     * the background sweep covers existing ones); a clean
+     * completed sweep clears the warning in-session and
+     * the clean marker skips later launches outright. */
     const fileSddl = 'D:P(A;;FA;;;SY)(A;;FA;;;BA)(A;;FA;;;' + userSid + ')';
     const counts = { walked: 0, repaired: 0, failed: 0, unknown: 0 };
-    const checkEntry = (child, isDir) => {
-      counts.walked++;
+    const checkEntry = (child, isDir, counter) => {
+      const tally = counter || counts;
+      tally.walked++;
       let read = null;
       try { read = protector.readDacl(child); } catch { read = null; }
       /* An unreadable DACL is unverified, not clean — count
        * it toward the UI warning instead of skipping silent
        * (a broken readDacl would otherwise void the sweep). */
-      if (!read || !read.known || !read.parsed) { counts.unknown++; return; }
+      if (!read || !read.known || !read.parsed) { tally.unknown++; return; }
       const bad = daclUnauthorizedAces(read.parsed, userSid);
       if (!bad || !bad.length) return;
       let err = null;
       try { err = protector.applySddl(child, isDir ? sddl : fileSddl); }
       catch (e) { err = e; }
       if (err) {
-        counts.failed++;
+        tally.failed++;
         hostLog.log('ember-host: user-data child DACL repair FAILED for ' + child +
           ': ' + String((err && err.message) || err));
-      } else counts.repaired++;
+      } else tally.repaired++;
     };
-    const surfaceSweepWarning = (c, sensitiveUnchecked) => {
-      if (!c.failed && !c.unknown && !sensitiveUnchecked) return false;
+    const surfaceSweepWarning = (c) => {
+      if (!c.failed && !c.unknown) return false;
       userDataAclWarning = 'Ember could not fully lock down its data folder permissions (' +
         (c.failed ? c.failed + ' item(s) could not be repaired'
-          : c.unknown ? c.unknown + ' item(s) could not be verified'
-          : 'some sensitive files could not be checked') +
+          : c.unknown + ' item(s) could not be verified') +
         ') — other local accounts may be able to read some Ember data. See the service log.';
       return true;
     };
-    /* Synchronous sensitive leg, every launch. */
-    let sensitiveUnchecked = 0;
-    const sensitiveFiles = ['ember-state.json', 'ember-state.json.bak',
+    /* Synchronous sensitive leg, every launch: the known
+     * sensitive entries only (final7 L-3 — engine-configs
+     * children belong to the background sweep, never a
+     * pre-app-ready enumeration). */
+    const sensitiveEntries = ['ember-state.json', 'ember-state.json.bak',
       'ember-secrets.json', 'ember-secrets.json.bak', 'config.json',
-      'ember-acl-sweep.json'];
-    for (const name of sensitiveFiles) {
+      'ember-acl-sweep.json', 'engine-configs'];
+    for (const name of sensitiveEntries) {
       const child = path.join(dir, name);
       let st = null;
       try { st = fs.lstatSync(child); } catch { continue; }
       if (st.isSymbolicLink()) continue;
       checkEntry(child, st.isDirectory());
     }
-    const engineConfigsDir = path.join(dir, 'engine-configs');
-    try {
-      const names = fs.readdirSync(engineConfigsDir);
-      for (const name of names.slice(0, 1024)) {
-        const child = path.join(engineConfigsDir, name);
-        let st = null;
-        try { st = fs.lstatSync(child); } catch { continue; }
-        if (st.isSymbolicLink()) continue;
-        checkEntry(child, st.isDirectory());
-      }
-      if (names.length > 1024) sensitiveUnchecked += names.length - 1024;
-    } catch { /* no engine-configs yet */ }
     const sensitiveCounts = { ...counts };
-    surfaceSweepWarning(sensitiveCounts, sensitiveUnchecked);
+    surfaceSweepWarning(sensitiveCounts);
     /* Done-marker: skip the full sweep when a previous one
      * completed clean for this SID; surface + retry when it
      * completed dirty. */
@@ -1128,18 +1128,31 @@ function pinUserDataAcl(dir) {
     try { marker = JSON.parse(fs.readFileSync(markerFile, 'utf8')); } catch { marker = null; }
     const markerCurrent = marker && marker.version === 1 &&
       marker.userSid === userSid && marker.done === true;
+    /* REPAIR 2094 final7 L-6: a truncated sweep never
+     * verified the entries past the 100000 cap, so its
+     * marker must not skip later launches — the unchecked
+     * tail would stay unswept forever with no warning.
+     * Re-run the (chunked, background) sweep; sensitive
+     * entries are still verified synchronously above, and
+     * truncation alone stays log-only, never a permanent
+     * UI warning on a merely huge cache tree. */
     if (markerCurrent && !marker.failed && !marker.unknown &&
-        !sensitiveUnchecked && !sensitiveCounts.repaired &&
+        !marker.truncated &&
+        !sensitiveCounts.repaired &&
         !sensitiveCounts.failed && !sensitiveCounts.unknown) {
       return !userDataAclWarning;
     }
     if (markerCurrent && (marker.failed || marker.unknown)) {
       surfaceSweepWarning(
-        { failed: marker.failed || 0, unknown: marker.unknown || 0 }, 0);
+        { failed: marker.failed || 0, unknown: marker.unknown || 0 });
     }
-    /* Background full-tree sweep, chunked. */
+    /* Background full-tree sweep, chunked. Its tallies are
+     * its OWN (final7 L-3): sharing the sync leg's counts
+     * poisoned the marker/warning with sync failures the
+     * sweep itself then repaired, so a successful repair
+     * still warned until the next launch. */
     const bg = { walked: 0, repaired: 0, failed: 0, unknown: 0 };
-    const bgCounts = counts; // shared tallies via checkEntry
+    const bgCounts = bg;
     let truncated = false;
     const stack = [dir];
     let pending = [];
@@ -1159,19 +1172,22 @@ function pinUserDataAcl(dir) {
         try { st = await fs.promises.lstat(child); } catch { continue; }
         if (st.isSymbolicLink()) continue; // never follow links out of the tree
         if (st.isDirectory()) stack.push(child);
-        checkEntry(child, st.isDirectory());
+        checkEntry(child, st.isDirectory(), bgCounts);
         if ((bgCounts.walked & 15) === 0 && Date.now() - sliceStart >= 8) break;
       }
       if (pending.length || stack.length) { setImmediate(() => step().catch(() => {})); return; }
-      bg.walked = bgCounts.walked; bg.repaired = bgCounts.repaired;
-      bg.failed = bgCounts.failed; bg.unknown = bgCounts.unknown;
       if (bg.repaired || bg.failed || bg.unknown || truncated) {
         hostLog.log('ember-host: user-data DACL child sweep: walked=' + bg.walked +
           ' repaired=' + bg.repaired + ' failed=' + bg.failed +
           ' unknown=' + bg.unknown +
           (truncated ? ' TRUNCATED at 100000 entries (sensitive entries were verified)' : ''));
       }
-      surfaceSweepWarning(bg, sensitiveUnchecked);
+      /* final7 L-3: a completed sweep with no failed/unknown
+       * (repairs included) CLEARS any warning the sync leg
+       * or a dirty marker raised this launch — the repair
+       * is done, the warning must not linger to next launch,
+       * and no unchecked-count re-warns after a full sweep. */
+      if (!surfaceSweepWarning(bg) && !truncated) userDataAclWarning = null;
       try {
         await fs.promises.writeFile(markerFile, JSON.stringify({
           version: 1, userSid, done: true, at: Date.now(),

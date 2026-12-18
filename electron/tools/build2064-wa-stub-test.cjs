@@ -677,7 +677,12 @@ const advPairCfg = (pairIn, pairOut) => ({
   routing: { rules: [
     { type: 'field', domain: ['domain:speed.cloudflare.com',
       'domain:www.google.com'], outboundTag: 'proxy' },
-    { type: 'field', inboundTag: [pairIn.tag], outboundTag: 'direct' },
+    /* REPAIR 2094 final7 M-1: inboundTag-only direct is now
+     * refused by the DNS audit (no destination matcher), so
+     * the fixture's direct leg is destination-narrowed; the
+     * re-entry refusals under test fire before that audit. */
+    { type: 'field', inboundTag: [pairIn.tag],
+      domain: ['domain:example.ir'], outboundTag: 'direct' },
     { type: 'field', network: 'tcp,udp', outboundTag: pairOut.tag }] },
 });
 const advSsPair = advPairCfg(
@@ -860,7 +865,11 @@ const advHostsCfg = (hosts, address, port) => ({
     { type: 'field', domain: ['domain:speed.cloudflare.com',
       'domain:www.google.com', 'domain:cloudflare.com',
       'domain:api.ipify.org'], outboundTag: 'proxy' },
-    { type: 'field', inboundTag: ['s2'], outboundTag: 'direct' },
+    /* REPAIR 2094 final7 M-1: destination-narrowed direct
+     * leg (inboundTag-only direct now refuses in the DNS
+     * audit, after the re-entry gate under test). */
+    { type: 'field', inboundTag: ['s2'],
+      domain: ['domain:example.ir'], outboundTag: 'direct' },
     { type: 'field', network: 'tcp,udp', outboundTag: 'loop' }] },
 });
 const hostsRefused = (hosts, address, port) =>

@@ -283,6 +283,7 @@ function makeHarness(src) {
     killSwitchPhase: {},
     killSwitchGateConnect: async () => {},
     killSwitchReleasePrepareGuard: () => false,
+    killSwitchReleaseDonorSpawnGuard: () => false, // REPAIR 2094 final7 L-2
     autoReconnectState: { timer: null, attempts: 0, engine: null },
     autoReconnectWasLive: {},
     userStoppedEngine: {},

@@ -115,6 +115,48 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
       rules: [{ type: 'field', port: '443', balancerTag: 'pool' }] })),
     /no destination/);
 
+  /* final7 M-1: no-destination direct narrowed only by
+   * source/protocol/inbound/user/attrs — local capture is
+   * loopback-sourced and tls/http/quic carries DoH, so
+   * these captured DNS egress past the network/port gate. */
+  for (const [name, rule] of [
+    ['source loopback host', { source: ['127.0.0.1'] }],
+    ['source loopback /8', { source: ['127.0.0.0/8'] }],
+    ['source ::1', { source: ['::1'] }],
+    ['source geoip:private (contents may include loopback)',
+      { source: ['geoip:private'] }],
+    ['protocol tls', { protocol: ['tls'] }],
+    ['protocol http+tls', { protocol: ['http', 'tls'] }],
+    ['protocol quic', { protocol: ['quic'] }],
+    ['protocol string tls', { protocol: 'tls' }],
+    ['inboundTag only (non-proof)', { inboundTag: ['my-socks'] }],
+    ['user only', { user: ['alice'] }],
+    ['attrs only', { attrs: { ':method': 'GET' } }],
+    ['sourcePort only', { sourcePort: '1024-65535' }],
+    ['empty matcher', {}],
+  ]) {
+    throws('final7 M-1 ' + name + ' direct refused',
+      () => EP.assertCustomDnsSafe(base(dohOk,
+        { rules: [{ type: 'field', ...rule, outboundTag: 'direct' }] })),
+      /no destination matcher/);
+  }
+  throws('final7 M-1 source-loopback via balancer-can-select-direct refused',
+    () => EP.assertCustomDnsSafe(base(dohOk, {
+      balancers: [{ tag: 'pool', selector: ['proxy', 'direct'] }],
+      rules: [{ type: 'field', source: ['127.0.0.0/8'], balancerTag: 'pool' }] })),
+    /no destination matcher/);
+  /* Genuine narrowings stay legal (no over-refusal). */
+  accepts('final7 M-1 protocol bittorrent-only direct accepted',
+    base(dnsOk, { rules: [{ type: 'field', protocol: ['bittorrent'], outboundTag: 'direct' }] }));
+  accepts('final7 M-1 source excluding loopback accepted (dead for local capture)',
+    base(dnsOk, { rules: [{ type: 'field', source: ['10.0.0.0/8'], outboundTag: 'direct' }] }));
+  accepts('final7 M-1 processName direct accepted (per-process shape)',
+    base(dnsOk, { rules: [{ type: 'field', processName: ['game.exe'], outboundTag: 'direct' }] }));
+  accepts('final7 M-1 source loopback + non-DNS port accepted',
+    base(dnsOk, { rules: [{ type: 'field', source: ['127.0.0.0/8'], port: '3478', outboundTag: 'direct' }] }));
+  accepts('final7 M-1 protocol tls + destination accepted (split shape)',
+    base(dohOk, { rules: [{ type: 'field', protocol: ['tls'], domain: ['domain:example.ir'], outboundTag: 'direct' }] }));
+
   /* part-2 dns-out modern shape */
   throws('P2 dns-out rewriteAddress LAN refused',
     () => EP.assertCustomDnsSafe(base(dnsOk,
@@ -171,6 +213,12 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
   buildThrows('M-2 build refuses network:udp direct config',
     base(dnsOk, { rules: [{ type: 'field', network: 'udp', outboundTag: 'direct' }] }),
     /no destination/);
+  buildThrows('final7 M-1 build refuses protocol:tls direct config',
+    base(dohOk, { rules: [{ type: 'field', protocol: ['tls'], outboundTag: 'direct' }] }),
+    /no destination matcher/);
+  buildThrows('final7 M-1 build refuses source-loopback direct config',
+    base(dohOk, { rules: [{ type: 'field', source: ['127.0.0.1'], outboundTag: 'direct' }] }),
+    /no destination matcher/);
 }
 
 /* ============ L-1: SDDL trustee parser ============ */
@@ -440,6 +488,28 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     ok(/System-proxy apps only/.test(proxyBoot.text) &&
        /pinned DoH bootstrap/.test(proxyBoot.text),
        'L-4 proxy-mode + bootstrap: both named', JSON.stringify(proxyBoot));
+    /* final7 L-5: split + direct-all disclose in Proxy mode
+     * too (the generated config carries them across capture
+     * modes); per-app + hijack stay TUN-only. */
+    set({ tunMode: false, routingPreset: 'direct-all' });
+    const proxyDirectAll = PF.homeDnsProof('v2ray', { protocol: 'vless' });
+    ok(/System-proxy apps only/.test(proxyDirectAll.text) &&
+       /Direct-all routing/.test(proxyDirectAll.text) &&
+       proxyDirectAll.color === '#FF6B6B',
+       'final7 L-5 proxy + direct-all: both named, red wins',
+       JSON.stringify(proxyDirectAll));
+    set({ tunMode: false, dnsSplit: true });
+    const proxySplit = PF.homeDnsProof('v2ray', { protocol: 'vless' });
+    ok(/System-proxy apps only/.test(proxySplit.text) &&
+       /Split DNS/.test(proxySplit.text) && proxySplit.color === '#FFB347',
+       'final7 L-5 proxy + dnsSplit: split named', JSON.stringify(proxySplit));
+    set({ tunMode: false, perAppEnabled: true, perAppMode: 'exclude',
+          dnsHijack53: false });
+    const proxyTunOnly = PF.homeDnsProof('v2ray', { protocol: 'vless' });
+    ok(!/bypassed apps/.test(proxyTunOnly.text) &&
+       !/hijack off/.test(proxyTunOnly.text),
+       'final7 L-5 proxy: per-app/hijack stay TUN-only (not named)',
+       JSON.stringify(proxyTunOnly));
   }
 
   /* ============ M-5 + L-3 source locks ============ */
@@ -515,6 +585,301 @@ const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
     ok(dec(bak, 'k1') === 'first-write' && dec(cur, 'k2') === 'second-write',
        'final6 M-3 .bak holds pre-write version, vault holds the new write');
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  /* ============ final7 locks (rescan-windows-2094-final7) ============ */
+  /* L-2 behavioural: donor spawn-gate exits release the
+   * pending guard (gate failure + post-gate refusal), a
+   * busy interleaved attempt keeps it, a gated hold keeps
+   * it, a borrow keeps it for the donor stop. */
+  {
+    const donorCode = slice(appSrc, 'async function startV2rayDonorFace()',
+      '/* The donor stop');
+    const releaseCode = slice(appSrc, 'function killSwitchReleasePrepareGuard',
+      'async function killSwitchDisarm');
+    const makeDonor = (gateImpl) => {
+      const S = { word: 'Idle', faceActive: false, disarms: [], phase: {} };
+      const ctrls = { v2ray: { running: false }, singbox: { running: false } };
+      const ctx = {
+        CTRLS: ctrls,
+        settingGet: (k) => (k === 'killSwitch' ? true : undefined),
+        selectedProfile: () => ({ id: 'p1', engine: 'v2ray', name: 'P', protocol: 'vless' }),
+        selectedProfileFor: () => ({ id: 'p1', engine: 'v2ray', name: 'P', protocol: 'vless' }),
+        v2rayFaceActive: () => S.faceActive,
+        isInFlightWord: (w) => ['connecting', 'starting'].includes(
+          String(w || '').trim().toLowerCase()),
+        engineState: { get: () => S.word },
+        killSwitchAnyCoveredBusy: () =>
+          ['connecting', 'connected'].includes(S.word.toLowerCase()),
+        KILLSWITCH_ENGINES: ['v2ray', 'mozilla', 'lantern'],
+        killSwitchPhase: S.phase,
+        killSwitchGateConnect: async () => gateImpl(S, ctrls),
+        killSwitchDisarm: async (reason) => {
+          S.disarms.push(reason);
+          for (const e of Object.keys(S.phase)) delete S.phase[e];
+        },
+      };
+      const prelude = 'let mozillaDonorSpawnGuardArmed = false;\n' +
+        'let mozillaPrepareGuardHolds = 0;\n' +
+        'let v2rayAttemptProfile = null;\n' +
+        'let v2rayDonorScaffolding = null;\n' +
+        'let v2rayDonorFaceWaitMs = 1000;\n' +
+        'function clearV2rayAttemptProfile(token) {\n' +
+        '  if (v2rayAttemptProfile && v2rayAttemptProfile.token === token) v2rayAttemptProfile = null; }\n' +
+        'function clearV2rayDonorScaffolding(token) {\n' +
+        '  if (!token || v2rayDonorScaffolding === token) v2rayDonorScaffolding = null; }\n';
+      const F = new Function(...Object.keys(ctx),
+        prelude + releaseCode + donorCode +
+        '\nreturn { startV2rayDonorFace,' +
+        ' flag: () => mozillaDonorSpawnGuardArmed,' +
+        ' setHolds: (n) => { mozillaPrepareGuardHolds = n; } };')
+        (...Object.values(ctx));
+      return { S, ctrls, F };
+    };
+    const rejects = async (p) => {
+      try { await p; return null; } catch (e) { return e; }
+    };
+    { // gate failure: phase failed / half-landed guard released
+      const { S, F } = makeDonor((s) => {
+        s.phase.mozilla = 'failed'; throw new Error('gate boom');
+      });
+      const err = await rejects(F.startV2rayDonorFace());
+      ok(err && /gate boom/.test(err.message) && S.disarms.length === 1 &&
+         !S.phase.mozilla && F.flag() === false,
+         'final7 L-2 spawn-gate failure releases the guard, flag retired',
+         JSON.stringify([S.disarms, S.phase, F.flag()]));
+    }
+    { // post-gate still-connecting, face active but word Idle
+      const { S, F } = makeDonor((s) => {
+        s.phase.mozilla = 'pending'; s.faceActive = true;
+      });
+      const err = await rejects(F.startV2rayDonorFace());
+      ok(err && /still connecting/.test(err.message) && S.disarms.length === 1 &&
+         !S.phase.mozilla && F.flag() === false,
+         'final7 L-2 post-gate refusal (word Idle) releases the pending guard',
+         JSON.stringify([S.disarms, S.phase, F.flag()]));
+    }
+    { // post-gate refusal with a busy-by-word user attempt: guard kept
+      const { S, F } = makeDonor((s) => {
+        s.phase.mozilla = 'pending'; s.word = 'Connecting';
+      });
+      const err = await rejects(F.startV2rayDonorFace());
+      ok(err && /still connecting/.test(err.message) && S.disarms.length === 0 &&
+         S.phase.mozilla === 'pending' && F.flag() === true,
+         'final7 L-2 busy interleaved attempt keeps guard + ownership flag',
+         JSON.stringify([S.disarms, S.phase, F.flag()]));
+    }
+    { // gate failure under a gated caller hold: caller owns release
+      const { S, F } = makeDonor((s) => {
+        s.phase.mozilla = 'failed'; throw new Error('gate boom');
+      });
+      F.setHolds(1);
+      const err = await rejects(F.startV2rayDonorFace());
+      ok(err && S.disarms.length === 0 && S.phase.mozilla === 'failed',
+         'final7 L-2 gated hold keeps guard for the caller settle',
+         JSON.stringify([S.disarms, S.phase]));
+    }
+    { // borrow after gate: guard stays for the session/donor stop
+      const { S, ctrls, F } = makeDonor((s, c) => {
+        s.phase.mozilla = 'pending'; c.v2ray.running = true;
+      });
+      const face = await F.startV2rayDonorFace();
+      ok(face === ctrls.v2ray && face.borrowed === true &&
+         S.disarms.length === 0 && F.flag() === true,
+         'final7 L-2 borrow after gate keeps guard for donor stop',
+         JSON.stringify([S.disarms, F.flag()]));
+    }
+    ok(appSrc.includes("killSwitchReleaseDonorSpawnGuard('mozilla prepare/ping finished')"),
+       'final7 L-2 prepare settle retires spawn-gate ownership flag');
+  }
+
+  /* L-4 behavioural: same PIN refused in Settings when the
+   * stored hash is legacy-format even with no marker; the
+   * renderer upgrade persists the demand; v2 same-PIN
+   * change (no weak hash) is not over-blocked. */
+  {
+    const nodeCrypto = require('crypto');
+    const pinCode = slice(appSrc, 'const APP_LOCK_PIN_KEY',
+      'async function wireAppLockRows');
+    const legacyHash = nodeCrypto.createHash('sha256').update('1234').digest('hex');
+    const makePin = (seed) => {
+      const store = new Map(Object.entries(seed || {}));
+      const S = { prompts: [], errors: [] };
+      const ctx = {
+        secretsGet: async (k) => (store.has(k) ? store.get(k) : null),
+        secretsHas: async (k) => !!(store.get(k) && store.get(k).length),
+        secretsSet: async (k, v) => { store.set(k, v); },
+        emberPrompt: async () => S.prompts.shift(),
+        showSvcError: (e) => S.errors.push(e.message),
+        showSvcNote: () => {},
+      };
+      const F = new Function(...Object.keys(ctx),
+        pinCode + '\nreturn { setPinFlow, pinVerify, pinHashCreate, pinVerifyAndUpgrade };')
+        (...Object.values(ctx));
+      return { store, S, F };
+    };
+    {
+      const { store, S, F } = makePin({ appLockPinHash: legacyHash });
+      S.prompts = ['1234', '1234', '1234'];
+      const same = await F.setPinFlow();
+      ok(same === false && S.errors.some(m => /must be different/.test(m)) &&
+         store.get('appLockLegacyResetRequired') === '1' &&
+         String(store.get('appLockPinHash')).startsWith('v2:'),
+         'final7 L-4 legacy hash, no marker: same PIN refused in Settings, demand persisted',
+         JSON.stringify([same, S.errors, store.get('appLockLegacyResetRequired')]));
+      S.prompts = ['1234', '5678', '5678'];
+      const changed = await F.setPinFlow();
+      ok(changed === true && store.get('appLockLegacyResetRequired') === '' &&
+         await F.pinVerify('5678', store.get('appLockPinHash')),
+         'final7 L-4 different PIN completes and clears the demand');
+    }
+    {
+      const { store, F } = makePin({ appLockPinHash: legacyHash });
+      ok(await F.pinVerifyAndUpgrade('9999') === false &&
+         !store.get('appLockLegacyResetRequired') &&
+         store.get('appLockPinHash') === legacyHash,
+         'final7 L-4 wrong PIN: no upgrade, no marker');
+      ok(await F.pinVerifyAndUpgrade('1234') === true &&
+         store.get('appLockLegacyResetRequired') === '1' &&
+         String(store.get('appLockPinHash')).startsWith('v2:'),
+         'final7 L-4 renderer legacy upgrade persists the re-set demand');
+    }
+    {
+      const seed = makePin({});
+      const v2 = await seed.F.pinHashCreate('1234');
+      const { S, F } = makePin({ appLockPinHash: v2 });
+      S.prompts = ['1234', '1234', '1234'];
+      ok(await F.setPinFlow() === true,
+         'final7 L-4 v2 hash, no marker: same-PIN change not over-blocked');
+    }
+  }
+
+  /* L-3 behavioural: sync leg reads only known sensitive
+   * entries however many engine-configs exist; the
+   * background sweep covers the rest, clears a dirty-marker
+   * warning on successful repair, and a clean marker makes
+   * the next launch skip the sweep with no warning. */
+  {
+    const os = require('os');
+    const aclCode = slice(mainSrc, 'let userDataAclWarning',
+      'let cleanupTempProfileDir');
+    const SID = 'S-1-5-21-111-222-333-1001';
+    const makeAcl = (badPaths) => {
+      const S = { reads: 0, applied: [] };
+      const bad = new Set(badPaths || []);
+      const ctx = {
+        process: { platform: 'win32' },
+        fs, path,
+        probeTokenUserSid: () => SID,
+        isUserSid: () => true,
+        createProtector: () => ({
+          applySddl: (child) => { S.applied.push(child); bad.delete(child); return null; },
+          verifyProtected: () => ({ known: true, protected: true }),
+          readDacl: (child) => {
+            S.reads++;
+            return { known: true, parsed: { bad: bad.has(child) } };
+          },
+        }),
+        daclUnauthorizedAces: (parsed) => (parsed.bad ? [{}] : []),
+        hostLog: { log: () => {} },
+      };
+      const F = new Function(...Object.keys(ctx),
+        aclCode + '\nreturn { pinUserDataAcl, warning: () => userDataAclWarning };')
+        (...Object.values(ctx));
+      return { S, F };
+    };
+    const waitFor = async (fn, ms) => {
+      const deadline = Date.now() + (ms || 5000);
+      while (Date.now() < deadline) {
+        if (fn()) return true;
+        await new Promise(r => setTimeout(r, 20));
+      }
+      return fn();
+    };
+    { // >1024 engine-configs: sync leg stays a handful of reads
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-acl-final7-'));
+      const ec = path.join(dir, 'engine-configs');
+      fs.mkdirSync(ec);
+      for (let i = 0; i < 1030; i++) fs.writeFileSync(path.join(ec, 'c' + i + '.json'), '{}');
+      const { S, F } = makeAcl([]);
+      F.pinUserDataAcl(dir);
+      const syncReads = S.reads;
+      ok(syncReads <= 7 && F.warning() === null,
+         'final7 L-3 sync leg is known-entries only with 1030 engine-configs',
+         'syncReads=' + syncReads);
+      const markerFile = path.join(dir, 'ember-acl-sweep.json');
+      const swept = await waitFor(() => {
+        try {
+          const m = JSON.parse(fs.readFileSync(markerFile, 'utf8'));
+          return m.done && !m.failed && !m.unknown && F.warning() === null;
+        } catch { return false; }
+      });
+      ok(swept && S.reads > 1030,
+         'final7 L-3 background sweep covers all engine-configs, no warning after',
+         'reads=' + S.reads + ' warning=' + F.warning());
+      const before = S.reads;
+      F.pinUserDataAcl(dir);
+      const relaunchSync = S.reads - before;
+      await new Promise(r => setTimeout(r, 120));
+      ok(relaunchSync <= 7 && S.reads - before <= 7 && F.warning() === null,
+         'final7 L-3 clean marker: next launch skips sweep, no persistent warning',
+         'relaunchReads=' + (S.reads - before));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    { // dirty marker: warning at launch, cleared by successful repair sweep
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-acl-final7-'));
+      const ec = path.join(dir, 'engine-configs');
+      fs.mkdirSync(ec);
+      const badFile = path.join(ec, 'bad.json');
+      fs.writeFileSync(badFile, '{}');
+      fs.writeFileSync(path.join(dir, 'ember-acl-sweep.json'), JSON.stringify({
+        version: 1, userSid: SID, done: true, failed: 1, unknown: 0,
+      }));
+      const { S, F } = makeAcl([badFile]);
+      F.pinUserDataAcl(dir);
+      ok(F.warning() !== null,
+         'final7 L-3 dirty marker surfaces the warning at launch');
+      const cleared = await waitFor(() => F.warning() === null);
+      const marker = JSON.parse(fs.readFileSync(
+        path.join(dir, 'ember-acl-sweep.json'), 'utf8'));
+      ok(cleared && S.applied.includes(badFile) && !marker.failed && !marker.unknown,
+         'final7 L-3 successful repair sweep clears warning in-session, marker clean',
+         JSON.stringify([F.warning(), marker]));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    { // final7 L-6: truncated marker must not skip the sweep forever
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ember-acl-final7-'));
+      const ec = path.join(dir, 'engine-configs');
+      fs.mkdirSync(ec);
+      for (let i = 0; i < 20; i++) fs.writeFileSync(path.join(ec, 'c' + i + '.json'), '{}');
+      fs.writeFileSync(path.join(dir, 'ember-acl-sweep.json'), JSON.stringify({
+        version: 1, userSid: SID, done: true, failed: 0, unknown: 0,
+        truncated: true,
+      }));
+      const { S, F } = makeAcl([]);
+      F.pinUserDataAcl(dir);
+      const syncReads = S.reads;
+      const reswept = await waitFor(() => {
+        if (S.reads <= syncReads + 20) return false;
+        try {
+          const m = JSON.parse(fs.readFileSync(
+            path.join(dir, 'ember-acl-sweep.json'), 'utf8'));
+          return m.done && !m.truncated;
+        } catch { return false; }
+      });
+      ok(syncReads <= 7 && reswept && F.warning() === null,
+         'final7 L-6 truncated marker re-runs background sweep, no UI warning',
+         'syncReads=' + syncReads + ' reads=' + S.reads);
+      const marker = JSON.parse(fs.readFileSync(
+        path.join(dir, 'ember-acl-sweep.json'), 'utf8'));
+      ok(marker.done && !marker.truncated && !marker.failed && !marker.unknown,
+         'final7 L-6 completed re-sweep rewrites a clean non-truncated marker',
+         JSON.stringify(marker));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+    ok(!mainSrc.includes('sensitiveUnchecked') &&
+       !mainSrc.includes('names.slice(0, 1024)'),
+       'final7 L-3 no 1024 sync cap / sensitiveUnchecked remains');
   }
 
   console.log('\n' + (count - fails) + '/' + count + ' passed');

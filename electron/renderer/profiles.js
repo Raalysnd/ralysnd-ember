@@ -8387,6 +8387,60 @@ function assertCustomDnsSafe(cfg) {
           'rule never names port 53 or the resolver. Narrow the rule by ' +
           'destination or by a non-DNS port, or route it through your proxy.');
       }
+      /* REPAIR 2094 final7 M-1: the same capture spelled
+       * with neither network nor port — narrowed only by
+       * source / protocol / inboundTag / user / attrs (or
+       * sourcePort / localPort / any other non-destination
+       * key) — slipped past the branch above. Local capture
+       * reaches the core from loopback in both modes (Proxy:
+       * system-proxy apps; TUN: the tun2socks bridge), so
+       * {source:["127.0.0.0/8"], direct} is universal for
+       * tunnel traffic, DNS/DoH included; {protocol:["tls"]}
+       * / ["http"] / ["quic"] direct captures every sniffed
+       * DoH/DoT/plain-HTTP flow; an inboundTag/user/attrs-
+       * only rule sends that whole slice direct with no
+       * destination narrowing at all (the editor refuses
+       * the inboundTag-only spelling as a catch-all too).
+       * Genuine narrowings away from DNS/local traffic stay
+       * legal: a process matcher (per-process direct is the
+       * editor's own shape), a bittorrent-only sniffed
+       * protocol (carries no DNS), and a source matcher
+       * that provably excludes loopback (dead for local
+       * capture — a geo category's contents are the core's
+       * data and may include loopback, so it never earns
+       * that exemption). A non-DNS destination port was
+       * already accepted above. */
+      if (!portPresent && !nets.length) {
+        const protos = ruleList(r.protocol)
+          .flatMap(x => String(x).split(','))
+          .map(x => x.trim().toLowerCase()).filter(Boolean);
+        const sourceToks = ruleList(r.source);
+        const sourceCoversLoopback = sourceToks.length > 0 &&
+          (ipRuleCoversResolver(sourceToks, '127.0.0.1') ||
+           ipRuleCoversResolver(sourceToks, '::1') ||
+           sourceToks.some(t => {
+             const p = parseIpTokenForGuard(t);
+             return p.geo && !p.reverse && !p.inverse;
+           }));
+        const genuinelyNarrowed =
+          ruleList(r.processName).length > 0 ||
+          ruleList(r.process).length > 0 ||
+          (protos.length > 0 && protos.every(p => p === 'bittorrent')) ||
+          (sourceToks.length > 0 && !sourceCoversLoopback);
+        if (!genuinelyNarrowed) {
+          throw new Error('Custom config refused: routing rule ' + (i + 1) +
+            ' sends traffic with no destination matcher to the ' + via +
+            ' — narrowed only by source/protocol/inboundTag/user/attrs, ' +
+            'which does not narrow it away from DNS: local capture ' +
+            'arrives from loopback and sniffed tls/http/quic carries ' +
+            'DoH, so the DNS module\'s queries to the declared resolver ' +
+            '(and apps\' plain DNS/DoH) match it and leave ' +
+            'direct/plaintext while Ember shows Connected, even though ' +
+            'the rule never names port 53 or the resolver. Narrow the ' +
+            'rule by destination or by a non-DNS port, or route it ' +
+            'through your proxy.');
+        }
+      }
       continue;
     }
     const ipHit = ipToks.length

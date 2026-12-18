@@ -106,13 +106,23 @@ const SETTINGS = { dnsPreset: 'google', dnsTransport: 'doh', localDns: '8.8.8.8'
   throws('H4 DNS balancer rule refused',
     () => EP.assertCustomDnsSafe(base({ servers: ['8.8.8.8'] },
       { rules: [{ type: 'field', port: '53', balancerTag: 'pool' }] })), /balancer/);
+  /* final7 L-1: the accept case used port 443 direct — the
+   * final6 M-1 audit rightly refuses that shape (it captures
+   * DoH egress), so this suite stayed red. The legal
+   * port-narrowed direct rule is a non-DNS port (3478);
+   * 443 direct is locked refused in the same suite. */
   let accepted = true;
   try {
     EP.assertCustomDnsSafe(base({ servers: ['https://8.8.8.8/dns-query', 'fakedns'], tag: 'dns' },
       { rules: [{ type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' },
-                { type: 'field', port: '443', outboundTag: 'direct' }] }));
+                { type: 'field', port: '3478', outboundTag: 'direct' }] }));
   } catch (e) { accepted = false; console.log('   accept-case threw: ' + e.message); }
-  ok(accepted, 'H4 public DoH + fakedns + DNS-via-proxy accepted');
+  ok(accepted, 'H4 public DoH + fakedns + DNS-via-proxy + non-DNS-port direct accepted');
+  throws('final7 L-1 port-443 direct rule refused (captures DoH egress)',
+    () => EP.assertCustomDnsSafe(base({ servers: ['https://8.8.8.8/dns-query', 'fakedns'], tag: 'dns' },
+      { rules: [{ type: 'field', inboundTag: ['dns'], outboundTag: 'proxy' },
+                { type: 'field', port: '443', outboundTag: 'direct' }] })),
+    /no destination/);
 
   /* final4 M1: indirect forms — a direct rule covering a
    * declared resolver destination, and a dns-type outbound

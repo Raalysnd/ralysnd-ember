@@ -726,6 +726,21 @@ function killSwitchReleasePrepareGuard(reason) {
   killSwitchDisarm(reason).catch(() => {});
   return true;
 }
+/* REPAIR 2094 final7 L-2: release a donor SPAWN-gate guard
+ * and retire its ownership flag only when the guard is
+ * actually gone (released here, or no pending/failed phase
+ * remains). A refused release (a covered attempt is busy /
+ * armed — the guard now protects THAT attempt) keeps the
+ * flag, so the donor stop / a later settle retries instead
+ * of the pending ruleset stranding with no owner. */
+function killSwitchReleaseDonorSpawnGuard(reason) {
+  const released = killSwitchReleasePrepareGuard(reason);
+  if (released || !KILLSWITCH_ENGINES.some(e =>
+      killSwitchPhase[e] === 'pending' || killSwitchPhase[e] === 'failed')) {
+    mozillaDonorSpawnGuardArmed = false;
+  }
+  return released;
+}
 async function killSwitchDisarm(reason) {
   for (const e of KILLSWITCH_ENGINES) {
     delete killSwitchPhase[e];
@@ -3649,19 +3664,35 @@ async function startV2rayDonorFace() {
    * and nothing covered busy, arm pending BEFORE the core
    * starts; arm failure refuses the spawn. A borrowed
    * donor never reaches here (entry returns above), and a
-   * funnel/gated prepare already holds phase 'pending'. */
+   * funnel/gated prepare already holds phase 'pending'.
+   * final7 L-2: the gate + its recheck sit INSIDE the
+   * spawn try below — they used to exit above it, so a
+   * gate failure (phase 'failed' / half-landed guard, no
+   * gated caller hold on the internal-ping path) and the
+   * still-connecting refusal both stranded the pending
+   * ruleset with no session to disconnect. The catch now
+   * releases the guard on every spawn exit; the ownership
+   * flags are stamped BEFORE the gate await so the
+   * failure exit is covered too. */
   let spawnGuardArmed = false;
+  const donorStampToken = {};
+  let donorScaffoldToken = null;
+  try {
   if (settingGet('killSwitch') === true && !killSwitchAnyCoveredBusy() &&
       !KILLSWITCH_ENGINES.some(e =>
         killSwitchPhase[e] === 'pending' || killSwitchPhase[e] === 'armed')) {
-    await killSwitchGateConnect('mozilla');
     spawnGuardArmed = true;
     mozillaDonorSpawnGuardArmed = true;
+    await killSwitchGateConnect('mozilla');
     /* The arm await is an interleave window: a user connect
      * landing in it is borrowed/refused exactly like the
-     * ADV9-3 issue recheck, never spawned beside. The guard
-     * stays for that attempt; its word listener releases a
-     * pending guard that ends Idle/Failed. */
+     * ADV9-3 issue recheck, never spawned beside. A live
+     * face is borrowed and the guard stays for that
+     * session (the donor stop releases it); a refusal
+     * throws into the catch, which releases the guard
+     * unless the interleaved attempt is busy by word —
+     * then the guard protects that attempt and its word
+     * listener / the donor stop releases it. */
     const liveAfterGate = [CTRLS.v2ray, sb].find(face => face && face.running);
     if (liveAfterGate) { liveAfterGate.borrowed = true; return liveAfterGate; }
     if ([CTRLS.v2ray, sb].some(v2rayFaceActive) ||
@@ -3682,15 +3713,12 @@ async function startV2rayDonorFace() {
    * the leaked stamp and a later un-stamped Connected
    * (late core recovery) kept the donor identity. Every
    * donor exit now clears token-guarded; a newer attempt
-   * that stamped during the donor awaits keeps its stamp. */
-  const donorStampToken = {};
-  /* ADV14-3: the scaffolding identity token, marked
-   * only at owned spawn issue below (never on borrow/
-   * refuse); the outer catch clears it token-guarded
-   * on any spawn failure. */
-  let donorScaffoldToken = null;
+   * that stamped during the donor awaits keeps its stamp.
+   * ADV14-3: donorScaffoldToken (declared with the gate
+   * above) is marked only at owned spawn issue below
+   * (never on borrow/refuse); the outer catch clears it
+   * token-guarded on any spawn failure. */
   v2rayAttemptProfile = { profileId: p.id, token: donorStampToken };
-  try {
     const proxyMode = settingGet('tunMode') === false;
     if (p.engine === 'singbox') {
       /* BUILD 2062 (M-3): the per-session clash API secret — 32
@@ -3839,12 +3867,15 @@ async function startV2rayDonorFace() {
   } catch (e) {
     clearV2rayAttemptProfile(donorStampToken); // ADV12-2: no donor exit leaks the stamp
     clearV2rayDonorScaffolding(donorScaffoldToken); // ADV14-3: failed spawn is no scaffolding
-    /* final6 M-2: a spawn-gate guard whose spawn failed is
-     * released here (no donor stop will come); a gated
-     * caller's hold keeps it for that caller's release. */
+    /* final6 M-2 + final7 L-2: a spawn-gate guard whose
+     * spawn failed — gate failure and the post-gate
+     * still-connecting refusal included, both inside this
+     * try now — is released here (no donor stop will
+     * come); a gated caller's hold keeps it for that
+     * caller's release, and a busy interleaved attempt
+     * keeps it (flag retained) for its own settle. */
     if (spawnGuardArmed && mozillaPrepareGuardHolds <= 0) {
-      mozillaDonorSpawnGuardArmed = false;
-      killSwitchReleasePrepareGuard('mozilla donor spawn failed');
+      killSwitchReleaseDonorSpawnGuard('mozilla donor spawn failed');
     }
     throw e;
   }
@@ -3875,13 +3906,13 @@ async function stopV2rayDonorFace(face) {
     if (scaffoldToken && (!face || scaffoldToken.face === face)) {
       clearV2rayDonorScaffolding(scaffoldToken);
     }
-    /* final6 M-2: release a spawn-gate guard now the donor
-     * is down — unless a gated prepare caller still holds
-     * it (its settle releases) or a covered session is busy
-     * (killSwitchReleasePrepareGuard re-checks both). */
+    /* final6 M-2 + final7 L-2: release a spawn-gate guard
+     * now the donor is down — unless a gated prepare
+     * caller still holds it (its settle releases) or a
+     * covered session is busy (the release re-checks both
+     * and the ownership flag survives a refusal). */
     if (mozillaDonorSpawnGuardArmed && mozillaPrepareGuardHolds <= 0) {
-      mozillaDonorSpawnGuardArmed = false;
-      killSwitchReleasePrepareGuard('mozilla donor stopped');
+      killSwitchReleaseDonorSpawnGuard('mozilla donor stopped');
     }
   }
 }
@@ -5930,7 +5961,10 @@ function mozillaPrepareTracked(opts) {
         mozillaPrepareGuardHolds--;
         if (mozillaPrepareGuardHolds <= 0) {
           mozillaPrepareGuardHolds = 0;
-          killSwitchReleasePrepareGuard('mozilla prepare/ping finished');
+          /* final7 L-2: donor-spawn helper, so a spawn-gate
+           * guard released by this settle also retires its
+           * ownership flag. */
+          killSwitchReleaseDonorSpawnGuard('mozilla prepare/ping finished');
         }
       }
     }
@@ -6938,15 +6972,34 @@ async function pinVerifyAndUpgrade(pin) {
   const stored = await secretsGet(APP_LOCK_PIN_KEY);
   if (!(await pinVerify(pin, stored))) return false;
   if (stored && !String(stored).startsWith('v2:')) {
-    try { await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(pin)); } catch {}
+    /* final7 L-4: upgrading a legacy hash in the renderer
+     * must persist the same re-set demand main's unlock
+     * path sets — otherwise the format evidence is erased
+     * with no marker, and the (possibly cracked) PIN can
+     * be re-set / re-armed as-is. The demand clears only
+     * on a completed different-PIN re-set (setPinFlow /
+     * forced reset) or PIN removal. */
+    try {
+      await secretsSet(APP_LOCK_PIN_KEY, await pinHashCreate(pin));
+      await secretsSet(APP_LOCK_LEGACY_RESET_KEY, '1');
+    } catch {}
   }
   return true;
 }
 async function setPinFlow() {
   const has = await secretsHas(APP_LOCK_PIN_KEY).catch(() => false);
+  /* final7 L-4: read the stored hash FORMAT before
+   * pinVerifyAndUpgrade can upgrade it — a legacy hash
+   * with no marker (lock was off, main never demanded a
+   * re-set) must refuse the same PIN exactly like the
+   * marker does, even if the upgrade/marker write fails. */
+  let legacyHashBeforeUpgrade = false;
   if (has) {
     const cur = await emberPrompt('Current PIN:', '', 'password');
     if (cur == null) return false;
+    const storedBefore = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
+    legacyHashBeforeUpgrade = !!storedBefore &&
+      !String(storedBefore).startsWith('v2:');
     if (!(await pinVerifyAndUpgrade(cur))) {
       showSvcError(new Error('Wrong current PIN.')); return false;
     }
@@ -6956,11 +7009,14 @@ async function setPinFlow() {
   if (p1.length < 4) { showSvcError(new Error('PIN must be at least 4 characters.')); return false; }
   const p2 = await emberPrompt('Confirm the new PIN:', '', 'password');
   if (p2 !== p1) { showSvcError(new Error('PINs do not match.')); return false; }
-  /* final6 L-3 sibling: while the legacy re-set demand is
-   * outstanding, re-setting the SAME PIN here must not
-   * clear it either (main enforces this on the forced
-   * path; this is the Settings path). */
-  const legacyOutstanding = await secretsHas(APP_LOCK_LEGACY_RESET_KEY).catch(() => false);
+  /* final6 L-3 sibling + final7 L-4: while the legacy
+   * re-set demand is outstanding — marker present OR the
+   * hash was legacy-format when this flow started —
+   * re-setting the SAME PIN here must not clear it either
+   * (main enforces this on the forced path; this is the
+   * Settings path). */
+  const legacyOutstanding = legacyHashBeforeUpgrade ||
+    await secretsHas(APP_LOCK_LEGACY_RESET_KEY).catch(() => false);
   if (legacyOutstanding) {
     const stored = await secretsGet(APP_LOCK_PIN_KEY).catch(() => null);
     if (stored && await pinVerify(p1, stored)) {
@@ -11084,9 +11140,13 @@ function homeDnsProof(eng, sessP) {
    * bypass disclosure — the named limit was incomplete
    * exactly when several applied. Collect every applicable
    * disclosure, paint the worst severity, name them all.
-   * TUN-only limits (per-app/split/direct-all/hijack) do
-   * not apply in proxy mode; the empty-DNS and bootstrap
-   * facts apply in both capture modes. */
+   * TUN-only limits (per-app/hijack) do not apply in proxy
+   * mode; the empty-DNS, bootstrap, split and direct-all
+   * facts apply in both capture modes — final7 L-5: the
+   * generated Xray config carries the domestic-dns→direct
+   * rule and the direct-all DNS egress in Proxy mode too
+   * (the options cross capture mode unconditioned), so
+   * split/direct-all were hidden behind the proxy note. */
   const notes = []; // {text, rank} rank 2=red 1=amber
   const note = (text, rank) => notes.push({ text, rank });
   if (sessP && sessP.protocol === 'custom') {
@@ -11129,18 +11189,20 @@ function homeDnsProof(eng, sessP) {
       !String(sessP.address).includes(':')) {
     note('server name via pinned DoH bootstrap', 1);
   }
+  /* final7 L-5: split + direct-all disclose in BOTH capture
+   * modes (see above); per-app + hijack stay TUN-only. */
+  if (eng === 'v2ray' && settingGet('dnsSplit') === true) {
+    note('Split DNS — domestic domains use the local resolver by design', 1);
+  }
+  if (eng === 'v2ray' && settingGet('routingPreset') === 'direct-all' &&
+      settingGet('inTunnelDnsOnly') !== true) {
+    note('Direct-all routing — DNS follows the direct rules', 2);
+  }
   if (!proxyMode) {
     if (settingGet('perAppEnabled') === true) {
       note(settingGet('perAppMode') === 'include'
         ? 'Listed apps in-tunnel — other apps\u2019 UDP/DNS may go direct'
         : 'In-tunnel except bypassed apps (their DNS may use the system resolver)', 1);
-    }
-    if (eng === 'v2ray' && settingGet('dnsSplit') === true) {
-      note('Split DNS — domestic domains use the local resolver by design', 1);
-    }
-    if (eng === 'v2ray' && settingGet('routingPreset') === 'direct-all' &&
-        settingGet('inTunnelDnsOnly') !== true) {
-      note('Direct-all routing — DNS follows the direct rules', 2);
     }
     if (eng === 'v2ray' && !(sessP && sessP.engine === 'singbox') &&
         settingGet('dnsHijack53') === false &&
