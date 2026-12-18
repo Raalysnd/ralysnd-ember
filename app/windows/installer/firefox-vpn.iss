@@ -323,6 +323,19 @@ var
   SnapClientHashesExists: Boolean;
   SnapFailureActions: AnsiString;
   SnapFailureActionsExists: Boolean;
+  // REPAIR 2094 (rescan 63e08d4 L2): names of the
+  // %TEMP%\ralysnd-ember-uninstall-cleanup-* folders that
+  // already existed BEFORE this uninstall launched its
+  // cleanup child (SnapshotCleanupTempProfiles, taken in
+  // RunUninstallCleanup before Exec). The post-Exec sweep
+  // may delete a folder that appeared during this run once
+  // its marker pid is dead (this run's own stranded
+  // profile), but a PRE-EXISTING folder is age-gated: a
+  // young one may be a concurrent uninstall's live profile
+  // or a foreign same-named folder, and elevated DelTree
+  // must never take it on name alone.
+  CleanupTempProfilesBefore: TArrayOfString;
+  CleanupTempSnapshotTaken: Boolean;
 
 const
   RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
@@ -3092,16 +3105,344 @@ end;
 // cleanup userData at %TEMP%\ralysnd-ember-uninstall-
 // cleanup-<random> and deletes it after the duties, but
 // Chromium handles held until process exit can strand it —
-// and a crashed earlier cleanup strands one too). Only
-// directories with exactly that prefix and an alphanumeric
-// suffix are touched; names are collected before deletion.
+// and a crashed earlier cleanup strands one too).
+//
+// REPAIR 2094 (rescan 63e08d4 L2): this sweep runs
+// ELEVATED, so a same-named folder is never enough proof
+// for a recursive DelTree — a planted junction, a foreign
+// folder, or a concurrent uninstall's live profile all
+// match the name. A candidate is deleted only when ALL
+// of these hold (CleanupProfileSweepEligible, re-proved
+// immediately before DelTree to narrow the swap race):
+//   * neither the folder nor anything inside it is a
+//     reparse point/junction (FILE_ATTRIBUTE_REPARSE_POINT,
+//     $400 — literal, the named constant is not relied on);
+//   * it carries main.js's ownership marker
+//     (ember-cleanup-profile.marker: magic line + pid +
+//     local creation stamp + this folder's exact name),
+//     written only into a directory the cleanup process
+//     itself exclusively created;
+//   * concurrent-safe: the marker pid is dead (a live pid
+//     keeps the folder; pid reuse is outlived only past
+//     24 h, far beyond the cleanup's 120 s deadline), AND
+//   * age gate: a folder that already existed before this
+//     uninstall launched its cleanup child (snapshot
+//     below) must be at least 1 h old — a young
+//     pre-existing folder may be another uninstall's live
+//     profile. A folder that appeared during this run
+//     with a dead marker pid is this run's own stranded
+//     profile (or a finished concurrent one) and goes now,
+//     so the leaves-behind backstop keeps working.
+// Anything refused is logged by name + reason and left
+// alone; it holds no user data either way.
+function EmberOpenProcess(dwDesiredAccess: DWORD;
+  bInheritHandle: BOOL; dwProcessId: DWORD): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function EmberCloseHandle(hObject: THandle): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+function EmberGetLastError: DWORD;
+  external 'GetLastError@kernel32.dll stdcall';
+
+// CleanupProfileProcessAlive: PROCESS_QUERY_LIMITED_
+// INFORMATION ($1000) open; ERROR_ACCESS_DENIED (5) means
+// the process exists but is not ours to query — alive,
+// fail closed. Any external failure also fails closed.
+function CleanupProfileProcessAlive(Pid: Integer): Boolean;
+var
+  H: THandle;
+begin
+  Result := True;
+  if Pid <= 0 then
+  begin
+    Result := False;
+    Exit;
+  end;
+  try
+    H := EmberOpenProcess($1000, False, Pid);
+    if H <> 0 then
+    begin
+      EmberCloseHandle(H);
+      Result := True;
+    end
+    else
+      Result := EmberGetLastError = 5;
+  except
+    Result := True;
+  end;
+end;
+
+// CleanupProfileSuffixOk: exactly the mkdtemp/pid shape —
+// the fixed prefix plus a non-empty alphanumeric suffix.
+function CleanupProfileSuffixOk(Name: String): Boolean;
+var
+  Suffix: String;
+  J: Integer;
+begin
+  Result := False;
+  if Copy(Name, 1, Length('ralysnd-ember-uninstall-cleanup-')) <>
+     'ralysnd-ember-uninstall-cleanup-' then
+    Exit;
+  Suffix := Copy(Name,
+    Length('ralysnd-ember-uninstall-cleanup-') + 1, MaxInt);
+  if Suffix = '' then
+    Exit;
+  for J := 1 to Length(Suffix) do
+    if Pos(Suffix[J],
+      'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') = 0 then
+      Exit;
+  Result := True;
+end;
+
+// CleanupStampToDaysSecs parses a local
+// 'yyyy-mm-dd hh:nn:ss' stamp (main.js writes the marker
+// stamp from local Date components; GetDateTimeString
+// reads the same local clock) into days-from-epoch +
+// seconds-of-day, so an age is a subtraction — no
+// timezone conversion on either side. Out-of-range or
+// malformed stamps fail closed.
+function CleanupStampToDaysSecs(S: String;
+  var Days: Integer; var Secs: Integer): Boolean;
+var
+  Y, Mo, D, H, Mi, Se, I, Ya, Era, Yoe, Doy, Doe: Integer;
+begin
+  Result := False;
+  Days := 0;
+  Secs := 0;
+  if Length(S) <> 19 then
+    Exit;
+  if (S[5] <> '-') or (S[8] <> '-') or (S[11] <> ' ') or
+     (S[14] <> ':') or (S[17] <> ':') then
+    Exit;
+  for I := 1 to 19 do
+    if (I <> 5) and (I <> 8) and (I <> 11) and (I <> 14) and
+       (I <> 17) and (Pos(S[I], '0123456789') = 0) then
+      Exit;
+  Y := StrToIntDef(Copy(S, 1, 4), 0);
+  Mo := StrToIntDef(Copy(S, 6, 2), 0);
+  D := StrToIntDef(Copy(S, 9, 2), 0);
+  H := StrToIntDef(Copy(S, 12, 2), 0);
+  Mi := StrToIntDef(Copy(S, 15, 2), 0);
+  Se := StrToIntDef(Copy(S, 18, 2), 0);
+  if (Y < 2020) or (Y > 2100) or (Mo < 1) or (Mo > 12) or
+     (D < 1) or (D > 31) or (H > 23) or (Mi > 59) or
+     (Se > 60) then
+    Exit;
+  Ya := Y;
+  if Mo <= 2 then
+    Ya := Y - 1;
+  Era := Ya div 400;
+  Yoe := Ya - Era * 400;
+  if Mo > 2 then
+    Doy := (153 * (Mo - 3) + 2) div 5 + D - 1
+  else
+    Doy := (153 * (Mo + 9) + 2) div 5 + D - 1;
+  Doe := Yoe * 365 + Yoe div 4 - Yoe div 100 + Doy;
+  Days := Era * 146097 + Doe - 719468;
+  Secs := H * 3600 + Mi * 60 + Se;
+  Result := True;
+end;
+
+// CleanupProfileMarkerProof reads the ownership marker
+// and returns the owning pid + the profile's age in
+// seconds. Exactly one pid=/created=/profile= line each,
+// the profile line naming THIS folder, a parseable
+// creation stamp not implausibly in the future.
+function CleanupProfileMarkerProof(Dir, Name: String;
+  var Pid: Integer; var AgeSec: Integer): Boolean;
+var
+  Lines: TArrayOfString;
+  I, J, PidCount, CreatedCount, ProfileCount: Integer;
+  PidText, CreatedText: String;
+  CrDays, CrSecs, NowDays, NowSecs: Integer;
+begin
+  Result := False;
+  Pid := 0;
+  AgeSec := 0;
+  if not LoadStringsFromFile(
+       AddBackslash(Dir) + 'ember-cleanup-profile.marker',
+       Lines) then
+    Exit;
+  if GetArrayLength(Lines) < 4 then
+    Exit;
+  if Lines[0] <> 'Ralysnd Ember uninstall cleanup profile' then
+    Exit;
+  PidCount := 0;
+  CreatedCount := 0;
+  ProfileCount := 0;
+  PidText := '';
+  CreatedText := '';
+  for I := 1 to GetArrayLength(Lines) - 1 do
+  begin
+    if Copy(Lines[I], 1, 4) = 'pid=' then
+    begin
+      PidCount := PidCount + 1;
+      PidText := Copy(Lines[I], 5, MaxInt);
+    end
+    else if Copy(Lines[I], 1, 8) = 'created=' then
+    begin
+      CreatedCount := CreatedCount + 1;
+      CreatedText := Copy(Lines[I], 9, MaxInt);
+    end
+    else if Copy(Lines[I], 1, 8) = 'profile=' then
+    begin
+      ProfileCount := ProfileCount + 1;
+      if Copy(Lines[I], 9, MaxInt) <> Name then
+        Exit;
+    end;
+  end;
+  if (PidCount <> 1) or (CreatedCount <> 1) or
+     (ProfileCount <> 1) then
+    Exit;
+  if (PidText = '') or (Length(PidText) > 10) then
+    Exit;
+  for J := 1 to Length(PidText) do
+    if Pos(PidText[J], '0123456789') = 0 then
+      Exit;
+  Pid := StrToIntDef(PidText, 0);
+  if Pid <= 0 then
+    Exit;
+  if not CleanupStampToDaysSecs(CreatedText, CrDays, CrSecs) then
+    Exit;
+  if not CleanupStampToDaysSecs(
+       GetDateTimeString('yyyy/mm/dd hh:nn:ss', '-', ':'),
+       NowDays, NowSecs) then
+    Exit;
+  AgeSec := (NowDays - CrDays) * 86400 + (NowSecs - CrSecs);
+  if AgeSec < -600 then
+    Exit;
+  if AgeSec < 0 then
+    AgeSec := 0;
+  Result := True;
+end;
+
+// CleanupProfileTreeHasReparse returns True when the tree
+// is unsafe for an elevated recursive DelTree: any entry
+// is a reparse point/junction/symlink, the tree is
+// unreadable, or it exceeds the depth/entry caps (a real
+// throwaway Chromium profile is far below both; exceeding
+// them means this is not one — refuse, fail closed).
+function CleanupProfileTreeHasReparse(Dir: String;
+  Depth: Integer; var Count: Integer): Boolean;
+var
+  FindRec: TFindRec;
+begin
+  Result := True;
+  if Depth > 16 then
+    Exit;
+  if not FindFirst(AddBackslash(Dir) + '*', FindRec) then
+    Exit;
+  Result := False;
+  try
+    repeat
+      if (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+      begin
+        Count := Count + 1;
+        if Count > 20000 then
+          Result := True
+        else if (FindRec.Attributes and $400) <> 0 then
+          Result := True
+        else if ((FindRec.Attributes and
+                  FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+                CleanupProfileTreeHasReparse(
+                  AddBackslash(Dir) + FindRec.Name,
+                  Depth + 1, Count) then
+          Result := True;
+      end;
+    until Result or not FindNext(FindRec);
+  finally
+    FindClose(FindRec);
+  end;
+end;
+
+// CleanupProfileSweepEligible is the full gate described
+// above; Reason names a refusal for the log.
+function CleanupProfileSweepEligible(Dir, Name: String;
+  Attributes: Integer; var Reason: String): Boolean;
+var
+  Pid, AgeSec, Count, I: Integer;
+  IsNew: Boolean;
+begin
+  Result := False;
+  Reason := '';
+  if (Attributes and $400) <> 0 then
+  begin
+    Reason := 'reparse point/junction — refused';
+    Exit;
+  end;
+  Count := 0;
+  if CleanupProfileTreeHasReparse(Dir, 0, Count) then
+  begin
+    Reason := 'reparse point/junction inside (or unreadable/oversized tree) — refused';
+    Exit;
+  end;
+  if not CleanupProfileMarkerProof(Dir, Name, Pid, AgeSec) then
+  begin
+    Reason := 'no valid Ember ownership marker — refused';
+    Exit;
+  end;
+  IsNew := CleanupTempSnapshotTaken;
+  if IsNew then
+    for I := 0 to GetArrayLength(CleanupTempProfilesBefore) - 1 do
+      if Lowercase(CleanupTempProfilesBefore[I]) =
+         Lowercase(Name) then
+        IsNew := False;
+  if CleanupProfileProcessAlive(Pid) and (AgeSec < 86400) then
+  begin
+    Reason := 'marker pid ' + IntToStr(Pid) +
+      ' still alive (concurrent cleanup?) — kept';
+    Exit;
+  end;
+  if (not IsNew) and (AgeSec < 3600) then
+  begin
+    Reason := 'pre-existing and only ' + IntToStr(AgeSec) +
+      's old (age gate 3600s) — kept';
+    Exit;
+  end;
+  Result := True;
+end;
+
+// SnapshotCleanupTempProfiles records the matching folder
+// names present BEFORE this uninstall's cleanup child
+// runs, so the sweep can tell this run's own profile from
+// a pre-existing (possibly concurrent/foreign) one.
+procedure SnapshotCleanupTempProfiles;
+var
+  TempDir: String;
+  FindRec: TFindRec;
+begin
+  SetArrayLength(CleanupTempProfilesBefore, 0);
+  CleanupTempSnapshotTaken := False;
+  TempDir := ExpandConstant('{%TEMP}');
+  if TempDir = '' then
+    Exit;
+  if FindFirst(AddBackslash(TempDir) +
+       'ralysnd-ember-uninstall-cleanup-*', FindRec) then
+  begin
+    try
+      repeat
+        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+           CleanupProfileSuffixOk(FindRec.Name) then
+        begin
+          SetArrayLength(CleanupTempProfilesBefore,
+            GetArrayLength(CleanupTempProfilesBefore) + 1);
+          CleanupTempProfilesBefore[
+            GetArrayLength(CleanupTempProfilesBefore) - 1] :=
+            FindRec.Name;
+        end;
+      until not FindNext(FindRec);
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+  CleanupTempSnapshotTaken := True;
+end;
+
 procedure SweepCleanupTempProfiles;
 var
-  TempDir, Suffix: String;
+  TempDir, Dir, Reason: String;
   FindRec: TFindRec;
   Stale: TArrayOfString;
-  I, J: Integer;
-  SuffixOk: Boolean;
+  I: Integer;
 begin
   TempDir := ExpandConstant('{%TEMP}');
   if TempDir = '' then
@@ -3112,21 +3453,18 @@ begin
     try
       repeat
         if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
-           (FindRec.Name <> '.') and (FindRec.Name <> '..') then
+           CleanupProfileSuffixOk(FindRec.Name) then
         begin
-          Suffix := Copy(FindRec.Name,
-            Length('ralysnd-ember-uninstall-cleanup-') + 1, MaxInt);
-          SuffixOk := Suffix <> '';
-          for J := 1 to Length(Suffix) do
-            if Pos(Suffix[J],
-              'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789') = 0 then
-              SuffixOk := False;
-          if SuffixOk then
+          Dir := AddBackslash(TempDir) + FindRec.Name;
+          if CleanupProfileSweepEligible(Dir, FindRec.Name,
+               FindRec.Attributes, Reason) then
           begin
             SetArrayLength(Stale, GetArrayLength(Stale) + 1);
-            Stale[GetArrayLength(Stale) - 1] :=
-              AddBackslash(TempDir) + FindRec.Name;
-          end;
+            Stale[GetArrayLength(Stale) - 1] := FindRec.Name;
+          end
+          else
+            Log('RunUninstallCleanup: cleanup temp profile ' +
+              Dir + ' NOT swept: ' + Reason);
         end;
       until not FindNext(FindRec);
     finally
@@ -3135,9 +3473,32 @@ begin
   end;
   for I := 0 to GetArrayLength(Stale) - 1 do
   begin
-    Log('RunUninstallCleanup: sweeping cleanup temp profile ' + Stale[I]);
-    if not DelTree(Stale[I], True, True, True) then
-      Log('RunUninstallCleanup: cleanup temp profile ' + Stale[I] +
+    Dir := AddBackslash(TempDir) + Stale[I];
+    // Re-prove immediately before the elevated DelTree: a
+    // folder swapped for a junction (or re-owned by a live
+    // cleanup) between enumeration and deletion must not
+    // be taken on the earlier verdict.
+    Reason := 'gone or not a directory before re-check';
+    if FindFirst(Dir, FindRec) then
+    begin
+      try
+        if ((FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and
+           CleanupProfileSweepEligible(Dir, Stale[I],
+             FindRec.Attributes, Reason) then
+          Reason := '';
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+    if Reason <> '' then
+    begin
+      Log('RunUninstallCleanup: cleanup temp profile ' +
+        Dir + ' NOT swept on re-check: ' + Reason);
+      Continue;
+    end;
+    Log('RunUninstallCleanup: sweeping cleanup temp profile ' + Dir);
+    if not DelTree(Dir, True, True, True) then
+      Log('RunUninstallCleanup: cleanup temp profile ' + Dir +
         ' could not be fully deleted (locked file?) — it holds no user data');
   end;
 end;
@@ -3181,6 +3542,12 @@ begin
   // for the cleanup evidence log — the child truncates it when
   // it starts, this covers a child that dies on launch.
   DeleteFile(ExpandConstant('{app}\uninstall-cleanup.log'));
+  // REPAIR 2094 (rescan 63e08d4 L2): snapshot the matching
+  // temp profiles BEFORE the cleanup child runs, so the
+  // post-Exec sweep can age-gate pre-existing folders
+  // (concurrent/foreign) while still taking this run's own
+  // stranded profile immediately.
+  SnapshotCleanupTempProfiles;
   CleanupOk := False;
   try
     CleanupOk := RunServiceUninstall(ExpandConstant('{app}\{#AppExe}'), 'uninstall cleanup', Params,

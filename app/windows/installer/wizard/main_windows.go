@@ -887,9 +887,6 @@ func main() {
 		// the owner's "wizard same as before" verdict, and a
 		// wizard that silently becomes the old wizard is worse
 		// than a wizard that says it cannot run.
-		if payloadDir != "" {
-			_ = os.RemoveAll(payloadDir)
-		}
 		var detail string
 		switch failStage {
 		case "download":
@@ -905,6 +902,14 @@ func main() {
 			detail = "The WebView2 runtime is still not available after installing it."
 		}
 		msgBox("Ralysnd Ember Setup needs the Microsoft Edge WebView2 runtime, and it could not be installed on this computer.\n\n"+detail+"\n\nIf the problem continues, install \"Microsoft Edge WebView2 Runtime\" from Microsoft and run Setup again.", "Ralysnd Ember Setup")
+		// REPAIR 2094 (rescan 63e08d4 L3): explicit startup
+		// failure must not leave the ~180 MB payload OR the
+		// WebView2 profile the failed Embed attempt created
+		// in TEMP. cleanupTempDirs covers both (dataDir was
+		// never recorded on wz here, so its per-pid fallback
+		// names the profile). After msgBox, so the retry
+		// window never delays the error itself.
+		cleanupTempDirs(wz, payloadDir)
 		os.Exit(1)
 	}
 	wz.wv = wv
@@ -934,6 +939,14 @@ func main() {
 	wv.SetTitle("Ralysnd Ember Setup")
 	if err := wv.Bind("ember", wz.call); err != nil {
 		msgBox("The installer wizard could not start its front-end: "+err.Error(), "Ralysnd Ember Setup")
+		// REPAIR 2094 (rescan 63e08d4 L3): same leaves-behind
+		// class as the wv == nil exit above — terminate the
+		// WebView2 window first so its browser process
+		// releases the profile, then remove payload +
+		// profile + page dirs before the explicit exit 1.
+		wz.markClosed()
+		wv.Terminate()
+		cleanupTempDirs(wz, payloadDir)
 		os.Exit(1)
 	}
 	wz.showPage("welcome", pageWelcome)

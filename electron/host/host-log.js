@@ -424,25 +424,48 @@ function scrubDottedToken(token) {
  * compounds, credentials plural, pass_phrase/passcode/
  * passkey). (3) Caps raised past real labels (segment
  * <=48, <=6 prefix segments, <=6 suffixes) — still bounded,
- * perf-probed in lane A. The generic camel/acronym suffix
- * and the camel stem are case-sensitive ((?-i:...) under
- * the gi forms): under gi alone [A-Z] matches lowercase and
- * author/secretary partition into suffix segments. */
-const DISK_CRED_STEM = String.raw`pass[\s_-]?(?:phrase|word|wd|code|key)|authenticator|authorization|auth|credentials?|signature|(?:private|public|master|encryption|signing|access|client|app|user|shared|api|secret|session|bearer|refresh|csrf|xsrf|preshared)[\s_-]?(?:key|token|secret|password|cookie)|key[\s_-]?(?:id|pair|store|file|tab|chain|ring)|session(?:[\s_-]?id)?|(?:verification|recovery|backup|security|access|unlock|reset|verify|one[\s_-]?time|two[\s_-]?factor|multi[\s_-]?factor)[\s_-]?code|onetimecode|twofactor|multifactor|token|secret|cookie|csrf|xsrf|jwt|bearer|digest|basic|mnemonic|seed|vault|nonce|cnonce|salt|wallet|recovery|backup|verification|refresh|2fa|mfa|pwd|psk|otp|pin`;
+ * perf-probed in lane A; labels beyond those caps and glued
+ * unknown suffixes (tokenfoo) are closed by the linear
+ * fallback scan below (scrubDiskFallbackLabels), not by
+ * raising caps again. The generic camel/acronym suffix and
+ * the camel stem are case-sensitive so author/secretary do
+ * not partition into suffix segments.
+ * REPAIR 2094 (CI 50203067723 Locks): the Go RE2 spelling
+ * (?-i:...) is a SyntaxError in older Node ("Invalid
+ * group") — inline modifiers are not portable JS, and
+ * \p{Lu} under the iu flags matches lowercase too (case
+ * folding), so neither spelling can carry case-sensitivity
+ * here. Instead the credential regexes run WITHOUT the i
+ * flag: every case-insensitive part (stem, middle, copula,
+ * placeholder) is expanded letter-by-letter to [xX] classes
+ * by ciPat, and the camel stem / camel+acronym+glued
+ * suffixes stay literal case-sensitive. Go keeps (?i) with
+ * (?-i:...) — same behaviour, each in its own dialect. */
+function ciPat(pat) {
+  let out = '';
+  let inClass = false;
+  for (let i = 0; i < pat.length; i++) {
+    const c = pat[i];
+    if (c === '\\') { out += c + pat[++i]; continue; }
+    if (c === '[') inClass = true;
+    else if (c === ']') inClass = false;
+    if (!inClass && c >= 'a' && c <= 'z') {
+      out += '[' + c + c.toUpperCase() + ']';
+    } else if (!inClass && c >= 'A' && c <= 'Z') {
+      out += '[' + c.toLowerCase() + c + ']';
+    } else out += c;
+  }
+  return out;
+}
+const DISK_CRED_STEM = ciPat(String.raw`pass[\s_-]?(?:phrase|word|wd|code|key)|authenticator|authorization|auth|credentials?|signature|(?:private|public|master|encryption|signing|access|client|app|user|shared|api|secret|session|bearer|refresh|csrf|xsrf|preshared)[\s_-]?(?:key|token|secret|password|cookie)|key[\s_-]?(?:id|pair|store|file|tab|chain|ring)|session(?:[\s_-]?id)?|(?:verification|recovery|backup|security|access|unlock|reset|verify|one[\s_-]?time|two[\s_-]?factor|multi[\s_-]?factor)[\s_-]?code|onetimecode|twofactor|multifactor|token|secret|cookie|csrf|xsrf|jwt|bearer|digest|basic|mnemonic|seed|vault|nonce|cnonce|salt|wallet|recovery|backup|verification|refresh|2fa|mfa|pwd|psk|otp|pin`);
 const DISK_CRED_STEM_CAMEL = String.raw`Passphrase|Password|Passwd|Passcode|Passkey|Authorization|Authenticator|Credentials|Credential|Signature|PrivateKey|PublicKey|MasterKey|EncryptionKey|SigningKey|AccessKey|ClientKey|ApiKey|SecretKey|KeyId|KeyID|KeyPair|KeyStore|VerificationCode|RecoveryCode|BackupCode|SecurityCode|AccessCode|UnlockCode|ResetCode|VerifyCode|OneTimeCode|TwoFactorCode|MultiFactorCode|Token|Secret|Cookie|Auth|Session|Jwt|Bearer|Digest|Basic|Mnemonic|Seed|Vault|Nonce|Salt|Wallet|Recovery|Backup|Verification|Refresh`;
-const DISK_CRED_SUFFIX = String.raw`(?:[_-][A-Za-z][A-Za-z0-9]{0,47}|(?-i:[A-Z][a-z0-9]{1,47})|(?-i:[A-Z]{1,32})|(?-i:key|value|id|token|secret|password|passwd|cookie|auth|session|code|hash|string|text|field|header|data|answer|type|expiry|expiration|phrase|word|name|label|content|payload|body|material|bytes|hint|question|credential|credentials|signature|jwt|bearer|digest|basic|seed|mnemonic|vault|nonce|salt|refresh|s)){1,6}`;
-/* Separate (?-i:...) per camel stem: V8's modifier group
- * does not apply cleanly across alternation (author matched
- * as auth+or); RE2 in Go applies it to the whole group, so
- * scrub.go keeps the grouped form — behaviour is identical. */
-const DISK_CRED_STEM_CAMEL_CS = DISK_CRED_STEM_CAMEL.split('|')
-  .map((w) => '(?-i:' + w + ')').join('|');
-const DISK_CRED_LABEL = String.raw`(?:(?:[A-Za-z0-9]{1,48}[_ -]){1,6}(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?|[A-Za-z][a-z0-9]{0,47}(?:(?-i:[A-Z])[a-z0-9]{0,47}){0,5}?(?:${DISK_CRED_STEM_CAMEL_CS})(?:${DISK_CRED_SUFFIX})?|(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?)`;
+const DISK_CRED_SUFFIX = String.raw`(?:[_-][A-Za-z][A-Za-z0-9]{0,47}|[A-Z](?:[a-z]|[0-9]){1,47}|[A-Z]{1,32}|key|value|id|token|secret|password|passwd|cookie|auth|session|code|hash|string|text|field|header|data|answer|type|expiry|expiration|phrase|word|name|label|content|payload|body|material|bytes|hint|question|credential|credentials|signature|jwt|bearer|digest|basic|seed|mnemonic|vault|nonce|salt|refresh|s){1,6}`;
+const DISK_CRED_LABEL = String.raw`(?:(?:[A-Za-z0-9]{1,48}[_ -]){1,6}(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?|[A-Za-z][a-z0-9]{0,47}(?:[A-Z][a-z0-9]{0,47}){0,5}?(?:${DISK_CRED_STEM_CAMEL})(?:${DISK_CRED_SUFFIX})?|(?:${DISK_CRED_STEM})(?:${DISK_CRED_SUFFIX})?)`;
 /* Middle noun + copula shared by the assign and space forms
  * (token string is …, secret answer is …, credentials are
  * …). Mirrored in scrub.go. */
-const DISK_CRED_MIDDLE = String.raw`key|value|id|token|cookie|string|text|field|header|data|answer|type|expiry|phrase|word|code|hash|name|label|content`;
-const DISK_CRED_COPULA = String.raw`is|was|are|were|equals`;
+const DISK_CRED_MIDDLE = ciPat(String.raw`key|value|id|token|cookie|string|text|field|header|data|answer|type|expiry|phrase|word|code|hash|name|label|content`);
+const DISK_CRED_COPULA = ciPat(String.raw`is|was|are|were|equals`);
 const DISK_SCRUB_RES = [
   [/\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s'")]+/gi, '[url]'],
   /* REPAIR 2091 (Medium 6): fail-closed classes the fast
@@ -516,7 +539,7 @@ const DISK_SCRUB_RES = [
  * (xxxx..._token is <value>) is itself a 40+ token run, and
  * redacting the label first left the value standing. */
 const DISK_SCRUB_CRED_ASSIGN_RE = new RegExp(
-  String.raw`(["']?\b(?:${DISK_CRED_LABEL})\b["']?(?:\s+(?:${DISK_CRED_MIDDLE}))?["']?(?:\s+(?:${DISK_CRED_COPULA}))?["']?\s*[:=]\s*)(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[^\s"',;\]}]+)`, 'gi');
+  String.raw`(["']?\b(${DISK_CRED_LABEL})\b["']?(?:\s+(${DISK_CRED_MIDDLE}))?["']?(?:\s+(?:${DISK_CRED_COPULA}))?["']?\s*[:=]\s*)(\[(?:${ciPat('redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone')})\]|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[^\s"',;\]}]+)`, 'g');
 /* Cheap superset gate (Go credentialGateRE mirrors it): every
  * label in the grammar contains one of these stem substrings,
  * so a stem-free line (the common log line, and the shaped
@@ -567,20 +590,145 @@ const DISK_SCRUB_DIAG_VALUES = new Set(('expires expired required invalid ' +
   'blocked allowed permitted forbidden were equals token secret password ' +
   'cookie session auth credential credentials signature jwt seed mnemonic ' +
   'vault nonce salt wallet recovery backup verification refresh string ' +
-  'text data answer expiry phrase word label content hash').split(' '));
+  'text data answer expiry phrase word label content hash ' +
+  'complete completed scheduled planted done finished').split(' '));
 /* Diagnostic-value judgement shared by the assign and space
  * forms (Go isDiagnosticValue mirrors it): a quoted value is
- * never diagnostic; a bare diagnostic word or a plain number
- * (token_count=5) is prose, anything else is the secret. */
-function isDiskDiagValue(value, assign) {
+ * never diagnostic; a bare diagnostic word is prose.
+ * REPAIR 2094 (rescan 63e08d4 L1): a plain number is NOT
+ * diagnostic by itself — the old guard applied to every
+ * label, so otp is 123456 / pin=1234 / verification_code:
+ * 654321 / password is 12345678 leaked on disk/Go while
+ * export redacted them. A number is diagnostic only when
+ * the label (or its middle noun) names a diagnostic field
+ * — token_count=5, token_only=false, session_state=…,
+ * otp_attempts=3, pin_length=4, token_expiry=<ts> stay
+ * prose (task rule: token_count=5 stays); a pure secret
+ * label with a numeric value is the secret. */
+const DISK_DIAG_SUFFIXES = new Set(('count only state status attempts ' +
+  'attempt length size total limit limits rate window retries retry ' +
+  'errors failures failure version index age ttl duration timeout ' +
+  'interval offset expiry expiration type').split(' '));
+function diskLabelParts(label) {
+  const parts = [];
+  for (const seg of String(label || '').split(/[^A-Za-z0-9]+/)) {
+    if (!seg) continue;
+    for (const part of seg
+      .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(' ')) {
+      parts.push(part.toLowerCase());
+    }
+  }
+  return parts;
+}
+function isDiskDiagContext(label, sep) {
+  const parts = diskLabelParts(label);
+  if (parts.length && DISK_DIAG_SUFFIXES.has(parts[parts.length - 1])) {
+    return true;
+  }
+  for (const word of String(sep || '').toLowerCase().split(/[^a-z]+/)) {
+    if (DISK_DIAG_SUFFIXES.has(word)) return true;
+  }
+  return false;
+}
+function isDiskDiagValue(value, assign, label, sep) {
   if (!value || value[0] === '"' || value[0] === "'") return false;
-  const bare = value.replace(/[. =]+$/, '');
+  if (/^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$/i
+    .test(value)) return true;
+  const bare = value.replace(/[. =,]+$/, '');
   /* Assign form: Authorization: Bearer <value> — the scheme
    * word is part of the credential, never diagnostic there
    * (Go parity); the space form keeps it as prose. */
   if (assign && /^(?:bearer|basic|digest)$/i.test(bare)) return false;
-  return /^\d+(?:\.\d+)?$/.test(bare) ||
-    DISK_SCRUB_DIAG_VALUES.has(bare.toLowerCase());
+  if (DISK_SCRUB_DIAG_VALUES.has(bare.toLowerCase())) return true;
+  return /^[-+]?\d[\d,]*(?:\.\d+)?$/.test(bare) &&
+    isDiskDiagContext(label, sep);
+}
+/* REPAIR 2094 (rescan 63e08d4 L1 caps): labels beyond the
+ * grammar caps — 7+ prefix segments (a_b_c_d_e_f_g_token),
+ * a >48-char segment, 7+ suffixes (token_a_b_c_d_e_f_g),
+ * camel chains past the caps — and glued unknown suffixes
+ * (tokenfoo) leaked on disk/Go while export redacted them.
+ * Raising caps again only moves the leak; this linear
+ * fallback scan closes the class: every single-token label
+ * (joined/camel/glued, any segment count or length) is
+ * judged by its parts — a stem part, a stem compound, or a
+ * stem glued to a non-prose suffix/prefix qualifies — and
+ * its separator+value is then judged exactly like the main
+ * forms. Known prose derivations stay prose (author,
+ * secretary, tokenizer, seedling, basically, hairpin …):
+ * deny-by-default like export, with the prose exceptions
+ * named. Mirrored in scrub.go (scrubFallbackLabels). */
+const DISK_FALLBACK_STEM_PARTS = new Set(('passphrase password passwd ' +
+  'passcode passkey authorization authenticator credentials credential ' +
+  'signature token secret cookie session csrf xsrf jwt bearer digest ' +
+  'basic mnemonic seed vault nonce cnonce salt wallet recovery backup ' +
+  'verification refresh pwd psk otp pin 2fa mfa auth').split(' '));
+const DISK_FALLBACK_COMPOUNDS = new Set(('privatekey publickey ' +
+  'masterkey encryptionkey signingkey accesskey clientkey appkey ' +
+  'userkey sharedkey apikey secretkey sessionkey bearerkey refreshkey ' +
+  'csrfkey xsrfkey presharedkey keyid keypair keystore keyfile keytab ' +
+  'keychain keyring passphrase password passcode passkey securitycode ' +
+  'accesscode unlockcode resetcode verifycode onetimecode ' +
+  'twofactorcode multifactorcode sessionid').split(' '));
+const DISK_FALLBACK_GLUED_STEMS = ('authorization authenticator ' +
+  'credentials credential passphrase signature verification password ' +
+  'passcode passkey recovery mnemonic refresh session cookie secret ' +
+  'bearer digest wallet backup token vault nonce cnonce basic seed ' +
+  'salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa').split(' ');
+const DISK_FALLBACK_PROSE_WORDS = new Set(('assault basalt saltwater ' +
+  'hairpin kingpin linchpin clothespin linseed flaxseed birdseed ' +
+  'pinpoint pinpoints pinterest pinata').split(' '));
+const DISK_FALLBACK_PROSE_SUFFIXES = new Set(('s es ed d ing er ers ' +
+  'est ly ness ity ities or ors ary aries ive ively izer izers ize ' +
+  'ized izing ism ist less ful able ible al ally ic ical ion ions ' +
+  'ation ations ment ments ority entic enticate enticated entication ' +
+  'orize orized orizes orizing orization ling y ned ning').split(' '));
+function diskFallbackLabelQualifies(token) {
+  const parts = diskLabelParts(token);
+  for (let i = 0; i < parts.length; i++) {
+    if (DISK_FALLBACK_STEM_PARTS.has(parts[i])) return true;
+    if (i + 1 < parts.length &&
+        DISK_FALLBACK_COMPOUNDS.has(parts[i] + parts[i + 1])) return true;
+  }
+  for (const seg of token.split(/[_-]+/)) {
+    const lower = seg.toLowerCase();
+    if (DISK_FALLBACK_PROSE_WORDS.has(lower)) continue;
+    for (const stem of DISK_FALLBACK_GLUED_STEMS) {
+      if (lower.length > stem.length && lower.startsWith(stem) &&
+          !DISK_FALLBACK_PROSE_SUFFIXES.has(lower.slice(stem.length))) {
+        return true;
+      }
+      if (lower.length > stem.length && lower.endsWith(stem) &&
+          !DISK_FALLBACK_PROSE_SUFFIXES.has(
+            lower.slice(0, lower.length - stem.length))) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+const DISK_FALLBACK_TOKEN_RE = /[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*/g;
+const DISK_FALLBACK_SEP_RE = new RegExp(String.raw`^(["']?(?:\s+(?:(?:${DISK_CRED_COPULA})\s+(?:${DISK_CRED_MIDDLE})\s+|(?:${DISK_CRED_MIDDLE})(?:\s+(?:${DISK_CRED_COPULA})\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:${DISK_CRED_COPULA})\s*[:=]?\s+|\s*[:=]\s*)?|[:=]\s*))(\[(?:${ciPat('redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone')})\]|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$)|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`);
+function scrubDiskFallbackLabels(text) {
+  let out = '';
+  let last = 0;
+  DISK_FALLBACK_TOKEN_RE.lastIndex = 0;
+  let m;
+  while ((m = DISK_FALLBACK_TOKEN_RE.exec(text)) !== null) {
+    const token = m[0];
+    const end = m.index + token.length;
+    if (!diskFallbackLabelQualifies(token)) continue;
+    const rest = text.slice(end);
+    const sep = DISK_FALLBACK_SEP_RE.exec(rest);
+    if (!sep) continue;
+    const value = sep[2];
+    if (isDiskDiagValue(value, /[:=]/.test(sep[1]), token, sep[1])) continue;
+    out += text.slice(last, end) + sep[1] + '[redacted]';
+    last = end + sep[0].length;
+    DISK_FALLBACK_TOKEN_RE.lastIndex = last;
+  }
+  return out + text.slice(last);
 }
 /* REPAIR 2094 (rescan 2093 L3): the separator may carry a
  * middle noun AND a copula/colon — `secret key is <value>`,
@@ -598,7 +746,7 @@ function isDiskDiagValue(value, assign) {
  * authToken, tokenValue, client_secret) leaked the same
  * way — the label grammar above covers the whole family. */
 const DISK_SCRUB_CRED_SPACE_RE = new RegExp(
-  String.raw`\b(${DISK_CRED_LABEL})(\s+(?:(?:${DISK_CRED_COPULA})\s+(?:${DISK_CRED_MIDDLE})\s+|(?:${DISK_CRED_MIDDLE})(?:\s+(?:${DISK_CRED_COPULA})\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:${DISK_CRED_COPULA})\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`, 'gi');
+  String.raw`\b(${DISK_CRED_LABEL})(\s+(?:(?:${DISK_CRED_COPULA})\s+(?:${DISK_CRED_MIDDLE})\s+|(?:${DISK_CRED_MIDDLE})(?:\s+(?:${DISK_CRED_COPULA})\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:${DISK_CRED_COPULA})\s*[:=]?\s+|[:=]\s*)?)("[^"]*(?:"|$)|'[^']*(?:'|$)|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`, 'g');
 const DISK_SCRUB_DEST_SPACE_RE =
   /\b(dial|dialing|exit|lookup)((?:\s*[:=]\s*|\s+(?:(?:to|via|through|tcp|udp|node|host|server|endpoint|is)\s+){0,2}))([A-Za-z0-9][A-Za-z0-9._-]{1,})(:\d{1,5})?/gi;
 /* REPAIR 2094 (rescan 2093 M1): the disk sample is capped
@@ -626,13 +774,15 @@ function scrubChildLineForDisk(text) {
   for (const [re, rep] of DISK_SCRUB_RES) out = out.replace(re, rep);
   if (DISK_SCRUB_CRED_GATE_RE.test(out)) {
     out = out.replace(DISK_SCRUB_CRED_ASSIGN_RE,
-      (m, prefix, value) => isDiskDiagValue(value, true) ? m : prefix + '[redacted]');
+      (m, prefix, label, middle, value) =>
+        isDiskDiagValue(value, true, label, middle) ? m : prefix + '[redacted]');
     out = out.replace(DISK_SCRUB_CRED_SPACE_RE, (m, label, sep, value) =>
     /* Trailing = trimmed: the assign rule already redacted
      * secret key=<value> to secret key=[redacted]; re-judging
      * value key= as a secret mangled it to secret
      * [redacted][redacted] (idempotence, Go parity). */
-      isDiskDiagValue(value) ? m : label + sep + '[redacted]');
+      isDiskDiagValue(value, false, label, sep) ? m : label + sep + '[redacted]');
+    out = scrubDiskFallbackLabels(out);
   }
   /* No trailing \b (2094): a 40+ token run ending in -/_/=
    * backtracked from every word-boundary start inside it.

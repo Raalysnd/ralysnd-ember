@@ -955,15 +955,45 @@ if (app.isPackaged && process.argv.includes('--uninstall-cleanup')) {
    * mkdtemp (unpredictable suffix, no pid guessing / junction
    * planting) + the runCleanup wrapper deletes it after the
    * duties, and Inno sweeps the same prefix after Exec as the
-   * backstop for handles Chromium still holds at exit. */
+   * backstop for handles Chromium still holds at exit.
+   * REPAIR 2094 (rescan 63e08d4 L2): that elevated Inno sweep
+   * must never DelTree an arbitrary same-named folder, so a
+   * profile WE created carries an ownership marker (magic +
+   * pid + local creation stamp + profile name) and Inno
+   * refuses anything without it, anything reparse-pointed,
+   * and anything young/pre-existing or still owned by a live
+   * cleanup pid. The marker is written ONLY into a directory
+   * this process exclusively created (mkdtemp, or the pid
+   * fallback's mkdirSync succeeding) — never into a
+   * pre-existing folder, which could be foreign/planted and
+   * must not become sweep-eligible by our hand. */
+  const writeCleanupProfileMarker = (dir) => {
+    try {
+      const now = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      const stamp = now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' +
+        pad(now.getDate()) + ' ' + pad(now.getHours()) + ':' +
+        pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+      fs.writeFileSync(path.join(dir, 'ember-cleanup-profile.marker'),
+        'Ralysnd Ember uninstall cleanup profile\n' +
+        'pid=' + process.pid + '\n' +
+        'created=' + stamp + '\n' +
+        'profile=' + path.basename(dir) + '\n',
+        { flag: 'wx' });
+    } catch { /* no marker: Inno sweep fails closed, wrapper still deletes */ }
+  };
   try {
     cleanupTempProfileDir = fs.mkdtempSync(path.join(os.tmpdir(),
       'ralysnd-ember-uninstall-cleanup-'));
+    writeCleanupProfileMarker(cleanupTempProfileDir);
     app.setPath('userData', cleanupTempProfileDir);
   } catch {
     try {
       cleanupTempProfileDir = path.join(os.tmpdir(),
         'ralysnd-ember-uninstall-cleanup-' + process.pid);
+      let createdByUs = false;
+      try { fs.mkdirSync(cleanupTempProfileDir); createdByUs = true; } catch {}
+      if (createdByUs) writeCleanupProfileMarker(cleanupTempProfileDir);
       app.setPath('userData', cleanupTempProfileDir);
     } catch { cleanupTempProfileDir = null; }
   }

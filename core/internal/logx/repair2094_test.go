@@ -288,3 +288,93 @@ func TestScrubLogLineSuffixStemCapsForms(t *testing.T) {
 		}
 	}
 }
+
+// REPAIR 2094 (rescan 63e08d4 L1): a plain number was
+// diagnostic for EVERY label, so otp is 123456 / pin=1234 /
+// verification_code: 654321 / password is 12345678 leaked
+// in Go and on disk while export redacted them; labels
+// beyond the grammar caps (7+ prefix segments, >48-char
+// segment, 7+ suffixes, glued tokenfoo) leaked the same
+// way. Numeric is diagnostic only for a diagnostic field
+// (token_count=5 stays prose); beyond-cap/glued labels
+// close via the linear fallback scan. JS side locked in
+// repair2094-laneA-stub-test.cjs.
+func TestScrubLogLineNumericAndCapsForms(t *testing.T) {
+	for _, line := range []string{
+		"otp is 123456", "otp: 123456", "otp=123456",
+		"pin is 1234", "pin=1234", "pin: 1234",
+		"verification_code is 654321", "verification_code: 654321",
+		"password is 12345678", "token is 123456",
+		"secret is 123456", "password is 1234.5", "token is 3.14",
+		"pin is -1234", "pin=1,234", "key_id=12345",
+		`{"verification_code":654321}`, `pin: "1234"`,
+	} {
+		got := scrubLogLine(line)
+		for _, secret := range []string{"123456", "1234", "654321", "3.14"} {
+			if strings.Contains(got, secret) {
+				t.Errorf("scrub %q leaked %q: %q", line, secret, got)
+			}
+		}
+	}
+	labels := []string{
+		"a_b_c_d_e_f_g_token", "token_a_b_c_d_e_f_g", "tokenfoo",
+		"footoken", strings.Repeat("x", 60) + "_token",
+		"token_" + strings.Repeat("y", 60),
+		"myVeryLongCustomPrefixTokenStringValue",
+		strings.Repeat("aB", 10) + "Token",
+	}
+	for _, label := range labels {
+		for _, line := range []string{
+			label + " is abc123secret",
+			label + ": abc123secret",
+			label + "=abc123secret",
+			label + " abc123secret",
+			`{"` + label + `":"abc123secret"}`,
+		} {
+			if got := scrubLogLine(line); strings.Contains(got, "abc123secret") {
+				t.Errorf("scrub %q leaked: %q", line, got)
+			}
+		}
+	}
+	cases := map[string]string{
+		`token_count=5`:              `token_count=5`,
+		`token count is 5`:           `token count is 5`,
+		`token_only=false`:           `token_only=false`,
+		`session_state=connected`:    `session_state=connected`,
+		`otp_attempts=3`:             `otp_attempts=3`,
+		`pin_length=4`:               `pin_length=4`,
+		`token type is 2`:            `token type is 2`,
+		`token expiry is 1735689600`: `token expiry is 1735689600`,
+		`author is alice`:            `author is alice`,
+		`secretary is alice`:         `secretary is alice`,
+		`tokenizer is ready`:         `tokenizer is ready`,
+		`seed is planted`:            `seed is planted`,
+		`backup is complete`:         `backup is complete`,
+		`refresh is scheduled`:       `refresh is scheduled`,
+		`shipping is fast`:           `shipping is fast`,
+		`hairpin is bent`:            `hairpin is bent`,
+		`seedling is green`:          `seedling is green`,
+		`basically is fine`:          `basically is fine`,
+		`exit code 1`:                `exit code 1`,
+	}
+	for in, want := range cases {
+		if got := scrubLogLine(in); got != want {
+			t.Errorf("scrub %q:\n got %q\nwant %q", in, got, want)
+		}
+	}
+	for name, line := range map[string]string{
+		"fallback": strings.Repeat("a_b_c_d_e_f_g_token is abc123tok ", 60),
+		"glued":    strings.Repeat("tokenfoo is abc123tok ", 80),
+	} {
+		start := time.Now()
+		for i := 0; i < 20; i++ {
+			scrubLogLine(line)
+		}
+		if ms := time.Since(start).Milliseconds(); ms > 2000 {
+			t.Errorf("scrub perf %s: 20 lines took %dms", name, ms)
+		}
+		if strings.Contains(scrubLogLine(line), "abc123tok") {
+			t.Errorf("scrub %s shape leaked secret", name)
+		}
+	}
+}

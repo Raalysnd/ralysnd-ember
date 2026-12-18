@@ -297,6 +297,65 @@ async function main() {
        iss.includes('Name: "{app}\\uninstall-cleanup.log"'),
       'L3 Inno: evidence log deleted with a successful uninstall (no leaves-behind)');
   }
+
+  /* L2 (rescan 63e08d4): the elevated Inno sweep must not
+   * DelTree an arbitrary same-named %TEMP% folder. Pins:
+   * main.js writes the ownership marker only into a dir it
+   * exclusively created; Inno requires marker proof (magic
+   * + pid + created + exact profile name), refuses reparse
+   * points at the root and anywhere inside, keeps a folder
+   * whose marker pid is alive, age-gates pre-existing
+   * folders (snapshot before Exec), and re-proves
+   * immediately before DelTree. */
+  {
+    const fs = require('fs');
+    const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'main.js'), 'utf8');
+    ok(mainSrc.includes("'ember-cleanup-profile.marker'") &&
+       mainSrc.includes("'Ralysnd Ember uninstall cleanup profile\\n'") &&
+       mainSrc.includes("'pid=' + process.pid") &&
+       mainSrc.includes("'created=' + stamp") &&
+       mainSrc.includes("'profile=' + path.basename(dir)") &&
+       mainSrc.includes("{ flag: 'wx' }"),
+      'L2 main.js: cleanup profile carries ownership marker (magic+pid+created+profile, exclusive create)');
+    ok(mainSrc.includes('writeCleanupProfileMarker(cleanupTempProfileDir)') &&
+       mainSrc.includes('fs.mkdirSync(cleanupTempProfileDir); createdByUs = true') &&
+       mainSrc.includes('if (createdByUs) writeCleanupProfileMarker(cleanupTempProfileDir)'),
+      'L2 main.js: marker only in a self-created dir (mkdtemp / exclusive mkdir), never a pre-existing folder');
+    const iss = fs.readFileSync(path.join(__dirname, '..', '..',
+      'app', 'windows', 'installer', 'firefox-vpn.iss'), 'utf8');
+    ok(iss.includes('function CleanupProfileMarkerProof(') &&
+       iss.includes("'ember-cleanup-profile.marker'") &&
+       iss.includes("Lines[0] <> 'Ralysnd Ember uninstall cleanup profile'") &&
+       iss.includes("Copy(Lines[I], 9, MaxInt) <> Name"),
+      'L2 Inno: sweep requires the ownership marker naming this exact folder');
+    ok(iss.includes('(Attributes and $400) <> 0') &&
+       iss.includes('function CleanupProfileTreeHasReparse(') &&
+       iss.includes('(FindRec.Attributes and $400) <> 0'),
+      'L2 Inno: reparse point/junction refused at the root and anywhere inside the tree');
+    ok(iss.includes('function CleanupProfileProcessAlive(') &&
+       iss.includes("external 'OpenProcess@kernel32.dll stdcall'") &&
+       iss.includes('CleanupProfileProcessAlive(Pid) and (AgeSec < 86400)'),
+      'L2 Inno: live marker pid (concurrent cleanup) keeps the folder');
+    ok(iss.includes('procedure SnapshotCleanupTempProfiles;') &&
+       iss.includes('CleanupTempProfilesBefore') &&
+       iss.includes('(not IsNew) and (AgeSec < 3600)'),
+      'L2 Inno: pre-existing folders are age-gated (3600s), snapshot distinguishes this run\'s own');
+    const snapAt = iss.indexOf('SnapshotCleanupTempProfiles;', iss.indexOf('procedure RunUninstallCleanup;'));
+    const execAt = iss.indexOf("RunServiceUninstall(ExpandConstant('{app}\\{#AppExe}')", iss.indexOf('procedure RunUninstallCleanup;'));
+    const sweepAt = iss.indexOf('SweepCleanupTempProfiles;', iss.indexOf('procedure RunUninstallCleanup;'));
+    ok(snapAt > 0 && execAt > snapAt && sweepAt > execAt,
+      'L2 Inno: snapshot before cleanup Exec, sweep after it (finally)');
+    const sweepBody = iss.slice(iss.indexOf('procedure SweepCleanupTempProfiles;'),
+      iss.indexOf('procedure RunUninstallCleanup;'));
+    ok(sweepBody.includes('CleanupProfileSweepEligible(Dir, FindRec.Name,') &&
+       sweepBody.includes('NOT swept on re-check') &&
+       sweepBody.indexOf('CleanupProfileSweepEligible(Dir, Stale[I],') >= 0 &&
+       sweepBody.indexOf('CleanupProfileSweepEligible(Dir, Stale[I],') <
+         sweepBody.indexOf('DelTree(Dir, True, True, True)'),
+      'L2 Inno: eligibility re-proved immediately before the elevated DelTree');
+    ok(!/DelTree\(Stale\[I\]/.test(iss),
+      'L2 Inno: no unguarded DelTree of a name-matched stale folder remains');
+  }
   console.log(count + ' checks, ' + fails + ' fails');
   process.exit(fails ? 1 : 0);
 }

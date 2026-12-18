@@ -76,7 +76,7 @@ var (
 	// the host disk scrubber) or a run without whitespace,
 	// quotes, or the delimiters that end a field in log lines
 	// and JSON.
-	credentialRE = regexp.MustCompile(`(?i)(["']?\b(?:` + credentialLabelPattern + `)["']?(?:\s+(?:` + credentialMiddlePattern + `))?["']?(?:\s+(?:` + credentialCopulaPattern + `))?["']?\s*[:=]\s*)(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"[^"]*"?|'[^']*'?|[^\s"',;\]}]+)`)
+	credentialRE = regexp.MustCompile(`(?i)(["']?\b(` + credentialLabelPattern + `)["']?(?:\s+(` + credentialMiddlePattern + `))?["']?(?:\s+(?:` + credentialCopulaPattern + `))?["']?\s*[:=]\s*)(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"[^"]*"?|'[^']*'?|[-+]?\d{1,3}(?:,\d{3})+(?:\.\d+)?|[^\s"',;\]}]+)`)
 	// credentialSpaceRE is the bare space-separated form
 	// ("token abc123"). REPAIR 2094 (rescan 2093 L3): the
 	// separator may carry a middle noun and a copula/colon —
@@ -91,7 +91,7 @@ var (
 	// is missing" and "auth_token is missing" stay readable
 	// while any other value after the label redacts, quoted
 	// values outright.
-	credentialSpaceRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:(?:` + credentialCopulaPattern + `)\s+(?:` + credentialMiddlePattern + `)\s+|(?:` + credentialMiddlePattern + `)(?:\s+(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|[:=]\s*)?)("[^"]*"?|'[^']*'?|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`)
+	credentialSpaceRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:(?:` + credentialCopulaPattern + `)\s+(?:` + credentialMiddlePattern + `)\s+|(?:` + credentialMiddlePattern + `)(?:\s+(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|[:=]\s*)?)("[^"]*"?|'[^']*'?|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`)
 	// credentialExplicitRE is the explicit-separator form:
 	// the separator itself names the value ("secretKey value
 	// is abc123s", "secret is key hunter2", "token value
@@ -103,7 +103,7 @@ var (
 	// digit-or-symbol guard leaked purely alphabetic values).
 	// A quoted value is redacted outright, unterminated
 	// included (fail-closed, JS parity).
-	credentialExplicitRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:(?:` + credentialCopulaPattern + `)\s+(?:` + credentialMiddlePattern + `)\s+|(?:` + credentialMiddlePattern + `)(?:\s+(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|[:=]\s*))("[^"]*"?|'[^']*'?|[A-Za-z0-9][A-Za-z0-9_\-./+=~%]*)`)
+	credentialExplicitRE = regexp.MustCompile(`(?i)\b(` + credentialLabelPattern + `)(\s+(?:(?:` + credentialCopulaPattern + `)\s+(?:` + credentialMiddlePattern + `)\s+|(?:` + credentialMiddlePattern + `)(?:\s+(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:` + credentialCopulaPattern + `)\s*[:=]?\s+|[:=]\s*))("[^"]*"?|'[^']*'?|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`)
 	// credentialGateRE is a cheap superset pre-check: every
 	// label in the grammar contains one of these stem
 	// substrings, so a line without any of them (the common
@@ -130,6 +130,7 @@ func scrubCredentialLabels(s string) string {
 	s = scrubAssignForm(s)
 	s = scrubSpaceForm(credentialExplicitRE, s)
 	s = scrubSpaceForm(credentialSpaceRE, s)
+	s = scrubFallbackLabels(s)
 	return s
 }
 
@@ -146,7 +147,12 @@ func scrubAssignForm(s string) string {
 	last := 0
 	for _, m := range matches {
 		b.WriteString(s[last:m[0]])
-		if isDiagnosticValue(s[m[4]:m[5]], true) {
+		// m: [full, prefix, label, middle, value] index pairs.
+		middle := ""
+		if m[6] >= 0 {
+			middle = s[m[6]:m[7]]
+		}
+		if isDiagnosticValue(s[m[8]:m[9]], true, s[m[4]:m[5]], middle) {
 			b.WriteString(s[m[0]:m[1]])
 		} else {
 			b.WriteString(s[m[2]:m[3]])
@@ -175,7 +181,7 @@ func scrubSpaceForm(re *regexp.Regexp, s string) string {
 	for _, m := range matches {
 		// m: [full, label, separator, value] index pairs.
 		b.WriteString(s[last:m[0]])
-		if isDiagnosticValue(s[m[6]:m[7]], false) {
+		if isDiagnosticValue(s[m[6]:m[7]], false, s[m[2]:m[3]], s[m[4]:m[5]]) {
 			b.WriteString(s[m[0]:m[1]])
 		} else {
 			b.WriteString(s[m[2]:m[3]])
@@ -229,48 +235,226 @@ func scrubLogLine(s string) string {
 // Keep the two lists in sync.
 var diagnosticValues = func() map[string]bool {
 	m := make(map[string]bool)
-	for _, w := range strings.Fields(`expires expired required invalid missing failed failure changed reset strength auth authentication mode check checks policy consent banner started closed opened established locked unlocked enabled disabled accepted denied timeout ok success successful ready available unavailable present absent found set unset empty none null true false is was are the a an not no for to of in on at by with from this that it its new old current valid verified verification login user username account service services file files key keys value values length count type name id code status error errors attempt attempts retry retries limit limits window windows bucket buckets rate rates header headers field fields based using used use uses point points node nodes host hosts server servers endpoint endpoints relay relays list lists total version result results reason reasons path paths interface adapter route routes table tables names ids types address addresses resolved resolving connecting connected disconnected online offline unknown exit exits dial dialing via through without tcp udp http https socks proxy proxies tunnel tunnels link links hop hops peer peers gateway gateways dns ip ipv4 ipv6 port ports latency ping pings ms second seconds minute minutes state states phase phases rotation rotated management generation derivation exchange agreement refresh refreshed renewal renew correct incorrect wrong basic bearer digest balance sealed unsealed strict relaxed enforced optional mandatory always never auto manual default custom primary secondary active inactive healthy unhealthy pending open granted blocked allowed permitted forbidden were equals token secret password cookie session auth credential credentials signature jwt seed mnemonic vault nonce salt wallet recovery backup verification refresh string text data answer expiry phrase word label content hash`) {
+	for _, w := range strings.Fields(`expires expired required invalid missing failed failure changed reset strength auth authentication mode check checks policy consent banner started closed opened established locked unlocked enabled disabled accepted denied timeout ok success successful ready available unavailable present absent found set unset empty none null true false is was are the a an not no for to of in on at by with from this that it its new old current valid verified verification login user username account service services file files key keys value values length count type name id code status error errors attempt attempts retry retries limit limits window windows bucket buckets rate rates header headers field fields based using used use uses point points node nodes host hosts server servers endpoint endpoints relay relays list lists total version result results reason reasons path paths interface adapter route routes table tables names ids types address addresses resolved resolving connecting connected disconnected online offline unknown exit exits dial dialing via through without tcp udp http https socks proxy proxies tunnel tunnels link links hop hops peer peers gateway gateways dns ip ipv4 ipv6 port ports latency ping pings ms second seconds minute minutes state states phase phases rotation rotated management generation derivation exchange agreement refresh refreshed renewal renew correct incorrect wrong basic bearer digest balance sealed unsealed strict relaxed enforced optional mandatory always never auto manual default custom primary secondary active inactive healthy unhealthy pending open granted blocked allowed permitted forbidden were equals token secret password cookie session auth credential credentials signature jwt seed mnemonic vault nonce salt wallet recovery backup verification refresh string text data answer expiry phrase word label content hash complete completed scheduled planted done finished`) {
 		m[w] = true
 	}
 	return m
 }()
 
-// isDiagnosticValue reports whether a space-separated value
-// after a credential label is a diagnostic word rather than a
-// secret. A quoted value is never diagnostic (fail-closed, JS
-// parity).
-func isDiagnosticValue(value string, assign bool) bool {
+// diagnosticSuffixes names a diagnostic field when it is
+// the label's last part (token_count, otp_attempts,
+// pin_length, token_expiry) or its middle noun (token type
+// is 2) — JS DISK_DIAG_SUFFIXES parity.
+var diagnosticSuffixes = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`count only state status attempts attempt length size total limit limits rate window retries retry errors failures failure version index age ttl duration timeout interval offset expiry expiration type`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// labelParts splits a label into lowercase parts on
+// non-alphanumerics and camel boundaries (JS diskLabelParts
+// parity): tokenCount -> [token count], a_b_token ->
+// [a b token], KeyID -> [key id].
+func labelParts(label string) []string {
+	var parts []string
+	for _, seg := range strings.FieldsFunc(label, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' ||
+			r >= '0' && r <= '9')
+	}) {
+		start := 0
+		for i := 1; i < len(seg); i++ {
+			prev, cur := seg[i-1], seg[i]
+			boundary := (prev >= 'a' && prev <= 'z' || prev >= '0' && prev <= '9') &&
+				cur >= 'A' && cur <= 'Z'
+			if !boundary && prev >= 'A' && prev <= 'Z' &&
+				cur >= 'A' && cur <= 'Z' && i+1 < len(seg) &&
+				seg[i+1] >= 'a' && seg[i+1] <= 'z' {
+				boundary = true
+			}
+			if boundary {
+				parts = append(parts, strings.ToLower(seg[start:i]))
+				start = i
+			}
+		}
+		parts = append(parts, strings.ToLower(seg[start:]))
+	}
+	return parts
+}
+
+func isDiagnosticContext(label, sep string) bool {
+	parts := labelParts(label)
+	if len(parts) > 0 && diagnosticSuffixes[parts[len(parts)-1]] {
+		return true
+	}
+	for _, word := range strings.FieldsFunc(strings.ToLower(sep),
+		func(r rune) bool { return r < 'a' || r > 'z' }) {
+		if diagnosticSuffixes[word] {
+			return true
+		}
+	}
+	return false
+}
+
+var numericValueRE = regexp.MustCompile(`^[-+]?\d[\d,]*(?:\.\d+)?$`)
+var placeholderValueRE = regexp.MustCompile(
+	`(?i)^\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]$`)
+
+// isDiagnosticValue reports whether a value after a
+// credential label is diagnostic prose rather than a
+// secret. A quoted value is never diagnostic (fail-closed,
+// JS parity). REPAIR 2094 (rescan 63e08d4 L1): a plain
+// number is NOT diagnostic by itself — the old guard
+// applied to every label, so otp is 123456 / pin=1234 /
+// verification_code: 654321 / password is 12345678 leaked
+// here and on disk while export redacted them. A number
+// is diagnostic only when the label (or middle noun) names
+// a diagnostic field: token_count=5, token_only=false,
+// otp_attempts=3, pin_length=4 stay prose.
+func isDiagnosticValue(value string, assign bool, label, sep string) bool {
 	if value == "" || value[0] == '"' || value[0] == '\'' {
 		return false
 	}
-	// Assign form: Authorization: Bearer <value> — the scheme
-	// word is part of the credential, never diagnostic there
-	// (JS isDiskDiagValue parity).
-	if assign {
-		switch strings.ToLower(strings.TrimRight(value, ".=")) {
-		case "bearer", "basic", "digest":
-			return false
-		}
+	if placeholderValueRE.MatchString(value) {
+		return true
 	}
 	// Trailing = trimmed: the assign rule already redacted
 	// secret key=<value> to secret key=****; re-judging value
 	// key= as a secret mangled it to secret ********.
-	bare := strings.TrimRight(value, ".=")
-	if diagnosticValues[strings.ToLower(bare)] {
-		return true
-	}
-	// A plain number is a diagnostic field (token_count=5),
-	// never the secret itself (JS isDiskDiagValue parity).
-	digits, dots := 0, 0
-	for i := 0; i < len(bare); i++ {
-		switch {
-		case bare[i] >= '0' && bare[i] <= '9':
-			digits++
-		case bare[i] == '.':
-			dots++
-		default:
+	bare := strings.TrimRight(value, ".=,")
+	// Assign form: Authorization: Bearer <value> — the scheme
+	// word is part of the credential, never diagnostic there
+	// (JS isDiskDiagValue parity).
+	if assign {
+		switch strings.ToLower(bare) {
+		case "bearer", "basic", "digest":
 			return false
 		}
 	}
-	return digits > 0 && dots <= 1
+	if diagnosticValues[strings.ToLower(bare)] {
+		return true
+	}
+	return numericValueRE.MatchString(bare) &&
+		isDiagnosticContext(label, sep)
+}
+
+// REPAIR 2094 (rescan 63e08d4 L1 caps): labels beyond the
+// grammar caps — 7+ prefix segments (a_b_c_d_e_f_g_token),
+// a >48-char segment, 7+ suffixes (token_a_b_c_d_e_f_g),
+// camel chains past the caps — and glued unknown suffixes
+// (tokenfoo) leaked here and on disk while export redacted
+// them. Raising caps again only moves the leak; this
+// linear fallback scan closes the class: every
+// single-token label (joined/camel/glued, any segment
+// count or length) is judged by its parts — a stem part, a
+// stem compound, or a stem glued to a non-prose
+// suffix/prefix qualifies — and its separator+value is
+// judged exactly like the main forms. Known prose
+// derivations stay prose (author, secretary, tokenizer,
+// seedling, basically, hairpin …). JS
+// scrubDiskFallbackLabels parity.
+var fallbackStemParts = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`passphrase password passwd passcode passkey authorization authenticator credentials credential signature token secret cookie session csrf xsrf jwt bearer digest basic mnemonic seed vault nonce cnonce salt wallet recovery backup verification refresh pwd psk otp pin 2fa mfa auth`) {
+		m[w] = true
+	}
+	return m
+}()
+var fallbackCompounds = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`privatekey publickey masterkey encryptionkey signingkey accesskey clientkey appkey userkey sharedkey apikey secretkey sessionkey bearerkey refreshkey csrfkey xsrfkey presharedkey keyid keypair keystore keyfile keytab keychain keyring passphrase password passcode passkey securitycode accesscode unlockcode resetcode verifycode onetimecode twofactorcode multifactorcode sessionid`) {
+		m[w] = true
+	}
+	return m
+}()
+var fallbackGluedStems = strings.Fields(`authorization authenticator credentials credential passphrase signature verification password passcode passkey recovery mnemonic refresh session cookie secret bearer digest wallet backup token vault nonce cnonce basic seed salt auth csrf xsrf jwt pwd psk otp pin 2fa mfa`)
+var fallbackProseWords = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`assault basalt saltwater hairpin kingpin linchpin clothespin linseed flaxseed birdseed pinpoint pinpoints pinterest pinata`) {
+		m[w] = true
+	}
+	return m
+}()
+var fallbackProseSuffixes = func() map[string]bool {
+	m := make(map[string]bool)
+	for _, w := range strings.Fields(`s es ed d ing er ers est ly ness ity ities or ors ary aries ive ively izer izers ize ized izing ism ist less ful able ible al ally ic ical ion ions ation ations ment ments ority entic enticate enticated entication orize orized orizes orizing orization ling y ned ning`) {
+		m[w] = true
+	}
+	return m
+}()
+
+func fallbackLabelQualifies(token string) bool {
+	parts := labelParts(token)
+	for i, part := range parts {
+		if fallbackStemParts[part] {
+			return true
+		}
+		if i+1 < len(parts) && fallbackCompounds[part+parts[i+1]] {
+			return true
+		}
+	}
+	for _, seg := range strings.FieldsFunc(token, func(r rune) bool {
+		return r == '_' || r == '-'
+	}) {
+		lower := strings.ToLower(seg)
+		if fallbackProseWords[lower] {
+			continue
+		}
+		for _, stem := range fallbackGluedStems {
+			if len(lower) > len(stem) && strings.HasPrefix(lower, stem) &&
+				!fallbackProseSuffixes[lower[len(stem):]] {
+				return true
+			}
+			if len(lower) > len(stem) && strings.HasSuffix(lower, stem) &&
+				!fallbackProseSuffixes[lower[:len(lower)-len(stem)]] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+var fallbackTokenRE = regexp.MustCompile(`[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*`)
+var fallbackSepRE = regexp.MustCompile(`(?i)^(["']?(?:\s+(?:(?:` +
+	credentialCopulaPattern + `)\s+(?:` + credentialMiddlePattern +
+	`)\s+|(?:` + credentialMiddlePattern + `)(?:\s+(?:` +
+	credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*|\s+)|(?:` +
+	credentialCopulaPattern + `)\s*[:=]?\s+|\s*[:=]\s*)?|[:=]\s*))` +
+	`(\[(?:redacted|host|ip|ip6|url|path|email|sid|uuid|user|phone)\]|"[^"]*"?|'[^']*'?|[-+]?[A-Za-z0-9][A-Za-z0-9_\-./+=~%,]*)`)
+
+func scrubFallbackLabels(s string) string {
+	matches := fallbackTokenRE.FindAllStringIndex(s, -1)
+	if matches == nil {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	last := 0
+	for _, m := range matches {
+		if m[0] < last {
+			continue
+		}
+		token := s[m[0]:m[1]]
+		if !fallbackLabelQualifies(token) {
+			continue
+		}
+		sep := fallbackSepRE.FindStringSubmatchIndex(s[m[1]:])
+		if sep == nil {
+			continue
+		}
+		rest := s[m[1]:]
+		value := rest[sep[4]:sep[5]]
+		separator := rest[sep[2]:sep[3]]
+		if isDiagnosticValue(value, strings.ContainsAny(separator, ":="),
+			token, separator) {
+			continue
+		}
+		b.WriteString(s[last:m[1]])
+		b.WriteString(separator)
+		b.WriteString("****")
+		last = m[1] + sep[1]
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }

@@ -288,6 +288,85 @@ function main() {
     }
   }
 
+  /* ============ L1 (rescan 63e08d4): numeric + caps ============
+   * A plain number was diagnostic for EVERY label, so
+   * otp is 123456 / pin=1234 / verification_code: 654321 /
+   * password is 12345678 leaked on disk/Go while export
+   * redacted them; labels beyond the grammar caps (7+
+   * prefix segments, >48-char segment, 7+ suffixes, glued
+   * tokenfoo) leaked the same way. Numeric is diagnostic
+   * only for a diagnostic field (token_count=5 stays
+   * prose); beyond-cap/glued labels close via the linear
+   * fallback scan. Mirrored in Go (repair2094_test.go).
+   * Also locks the CI 50203067723 SyntaxError: the disk
+   * grammar must load on Node without inline regex
+   * modifiers ((?-i:...) is Go RE2, not portable JS) —
+   * requiring host-log above already proves it loads; the
+   * author/secretary prose below proves case-sensitivity
+   * survived without them. */
+  {
+    const numericLeaks = [
+      'otp is 123456', 'otp: 123456', 'otp=123456',
+      'pin is 1234', 'pin=1234', 'pin: 1234',
+      'verification_code is 654321', 'verification_code: 654321',
+      'password is 12345678', 'token is 123456',
+      'secret is 123456', 'password is 1234.5', 'token is 3.14',
+      'pin is -1234', 'pin=1,234', 'key_id=12345',
+      '{"verification_code":654321}', 'pin: "1234"',
+    ];
+    for (const line of numericLeaks) {
+      const disk = scrubChildLineForDisk(line);
+      ok(!/123456|1234|654321|3\.14/.test(disk),
+        'L1-63e numeric secret hides: ' + line, disk);
+    }
+    const capLabels = [
+      'a_b_c_d_e_f_g_token', 'token_a_b_c_d_e_f_g', 'tokenfoo',
+      'footoken', 'x'.repeat(60) + '_token',
+      'token_' + 'y'.repeat(60),
+      'myVeryLongCustomPrefixTokenStringValue',
+      'aB'.repeat(10) + 'Token',
+    ];
+    for (const label of capLabels) {
+      for (const line of [label + ' is abc123secret',
+        label + ': abc123secret', label + '=abc123secret',
+        label + ' abc123secret',
+        JSON.stringify({ [label]: 'abc123secret' })]) {
+        const disk = scrubChildLineForDisk(line);
+        ok(!disk.includes('abc123secret'),
+          'L1-63e beyond-cap/glued hides: ' + line.slice(0, 70), disk);
+      }
+    }
+    const prose63 = [
+      'token_count=5', 'token count is 5', 'token_only=false',
+      'session_state=connected', 'otp_attempts=3',
+      'pin_length=4', 'token type is 2',
+      'token expiry is 1735689600',
+      'author is alice', 'secretary is alice',
+      'tokenizer is ready', 'seed is planted',
+      'backup is complete', 'refresh is scheduled',
+      'shipping is fast', 'hairpin is bent',
+      'seedling is green', 'basically is fine',
+      'exit code 1',
+    ];
+    for (const line of prose63) {
+      ok(scrubChildLineForDisk(line) === line,
+        'L1-63e disk keeps prose: ' + line, scrubChildLineForDisk(line));
+    }
+    const shapes63 = [
+      ['fallback-repeat', 'a_b_c_d_e_f_g_token is abc123tok '.repeat(60)],
+      ['glued-repeat', 'tokenfoo is abc123tok '.repeat(80)],
+    ];
+    for (const [name, line] of shapes63) {
+      const t0 = Date.now();
+      for (let i = 0; i < 200; i++) scrubChildLineForDisk(line);
+      const ms = Date.now() - t0;
+      ok(ms < 2000, 'L1-63e perf 200 ' + name + ' lines < 2000ms',
+        ms + 'ms');
+      ok(!scrubChildLineForDisk(line).includes('abc123tok'),
+        'L1-63e shape hides secret: ' + name);
+    }
+  }
+
   /* ================= M1: sample cap before scrub ================= */
   ok(DISK_SCRUB_MAX_CHARS === 2048, 'M1 disk sample cap is 2048 chars');
   const longTail = 'head ok ' + 'x'.repeat(5000) + ' secret key is tailsecret99';

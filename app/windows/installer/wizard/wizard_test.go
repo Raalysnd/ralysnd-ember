@@ -935,3 +935,73 @@ func TestCleanCloseExitsZero(t *testing.T) {
 		t.Fatal("the wizard must never exit 2 itself — 2 is a Go panic, not a wizard exit code")
 	}
 }
+
+// REPAIR 2094 (rescan 63e08d4 L3) regression lock: the two
+// explicit startup-failure exits must clean up every temp
+// dir (payload + WebView2 profile + page dir), not just
+// show the error. wv == nil after failed WebView2 recovery
+// used to RemoveAll only the payload and strand the
+// profile the failed Embed attempt created; a wv.Bind
+// failure stranded both. Both now call cleanupTempDirs
+// after msgBox and before os.Exit(1); the Bind path
+// terminates the window first so the browser process
+// releases the profile lock for the removal retry.
+func TestStartupFailureCleansTempDirs(t *testing.T) {
+	b, err := os.ReadFile("main_windows.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	main := string(b)
+
+	// wv == nil block: from the nil check to its exit 1.
+	nilStart := strings.Index(main, "if wv == nil {")
+	if nilStart < 0 {
+		t.Fatal("main_windows.go must contain the wv == nil startup-failure block")
+	}
+	nilBlock := main[nilStart:]
+	nilEnd := strings.Index(nilBlock, "os.Exit(1)")
+	if nilEnd < 0 {
+		t.Fatal("the wv == nil block must end in os.Exit(1)")
+	}
+	nilBlock = nilBlock[:nilEnd]
+	if !strings.Contains(nilBlock, "cleanupTempDirs(wz, payloadDir)") {
+		t.Fatal("wv == nil startup failure must call cleanupTempDirs (payload + profile) before exiting (REPAIR 2094 rescan L3)")
+	}
+	if strings.Contains(nilBlock, "os.RemoveAll(payloadDir)") {
+		t.Fatal("wv == nil must not fall back to payload-only RemoveAll — the profile would strand (REPAIR 2094 rescan L3)")
+	}
+	if strings.Index(nilBlock, "msgBox(") >
+		strings.Index(nilBlock, "cleanupTempDirs(wz, payloadDir)") {
+		t.Fatal("wv == nil cleanup must follow msgBox so the removal retry never delays the error")
+	}
+
+	// wv.Bind failure block: same cleanup, window terminated
+	// first so the profile lock is released.
+	bindStart := strings.Index(main, `if err := wv.Bind("ember", wz.call); err != nil {`)
+	if bindStart < 0 {
+		t.Fatal("main_windows.go must contain the wv.Bind failure block")
+	}
+	bindBlock := main[bindStart:]
+	bindEnd := strings.Index(bindBlock, "os.Exit(1)")
+	if bindEnd < 0 {
+		t.Fatal("the wv.Bind failure block must end in os.Exit(1)")
+	}
+	bindBlock = bindBlock[:bindEnd]
+	for _, need := range []string{
+		"wz.markClosed()",
+		"wv.Terminate()",
+		"cleanupTempDirs(wz, payloadDir)",
+	} {
+		if !strings.Contains(bindBlock, need) {
+			t.Fatalf("wv.Bind failure must contain %q before exiting (REPAIR 2094 rescan L3)", need)
+		}
+	}
+	if strings.Index(bindBlock, "wv.Terminate()") >
+		strings.Index(bindBlock, "cleanupTempDirs(wz, payloadDir)") {
+		t.Fatal("wv.Bind failure must terminate the window before cleanupTempDirs so the profile lock is released")
+	}
+	if strings.Index(bindBlock, "msgBox(") >
+		strings.Index(bindBlock, "cleanupTempDirs(wz, payloadDir)") {
+		t.Fatal("wv.Bind cleanup must follow msgBox so the removal retry never delays the error")
+	}
+}
