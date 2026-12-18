@@ -2019,7 +2019,7 @@ public static class EmberSmokeProfile {
             Write-Host 'SMOKE 2093 wizard: WebView2 runtime ABSENT on this runner — wizard exe NOT driven (driving it would trigger the bootstrapper download); wizard-driven install remains UNTESTED here, named not skipped silently (L5)'
         } else {
             $smokeWizardTempBefore = @(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count
-            $smokeWizard = Start-Process $smokeWizardExe -PassThru
+            $smokeWizardErr = Join-Path $env:TEMP "ember-wizard-$PID.err"; $smokeWizard = Start-Process $smokeWizardExe -PassThru -RedirectStandardError $smokeWizardErr
             $smokeWizardLog = Join-Path $env:TEMP "ember-wizard-$($smokeWizard.Id).log"
             $smokeWizardDeadline = (Get-Date).AddSeconds(90)
             $smokeWizardWindow = $false
@@ -2042,7 +2042,7 @@ public static class EmberSmokeProfile {
                 try { & taskkill /F /T /PID $smokeWizard.Id 2>$null | Out-Null } catch {}
                 throw 'SMOKE 2093: the wizard did not exit within 30 s of WM_CLOSE (L5)'
             }
-            if ($smokeWizard.ExitCode -ne 0) { $smokeWizardLogText = if (Test-Path $smokeWizardLog) { Get-Content $smokeWizardLog -Raw } else { '' }; throw "SMOKE 2093: the wizard exited $($smokeWizard.ExitCode) on a clean close — wizard log: $smokeWizardLogText (L5)" }
+            if ($smokeWizard.ExitCode -ne 0) { $smokeWizardLogText = if (Test-Path $smokeWizardLog) { Get-Content $smokeWizardLog -Raw } else { '' }; throw "SMOKE 2093: the wizard exited $($smokeWizard.ExitCode) on a clean close — wizard log: $smokeWizardLogText stderr: $(if (Test-Path $smokeWizardErr) { Get-Content $smokeWizardErr -Raw } else { '' }) (L5)" }
             $smokeWizardTempDeadline = (Get-Date).AddSeconds(30)
             while ((Get-Date) -lt $smokeWizardTempDeadline -and @(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { Start-Sleep -Seconds 2 }
             if (@(Get-ChildItem $env:TEMP -Directory -Filter 'ember-setup-*' -ErrorAction SilentlyContinue).Count -gt $smokeWizardTempBefore) { throw 'SMOKE 2093 leaves-behind: the wizard payload temp dir survived its clean close (L5)' }
