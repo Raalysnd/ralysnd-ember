@@ -164,7 +164,7 @@ void main() {
 
   group('Build 2192 — source locks', () {
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2208'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2209'));
     });
 
     test('Lab phase never opens or borrows the TUN', () {
@@ -585,7 +585,7 @@ void main() {
       expect(
         controller,
         contains(
-          'Future<bool> _stopTunnel() async {\n'
+          'Future<bool> _stopTunnel({bool sessionWasRunning = false}) async {\n'
           '    // Build 2208 (L4): teardown supersedes any helper\n'
           '    // supervision read/restart in flight for the ending\n'
           '    // session — it must not respawn a helper behind us.\n'

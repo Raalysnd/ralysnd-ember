@@ -150,10 +150,11 @@ void main() {
         'context.mounted && _showVpnDenied(context, e)'.allMatches(shell).length,
         // PIN UPDATED by build 2194: 9 -> 8 — Proton mode
         // removed by owner order.
-        8,
+        // PIN UPDATED by build 2209: 8 -> 9 — Qeli toggle.
+        9,
         reason: 'one per engine toggle (Mozilla, Xray, Psiphon, '
-            'Lantern, OpenVPN, WireGuard, Aether, URnetwork) '
-            '— build 2194 re-point for the Proton removal',
+            'Lantern, OpenVPN, WireGuard, Aether, URnetwork, '
+            'Qeli) — build 2209 re-point for the Qeli toggle',
       );
       expect(shell, contains("e.code == 'vpn_denied'"));
       expect(shell, contains('vpnNotAllowed'));

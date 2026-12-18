@@ -285,8 +285,9 @@ class QeliServersView extends StatelessWidget {
     final controller = TextEditingController();
     final text = await showDialog<String>(
       context: context,
+      // Build 2209: no background override — the app
+      // dialogTheme owns every dialog (build 2059 gate).
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: Ember.surface,
         title: Text(l.qeliImport, style: Ember.heading),
         content: TextField(
           controller: controller,
@@ -330,7 +331,6 @@ class QeliServersView extends StatelessWidget {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) => AlertDialog(
-          backgroundColor: Ember.surface,
           title: Text(l.qeliAddManual, style: Ember.heading),
           content: SingleChildScrollView(
             child: Column(

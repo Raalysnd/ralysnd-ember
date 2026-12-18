@@ -10,6 +10,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/l10n/app_localizations_en.dart';
 import 'package:firefox_vpn/l10n/app_localizations_fa.dart';
 import 'package:firefox_vpn/ui/ember/chain_builder_page.dart';
@@ -30,6 +31,8 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: EmberToggle(
               label: 'Kill switch',
@@ -53,6 +56,8 @@ void main() {
       var value = false;
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: StatefulBuilder(
             builder: (context, setState) => Scaffold(
               body: MapSettingRow(
@@ -89,6 +94,8 @@ void main() {
       var rowTaps = 0;
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: StatefulBuilder(
             builder: (context, setState) => Scaffold(
               body: MapSettingRow(
@@ -118,6 +125,8 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ModeSwitch(
               index: 1,
@@ -141,6 +150,8 @@ void main() {
       for (final flat in [false, true]) {
         await tester.pumpWidget(
           MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: EmberSegmented<String>(
                 flat: flat,
@@ -257,6 +268,8 @@ void main() {
       ];
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ChainExitProfileSheet(
               profiles: profiles,
@@ -283,6 +296,8 @@ void main() {
       ];
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ChainExitProfileField(
               profiles: profiles,
@@ -342,7 +357,7 @@ void main() {
       expect(glowAlpha(), start, reason: 'no repaint inside a bucket');
       await tester.pump(const Duration(milliseconds: 200));
       expect(glowAlpha(), greaterThan(start), reason: 'pulse stepped');
-      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+      await tester.pumpWidget(MaterialApp(home: SizedBox()));
     });
   });
 

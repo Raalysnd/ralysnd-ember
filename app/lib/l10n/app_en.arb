@@ -7483,7 +7483,7 @@
   "engineText0108": "config does not parse",
   "engineText0109": "DATA stages need a core measure, not a CONTROL validator",
   "engineText0110": "no DATA measure wired",
-  "engineText0111": "CFNet is off (build 2176: diagnosis only, DEFAULT OFF)",
+  "engineText0111": "CFNet is off (diagnosis only, DEFAULT OFF)",
   "engineText0112": "GraphQL: {a}",
   "@engineText0112": {
     "placeholders": {
@@ -9882,7 +9882,7 @@
   "engineText0799": "a WireGuard key is 32 bytes",
   "engineText0800": "wstunnelState state unavailable",
   "engineText0801": "cannot grow a Profile list by length",
-  "engineText0802": "Failed {a} times on this network (build 2147 quarantine)",
+  "engineText0802": "Failed {a} times on this network (quarantine)",
   "@engineText0802": {
     "placeholders": {
       "a": {

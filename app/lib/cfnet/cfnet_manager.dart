@@ -191,7 +191,7 @@ class CfNetManager {
     String signature = '',
   }) async {
     if (!enabled) {
-      throw StateError('CFNet is off (build 2176: diagnosis only, DEFAULT OFF)');
+      throw StateError('CFNet is off (diagnosis only, DEFAULT OFF)');
     }
     final winner = relayBase != null
         ? registry.byId('id_relay')

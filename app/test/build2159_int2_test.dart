@@ -151,14 +151,11 @@ void main() {
       // ('Direct'), en text preserved in app_en.arb.
       // PIN UPDATED by build 2193: formatter split the
       // ternary across lines.
-      expect(
-        settings,
-        contains(
-          "label: tag == 'proxy'\n"
-          '                    ? AppLocalizations.of(context).modeProxy\n'
-          '                    : AppLocalizations.of(context).emberMozillaBootstrapDirect,',
-        ),
-      );
+      // PIN UPDATED by build 2209: chip label localized
+      // through localizeEngineMessage.
+      expect(settings, contains("(tag == 'proxy'"));
+      expect(settings, contains('.modeProxy'));
+      expect(settings, contains('.emberMozillaBootstrapDirect)'));
     });
 
     test('B4 import row is gated and reports imported + skipped', () {

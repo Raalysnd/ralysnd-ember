@@ -164,6 +164,10 @@ const _dispositions = <String, (String, List<String>)>{
   'lantern_options.json': ('file', []),
   'aether_cfwarp_options.json': ('file', []),
   'aether_masque_options.json': ('file', []),
+  // Build 2209: WARP endpoint memory beside the aether
+  // options files — remembered endpoints are activity
+  // state, never backup material.
+  'wg_endpoint_memory.json': ('file', []),
   'urnetwork_engine_options.json': ('file', []),
   // The purge target for the removed Proton options file
   // (2194): a restored copy must not resurrect it.

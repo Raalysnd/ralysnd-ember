@@ -277,6 +277,9 @@ void main() {
         return _mixedMap();
       });
       final c = XrayController();
+      // Build 2209: Concord defaults ON — this group grades
+      // the plain-engine channel seam, not the sidecar start.
+      c.settings.concordEnabled = false;
       final p = _member('p', 'Node', delay: 42);
       final r = await c.serviceCheck(p);
       expect(r.ok, isTrue);
@@ -301,6 +304,9 @@ void main() {
         throw PlatformException(code: 'boom');
       });
       final c = XrayController();
+      // Build 2209: Concord defaults ON — this group grades
+      // the plain-engine channel seam, not the sidecar start.
+      c.settings.concordEnabled = false;
       final r = await c.serviceCheck(_member('p', 'Node'));
       expect(r.ok, isFalse);
       expect(r.noneReachable, isTrue);
@@ -311,6 +317,9 @@ void main() {
       final gate = Completer<Map<String, dynamic>>();
       await mockChannel((_) => gate.future);
       final c = XrayController();
+      // Build 2209: Concord defaults ON — this group grades
+      // the plain-engine channel seam, not the sidecar start.
+      c.settings.concordEnabled = false;
       final p = _member('p', 'Node');
       final fut = c.serviceCheck(p);
       await Future<void>.delayed(const Duration(milliseconds: 50));

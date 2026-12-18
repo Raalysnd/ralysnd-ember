@@ -187,7 +187,7 @@ void main() {
       final refresh = _region(
         controller,
         'Future<void> refreshState()',
-        'Future<void> _pollStats()',
+        'Future<void> _pollStats({bool force = false})',
       );
       expect(
         refresh,
@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2208'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2209'));
     });
   });
 
@@ -1286,7 +1286,9 @@ void main() {
       _before(
         disconnect,
         '_cancelDpiLabRunForConnect(stopOrigin: true);',
-        'await _stopTunnel();',
+        // 2209: disconnect captures wasRunning and
+        // rides it into the stop.
+        'await _stopTunnel(sessionWasRunning: wasRunning);',
       );
       final poll = _region(
         controller,
@@ -2524,9 +2526,22 @@ void main() {
           reason: name,
         );
       }
+      // 2209: Qeli's ACTION_STOP handler reads the
+      // same origin extra (its app stop is a direct
+      // call, so no putExtra lives in the service;
+      // the claim displacement stamps it).
+      expect(
+        kt('QeliVpnService.kt'),
+        contains(
+          'if (intent.getStringExtra(EXTRA_STOP_ORIGIN) '
+          '== null) { '
+          'ConnectWidget.noteLabNotificationStop(this) }',
+        ),
+      );
       // Claim displacements are not shade stops: exact
-      // origin count (Lantern/OpenVPN/UR/Bridge).
-      expect(_count(kt('EngineClaim.kt'), '.putExtra("stopOrigin", "app")'), 4);
+      // origin count (Lantern/OpenVPN/UR/Bridge/Qeli
+      // — 2209 added the Qeli displacement).
+      expect(_count(kt('EngineClaim.kt'), '.putExtra("stopOrigin", "app")'), 5);
       // Reported to Dart and parsed.
       expect(kt('MainActivity.kt'), contains('"labUserStopSeq" to'));
       expect(
@@ -3239,7 +3254,7 @@ void main() {
           "'warp': {6}, 'aether': {6, 7}, "
           "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
-          "'urnetwork': {8}, 'bridge': {1, 5}, }; "
+          "'urnetwork': {8}, 'qeli': {9}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
           'if (family == null) { '
           'await EngineClaimChannel.clear(); return; }',
@@ -3275,7 +3290,8 @@ void main() {
           '_engineActive(0) || _engineActive(2) || '
           '_engineActive(3) || _engineActive(4) || '
           '_engineActive(6) || _engineActive(7) || '
-          '_engineActive(8);',
+          // 2209: Qeli (mode 9) is external-active too.
+          '_engineActive(8) || _engineActive(9);',
         ),
       );
     });
@@ -3512,7 +3528,7 @@ void main() {
           "'warp': {6}, 'aether': {6, 7}, "
           "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
-          "'urnetwork': {8}, 'bridge': {1, 5}, }; "
+          "'urnetwork': {8}, 'qeli': {9}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
           'if (family == null) { '
           'await EngineClaimChannel.clear(); return; } '

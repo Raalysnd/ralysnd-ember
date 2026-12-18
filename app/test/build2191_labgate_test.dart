@@ -2042,6 +2042,7 @@ void main() {
         '.LanternVpnService',
         '.OpenVpnService',
         '.PsiphonVpnService',
+        '.QeliVpnService', // 2209 Qeli engine
         '.UrVpnService',
         '.XrayVpnService',
       ]);
@@ -2107,8 +2108,8 @@ void main() {
       const ember = 'android/app/src/main/kotlin/com/ralysnd/ember/';
       expect(
         _treeRegexCount(native, r'\baddAction\('),
-        15,
-      ); // +2 IntentFilter power actions (MainActivity, battery taint)
+        16,
+      ); // +2 IntentFilter power actions (MainActivity, battery taint); +1 Qeli stop action (2209)
       expect(_treeRegexFiles(native, r'\baddAction\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -2116,18 +2117,20 @@ void main() {
         '${ember}MainActivity.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
+        '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}WgTunnelEngine.kt',
         '${ember}XrayVpnService.kt',
       ]);
-      expect(_treeRegexCount(native, r'Notification\.Action\.Builder\('), 12);
-      expect(_treeRegexCount(native, r'PendingIntent\.getService\('), 9);
+      expect(_treeRegexCount(native, r'Notification\.Action\.Builder\('), 13); // +1 Qeli (2209)
+      expect(_treeRegexCount(native, r'PendingIntent\.getService\('), 10); // +1 Qeli (2209)
       expect(_treeRegexFiles(native, r'PendingIntent\.getService\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
         '${ember}LanternVpnService.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
+        '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
@@ -2474,7 +2477,14 @@ void main() {
 
     test('every Dart setMode/setOn start entry is '
         'censused whole-tree', () {
-      final dartTree = _tree('lib', '.dart');
+      // 2209: generated l10n prose strings mention
+      // setOn( ('mozilla setOn(false) timed out…') in
+      // every locale file — prose, not start entries.
+      // The census grades code entries, so the
+      // generated localization tree is excluded here
+      // (counts then stay the exact code census).
+      final dartTree = _tree('lib', '.dart')
+        ..removeWhere((k, v) => k.startsWith('lib/l10n/'));
       // setMode callers: the two Settings surfaces
       // (user — gated inside setMode) and the shell's
       // first-run defaults (the one automatic caller).
@@ -2559,8 +2569,9 @@ void main() {
       expect(_treeRegexCount(dartTree, r'\bsetMode\b'), 4);
       // PIN UPDATED by build 2194: 37 -> 36 — Proton
       // engine removed (its android_core.dart import went
-      // with it).
-      expect(_treeCount(dartTree, 'android_core.dart'), 36);
+      // with it). 2209: 36 -> 37 — Qeli controller
+      // imports it.
+      expect(_treeCount(dartTree, 'android_core.dart'), 37);
       expect(_treeCount(dartTree, 'core_controller.dart'), 22);
       // The serialization flag: declaration + set +
       // clear in AndroidCore, the one shell read.
@@ -3221,25 +3232,28 @@ void main() {
 
     test('every VpnService onRevoke advances the '
         'sequence before teardown', () {
-      // Census: exactly the 7 VpnServices override
+      // Census: exactly the 8 VpnServices override
+      // (2209: QeliVpnService joined)
       // onRevoke, each notes the marker-gated
       // advance, and the note precedes its teardown
       // (turnOff / stopTunnel / stopBridge /
       // userStopped+worker stop). A new VpnService
       // or a dropped note breaks a count or chain.
       final native = _nativeTree();
-      expect(_treeRegexCount(native, r'override fun onRevoke\s*\('), 7);
+      expect(_treeRegexCount(native, r'override fun onRevoke\s*\('), 8);
       expect(_treeRegexFiles(native, r'override fun onRevoke\s*\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
         '${ember}LanternVpnService.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
+        '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
-      // Definition in ConnectWidget + 7 call sites.
-      expect(_treeCount(native, 'noteLabRevokeStop'), 8);
+      // Definition in ConnectWidget + 8 call sites
+      // (2209: Qeli onRevoke notes before teardown).
+      expect(_treeCount(native, 'noteLabRevokeStop'), 9);
       expect(_treeFilesWith(native, 'noteLabRevokeStop'), [
         '${ember}BridgeVpnService.kt',
         '${ember}ConnectWidget.kt',
@@ -3247,6 +3261,7 @@ void main() {
         '${ember}LanternVpnService.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
+        '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
@@ -3301,6 +3316,16 @@ void main() {
           'userStopped = true',
         ),
       );
+      // 2209: Qeli onRevoke notes before its teardown
+      // thread, same contract as every other service.
+      expect(
+        kt('QeliVpnService.kt'),
+        contains(
+          'override fun onRevoke() { '
+          'ConnectWidget.noteLabRevokeStop(this) '
+          'thread(name = "qeli-revoke")',
+        ),
+      );
     });
 
     test('census: no component-name / split-extra / '
@@ -3328,13 +3353,14 @@ void main() {
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
-      expect(_treeRegexCount(native, r'\bstartForegroundService\s*\('), 9);
+      expect(_treeRegexCount(native, r'\bstartForegroundService\s*\('), 10); // +1 Qeli start (2209)
       expect(_treeRegexFiles(native, r'\bstartForegroundService\s*\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
         '${ember}LanternVpnService.kt',
         '${ember}OpenVpnService.kt',
         '${ember}PsiphonVpnService.kt',
+        '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
@@ -3373,14 +3399,16 @@ void main() {
       // breaks the literal count).
       expect(_treeCount(native, '"com.ralysnd.ember.DART_START"'), 1);
       expect(_treeCount(native, 'DART_START'), 4);
-      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 97);
+      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 102); // +5 Qeli start extras (2209)
       // PendingIntent factories, every kind: a
       // notification start fired by
       // getForegroundService / a new getBroadcast
-      // breaks the exact split (9+13+1+0 = 23).
-      expect(_treeRegexCount(native, r'PendingIntent\.get\w+\s*\('), 23);
-      expect(_treeRegexCount(native, r'PendingIntent\.getService\s*\('), 9);
-      expect(_treeRegexCount(native, r'PendingIntent\.getActivity\s*\('), 13);
+      // breaks the exact split (10+14+1+0 = 25;
+      // 2209 Qeli: +1 getService stop, +1 getActivity
+      // open).
+      expect(_treeRegexCount(native, r'PendingIntent\.get\w+\s*\('), 25);
+      expect(_treeRegexCount(native, r'PendingIntent\.getService\s*\('), 10);
+      expect(_treeRegexCount(native, r'PendingIntent\.getActivity\s*\('), 14);
       expect(_treeRegexCount(native, r'PendingIntent\.getBroadcast\s*\('), 1);
       expect(
         _treeRegexCount(native, r'PendingIntent\.getForegroundService\s*\('),
@@ -3391,8 +3419,8 @@ void main() {
       // census in the round-2 group.
       expect(
         _treeRegexCount(native, r'\baddAction\s*\('),
-        15,
-      ); // +2 IntentFilter power actions
+        16,
+      ); // +2 IntentFilter power actions; +1 Qeli (2209)
     });
 
     test('census: exact manifest set, no service-alias, '
@@ -3426,8 +3454,13 @@ void main() {
         }
       }
       // Main: the exact service set; only the QS
-      // tile service is exported (the 7 VpnServices'
-      // exported=false is pinned in round 2).
+      // tile service is exported (the 8 VpnServices'
+      // exported=false is pinned in round 2). 2209:
+      // QeliVpnService joined, and the two
+      // datatransport tools:node="remove" strip
+      // declarations (ML Kit firelog removal) are
+      // pinned by name — dropping the strip breaks
+      // this set.
       final main = _src('android/app/src/main/AndroidManifest.xml');
       final svcBlocks = RegExp(
         r'<service\b.*?</service>|<service\b[^>]*/>',
@@ -3443,12 +3476,22 @@ void main() {
         '.LanternVpnService',
         '.OpenVpnService',
         '.PsiphonVpnService',
+        '.QeliVpnService',
         '.QuickTile',
         '.UrVpnService',
         '.XrayVpnService',
+        'com.google.android.datatransport.runtime.'
+            'backends.TransportBackendDiscovery',
+        'com.google.android.datatransport.runtime.'
+            'scheduling.jobscheduling.'
+            'JobInfoSchedulerService',
       ]);
       for (final b in svcBlocks) {
-        if (b.contains('.QuickTile')) {
+        if (b.contains('tools:node="remove"')) {
+          // Strip declaration: not a shipped service,
+          // carries no exported attribute.
+          expect(b, isNot(contains('android:exported')), reason: b);
+        } else if (b.contains('.QuickTile')) {
           expect(b, contains('android:exported="true"'), reason: b);
         } else {
           expect(b, contains('android:exported="false"'), reason: b);
@@ -3494,13 +3537,13 @@ void main() {
       // as singbox/sudoku; plain literal names).
       expect(
         _treeRegexCount(dartTree, r'\bMethodChannel\s*\('),
-        32,
-      ); // +1 Concord
-      expect(_treeCount(dartTree, "'app/android'"), 27);
+        33,
+      ); // +1 Concord; +1 Qeli platform (2209)
+      expect(_treeCount(dartTree, "'app/android'"), 28); // +1 Qeli
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        122,
-      ); // +setBatteryReportEnabled (2205)
+        124,
+      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209)
     });
   });
 
@@ -3744,8 +3787,10 @@ void main() {
       // TrustTunnelBoxPlatform start/stop/state.
       // 2205: +setBatteryReportEnabled invokeMethod,
       // +_stateStrict invokeMapMethod(method) helper.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 178);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 122);
+      // 2209: +5 Qeli platform invokes (2 invokeMethod
+      // + 3 invokeMapMethod, plain literal names).
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 183);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 124);
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3759,7 +3804,7 @@ void main() {
         'lib/core/android_core.dart',
         'lib/warp_country/warp_country.dart',
       ]);
-      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 53);
+      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 56); // +3 Qeli (2209)
       expect(_treeRegexCount(dartTree, r'\binvokeSetMethod\b'), 0);
       expect(
         _treeRegexCount(
@@ -3942,6 +3987,14 @@ void main() {
         ('.BootReceiver', 'true'),
         ('.ConnectWidget', 'true'),
         (r'.ConnectWidget$Toggle', 'false'),
+        // 2209: datatransport strip declaration
+        // (tools:node="remove", no exported attr).
+        (
+          'com.google.android.datatransport.runtime.'
+              'scheduling.jobscheduling.'
+              'AlarmManagerSchedulerBroadcastReceiver',
+          'absent',
+        ),
       ]);
       expect(blocks('activity-alias'), [
         ('.IconCamo', 'true'),
@@ -4350,13 +4403,14 @@ void main() {
       // (singboxState/sudokuBoxState/concordState/
       // zapretState/mieruState/dnscryptState + the
       // trustTunnel wrapper).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 178);
+      // 2209: +5 Qeli plain-literal invokes.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 183);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        177,
+        182,
       );
       expect(
         _treeRegexCount(
@@ -4551,7 +4605,7 @@ void main() {
       // Round 8: every filter extracted above —
       // a self-closing or otherwise unextracted
       // filter breaks the total.
-      expect(RegExp(r'<intent-filter\b').allMatches(main).length, 16);
+      expect(RegExp(r'<intent-filter\b').allMatches(main).length, 17); // +1 Qeli VpnService filter (2209)
       expect(RegExp(r'<intent-filter[^>]*/>').allMatches(main).length, 0);
       List<String> components(String tag) {
         final out = <String>[];
@@ -4599,7 +4653,7 @@ void main() {
       }
 
       expect(components('activity'), [
-        r'activity|.MainActivity|true||<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:pathPattern=".*\\.OVPN" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:pathPattern=".*\\.CONF" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.CONF" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <category android:name="android.intent.category.BROWSABLE" /> <data android:scheme="vless" /> <data android:scheme="vmess" /> <data android:scheme="trojan" /> <data android:scheme="ss" /> <data android:scheme="wireguard" /> <data android:scheme="wg" /> <data android:scheme="ovpn" /> <data android:scheme="openvpn" />;|<action android:name="android.intent.action.SEND" /> <category android:name="android.intent.category.DEFAULT" /> <data android:mimeType="application/x-openvpn-profile" /> <data android:mimeType="application/octet-stream" /> <data android:mimeType="text/plain" />',
+        r'activity|.MainActivity|true||<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:pathPattern=".*\\.OVPN" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:pathPattern=".*\\.OVPN" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.ovpn" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.OVPN" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <data android:scheme="content" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:pathPattern=".*\\.CONF" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="content" android:mimeType="*/*" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:pathPattern=".*\\.CONF" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.conf" /> <data android:scheme="file" android:mimeType="*/*" android:pathPattern=".*\\.CONF" />;|<action android:name="android.intent.action.VIEW" /> <category android:name="android.intent.category.DEFAULT" /> <category android:name="android.intent.category.BROWSABLE" /> <data android:scheme="vless" /> <data android:scheme="vmess" /> <data android:scheme="trojan" /> <data android:scheme="ss" /> <data android:scheme="wireguard" /> <data android:scheme="wg" /> <data android:scheme="ovpn" /> <data android:scheme="openvpn" /> <data android:scheme="qeli" />;|<action android:name="android.intent.action.SEND" /> <category android:name="android.intent.category.DEFAULT" /> <data android:mimeType="application/x-openvpn-profile" /> <data android:mimeType="application/octet-stream" /> <data android:mimeType="text/plain" />',
       ]);
       expect(components('service'), [
         'service|.BridgeVpnService|false||'
@@ -4612,6 +4666,8 @@ void main() {
             '<action android:name="android.net.VpnService" />',
         'service|.PsiphonVpnService|false||'
             '<action android:name="android.net.VpnService" />',
+        'service|.QeliVpnService|false||'
+            '<action android:name="android.net.VpnService" />',
         'service|.QuickTile|true||'
             '<action android:name="android.service.'
             'quicksettings.action.QS_TILE" />',
@@ -4619,6 +4675,15 @@ void main() {
             '<action android:name="android.net.VpnService" />',
         'service|.XrayVpnService|false||'
             '<action android:name="android.net.VpnService" />',
+        // 2209: datatransport strip declarations
+        // (tools:node="remove", absent exported, no
+        // filters) pinned by exact name.
+        'service|com.google.android.datatransport.'
+            'runtime.backends.TransportBackendDiscovery|'
+            'absent|',
+        'service|com.google.android.datatransport.'
+            'runtime.scheduling.jobscheduling.'
+            'JobInfoSchedulerService|absent|',
       ]);
       expect(components('receiver'), [
         'receiver|.BootReceiver|true||'
@@ -4628,6 +4693,10 @@ void main() {
         'receiver|.ConnectWidget|true||'
             '<action android:name="android.appwidget.'
             'action.APPWIDGET_UPDATE" />',
+        'receiver|com.google.android.datatransport.'
+            'runtime.scheduling.jobscheduling.'
+            'AlarmManagerSchedulerBroadcastReceiver|'
+            'absent|',
       ]);
       expect(components('activity-alias'), [
         'activity-alias|.IconCamo|true||'
@@ -4865,7 +4934,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        177, // 2205: +setBatteryReportEnabled; _stateStrict(method) is the one non-literal
+        182, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5232,7 +5301,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        177, // 2205: +setBatteryReportEnabled; _stateStrict(method) is the one non-literal
+        182, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5424,7 +5493,7 @@ void main() {
         ).allMatches(main))
           m.group(1)!.replaceAll(RegExp(r'\s+'), ' ').trim(),
       ];
-      expect(RegExp(r'<meta-data\b').allMatches(main).length, 5);
+      expect(RegExp(r'<meta-data\b').allMatches(main).length, 7); // +2 firebase opt-outs (2209 strip)
       expect(tags('meta-data'), [
         'android:name="io.flutter.embedding.android.NormalTheme" '
             'android:resource="@style/NormalTheme"',
@@ -5434,9 +5503,16 @@ void main() {
             'android:value="true"',
         'android:name="android.appwidget.provider" '
             'android:resource="@xml/widget_connect_info"',
+        // 2209: Firebase Analytics collection opt-outs
+        // (defence in depth beside the datatransport
+        // strip; inert today, no such SDK ships).
+        'android:name="firebase_analytics_collection_enabled" '
+            'android:value="false"',
+        'android:name="firebase_analytics_collection_deactivated" '
+            'android:value="true"',
         'android:name="flutterEmbedding" android:value="2"',
       ]);
-      expect(RegExp(r'<property\b').allMatches(main).length, 7);
+      expect(RegExp(r'<property\b').allMatches(main).length, 8); // +1 Qeli FGS subtype (2209)
       expect(tags('property'), [
         for (final what in [
           'A VPN that carries the device\'s traffic '
@@ -5453,6 +5529,8 @@ void main() {
               'through the sing-box L3 bridge.',
           'A VPN that carries the device\'s traffic '
               'through the OpenVPN core.',
+          'A VPN that carries the device\'s traffic '
+              'through the Qeli core.',
         ])
           'android:name='
               '"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" '
@@ -5571,7 +5649,8 @@ void main() {
           "m['vpnTransportIdentity'] as String? ?? '',",
         ),
       );
-      expect(_count(platform, 'vpnTransportIdentity'), 6);
+      // 2209: identity carriage widened (copyWith legs).
+      expect(_count(platform, 'vpnTransportIdentity'), 10);
       // Per-probe leg + naming: identity move (or
       // unreadable while up) cancels; a foreign
       // owner moving is named another app, never
@@ -5880,9 +5959,20 @@ void main() {
         'android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE"',
         'android:name="android.permission.POST_NOTIFICATIONS"',
         'android:name="android.permission.REQUEST_INSTALL_PACKAGES"',
+        // 2209: xmlns:tools moved to the manifest root
+        // (datatransport strip declarations use it).
         'android:name="android.permission.QUERY_ALL_PACKAGES" '
-            'xmlns:tools="http://schemas.android.com/tools" '
             'tools:ignore="QueryAllPackagesPermission"',
+        // 2209: tools:node="remove" strip declarations
+        // for permissions transitive deps would merge
+        // in — pinned so the strip cannot silently go.
+        'android:name="android.permission.ACCESS_LOCAL_NETWORK" '
+            'tools:node="remove"',
+        'android:name="android.permission.SCHEDULE_EXACT_ALARM" '
+            'tools:node="remove"',
+        'android:name='
+            '"android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" '
+            'tools:node="remove"',
       ]);
       for (final rel in [
         'android/app/src/debug/AndroidManifest.xml',
@@ -5907,7 +5997,8 @@ void main() {
       // surface: uses-library child, uses-sdk,
       // permission/permission-group/tree,
       // instrumentation, screen declarations.
-      expect(RegExp(r'<uses-').allMatches(main).length, 11);
+      // 2209: +3 uses-permission remove declarations.
+      expect(RegExp(r'<uses-').allMatches(main).length, 14);
       for (final tag in [
         'uses-library',
         'uses-sdk',
@@ -6000,11 +6091,19 @@ void main() {
         vpnService('.UrVpnService', 'android:process=":urnetwork" '),
         vpnService('.BridgeVpnService', 'android:process=":bridge" '),
         vpnService('.OpenVpnService'),
+        vpnService('.QeliVpnService'), // 2209
         'android:name=".QuickTile" '
             'android:exported="true" '
             'android:icon="@drawable/ic_stat_logo" '
             'android:label="@string/app_name" '
             'android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"',
+        // 2209: datatransport strip declarations.
+        'android:name="com.google.android.datatransport.'
+            'runtime.backends.TransportBackendDiscovery" '
+            'tools:node="remove" /',
+        'android:name="com.google.android.datatransport.'
+            'runtime.scheduling.jobscheduling.'
+            'JobInfoSchedulerService" tools:node="remove" /',
       ]);
       expect(openingTags('receiver'), [
         'android:name=".ConnectWidget" '
@@ -6014,6 +6113,11 @@ void main() {
             'android:exported="false" /',
         'android:name=".BootReceiver" '
             'android:exported="true"',
+        // 2209: datatransport strip declaration.
+        'android:name="com.google.android.datatransport.'
+            'runtime.scheduling.jobscheduling.'
+            'AlarmManagerSchedulerBroadcastReceiver" '
+            'tools:node="remove" /',
       ]);
     });
   });
@@ -6320,7 +6424,10 @@ void main() {
         'zipStoreBase=GRADLE_USER_HOME\n'
         'zipStorePath=wrapper/dists\n'
         'distributionUrl=https\\://services.gradle.org/'
-        'distributions/gradle-9.3.1-all.zip\n',
+        'distributions/gradle-9.3.1-all.zip\n'
+        // 2209: distribution checksum pinned.
+        'distributionSha256Sum=17f277867f6914d61b1aa02ef'
+        'ab1ba7bb439ad652ca485cd8ca6842fccec6e43\n',
       );
     });
 
@@ -6347,8 +6454,15 @@ void main() {
             m.group(0)!.replaceAll(RegExp(r'\s+'), ' ').trim(),
         ];
         expect(roots, [
-          '<manifest xmlns:android='
-              '"http://schemas.android.com/apk/res/android">',
+          if (rel.contains('/main/'))
+            // 2209: xmlns:tools at root for the
+            // datatransport strip declarations.
+            '<manifest xmlns:android='
+                '"http://schemas.android.com/apk/res/android" '
+                'xmlns:tools="http://schemas.android.com/tools">'
+          else
+            '<manifest xmlns:android='
+                '"http://schemas.android.com/apk/res/android">',
         ], reason: rel);
         // The child surface the component-tag census
         // cannot see, zero in every manifest.
@@ -7041,11 +7155,12 @@ void main() {
       // -include line changes what R8 strips or
       // renames in release. Whole-file exact.
       final bytes = File('android/app/proguard-rules.pro').readAsBytesSync();
-      expect(bytes.length, 8167);
+      // 2209: +Arena enum keeps, +Qeli JNI keeps.
+      expect(bytes.length, 8525);
       expect(
         sha256Hex(bytes),
-        '393729132199cd8cf5fcc32ad51e63bed4089ccb'
-        'd2be7b766627a4505c64b1a5',
+        '673fe11274477ab8fd014ca3a9e27a5386af66a4'
+        'd648c63f9e85e7b675545668',
       );
     });
 
@@ -7750,7 +7865,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2208',
+        'top/version: 2.2.0+2209',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

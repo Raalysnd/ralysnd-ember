@@ -85,8 +85,11 @@ void main() {
       expect(arm, contains('for (var r = 0; r < rows.length; r++)'));
       expect(arm, contains('Wrap('));
       // The 5 / 4 split of the nine-engine order list.
-      expect(arm, contains('_homeEngineOrder.sublist(0, 5)'));
-      expect(arm, contains('_homeEngineOrder.sublist(5)'));
+      // PIN UPDATED by build 2209: the split runs over
+      // the visible order (Qeli's chip only while its
+      // switch is on or its session is live).
+      expect(arm, contains('visibleOrder.sublist(0, 5)'));
+      expect(arm, contains('visibleOrder.sublist(5)'));
       // Row gap from the 2149 Wrap's runSpacing.
       expect(arm, contains('const SizedBox(height: 6)'));
       expect(arm, isNot(contains('FittedBox(')));
@@ -128,15 +131,15 @@ void main() {
       expect(connected, contains('fontSize: Ember.fontMicro'));
       expect(connected, contains('letterSpacing: -0.4'));
       expect(connected, contains('FontWeight.w600'));
-      expect(connected, contains('onTap: () => _chipTap(_homeEngineOrder[k])'));
+      expect(connected, contains('onTap: () => _chipTap(_visibleHomeEngineOrder[k])'));
     });
 
-    test('the order list carries all nine engines (2194: Proton removed)', () {
+    test('the order list carries all ten engines (2209: Qeli joined)', () {
       final src = _shellSrc();
       expect(
           src,
           contains(
-              'static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8];'));
+              'static const _homeEngineOrder = [1, 0, 3, 5, 6, 2, 4, 7, 8, 9];'));
     });
   });
 

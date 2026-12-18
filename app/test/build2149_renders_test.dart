@@ -537,6 +537,10 @@ void main() {
     );
     final xray = XrayController();
     addTearDown(xray.dispose);
+    // Build 2209: Concord defaults ON — the DNS ping
+    // would start the sidecar first; this render grades
+    // the plain-engine per-row results.
+    xray.settings.concordEnabled = false;
     // No load(): it deadlocks under the widget-test fake
     // clock (its platform probes never settle there), and
     // the sandbox path needs only settings + profiles —

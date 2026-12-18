@@ -15,6 +15,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/ui/ember/ember_shell.dart';
 import 'package:firefox_vpn/ui/ember/map_widgets.dart';
 
@@ -159,6 +160,10 @@ void main() {
     testWidgets('the bottom bar state word is 11 px', (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          // Build 2209: bar cells localize via
+          // AppLocalizations.of — delegates required.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: MobileMapBar(
               on: true,

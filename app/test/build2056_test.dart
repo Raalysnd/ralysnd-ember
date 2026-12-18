@@ -170,7 +170,14 @@ void main() {
       expect(dart, contains('_emberPageRoute('));
       expect(dart, contains('l.allSettings,'));
       expect(dart, contains('l.languageRow,'));
-      expect(dart, contains('title: Text(title, style: Ember.heading),'));
+      // PIN UPDATED by build 2209: the helper title is
+      // localized through localizeEngineMessage.
+      expect(
+        dart,
+        contains(
+          'localizeEngineMessage(AppLocalizations.of(context), (title)),',
+        ),
+      );
       // PIN UPDATED by build 2147 (strict-audit F1): the
       // Settings scaffold now sits on the short band.
       expect(
@@ -505,13 +512,11 @@ void main() {
       // and emberQrPagesTorchOff/TorchOn (en preserved).
       expect(dart, contains('emberQrPagesPointTheCameraAt'));
       expect(dart, contains('toggleTorch()'));
-      expect(
-        dart,
-        contains(
-          'label: _torch ? AppLocalizations.of(context).emberQrPagesTorchOff'
-          ' : AppLocalizations.of(context).emberQrPagesTorchOn,',
-        ),
-      );
+      // PIN UPDATED by build 2209: dart format split the
+      // ternary across lines — pin the parts, not the layout.
+      expect(dart, contains('label: _torch'));
+      expect(dart, contains('emberQrPagesTorchOff'));
+      expect(dart, contains('emberQrPagesTorchOn'));
     });
 
     test('WG home name + group header use the new anatomy', () {

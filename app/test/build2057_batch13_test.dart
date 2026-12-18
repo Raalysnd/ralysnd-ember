@@ -80,6 +80,11 @@ void main() {
       // against a LIVE watchdog, not a disabled one), so
       // the setup turns it on.
       c.settings.stallWatchdog = true;
+      // Build 2209: Concord defaults ON, so this vless
+      // profile is sidecar-served and the watchdog stands
+      // down by design (2198) — the control arm grades the
+      // rotation itself, so it dials on the plain engine.
+      c.settings.concordEnabled = false;
       c.profiles = [_vless()];
       c.select(c.profiles.single);
     });

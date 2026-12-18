@@ -10,6 +10,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/ui/ember/ember_theme.dart';
 import 'package:firefox_vpn/ui/ember/map_widgets.dart';
 
@@ -32,6 +33,10 @@ void main() {
         (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
+          // Build 2209: shared widgets localize via
+          // AppLocalizations.of — delegates required.
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(
               child: MapActionPill(
@@ -59,6 +64,8 @@ void main() {
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(
               child: MapEngineChip(
@@ -99,6 +106,8 @@ void main() {
         (tester) async {
       await tester.pumpWidget(
         const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: Center(
               child: MapBarCell(label: 'Down', value: '1.2 MB/s'),

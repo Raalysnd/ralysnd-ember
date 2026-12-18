@@ -19672,7 +19672,7 @@ abstract class AppLocalizations {
   /// No description provided for @engineText0111.
   ///
   /// In en, this message translates to:
-  /// **'CFNet is off (build 2176: diagnosis only, DEFAULT OFF)'**
+  /// **'CFNet is off (diagnosis only, DEFAULT OFF)'**
   String get engineText0111;
 
   /// No description provided for @engineText0112.
@@ -23818,7 +23818,7 @@ abstract class AppLocalizations {
   /// No description provided for @engineText0802.
   ///
   /// In en, this message translates to:
-  /// **'Failed {a} times on this network (build 2147 quarantine)'**
+  /// **'Failed {a} times on this network (quarantine)'**
   String engineText0802(String a);
 
   /// No description provided for @engineText0803.

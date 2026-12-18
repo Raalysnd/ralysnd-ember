@@ -37,9 +37,13 @@ void main() {
         'registry enumeration + install-as-prep, ported from '
         'Ralysnd (MLM), GPL-3.0.',
     'Concord core (concord-net)',
-    'The optional Concord engine is the Rust core by concord-net, '
-        'built from source and driven over its C ABI. It dials '
-        'V2Ray profiles only while its Settings switch is on.',
+    // 2209: Concord on by default — producer wording
+    // updated in licenses_page + engineText0981.
+    'The Concord engine is the Rust core by concord-net, '
+        'built from source and driven over its C ABI. It is on '
+        'by default and dials V2Ray profiles while its Settings '
+        'switch is on, falling back to the normal engine if it '
+        'cannot start or carry traffic.',
     'Source: concord-net/concord',
     'Unrated',
     'Clean',

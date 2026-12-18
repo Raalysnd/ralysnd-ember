@@ -180,6 +180,12 @@ void main() {
         '10.9.2.2': [30],
       })..install();
       final controller = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      controller.settings.concordEnabled = false;
       addTearDown(controller.dispose);
       final sub = Subscription(id: 's1', name: 'Sub');
       controller.subscriptions.add(sub);
@@ -212,6 +218,12 @@ void main() {
           '10.9.3.3': [50],
         })..install();
         final controller = XrayController();
+
+        // Build 2209: Concord defaults ON — pipeline delay
+
+        // tests grade the plain-engine measure path.
+
+        controller.settings.concordEnabled = false;
         addTearDown(controller.dispose);
         final sub = Subscription(id: 's1', name: 'Sub');
         controller.subscriptions.add(sub);
@@ -241,6 +253,12 @@ void main() {
         delays: {'10.9.1.1#1': const Duration(milliseconds: 400)},
       )..install();
       final controller = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      controller.settings.concordEnabled = false;
       addTearDown(controller.dispose);
       final sub = Subscription(id: 's1', name: 'Sub');
       controller.subscriptions.add(sub);
@@ -408,6 +426,12 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
       final xray = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      xray.settings.concordEnabled = false;
       addTearDown(xray.dispose);
       final sub = Subscription(
         id: 'sub-a',
@@ -573,6 +597,12 @@ void main() {
         delays: {'10.9.1.1#0': const Duration(milliseconds: 400)},
       )..install();
       final controller = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      controller.settings.concordEnabled = false;
       addTearDown(controller.dispose);
       final sub = Subscription(id: 's1', name: 'Sub');
       controller.subscriptions.add(sub);
@@ -639,6 +669,12 @@ void main() {
         '10.9.2.2': [-1],
       })..install();
       final controller = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      controller.settings.concordEnabled = false;
       addTearDown(controller.dispose);
       final sub = Subscription(id: 's1', name: 'Sub');
       controller.subscriptions.add(sub);
@@ -665,6 +701,12 @@ void main() {
         delays: {'10.9.1.1#0': const Duration(milliseconds: 400)},
       )..install();
       final controller = XrayController();
+
+      // Build 2209: Concord defaults ON — pipeline delay
+
+      // tests grade the plain-engine measure path.
+
+      controller.settings.concordEnabled = false;
       addTearDown(controller.dispose);
       final sub = Subscription(id: 's1', name: 'Sub');
       controller.subscriptions.add(sub);

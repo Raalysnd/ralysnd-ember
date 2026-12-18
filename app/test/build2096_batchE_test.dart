@@ -83,7 +83,19 @@ void main() {
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(const MethodChannel('app/android'), null);
-    await tempDir.delete(recursive: true);
+    // 2209: a debounced async persist can land while
+    // the recursive delete walks the tree (observed
+    // 'Directory not empty' flake under load); retry
+    // briefly instead of failing the test in teardown.
+    for (var attempt = 0; attempt < 20; attempt++) {
+      try {
+        await tempDir.delete(recursive: true);
+        break;
+      } on FileSystemException {
+        if (attempt == 19) rethrow;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+    }
   });
 
   group('M15 — defensive schemaVersion', () {

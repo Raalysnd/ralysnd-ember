@@ -60,6 +60,13 @@ class QeliVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                // Build 2209 (2190 LC3-2 shape): a shade
+                // stop (no origin extra) advances the Lab
+                // shade-stop sequence; app/claim stops
+                // carry the origin extra and never do.
+                if (intent.getStringExtra(EXTRA_STOP_ORIGIN) == null) {
+                    ConnectWidget.noteLabNotificationStop(this)
+                }
                 thread(name = "qeli-stop") { stopTunnel(userInitiated = true) }
                 return START_NOT_STICKY
             }
@@ -223,6 +230,9 @@ class QeliVpnService : VpnService() {
     }
 
     override fun onRevoke() {
+        // Build 2209 (2191 shape): revoke advances the
+        // Lab shade-stop sequence before teardown.
+        ConnectWidget.noteLabRevokeStop(this)
         thread(name = "qeli-revoke") { stopTunnel(userInitiated = true) }
         super.onRevoke()
     }
@@ -835,6 +845,7 @@ class QeliVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.ralysnd.ember.QELI_START"
         const val ACTION_STOP = "com.ralysnd.ember.QELI_STOP"
+        private const val EXTRA_STOP_ORIGIN = "stopOrigin"
         private const val EXTRA_PROFILE_ID = "profileId"
         private const val EXTRA_NAME = "name"
         private const val EXTRA_INI = "ini"

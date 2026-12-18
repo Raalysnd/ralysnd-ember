@@ -219,6 +219,11 @@ void main() {
         (tester) async {
       await tester.pumpWidget(
         MaterialApp(
+          // Build 2209: EmberButton localizes its label via
+          // AppLocalizations.of — the harness must carry the
+          // delegates (same fix as batchGH in 2183).
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: EmberButton(
               label: 'Import',

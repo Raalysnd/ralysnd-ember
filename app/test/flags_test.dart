@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:firefox_vpn/core/core_api.dart';
+import 'package:firefox_vpn/l10n/app_localizations.dart';
 import 'package:firefox_vpn/core/remote_flags.dart';
 import 'package:firefox_vpn/ui/widgets.dart';
 
@@ -43,7 +44,10 @@ void main() {
   testWidgets('a flag the app lacks comes from the core, once', (tester) async {
     final core = _FlagCore();
     RemoteFlags.use(core);
-    Widget flags() => const MaterialApp(
+    Widget flags() => MaterialApp(
+      // 2209: CountryFlag fallback localizes its label.
+      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      supportedLocales: AppLocalizations.supportedLocales,
       home: Row(
         children: [
           CountryFlag(code: 'NL'),

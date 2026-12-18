@@ -135,8 +135,10 @@ void main() {
   group('build 2123 — P-09 stats cadence (audit B-01)', () {
     test('the native stats query is gated to a 12 s sub-cadence', () {
       final c = dartSrc('xray/xray_controller.dart');
-      final at = c.indexOf('Future<void> _pollStats()');
-      final body = c.substring(at, at + 2400);
+      final at = c.indexOf('Future<void> _pollStats({bool force = false})');
+      // PIN UPDATED by build 2209: battery comments in
+      // _pollStats pushed the query past the old window.
+      final body = c.substring(at, at + 4200);
       // Build 2196 (battery): the gate reads the poll_policy
       // period (12 s foreground / 120 s background) instead of
       // the bare 12000 literal; the foreground value is the

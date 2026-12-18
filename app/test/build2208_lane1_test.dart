@@ -132,7 +132,7 @@ void main() {
       final dpi = _read('lib/ui/ember/dpi_lab_page.dart');
       expect(dpi, contains('if (xray.sessionUp)'));
       final guard = dpi.substring(dpi.indexOf('2208 (L1): a Bridge session'));
-      final window = guard.substring(0, 900);
+      final window = guard.substring(0, 1600); // 2209 comments widened the guard
       expect(window, contains('xray.bridgeSessionActive'));
       expect(window, contains('xray.connectedProfileId == p.id'));
       expect(window, contains('emberDpiLabPageAlreadyConnectedToThis'));

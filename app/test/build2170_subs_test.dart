@@ -94,6 +94,12 @@ class _FakeHttpClient extends Fake implements HttpClient {
     return _FakeHttpRequest(net, url);
   }
 
+  // Build 2209 test fix: the fetcher opens requests via
+  // openUrl since the 2208 redirect-checked shape — the
+  // fake must answer it like getUrl.
+  @override
+  Future<HttpClientRequest> openUrl(String method, Uri url) => getUrl(url);
+
   @override
   void close({bool force = false}) {}
 }

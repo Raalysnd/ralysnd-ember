@@ -116,6 +116,10 @@ Future<void> _pumpUntil(
 
 XrayController _controller(Profile p) {
   final xray = XrayController();
+  // Build 2209: Concord defaults ON — Lab probes would
+  // start the sidecar first; this file grades the Lab
+  // sweep over the plain engine with blocked probes.
+  xray.settings.concordEnabled = false;
   xray.profiles = [p];
   xray.selectedProfileId = p.id;
   return xray;

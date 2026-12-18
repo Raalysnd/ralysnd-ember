@@ -124,7 +124,12 @@ void main() {
               // chain_builder_page's EmberBackground call
               // (H2 Proton exclusion edit) — same contract,
               // whitespace-flattened like the Lab shape.
-              flat.contains('EmberBackground( child: ListView( '),
+              flat.contains('EmberBackground( child: ListView( ') ||
+              // PIN UPDATED by build 2209 (visual lane):
+              // leak_test_page sits on the banded ground.
+              flat.contains(
+                'EmberBackground( banded: true, child: ListView( ',
+              ),
           isTrue,
           reason: f,
         );
@@ -203,7 +208,9 @@ void main() {
       expect(app.contains('0xFFFF7A18'), isFalse);
       // PIN UPDATED by build 2144 (reskin): the one true
       // orange is the samples' #FF7A29 now.
-      expect('0xFFFF7A29'.allMatches(app).length, 2);
+      // PIN UPDATED by build 2209 (visual lane): stock
+      // filled buttons wear the same orange — third site.
+      expect('0xFFFF7A29'.allMatches(app).length, 3);
     });
 
     test('AP-08/AP-16: no bare stock field decorations remain', () {

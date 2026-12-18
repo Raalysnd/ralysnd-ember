@@ -11883,8 +11883,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get engineText0110 => 'سنجش DATA وصل نشده است';
 
   @override
-  String get engineText0111 =>
-      'CFNet خاموش است (بیلد 2176: فقط تشخیص، پیش‌فرض خاموش)';
+  String get engineText0111 => 'CFNet خاموش است (فقط تشخیص، پیش‌فرض خاموش)';
 
   @override
   String engineText0112(String a) {
@@ -14591,7 +14590,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String engineText0802(String a) {
-    return '$a بار روی این شبکه ناموفق بود (قرنطینهٔ بیلد 2147)';
+    return '$a بار روی این شبکه ناموفق بود (قرنطینه)';
   }
 
   @override
@@ -15474,23 +15473,23 @@ class AppLocalizationsFa extends AppLocalizations {
       'موتور Qeli (litvinovtd/qeli، AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.';
 
   @override
-  String get qeliConnected => 'Connected';
+  String get qeliConnected => 'متصل';
 
   @override
-  String get qeliUnproven => 'Tunnel up — traffic unproven';
+  String get qeliUnproven => 'تونل برقرار است — ترافیک اثبات نشده است';
 
   @override
-  String get qeliConnecting => 'Connecting…';
+  String get qeliConnecting => 'در حال اتصال…';
 
   @override
-  String get qeliFailed => 'Failed';
+  String get qeliFailed => 'ناموفق';
 
   @override
-  String get qeliNotConnected => 'Not connected';
+  String get qeliNotConnected => 'متصل نیست';
 
   @override
   String get qeliKillSwitchHolding =>
-      'Kill switch holding — traffic is blocked';
+      'کلید قطع اضطراری نگه داشته است — ترافیک مسدود است';
 
   @override
   String get qeliNoProfile =>
@@ -15522,10 +15521,10 @@ class AppLocalizationsFa extends AppLocalizations {
   String get qeliSplitTunnel => 'تونل جدا';
 
   @override
-  String get qeliPing => 'Ping';
+  String get qeliPing => 'پینگ';
 
   @override
-  String get qeliPingFailed => 'Ping failed';
+  String get qeliPingFailed => 'پینگ ناموفق بود';
 
   @override
   String get qeliSelect => 'انتخاب';

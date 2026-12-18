@@ -147,6 +147,10 @@ void main() {
       () async {
         installHandler((_) async => null);
         final c = XrayController();
+        // Build 2209: Concord defaults ON and serves WG
+        // profiles too — this file grades the plain
+        // WireGuard/AWG peer walk, so dial plain.
+        c.settings.concordEnabled = false;
         // No dispose(): the session poll timer outlives
         // it (the app never disposes this controller) and
         // a tick after dispose throws in ChangeNotifier.
@@ -177,6 +181,10 @@ void main() {
       () async {
         installHandler((_) async => null);
         final c = XrayController();
+        // Build 2209: Concord defaults ON and serves WG
+        // profiles too — this file grades the plain
+        // WireGuard/AWG peer walk, so dial plain.
+        c.settings.concordEnabled = false;
         // No dispose(): the session poll timer outlives
         // it (the app never disposes this controller) and
         // a tick after dispose throws in ChangeNotifier.
@@ -205,6 +213,10 @@ void main() {
     test('the plain leg never starts after the disconnect', () async {
       installHandler((_) async => null);
       final c = XrayController();
+        // Build 2209: Concord defaults ON and serves WG
+        // profiles too — this file grades the plain
+        // WireGuard/AWG peer walk, so dial plain.
+        c.settings.concordEnabled = false;
       addTearDown(() async {
         await c.disconnect();
       });

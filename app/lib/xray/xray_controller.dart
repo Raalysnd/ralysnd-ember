@@ -2037,7 +2037,7 @@ class XrayController extends ChangeNotifier {
           p.quarantined = true;
           p.quarantineReason =
               'Failed $threshold times on this network '
-              '(build 2147 quarantine)';
+              '(quarantine)';
           diagnostics.add(
             'quarantine',
             '${p.name} was quarantined after $threshold failed '

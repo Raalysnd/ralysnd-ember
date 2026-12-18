@@ -76,6 +76,12 @@ XrayController _controllerWithMocks({
   int measureMs = -1,
 }) {
   final controller = XrayController();
+
+  // Build 2209: Concord defaults ON — pipeline delay
+
+  // tests grade the plain-engine measure path.
+
+  controller.settings.concordEnabled = false;
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(const MethodChannel('app/android'), (call) async {
         switch (call.method) {

@@ -480,14 +480,10 @@ void main() {
       // text preserved in app_en.arb: 'Keep fastest N…').
       // PIN UPDATED by build 2193: formatter split the
       // menu item's Text call across lines.
-      expect(
-        servers,
-        contains(
-          'child: Text(\n'
-          '                                    AppLocalizations.of(context)\n'
-          '                                        .emberServersKeepFastestN,',
-        ),
-      );
+      // PIN UPDATED by build 2209: label localized
+      // through localizeEngineMessage.
+      expect(servers, contains('emberServersKeepFastestN'));
+      expect(servers, contains('localizeEngineMessage('));
       expect(servers, contains("import 'fastest_prune_sheet.dart';"));
       expect(servers, contains('showFastestPruneSheet('));
     });

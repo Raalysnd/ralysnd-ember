@@ -378,7 +378,7 @@ void main() {
       final refresh = _segment(
         controller,
         'Future<void> refreshState()',
-        'Future<void> _pollStats()',
+        'Future<void> _pollStats({bool force = false})',
       );
       expect(
         "_providerPinsAdoptedFor = '';".allMatches(refresh).length,
@@ -386,7 +386,7 @@ void main() {
       );
       final stop = _segment(
         controller,
-        'Future<bool> _stopTunnel() async {',
+        'Future<bool> _stopTunnel({bool sessionWasRunning = false}) async {',
         'void stopTestAll()',
       );
       expect(stop, contains("_providerPinsAdoptedFor = '';"));

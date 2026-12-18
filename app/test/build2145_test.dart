@@ -28,7 +28,7 @@ void main() {
           // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
           // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
           // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-          contains('version: 2.2.0+2208'));
+          contains('version: 2.2.0+2209'));
     });
 
     test('home disconnected hero is a painted power ring', () {
@@ -78,7 +78,7 @@ void main() {
       expect(widgets, contains('class MapSettingsPanel'));
       expect(
         widgets,
-        contains('Text(title.toUpperCase(), style: Ember.microLabelOrange)'),
+        contains('(title.toUpperCase()),'),
       );
     });
 
@@ -111,7 +111,7 @@ void main() {
       // PIN UPDATED by build 2167 (WS4): the action label
       // is localized — ARB key emberAccountsManageLabel
       // (en text preserved in app_en.arb: 'MANAGE').
-      expect(accounts, contains('.emberAccountsManageLabel,'));
+      expect(accounts, contains('.emberAccountsManageLabel),'));
       // The corrected claim must never enter the app.
       expect(accounts.contains('no data cap'), isFalse);
     });

@@ -305,9 +305,11 @@ void main() {
       // Build 2181 re-point (F9): 9 -> 11 — the bridgeStart
       // handler reads it twice (CoreService.setKillSwitch
       // for the bridge path, then BridgeVpnService.start).
+      // Build 2209 re-point: 11 -> 12 — the qeliStart
+      // handler takes the flag too.
       expect('call.argument<Boolean>("killSwitch") ?: false'
           .allMatches(src)
-          .length, 11);
+          .length, 12);
     });
   });
 

@@ -76,6 +76,10 @@ void main() {
 
   XrayController adopted({bool proven = true}) {
     final c = XrayController();
+    // 2209: Concord defaults ON and its sidecar
+    // refusal fires before the Bridge refusal; this
+    // group grades the Bridge guard itself.
+    c.settings.concordEnabled = false;
     c.profiles = [_wg('wg1'), _vless('v1')];
     c.selectedProfileId = 'wg1';
     c.state = const XrayState(

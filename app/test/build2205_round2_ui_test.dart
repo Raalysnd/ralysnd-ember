@@ -146,7 +146,14 @@ void main() {
         isNot(contains('FittedBox')),
       );
       final accounts = read('lib/ui/ember/ember_accounts.dart');
-      expect(accounts, isNot(contains('FittedBox')));
+      // 2209 visual lane: ONE deliberate scaleDown —
+      // the remaining-quota numeral+unit figure scales
+      // as one piece inside a Flexible so 'GB
+      // REMAINING' cannot clip at 1.3 font scale.
+      // Labels still never shrink-to-fit; a second
+      // FittedBox anywhere in the file breaks this.
+      expect('FittedBox('.allMatches(accounts).length, 1);
+      expect(accounts, contains('fit: BoxFit.scaleDown'));
       expect(accounts, isNot(contains('Size(0, 40)')));
     });
     test('no internal build/audit refs in en/fa subtitles', () {
@@ -302,6 +309,8 @@ void main() {
   testWidgets('62 EmberButton label wraps at large text scale', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: Center(
             child: SizedBox(
@@ -325,7 +334,9 @@ void main() {
 
   testWidgets('62 MapBarCell wraps instead of ellipsising', (tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
           body: SizedBox(
             width: 80,

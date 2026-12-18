@@ -3561,7 +3561,7 @@
   "engineText0108": "کانفیگ خوانده نمی‌شود",
   "engineText0109": "مرحله‌های DATA سنجش هسته می‌خواهند، نه اعتبارسنج CONTROL",
   "engineText0110": "سنجش DATA وصل نشده است",
-  "engineText0111": "CFNet خاموش است (بیلد 2176: فقط تشخیص، پیش‌فرض خاموش)",
+  "engineText0111": "CFNet خاموش است (فقط تشخیص، پیش‌فرض خاموش)",
   "engineText0112": "GraphQL: {a}",
   "@engineText0112": {
     "placeholders": {
@@ -5960,7 +5960,7 @@
   "engineText0799": "کلید WireGuard ‏32 بایت است",
   "engineText0800": "وضعیت wstunnel در دسترس نیست",
   "engineText0801": "فهرست Profile با طول بزرگ نمی‌شود",
-  "engineText0802": "{a} بار روی این شبکه ناموفق بود (قرنطینهٔ بیلد 2147)",
+  "engineText0802": "{a} بار روی این شبکه ناموفق بود (قرنطینه)",
   "@engineText0802": {
     "placeholders": {
       "a": {
@@ -6854,12 +6854,12 @@
   },
   "emberSettingsQeliEngine": "موتور Qeli",
   "emberSettingsServesQeliProfiles": "موتور Qeli (litvinovtd/qeli، AGPL-3.0) را نشان می‌دهد و پروفایل‌های qeli:// را با هستهٔ Rust آن وصل می‌کند. پیش‌فرض خاموش است.",
-  "qeliConnected": "Connected",
-  "qeliUnproven": "Tunnel up — traffic unproven",
-  "qeliConnecting": "Connecting…",
-  "qeliFailed": "Failed",
-  "qeliNotConnected": "Not connected",
-  "qeliKillSwitchHolding": "Kill switch holding — traffic is blocked",
+  "qeliConnected": "متصل",
+  "qeliUnproven": "تونل برقرار است — ترافیک اثبات نشده است",
+  "qeliConnecting": "در حال اتصال…",
+  "qeliFailed": "ناموفق",
+  "qeliNotConnected": "متصل نیست",
+  "qeliKillSwitchHolding": "کلید قطع اضطراری نگه داشته است — ترافیک مسدود است",
   "qeliNoProfile": "هنوز پروفایل Qeli نیست. یک لینک qeli:// از پنل سرورت وارد کن.",
   "qeliProfiles": "پروفایل‌های Qeli",
   "qeliImport": "وارد کردن",
@@ -6869,8 +6869,8 @@
   "qeliTofu": "اعتماد در اولین اتصال",
   "qeliTofuNote": "بدون کلید سرور: اولین اتصال هویت سرور را پین می‌کند (اعتماد در اولین اتصال).",
   "qeliSplitTunnel": "تونل جدا",
-  "qeliPing": "Ping",
-  "qeliPingFailed": "Ping failed",
+  "qeliPing": "پینگ",
+  "qeliPingFailed": "پینگ ناموفق بود",
   "qeliSelect": "انتخاب",
   "qeliShareLink": "کپی لینک",
   "qeliLinkCopied": "لینک qeli:// کپی شد",

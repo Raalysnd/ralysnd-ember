@@ -11903,8 +11903,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get engineText0110 => 'no DATA measure wired';
 
   @override
-  String get engineText0111 =>
-      'CFNet is off (build 2176: diagnosis only, DEFAULT OFF)';
+  String get engineText0111 => 'CFNet is off (diagnosis only, DEFAULT OFF)';
 
   @override
   String engineText0112(String a) {
@@ -14622,7 +14621,7 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String engineText0802(String a) {
-    return 'Failed $a times on this network (build 2147 quarantine)';
+    return 'Failed $a times on this network (quarantine)';
   }
 
   @override

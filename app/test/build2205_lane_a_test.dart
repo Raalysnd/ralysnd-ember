@@ -137,7 +137,7 @@ void main() {
   group('Dart lifecycle locks', () {
     test('xray stop is confirmed, teardown steps isolated', () {
       final c = _read('lib/xray/xray_controller.dart');
-      expect(c, contains('Future<bool> _stopTunnel()'));
+      expect(c, contains('Future<bool> _stopTunnel({bool sessionWasRunning = false})'));
       expect(c, contains('Stop unconfirmed after 25 s'));
       expect(c, contains('_teardownStep('));
       // Deferred success learning (12), captured underlay

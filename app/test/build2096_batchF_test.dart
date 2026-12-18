@@ -258,8 +258,11 @@ void main() {
       // plus the alternative offer).
       // PIN UPDATED by build 2194: 16 -> 14 — Proton mode
       // removed by owner order.
-      expect('_offerAlternative(context'.allMatches(shell).length, 14);
-      expect('_offerAlternative(context, 9,'.allMatches(shell).length, 0);
+      // PIN UPDATED by build 2209: 14 -> 16 — the Qeli
+      // toggle (mode 9) adds its two branches like every
+      // toggle.
+      expect('_offerAlternative(context'.allMatches(shell).length, 16);
+      expect('_offerAlternative(context, 9,'.allMatches(shell).length, 2);
     });
   });
 
@@ -338,6 +341,10 @@ void main() {
       // reset) — this test grades its mid-escalation OFF
       // landing, so the setup turns it ON explicitly.
       c.settings.stallWatchdog = true;
+      // Build 2209: Concord defaults ON — a sidecar-served
+      // profile stands the escalation down by design
+      // (2198); this test grades the plain-engine rotation.
+      c.settings.concordEnabled = false;
       XrayState sample(int up, int down) => XrayState(
             running: true,
             name: 't',

@@ -304,7 +304,13 @@ void main() {
         // `daysLeft = sub.remainingDaysAt(xray.nowForUi())`
         // above, rendered when `daysLeft > 0`. Same three
         // conditions, same band.
-        final body = accounts.substring(at, at + 14000);
+        // PIN UPDATED by build 2209: the band grew past
+        // the fixed window — bound by the next class.
+        final nextClass = accounts.indexOf('\nclass ', at + 1);
+        final body = accounts.substring(
+          at,
+          nextClass < 0 ? accounts.length : nextClass,
+        );
         expect(body, contains('if (sub.totalBytes > 0)'));
         expect(body, contains('if (sub.expireEpochSec > 0)'));
         expect(body, contains('daysLeft > 0'));
@@ -338,6 +344,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2208'));
+    expect(pubspec, contains('version: 2.2.0+2209'));
   });
 }

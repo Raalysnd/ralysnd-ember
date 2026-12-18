@@ -114,7 +114,9 @@ void main() {
       expect(wg, contains('hint: AppLocalizations.of(context).navServers'));
 
       final shell = _read('lib/ui/ember/ember_shell.dart');
-      expect(shell, contains('label: _chainStatus'));
+      // 2209: label localized at the site.
+      expect(shell, contains('(_chainStatus)'));
+      expect(shell, contains('label: localizeEngineMessage('));
     });
   });
 

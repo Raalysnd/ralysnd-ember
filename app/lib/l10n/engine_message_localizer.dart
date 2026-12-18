@@ -476,7 +476,7 @@ final Map<String, _Render> _exact = {
   'DATA stages need a core measure, not a CONTROL validator': (l, _) =>
       l.engineText0109,
   'no DATA measure wired': (l, _) => l.engineText0110,
-  'CFNet is off (build 2176: diagnosis only, DEFAULT OFF)': (l, _) =>
+  'CFNet is off (diagnosis only, DEFAULT OFF)': (l, _) =>
       l.engineText0111,
   'This account has no workers.dev subdomain yet.': (l, _) => l.engineText0113,
   'Could not create a workers.dev subdomain. Create one in the Cloudflare dashboard.':
@@ -1882,7 +1882,7 @@ final Map<String, List<_Pattern>> _patterns = {
   ],
   'Failed': [
     _Pattern(
-      '^Failed\\ (.+?)\\ times\\ on\\ this\\ network\\ \\(build\\ 2147\\ quarantine\\)\$',
+      '^Failed\\ (.+?)\\ times\\ on\\ this\\ network\\ \\(quarantine\\)\$',
       (l, a) => l.engineText0802(a[0]),
     ),
   ],

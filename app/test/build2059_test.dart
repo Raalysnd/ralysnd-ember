@@ -98,8 +98,10 @@ void main() {
       expect(
         src,
         contains(
+          // PIN UPDATED by build 2209: title localized
+          // through localizeEngineMessage.
           'title: Text(\n'
-          '          title,\n'
+          '          localizeEngineMessage(AppLocalizations.of(context), (title)),\n'
           '          style: Ember.heading,\n'
           '          overflow: TextOverflow.ellipsis,\n'
           '          maxLines: 1,\n'
@@ -243,8 +245,11 @@ void main() {
       // a chip — with the title-uppercase fallback kept.
       expect(
         src,
-        contains('Text(tracked, style: Ember.microLabelOrange)'),
+        contains(
+          'localizeEngineMessage(AppLocalizations.of(context), (tracked)),',
+        ),
       );
+      expect(src, contains('style: Ember.microLabelOrange'));
       expect(src, contains(r"'CLOUDFLARE · ${title.toUpperCase()}'"));
     });
   });

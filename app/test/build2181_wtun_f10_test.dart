@@ -124,6 +124,10 @@ void main() {
   group('build 2181 (F10) — the refusal is surfaced, never silent', () {
     test('a stopped tunnel refuses with a reason, and changes nothing', () async {
       final c = XrayController();
+      // Build 2209: Concord defaults ON — a sidecar-served
+      // target refuses earlier with its own reason; this
+      // test grades the stopped-tunnel refusal.
+      c.settings.concordEnabled = false;
       final a = vless('a', 'a.example.com');
       final b = vless('b', 'b.example.com');
       c.profiles = [a, b];
@@ -172,7 +176,7 @@ void main() {
       // is still on the home card after the reconnect.
       final stop = region(
         ctrl,
-        'Future<bool> _stopTunnel() async {',
+        'Future<bool> _stopTunnel({bool sessionWasRunning = false}) async {',
         '\n  }\n',
       );
       expect(stop, isNot(contains('switchFailureReason')));

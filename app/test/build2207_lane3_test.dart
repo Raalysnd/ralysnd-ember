@@ -40,6 +40,8 @@ void main() {
       var value = true;
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: StatefulBuilder(
               builder: (context, setState) => settingsToggle(
@@ -62,6 +64,8 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: LabeledSwitch(
               label: 'Auto-scroll',
@@ -127,10 +131,16 @@ void main() {
       expect(arena, contains('arenaFullRace'));
       expect(arena, contains('Semantics('));
       final accounts = _read('lib/ui/accounts_page.dart');
-      expect(accounts, contains('label: a.name.isEmpty ? a.email : a.name'));
+      // 2209: label localized at the site.
+      expect(accounts, contains('(a.name.isEmpty ? a.email : a.name)'));
+      expect(accounts, contains('label: localizeEngineMessage('));
+      // 2209: label localized inside the Semantics.
       expect(
         _read('lib/ui/widgets.dart'),
-        contains('child: Semantics(\n              label: label,'),
+        contains(
+          'child: Semantics(\n'
+          '              label: localizeEngineMessage(',
+        ),
       );
     });
   });
@@ -141,6 +151,8 @@ void main() {
       var taps = 0;
       await tester.pumpWidget(
         MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: PopupMenuButton<void>(
               itemBuilder: (context) => [
