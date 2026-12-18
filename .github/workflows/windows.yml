@@ -31,6 +31,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # REPAIR 2094: host-log credential grammar uses (?-i:...)
+      # inline modifiers (Electron 45 V8 supports them; the
+      # runner's default node rejected them in Locks,
+      # 50203067723). Pin node 24 for every stage.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
       - uses: actions/setup-go@v7
         with:
           go-version-file: core/go.mod # go 1.27.4, the core's own pin
