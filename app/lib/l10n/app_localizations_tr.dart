@@ -15608,4 +15608,145 @@ class AppLocalizationsTr extends AppLocalizations {
 
   @override
   String get qeliLog => 'Qeli log';
+
+  @override
+  String get engineText1001 => 'The Qeli config is empty.';
+
+  @override
+  String get engineText1002 => 'The Qeli config contains control characters.';
+
+  @override
+  String get engineText1003 =>
+      'The Qeli config is larger than 256 KiB, the client limit.';
+
+  @override
+  String get engineText1004 => 'The Qeli config has no [qeli] section.';
+
+  @override
+  String get engineText1005 => 'The Qeli config has no server.';
+
+  @override
+  String get engineText1006 => 'The Qeli config has no user.';
+
+  @override
+  String get engineText1007 => 'The Qeli config has no password.';
+
+  @override
+  String get engineText1008 =>
+      'This Qeli profile pins the server identity (bind_static) but carries no key. Import the full qeli:// link from the server panel, or set bind_static = false to trust on first use.';
+
+  @override
+  String get engineText1009 => 'The Qeli server key is not 64 hex characters.';
+
+  @override
+  String get engineText1010 => 'Not a qeli:// link.';
+
+  @override
+  String get engineText1011 => 'The qeli:// link contains control characters.';
+
+  @override
+  String get engineText1012 => 'The qeli:// link has no server host.';
+
+  @override
+  String get engineText1013 => 'The qeli:// link port is invalid.';
+
+  @override
+  String get engineText1014 => 'The qeli:// link host is invalid.';
+
+  @override
+  String get engineText1015 => 'The qeli:// link has invalid percent-encoding.';
+
+  @override
+  String get engineText1016 => 'The Qeli label contains control characters.';
+
+  @override
+  String get engineText1017 =>
+      'This profile has no inline password, so it cannot be shared as a qeli:// link.';
+
+  @override
+  String get engineText1018 =>
+      'The Qeli engine is off. Turn it on in Settings to connect Qeli profiles.';
+
+  @override
+  String get engineText1019 =>
+      'No Qeli profile yet — import a qeli:// link first.';
+
+  @override
+  String get engineText1020 =>
+      'Another engine did not stop, so Qeli did not start.';
+
+  @override
+  String get engineText1021 =>
+      'Could not save the Qeli profile securely (device vault unavailable) — nothing was written unencrypted.';
+
+  @override
+  String get engineText1022 =>
+      'The Qeli kill switch is holding the tunnel and did not release, so Qeli did not start.';
+
+  @override
+  String get engineText1023 => 'Qeli stop unconfirmed';
+
+  @override
+  String get engineText1024 => 'qeliState unavailable';
+
+  @override
+  String engineText1025(String value) {
+    return 'The Qeli config repeats \"$value\" — the client rejects duplicate keys.';
+  }
+
+  @override
+  String engineText1026(String value) {
+    return 'The Qeli server \"$value\" is not host:port (bracket an IPv6 address: [addr]:port).';
+  }
+
+  @override
+  String engineText1027(String value) {
+    return 'The qeli:// link repeats \"$value\" — rejected, a second value cannot clear the first.';
+  }
+
+  @override
+  String engineText1028(String value) {
+    return 'The Qeli $value contains control characters — rejected, it could inject extra config lines.';
+  }
+
+  @override
+  String engineText1029(String value) {
+    return 'Qeli proto \"$value\" is not tcp or udp.';
+  }
+
+  @override
+  String engineText1030(String value) {
+    return 'Qeli mode \"$value\" is not one the client speaks (plain, fake-tls, obfs, reality, reality-tls).';
+  }
+
+  @override
+  String engineText1031(String value) {
+    return 'Qeli mode \"$value\" is not supported.';
+  }
+
+  @override
+  String engineText1032(String value) {
+    return 'Qeli roaming \"$value\" is not auto, off or required.';
+  }
+
+  @override
+  String engineText1033(String name, String value) {
+    return 'Qeli $name \"$value\" is not a valid number.';
+  }
+
+  @override
+  String engineText1034(String name, String value) {
+    return 'Qeli $name \"$value\" is not true or false.';
+  }
+
+  @override
+  String get qeliShareLossyTitle => 'Link cannot carry everything';
+
+  @override
+  String qeliShareLossyMessage(String fields) {
+    return 'A qeli:// link cannot carry these profile fields, so the copied link will not include them: $fields. Copy anyway?';
+  }
+
+  @override
+  String get qeliShareAnyway => 'Copy anyway';
 }

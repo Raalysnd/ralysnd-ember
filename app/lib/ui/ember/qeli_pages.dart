@@ -8,13 +8,28 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../../l10n/engine_message_localizer.dart';
 import '../../qeli/qeli_controller.dart';
 import '../../qeli/qeli_link.dart';
+import 'ember_dialogs.dart';
 import 'ember_format.dart';
 import 'ember_theme.dart';
+import 'map_widgets.dart' show copySensitive;
+
+/// Build 2209 round 2 (L-2209-3): every Qeli error
+/// surface renders through the engine-message localizer
+/// (fa templates engineText1001+), like the shell toggle
+/// already did — raw English no longer rides the fa UI.
+String _qeliErrorText(BuildContext context, String message) =>
+    localizeEngineMessage(AppLocalizations.of(context), message);
+
+void _qeliSnack(BuildContext context, String message) {
+  if (!context.mounted) return;
+  ScaffoldMessenger.of(context)
+      .showSnackBar(SnackBar(content: Text(_qeliErrorText(context, message))));
+}
 
 String _phaseWord(BuildContext context, QeliController qeli) {
   final l = AppLocalizations.of(context);
@@ -73,7 +88,10 @@ class QeliHomePage extends StatelessWidget {
               ],
               if (error != null && error.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(error, style: Ember.caption.copyWith(color: Ember.red)),
+                Text(
+                  _qeliErrorText(context, error),
+                  style: Ember.caption.copyWith(color: Ember.red),
+                ),
               ],
               const SizedBox(height: 12),
               Wrap(
@@ -140,7 +158,8 @@ class QeliServersView extends StatelessWidget {
     final s = p.summary;
     final selected = qeli.selected?.id == p.id;
     final ping = qeli.pings[p.id];
-    final live = qeli.state.running && qeli.state.profileId == p.id;
+    // M-2209-2: a kill-switch-held profile is live.
+    final live = qeli.state.heldOrRunning && qeli.state.profileId == p.id;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: GlassCard(
@@ -174,9 +193,13 @@ class QeliServersView extends StatelessWidget {
               Text(
                 ping.measured
                     ? '${ping.ms} ms · ${ping.method}'
-                    : '${l.qeliPingFailed}: ${ping.error ?? ping.method}',
+                    : '${l.qeliPingFailed}: '
+                          '${_qeliErrorText(context, ping.error ?? ping.method)}',
                 style: Ember.caption.copyWith(
-                  color: ping.measured ? Ember.green : Ember.red,
+                  // L-2209-3: the house green/yellow/red
+                  // thresholds (mapPingColor), not
+                  // always-green when measured.
+                  color: ping.measured ? mapPingColor(ping.ms) : Ember.red,
                 ),
               ),
             ],
@@ -214,10 +237,7 @@ class QeliServersView extends StatelessWidget {
     try {
       await qeli.ping(p);
     } catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('$e')));
-      }
+      if (context.mounted) _qeliSnack(context, '$e');
     }
   }
 
@@ -225,16 +245,29 @@ class QeliServersView extends StatelessWidget {
     final l = AppLocalizations.of(context);
     try {
       final link = qeliProfileToLink(p);
-      await Clipboard.setData(ClipboardData(text: link));
+      // L-2209-4: fields the link cannot carry are
+      // named and confirmed, never silently dropped.
+      final lossy = qeliShareLossyFields(p);
+      if (lossy.isNotEmpty) {
+        final confirmed = await showEmberConfirm(
+          context,
+          title: l.qeliShareLossyTitle,
+          message: l.qeliShareLossyMessage(lossy.join(', ')),
+          confirmLabel: l.qeliShareAnyway,
+          cancelLabel: l.qeliCancel,
+        );
+        if (!confirmed || !context.mounted) return;
+      }
+      // L-2209-1: the credential link rides the
+      // self-clearing clipboard (60 s), like every
+      // other share path — never a raw Clipboard.setData.
+      await copySensitive(link);
       if (context.mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(l.qeliLinkCopied)));
       }
     } on FormatException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (context.mounted) _qeliSnack(context, e.message);
     }
   }
 
@@ -277,10 +310,7 @@ class QeliServersView extends StatelessWidget {
     try {
       await qeli.importText(text);
     } on FormatException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (context.mounted) _qeliSnack(context, e.message);
     }
   }
 
@@ -311,7 +341,10 @@ class QeliServersView extends StatelessWidget {
                 _field(port, l.qeliPort, keyboard: TextInputType.number),
                 _field(user, l.qeliUser),
                 _field(pass, l.qeliPassword, obscure: true),
-                _field(key, l.qeliServerKey),
+                // L-2209-3: typing a key dismisses the
+                // TOFU note at once (it read key.text
+                // with no rebuild trigger before).
+                _field(key, l.qeliServerKey, onChanged: (_) => setState(() {})),
                 _field(sni, 'SNI'),
                 _field(obfs, l.qeliObfsKey, obscure: true),
                 Row(
@@ -391,10 +424,7 @@ class QeliServersView extends StatelessWidget {
         ),
       );
     } on FormatException catch (e) {
-      if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
-      }
+      if (context.mounted) _qeliSnack(context, e.message);
     }
   }
 
@@ -403,12 +433,14 @@ class QeliServersView extends StatelessWidget {
     String label, {
     bool obscure = false,
     TextInputType? keyboard,
+    ValueChanged<String>? onChanged,
   }) => Padding(
     padding: const EdgeInsets.only(bottom: 8),
     child: TextField(
       controller: controller,
       obscureText: obscure,
       keyboardType: keyboard,
+      onChanged: onChanged,
       style: Ember.body,
       decoration: InputDecoration(labelText: label),
     ),
@@ -461,7 +493,7 @@ class QeliStatusView extends StatelessWidget {
                   if (qeli.lastError != null) ...[
                     const SizedBox(height: 8),
                     Text(
-                      qeli.lastError!,
+                      _qeliErrorText(context, qeli.lastError!),
                       style: Ember.caption.copyWith(color: Ember.red),
                     ),
                   ],

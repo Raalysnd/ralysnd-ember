@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -11,8 +12,10 @@ import 'qeli_platform.dart';
 
 /// Owns the Qeli engine's state for the UI (build 2209,
 /// owner pick): imported profiles (noBackupFilesDir/qeli/
-/// state.json — the INI carries credentials, so it never
-/// enters a backup), the platform state poll, and the
+/// state.json carrying the SCRUBBED INI only — the
+/// credential values ride the device vault, build 2209
+/// round 2 L-2209-1, fail-closed like OpenVPN/Xray), the
+/// platform state poll, and the
 /// connect flow. The engine is gated by the qeliEnabled
 /// Settings switch (default OFF): [enabled] is wired by
 /// the shell; off, connect refuses in plain words and the
@@ -63,6 +66,29 @@ class QeliController extends ChangeNotifier {
 
   AtomicJsonStore? _store;
   bool _loaded = false;
+  bool _migratePlaintextSecrets = false;
+
+  /// One profile's vaulted INI secrets; a missing or
+  /// damaged blob reads as none (validation then refuses
+  /// the credential-less profile honestly).
+  Future<Map<String, String>> _vaultSecretsOf(String id) async {
+    final raw = await SecretStore.load(qeliSecretsVaultKey(id));
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) {
+        return {
+          for (final e in decoded.entries)
+            if (e.key is String && e.value is String)
+              e.key as String: e.value as String,
+        };
+      }
+    } catch (_) {
+      // Damaged blob: no secrets, named by validation.
+    }
+    return const {};
+  }
+
   bool _storeProtected = false;
 
   Future<AtomicJsonStore> _atomicStore() async {
@@ -99,6 +125,30 @@ class QeliController extends ChangeNotifier {
           if (raw is List) {
             profiles = [for (final e in raw) ?QeliProfile.fromJson(e)];
           }
+          // Build 2209 round 2 (L-2209-1): rehydrate the
+          // vaulted credentials into memory (the document
+          // carries them blanked); a pre-vault document
+          // still carrying them plaintext is migrated by
+          // the re-save below (vault-first, fail-closed).
+          var migrated = false;
+          final hydrated = <QeliProfile>[];
+          for (final profile in profiles) {
+            if (extractQeliSecrets(profile.ini).isNotEmpty) {
+              migrated = true;
+            }
+            hydrated.add(
+              QeliProfile(
+                id: profile.id,
+                name: profile.name,
+                ini: applyQeliSecrets(
+                  profile.ini,
+                  await _vaultSecretsOf(profile.id),
+                ),
+              ),
+            );
+          }
+          profiles = hydrated;
+          _migratePlaintextSecrets = migrated;
         }
       }
     } catch (_) {
@@ -106,6 +156,10 @@ class QeliController extends ChangeNotifier {
       // already named a damaged/unreadable file.
     }
     _loaded = true;
+    if (_migratePlaintextSecrets) {
+      _migratePlaintextSecrets = false;
+      await _saveStore();
+    }
     _state = await QeliPlatform.state();
     _syncPoller();
     notifyListeners();
@@ -113,11 +167,45 @@ class QeliController extends ChangeNotifier {
 
   Future<void> _saveStore() async {
     if (!_loaded || _storeProtected) return;
+    // Build 2209 round 2 (L-2209-1): vault every
+    // profile's credentials FIRST; the document is
+    // written scrubbed only when every vault write
+    // landed. A vault failure writes NOTHING (the
+    // previous document stays, the failure surfaces,
+    // the next save retries) — never plaintext.
+    for (final profile in profiles) {
+      final secrets = extractQeliSecrets(profile.ini);
+      if (secrets.isEmpty) {
+        // No credential in memory: clear any stale vault
+        // entry so a removed password cannot resurrect.
+        await SecretStore.delete(qeliSecretsVaultKey(profile.id));
+        continue;
+      }
+      final ok = await SecretStore.store(
+        qeliSecretsVaultKey(profile.id),
+        jsonEncode(secrets),
+      );
+      if (!ok) {
+        storeError =
+            'Could not save the Qeli profile securely '
+            '(device vault unavailable) — nothing was '
+            'written unencrypted.';
+        notifyListeners();
+        return;
+      }
+    }
     final store = await _atomicStore();
     await store.write({
       'version': 1,
       'selectedId': selectedId,
-      'profiles': [for (final p in profiles) p.toJson()],
+      'profiles': [
+        for (final p in profiles)
+          QeliProfile(
+            id: p.id,
+            name: p.name,
+            ini: scrubQeliIni(p.ini),
+          ).toJson(),
+      ],
     });
     storeError = store.lastWriteError == null ? null : storeSaveFailedMessage;
   }
@@ -140,6 +228,11 @@ class QeliController extends ChangeNotifier {
         label = s.host.isEmpty ? 'Qeli' : 'Qeli ${s.host}';
       }
     }
+    if (qeliHasControlChars(label)) {
+      throw const FormatException(
+        'The Qeli label contains control characters.',
+      );
+    }
     final err = qeliIniError(ini);
     if (err != null) throw FormatException(err);
     final profile = QeliProfile(
@@ -155,6 +248,11 @@ class QeliController extends ChangeNotifier {
   }
 
   Future<void> addManual(QeliProfile profile) async {
+    if (qeliHasControlChars(profile.name)) {
+      throw const FormatException(
+        'The Qeli label contains control characters.',
+      );
+    }
     final err = qeliIniError(profile.ini);
     if (err != null) throw FormatException(err);
     profiles = [...profiles, profile];
@@ -171,7 +269,8 @@ class QeliController extends ChangeNotifier {
 
   /// Deletes [id]; refuses the live/connecting profile.
   Future<bool> delete(String id) async {
-    if (_state.running && _state.profileId == id) return false;
+    // M-2209-2: a kill-switch-held profile is live too.
+    if (_state.heldOrRunning && _state.profileId == id) return false;
     if (_connectingId == id) return false;
     profiles = [
       for (final p in profiles)
@@ -179,6 +278,8 @@ class QeliController extends ChangeNotifier {
     ];
     if (selectedId == id) selectedId = profiles.firstOrNull?.id ?? '';
     pings.remove(id);
+    // L-2209-1: the vault entry goes with the profile.
+    await SecretStore.delete(qeliSecretsVaultKey(id));
     await _saveStore();
     notifyListeners();
     return true;
@@ -207,7 +308,7 @@ class QeliController extends ChangeNotifier {
   void _syncPoller() {
     _poller?.cancel();
     _poller = null;
-    if (!_state.running && !_busy) return;
+    if (!_state.heldOrRunning && !_busy) return;
     _poller = Timer.periodic(
       enginePollPeriod(foreground: _foreground),
       (_) => unawaited(refresh()),
@@ -253,6 +354,17 @@ class QeliController extends ChangeNotifier {
     }
     final err = qeliIniError(profile.ini);
     if (err != null) throw StateError(err);
+    // M-2209-2: a kill-switch hold is a live TUN; a
+    // fresh connect releases it first (confirmed), or
+    // refuses — never starts over the held slot.
+    if (_state.killSwitchHeld && !_state.running) {
+      if (!await disconnect()) {
+        throw StateError(
+          'The Qeli kill switch is holding the tunnel '
+          'and did not release, so Qeli did not start.',
+        );
+      }
+    }
     final token = Object();
     _busyToken = token;
     final gen = ++_connectGen;
@@ -286,9 +398,10 @@ class QeliController extends ChangeNotifier {
 
   /// Confirmed disconnect: true only when the native
   /// stop verdict and a strict state read agree nothing
-  /// is running (kill-switch hold counts as stopped-core
-  /// but held TUN — reported through state, and a second
-  /// disconnect releases it).
+  /// is running AND no kill-switch hold remains
+  /// (M-2209-2: a held TUN is not a stopped engine —
+  /// reporting it stopped let the next engine claim
+  /// the slot over blocked traffic).
   Future<bool> disconnect() async {
     _connectGen++;
     final token = Object();
@@ -298,7 +411,7 @@ class QeliController extends ChangeNotifier {
       await QeliPlatform.stop();
       final st = await QeliPlatform.stateStrict();
       _state = st;
-      return !st.running;
+      return !st.heldOrRunning;
     } catch (e) {
       _lastError = '$e';
       return false;

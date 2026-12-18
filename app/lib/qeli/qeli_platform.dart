@@ -69,6 +69,16 @@ class QeliState {
   final String? error;
   final List<String> logTail;
 
+  /// Build 2209 round 2 (M-2209-2): the kill-switch
+  /// hold is a live TUN with the core stopped
+  /// (running=false, killSwitchHeld=true). Every
+  /// arbitration / toggle / visibility read must count
+  /// it as running — otherwise another engine starts
+  /// over the held TUN unconfirmed, the toggle
+  /// reconnects instead of releasing, and the chip
+  /// vanishes with the traffic still blocked.
+  bool get heldOrRunning => running || killSwitchHeld;
+
   bool get starting =>
       phase == 'connecting' || phase == 'unproven' || phase == 'verifying';
 

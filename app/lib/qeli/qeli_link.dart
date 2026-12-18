@@ -21,8 +21,11 @@ class QeliProfile {
   final String id;
   final String name;
 
-  /// The full `[qeli]` INI, credentials included. Stored
-  /// only in noBackupFilesDir (0600 atomic store).
+  /// The full `[qeli]` INI, credentials included, in
+  /// memory. On disk the credential values ride the
+  /// device vault and the store document carries the
+  /// scrubbed INI only (build 2209 round 2, L-2209-1 —
+  /// the OpenVPN/Xray vault doctrine, fail-closed).
   final String ini;
 
   QeliSummary get summary => summarizeQeliIni(ini);
@@ -84,6 +87,134 @@ class QeliSummary {
   String get endpoint => server;
   String get modeLabel =>
       mode.isEmpty ? proto.toUpperCase() : '$mode · ${proto.toUpperCase()}';
+}
+
+/// Build 2209 round 2 (M-2209-1): a value that will be
+/// written into an INI line (or shown as a label) must
+/// never carry a control character — a percent-decoded
+/// `%0A` in a qeli:// password (or a pasted newline in
+/// the manual form) would otherwise inject whole INI
+/// lines (`exclude = 0.0.0.0/0`, `gateway = false`, …)
+/// and silently change the imported profile's local
+/// policy. Rejected, never escaped: the core's INI has
+/// no quoting contract Ember can rely on.
+bool qeliHasControlChars(String v) => v.contains(RegExp(r'[\x00-\x1f\x7f]'));
+
+void _rejectControl(String what, String v) {
+  if (qeliHasControlChars(v)) {
+    throw FormatException(
+      'The Qeli $what contains control characters — '
+      'rejected, it could inject extra config lines.',
+    );
+  }
+}
+
+/// Build 2209 round 2 (L-2209-1): the INI keys whose
+/// values are credentials. They ride the device vault
+/// (SecretStore), never the store document — the same
+/// fail-closed doctrine as OpenVPN/Xray/URnetwork.
+/// `key` (the server's pinned identity) is public and
+/// stays; `user` is half the credential and is vaulted
+/// with the password (the TrustTunnel ruling).
+const qeliSecretIniKeys = <String>{
+  'user',
+  'pass',
+  'obfs_key',
+  'password_file',
+  'password_command',
+};
+
+/// The vault key one profile's INI secrets ride under.
+String qeliSecretsVaultKey(String profileId) =>
+    'qeli_profile_secrets_$profileId';
+
+/// The credential values of [ini], key → value (first
+/// occurrence wins; duplicates are rejected upstream).
+Map<String, String> extractQeliSecrets(String ini) {
+  final pairs = qeliIniPairs(ini);
+  return {
+    for (final k in qeliSecretIniKeys)
+      if ((pairs[k] ?? '').isNotEmpty) k: pairs[k]!,
+  };
+}
+
+/// [ini] with every credential value blanked — the only
+/// shape the store document may carry. Line-based and
+/// idempotent; non-secret lines pass through verbatim.
+String scrubQeliIni(String ini) {
+  final out = <String>[];
+  for (final raw in ini.split('\n')) {
+    final line = raw.trim();
+    final eq = line.indexOf('=');
+    if (eq > 0 &&
+        !line.startsWith('#') &&
+        !line.startsWith(';') &&
+        !line.startsWith('[')) {
+      final key = line.substring(0, eq).trim().toLowerCase();
+      if (qeliSecretIniKeys.contains(key)) {
+        out.add('$key =');
+        continue;
+      }
+    }
+    out.add(raw);
+  }
+  return out.join('\n');
+}
+
+/// The inverse of [scrubQeliIni]: vault values fill only
+/// fields the document carries empty (a non-empty
+/// document value is a pre-vault store not yet migrated
+/// and wins, exactly as in the Xray overlay). A secret
+/// with no vault entry stays empty — validation then
+/// refuses honestly instead of inventing a credential.
+String applyQeliSecrets(String ini, Map<String, String> secrets) {
+  if (secrets.isEmpty) return ini;
+  final out = <String>[];
+  final filled = <String>{};
+  for (final raw in ini.split('\n')) {
+    final line = raw.trim();
+    final eq = line.indexOf('=');
+    if (eq > 0 &&
+        !line.startsWith('#') &&
+        !line.startsWith(';') &&
+        !line.startsWith('[')) {
+      final key = line.substring(0, eq).trim().toLowerCase();
+      final value = line.substring(eq + 1).trim();
+      final secret = secrets[key];
+      if (qeliSecretIniKeys.contains(key) &&
+          value.isEmpty &&
+          secret != null &&
+          secret.isNotEmpty) {
+        out.add('$key = $secret');
+        filled.add(key);
+        continue;
+      }
+      if (qeliSecretIniKeys.contains(key) && value.isNotEmpty) {
+        filled.add(key);
+      }
+    }
+    out.add(raw);
+  }
+  // A scrubbed document always carries the blanked lines,
+  // but a hand-trimmed one may not — append any secret
+  // that had no line to fill, inside [qeli] at the end
+  // (the section is the last/only one the core reads;
+  // a missing section is validation's error to name).
+  final missing = [
+    for (final e in secrets.entries)
+      if (!filled.contains(e.key) &&
+          qeliSecretIniKeys.contains(e.key) &&
+          e.value.isNotEmpty)
+        '${e.key} = ${e.value}',
+  ];
+  if (missing.isNotEmpty) {
+    while (out.isNotEmpty && out.last.trim().isEmpty) {
+      out.removeLast();
+    }
+    out.addAll(missing);
+    out.add('');
+  }
+  return out.join('\n');
 }
 
 const qeliModes = {'plain', 'fake-tls', 'obfs', 'reality', 'reality-tls'};
@@ -176,6 +307,13 @@ QeliSummary summarizeQeliIni(String ini) {
 /// core's strict parser remains the final judge.
 String? qeliIniError(String ini) {
   if (ini.trim().isEmpty) return 'The Qeli config is empty.';
+  // Build 2209 round 2 (M-2209-1): control characters
+  // other than the line structure itself never belong
+  // in a config value (a NUL/ESC/BEL can only arrive
+  // through an injection-shaped paste).
+  if (ini.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]'))) {
+    return 'The Qeli config contains control characters.';
+  }
   if (ini.length > 256 * 1024) {
     return 'The Qeli config is larger than 256 KiB, the '
         'client limit.';
@@ -293,6 +431,11 @@ const _knownLinkParams = {
       final rawKey = eq < 0 ? part : part.substring(0, eq);
       final rawValue = eq < 0 ? '' : part.substring(eq + 1);
       final key = _pctDecode(rawKey).toLowerCase();
+      if (key.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
+        throw const FormatException(
+          'The qeli:// link contains control characters.',
+        );
+      }
       final value = _pctDecode(rawValue);
       if (value.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
         throw const FormatException(
@@ -356,14 +499,26 @@ const _knownLinkParams = {
     if (jmin > jmax) jmin = jmax;
   }
   final mtu = numParam('mtu');
+  // Build 2209 round 2 (M-2209-1): user/pass/label are
+  // percent-decoded AFTER the raw-link control check,
+  // so a `%0A` here decoded straight into extra INI
+  // lines. Every decoded value that lands in the INI
+  // (or the label) is checked now, host included.
   final user = _pctDecode(uri.userInfo.split(':').first);
   final pass = uri.userInfo.contains(':')
       ? _pctDecode(uri.userInfo.substring(uri.userInfo.indexOf(':') + 1))
       : '';
+  _rejectControl('user', user);
+  _rejectControl('password', pass);
+  _rejectControl('server host', uri.host);
+  if (uri.host.contains(RegExp(r'\s'))) {
+    throw const FormatException('The qeli:// link host is invalid.');
+  }
   final host = uri.host.contains(':') ? '[${uri.host}]' : uri.host;
   final label = uri.fragment.isNotEmpty
       ? _pctDecode(uri.fragment)
       : 'Qeli ${uri.host}';
+  _rejectControl('label', label);
   final lines = <String>[
     '[qeli]',
     'server = $host:$port',
@@ -427,6 +582,17 @@ String buildQeliIni({
   String sni = '',
   String obfsKey = '',
 }) {
+  // Build 2209 round 2 (M-2209-1): a pasted newline in
+  // any manual field is the same INI injection as the
+  // link's %0A — refuse before a line is built.
+  _rejectControl('server host', host);
+  _rejectControl('user', user);
+  _rejectControl('password', pass);
+  _rejectControl('proto', proto);
+  _rejectControl('mode', mode);
+  _rejectControl('server key', key);
+  _rejectControl('SNI', sni);
+  _rejectControl('obfs key', obfsKey);
   final h = host.trim();
   final bracketed = h.contains(':') && !h.startsWith('[') ? '[$h]' : h;
   return [
@@ -444,10 +610,79 @@ String buildQeliIni({
   ].join('\n');
 }
 
+/// INI keys a qeli:// link can carry whole (build 2209
+/// round 2, L-2209-4): everything else in a profile —
+/// local policy (exclude/include/apps/dns/gateway/…),
+/// unknown keys — cannot ride the link, and sharing
+/// must say so instead of silently dropping it.
+const _qeliLinkCarriedKeys = <String>{
+  'server',
+  'user',
+  'pass',
+  'proto',
+  'mode',
+  'key',
+  'sni',
+  'reality_sid',
+  'obfs_key',
+  'front',
+  'quic',
+  'awg',
+  'jc',
+  'jmin',
+  'jmax',
+  'mtu',
+  'roaming',
+  'bind_static',
+  'mtu_probe',
+};
+
+/// The profile fields a qeli:// share link would DROP
+/// or change (L-2209-4), named for the warning the UI
+/// shows before copying. Empty means the link carries
+/// the profile whole. A field set to the value the
+/// link's own defaults reproduce (gateway on, roaming
+/// auto, quic/awg off with no shaping numbers) is not
+/// lossy and is not named.
+List<String> qeliShareLossyFields(QeliProfile p) {
+  final pairs = qeliIniPairs(p.ini);
+  final lossy = <String>[];
+  for (final key in pairs.keys) {
+    if (!_qeliLinkCarriedKeys.contains(key)) lossy.add(key);
+  }
+  // gateway=false (split tunnel) has no link form; the
+  // imported copy would full-tunnel instead.
+  if (!_iniBool(pairs['gateway'], true)) {
+    if (!lossy.contains('gateway')) lossy.add('gateway');
+  } else {
+    lossy.remove('gateway');
+  }
+  // kill_switch off is the link import's own default.
+  if (!_iniBool(pairs['kill_switch'], false)) {
+    lossy.remove('kill_switch');
+  }
+  // Shaping numbers without awg are dropped by the
+  // link expansion (it only writes them under awg).
+  if (!_iniBool(pairs['awg'], false)) {
+    for (final k in const ['jc', 'jmin', 'jmax']) {
+      if ((pairs[k] ?? '').isNotEmpty) lossy.add(k);
+    }
+  }
+  lossy.sort();
+  return lossy;
+}
+
 /// The share link for [p] (documented table; defaults
 /// omitted). Throws when the INI has no inline password —
 /// upstream refuses to export password_file/command
-/// profiles, and so does Ember.
+/// profiles, and so does Ember. Build 2209 round 2
+/// (L-2209-4): every field the link CAN carry is now
+/// written (front/awg/jc/jmin/jmax/mtu/roaming/
+/// bind_static/mtu_probe were silently dropped — a
+/// bind_static=false TOFU profile shared as a pinned
+/// one its own import then refused); what it cannot
+/// carry is named by [qeliShareLossyFields] for the
+/// UI's warning, never dropped in silence.
 String qeliProfileToLink(QeliProfile p) {
   final pairs = qeliIniPairs(p.ini);
   final s = p.summary;
@@ -458,22 +693,37 @@ String qeliProfileToLink(QeliProfile p) {
       'be shared as a qeli:// link.',
     );
   }
+  String enc(String v) => Uri.encodeComponent(v);
   final host = s.host.contains(':') ? '[${s.host}]' : s.host;
+  final awg = _iniBool(pairs['awg'], false);
+  final roaming = (pairs['roaming'] ?? '').toLowerCase();
   final q = <String>[
     if (s.proto == 'udp') 'proto=udp',
     if (s.mode.isNotEmpty) 'mode=${s.mode}',
-    if ((pairs['key'] ?? '').isNotEmpty)
-      'key=${Uri.encodeComponent(pairs['key']!)}',
-    if ((pairs['sni'] ?? '').isNotEmpty)
-      'sni=${Uri.encodeComponent(pairs['sni']!)}',
+    if ((pairs['key'] ?? '').isNotEmpty) 'key=${enc(pairs['key']!)}',
+    if ((pairs['sni'] ?? '').isNotEmpty) 'sni=${enc(pairs['sni']!)}',
     if ((pairs['reality_sid'] ?? '').isNotEmpty)
-      'rsid=${Uri.encodeComponent(pairs['reality_sid']!)}',
-    if ((pairs['obfs_key'] ?? '').isNotEmpty)
-      'obfs=${Uri.encodeComponent(pairs['obfs_key']!)}',
+      'rsid=${enc(pairs['reality_sid']!)}',
+    if ((pairs['obfs_key'] ?? '').isNotEmpty) 'obfs=${enc(pairs['obfs_key']!)}',
+    if ((pairs['front'] ?? '').isNotEmpty) 'front=${enc(pairs['front']!)}',
     if (_iniBool(pairs['quic'], false)) 'quic=1',
+    if (awg) ...[
+      'awg=1',
+      if ((pairs['jc'] ?? '').isNotEmpty) 'jc=${enc(pairs['jc']!)}',
+      if ((pairs['jmin'] ?? '').isNotEmpty) 'jmin=${enc(pairs['jmin']!)}',
+      if ((pairs['jmax'] ?? '').isNotEmpty) 'jmax=${enc(pairs['jmax']!)}',
+    ],
+    if ((pairs['mtu'] ?? '').isNotEmpty) 'mtu=${enc(pairs['mtu']!)}',
+    if (roaming.isNotEmpty && roaming != 'auto') 'roaming=${enc(roaming)}',
+    // bind_static rides the legacy link param the
+    // importer already honours, so a TOFU profile
+    // shares as TOFU (and a pinned one as pinned).
+    if (pairs.containsKey('bind_static'))
+      'bind_static=${_iniBool(pairs['bind_static'], true) ? 1 : 0}',
+    if (pairs.containsKey('mtu_probe'))
+      'mtu_probe=${_iniBool(pairs['mtu_probe'], false) ? 1 : 0}',
   ];
-  return 'qeli://${Uri.encodeComponent(s.user)}:'
-      '${Uri.encodeComponent(pass)}@$host:${s.port}'
+  return 'qeli://${enc(s.user)}:${enc(pass)}@$host:${s.port}'
       '${q.isEmpty ? '' : '?${q.join('&')}'}'
-      '#${Uri.encodeComponent(p.name)}';
+      '#${enc(p.name)}';
 }

@@ -1405,6 +1405,43 @@ final Map<String, _Render> _exact = {
   'done': (l, _) => l.engineText0998,
   'error': (l, _) => l.engineText0999,
   'Empty rule': (l, _) => l.engineText1000,
+  // Build 2209 round 2 (L-2209-3): Qeli canonical
+  // errors — the fa rendering the Qeli pages/shell
+  // now wrap with localizeEngineMessage.
+  'The Qeli config is empty.': (l, _) => l.engineText1001,
+  'The Qeli config contains control characters.': (l, _) => l.engineText1002,
+  'The Qeli config is larger than 256 KiB, the client limit.': (l, _) =>
+      l.engineText1003,
+  'The Qeli config has no [qeli] section.': (l, _) => l.engineText1004,
+  'The Qeli config has no server.': (l, _) => l.engineText1005,
+  'The Qeli config has no user.': (l, _) => l.engineText1006,
+  'The Qeli config has no password.': (l, _) => l.engineText1007,
+  'This Qeli profile pins the server identity (bind_static) but carries no key. Import the full qeli:// link from the server panel, or set bind_static = false to trust on first use.':
+      (l, _) => l.engineText1008,
+  'The Qeli server key is not 64 hex characters.': (l, _) => l.engineText1009,
+  'Not a qeli:// link.': (l, _) => l.engineText1010,
+  'The qeli:// link contains control characters.': (l, _) => l.engineText1011,
+  'The qeli:// link has no server host.': (l, _) => l.engineText1012,
+  'The qeli:// link port is invalid.': (l, _) => l.engineText1013,
+  'The qeli:// link host is invalid.': (l, _) => l.engineText1014,
+  'The qeli:// link has invalid percent-encoding.': (l, _) => l.engineText1015,
+  'The Qeli label contains control characters.': (l, _) => l.engineText1016,
+  'This profile has no inline password, so it cannot be shared as a qeli:// link.':
+      (l, _) => l.engineText1017,
+  'The Qeli engine is off. Turn it on in Settings to connect Qeli profiles.': (
+    l,
+    _,
+  ) => l.engineText1018,
+  'No Qeli profile yet — import a qeli:// link first.': (l, _) =>
+      l.engineText1019,
+  'Another engine did not stop, so Qeli did not start.': (l, _) =>
+      l.engineText1020,
+  'Could not save the Qeli profile securely (device vault unavailable) — nothing was written unencrypted.':
+      (l, _) => l.engineText1021,
+  'The Qeli kill switch is holding the tunnel and did not release, so Qeli did not start.':
+      (l, _) => l.engineText1022,
+  'Qeli stop unconfirmed': (l, _) => l.engineText1023,
+  'qeliState unavailable': (l, _) => l.engineText1024,
 };
 
 final Map<String, List<_Pattern>> _patterns = {
@@ -2267,6 +2304,22 @@ final Map<String, List<_Pattern>> _patterns = {
   ],
   'The': [
     _Pattern(
+      '^The\\ Qeli\\ config\\ repeats\\ "(.+?)"\\ —\\ the\\ client\\ rejects\\ duplicate\\ keys\\.\$',
+      (l, a) => l.engineText1025(a[0]),
+    ),
+    _Pattern(
+      '^The\\ Qeli\\ server\\ "(.+?)"\\ is\\ not\\ host:port\\ \\(bracket\\ an\\ IPv6\\ address:\\ \\[addr\\]:port\\)\\.\$',
+      (l, a) => l.engineText1026(a[0]),
+    ),
+    _Pattern(
+      '^The\\ qeli://\\ link\\ repeats\\ "(.+?)"\\ —\\ rejected,\\ a\\ second\\ value\\ cannot\\ clear\\ the\\ first\\.\$',
+      (l, a) => l.engineText1027(a[0]),
+    ),
+    _Pattern(
+      '^The\\ Qeli\\ (.+?)\\ contains\\ control\\ characters\\ —\\ rejected,\\ it\\ could\\ inject\\ extra\\ config\\ lines\\.\$',
+      (l, a) => l.engineText1028(a[0]),
+    ),
+    _Pattern(
       '^The\\ tunnel\\ DNS\\ \\((.+?)\\)\\ is\\ IPv6\\-only,\\ but\\ this\\ session\'s\\ TUN\\ carries\\ no\\ IPv6\\ \\(the\\ IPv6\\ route\\ setting\\ is\\ off\\)\\ —\\ the\\ engine\\ would\\ drop\\ every\\ server\\ and\\ leave\\ the\\ tunnel\\ with\\ no\\ resolver\\ at\\ all\\.\\ Using\\ 1\\.1\\.1\\.1\\ inside\\ the\\ tunnel\\ instead\\.\$',
       (l, a) => l.engineText0950(a[0]),
     ),
@@ -2791,6 +2844,32 @@ final Map<String, List<_Pattern>> _patterns = {
       (l, a) => l.engineText0379(a[0]),
     ),
     _Pattern('^unknown\\ tag\\ <(.+?)>\$', (l, a) => l.engineText0797(a[0])),
+  ],
+  'Qeli': [
+    _Pattern(
+      '^Qeli\\ proto\\ "(.+?)"\\ is\\ not\\ tcp\\ or\\ udp\\.\$',
+      (l, a) => l.engineText1029(a[0]),
+    ),
+    _Pattern(
+      '^Qeli\\ mode\\ "(.+?)"\\ is\\ not\\ one\\ the\\ client\\ speaks\\ \\(plain,\\ fake\\-tls,\\ obfs,\\ reality,\\ reality\\-tls\\)\\.\$',
+      (l, a) => l.engineText1030(a[0]),
+    ),
+    _Pattern(
+      '^Qeli\\ mode\\ "(.+?)"\\ is\\ not\\ supported\\.\$',
+      (l, a) => l.engineText1031(a[0]),
+    ),
+    _Pattern(
+      '^Qeli\\ roaming\\ "(.+?)"\\ is\\ not\\ auto,\\ off\\ or\\ required\\.\$',
+      (l, a) => l.engineText1032(a[0]),
+    ),
+    _Pattern(
+      '^Qeli\\ (.+?)\\ "(.+?)"\\ is\\ not\\ a\\ valid\\ number\\.\$',
+      (l, a) => l.engineText1033(a[0], a[1]),
+    ),
+    _Pattern(
+      '^Qeli\\ (.+?)\\ "(.+?)"\\ is\\ not\\ true\\ or\\ false\\.\$',
+      (l, a) => l.engineText1034(a[0], a[1]),
+    ),
   ],
   'version': [
     _Pattern(

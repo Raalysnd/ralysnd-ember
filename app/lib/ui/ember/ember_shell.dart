@@ -778,6 +778,12 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       ok = await _stopLantern() && ok;
       ok = await _stopOpenVpn() && ok;
       ok = await _stopAether() && ok;
+      // Build 2209 round 2 (M-2209-2): Qeli was the one
+      // engine this hook did not stop — URnetwork could
+      // start over a live (or kill-switch-held) Qeli TUN
+      // with only the native fire-and-forget claim
+      // between them. A false here aborts the connect.
+      ok = await _stopQeli() && ok;
       return ok;
     };
     _qeli.stopOtherEngine = () async {
@@ -1266,7 +1272,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// counts as running — the held TUN must be released
   /// before another engine claims the slot.
   Future<bool> _stopQeli() async {
-    if (_qeli.state.running || _qeli.connecting) {
+    // M-2209-2: heldOrRunning — the hold the comment
+    // above always named is now actually read.
+    if (_qeli.state.heldOrRunning || _qeli.connecting) {
       return _qeli.disconnect();
     }
     return true;
@@ -1759,7 +1767,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   /// shape — loud failure with the platform's own words.
   Future<void> _toggleQeli(BuildContext context) async {
     try {
-      if (_qeli.state.running) {
+      // M-2209-2: while the kill switch holds, the
+      // toggle releases the TUN — it must not reconnect.
+      if (_qeli.state.heldOrRunning) {
         await _qeli.disconnect();
       } else {
         await _qeli.connect();
@@ -2120,8 +2130,11 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       case 8:
         return _ur.connecting || (_ur.state.running && !_ur.state.connected);
       case 9:
+        // M-2209-2: a kill-switch hold counts here, so
+        // _runningMode/_anyEngineConnecting/chip-switch
+        // arbitration all see the held TUN as Qeli's.
         return _qeli.connecting ||
-            (_qeli.state.running && !_qeli.state.connected);
+            (_qeli.state.heldOrRunning && !_qeli.state.connected);
     }
     return false;
   }
@@ -4303,8 +4316,14 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       await _qeli.importText(link);
     } on FormatException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.message)));
+        // L-2209-3: the fa rendering, like the toggle.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              localizeEngineMessage(AppLocalizations.of(context), e.message),
+            ),
+          ),
+        );
       }
     }
   }
@@ -5584,7 +5603,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // proven; an up-but-unproven tunnel says so.
         final state = _qeli.state;
         final on = state.connected;
-        final busy = _qeli.connecting || (state.running && !on);
+        final busy = _qeli.connecting || (state.heldOrRunning && !on);
         return (
           on: on,
           busy: busy,
@@ -5658,7 +5677,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       if (m != 9 ||
           mode == 9 ||
           _xray.settings.qeliEnabled ||
-          _qeli.state.running ||
+          // M-2209-2: the chip stays while the kill
+          // switch holds, switch off or not — the way
+          // back to release the TUN never vanishes.
+          _qeli.state.heldOrRunning ||
           _qeli.connecting)
         m,
   ];

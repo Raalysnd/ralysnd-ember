@@ -25352,6 +25352,228 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Qeli log'**
   String get qeliLog;
+
+  /// No description provided for @engineText1001.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config is empty.'**
+  String get engineText1001;
+
+  /// No description provided for @engineText1002.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config contains control characters.'**
+  String get engineText1002;
+
+  /// No description provided for @engineText1003.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config is larger than 256 KiB, the client limit.'**
+  String get engineText1003;
+
+  /// No description provided for @engineText1004.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config has no [qeli] section.'**
+  String get engineText1004;
+
+  /// No description provided for @engineText1005.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config has no server.'**
+  String get engineText1005;
+
+  /// No description provided for @engineText1006.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config has no user.'**
+  String get engineText1006;
+
+  /// No description provided for @engineText1007.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config has no password.'**
+  String get engineText1007;
+
+  /// No description provided for @engineText1008.
+  ///
+  /// In en, this message translates to:
+  /// **'This Qeli profile pins the server identity (bind_static) but carries no key. Import the full qeli:// link from the server panel, or set bind_static = false to trust on first use.'**
+  String get engineText1008;
+
+  /// No description provided for @engineText1009.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli server key is not 64 hex characters.'**
+  String get engineText1009;
+
+  /// No description provided for @engineText1010.
+  ///
+  /// In en, this message translates to:
+  /// **'Not a qeli:// link.'**
+  String get engineText1010;
+
+  /// No description provided for @engineText1011.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link contains control characters.'**
+  String get engineText1011;
+
+  /// No description provided for @engineText1012.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link has no server host.'**
+  String get engineText1012;
+
+  /// No description provided for @engineText1013.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link port is invalid.'**
+  String get engineText1013;
+
+  /// No description provided for @engineText1014.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link host is invalid.'**
+  String get engineText1014;
+
+  /// No description provided for @engineText1015.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link has invalid percent-encoding.'**
+  String get engineText1015;
+
+  /// No description provided for @engineText1016.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli label contains control characters.'**
+  String get engineText1016;
+
+  /// No description provided for @engineText1017.
+  ///
+  /// In en, this message translates to:
+  /// **'This profile has no inline password, so it cannot be shared as a qeli:// link.'**
+  String get engineText1017;
+
+  /// No description provided for @engineText1018.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli engine is off. Turn it on in Settings to connect Qeli profiles.'**
+  String get engineText1018;
+
+  /// No description provided for @engineText1019.
+  ///
+  /// In en, this message translates to:
+  /// **'No Qeli profile yet — import a qeli:// link first.'**
+  String get engineText1019;
+
+  /// No description provided for @engineText1020.
+  ///
+  /// In en, this message translates to:
+  /// **'Another engine did not stop, so Qeli did not start.'**
+  String get engineText1020;
+
+  /// No description provided for @engineText1021.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the Qeli profile securely (device vault unavailable) — nothing was written unencrypted.'**
+  String get engineText1021;
+
+  /// No description provided for @engineText1022.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli kill switch is holding the tunnel and did not release, so Qeli did not start.'**
+  String get engineText1022;
+
+  /// No description provided for @engineText1023.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli stop unconfirmed'**
+  String get engineText1023;
+
+  /// No description provided for @engineText1024.
+  ///
+  /// In en, this message translates to:
+  /// **'qeliState unavailable'**
+  String get engineText1024;
+
+  /// No description provided for @engineText1025.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli config repeats \"{value}\" — the client rejects duplicate keys.'**
+  String engineText1025(String value);
+
+  /// No description provided for @engineText1026.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli server \"{value}\" is not host:port (bracket an IPv6 address: [addr]:port).'**
+  String engineText1026(String value);
+
+  /// No description provided for @engineText1027.
+  ///
+  /// In en, this message translates to:
+  /// **'The qeli:// link repeats \"{value}\" — rejected, a second value cannot clear the first.'**
+  String engineText1027(String value);
+
+  /// No description provided for @engineText1028.
+  ///
+  /// In en, this message translates to:
+  /// **'The Qeli {value} contains control characters — rejected, it could inject extra config lines.'**
+  String engineText1028(String value);
+
+  /// No description provided for @engineText1029.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli proto \"{value}\" is not tcp or udp.'**
+  String engineText1029(String value);
+
+  /// No description provided for @engineText1030.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli mode \"{value}\" is not one the client speaks (plain, fake-tls, obfs, reality, reality-tls).'**
+  String engineText1030(String value);
+
+  /// No description provided for @engineText1031.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli mode \"{value}\" is not supported.'**
+  String engineText1031(String value);
+
+  /// No description provided for @engineText1032.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli roaming \"{value}\" is not auto, off or required.'**
+  String engineText1032(String value);
+
+  /// No description provided for @engineText1033.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli {name} \"{value}\" is not a valid number.'**
+  String engineText1033(String name, String value);
+
+  /// No description provided for @engineText1034.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli {name} \"{value}\" is not true or false.'**
+  String engineText1034(String name, String value);
+
+  /// No description provided for @qeliShareLossyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link cannot carry everything'**
+  String get qeliShareLossyTitle;
+
+  /// No description provided for @qeliShareLossyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'A qeli:// link cannot carry these profile fields, so the copied link will not include them: {fields}. Copy anyway?'**
+  String qeliShareLossyMessage(String fields);
+
+  /// No description provided for @qeliShareAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy anyway'**
+  String get qeliShareAnyway;
 }
 
 class _AppLocalizationsDelegate

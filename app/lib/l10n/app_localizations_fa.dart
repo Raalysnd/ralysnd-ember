@@ -15575,4 +15575,143 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get qeliLog => 'لاگ Qeli';
+
+  @override
+  String get engineText1001 => 'کانفیگ Qeli خالی است.';
+
+  @override
+  String get engineText1002 => 'کانفیگ Qeli کاراکتر کنترلی دارد.';
+
+  @override
+  String get engineText1003 => 'کانفیگ Qeli از سقف 256 KiB کلاینت بزرگ‌تر است.';
+
+  @override
+  String get engineText1004 => 'کانفیگ Qeli بخش [qeli] ندارد.';
+
+  @override
+  String get engineText1005 => 'کانفیگ Qeli سرور ندارد.';
+
+  @override
+  String get engineText1006 => 'کانفیگ Qeli کاربر ندارد.';
+
+  @override
+  String get engineText1007 => 'کانفیگ Qeli رمز ندارد.';
+
+  @override
+  String get engineText1008 =>
+      'این پروفایل Qeli هویت سرور را پین می‌کند (bind_static) ولی کلید ندارد. لینک کامل qeli:// را از پنل سرور وارد کن، یا bind_static = false بگذار تا در اولین اتصال اعتماد شود.';
+
+  @override
+  String get engineText1009 => 'کلید سرور Qeli ‏64 کاراکتر hex نیست.';
+
+  @override
+  String get engineText1010 => 'لینک qeli:// نیست.';
+
+  @override
+  String get engineText1011 => 'لینک qeli:// کاراکتر کنترلی دارد.';
+
+  @override
+  String get engineText1012 => 'لینک qeli:// هاست سرور ندارد.';
+
+  @override
+  String get engineText1013 => 'پورت لینک qeli:// معتبر نیست.';
+
+  @override
+  String get engineText1014 => 'هاست لینک qeli:// معتبر نیست.';
+
+  @override
+  String get engineText1015 => 'کدگذاری درصدی لینک qeli:// معتبر نیست.';
+
+  @override
+  String get engineText1016 => 'برچسب Qeli کاراکتر کنترلی دارد.';
+
+  @override
+  String get engineText1017 =>
+      'این پروفایل رمز داخلی ندارد، پس نمی‌شود به‌صورت لینک qeli:// به اشتراک گذاشت.';
+
+  @override
+  String get engineText1018 =>
+      'موتور Qeli خاموش است. برای وصل‌کردن پروفایل‌های Qeli در تنظیمات روشنش کن.';
+
+  @override
+  String get engineText1019 =>
+      'هنوز پروفایل Qeli نیست — اول یک لینک qeli:// وارد کن.';
+
+  @override
+  String get engineText1020 => 'موتور دیگری متوقف نشد، پس Qeli شروع نشد.';
+
+  @override
+  String get engineText1021 =>
+      'پروفایل Qeli امن ذخیره نشد (والت دستگاه در دسترس نیست) — هیچ‌چیز بدون رمزنگاری نوشته نشد.';
+
+  @override
+  String get engineText1022 =>
+      'کیل‌سوییچ Qeli تونل را نگه داشته و آزاد نکرد، پس Qeli شروع نشد.';
+
+  @override
+  String get engineText1023 => 'توقف Qeli تأیید نشد';
+
+  @override
+  String get engineText1024 => 'وضعیت Qeli در دسترس نیست';
+
+  @override
+  String engineText1025(String value) {
+    return 'کانفیگ Qeli «$value» را تکرار می‌کند — کلاینت کلید تکراری را رد می‌کند.';
+  }
+
+  @override
+  String engineText1026(String value) {
+    return 'سرور Qeli ‏«$value» به شکل host:port نیست (آدرس IPv6 را داخل کروشه بگذار: [addr]:port).';
+  }
+
+  @override
+  String engineText1027(String value) {
+    return 'لینک qeli:// ‏«$value» را تکرار می‌کند — رد شد، مقدار دوم نمی‌تواند اولی را پاک کند.';
+  }
+
+  @override
+  String engineText1028(String value) {
+    return '‏$value در Qeli کاراکتر کنترلی دارد — رد شد، می‌توانست خط کانفیگ اضافه تزریق کند.';
+  }
+
+  @override
+  String engineText1029(String value) {
+    return 'پروتکل Qeli ‏«$value» ‏tcp یا udp نیست.';
+  }
+
+  @override
+  String engineText1030(String value) {
+    return 'حالت Qeli ‏«$value» از حالت‌های کلاینت نیست (plain، fake-tls، obfs، reality، reality-tls).';
+  }
+
+  @override
+  String engineText1031(String value) {
+    return 'حالت Qeli ‏«$value» پشتیبانی نمی‌شود.';
+  }
+
+  @override
+  String engineText1032(String value) {
+    return 'رومینگ Qeli ‏«$value» ‏auto یا off یا required نیست.';
+  }
+
+  @override
+  String engineText1033(String name, String value) {
+    return '‏$name در Qeli ‏«$value» عدد معتبری نیست.';
+  }
+
+  @override
+  String engineText1034(String name, String value) {
+    return '‏$name در Qeli ‏«$value» ‏true یا false نیست.';
+  }
+
+  @override
+  String get qeliShareLossyTitle => 'لینک همه‌چیز را نمی‌برد';
+
+  @override
+  String qeliShareLossyMessage(String fields) {
+    return 'لینک qeli:// این فیلدهای پروفایل را نمی‌تواند ببرد، پس در لینک کپی‌شده نیستند: $fields. باز هم کپی شود؟';
+  }
+
+  @override
+  String get qeliShareAnyway => 'باز هم کپی کن';
 }
