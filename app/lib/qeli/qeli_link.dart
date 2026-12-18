@@ -143,7 +143,9 @@ Map<String, String> extractQeliSecrets(String ini) {
 /// idempotent; non-secret lines pass through verbatim.
 String _qeliQuoteSecret(String secret) =>
     (secret.isNotEmpty &&
-            (secret.trimLeft() != secret || secret.trimRight() != secret))
+            (secret.trimLeft() != secret ||
+                secret.trimRight() != secret ||
+                (secret.startsWith('"') && secret.endsWith('"'))))
         ? '"$secret"'
         : secret;
 
@@ -151,7 +153,6 @@ String scrubQeliIni(String ini) {
   final out = <String>[];
   for (final raw in ini.split('\n')) {
     final line = raw.trim();
-    final eq = line.indexOf('=');
     // Commented credentials (`# pass = ...`) are still
     // plaintext secrets in the store document — redact
     // them too (round-3 L-2209R2-1).
@@ -244,6 +245,7 @@ Map<String, String> qeliIniPairs(String ini) {
   var inQeli = false;
   for (final rawLine in ini.split('\n')) {
     final line = rawLine.trim();
+    final eq = line.indexOf('=');
     if (line.isEmpty || line.startsWith('#') || line.startsWith(';')) {
       continue;
     }
@@ -252,7 +254,6 @@ Map<String, String> qeliIniPairs(String ini) {
       continue;
     }
     if (!inQeli) continue;
-    final eq = line.indexOf('=');
     if (eq <= 0) continue;
     final key = line.substring(0, eq).trim().toLowerCase();
     var value = line.substring(eq + 1).trim();
@@ -340,6 +341,7 @@ String? qeliIniError(String ini) {
   var sawQeli = false;
   for (final rawLine in ini.split('\n')) {
     final line = rawLine.trim();
+    final eq = line.indexOf('=');
     if (line.startsWith('[')) {
       inQeli = line.toLowerCase() == '[qeli]';
       if (inQeli) sawQeli = true;
@@ -351,7 +353,6 @@ String? qeliIniError(String ini) {
         line.startsWith(';')) {
       continue;
     }
-    final eq = line.indexOf('=');
     if (eq <= 0) continue;
     final key = line.substring(0, eq).trim().toLowerCase();
     // Repeatable list keys upstream accepts.
@@ -538,14 +539,14 @@ const _knownLinkParams = {
   final lines = <String>[
     '[qeli]',
     'server = $host:$port',
-    if (user.isNotEmpty) 'user = $user',
-    if (pass.isNotEmpty) 'pass = $pass',
+    if (user.isNotEmpty) 'user = ${_qeliQuoteSecret(user)}',
+    if (pass.isNotEmpty) 'pass = ${_qeliQuoteSecret(pass)}',
     if (proto.isNotEmpty) 'proto = $proto',
     if (mode.isNotEmpty) 'mode = $mode',
     if ((params['key'] ?? '').isNotEmpty) 'key = ${params['key']}',
     if ((params['sni'] ?? '').isNotEmpty) 'sni = ${params['sni']}',
     if ((params['rsid'] ?? '').isNotEmpty) 'reality_sid = ${params['rsid']}',
-    if ((params['obfs'] ?? '').isNotEmpty) 'obfs_key = ${params['obfs']}',
+    if ((params['obfs'] ?? '').isNotEmpty) 'obfs_key = ${_qeliQuoteSecret(params['obfs']!)}',
     if ((params['front'] ?? '').isNotEmpty) 'front = ${params['front']}',
     if (quic) 'quic = true',
     if (awg) ...[
@@ -614,14 +615,14 @@ String buildQeliIni({
   return [
     '[qeli]',
     'server = $bracketed:$port',
-    'user = ${user.trim()}',
-    'pass = $pass',
+    'user = ${_qeliQuoteSecret(user)}',
+    'pass = ${_qeliQuoteSecret(pass)}',
     'proto = $proto',
     if (mode.isNotEmpty) 'mode = $mode',
     if (key.trim().isNotEmpty) 'key = ${key.trim()}',
     if (key.trim().isEmpty) 'bind_static = false',
     if (sni.trim().isNotEmpty) 'sni = ${sni.trim()}',
-    if (obfsKey.trim().isNotEmpty) 'obfs_key = ${obfsKey.trim()}',
+    if (obfsKey.isNotEmpty) 'obfs_key = ${_qeliQuoteSecret(obfsKey)}',
     '',
   ].join('\n');
 }
