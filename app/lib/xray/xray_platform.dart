@@ -275,6 +275,46 @@ class XrayState {
     verified: value,
   );
 
+  /// A copy with the running flag replaced (rescan
+  /// 2209-final M-1): disconnect clears the cached
+  /// running flag synchronously, so an asynchronous
+  /// completion landing mid-stop (the adoption proof)
+  /// never reads a live session the user just ended.
+  /// Every other field — name, sinceMs, counters, the
+  /// stop sequences — is preserved, so teardown still
+  /// captures the ending session's identity and tail
+  /// counters from it; a stopped sample is never
+  /// verified.
+  XrayState withRunning(bool value) => XrayState(
+    running: value,
+    name: name,
+    sinceMs: sinceMs,
+    upBytes: upBytes,
+    downBytes: downBytes,
+    coreRestarts: coreRestarts,
+    coreProblem: coreProblem,
+    coreProblemSeq: coreProblemSeq,
+    chainUnderlay: chainUnderlay,
+    chainProblem: chainProblem,
+    awg: awg,
+    awgHandshakeAgeSec: awgHandshakeAgeSec,
+    awgRxBytes: awgRxBytes,
+    awgTxBytes: awgTxBytes,
+    awgProblemSeq: awgProblemSeq,
+    awgUserStopSeq: awgUserStopSeq,
+    rotationGen: rotationGen,
+    killSwitchHeld: killSwitchHeld,
+    paused: paused,
+    userStopped: userStopped,
+    xrayUserStopSeq: xrayUserStopSeq,
+    labUserStopSeq: labUserStopSeq,
+    bridgeRunning: bridgeRunning,
+    vpnTransportUp: vpnTransportUp,
+    vpnTransportIdentity: vpnTransportIdentity,
+    awgTunnelPresent: awgTunnelPresent,
+    verified: value && verified,
+  );
+
   /// A copy with the session byte counters replaced
   /// (2208r3, rescan r2 lane A G1): the Bridge poll
   /// folds the native snapshot's counters into the

@@ -139,6 +139,20 @@ void main() {
       expect(kt, contains('applySelectedServer(force: Boolean = false)'));
       expect('applySelectedServer(force = true)'.allMatches(kt).length, 2);
       expect(kt, contains('identityResolvedTag'));
+      // Rescan 2209-final L-2: the resolved stamp lands
+      // only after a successful read — never before
+      // bridge.servers() runs — and a failed read
+      // clears a stale stamp so the next poll retries
+      // instead of waiting out the 30 s throttle.
+      final apply = kt.substring(kt.indexOf('private fun applySelectedServer'));
+      expect(
+        apply.indexOf('identityResolvedTag = pinned'),
+        greaterThan(apply.indexOf('bridge.servers()')),
+      );
+      expect(apply, isNot(contains('identityResolvedTag = sessionTag')));
+      expect(apply, contains('var readOk = false'));
+      expect(apply, contains('if (readOk) {'));
+      expect(apply, contains('identityResolvedTag = ""'));
     });
 
     test('xray native probe skips only on both-ways traffic', () {

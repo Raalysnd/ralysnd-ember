@@ -28,6 +28,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:firefox_vpn/xray/xray_controller.dart';
 import 'package:firefox_vpn/xray/xray_models.dart';
+import 'package:firefox_vpn/xray/xray_platform.dart';
 
 String _read(String rel) => File(rel).readAsStringSync();
 
@@ -175,6 +176,10 @@ void main() {
       int fallbackSpentForSinceMs = 0,
       bool connecting = false,
       bool labRunning = false,
+      bool expectRunning = true,
+      bool generationCurrent = true,
+      bool sessionPaused = false,
+      bool sessionUserStopped = false,
     }) => concordProofFallbackDue(
       sessionRunning: sessionRunning,
       sessionSidecarKind: sessionSidecarKind,
@@ -183,6 +188,10 @@ void main() {
       fallbackSpentForSinceMs: fallbackSpentForSinceMs,
       connecting: connecting,
       labRunning: labRunning,
+      expectRunning: expectRunning,
+      generationCurrent: generationCurrent,
+      sessionPaused: sessionPaused,
+      sessionUserStopped: sessionUserStopped,
     );
 
     test('proof fallback: all-clear is the only true', () {
@@ -198,6 +207,16 @@ void main() {
       expect(proofDue(connecting: true), isFalse);
       expect(proofDue(labRunning: true), isFalse);
     });
+
+    test('proof fallback: user disconnect vetoes (rescan M-1)', () {
+      // The proof was in flight, the user pressed
+      // Disconnect, the cached sample still reads
+      // running — every disconnect signal vetoes alone.
+      expect(proofDue(expectRunning: false), isFalse);
+      expect(proofDue(generationCurrent: false), isFalse);
+      expect(proofDue(sessionPaused: true), isFalse);
+      expect(proofDue(sessionUserStopped: true), isFalse);
+    });
   });
 
   group('2209 wiring locks', () {
@@ -208,7 +227,25 @@ void main() {
       expect(c, contains('_connectWithoutConcordOnce'));
       expect(c, contains('concordFallbackDue('));
       expect(c, contains('concordProofFallbackDue('));
-      expect(c, contains('_maybeConcordProofFallback(profile, sinceMs)'));
+      expect(c, contains('_maybeConcordProofFallback('));
+      // Rescan 2209-final M-1: the proof captures its
+      // generation at schedule time and the fallback
+      // checks it plus the expectation flag; disconnect
+      // clears the cached running flag synchronously
+      // and hands the pre-clear value to teardown so
+      // the stats tail still lands.
+      expect(c, contains('final proofGen = _tunnelGen;'));
+      expect(c, contains('proofGen: proofGen'));
+      expect(c, contains('expectRunning: _expectRunning'));
+      expect(c, contains('generationCurrent: proofGen == _tunnelGen'));
+      expect(c, contains('sessionPaused: state.paused'));
+      expect(c, contains('sessionUserStopped: state.userStopped'));
+      expect(c, contains('state = state.withRunning(false);'));
+      expect(c, contains('_stopTunnel(sessionWasRunning: wasRunning)'));
+      expect(
+        _read('lib/xray/xray_platform.dart'),
+        contains('XrayState withRunning(bool value)'),
+      );
       // Suppression is per-attempt and cleared in finally.
       expect(c, contains('_concordSuppressedProfileId = p.id'));
       expect(c, contains("p.id == _concordSuppressedProfileId"));
@@ -221,6 +258,27 @@ void main() {
       // the migration flag over a pre-2209 backup.
       expect(c, contains('settings.concordJustMigrated2209'));
       expect(c, contains('NO concordDefaultOnMigrated2209'));
+    });
+
+    test('withRunning(false) clears running+verified, keeps identity', () {
+      const s = XrayState(
+        running: true,
+        name: 'p',
+        sinceMs: 12345,
+        upBytes: 10,
+        downBytes: 20,
+        verified: true,
+        xrayUserStopSeq: 7,
+      );
+      final cleared = s.withRunning(false);
+      expect(cleared.running, isFalse);
+      expect(cleared.verified, isFalse);
+      // Teardown capture survives the clear.
+      expect(cleared.name, 'p');
+      expect(cleared.sinceMs, 12345);
+      expect(cleared.upBytes, 10);
+      expect(cleared.downBytes, 20);
+      expect(cleared.xrayUserStopSeq, 7);
     });
 
     test('settings switch stamps the explicit choice', () {

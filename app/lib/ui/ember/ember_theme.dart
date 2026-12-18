@@ -158,9 +158,13 @@ abstract final class Ember {
   /// phone class. The hero tier's scale is capped at
   /// 1.15 — still larger than the 1.0 rendering, never
   /// clipped. Body text keeps the full system scale.
+  /// Rescan 2209-final L-1: cap only, no floor — a
+  /// system font scale below 1.0 (e.g. 0.85) is the
+  /// user's own choice and the hero tier respects it
+  /// instead of rendering larger than chosen.
   static TextScaler heroScaler(BuildContext context) {
     final scale = MediaQuery.textScalerOf(context).scale(1);
-    return TextScaler.linear(scale.clamp(1.0, 1.15));
+    return TextScaler.linear(scale.clamp(0.0, 1.15));
   }
 
   /// The samples' hero numeral (the 38 ms / 62% figures):

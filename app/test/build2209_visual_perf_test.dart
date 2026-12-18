@@ -89,6 +89,7 @@ void main() {
   testWidgets('hero scaler caps the hero tier at 1.15', (tester) async {
     double? at13;
     double? at10;
+    double? at085;
     await tester.pumpWidget(
       MediaQuery(
         data: const MediaQueryData(textScaler: TextScaler.linear(1.3)),
@@ -111,8 +112,22 @@ void main() {
         ),
       ),
     );
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(textScaler: TextScaler.linear(0.85)),
+        child: Builder(
+          builder: (context) {
+            at085 = Ember.heroScaler(context).scale(100);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
     expect(at13, closeTo(115, 0.001));
     expect(at10, 100);
+    // Rescan 2209-final L-1: no 1.0 floor — a system
+    // font scale below 1.0 is respected, not enlarged.
+    expect(at085, closeTo(85, 0.001));
   });
 
   testWidgets('EmberTabGate builds nothing while hidden, caches after', (

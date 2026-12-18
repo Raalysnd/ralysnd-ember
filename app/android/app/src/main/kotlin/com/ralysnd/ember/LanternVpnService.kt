@@ -1395,9 +1395,13 @@ class LanternVpnService : VpnService() {
             return
         }
         identityReadAtMs = nowMs
-        if (sessionTag.isNotEmpty()) {
-            identityResolvedTag = sessionTag
-        }
+        // Rescan 2209-final L-2: identityResolvedTag is
+        // stamped only after a SUCCESSFUL read below —
+        // stamping it here, before the read, throttled
+        // the retry for IDENTITY_REFRESH_MS after an
+        // empty/failed readback (the synthesis sets
+        // selectedTag, so identityKnown read true and
+        // the exit line filled up to 30 s late).
         // Build 2131: in a PINNED session the core's
         // SelectedServer JSON prefers its auto-selected
         // server, which misreports the exit (the owner's
@@ -1409,9 +1413,17 @@ class LanternVpnService : VpnService() {
         val pinned = sessionTag
         if (pinned.isNotEmpty()) {
             val listJson = runCatching { bridge.servers() }.getOrDefault("")
+            // Rescan 2209-final L-2: a read counts as
+            // successful only when the fleet list came
+            // back non-blank and parsed — a parsed list
+            // with no row for the pin is a genuine
+            // resolution (the honest-blank synthesis
+            // below), a blank/failed read is not.
+            var readOk = false
             if (listJson.isNotBlank()) {
                 try {
                     val raw = JSONArray(listJson)
+                    readOk = true
                     for (i in 0 until raw.length()) {
                         val entry = raw.optJSONObject(i) ?: continue
                         if (entry.optString("tag", "") != pinned) continue
@@ -1424,10 +1436,12 @@ class LanternVpnService : VpnService() {
                             LanternStateStore.exitCountry = country
                         }
                         if (code.isNotEmpty()) LanternStateStore.exitCode = code
+                        identityResolvedTag = pinned
                         return
                     }
                 } catch (_: Throwable) {
                     // The list readback is display only.
+                    readOk = false
                 }
             }
             // Build 2149 (audit A43-09): no list row for the
@@ -1444,6 +1458,16 @@ class LanternVpnService : VpnService() {
             LanternStateStore.exitCity = ""
             LanternStateStore.exitCountry = sessionPinCountry
             LanternStateStore.exitCode = sessionPinCode
+            // Rescan 2209-final L-2: stamp only a
+            // successful read. After a failed one, clear
+            // any stale stamp for this tag too, so the
+            // next poll retries at once instead of
+            // waiting out IDENTITY_REFRESH_MS.
+            if (readOk) {
+                identityResolvedTag = pinned
+            } else if (identityResolvedTag == pinned) {
+                identityResolvedTag = ""
+            }
             return
         }
         val raw = runCatching { bridge.selectedServer() }.getOrDefault("")

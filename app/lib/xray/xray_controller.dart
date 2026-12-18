@@ -613,6 +613,16 @@ bool concordFallbackDue({
 /// business, never an engine swap), the one fallback
 /// for this session start has not been spent, and no
 /// connect/Lab run owns the tunnel right now.
+/// Rescan 2209-final M-1: the adoption proof is
+/// asynchronous, so its failure can land AFTER the
+/// user pressed Disconnect while the cached sample
+/// still reads running — the fallback must never
+/// resurrect a session the user ended. [expectRunning]
+/// (cleared synchronously by disconnect),
+/// [generationCurrent] (the tunnel generation captured
+/// when the proof was scheduled; disconnect and every
+/// newer connect bump it) and the sample's own
+/// paused/userStopped flags each veto on their own.
 bool concordProofFallbackDue({
   required bool sessionRunning,
   required String sessionSidecarKind,
@@ -621,8 +631,16 @@ bool concordProofFallbackDue({
   required int fallbackSpentForSinceMs,
   required bool connecting,
   required bool labRunning,
+  required bool expectRunning,
+  required bool generationCurrent,
+  required bool sessionPaused,
+  required bool sessionUserStopped,
 }) {
   if (!sessionRunning) return false;
+  if (!expectRunning) return false;
+  if (!generationCurrent) return false;
+  if (sessionPaused) return false;
+  if (sessionUserStopped) return false;
   if (sessionSidecarKind != 'concord') return false;
   if (proofVerifiedThisSession) return false;
   if (sessionSinceMs == 0) return false;
@@ -9645,6 +9663,13 @@ class XrayController extends ChangeNotifier {
     // every refresh.
     _adoptionProofFor = state.sinceMs;
     final sinceMs = state.sinceMs;
+    // Rescan 2209-final M-1: the generation this proof
+    // belongs to. A disconnect (or a newer connect)
+    // landing while the proof is in flight bumps
+    // _tunnelGen, and the proof-failure fallback below
+    // must then stand down instead of resurrecting the
+    // session the user ended.
+    final proofGen = _tunnelGen;
     unawaited(
       awaitXrayCarries(() {})
           .then((carried) {
@@ -9716,7 +9741,7 @@ class XrayController extends ChangeNotifier {
               // surfaced — the 2149 stay-up model still
               // rules every other dialer, and a Concord
               // session that once verified never swaps.
-              _maybeConcordProofFallback(profile, sinceMs);
+              _maybeConcordProofFallback(profile, sinceMs, proofGen: proofGen);
             }
           })
           .catchError((Object e) {
@@ -10028,7 +10053,14 @@ class XrayController extends ChangeNotifier {
     // session's. [force] is the session-tail accrual
     // (Bridge death / teardown): it bypasses the
     // cadence gate below, never the busy guard.
-    if (_statsBusy || (!state.running && !bridgeSessionActive)) return;
+    // Rescan 2209-final M-1: it also bypasses the
+    // cached-running gate — disconnect clears that
+    // flag before teardown, and the tail accrual is
+    // exactly the read that must still land while the
+    // core is up. Unforced polls keep the gate.
+    if (_statsBusy || (!force && !state.running && !bridgeSessionActive)) {
+      return;
+    }
     // Build 2123 (audit B-01): the sub-cadence gate — see
     // _lastStatsQueryMs. A skipped tick loses nothing (the
     // counters keep accumulating until the next read); a
@@ -19758,7 +19790,11 @@ class XrayController extends ChangeNotifier {
   /// failures do NOT come here: a session that once
   /// verified keeps the 2149 model (stays up,
   /// unverified wording, re-proof cadence).
-  void _maybeConcordProofFallback(Profile profile, int sinceMs) {
+  void _maybeConcordProofFallback(
+    Profile profile,
+    int sinceMs, {
+    required int proofGen,
+  }) {
     if (!concordProofFallbackDue(
       sessionRunning: state.running,
       sessionSidecarKind: _sessionSidecarKind,
@@ -19767,6 +19803,12 @@ class XrayController extends ChangeNotifier {
       fallbackSpentForSinceMs: _concordProofFallbackForSinceMs,
       connecting: connecting,
       labRunning: _dpiLabRunning || _labRealCheckActive,
+      // Rescan 2209-final M-1: never resurrect after
+      // the user disconnected while the proof flew.
+      expectRunning: _expectRunning,
+      generationCurrent: proofGen == _tunnelGen,
+      sessionPaused: state.paused,
+      sessionUserStopped: state.userStopped,
     )) {
       return;
     }
@@ -21227,6 +21269,18 @@ class XrayController extends ChangeNotifier {
     // poll tick landing mid-stop can never schedule a retry.
     _expectRunning = false;
     _cancelReconnect();
+    // Rescan 2209-final M-1: the cached sample stops
+    // claiming a live session NOW, synchronously — an
+    // adoption proof completing mid-stop used to read
+    // state.running/sinceMs from before the disconnect
+    // and its Concord proof fallback resurrected the
+    // tunnel on the normal engine. Identity/counters
+    // ride along (withRunning) so _stopTunnel still
+    // captures the ending session and its stats tail;
+    // an unconfirmed stop re-reads the native sample
+    // there and running truthfully returns.
+    final wasRunning = state.running;
+    if (wasRunning) state = state.withRunning(false);
     // Build 2183 (features #3/#4): a manual disconnect
     // ends the lowered-MTU retry's override and clears the
     // freeze finding — unless this disconnect IS the
@@ -21255,7 +21309,7 @@ class XrayController extends ChangeNotifier {
     _tunnelGen++;
     switchNotice = '';
     switchingProfileId = null;
-    final stopped = await _stopTunnel();
+    final stopped = await _stopTunnel(sessionWasRunning: wasRunning);
     if (!stopped) return false;
     // Build 2097 (post-2096 audit N3): the session has
     // ended — a chain applied during it now takes its
@@ -21352,7 +21406,14 @@ class XrayController extends ChangeNotifier {
     }
   }
 
-  Future<bool> _stopTunnel() async {
+  /// [sessionWasRunning]: disconnect already cleared
+  /// the cached running flag synchronously (rescan
+  /// 2209-final M-1) — it passes what the sample read
+  /// before the clear, so the ending session's capture
+  /// and stats tail below behave exactly as they did
+  /// when the flag still stood. Every other caller
+  /// leaves it false and state.running speaks.
+  Future<bool> _stopTunnel({bool sessionWasRunning = false}) async {
     // Build 2208 (L4): teardown supersedes any helper
     // supervision read/restart in flight for the ending
     // session — it must not respawn a helper behind us.
@@ -21385,7 +21446,8 @@ class XrayController extends ChangeNotifier {
     // after the stop no longer carries the session.
     final endingProfile = _profileById(_connectedProfileId);
     final endingSinceMs = state.sinceMs;
-    final hadSession = state.running || endingProfile != null;
+    final hadSession =
+        sessionWasRunning || state.running || endingProfile != null;
     // Build 2107 (verification iteration 2): the session-end
     // funnel clears the Lab-dial state, so the invariant
     // "the flag describes the live session" rests here and
@@ -21410,11 +21472,14 @@ class XrayController extends ChangeNotifier {
     // 2208r3 (G1): a Bridge session's tail is its last
     // folded counters — accrued forced (adopted sessions
     // stamp no state.running, so the old gate skipped
-    // them entirely).
-    if (state.running || bridgeSessionActive) {
+    // them entirely). Rescan 2209-final M-1: the same
+    // forced tail for a disconnect whose cached running
+    // flag already cleared — the core is still up here,
+    // and the tail must not be lost to the clear.
+    if (sessionWasRunning || state.running || bridgeSessionActive) {
       await _teardownStep(
         'stats',
-        () => _pollStats(force: bridgeSessionActive),
+        () => _pollStats(force: bridgeSessionActive || sessionWasRunning),
       );
     }
     await _teardownStep('xray-stop', XrayPlatform.stop);
