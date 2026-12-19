@@ -36,6 +36,21 @@ const watchdogFragmentShape = 'f12';
 /// The dialMode preset the s3 escalation uses.
 const watchdogDialModePreset = 'oob.0';
 
+/// Build 2210: the dialMode field's preset chips, exact
+/// text (PattNG's FieldPresets EXACT rule — a pick puts
+/// the value in the field as written, never trimmed or
+/// folded). Decoy222 first: the SNI-spoofing decoy the
+/// owner asked for, on its auto domain; then the urgent
+/// byte and the TTL desync; the multi-write oob list the
+/// editor offered before stays last. '' (Off) is the
+/// default — no chip is ever applied unasked.
+const dialModeFieldPresets = <String>[
+  'Decoy222.auto.chatgpt.com',
+  'oob.0',
+  'ttl.10',
+  'oob.0,_,12',
+];
+
 /// Human label for a shape id (diagnostics + UI).
 String shapeLabel(String shapeId) => switch (shapeId) {
   shapeFragment => 'TLS fragment (F12)',

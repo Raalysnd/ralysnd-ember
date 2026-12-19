@@ -93,13 +93,27 @@ Map<String, String> _transportParams(Profile p) {
   // The patched core's exact-text fields (build 2030), under
   // the same parameter names PattNG uses: dialMode verbatim,
   // fm = the whole finalmask JSON.
-  if (p.dialMode.isNotEmpty) q['dialMode'] = p.dialMode;
+  if (p.dialMode.trim().isNotEmpty) q['dialMode'] = p.dialMode;
   if (p.finalMask.isNotEmpty) q['fm'] = p.finalMask;
   return q;
 }
 
 String _query(Map<String, String> q) =>
     q.entries.map((e) => '${_enc(e.key)}=${_enc(e.value)}').join('&');
+
+/// Build 2210: dialMode rides every protocol's share
+/// link under its own name, exact text — the parser
+/// reads it back for each of them. Empty (the default)
+/// writes nothing, so a profile that never opted in
+/// exports byte-identically to before.
+void _addDialMode(Map<String, String> q, Profile p) {
+  if (p.dialMode.trim().isNotEmpty) q['dialMode'] = p.dialMode;
+}
+
+/// The `?dialMode=…` suffix for branches with no other
+/// query parameters (socks/http/tailscale/openconnect).
+String _dialModeQuery(Profile p) =>
+    p.dialMode.trim().isEmpty ? '' : '?dialMode=${_enc(p.dialMode)}';
 
 String profileToLink(Profile p) {
   final name = _enc(p.name);
@@ -167,7 +181,7 @@ String profileToLink(Profile p) {
         // name, written only when valid (see _transportParams).
         if (isValidTlsCertPin(p.tlsCertPin))
           'pinnedPeerCertSha256': p.tlsCertPin,
-        if (p.dialMode.isNotEmpty) 'dialMode': p.dialMode,
+        if (p.dialMode.trim().isNotEmpty) 'dialMode': p.dialMode,
         if (p.finalMask.isNotEmpty) 'fm': p.finalMask,
         // Build 2198: fields the VMess JSON reader reads
         // but the writer never wrote.
@@ -186,8 +200,10 @@ String profileToLink(Profile p) {
       final cred = base64Url
           .encode(utf8.encode('${p.method}:${p.uuidOrPassword}'))
           .replaceAll('=', '');
-      final plugin = p.plugin.isNotEmpty ? '?plugin=${_enc(p.plugin)}' : '';
-      return 'ss://$cred@${_authorityOf(p)}$plugin#$name';
+      final q = <String, String>{if (p.plugin.isNotEmpty) 'plugin': p.plugin};
+      _addDialMode(q, p);
+      final qs = _query(q);
+      return 'ss://$cred@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.hysteria2:
       final q = <String, String>{};
       if (p.sni.isNotEmpty) q['sni'] = p.sni;
@@ -242,6 +258,7 @@ String profileToLink(Profile p) {
           p.hyCongestion.isNotEmpty) {
         q['congestion'] = p.hyCongestion;
       }
+      _addDialMode(q, p);
       final qs = _query(q);
       return 'hysteria2://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.wireguard:
@@ -287,6 +304,7 @@ String profileToLink(Profile p) {
       if (p.awgJ1.isNotEmpty) q['j1'] = p.awgJ1;
       if (p.awgJ2.isNotEmpty) q['j2'] = p.awgJ2;
       if (p.awgJ3.isNotEmpty) q['j3'] = p.awgJ3;
+      _addDialMode(q, p);
       final qs = _query(q);
       return 'wireguard://${_enc(p.secretKey)}@${_authorityOf(p)}?$qs#$name';
     case Protocol.anytls:
@@ -298,6 +316,7 @@ String profileToLink(Profile p) {
       // parsed/applied but dropped on share.
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
       if (p.allowInsecure) q['insecure'] = '1';
+      _addDialMode(q, p);
       final qs = _query(q);
       return 'anytls://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}?$qs#$name';
     case Protocol.tuic:
@@ -320,6 +339,7 @@ String profileToLink(Profile p) {
       if (p.udpOverStream) q['udp_over_stream'] = '1';
       if (p.disableSni) q['disable_sni'] = '1';
       if (p.tuicAllowInsecure) q['allow_insecure'] = '1';
+      _addDialMode(q, p);
       final qs = _query(q);
       final cred = p.method.isNotEmpty
           ? '${_enc(p.uuidOrPassword)}:${_enc(p.method)}'
@@ -339,17 +359,17 @@ String profileToLink(Profile p) {
         final cred = base64Url
             .encode(utf8.encode('${p.username}:${p.uuidOrPassword}'))
             .replaceAll('=', '');
-        return 'socks://$cred@${_authorityOf(p)}#$name';
+        return 'socks://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
       }
-      return 'socks://${_authorityOf(p)}#$name';
+      return 'socks://${_authorityOf(p)}${_dialModeQuery(p)}#$name';
     case Protocol.http:
       // HTTP proxy (build 2057, audit §6 codec drop): the same
       // userinfo@authority shape as SOCKS, under the http scheme.
       if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty) {
         final cred = '${_enc(p.username)}:${_enc(p.uuidOrPassword)}';
-        return 'http://$cred@${_authorityOf(p)}#$name';
+        return 'http://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
       }
-      return 'http://${_authorityOf(p)}#$name';
+      return 'http://${_authorityOf(p)}${_dialModeQuery(p)}#$name';
     case Protocol.naive:
       // NaiveProxy (build 2075): the project's own link form,
       // the same one the parser reads.
@@ -365,6 +385,12 @@ String profileToLink(Profile p) {
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
       if (p.allowInsecure) q['insecure'] = '1';
       q.addAll(p.naiveExtras);
+      // Build 2210: after the extras — a pre-2210 blob
+      // entry must not shadow the model field, but with
+      // the model empty the blob entry is the only copy
+      // a pre-2210 store holds, so it rides as-is.
+      if (p.dialMode.isNotEmpty) q.remove('dialMode');
+      _addDialMode(q, p);
       final qs = _query(q);
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
@@ -375,6 +401,7 @@ String profileToLink(Profile p) {
       final q = <String, String>{'version': '${p.snellVersion}'};
       if (p.obfs.isNotEmpty) q['obfs'] = p.obfs;
       if (p.obfsPassword.isNotEmpty) q['obfs-host'] = p.obfsPassword;
+      _addDialMode(q, p);
       return 'snell://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}?${_query(q)}#$name';
     case Protocol.mieru:
       // Mieru (build 2075): the URI form the parser reads.
@@ -385,6 +412,7 @@ String profileToLink(Profile p) {
       if (p.network == 'tcp' || p.network == 'udp') {
         q['transport'] = p.network;
       }
+      _addDialMode(q, p);
       final qs = _query(q);
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
@@ -395,14 +423,15 @@ String profileToLink(Profile p) {
       // exists; this form round-trips through Ember's own
       // parser (the auth key as userinfo, 'tailnet' as the
       // placeholder host — the endpoint needs no server).
-      return 'tailscale://${_enc(p.tailscaleAuthKey)}@tailnet#$name';
+      return 'tailscale://${_enc(p.tailscaleAuthKey)}@tailnet'
+          '${_dialModeQuery(p)}#$name';
     case Protocol.openconnect:
       // OpenConnect (build 2075): the userinfo@authority
       // shape, round-tripped by Ember's parser.
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
           : _enc(p.username);
-      return 'openconnect://$cred@${_authorityOf(p)}#$name';
+      return 'openconnect://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
     case Protocol.ssh:
       // SSH (build 2147, feature #6): the link form the
       // parser's _ssh reads back — user[:password] as
@@ -414,10 +443,12 @@ String profileToLink(Profile p) {
       // Build 2198: the host-key pin rides the link (a
       // public key, safe to share); the private key and
       // its passphrase never do.
-      final pin = p.sshHostKeyPin.isNotEmpty
-          ? '?host_key=${_enc(p.sshHostKeyPin)}'
-          : '';
-      return 'ssh://$ui@${_authorityOf(p)}$pin#$name';
+      final q = <String, String>{
+        if (p.sshHostKeyPin.isNotEmpty) 'host_key': p.sshHostKeyPin,
+      };
+      _addDialMode(q, p);
+      final qs = _query(q);
+      return 'ssh://$ui@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.sudoku:
       // Sudoku (build 2127, H2): Ember's own round-trip
       // form — the key as userinfo, the tuning as query
@@ -459,6 +490,7 @@ String profileToLink(Profile p) {
           q['http_mask_path'] = o['httpMaskPathRoot'] as String;
         }
       }
+      _addDialMode(q, p);
       final qs = _query(q);
       return 'sudoku://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}'
           '${qs.isEmpty ? '' : '?$qs'}#$name';
@@ -508,6 +540,7 @@ String profileToLink(Profile p) {
       if (extra is List && extra.isNotEmpty) {
         q['extra_addresses'] = extra.join(',');
       }
+      _addDialMode(q, p);
       final qs = _query(q);
       return 'tt://${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
           '@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';

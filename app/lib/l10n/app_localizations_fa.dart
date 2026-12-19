@@ -4246,7 +4246,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberProfileEditorDialModeAppendsOne =>
-      'حالت شماره‌گیری به هر نوشتن پیشتاز یک بایت فوری اضافه می‌کند (oob.<byte>,…؛ «_» آن نوشتن را دست‌نخورده می‌گذارد). هر دو فیلد پیش از ذخیره توسط هسته بررسی می‌شوند.';
+      'حالت شماره‌گیری نوشتن‌های نخستین اتصال را شکل می‌دهد: Decoy222.<domain> (طعمهٔ جعل SNI)، ttl.<n> (ناهمگام‌سازی TTL)، oob.<byte>,… (یک بایت فوری برای هر نوشتن پیشتاز؛ «_» آن نوشتن را دست‌نخورده می‌گذارد). هر دو فیلد پیش از ذخیره توسط هسته بررسی می‌شوند.';
 
   @override
   String get emberProfileEditorDialModeExactText =>

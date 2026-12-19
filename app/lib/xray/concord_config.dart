@@ -437,7 +437,7 @@ String? concordConfigError(Profile p) {
   if (p.finalMask.isNotEmpty) {
     return 'the profile carries a finalMask Concord cannot apply';
   }
-  if (p.dialMode.isNotEmpty) {
+  if (p.dialMode.trim().isNotEmpty) {
     return 'the profile carries a dial mode Concord cannot apply';
   }
   if (p.hasVlessEncryption &&

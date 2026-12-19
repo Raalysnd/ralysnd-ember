@@ -139,20 +139,14 @@ String profileTombstoneKey(Profile p) =>
 /// pre-2097 identity-format key, or a corrupt entry):
 /// the bin lists those as an unnamed endpoint rather
 /// than guessing.
-({String protocol, String address, int port})? parseTombstoneKey(
-  String key,
-) {
+({String protocol, String address, int port})? parseTombstoneKey(String key) {
   final parts = key.split('|');
   // identity (>= 4 fields: protocol, credential...,
   // address, port) + the 6 transport fields.
   if (parts.length < 10) return null;
   final port = int.tryParse(parts[parts.length - 7]);
   if (port == null) return null;
-  return (
-    protocol: parts.first,
-    address: parts[parts.length - 8],
-    port: port,
-  );
+  return (protocol: parts.first, address: parts[parts.length - 8], port: port);
 }
 
 /// Build 2101 (settings-dns-2099-diagnosis.md, S4/I1): the
@@ -167,7 +161,16 @@ String profileTombstoneKey(Profile p) =>
 /// collapses. [profileIdentityKey] itself is unchanged — the
 /// subscription refresh's carry/loose matching (build 2095
 /// audit 8-5a) keeps its coarse semantics by design.
-String profileImportKey(Profile p) => '${profileTombstoneKey(p)}|${p.sni}';
+/// Build 2210: dialMode joins the import key — a panel's
+/// plain and Decoy222 variants of one node (same endpoint,
+/// transport and SNI) are different configs, and the old
+/// key ate whichever arrived second as a duplicate, which
+/// is one way an imported Decoy222 config "lost" its
+/// dialMode. The tombstone/identity keys keep their
+/// coarse semantics (refresh carry matching depends on
+/// them); only manual-import dedupe narrows.
+String profileImportKey(Profile p) =>
+    '${profileTombstoneKey(p)}|${p.sni}|${p.dialMode}';
 
 /// The WireGuard `.conf` gate (build 2102): every import
 /// surface that can receive a whole document — the share /
@@ -180,8 +183,7 @@ String profileImportKey(Profile p) => '${profileTombstoneKey(p)}|${p.sni}';
 /// intent intake forwarded a shared .conf to the OpenVPN
 /// importer, and the general paste import read .conf text
 /// as zero links (wg-ipv6-import-diagnosis.md, I1/I2).
-bool isWgConfText(String text) =>
-    text.toLowerCase().contains('[interface]');
+bool isWgConfText(String text) => text.toLowerCase().contains('[interface]');
 
 /// True when the profile carries any IPv4 footprint: an
 /// IPv4 tunnel address or an IPv4 AllowedIPs entry (build
@@ -606,6 +608,10 @@ WgConfResult parseWgConf(
   // verbatim (Profile.wgExtraKeys) instead of silently
   // dropped, and re-emitted by wgConfFromProfile.
   const consumedIface = {
+    // Build 2210: a DialMode key is the profile's
+    // dialMode (exact text), consumed below — not an
+    // unmodelled extra. wgConfFromProfile writes it back.
+    'dialmode',
     'privatekey',
     'address',
     'dns',
@@ -616,6 +622,7 @@ WgConfResult parseWgConf(
     'postdown',
   };
   const consumedPeer = {
+    'dialmode',
     'publickey',
     'presharedkey',
     'endpoint',
@@ -669,7 +676,9 @@ WgConfResult parseWgConf(
     out.add(
       Profile(
         id: idFor(),
-        name: peers.length == 1 ? baseName : '$baseName · ${i + 1}/${peers.length}',
+        name: peers.length == 1
+            ? baseName
+            : '$baseName · ${i + 1}/${peers.length}',
         protocol: Protocol.wireguard,
         address: host,
         port: port,
@@ -695,6 +704,9 @@ WgConfResult parseWgConf(
         // the interface extras (build 2198: on every peer,
         // so deleting one peer cannot destroy them).
         wgExtraKeys: extraKeysFor(peer),
+        // Build 2210: [Interface] DialMode, else the
+        // peer's own — the AWG keys' precedence.
+        dialMode: iface['dialmode'] ?? peer['dialmode'] ?? '',
         awgJc: awgOf(peer, 'jc'),
         awgJmin: awgOf(peer, 'jmin'),
         awgJmax: awgOf(peer, 'jmax'),
@@ -803,9 +815,7 @@ Map<String, String> _wgExtraSection(Profile p, String section) {
     if (decoded is! Map) return const {};
     final raw = decoded[section];
     if (raw is! Map) return const {};
-    return {
-      for (final e in raw.entries) e.key.toString(): e.value.toString(),
-    };
+    return {for (final e in raw.entries) e.key.toString(): e.value.toString()};
   } catch (_) {
     return const {};
   }
@@ -880,6 +890,12 @@ String wgConfFromProfile(Profile p) {
   awg('J1', p.awgJ1);
   awg('J2', p.awgJ2);
   awg('J3', p.awgJ3);
+  // Build 2210: dialMode round-trips the .conf as a
+  // DialMode key. The WG Tunnel/AWG parser ignores keys
+  // it does not know (see wgExtraKeyNames), so the
+  // engine hand-off is unchanged; the Xray leg applies
+  // the value from the profile field itself.
+  awg('DialMode', p.dialMode);
   // Unmodelled interface keys ride last in the section
   // (build 2116, audit W-03).
   for (final e in _wgExtraSection(p, 'i').entries) {

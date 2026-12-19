@@ -296,6 +296,12 @@ List<String> anyTlsUnappliedFields(Profile p) {
       'fingerprint "$fp" (not one the engine accepts)',
     if (p.echConfigList.isNotEmpty && !_isBase64EchList(p.echConfigList))
       'ech (query form; the engine takes a base64 list)',
+    // Build 2210: dialMode is preserved on import/export
+    // for AnyTLS like every other protocol, but sing-box
+    // has no sockopt.dialMode — named here so the editor
+    // never implies the sidecar applies it.
+    if (p.dialMode.trim().isNotEmpty)
+      'dialMode (the sidecar engine has no dial shaping)',
   ];
 }
 

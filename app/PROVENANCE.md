@@ -14,7 +14,7 @@ byte-exact, its staging test pins the digest.
 
 | File | What it is | Source / pin |
 |---|---|---|
-| libxray.so | Xray core, run as a subprocess by XrayVpnService | Xray-core HEAD, Go 1.27.1, `CGO_ENABLED=0 GOOS=android` (BUILD-LOG-2.md, architecture note) |
+| libxray.so | Xray core, run as a subprocess by XrayVpnService | patterniha/Xray-core release **v26.12.15** (same core train as patterniha/AndroidLibXrayLite v26.12.15, PattNG P83; Decoy222 dialMode), Go 1.27.5, official release asset byte-exact, zip SHA2-256 verified against `.dgst` + GitHub digest; arm64-v8a sha256 `199ae982a66ddff9d46867233c8fd3d46df1de169cb1759674faa455211e3d0a`. AndroidLibXrayLite's own asset is a gomobile AAR (`libgojni.so` + `libv2ray/*` classes), not an exec-able subprocess binary, so the same-version Xray-core android executable is vendored instead — delta in `~/workspace/ember-app/build2210-delta.md` (build 2210) |
 | libtunlink.so | TUN bridge for the Xray engine (fd passed over a unix socket) | In-tree Go program wrapping xjasonlyu/tun2socks v2 (BUILD-LOG-2.md) |
 | libtun2socks.so | badvpn tun2socks, the Psiphon engine's TUN bridge | Vendored byte-exact from the MLM APK extract; digest pinned by test/psiphon_transplant_test.dart |
 | libsingbox.so | sing-box sidecar (TUIC / Snell / NaiveProxy / Tailscale / OpenConnect / SSH…) | SagerNet/sing-box release **v1.14.4** official android-arm64 binary; engines/singbox/PROVENANCE.md |

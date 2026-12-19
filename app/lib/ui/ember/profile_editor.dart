@@ -13,6 +13,7 @@ import '../../xray/dns_presets.dart';
 import '../../xray/effective_json.dart' show decodeEffectiveConfig;
 import '../../xray/link_parser.dart' show newProfileId;
 import '../../xray/profile_validation.dart';
+import '../../xray/shapes.dart' show dialModeFieldPresets;
 import '../../xray/singbox_config.dart'
     show anyTlsUnappliedFields, naiveUnappliedExtras;
 import '../../xray/tls_cert_pin.dart';
@@ -1666,6 +1667,37 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       Protocol.vmess,
       Protocol.trojan,
     }.contains(proto);
+    // Build 2210: the patched-core section (dialMode /
+    // finalmask) shows for every protocol whose import
+    // routes carry dialMode and whose outbound the core
+    // dials — the stream three plus ss/wg/hy2/socks/http.
+    // Rescan 2210 L-1/L-2: every OTHER protocol is served
+    // by a sidecar with no dial shaping, so dialMode is
+    // preserved but never applied there. Those protocols
+    // get the unapplied section below instead — the value
+    // visible and clearable (an imported dialMode also
+    // blocks Concord on tuic/anytls/naive/snell/mieru/
+    // ssh), named unapplied from the LIVE field text,
+    // with no preset chips inviting a value the engine
+    // cannot apply and no caption claiming the core
+    // checks it (the save gate skips sidecar profiles).
+    final dialModeAppliedProtocols = {
+      Protocol.vless,
+      Protocol.vmess,
+      Protocol.trojan,
+      Protocol.shadowsocks,
+      Protocol.wireguard,
+      Protocol.hysteria2,
+      Protocol.socks,
+      Protocol.http,
+    }.contains(proto);
+    // The AnyTLS section's unapplied note, minus dialMode:
+    // the unapplied section names dialMode from the live
+    // field text, so naming the stored value here too
+    // would duplicate it and go stale on edit/clear.
+    final anyTlsUnappliedNotes = anyTlsUnappliedFields(_p)
+        .where((f) => !f.startsWith('dialMode'))
+        .toList();
     // Build 2075 (item 30): the editor shows full config
     // credentials — overlay-guarded while it is open.
     return OverlayGuard(
@@ -2617,12 +2649,15 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         ),
                       ],
                     ),
-                  if (streamProtocols)
+                  if (dialModeAppliedProtocols)
                     // The patched core's per-profile fields (build
                     // 2030): dialMode is exact text the core reads
                     // verbatim; the finalmask is the whole JSON
                     // object. A stock core would silently ignore
                     // both — the bundled core is the patched one.
+                    // Core-dialed protocols only (rescan 2210
+                    // L-1): sidecar protocols get the unapplied
+                    // section below, never these preset chips.
                     _section(
                       AppLocalizations.of(context)
                           .emberProfileEditorPatchedCore,
@@ -2639,10 +2674,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           child: Wrap(
                             spacing: 8,
                             children: [
-                              for (final preset in const [
-                                'oob.0',
-                                'oob.0,_,12',
-                              ])
+                              for (final preset in dialModeFieldPresets)
                                 EmberChip(
                                   label: localizeEngineMessage(
                                     AppLocalizations.of(context),
@@ -2709,6 +2741,111 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 .emberProfileEditorDialModeAppendsOne),
                           ),
                           style: Ember.caption,
+                        ),
+                      ],
+                    ),
+                  if (!dialModeAppliedProtocols)
+                    // Rescan 2210 L-1/L-2: sidecar protocols
+                    // (tuic/anytls/naive/snell/mieru/ssh/
+                    // sudoku/trusttunnel/tailscale/
+                    // openconnect) preserve dialMode on
+                    // import/export but their engine has no
+                    // dial shaping. The field stays visible
+                    // and clearable — clearing it also lifts
+                    // the Concord block where Concord serves
+                    // the protocol — with a Clear chip only,
+                    // no presets, and the unapplied fields
+                    // named from the LIVE field text: typing
+                    // names it at once, clearing removes the
+                    // note at once. A stored finalMask (also
+                    // unapplied here, also Concord-blocking)
+                    // is shown the same way when present;
+                    // it is never offered empty.
+                    _section(
+                      AppLocalizations.of(context)
+                          .emberProfileEditorDialModeExactText,
+                      [
+                        _text(
+                          'dialMode',
+                          'dialMode',
+                          multiline: true,
+                          mono: true,
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 11),
+                          child: Wrap(
+                            spacing: 8,
+                            children: [
+                              EmberChip(
+                                label: localizeEngineMessage(
+                                  AppLocalizations.of(context),
+                                  (AppLocalizations.of(context)
+                                      .emberSettingsClear),
+                                ),
+                                onTap: () => setState(
+                                  () => _fields['dialMode']?.text = '',
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_p.finalMask.isNotEmpty) ...[
+                          _text(
+                            'finalMask',
+                            AppLocalizations.of(context)
+                                .emberProfileEditorFinalmaskJson,
+                            multiline: true,
+                            mono: true,
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 11),
+                            child: Wrap(
+                              spacing: 8,
+                              children: [
+                                EmberChip(
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberSettingsClear),
+                                  ),
+                                  onTap: () => setState(
+                                    () => _fields['finalMask']?.text = '',
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                        ListenableBuilder(
+                          listenable: Listenable.merge([
+                            _fields['dialMode']!,
+                            _fields['finalMask']!,
+                          ]),
+                          builder: (context, _) {
+                            final unapplied = [
+                              if ((_fields['dialMode']?.text ?? '')
+                                  .trim()
+                                  .isNotEmpty)
+                                'dialMode',
+                              if ((_fields['finalMask']?.text ?? '')
+                                  .trim()
+                                  .isNotEmpty)
+                                'finalMask',
+                            ];
+                            if (unapplied.isEmpty) {
+                              return const SizedBox.shrink();
+                            }
+                            return Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .profileNotAppliedByEngine(
+                                      unapplied.join(', '),
+                                    )),
+                              ),
+                              style: Ember.caption,
+                            );
+                          },
                         ),
                       ],
                     ),
@@ -2830,13 +2967,16 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         _p.allowInsecure,
                         (v) => _p.allowInsecure = v,
                       ),
-                      if (anyTlsUnappliedFields(_p).isNotEmpty)
+                      // dialMode is named live in the
+                      // unapplied section above (rescan 2210
+                      // L-1); this note keeps the rest.
+                      if (anyTlsUnappliedNotes.isNotEmpty)
                         Text(
                           localizeEngineMessage(
                             AppLocalizations.of(context),
                             (AppLocalizations.of(context)
                                 .profileNotAppliedByEngine(
-                                  anyTlsUnappliedFields(_p).join(', '),
+                                  anyTlsUnappliedNotes.join(', '),
                                 )),
                           ),
                           style: Ember.caption,

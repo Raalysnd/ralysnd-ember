@@ -4263,7 +4263,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get emberProfileEditorDialModeAppendsOne =>
-      'Dial mode appends one urgent byte per leading write (oob.<byte>,…; “_” leaves that write untouched). Both fields are checked by the core before they can be saved.';
+      'Dial mode shapes the dial’s first writes: Decoy222.<domain> (SNI-spoofing decoy), ttl.<n> (TTL desync), oob.<byte>,… (one urgent byte per leading write; “_” leaves that write untouched). Both fields are checked by the core before they can be saved.';
 
   @override
   String get emberProfileEditorDialModeExactText => 'Dial mode (exact text)';

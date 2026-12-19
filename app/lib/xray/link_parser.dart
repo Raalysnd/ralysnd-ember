@@ -86,7 +86,12 @@ String? allowInsecureImportWarning(int count) => count <= 0
           'verification (allowInsecure) — anyone on the '
           'path could impersonate those servers.';
 
-({List<Profile> profiles, List<String> skipped, List<String> skippedRaw, int insecureCount})
+({
+  List<Profile> profiles,
+  List<String> skipped,
+  List<String> skippedRaw,
+  int insecureCount,
+})
 parseLinksDetailed(String text) {
   final out = <Profile>[];
   final skipped = <String>[];
@@ -222,8 +227,20 @@ Profile? _parseLinkRaw(String rawLink) {
     // optional #name); anything else returns null here and
     // the caller's subscription handling owns it.
     final uri = Uri.tryParse(link);
+    // Build 2210: a bare-authority http proxy link whose
+    // ONLY query parameter is dialMode (the patched
+    // core's exact-text field, written by profile_codec)
+    // is a proxy link, not a subscription endpoint — the
+    // 2097 refusal below would drop every Decoy222 http
+    // profile on import/refresh. Any other query (a
+    // token, a path) still reads as a subscription URL.
+    final dialModeOnlyQuery =
+        uri != null &&
+        uri.hasQuery &&
+        _queryParams(uri.query).keys.every((k) => k == 'dialMode');
     if (uri != null &&
-        ((uri.path.isNotEmpty && uri.path != '/') || uri.hasQuery)) {
+        ((uri.path.isNotEmpty && uri.path != '/') ||
+            (uri.hasQuery && !dialModeOnlyQuery))) {
       return null;
     }
     return _http(link);
@@ -423,6 +440,16 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       }
       profile.network = stream['network'] as String? ?? 'tcp';
       profile.security = stream['security'] as String? ?? '';
+      // Build 2210: streamSettings.sockopt.dialMode, exact
+      // text (Decoy222.<domain> / oob.0 / ttl.10) — every
+      // outbound shape this route builds (vless/vmess/
+      // trojan/ss/socks/http/wireguard/hysteria) read it
+      // as absent before, so a config-JSON import silently
+      // lost the dial shaping its source carried. A
+      // non-string value reads as absent, never a throw.
+      final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
+      final rawDialMode = sockopt?['dialMode'];
+      if (rawDialMode is String) profile.dialMode = rawDialMode;
       final tls = (stream['tlsSettings'] as Map?)?.cast<String, dynamic>();
       if (tls != null) {
         profile.sni = tls['serverName'] as String? ?? '';
@@ -1004,6 +1031,9 @@ Profile? _hysteria2(String link) {
   // parameter. Only the values the core honours are kept.
   final cc = q['congestion'] ?? '';
   p.hyCongestion = hyCongestionChoices.contains(cc) ? cc : '';
+  // Build 2210: dialMode exact text, as _applyTransport
+  // reads it for vless/vmess/trojan.
+  p.dialMode = q['dialMode'] ?? '';
   return p;
 }
 
@@ -1039,6 +1069,7 @@ Profile? _anytls(String link) {
   if (anytlsInsecure == '1' || anytlsInsecure?.toLowerCase() == 'true') {
     p.allowInsecure = true;
   }
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1097,6 +1128,7 @@ Profile? _wireguard(String link) {
   p.awgJ1 = q['j1'] ?? '';
   p.awgJ2 = q['j2'] ?? '';
   p.awgJ3 = q['j3'] ?? '';
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1141,6 +1173,7 @@ Profile? _tuic(String link) {
   p.tuicAllowInsecure = truthy(
     q['allow_insecure'] ?? q['allowInsecure'] ?? q['insecure'],
   );
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1182,6 +1215,10 @@ Profile? _naive(String link) {
   if (naiveInsecure == '1' || naiveInsecure?.toLowerCase() == 'true') {
     p.allowInsecure = true;
   }
+  // Build 2210: dialMode is a model field, not an extra —
+  // in the extras blob it re-exported but never showed in
+  // the editor or reached any builder.
+  p.dialMode = q['dialMode'] ?? '';
   // Build 2116 (audit S-02): every parameter the model
   // does not consume is stored verbatim (see the header).
   const consumed = {
@@ -1193,6 +1230,7 @@ Profile? _naive(String link) {
     'ech',
     'insecure',
     'allowInsecure',
+    'dialMode',
   };
   final extras = {
     for (final e in q.entries)
@@ -1219,6 +1257,7 @@ Profile? _snell(String link) {
   p.snellVersion = int.tryParse(q['version'] ?? '') ?? 4;
   p.obfs = q['obfs'] ?? '';
   p.obfsPassword = q['obfs-host'] ?? q['obfs_host'] ?? q['obfsHost'] ?? '';
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1246,6 +1285,7 @@ Profile? _mieruLink(String link) {
   final transport = (q['transport'] ?? q['protocol'] ?? q['network'] ?? '')
       .toLowerCase();
   if (transport == 'udp' || transport == 'tcp') p.network = transport;
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1262,6 +1302,14 @@ Profile? _tailscale(String link) {
     name = _percentDecode(rest.substring(hash + 1));
     rest = rest.substring(0, hash);
   }
+  // Build 2210: the round-trip form's only query
+  // parameter is dialMode (profile_codec writes it).
+  var dialMode = '';
+  final qMark = rest.indexOf('?');
+  if (qMark >= 0) {
+    dialMode = _queryParams(rest.substring(qMark + 1))['dialMode'] ?? '';
+    rest = rest.substring(0, qMark);
+  }
   final at = rest.lastIndexOf('@');
   if (at < 0) return null;
   final key = _percentDecode(rest.substring(0, at));
@@ -1271,6 +1319,7 @@ Profile? _tailscale(String link) {
     protocol: Protocol.tailscale,
     name: name,
     tailscaleAuthKey: key,
+    dialMode: dialMode,
   );
 }
 
@@ -1316,6 +1365,7 @@ Profile? _sudoku(String link) {
     port: a.port,
     uuidOrPassword: a.userInfo,
     sudokuOptions: opts.isEmpty ? '' : jsonEncode(opts),
+    dialMode: q['dialMode'] ?? '', // build 2210, exact text
   );
 }
 
@@ -1444,6 +1494,7 @@ Profile? _trustTunnel(String link) {
       truthy(q['allowInsecure'])) {
     p.allowInsecure = true;
   }
+  p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
   return p;
 }
 
@@ -1491,6 +1542,7 @@ Profile? _openconnect(String link) {
     port: a.port,
     username: colon >= 0 ? cred.substring(0, colon) : cred,
     uuidOrPassword: colon >= 0 ? cred.substring(colon + 1) : '',
+    dialMode: _queryParams(a.query)['dialMode'] ?? '',
   );
 }
 
@@ -1511,8 +1563,15 @@ Profile? _http(String link) {
     name = _percentDecode(main.substring(hash + 1));
     main = main.substring(0, hash);
   }
+  // Build 2210: the query is read, not discarded —
+  // dialMode rides it (the only parameter the gate in
+  // _parseLinkRaw lets through on an http link).
+  var dialMode = '';
   final q = main.indexOf('?');
-  if (q >= 0) main = main.substring(0, q);
+  if (q >= 0) {
+    dialMode = _queryParams(main.substring(q + 1))['dialMode'] ?? '';
+    main = main.substring(0, q);
+  }
   if (main.endsWith('/')) main = main.substring(0, main.length - 1);
   if (main.isEmpty) return null;
 
@@ -1561,6 +1620,7 @@ Profile? _http(String link) {
     port: port,
     username: user,
     uuidOrPassword: pass,
+    dialMode: dialMode,
   );
 }
 
@@ -1610,6 +1670,7 @@ Profile? _ssh(String link) {
     sshPassword: cut >= 0 ? ui.substring(cut + 1) : '',
     // Build 2198: the host-key pin profile_codec writes.
     sshHostKeyPin: _queryParams(a.query)['host_key'] ?? '',
+    dialMode: _queryParams(a.query)['dialMode'] ?? '',
   );
 }
 
@@ -1622,8 +1683,13 @@ Profile? _socks(String link) {
     name = _percentDecode(main.substring(hash + 1));
     main = main.substring(0, hash);
   }
+  // Build 2210: dialMode rides the query, exact text.
+  var dialMode = '';
   final q = main.indexOf('?');
-  if (q >= 0) main = main.substring(0, q);
+  if (q >= 0) {
+    dialMode = _queryParams(main.substring(q + 1))['dialMode'] ?? '';
+    main = main.substring(0, q);
+  }
   if (main.endsWith('/')) main = main.substring(0, main.length - 1);
   if (main.isEmpty) return null;
 
@@ -1675,6 +1741,7 @@ Profile? _socks(String link) {
     port: port,
     uuidOrPassword: pass,
     username: user,
+    dialMode: dialMode,
   );
 }
 
@@ -1794,9 +1861,13 @@ Profile? _shadowsocks(String link) {
     main = rest.substring(0, hash);
   }
   var plugin = '';
+  var dialMode = '';
   final q = main.indexOf('?');
   if (q >= 0) {
-    plugin = _queryParams(main.substring(q + 1))['plugin'] ?? '';
+    final params = _queryParams(main.substring(q + 1));
+    plugin = params['plugin'] ?? '';
+    // Build 2210: dialMode exact text beside plugin.
+    dialMode = params['dialMode'] ?? '';
     main = main.substring(0, q);
   }
   String? method;
@@ -1857,6 +1928,7 @@ Profile? _shadowsocks(String link) {
     uuidOrPassword: pw,
     method: m,
     plugin: plugin,
+    dialMode: dialMode,
   );
 }
 

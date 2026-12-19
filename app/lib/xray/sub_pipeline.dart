@@ -131,9 +131,15 @@ const int subPipelineTestCap = 100;
   final kept = <Profile>[];
   final removed = <Profile>[];
   for (final p in profiles) {
-    final first = keptByIdentity[profileIdentityLink(p)];
+    // Build 2210: dialMode is part of THIS dedupe's key —
+    // the identity link strips it (it is a user-editable
+    // field for refresh matching), but a plain and a
+    // Decoy222 copy of one node in the same fetched list
+    // are two configs, not duplicates.
+    final key = '${profileIdentityLink(p)}|dialMode=${p.dialMode}';
+    final first = keptByIdentity[key];
     if (first == null) {
-      keptByIdentity[profileIdentityLink(p)] = p;
+      keptByIdentity[key] = p;
       kept.add(p);
     } else {
       if (p.starred && !first.starred) first.starred = true;

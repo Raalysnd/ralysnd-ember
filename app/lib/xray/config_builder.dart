@@ -331,7 +331,7 @@ Map<String, dynamic> _streamSettings(
   // The patched core's dialMode (build 2030): exact text.
   // Stock Xray ignores the unknown field; only the patched
   // core honours it.
-  if (p.dialMode.isNotEmpty) sock['dialMode'] = p.dialMode;
+  if (p.dialMode.trim().isNotEmpty) sock['dialMode'] = p.dialMode;
   stream['sockopt'] = sock;
   // Build 2147 (features #7/#8): the typed FinalMask opt-ins
   // (the profile's XDNS / XICMP fields) append their UDP masks
@@ -436,7 +436,7 @@ Map<String, dynamic> _warpExitOutbound(WarpProfile w) {
   // chain) — removed in build 2101 with the rest of the pin
   // family, by the owner's order (see _streamSettings).
   final sock = <String, dynamic>{};
-  if (w.dialMode.isNotEmpty) sock['dialMode'] = w.dialMode;
+  if (w.dialMode.trim().isNotEmpty) sock['dialMode'] = w.dialMode;
   stream['sockopt'] = sock;
   if (w.finalMask.isNotEmpty) {
     try {
@@ -729,6 +729,25 @@ Map<String, dynamic> sidecarProxyOutbound(int port, [XraySettings? s]) => {
 /// [echOutboundTag], or the Psiphon underlay when chained, in
 /// which case the lookup rides the underlay tunnel instead of
 /// the direct path). Null = no echSockopt is emitted.
+/// Build 2210: the sockopt map for an outbound whose
+/// stream settings are sockopt-only (wireguard /
+/// hysteria2 / shadowsocks / socks / plain http) — the
+/// profile's dialMode exact text when set, the empty
+/// chain-merge surface when not. Default OFF: an empty
+/// dialMode emits no key, byte-identical to before.
+/// A whitespace-only value is blank, hence absent —
+/// PattNG's nullIfBlank shape (its emission and share
+/// links drop blank dialMode); a non-blank value rides
+/// verbatim, never trimmed or case-folded, because the
+/// core reads it exactly as written and rejects a
+/// blank/unknown mode outright.
+/// vless/vmess/trojan (and TLS http) carry it through
+/// _streamSettings instead; the fragment hop and the
+/// WARP exit node already ride their own sockopt.
+Map<String, dynamic> _dialModeSockopt(Profile p) => <String, dynamic>{
+  if (p.dialMode.trim().isNotEmpty) 'dialMode': p.dialMode,
+};
+
 Map<String, dynamic>? buildOutbound(
   Profile p,
   XraySettings s, {
@@ -824,7 +843,7 @@ Map<String, dynamic>? buildOutbound(
       // (see _streamSettings). The sockopt map itself stays —
       // the chain wiring below merges its dialerProxy into it,
       // never over it.
-      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
+      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
       return out;
     case Protocol.hysteria2:
       out['protocol'] = 'hysteria';
@@ -871,9 +890,10 @@ Map<String, dynamic>? buildOutbound(
         // Build 2049 stamped the IPv4-only server-dial strategy
         // here (Hysteria2 builds its own stream settings);
         // build 2101 removes the pin family by the owner's
-        // order (see _streamSettings) — the sockopt map stays,
-        // empty, as the chain-merge surface.
-        'sockopt': <String, dynamic>{},
+        // order (see _streamSettings) — the sockopt map stays
+        // as the chain-merge surface, carrying dialMode
+        // when the profile sets one (build 2210).
+        'sockopt': _dialModeSockopt(p),
       };
       stream.removeWhere((k, v) => v == null);
       (stream['hysteriaSettings'] as Map).removeWhere((k, v) => v == null);
@@ -1026,7 +1046,7 @@ Map<String, dynamic>? buildOutbound(
       // untyped literal's inferred value type rejects the
       // stamped sockopt (the same crash the WG case's test
       // caught).
-      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
+      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
       if (p.plugin.isNotEmpty) {
         // The plugin is NOT applied (build 2057, audit F-M11):
         // the bundled core has no plugin support — there is no
@@ -1066,7 +1086,7 @@ Map<String, dynamic>? buildOutbound(
       // _streamSettings); the empty sockopt map stays as the
       // chain-merge surface.
       // Build 2081: typed dynamic, same reason as there.
-      out['streamSettings'] = <String, dynamic>{'sockopt': <String, dynamic>{}};
+      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
     case Protocol.http:
       // HTTP proxy outbound (build 2057, audit §6 codec drop):
       // Xray's native HTTP outbound — the same server/user
@@ -1106,7 +1126,7 @@ Map<String, dynamic>? buildOutbound(
               fingerprintOverride: fingerprintOverride,
               preserveGrpcPath: s.grpcPathPreservationEnabled,
             )
-          : <String, dynamic>{'sockopt': <String, dynamic>{}};
+          : <String, dynamic>{'sockopt': _dialModeSockopt(p)};
   }
 
   // ECH through the dedicated outbound (build 2029A): only
@@ -1227,7 +1247,7 @@ Map<String, dynamic> _fragmentOutbound(
     // (see _streamSettings).
     'sockopt': {
       'tcpNoDelay': true,
-      if (dialMode.isNotEmpty) 'dialMode': dialMode,
+      if (dialMode.trim().isNotEmpty) 'dialMode': dialMode,
     },
   },
 };

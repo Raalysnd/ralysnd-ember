@@ -457,6 +457,18 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // default where the panel intended a pinned one.
   final fp = _s(e, 'client-fingerprint');
   if (fp.isNotEmpty) p.fingerprint = fp;
+  // Build 2210: dialMode exact text (Decoy222.<domain> /
+  // oob.0 / ttl.10), under the camelCase name the link
+  // and config-JSON routes use and the hyphenated Clash
+  // spelling. Read RAW, never through _s: _s trims, and
+  // the core reads dialMode as written (PattNG's EXACT
+  // rule) — a trimmed value is a different mode. Cross-
+  // type like client-fingerprint: every entry type keeps
+  // it, not only the stream types.
+  final rawDialMode = e['dialMode'] ?? e['dial-mode'];
+  if (rawDialMode is String && rawDialMode.isNotEmpty) {
+    p.dialMode = rawDialMode;
+  }
   // Build 2198 (2197 audit, Clash field loss):
   // skip-cert-verify is set by panels for every TLS
   // type; only the TrustTunnel branch read it, so a

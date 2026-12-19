@@ -119,6 +119,14 @@ List<String> trustTunnelUnappliedFields(Profile p) {
         !quic &&
         !singBoxUtlsFingerprints.contains(fingerprint))
       'fingerprint "$fingerprint" (not one the engine accepts; chrome used)',
+    // Rescan 2210 L-2: dialMode/finalMask are preserved
+    // on import/export like every protocol, but this
+    // engine has no dial shaping — named for the journal
+    // (the editor shows/clears them as unapplied).
+    if (p.dialMode.trim().isNotEmpty)
+      'dialMode (the sidecar engine has no dial shaping)',
+    if (p.finalMask.isNotEmpty)
+      'finalMask (the sidecar engine has no dial shaping)',
   ];
 }
 
