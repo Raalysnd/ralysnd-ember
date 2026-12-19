@@ -445,6 +445,20 @@ void main() {
       // The legacy fingerprint pin is migrated on open: the
       // pinSHA256 row shows the pin, and saving keeps it in
       // tlsCertPin instead of the overloaded fingerprint field.
+      // Build 2210: the patched-core (dialMode) section now
+      // also shows for Hy2, pushing the pin row below the
+      // fold — scroll it into the built viewport first.
+      await tester.scrollUntilVisible(
+        _field('pinSHA256'),
+        300,
+        scrollable: find
+            .descendant(
+              of: find.byType(ListView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       final pinField = _field('pinSHA256');
       expect(pinField, findsOneWidget);
       expect(
