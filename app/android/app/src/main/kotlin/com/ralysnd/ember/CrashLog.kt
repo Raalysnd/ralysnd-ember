@@ -204,7 +204,7 @@ object CrashLog {
         out = out.replace(
             Regex(
                 "\\b(authorization|set-cookie|cookie)(\\s*[:=]\\s*)" +
-                    "(?!\s*(?:required|missing|empty|none|failed|error|" +
+                    "(?!\\s*(?:required|missing|empty|none|failed|error|" +
                     "invalid|expired)\\b)" +
                     "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
                 RegexOption.IGNORE_CASE,
