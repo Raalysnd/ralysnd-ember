@@ -41,23 +41,33 @@ Profile _p() => Profile(
 /// RegionHop name (the test font's 1em advance is not
 /// the device face).
 Future<void> _loadRoboto2214() async {
-  final dir =
-      '${Platform.environment['HOME']}/workspace/flutter/bin/cache/artifacts/material_fonts';
-  final files = [
-    '$dir/Roboto-Thin.ttf',
-    '$dir/Roboto-Light.ttf',
-    '$dir/Roboto-Regular.ttf',
-    '$dir/Roboto-Medium.ttf',
+  // FLUTTER_ROOT first (CI), local SDK second — a
+  // HOME-only path silently no-ops on the runner and
+  // the measured pin falls back to the 1em test face.
+  final fontDirs = [
+    if (Platform.environment['FLUTTER_ROOT'] != null)
+      '${Platform.environment['FLUTTER_ROOT']}/bin/cache/artifacts/material_fonts',
+    '${Platform.environment['HOME']}/workspace/flutter/bin/cache/artifacts/material_fonts',
+    '/home/hatch/workspace/ember-app/toolchain/flutter/bin/cache/artifacts/material_fonts',
   ];
-  if (!files.every((f) => File(f).existsSync())) return;
-  final loader = FontLoader('Roboto');
-  for (final f in files) {
-    final bytes = await File(f).readAsBytes();
-    loader.addFont(
-      Future.value(ByteData.view(Uint8List.fromList(bytes).buffer)),
-    );
+  for (final dir in fontDirs) {
+    final files = [
+      '$dir/Roboto-Thin.ttf',
+      '$dir/Roboto-Light.ttf',
+      '$dir/Roboto-Regular.ttf',
+      '$dir/Roboto-Medium.ttf',
+    ];
+    if (!files.every((f) => File(f).existsSync())) continue;
+    final loader = FontLoader('Roboto');
+    for (final f in files) {
+      final bytes = await File(f).readAsBytes();
+      loader.addFont(
+        Future.value(ByteData.view(Uint8List.fromList(bytes).buffer)),
+      );
+    }
+    await loader.load();
+    break;
   }
-  await loader.load();
 }
 
 void main() {
