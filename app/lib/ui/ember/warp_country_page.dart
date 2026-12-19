@@ -265,6 +265,9 @@ class _WarpCountryPageState extends State<WarpCountryPage>
     } finally {
       if (mounted) {
         await _refreshProbes();
+        // Build 2217 (Low B1): re-check after the await —
+        // the guard above ran before it.
+        if (!mounted) return;
         _updatePingProgress();
         setState(() {
           _pinging = false;
@@ -299,6 +302,7 @@ class _WarpCountryPageState extends State<WarpCountryPage>
     }
     if (mounted) {
       await _refreshProbes();
+      if (!mounted) return;
       _updatePingProgress();
       setState(() {
         _pinging = false;

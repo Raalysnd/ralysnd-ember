@@ -4,6 +4,8 @@ import '../l10n/app_localizations.dart';
 import 'profile_validation.dart';
 import 'xray_models.dart';
 
+export 'profile_codec.dart' show profileImportKey;
+
 /// A WireGuard `.conf` parser (build 2032): the standalone
 /// WireGuard section's import. A `.conf` carries ONE interface
 /// (private key, addresses) and one or more peers; Ember's
@@ -149,38 +151,11 @@ String profileTombstoneKey(Profile p) =>
   return (protocol: parts.first, address: parts[parts.length - 8], port: port);
 }
 
-/// Build 2101 (settings-dns-2099-diagnosis.md, S4/I1): the
-/// MANUAL-IMPORT dedupe key. The coarse [profileIdentityKey]
-/// (protocol + credential + endpoint) collapsed a panel's
-/// multi-variant issues of one UUID on one endpoint — same
-/// server over tcp/ws/grpc, tls/reality, different SNI — into
-/// the first copy, so a batch import "added a few, then stopped"
-/// with the rest silently eaten as duplicates. Manual import
-/// now dedupes on the tombstone key plus the SNI: only a true
-/// duplicate (same credentials, endpoint AND transport shape)
-/// collapses. [profileIdentityKey] itself is unchanged — the
-/// subscription refresh's carry/loose matching (build 2095
-/// audit 8-5a) keeps its coarse semantics by design.
-/// Build 2210: dialMode joins the import key — a panel's
-/// plain and Decoy222 variants of one node (same endpoint,
-/// transport and SNI) are different configs, and the old
-/// key ate whichever arrived second as a duplicate, which
-/// is one way an imported Decoy222 config "lost" its
-/// dialMode. The tombstone/identity keys keep their
-/// coarse semantics (refresh carry matching depends on
-/// them); only manual-import dedupe narrows.
-/// Build 2216 (rescan 2215 Medium A): finalMask, the KCP
-/// tuning and the TCP header detail join the key too —
-/// variants differing only there (a panel's masked and
-/// plain issue, a tuned and a stock KCP node, two header
-/// camouflages) collapsed into whichever imported first,
-/// the dialMode loss of 2210 one field over.
-String profileImportKey(Profile p) =>
-    '${profileTombstoneKey(p)}|${p.sni}|${p.dialMode}|'
-    '${p.finalMask}|${p.kcpMtu}|${p.kcpTti}|'
-    '${p.kcpUplinkCapacity}|${p.kcpDownlinkCapacity}|'
-    '${p.tcpHeaderMethod}|${p.tcpHeaderHeaders}|'
-    '${p.tcpHeaderResponse}';
+/// The MANUAL-IMPORT dedupe key (profileImportKey) lives
+/// in profile_codec.dart since build 2217 (rescan 2216
+/// Medium A) — built on profileIdentityLink plus the
+/// stripped/non-link fields — and is re-exported at the
+/// top of this file for its existing callers.
 
 /// The WireGuard `.conf` gate (build 2102): every import
 /// surface that can receive a whole document — the share /

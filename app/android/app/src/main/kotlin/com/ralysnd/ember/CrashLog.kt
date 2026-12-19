@@ -191,19 +191,32 @@ object CrashLog {
                 "refresh[_-]?token|" +
                 "username|user|token|secret|session|auth|cookie|" +
                 "pin|uuid|pass|psk|key)" +
-                "(?:[_-]?(?:id|hash|code|value|material))?"
+                // Build 2217 (Medium C1): the tail repeats
+                // (passwordHashValue), authorization takes
+                // it too, indexes chain/quote — Dart mirror.
+                "(?:[_-]?(?:id|hash|code|value|material))*"
         val secretKeyword =
-            "(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
+            "(?:authorization(?:[_-]?(?:id|hash|code|value|material))*|" +
+                "(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
                 secretSuffix + ")"
         val secretKeywordIndexed =
-            "(?:$secretKeyword(?:\\[(?:\\d+|[A-Za-z0-9_-]+)\\])?)"
+            "(?:$secretKeyword" +
+                "(?:\\[\\s*(?:\\d+|'[^'\\n]*'|\"[^\"\\n]*\"|[A-Za-z0-9_-]+)\\s*\\])*)"
+        // Build 2217 (Medium C1): nested array/object
+        // values, brackets inside strings — Dart mirror.
+        val quotedString =
+            "\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'"
+        val bracketValue =
+            "(?:\\[(?:$quotedString|[^\\[\\]]|" +
+                "\\[(?:$quotedString|[^\\]])*\\])*\\]|" +
+                "\\{(?:$quotedString|[^{}]|" +
+                "\\{(?:$quotedString|[^}])*\\})*\\})"
         out = out.replace(
             Regex(
                 "(['\"])($secretKeyword)\\1(\\s*:\\s*)" +
                     // Build 2216 (Medium C1): array/object
                     // JSON values ride whole.
-                    "(?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]|" +
-                    "\\{(?:[^{}]|\\{[^{}]*\\})*\\}|" +
+                    "(?:$bracketValue|" +
                     "\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
                 RegexOption.IGNORE_CASE,
             ),
@@ -244,17 +257,27 @@ object CrashLog {
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        // Build 2217 (Low C1): headers[X-Api-Key]=… —
+        // Dart mirror, single value.
         out = out.replace(
             Regex(
-                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
-                    "($secretKeyword)\\b(\\s*[:=]\\s*)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                "\\b(headers(?:\\[|\\.)$secretKeyword\\]?)" +
+                    "(\\s*[:=]\\s*)" +
+                    "(?:$bracketValue|\"[^\"\\n]*\"|'[^'\\n]*'|\\S+)",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         out = out.replace(
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
-                    "($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                    "($secretKeywordIndexed)\\b(\\s*[:=]\\s*)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        out = out.replace(
+            Regex(
+                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
+                    "($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -264,7 +287,7 @@ object CrashLog {
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
                     "($secretKeywordIndexed)(\\s*[:=]\\s*)" +
-                    "(?:\\[[^\\]]*\\]|\\{[^{}]*\\}|['\"]?\\S+)",
+                    "(?:$bracketValue|['\"]?\\S+)",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -273,7 +296,7 @@ object CrashLog {
         out = out.replace(
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
-                    "($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
+                    "($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|ended|began|started|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
                     "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,
@@ -303,9 +326,9 @@ object CrashLog {
         // "host unreachable" / "server error" readable.
         out = out.replace(
             Regex(
-                "\\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|->)" +
+                "\\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relay|->)" +
                     "(\\s*[:=]\\s*|\\s+)['\"]?" +
-                    "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote)\\b)" +
+                    "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relay)\\b)" +
                     "([a-zA-Z][a-zA-Z0-9_-]*)['\"]?",
                 RegexOption.IGNORE_CASE,
             ),

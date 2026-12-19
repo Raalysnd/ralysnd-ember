@@ -216,8 +216,12 @@ void main() {
 
     test('licenses credit litvinovtd/qeli with AGPL + MPL', () {
       final page = read('lib/ui/ember/licenses_page.dart');
-      expect(page, contains('Qeli core (litvinovtd)'));
-      expect(page, contains('AGPL-3.0-only'));
+      // PIN UPDATED by build 2217 (Low B4): localized;
+      // en text byte-identical in app_en.arb.
+      expect(page, contains('licensesQeliTitle'));
+      final en = read('lib/l10n/app_en.arb');
+      expect(en, contains('Qeli core (litvinovtd)'));
+      expect(en, contains('AGPL-3.0-only'));
       expect(page, contains('https://github.com/litvinovtd/qeli'));
     });
 

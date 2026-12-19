@@ -26,7 +26,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:firefox_vpn/app_settings.dart';
 import 'package:firefox_vpn/core/core_controller.dart';
 import 'package:firefox_vpn/ui/app.dart';
-import 'package:firefox_vpn/ui/ember/map_widgets.dart';
 
 import 'widget_test.dart' as wt;
 
@@ -190,8 +189,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // No engine selector anywhere on the engine page.
-    expect(find.byType(MapEngineChip), findsNothing);
-    expect(find.byType(MapBrandPanel), findsNothing);
+    // (Build 2217 Low B5: the chip/panel types are
+    // deleted outright; BACK + slim header below pin it.)
 
     // The BACK control is present, obvious and >= 44 dp.
     final back = find.text('BACK');
@@ -222,7 +221,6 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('BACK'), findsOneWidget);
-    expect(find.byType(MapEngineChip), findsNothing);
     await tester.tap(find.text('BACK'));
     await tester.pumpAndSettle();
     expect(find.text('BACK'), findsNothing);

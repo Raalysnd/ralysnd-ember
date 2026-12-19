@@ -19,22 +19,6 @@ import 'package:flutter_test/flutter_test.dart';
 
 String read(String path) => File(path).readAsStringSync();
 
-/// Build 2185 lock: every golden capture waits for the
-/// image decode first (batch4 shape).
-Future<void> _waitForImagesDecoded(WidgetTester tester) async {
-  final providers = <ImageProvider<Object>, BuildContext>{};
-  for (final element in find.byType(Image).evaluate()) {
-    final image = element.widget as Image;
-    providers.putIfAbsent(image.image, () => element);
-  }
-  await tester.runAsync(
-    () => Future.wait([
-      for (final entry in providers.entries)
-        precacheImage(entry.key, entry.value),
-    ]),
-  );
-}
-
 void main() {
   group('28 native power marker taint', () {
     test('marker inside the window taints, outside does not', () {
@@ -389,9 +373,11 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('62/R2-5 bar wrap composition: fa, unproven, large text', (
-    tester,
-  ) async {
+  // PIN UPDATED by build 2217 (Low B5): MobileMapBar had
+  // no production call site and was deleted; the bar
+  // cells it composed (MapBarCell, still the shell bar's)
+  // keep the fa/unproven/large-text overflow contract.
+  testWidgets('62/R2-5 bar cells: fa, unproven, large text', (tester) async {
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -408,21 +394,27 @@ void main() {
               alignment: Alignment.bottomCenter,
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 24),
-                child: MobileMapBar(
-                  on: true,
-                  busy: false,
-                  onToggle: () {},
-                  stateWord: fa.emberShellTunnelUpNotProven,
-                  cells: [
-                    (
-                      label: fa.emberShellActiveConfig,
-                      value: 'Germany · Frankfurt',
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(fa.emberShellTunnelUpNotProven),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: MapBarCell(
+                            label: fa.emberShellActiveConfig,
+                            value: 'Germany · Frankfurt',
+                          ),
+                        ),
+                        Expanded(
+                          child: MapBarCell(
+                            label: fa.emberShellExitIp,
+                            value: '185.10.20.30',
+                          ),
+                        ),
+                      ],
                     ),
-                    (label: fa.emberShellExitIp, value: '185.10.20.30'),
-                    (label: fa.emberShellUp, value: '1.2 MB/s'),
-                    (label: fa.emberShellDown, value: '8.4 MB/s'),
                   ],
-                  microLine: 'VLESS',
                 ),
               ),
             ),
@@ -433,18 +425,8 @@ void main() {
     await tester.pump();
     expect(tester.takeException(), isNull, reason: 'no overflow at 1.6x fa');
     expect(find.text(fa.emberShellTunnelUpNotProven), findsOneWidget);
-    // Golden: compared once the PNG is generated
-    // (flutter test --update-goldens); until then the
-    // render + overflow assertions above are the gate,
-    // so CI never fails on a missing golden file.
-    const golden = 'test/screenshots/round3-bar-fa-unproven.png';
-    if (File(golden).existsSync()) {
-      await _waitForImagesDecoded(tester);
-      await expectLater(
-        find.byType(MobileMapBar),
-        matchesGoldenFile('screenshots/round3-bar-fa-unproven.png'),
-      );
-    }
+    final widgets = File('lib/ui/ember/map_widgets.dart').readAsStringSync();
+    expect(widgets, isNot(contains('class MobileMapBar')));
   });
 
   testWidgets('62 chips wrap composition at large text scale', (tester) async {

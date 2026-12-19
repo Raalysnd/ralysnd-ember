@@ -1122,6 +1122,17 @@ class XrayController extends ChangeNotifier {
   /// save time if the file has since disappeared.
   bool _storeUnreadable = false;
 
+  /// Build 2217 (rescan 2216 Medium C2): the decoded
+  /// document carried BOTH core lists (profiles and
+  /// subscriptions) in their written shape. The vault
+  /// orphan sweep deletes blobs whose owner is absent —
+  /// on a document missing a list (or carrying it in the
+  /// wrong shape, which the tolerant decode reads as
+  /// empty) every blob of that kind reads as an orphan,
+  /// and the sweep would delete LIVE credentials. The
+  /// sweep runs only when this stands.
+  bool _storeShapeComplete = false;
+
   String? _lastError;
 
   /// The last connect error — or, while there is none, the
@@ -4808,7 +4819,18 @@ class XrayController extends ChangeNotifier {
           // always carries a list and a map here.
           final coreWrongShape =
               (doc.containsKey('profiles') && doc['profiles'] is! List) ||
+              // Build 2217 (Medium C2): subscriptions in the
+              // wrong shape read as empty exactly like
+              // profiles did — same protection.
+              (doc.containsKey('subscriptions') &&
+                  doc['subscriptions'] is! List) ||
               (doc.containsKey('settings') && doc['settings'] is! Map);
+          // Build 2217 (Medium C2): a non-empty document
+          // missing a core list is not a store this app
+          // wrote (every save carries both) — its absent
+          // half must never feed the orphan sweep.
+          _storeShapeComplete =
+              doc['profiles'] is List && doc['subscriptions'] is List;
           if ((doc.isNotEmpty && !doc.keys.any(knownStoreKeys.contains)) ||
               coreWrongShape) {
             _storeUnreadable = true;
@@ -5880,7 +5902,7 @@ class XrayController extends ChangeNotifier {
     // on a fully decoded document (load) or a validated
     // restore, so the live id sets here are the truth;
     // the unreadable/newer guards are belt on top.
-    if (!_storeUnreadable && !_storeFromNewerVersion) {
+    if (!_storeUnreadable && !_storeFromNewerVersion && _storeShapeComplete) {
       unawaited(_sweepVaultOrphans());
     }
     return foundPlaintext;
@@ -5890,21 +5912,48 @@ class XrayController extends ChangeNotifier {
     try {
       final keys = await SecretStore.listKeys();
       if (keys.isEmpty) return;
-      final liveProfiles = profiles.map((p) => p.id).toSet();
-      final liveSubs = subscriptions.map((s) => s.id).toSet();
-      for (final key in keys) {
-        if (key.startsWith('profile_secrets_')) {
-          if (!liveProfiles.contains(key.substring(16))) {
-            await SecretStore.delete(key);
-          }
-        } else if (key.startsWith('subscription_secrets_')) {
-          if (!liveSubs.contains(key.substring(21))) {
-            await SecretStore.delete(key);
-          }
-        }
+      // Build 2217 (Low C2): URnetwork account keys sweep
+      // with the rest — a restore that replaced the
+      // account list (or a crash mid-removal) orphaned the
+      // API key and the cached JWT forever. The account
+      // list must be PROVEN first: a non-empty accounts
+      // document that decodes to nothing is corrupt, and
+      // a vaulted accounts entry the overlay could not
+      // read back means the empty list is unproven —
+      // either way the UR keys stay.
+      final accounts = urAccounts;
+      final urProven =
+          !(settings.urNetworkAccounts.trim().isNotEmpty && accounts.isEmpty) &&
+          !(accounts.isEmpty &&
+              keys.contains(vaultKeyForSettingsSecret('urNetworkAccounts')));
+      for (final key in vaultOrphanKeys(
+        keys,
+        liveProfileIds: profiles.map((p) => p.id).toSet(),
+        liveSubscriptionIds: subscriptions.map((s) => s.id).toSet(),
+        liveUrAccountIds: urProven ? accounts.map((a) => a.id).toSet() : null,
+      )) {
+        await SecretStore.delete(key);
       }
     } catch (_) {
       // Best-effort: an unswept orphan is inert.
+    }
+  }
+
+  /// Build 2217 (rescan 2216 Low C2): a profile REPLACED
+  /// under its own id (refresh spent the id on an updated
+  /// copy, a restore carried a different profile with the
+  /// same id) — the old copy's identifiers still ride the
+  /// logs it wrote, so they retain like a deletion's.
+  /// The vault blob is NOT touched: it belongs to the
+  /// live replacement now. An identical replacement
+  /// retains nothing (nothing was lost).
+  void _retainReplacedProfile(Profile old, Map<String, Profile> liveById) {
+    final live = liveById[old.id];
+    if (live == null) {
+      _deleteProfileVaultSecrets(old.id, old);
+    } else if (!identical(live, old) &&
+        profileImportKey(live) != profileImportKey(old)) {
+      _retainDeletedScrubValues(diagnosticProfileIdentifiers(old.toJson()));
     }
   }
 
@@ -8012,12 +8061,12 @@ class XrayController extends ChangeNotifier {
     // spent ids live on in their replacements and are
     // never touched here.
     {
-      final liveIds = profiles.map((p) => p.id).toSet();
+      // Build 2217 (Low C2): a spent id whose replacement
+      // differs retains the old identifiers too.
+      final liveById = {for (final p in profiles) p.id: p};
       for (final queue in carried.values) {
         for (final old in queue) {
-          if (!liveIds.contains(old.id)) {
-            _deleteProfileVaultSecrets(old.id, old);
-          }
+          _retainReplacedProfile(old, liveById);
         }
       }
     }
@@ -8631,11 +8680,9 @@ class XrayController extends ChangeNotifier {
     // their identifiers and drop their vault blob,
     // like every other removal — they used to vanish
     // with neither.
-    final freshIds = fresh.map((p) => p.id).toSet();
+    final freshById = {for (final p in fresh) p.id: p};
     for (final old in oldById.values) {
-      if (!freshIds.contains(old.id)) {
-        _deleteProfileVaultSecrets(old.id, old);
-      }
+      _retainReplacedProfile(old, freshById);
     }
     profiles.removeWhere((p) => urAccountIdOfProfileId(p.id) == account.id);
     profiles.addAll(fresh);
@@ -9061,6 +9108,16 @@ class XrayController extends ChangeNotifier {
       if (keys.length > 500) {
         final dropped = keys.sublist(0, keys.length - 500);
         keys = keys.sublist(keys.length - 500);
+        // Build 2217 (Low C2): the cap-trimmed entries'
+        // identifiers retain like a purge's — their data
+        // leaves the store here, and the logs they wrote
+        // still name them.
+        for (final k in dropped) {
+          final entry = data[k];
+          if (entry != null) {
+            _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
+          }
+        }
         data.removeWhere((k, _) => dropped.contains(k));
       }
       sub.deletedProfileKeys = keys;
@@ -9734,18 +9791,36 @@ class XrayController extends ChangeNotifier {
     // of orphaning both.
     final replacedProfiles = profiles;
     final replacedSubscriptions = subscriptions;
+    // Build 2217 (Medium C2): the restore's own shape
+    // feeds the orphan sweep's gate — a backup missing
+    // its subscriptions list must not sweep every
+    // subscription blob as an orphan.
+    _storeShapeComplete = doc['subscriptions'] is List;
     profiles = newProfiles;
     subscriptions = newSubscriptions;
     {
-      final liveProfileIds = profiles.map((p) => p.id).toSet();
+      final liveById = {for (final p in profiles) p.id: p};
       for (final old in replacedProfiles) {
-        if (!liveProfileIds.contains(old.id)) {
-          _deleteProfileVaultSecrets(old.id, old);
-        }
+        _retainReplacedProfile(old, liveById);
       }
-      final liveSubIds = subscriptions.map((s) => s.id).toSet();
+      final liveSubById = {for (final s in subscriptions) s.id: s};
       for (final old in replacedSubscriptions) {
-        if (liveSubIds.contains(old.id)) continue;
+        final live = liveSubById[old.id];
+        if (live != null) {
+          // Build 2217 (Low C2): same id, different
+          // subscription — the old name/pin and its
+          // tombstones' identifiers retain; the blob is
+          // the live one's now.
+          if (live.name != old.name ||
+              live.certPin != old.certPin ||
+              live.url != old.url) {
+            _retainDeletedScrubValues([old.name, old.id, old.certPin]);
+            for (final entry in old.deletedProfileData.values) {
+              _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
+            }
+          }
+          continue;
+        }
         _retainDeletedScrubValues([old.name, old.id, old.certPin]);
         for (final entry in old.deletedProfileData.values) {
           _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));

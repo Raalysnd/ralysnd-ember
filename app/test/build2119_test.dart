@@ -61,9 +61,15 @@ void main() {
       api.log('INFO', 'proxy pass renewal scheduled next_expiry=x delay=1s');
       api.log('DEBUG', 'HTTP proxy request unreadable client=x');
       api.log('INFO', 'upstream proxy session opened on the next server');
-      api.log('WARN', 'proxy pass renewal failed code=x upstream_failures=server=1');
+      api.log(
+        'WARN',
+        'proxy pass renewal failed code=x upstream_failures=server=1',
+      );
       api.log('ERROR', 'proxy pass renewal is stuck after timing out');
-      api.log('INFO', 'upstream failure summary open=server=1 established=none');
+      api.log(
+        'INFO',
+        'upstream failure summary open=server=1 established=none',
+      );
       final core = CoreController(
         () async => api,
         pollInterval: const Duration(hours: 1),
@@ -103,8 +109,14 @@ void main() {
         'level': level,
         'message': message,
       });
-      expect(CoreController.coreLogLineIsJournalWorthy(e('WARN', 'any')), isTrue);
-      expect(CoreController.coreLogLineIsJournalWorthy(e('ERROR', 'any')), isTrue);
+      expect(
+        CoreController.coreLogLineIsJournalWorthy(e('WARN', 'any')),
+        isTrue,
+      );
+      expect(
+        CoreController.coreLogLineIsJournalWorthy(e('ERROR', 'any')),
+        isTrue,
+      );
       expect(
         CoreController.coreLogLineIsJournalWorthy(
           e('INFO', 'proxy pass renewal succeeded route=direct'),
@@ -119,10 +131,15 @@ void main() {
         reason: 'established lines ride the upstream-failure summary instead',
       );
       expect(
-        CoreController.coreLogLineIsJournalWorthy(e('INFO', 'OAuth token refreshed')),
+        CoreController.coreLogLineIsJournalWorthy(
+          e('INFO', 'OAuth token refreshed'),
+        ),
         isFalse,
       );
-      expect(CoreController.coreLogLineIsJournalWorthy(e('DEBUG', 'any')), isFalse);
+      expect(
+        CoreController.coreLogLineIsJournalWorthy(e('DEBUG', 'any')),
+        isFalse,
+      );
     });
   });
 
@@ -136,7 +153,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2216'),
+        contains('version: 2.2.0+2217'),
       );
     });
   });
@@ -272,9 +289,8 @@ void main() {
     });
 
     test('the offer wording distinguishes verified from unverified', () {
-      final settings = File(
-        'lib/ui/ember/ember_settings.dart',
-      ).readAsStringSync();
+      final settings = File('lib/ui/ember/ember_settings.dart')
+          .readAsStringSync();
       expect(settings, contains('UNVERIFIED'));
       // PIN UPDATED by build 2167 (WS4): the verified
       // wording is localized now — ARB key
@@ -282,9 +298,8 @@ void main() {
       // preserved: 'Downloaded — ready to install ·
       // checksum verified').
       expect(settings, contains('emberSettingsDownloadedReadyToInstall2'));
-      final updater = File(
-        'lib/ui/ember/ember_updater.dart',
-      ).readAsStringSync();
+      final updater = File('lib/ui/ember/ember_updater.dart')
+          .readAsStringSync();
       expect(updater, contains('downloadedVerified = r.apkDigest.isNotEmpty'));
     });
   });
@@ -340,10 +355,7 @@ void main() {
       // PIN UPDATED by build 2144 (reskin): the approved
       // samples flatten the primary to a single #FF7A29 —
       // both stops of the one token are the flat accent.
-      expect(
-        theme,
-        contains('colors: [Color(0xFFFF7A29), Color(0xFFFF7A29)]'),
-      );
+      expect(theme, contains('colors: [Color(0xFFFF7A29), Color(0xFFFF7A29)]'));
       final widgets = File('lib/ui/ember/map_widgets.dart').readAsStringSync();
       // PIN UPDATED by batch 5 (fidelity rollout): the
       // value capsule's lit state FLATTENS to the single
@@ -355,7 +367,10 @@ void main() {
       // untouched.
       expect(widgets, contains('color: lit ? Ember.orange : MapUi.insetFill'));
       expect(widgets, isNot(contains('gradient: lit')));
-      expect(widgets, contains('gradient: on ? Ember.gradient : null'));
+      // PIN UPDATED by build 2217 (Low B5): the power
+      // switch carrying that gradient use was deleted
+      // with MobileMapBar; no second pair survives.
+      expect(widgets, isNot(contains('class _PowerSwitch')));
     });
   });
 }

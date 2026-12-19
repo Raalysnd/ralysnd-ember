@@ -846,8 +846,12 @@ class _UrLogsPageState extends State<UrLogsPage> {
                 confirmLabel: AppLocalizations.of(context).emberSettingsClear,
               );
               if (!confirmed) return;
+              // Build 2217 (Low B1): mounted guard — the
+              // page can leave during the confirm/clear.
               await widget.ur.clearLogs();
-              setState(() => _logs = widget.ur.readLogs());
+              if (mounted) {
+                setState(() => _logs = widget.ur.readLogs());
+              }
             },
             excludeSemantics: true,
             child: IconButton(
@@ -863,7 +867,9 @@ class _UrLogsPageState extends State<UrLogsPage> {
                 );
                 if (!confirmed) return;
                 await widget.ur.clearLogs();
-                setState(() => _logs = widget.ur.readLogs());
+                if (mounted) {
+                  setState(() => _logs = widget.ur.readLogs());
+                }
               },
               icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
             ),

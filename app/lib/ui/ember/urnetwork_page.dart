@@ -171,7 +171,9 @@ class _UrNetworkPageState extends State<UrNetworkPage> {
           .emberUrnetworkPageDeleteThisHostedProxy,
       confirmLabel: AppLocalizations.of(context).emberServersDelete,
     );
-    if (!confirmed || _busy.contains(account.id)) return;
+    // Build 2217 (Low B1): the confirm await can outlive
+    // the page — setState below needs the guard.
+    if (!confirmed || !mounted || _busy.contains(account.id)) return;
     setState(() {
       _busy.add(account.id);
       _errors.remove(account.id);

@@ -31,8 +31,8 @@ void main() {
       final handle = tester.ensureSemantics();
       await tester.pumpWidget(
         MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: EmberToggle(
               label: 'Kill switch',
@@ -56,8 +56,8 @@ void main() {
       var value = false;
       await tester.pumpWidget(
         MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: StatefulBuilder(
             builder: (context, setState) => Scaffold(
               body: MapSettingRow(
@@ -94,8 +94,8 @@ void main() {
       var rowTaps = 0;
       await tester.pumpWidget(
         MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: StatefulBuilder(
             builder: (context, setState) => Scaffold(
               body: MapSettingRow(
@@ -121,28 +121,13 @@ void main() {
       handle.dispose();
     });
 
-    testWidgets('ModeSwitch options are selectable buttons', (tester) async {
-      final handle = tester.ensureSemantics();
-      await tester.pumpWidget(
-        MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: ModeSwitch(
-              index: 1,
-              labels: const ['Mozilla', 'V2Ray'],
-              onChanged: (_) {},
-            ),
-          ),
-        ),
-      );
-      final mozilla = tester.getSemantics(find.bySemanticsLabel('Mozilla'));
-      final v2ray = tester.getSemantics(find.bySemanticsLabel('V2Ray'));
-      expect(mozilla.flagsCollection.isButton, isTrue);
-      expect(mozilla.flagsCollection.isSelected, ui.Tristate.isFalse);
-      expect(v2ray.flagsCollection.isButton, isTrue);
-      expect(v2ray.flagsCollection.isSelected, ui.Tristate.isTrue);
-      handle.dispose();
+    // PIN UPDATED by build 2217 (Low B5): ModeSwitch had
+    // no production call site and was deleted; selectable
+    // -button semantics live on EmberSegmented below.
+    test('ModeSwitch is deleted (2217 dead code)', () {
+      final theme = File('lib/ui/ember/ember_theme.dart').readAsStringSync();
+      expect(theme, isNot(contains('class ModeSwitch')));
+      expect(theme, contains('class PowerRing'));
     });
 
     testWidgets('EmberSegmented both forms announce selection', (tester) async {
@@ -150,8 +135,8 @@ void main() {
       for (final flat in [false, true]) {
         await tester.pumpWidget(
           MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
               body: EmberSegmented<String>(
                 flat: flat,
@@ -268,8 +253,8 @@ void main() {
       ];
       await tester.pumpWidget(
         MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ChainExitProfileSheet(
               profiles: profiles,
@@ -296,8 +281,8 @@ void main() {
       ];
       await tester.pumpWidget(
         MaterialApp(
-        localizationsDelegates: AppLocalizations.localizationsDelegates,
-        supportedLocales: AppLocalizations.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
             body: ChainExitProfileField(
               profiles: profiles,

@@ -89,9 +89,11 @@ class LicensesPage extends StatelessWidget {
               // Build 2175: the ported Warp country list and
               // per-country ping (donor Ralysnd (MLM), GPL-3.0;
               // engine-copy ruling — credited by name).
-              title: 'Warp country list and per-country ping',
-              license: 'GNU GPL-3.0',
-              body: 'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.',
+              // Build 2217 (Low B4): the four entries that
+              // were hardcoded English localize en/fa.
+              title: AppLocalizations.of(context).licensesWarpCountryTitle,
+              license: AppLocalizations.of(context).emberLicensesPageGnuGpl30,
+              body: AppLocalizations.of(context).licensesWarpCountryBody,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -119,10 +121,9 @@ class LicensesPage extends StatelessWidget {
               // Build 2179: Arena race repair — panel error
               // surfacing + redeploy, IPv6 clean-IP pool
               // (CfFamily), registry enumeration + install-as-prep.
-              title:
-                  'Cloudflare components (Warp relay, deployers, CFNet/Doctor)',
-              license: 'GNU GPL-3.0',
-              body: 'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.',
+              title: AppLocalizations.of(context).licensesCloudflareTitle,
+              license: AppLocalizations.of(context).emberLicensesPageGnuGpl30,
+              body: AppLocalizations.of(context).licensesCloudflareBody,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -386,16 +387,9 @@ class LicensesPage extends StatelessWidget {
               // core, built from source in CI at a pinned
               // commit, GPL-3.0-or-later, credited by
               // name (engine-copy ruling).
-              title: 'Concord core (concord-net)',
-              license: 'GNU GPL-3.0-or-later',
-              body:
-                  'The Concord engine is the Rust core by '
-                  'concord-net, built from source and driven '
-                  'over its C ABI. It is on by default and '
-                  'dials V2Ray profiles while its Settings '
-                  'switch is on, falling back to the normal '
-                  'engine if it cannot start or carry '
-                  'traffic.',
+              title: AppLocalizations.of(context).licensesConcordTitle,
+              license: AppLocalizations.of(context).licensesConcordLicense,
+              body: AppLocalizations.of(context).licensesConcordBody,
               links: [
                 (
                   AppLocalizations.of(context).emberLicensesPageReadTheGpl3,
@@ -406,7 +400,7 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  'Source: concord-net/concord',
+                  AppLocalizations.of(context).licensesConcordSource,
                   () {
                     unawaited(AndroidCore.openUrl(_concordSourceUrl));
                   },
@@ -421,17 +415,12 @@ class LicensesPage extends StatelessWidget {
               // AGPL-3.0-only; the Android client parts
               // Ember adapts are MPL-2.0. Credited by
               // name (engine-copy ruling).
-              title: 'Qeli core (litvinovtd)',
-              license: 'GNU AGPL-3.0-only · MPL-2.0 (client parts)',
-              body:
-                  'The optional Qeli engine is the Rust '
-                  'core by litvinovtd, built from source '
-                  'and driven over its JNI transport-core '
-                  'ABI. It serves qeli:// profiles only '
-                  'while its Settings switch is on.',
+              title: AppLocalizations.of(context).licensesQeliTitle,
+              license: AppLocalizations.of(context).licensesQeliLicense,
+              body: AppLocalizations.of(context).licensesQeliBody,
               links: [
                 (
-                  'Read the AGPL-3.0',
+                  AppLocalizations.of(context).emberLicensesPageReadTheAgpl3,
                   () {
                     Navigator.of(context).push(
                       MaterialPageRoute(builder: (_) => const _AgplTextPage()),
@@ -439,7 +428,7 @@ class LicensesPage extends StatelessWidget {
                   },
                 ),
                 (
-                  'Source: litvinovtd/qeli',
+                  AppLocalizations.of(context).licensesQeliSource,
                   () {
                     unawaited(AndroidCore.openUrl(_qeliSourceUrl));
                   },

@@ -157,34 +157,26 @@ void main() {
       expect(shell, isNot(contains('Wrap(spacing: 6, runSpacing: 0')));
     });
 
-    testWidgets('the bottom bar state word is 11 px', (tester) async {
+    // PIN UPDATED by build 2217 (Low B5): MobileMapBar
+    // had no production call site and was deleted; its
+    // cells (MapBarCell, still used by the shell bar)
+    // keep the 11/11.5 px type this pin measured.
+    testWidgets('the bottom bar cell type is 11/11.5 px', (tester) async {
       await tester.pumpWidget(
-        MaterialApp(
-          // Build 2209: bar cells localize via
-          // AppLocalizations.of — delegates required.
+        const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: MobileMapBar(
-              on: true,
-              busy: false,
-              onToggle: () {},
-              stateWord: 'Connected',
-              cells: const [
-                (label: 'ACTIVE CONFIG', value: 'Nahan-node'),
-                (label: 'EXIT IP', value: '192.124.18.1'),
-                (label: 'UP', value: '1.1 MB/s'),
-                (label: 'DOWN', value: '2.2 MB/s'),
-              ],
-              microLine: 'LATENCY 120ms • VLESS',
-            ),
+            body: MapBarCell(label: 'UP', value: '1.1 MB/s'),
           ),
         ),
       );
-      final word = tester.widget<Text>(find.text('Connected'));
-      expect(word.style?.fontSize, 11);
+      final label = tester.widget<Text>(find.text('UP'));
+      expect(label.style?.fontSize, 11);
       final value = tester.widget<Text>(find.text('1.1 MB/s'));
       expect(value.style?.fontSize, 11.5);
+      final widgets = File('lib/ui/ember/map_widgets.dart').readAsStringSync();
+      expect(widgets, isNot(contains('class MobileMapBar')));
     });
   });
 }

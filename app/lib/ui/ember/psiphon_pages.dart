@@ -1191,8 +1191,12 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                 confirmLabel: AppLocalizations.of(context).emberSettingsClear,
               );
               if (!confirmed) return;
+              // Build 2217 (Low B1): mounted guard — the
+              // page can leave during the confirm/clear.
               await widget.psiphon.clearLogs();
-              setState(() => _logs = widget.psiphon.readLogs());
+              if (mounted) {
+                setState(() => _logs = widget.psiphon.readLogs());
+              }
             },
             excludeSemantics: true,
             child: IconButton(
@@ -1208,7 +1212,9 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                 );
                 if (!confirmed) return;
                 await widget.psiphon.clearLogs();
-                setState(() => _logs = widget.psiphon.readLogs());
+                if (mounted) {
+                  setState(() => _logs = widget.psiphon.readLogs());
+                }
               },
               icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
             ),

@@ -99,47 +99,6 @@
       }
     }
   },
-  "durationDays": "{d}d {h}h",
-  "@durationDays": {
-    "placeholders": {
-      "d": {
-        "type": "int"
-      },
-      "h": {
-        "type": "int"
-      }
-    }
-  },
-  "durationHours": "{h}h {m}m",
-  "@durationHours": {
-    "placeholders": {
-      "h": {
-        "type": "int"
-      },
-      "m": {
-        "type": "int"
-      }
-    }
-  },
-  "durationMinutes": "{m}m {s}s",
-  "@durationMinutes": {
-    "placeholders": {
-      "m": {
-        "type": "int"
-      },
-      "s": {
-        "type": "int"
-      }
-    }
-  },
-  "durationSeconds": "{s}s",
-  "@durationSeconds": {
-    "placeholders": {
-      "s": {
-        "type": "int"
-      }
-    }
-  },
   "accountsGuide": "Each Firefox Account has {size} of data a month. You can add several: when one runs out, the app moves to the next one by itself.",
   "accountsOrderNote": "In the order of this list: each up to {percent}%, the last one until its data runs out.",
   "@accountsGuide": {
@@ -670,8 +629,6 @@
   "startOnBoot": "Start on boot",
   "connectOnStartup": "Connect on startup",
   "proxyServiceActive": "Proxy service active",
-  "navHome": "Home",
-  "groupApp": "App",
   "stateOff": "Disconnected",
   "tapToConnectPhone": "Tap to connect",
   "tapToDisconnectPhone": "Tap to disconnect",
@@ -970,14 +927,11 @@
   "addManual": "Add manually",
   "addSubscription": "Add subscription",
   "addressRequired": "Enter the server address.",
-  "allServers": "All servers",
   "allSettings": "All settings",
   "allowInsecure": "Allow insecure (name check only on Xray; pin for self-signed)",
   "autoRotation": "Auto-rotation",
   "backupData": "Back up V2Ray data",
   "blockDomains": "Blocked domains (direct block list)",
-  "chooseServer": "Choose a server",
-  "chooseServerSub": "Or let the smart pick find the fastest",
   "closeAction": "Close",
   "connectionSection": "Connection",
   "copyLink": "Copy link",
@@ -1049,14 +1003,10 @@
   "licenseNote": "Open source under GPLv3; based on the Firefox VPN client by armanlife. The Xray engine is Xray-core (MPL-2.0) with a tun2socks bridge.",
   "linkCopied": "Link copied",
   "localDns": "Local DNS (for the VPN interface)",
-  "looseGroup": "My configs",
   "modeMozilla": "Mozilla",
-  "modeV2ray": "V2Ray",
   "msUnit": "ms",
   "mux": "Mux",
   "muxSub": "Multiplexes VLESS and VMess connections over one tunnel",
-  "navSubscriptions": "Subscriptions",
-  "noAccountYet": "No account yet — add one to connect",
   "noAccountsYet": "No accounts yet",
   "noProfileSelected": "Choose a config first",
   "noProfilesYet": "No configs yet. Paste links, scan a QR code or add a subscription.",
@@ -1113,23 +1063,10 @@
     }
   },
   "proxyDomains": "Proxied domains",
-  "recommendedServer": "Recommended server",
-  "recommendedServerSub": "Recommended • lowest ping",
   "remainingGb": "{gb} GB remaining",
   "@remainingGb": {
     "placeholders": {
       "gb": {
-        "type": "String"
-      }
-    }
-  },
-  "remainingOf": "{remaining} GB remaining of {total} GB",
-  "@remainingOf": {
-    "placeholders": {
-      "remaining": {
-        "type": "String"
-      },
-      "total": {
         "type": "String"
       }
     }
@@ -1147,12 +1084,10 @@
   "sectionBasic": "Server",
   "sectionSecurity": "Security",
   "sectionTransport": "Transport",
-  "secureConnection": "Secure connection established",
   "shareQr": "Show QR code",
   "shareQrHint": "Scan this code in another app to import the config",
   "signInNeeded": "Sign-in needed",
   "smartPick": "Smart pick • fastest server",
-  "smartPickSub": "The core measures and picks the best exit",
   "smartRouting": "Smart routing",
   "smartRoutingSub": "Regional sites go direct; when on, it saves quota",
   "smartIranTitle": "Smart Iran Routing",
@@ -1212,8 +1147,6 @@
     }
   },
   "subscriptionsTitle": "Subscriptions",
-  "tagline": "Secure • Fast • Private",
-  "tuicNote": "TUIC is saved and can be shared, but the Xray core has no TUIC outbound, so it cannot connect yet.",
   "unsupportedProtocol": "Core does not support this protocol",
   "updateAll": "Update all",
   "updateOnLaunch": "Update on launch when stale",
@@ -1242,10 +1175,7 @@
   },
   "infoRow": "Info",
   "connectAction": "Connect",
-  "disconnectAction": "Disconnect",
   "resetStats": "Reset statistics",
-  "mapHome": "Home",
-  "modePsiphon": "Psiphon",
   "psiphonRegionAuto": "Automatic",
   "psiphonExitRegion": "Exit region",
   "psiphonLocalProxies": "Local proxies",
@@ -1259,15 +1189,6 @@
   "psiphonTransportsAuto": "Automatic",
   "psiphonNoAccount": "No account needed — Psiphon is free and anonymous.",
   "psiphonLogs": "Psiphon logs",
-  "modeLantern": "Lantern",
-  "lanternAutoFree": "Automatic (Free)",
-  "lanternFreeHint": "The free plan picks the server automatically — there is no server choice on the free plan.",
-  "lanternNoAccount": "No account needed — Lantern's free plan works without sign-up.",
-  "lanternLogs": "Lantern logs",
-  "lanternServer": "Server",
-  "lanternDataCap": "Free data",
-  "lanternLocalProxy": "Local proxy",
-  "modeWarp": "WARP+",
   "emberBuiltBy": "Built by Ralysnd",
   "emberCheck": "Check",
   "emberInfoCheckUpdates": "Check for updates",
@@ -1491,7 +1412,6 @@
   "emberSettingsAfterASubscriptionUpdate": "After a subscription update, its servers' names are resolved right away and the answers kept, so a name that stops resolving is spotted at update time, not at connect time",
   "emberSettingsAllApps": "All apps",
   "emberSettingsAllDnsPresets": "All DNS presets",
-  "emberSettingsAnyoneOnYourWi": "Anyone on your Wi-Fi can use the tunnel.",
   "emberSettingsAppLock": "App lock",
   "emberSettingsAppUpdates": "App updates",
   "emberSettingsAppliesAtNextConnect": "Applies at next connect.",
@@ -1582,20 +1502,6 @@
     }
   },
   "emberSettingsDailyProblemReport": "Daily problem report",
-  "emberSettingsDamagedSkipped": "{restoreOk} {skipped} damaged {value} skipped.",
-  "@emberSettingsDamagedSkipped": {
-    "placeholders": {
-      "restoreOk": {
-        "type": "String"
-      },
-      "skipped": {
-        "type": "String"
-      },
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "emberSettingsDedicatedBrowserPort": "Dedicated browser port",
   "emberSettingsDelayBetweenFragmentsMs": "Delay between fragments (ms)",
   "emberSettingsDelayTestTimeout": "Delay test timeout",
@@ -2522,8 +2428,6 @@
   "emberProfileEditorPqVerifyKeyPqv": "PQ verify key (pqv; empty = off)",
   "emberProfileEditorPrivateKeyPem": "Private key (PEM)",
   "emberProfileEditorPureDownlink": "Pure downlink",
-  "emberProfileEditorQuicKey": "QUIC key",
-  "emberProfileEditorQuicSecurityNoneAes": "QUIC security (none / aes-128-gcm / chacha20-poly1305)",
   "emberProfileEditorRunSpeedTest": "Run speed test",
   "emberProfileEditorS1HandshakeInitPadding": "S1 — handshake init padding (bytes)",
   "emberProfileEditorS2HandshakeResponsePadding": "S2 — handshake response padding (bytes)",
@@ -2735,22 +2639,6 @@
   "emberServersMozillaLocations": "Mozilla Locations",
   "emberServersNoConfigsMatchThe": "No configs match the search.",
   "emberServersNothingToRemove": "Nothing to remove",
-  "emberServersPingSweepAllConfigs": "Ping sweep — all configs",
-  "emberServersPingSweepTestedAnswered": "Ping sweep: {tested} tested · {answered} answered · {cut} cut to quarantine",
-  "@emberServersPingSweepTestedAnswered": {
-    "placeholders": {
-      "tested": {
-        "type": "String"
-      },
-      "answered": {
-        "type": "String"
-      },
-      "cut": {
-        "type": "String"
-      }
-    }
-  },
-  "emberServersPingThisGroup": "Ping this group",
   "emberServersProbingEndpoints": "Probing endpoints",
   "emberServersQrScan": "QR Scan",
   "emberServersRecentlyDeleted": "Recently deleted ({latDigits})",
@@ -2981,7 +2869,6 @@
   "emberMozillaBootstrapSharedRelayCouldNot": "The shared relay could not be turned on.",
   "emberMozillaBootstrapSharedRelaySub": "Use the shared Guardian relay pool when Mozilla is blocked. No relay list is configured yet.",
   "emberMozillaBootstrapSharedRelayNoHost": "Shared relay: no relay host configured — the pool has no nodes yet.",
-  "emberMozillaBootstrapSharedRelayToggle": "Shared Guardian relay",
   "emberMozillaBootstrapTestRelay": "Test relay",
   "emberMozillaBootstrapTesting": "Testing…",
   "emberMozillaBootstrapWarpBackup": "WARP backup when Mozilla fails",
@@ -2989,8 +2876,6 @@
   "emberMozillaBootstrapWarpBackupOn": "Mozilla failed — connected via WARP",
   "emberMozillaBootstrapWarpBackupSub": "If Mozilla fails to connect, connect with WARP instead. Off by default.",
   "emberMozillaBootstrapWhenMozillaIsBlocked": "When Mozilla is blocked in this region (HTTP 451), one sign-in handoff through another route fetches the pass Mozilla needs; the tunnel itself always connects directly.",
-  "emberOpenvpnPagesAuthFailed": "auth failed",
-  "emberOpenvpnPagesAuthenticationFailed": "authentication failed",
   "emberOpenvpnPagesChange": "Change",
   "emberOpenvpnPagesClearLogs": "Clear logs",
   "emberOpenvpnPagesClearLogs2": "Clear logs?",
@@ -3784,9 +3669,6 @@
   "emberAccountsAddAnyway": "Add anyway",
   "emberAccountsUnencryptedSubscription": "Unencrypted subscription",
   "emberBatteryReportLoading": "Loading…",
-  "emberEmergencyConnectionReset": "connection reset",
-  "emberEmergencyNoRoute": "no route",
-  "emberEmergencyTimedOut": "timed out",
   "emberEmergencyTryWarp": "Try WARP",
   "emberFastestPruneSheetAndMore": "{keptNames} · and {latDigits} more",
   "@emberFastestPruneSheetAndMore": {
@@ -4062,14 +3944,6 @@
   "emberPairingYourConfigsAndSubscriptions": "Your configs and subscriptions are sealed with a password only you know — the QR codes alone reveal nothing. On the other device: Settings → Restore → Receive from another device.",
   "emberQrPagesCouldNotImportThat": "Could not import that text.",
   "emberQrPagesCouldNotReadThat": "Could not read that file.",
-  "emberQrPagesEmberImportFailed": "Ember import failed: {first}",
-  "@emberQrPagesEmberImportFailed": {
-    "placeholders": {
-      "first": {
-        "type": "String"
-      }
-    }
-  },
   "emberQrPagesImportFromAFile": "Import from a file",
   "emberQrPagesNoQrCodeFound": "No QR code found in that image",
   "emberQrPagesNoteThisLinkWas": "Note: this link was past its expiry — imported anyway (expiry is advisory).",
@@ -5208,17 +5082,6 @@
     }
   },
   "emberBatteryReportBatteryLevelWasNot": "Battery level was not readable for these sessions.",
-  "emberBatteryReportBatteryGainedInThese": "Battery gained in these windows: +{value}% (the device was charging){value2}",
-  "@emberBatteryReportBatteryGainedInThese": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      },
-      "value2": {
-        "type": "String"
-      }
-    }
-  },
   "emberBatteryReportBatteryDrainedInThese": "Battery drained in these windows: {drainedPct}%{value}",
   "@emberBatteryReportBatteryDrainedInThese": {
     "placeholders": {
@@ -5565,7 +5428,6 @@
       }
     }
   },
-  "emberUpdaterNotFound": "Not Found",
   "emberUpdaterNoUpdateInformationCame": "No update information came back from GitHub. Try again later.",
   "emberUpdaterThisAppSOwn": "This app's own build number could not be read, so the check cannot say whether an update exists.",
   "emberUpdaterCouldNotReachGithub": "Could not reach GitHub. Check your connection and try again.",
@@ -5739,14 +5601,6 @@
   },
   "emberAssistantPageNotMeasured": "not measured",
   "emberAssistantPageActiveSuffix": " (active)",
-  "emberBatteryReportAboutPlusPerHour": " · about +{value}% per hour",
-  "@emberBatteryReportAboutPlusPerHour": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "emberBatteryReportAboutPerHour": " · about {value}% per hour",
   "@emberBatteryReportAboutPerHour": {
     "placeholders": {
@@ -5865,41 +5719,6 @@
       }
     }
   },
-  "emberFormatB": "{bytes} B",
-  "@emberFormatB": {
-    "placeholders": {
-      "bytes": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatDownUp": "Down {fmtBytes} · Up {fmtBytes2}",
-  "@emberFormatDownUp": {
-    "placeholders": {
-      "fmtBytes": {
-        "type": "String"
-      },
-      "fmtBytes2": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatS": "{fmtBytes}/s",
-  "@emberFormatS": {
-    "placeholders": {
-      "fmtBytes": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatS2": "{value}/s",
-  "@emberFormatS2": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      }
-    }
-  },
   "emberFormatText": "{day} {value}",
   "@emberFormatText": {
     "placeholders": {
@@ -5911,31 +5730,6 @@
       }
     }
   },
-  "emberFormatText2": "{two}:{two2}",
-  "@emberFormatText2": {
-    "placeholders": {
-      "two": {
-        "type": "String"
-      },
-      "two2": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatText3": "{two}:{two2}:{two3}",
-  "@emberFormatText3": {
-    "placeholders": {
-      "two": {
-        "type": "String"
-      },
-      "two2": {
-        "type": "String"
-      },
-      "two3": {
-        "type": "String"
-      }
-    }
-  },
   "emberFormatText4": "{value} {formatTime}",
   "@emberFormatText4": {
     "placeholders": {
@@ -5943,28 +5737,6 @@
         "type": "String"
       },
       "formatTime": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatText5": "{value} {value2}",
-  "@emberFormatText5": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      },
-      "value2": {
-        "type": "String"
-      }
-    }
-  },
-  "emberFormatText6": "{value}:{value2}",
-  "@emberFormatText6": {
-    "placeholders": {
-      "value": {
-        "type": "String"
-      },
-      "value2": {
         "type": "String"
       }
     }
@@ -5987,7 +5759,6 @@
     }
   },
   "emberLogsPageClearTheLogLines": "Clear the log lines shown here?",
-  "emberLogsPageDejavuSansMono": "DejaVu Sans Mono",
   "emberLogsPageNoLinesMatchThe": "No lines match the filter.",
   "emberLogsPageText": "{formatTime}:{value}  ",
   "@emberLogsPageText": {
@@ -5996,20 +5767,6 @@
         "type": "String"
       },
       "value": {
-        "type": "String"
-      }
-    }
-  },
-  "emberLogsPageText2": "{time} {value} {message}",
-  "@emberLogsPageText2": {
-    "placeholders": {
-      "time": {
-        "type": "String"
-      },
-      "value": {
-        "type": "String"
-      },
-      "message": {
         "type": "String"
       }
     }
@@ -6074,14 +5831,6 @@
       }
     }
   },
-  "emberProfileCountryHongKong": "Hong Kong",
-  "emberProfileCountryNewZealand": "New Zealand",
-  "emberProfileCountrySaudiArabia": "Saudi Arabia",
-  "emberProfileCountrySouthAfrica": "South Africa",
-  "emberProfileCountrySouthKorea": "South Korea",
-  "emberProfileCountrySriLanka": "Sri Lanka",
-  "emberProfileCountryUnitedKingdom": "United Kingdom",
-  "emberProfileCountryUnitedStates": "United States",
   "emberQuickPresetsNoConfigYetRun": "No {what} config yet — run Test all first",
   "@emberQuickPresetsNoConfigYetRun": {
     "placeholders": {
@@ -6200,52 +5949,15 @@
     }
   },
   "emberSettingsPageTheSettingsCouldNot": "The settings could not be loaded.",
-  "emberSigninDialogEmberSignInFailed": "Ember sign-in failed: {message}",
-  "@emberSigninDialogEmberSignInFailed": {
-    "placeholders": {
-      "message": {
-        "type": "String"
-      }
-    }
-  },
   "emberSigninDialogFinishTheSignIn": "Finish the sign-in on Mozilla’s page in the browser window.",
   "emberSigninDialogMozillaSPageAsks": "Mozilla’s page asks for everything, including any security code — nothing is typed here.",
   "emberSigninDialogOpenTheSignIn": "Open the sign-in page",
   "emberSigninDialogOrWithYourPassword": "or with your password",
   "emberSigninDialogSignInWithBrowser": "Sign in with browser",
   "emberSigninDialogSignInWithBrowser2": "Sign in with browser instead",
-  "emberWorldMapText": "{text}|{value}",
-  "@emberWorldMapText": {
-    "placeholders": {
-      "text": {
-        "type": "String"
-      },
-      "value": {
-        "type": "String"
-      }
-    }
-  },
-  "emberSettingsPage1234": "1.2.3.4  10.0.0.0/8",
-  "emberWidgetsAzRbaycanDili": "Azərbaycan dili",
-  "emberWidgetsBahasaIndonesia": "Bahasa Indonesia",
-  "emberSettingsPageCloudflareDnsOverTls": "Cloudflare (DNS over TLS)",
   "emberQuickPresetsNoConfigIsSelected": "No config is selected.",
-  "emberWidgetsPortuguSBrasil": "Português (Brasil)",
   "emberQuickPresetsThatConfigCannotRun": "That config cannot run on this build.",
   "emberQuickPresetsThatConfigNeedsThe": "That config needs the network gateway, and this network has none.",
-  "emberWidgetsTiNgViT": "Tiếng Việt",
-  "emberOverviewPageText": "{ip}:{port}",
-  "@emberOverviewPageText": {
-    "placeholders": {
-      "ip": {
-        "type": "String"
-      },
-      "port": {
-        "type": "String"
-      }
-    }
-  },
-  "emberProfileCountryText": "South Africa",
   "emberLabelRunning": "Running",
   "emberLabelUnverified": "Unverified",
   "emberLabelConfig": "Config",
@@ -10867,5 +10579,17 @@
   "engineText1035": "the profile carries a TCP header response Concord cannot apply",
   "engineText1036": "the profile carries TCP header detail Concord cannot apply",
   "engineText1037": "Concord does not serve the TCP HTTP header camouflage for Trojan",
-  "engineText1038": "Concord does not serve a vision flow over the TCP HTTP header camouflage"
+  "engineText1038": "Concord does not serve a vision flow over the TCP HTTP header camouflage",
+  "licensesWarpCountryTitle": "Warp country list and per-country ping",
+  "licensesWarpCountryBody": "Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.",
+  "licensesCloudflareTitle": "Cloudflare components (Warp relay, deployers, CFNet/Doctor)",
+  "licensesCloudflareBody": "Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.",
+  "licensesConcordTitle": "Concord core (concord-net)",
+  "licensesConcordLicense": "GNU GPL-3.0-or-later",
+  "licensesConcordBody": "The Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It is on by default and dials V2Ray profiles while its Settings switch is on, falling back to the normal engine if it cannot start or carry traffic.",
+  "licensesConcordSource": "Source: concord-net/concord",
+  "licensesQeliTitle": "Qeli core (litvinovtd)",
+  "licensesQeliLicense": "GNU AGPL-3.0-only · MPL-2.0 (client parts)",
+  "licensesQeliBody": "The optional Qeli engine is the Rust core by litvinovtd, built from source and driven over its JNI transport-core ABI. It serves qeli:// profiles only while its Settings switch is on.",
+  "licensesQeliSource": "Source: litvinovtd/qeli"
 }

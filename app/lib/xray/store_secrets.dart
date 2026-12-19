@@ -562,7 +562,27 @@ bool _diagnosticSecretKey(String key) {
   // named credentials the endsWith set missed because
   // the credential word is no longer last. A credential
   // stem anywhere in the key forces the leaf secret.
+  // Build 2217 (rescan 2216 Medium C1): the short-stem
+  // suffix-after family — authorizationValue / authId /
+  // pinId / uuidValue / passValue / usernameValue /
+  // keyValue named credentials neither the stems nor the
+  // endsWith set caught (auth/pin/uuid/pass/key are too
+  // short to stem-match anywhere: 'author' is not a
+  // credential), so their exact compounds join the stems.
   const stems = [
+    'authorization',
+    'authid',
+    'authvalue',
+    'pinid',
+    'pinvalue',
+    'uuidid',
+    'uuidvalue',
+    'passid',
+    'passvalue',
+    'usernameid',
+    'usernamevalue',
+    'keyid',
+    'keyvalue',
     'password',
     'passwd',
     'passphrase',
@@ -860,17 +880,41 @@ String scrubDiagnosticText(
   // followed by id/hash/code/value/material, and
   // passcode/psk/session join the stems. An indexed
   // key (password[0]) is the same credential.
+  // Build 2217 (rescan 2216 Medium C1 + Low C1): the
+  // suffix-after tail REPEATS (passwordHashValue,
+  // tokenIdValue — one tail was not enough), authorization
+  // takes the same tail (authorizationValue), and an
+  // indexed key chains and quotes its indexes
+  // (token[0][1], password['x'], password[ 0 ]).
   const secretSuffix =
       r'(?:passphrase|password|passwd|passcode|pwd|'
       r'private[_-]?key|api[_-]?key|access[_-]?token|'
       r'refresh[_-]?token|username|user|token|secret|'
       r'session|auth|cookie|pin|uuid|pass|psk|key)'
-      r'(?:[_-]?(?:id|hash|code|value|material))?';
+      r'(?:[_-]?(?:id|hash|code|value|material))*';
   const secretKeyword =
-      '(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
+      '(?:authorization(?:[_-]?(?:id|hash|code|value|material))*|'
+      '(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
       '$secretSuffix)';
   const secretKeywordIndexed =
-      '(?:$secretKeyword(?:\\[(?:\\d+|[A-Za-z0-9_-]+)\\])?)';
+      '(?:$secretKeyword'
+      r'(?:\[\s*(?:\d+|'
+      "'[^'\\n]*'"
+      r'|"[^"\n]*"|[A-Za-z0-9_-]+)\s*\])*)';
+  // Build 2217 (Medium C1): an array/object value with
+  // one nesting level, spaces anywhere, and brackets
+  // INSIDE its strings (password=["a]b", [ "c" ]],
+  // token={ "v": { "x": "a}b" } }) — the bracket-blind
+  // classes stopped at the string's bracket and leaked
+  // the tail.
+  const quotedString =
+      r'"(?:\\.|[^"\\])*"|'
+      r"'(?:\\.|[^'\\])*'";
+  const bracketValue =
+      '(?:\\[(?:$quotedString|[^\\[\\]]|'
+      '\\[(?:$quotedString|[^\\]])*\\])*\\]|'
+      '\\{(?:$quotedString|[^{}]|'
+      '\\{(?:$quotedString|[^}])*\\})*\\})';
   // JSON-quoted key: "password": "multi word" / 123456.
   out = out.replaceAllMapped(
     RegExp(
@@ -880,8 +924,7 @@ String scrubDiagnosticText(
       // leaked whole — the scalar alternation matched
       // nothing after the bracket. One nesting level
       // inside the brackets rides with it.
-      '(?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]|'
-      '\\{(?:[^{}]|\\{[^{}]*\\})*\\}|'
+      '(?:$bracketValue|'
       '"(?:\\\\.|[^"\\\\])*"|'
       "'(?:\\\\.|[^'\\\\])*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
       caseSensitive: false,
@@ -933,11 +976,24 @@ String scrubDiagnosticText(
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
   );
+  // Build 2217 (Low C1): headers[X-Api-Key]=… (and the
+  // dotted form) — a credential header behind the
+  // headers container that is not Authorization/Cookie.
+  // Single value only: the rest of the line is log prose.
+  out = out.replaceAllMapped(
+    RegExp(
+      '\\b(headers(?:\\[|\\.)$secretKeyword\\]?)'
+      '(\\s*[:=]\\s*)'
+      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|\\S+)',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
   // Multi-word quoted value, assignment shape.
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeyword)\\b(\\s*[:=]\\s*)'
+      '($secretKeywordIndexed)\\b(\\s*[:=]\\s*)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -947,7 +1003,7 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)'
+      '($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -960,7 +1016,7 @@ String scrubDiagnosticText(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
       '($secretKeywordIndexed)(\\s*[:=]\\s*)'
-      '(?:\\[[^\\]]*\\]|\\{[^{}]*\\}|[\'"]?\\S+)',
+      '(?:$bracketValue|[\'"]?\\S+)',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -975,7 +1031,7 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
+      '($secretKeywordIndexed|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
       '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
       'required|invalid|expired|mismatch|check|verification|'
       'authentication|connected|disconnected|clicked|opened|ended|began|started|'
@@ -1034,9 +1090,12 @@ String scrubDiagnosticText(
     ),
     '<redacted-host>',
   );
+  // Build 2217 (Low C3): relay joins the destination
+  // keywords — a Mozilla relay named by single label
+  // ("relay myrelay", "relay: myrelay") rode shares whole.
   out = out.replaceAllMapped(
     RegExp(
-      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|->|→)(\s*[:=]\s*|\s+)['"]?(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote)\b)([a-zA-Z][a-zA-Z0-9_-]*)['"]?""",
+      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relay|->|→)(\s*[:=]\s*|\s+)['"]?(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relay)\b)([a-zA-Z][a-zA-Z0-9_-]*)['"]?""",
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted-host>',
@@ -1044,4 +1103,42 @@ String scrubDiagnosticText(
   // Long opaque tokens (hex/base64/base64url, 24+ chars).
   out = out.replaceAll(RegExp(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');
   return out;
+}
+
+/// Build 2217 (rescan 2216 Medium C2 + Low C2): which
+/// vault keys are orphans — profile/subscription secret
+/// blobs and URnetwork account keys whose owner no longer
+/// exists. The native vault maps a key to a file name by
+/// replacing every character outside [A-Za-z0-9._-] with
+/// '_' (OpenVpnVault.secretFile), so the enumeration
+/// returns the SANITIZED name: a live profile with an
+/// exotic id ('a/b', 'a:b' — a restored or hand-edited
+/// store) compared raw against its sanitized blob name
+/// read as an orphan and the sweep deleted the LIVE
+/// blob. Live ids sanitize the same way before compare.
+/// A null [liveUrAccountIds] skips the UR keys entirely
+/// (the caller could not prove the account list's truth).
+List<String> vaultOrphanKeys(
+  Iterable<String> keys, {
+  required Set<String> liveProfileIds,
+  required Set<String> liveSubscriptionIds,
+  Set<String>? liveUrAccountIds,
+}) {
+  String sanitized(String id) => id.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+  final liveProfiles = liveProfileIds.map(sanitized).toSet();
+  final liveSubs = liveSubscriptionIds.map(sanitized).toSet();
+  final liveUr = liveUrAccountIds?.map(sanitized).toSet();
+  final orphans = <String>[];
+  for (final key in keys) {
+    if (key.startsWith('profile_secrets_')) {
+      if (!liveProfiles.contains(key.substring(16))) orphans.add(key);
+    } else if (key.startsWith('subscription_secrets_')) {
+      if (!liveSubs.contains(key.substring(21))) orphans.add(key);
+    } else if (liveUr != null && key.startsWith('urnetwork_api_key_')) {
+      if (!liveUr.contains(key.substring(18))) orphans.add(key);
+    } else if (liveUr != null && key.startsWith('urnetwork_client_jwt_')) {
+      if (!liveUr.contains(key.substring(21))) orphans.add(key);
+    }
+  }
+  return orphans;
 }

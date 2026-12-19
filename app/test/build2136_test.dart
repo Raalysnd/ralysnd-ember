@@ -36,9 +36,9 @@ import 'package:firefox_vpn/xray/profile_codec.dart';
 import 'package:firefox_vpn/xray/xray_models.dart';
 
 String _src(String rel) => File('lib/$rel').readAsStringSync();
-String _kotlin(String rel) => File(
-  'android/app/src/main/kotlin/com/ralysnd/ember/$rel',
-).readAsStringSync();
+String _kotlin(String rel) =>
+    File('android/app/src/main/kotlin/com/ralysnd/ember/$rel')
+        .readAsStringSync();
 
 Profile _tlsProfile() => Profile(
   id: 't1',
@@ -130,8 +130,7 @@ void main() {
         ..fragmentEnabled = true
         ..fragmentViaFinalmask = true;
       final out = buildOutbound(_tlsProfile(), s, fragment: true);
-      final fm =
-          (out!['streamSettings'] as Map)['finalmask'] as Map;
+      final fm = (out!['streamSettings'] as Map)['finalmask'] as Map;
       final tcp = (fm['tcp'] as List).first as Map;
       final st = tcp['settings'] as Map;
       expect(st['lengths'], ['100']);
@@ -143,8 +142,7 @@ void main() {
         ..fragmentViaFinalmask = true
         ..fragmentRandomGeometry = true;
       final out = buildOutbound(_tlsProfile(), s, fragment: true);
-      final fm =
-          (out!['streamSettings'] as Map)['finalmask'] as Map;
+      final fm = (out!['streamSettings'] as Map)['finalmask'] as Map;
       final tcp = (fm['tcp'] as List).first as Map;
       final st = tcp['settings'] as Map;
       expect(st['lengths'], ['50-200']);
@@ -206,8 +204,7 @@ void main() {
       expect(p, isNotNull);
       expect(p!.pqv, startsWith('BBBB'));
       final out = buildOutbound(p, XraySettings());
-      final reality =
-          (out!['streamSettings'] as Map)['realitySettings'] as Map;
+      final reality = (out!['streamSettings'] as Map)['realitySettings'] as Map;
       expect(reality['mldsa65Verify'], p.pqv);
       final back = parseLink(profileToLink(p));
       expect(back!.pqv, p.pqv);
@@ -239,17 +236,17 @@ void main() {
         _src('xray/link_parser.dart'),
         contains("link.startsWith('openconnect://')"),
       );
-      expect(_src('xray/singbox_config.dart'), contains("'type': 'openconnect'"));
+      expect(
+        _src('xray/singbox_config.dart'),
+        contains("'type': 'openconnect'"),
+      );
     });
   });
 
   group('item 20 — sandbox test already shipped (build 2061)', () {
     test('the isolated-core test + sheet exist', () {
       expect(File('lib/xray/sandbox_test.dart').existsSync(), isTrue);
-      expect(
-        File('lib/ui/ember/sandbox_test_sheet.dart').existsSync(),
-        isTrue,
-      );
+      expect(File('lib/ui/ember/sandbox_test_sheet.dart').existsSync(), isTrue);
     });
   });
 
@@ -297,16 +294,16 @@ void main() {
       expect(th, contains('faint = Color(0xFF9C9CA2)'));
     });
     test('V-08: the ACTIVE pill wears dark text on the gradient', () {
+      // PIN UPDATED by build 2217 (Low B5): the gradient
+      // ACTIVE pill lived in MapEngineChip, deleted as
+      // dead code; the live ACTIVE label is profile_row's
+      // orange micro text on the dark row.
+      final row = _src('ui/ember/profile_row.dart');
+      final at = row.indexOf('emberProfileRowActive,');
+      expect(at, greaterThanOrEqualTo(0));
+      expect(row.substring(at, at + 400), contains('color: Ember.orange'));
       final mw = _src('ui/ember/map_widgets.dart');
-      // PIN UPDATED by build 2167 (WS4): the pill text is
-      // localized — the anchor is the ARB key usage now
-      // (emberProfileRowActive, en 'ACTIVE' preserved in
-      // app_en.arb).
-      final at = mw.indexOf('emberProfileRowActive,');
-      expect(
-        mw.substring(at, at + 1400),
-        contains('color: Color(0xFF1A1206)'),
-      );
+      expect(mw, isNot(contains('class MapEngineChip')));
     });
     test('V-25: stock chrome wears the navy ramp', () {
       final app = _src('ui/app.dart');

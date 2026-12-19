@@ -31,10 +31,11 @@ import 'package:firefox_vpn/ui/ember/licenses_page.dart';
 
 String _src(String rel) => File('lib/$rel').readAsStringSync();
 
-Iterable<File> _libDart() => Directory('lib')
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart'));
+Iterable<File> _libDart() =>
+    Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((f) => f.path.endsWith('.dart'));
 
 // HARNESS UPDATED by build 2167 (WS4): LicensesPage reads
 // AppLocalizations now, so the widget harness below carries
@@ -81,7 +82,10 @@ void main() {
       }
       // The only survivors are the V-11 bottom-bar exception
       // (10 / 10.5 / 10 in map_widgets.dart, owner order 2083).
-      expect(offenders.length, 3);
+      // PIN UPDATED by build 2217 (Low B5): MobileMapBar's
+      // 10 px state word was deleted with it; MapBarCell's
+      // 11 / 11.5 remain.
+      expect(offenders.length, 2);
       expect(
         offenders.every((o) => o.startsWith('ui/ember/map_widgets.dart:')),
         isTrue,
@@ -127,12 +131,18 @@ void main() {
       // follows the same pattern → 52.
       // Build 2196 re-point: the features page shell → 53.
       expect(count, 53);
-      expect(_src('ui/browser_signin_page.dart'),
-          isNot(contains('extendBodyBehindAppBar')));
-      expect(_src('ui/ember/qr_pages.dart'),
-          isNot(contains('extendBodyBehindAppBar')));
-      expect(_src('ui/ember/ember_settings.dart'),
-          isNot(contains('extendBodyBehindAppBar')));
+      expect(
+        _src('ui/browser_signin_page.dart'),
+        isNot(contains('extendBodyBehindAppBar')),
+      );
+      expect(
+        _src('ui/ember/qr_pages.dart'),
+        isNot(contains('extendBodyBehindAppBar')),
+      );
+      expect(
+        _src('ui/ember/ember_settings.dart'),
+        isNot(contains('extendBodyBehindAppBar')),
+      );
     });
 
     testWidgets('LicensesPage: transparent bar over the backdrop, '
@@ -167,12 +177,13 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2216'),
+        contains('version: 2.2.0+2217'),
       );
     });
 
-    testWidgets('EmberInfoPage: same treatment, own top gap kept',
-        (tester) async {
+    testWidgets('EmberInfoPage: same treatment, own top gap kept', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,

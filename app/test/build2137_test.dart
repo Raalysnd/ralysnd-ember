@@ -103,15 +103,11 @@ void main() {
   });
 
   group('V-09 rail chip tap box', () {
-    test('the box is 39 px with the glass still 128x30', () {
+    test('the chip is deleted with the dead map widgets (2217)', () {
+      // PIN UPDATED by build 2217 (Low B5): MapEngineChip
+      // had no production call site and was deleted.
       final widgets = _src('ui/ember/map_widgets.dart');
-      final chip = widgets.substring(
-        widgets.indexOf('class MapEngineChip'),
-        widgets.indexOf('class MapEngineChip') + 6000,
-      );
-      expect(chip, contains('height: 39,'));
-      expect(chip, contains('height: 30,'));
-      expect(chip, contains('width: 128,'));
+      expect(widgets, isNot(contains('class MapEngineChip')));
     });
   });
 
@@ -134,10 +130,7 @@ void main() {
       // the session is verified (or WireGuard), and an
       // unproven tunnel still reads 'Connected — not
       // answering'.
-      expect(
-        servers,
-contains('final proven = xraySessionProven(xray);'),
-      );
+      expect(servers, contains('final proven = xraySessionProven(xray);'));
       // PIN UPDATED by build 2167 (WS4): 'Connected — not
       // answering' is localized now — ARB key
       // emberShellConnectedNotAnswering (en preserved).
@@ -213,23 +206,28 @@ contains('final proven = xraySessionProven(xray);'),
       expect(theme, contains('Type-floor exception (owner order, build 2083'));
     });
 
-    test('V-10: the spec sheet records sigma-10 as shipped', () {
-      final spec = File(
-        '../../../your_files/ember-mobile-design/gemini-mobile-spec.md',
-      );
-      expect(spec.existsSync(), isTrue);
-      expect(
-        spec.readAsStringSync(),
-        contains('σ10 is the accepted production value'),
-      );
-    },
-        // CI fix (2209): the design spec sheet lives in
-        // your_files/, outside the repo checkout.
-        skip: File('../../../your_files/ember-mobile-design/'
-                'gemini-mobile-spec.md')
-            .existsSync()
-            ? false
-            : 'design spec sheet absent in this checkout (CI)');
+    test(
+      'V-10: the spec sheet records sigma-10 as shipped',
+      () {
+        final spec = File(
+          '../../../your_files/ember-mobile-design/gemini-mobile-spec.md',
+        );
+        expect(spec.existsSync(), isTrue);
+        expect(
+          spec.readAsStringSync(),
+          contains('σ10 is the accepted production value'),
+        );
+      },
+      // CI fix (2209): the design spec sheet lives in
+      // your_files/, outside the repo checkout.
+      skip:
+          File(
+            '../../../your_files/ember-mobile-design/'
+            'gemini-mobile-spec.md',
+          ).existsSync()
+          ? false
+          : 'design spec sheet absent in this checkout (CI)',
+    );
   });
 
   test('pubspec is 2.2.0+2148', () {
@@ -241,7 +239,7 @@ contains('final proven = xraySessionProven(xray);'),
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      contains('version: 2.2.0+2216'),
+      contains('version: 2.2.0+2217'),
     );
   });
 }

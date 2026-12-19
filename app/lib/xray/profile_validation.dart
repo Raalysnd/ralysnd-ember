@@ -29,6 +29,8 @@
 /// displays a number the core will not be given.
 library;
 
+import 'dart:convert';
+
 import 'xray_models.dart';
 
 // The name sanitizer lives on the model (build 2096) so
@@ -185,6 +187,39 @@ String sanitizeReserved(String raw) {
 /// returns it. Idempotent: a profile the editor produced
 /// passes through unchanged.
 Profile sanitizeImportedProfile(Profile p) {
+  // Build 2217 (rescan 2216 Low A1): case-fold the enum
+  // fields at the boundary, before every whitelist and
+  // pairing check below. A link/VMess/Clash entry carrying
+  // type=WS, security=TLS, headerType=HTTP, net=GRPC or
+  // network=XHTTP read as an unknown value here: the
+  // network flattened to tcp, the security coerced, the
+  // header dropped — a working node imported as a
+  // different, dead one. The cores speak these values in
+  // lowercase only, so the fold loses nothing.
+  p.network = p.network.trim().toLowerCase();
+  p.security = p.security.trim().toLowerCase();
+  p.headerType = p.headerType.trim().toLowerCase();
+  p.mode = p.mode.trim().toLowerCase();
+  p.flow = p.flow.trim().toLowerCase();
+  p.congestionControl = p.congestionControl.trim().toLowerCase();
+  p.udpRelayMode = p.udpRelayMode.trim().toLowerCase();
+  p.muxOverride = p.muxOverride.trim().toLowerCase();
+  // Build 2217 (Low A2): a pre-2216 NaiveProxy profile
+  // carries fm inside its extras blob (the link parser
+  // consumed it as an extra until 2216 made it a model
+  // field) — the editor showed an empty finalMask field
+  // and no builder applied the mask. Migrate it to the
+  // model field at the boundary (load, import, editor
+  // save all pass here); a model value already set wins
+  // and the stale blob entry drops either way.
+  if (p.protocol == Protocol.naive && p.naiveExtraParams.isNotEmpty) {
+    final extras = Map<String, String>.of(p.naiveExtras);
+    final blobFm = extras.remove('fm');
+    if (blobFm != null) {
+      if (p.finalMask.isEmpty) p.finalMask = blobFm;
+      p.naiveExtraParams = extras.isEmpty ? '' : jsonEncode(extras);
+    }
+  }
   p.name = sanitizeProfileName(p.name);
   p.port = sanitizeProfilePort(p.port);
   p.mtu = sanitizeWgMtu(p.mtu);

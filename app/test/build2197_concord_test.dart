@@ -188,9 +188,15 @@ void main() {
       expect(s, contains('emberSettingsConcordEngine'));
       expect(s, contains('s.concordEnabled'));
       final l = _read('lib/ui/ember/licenses_page.dart');
-      expect(l, contains('Concord core (concord-net)'));
+      // PIN UPDATED by build 2217 (Low B4): the entry
+      // localizes; en text byte-identical in app_en.arb.
+      expect(l, contains('licensesConcordTitle'));
+      expect(
+        _read('lib/l10n/app_en.arb'),
+        contains('Concord core (concord-net)'),
+      );
       expect(l, contains('https://github.com/concord-net/concord'));
-      expect(l, contains('GPL-3.0'));
+      expect(l, contains('licensesConcordLicense'));
     });
 
     test('native bridge + channels + protect callback', () {

@@ -200,7 +200,12 @@ void main() {
         'android/app/src/main/kotlin/com/ralysnd/ember/CrashLog.kt',
       ).readAsStringSync();
       expect(kt, contains('secretSuffix'));
-      expect(kt, contains('authorization|(?:[A-Za-z0-9]+[_-])*'));
+      // PIN UPDATED by build 2217 (Medium C1): authorization
+      // takes the repeating suffix tail.
+      expect(
+        kt,
+        contains('authorization(?:[_-]?(?:id|hash|code|value|material))*|'),
+      );
       expect(kt, contains('set-cookie|cookie'));
     });
   });
@@ -638,9 +643,9 @@ void main() {
     test('2215 pins', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2216'),
+        contains('version: 2.2.0+2217'),
       );
-      expect(_src('app_info.dart'), contains("defaultValue: '2216'"));
+      expect(_src('app_info.dart'), contains("defaultValue: '2217'"));
     });
   });
 }

@@ -746,3 +746,95 @@ String legacyVmessIdentityLink(Profile p) {
   c.flow = '';
   return profileIdentityLink(c);
 }
+
+/// Build 2217 (rescan 2216 Medium A): the MANUAL-IMPORT
+/// dedupe key, principled at last. Builds 2101–2216 grew
+/// it field by field (tombstone + SNI + dialMode +
+/// finalMask + KCP + TCP header), and every field nobody
+/// had named yet — REALITY pbk/sid/spx, headerType, mode,
+/// xhttp extra, transport headers, gRPC authority, ALPN,
+/// fingerprint, ECH, the Shadowsocks plugin, the
+/// Hysteria2/WireGuard/TUIC option sets, the naive /
+/// sudoku / trusttunnel blobs, username credentials, the
+/// SSH trio, the Tailscale auth key — still collapsed
+/// into whichever variant imported first. The key is now
+/// the refresh identity link (every field the share codec
+/// carries, name and user-local edits stripped) PLUS the
+/// canonical form of every remaining stored field: the
+/// stripped local edits (dialMode, fm, KCP, TCP header,
+/// mux, anti-filter, cipher suites, cert pin) and the
+/// fields no link carries (WG scripts/extra keys, the SSH
+/// private key, blob tails). Only presentation and
+/// runtime state are excluded (id, names, star,
+/// subscription, delay/stats/speed/DNS-ping results, exit
+/// observation, quarantine) — a true duplicate differing
+/// only there still collapses, and nothing that changes
+/// what the profile DIALS can hide inside another copy.
+/// JSON blobs canonicalize (sorted keys, recursively), so
+/// the same mask written with keys in another order is
+/// the same profile, not a second import.
+String profileImportKey(Profile p) {
+  const runtimeFields = {
+    'id',
+    'name',
+    'localName',
+    'starred',
+    'subscriptionId',
+    'delayMs',
+    'warmDelayMs',
+    'delayFailed',
+    'delayStage',
+    'totalDown',
+    'totalUp',
+    'statsUpdatedMs',
+    'exitIp',
+    'exitCountryCode',
+    'tcpPingMs',
+    'tcpPingFailed',
+    'lastSpeedBps',
+    'lastSpeedUpBps',
+    'speedTestedAtMs',
+    'dnsPingMs',
+    'dnsPingAtMs',
+    'quarantineStrikes',
+    'quarantineNetwork',
+    'quarantineReason',
+    'quarantined',
+    'localEditsProtected',
+  };
+  const blobFields = {
+    'naiveExtraParams',
+    'sudokuOptions',
+    'trustTunnelOptions',
+    'wgExtraKeys',
+    'xhttpExtra',
+    'transportHeaders',
+    'tcpHeaderHeaders',
+    'tcpHeaderResponse',
+    'finalMask',
+  };
+  Object? canonical(Object? v) {
+    if (v is Map) {
+      final keys = v.keys.map((k) => '$k').toList()..sort();
+      return {for (final k in keys) k: canonical(v[k])};
+    }
+    if (v is List) return [for (final e in v) canonical(e)];
+    return v;
+  }
+
+  final json = p.toJson();
+  final extra = <String, Object?>{};
+  for (final e in json.entries) {
+    if (runtimeFields.contains(e.key)) continue;
+    var value = e.value;
+    if (blobFields.contains(e.key) && value is String && value.isNotEmpty) {
+      try {
+        value = canonical(jsonDecode(value));
+      } catch (_) {
+        // Not JSON — the raw text is the identity.
+      }
+    }
+    extra[e.key] = value;
+  }
+  return '${profileIdentityLink(p)}|${jsonEncode(canonical(extra))}';
+}

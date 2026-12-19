@@ -1573,8 +1573,12 @@ class Profile {
     Profile(
       id: j['id'] as String,
       name: _storedStr(j, 'name', ''),
+      // Build 2217 (Low A1): the stored protocol folds
+      // case — 'Trojan' from a hand-edited or foreign
+      // store read as the vless fallback, a different
+      // protocol than the document named.
       protocol: Protocol.values.firstWhere(
-        (p) => p.name == _storedStr(j, 'protocol', 'vless'),
+        (p) => p.name == _storedStr(j, 'protocol', 'vless').toLowerCase(),
         orElse: () => Protocol.vless,
       ),
       address: _storedStr(j, 'address', ''),

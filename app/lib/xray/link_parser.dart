@@ -180,7 +180,18 @@ Profile? parseLink(String rawLink) {
 }
 
 Profile? _parseLinkRaw(String rawLink) {
-  final link = rawLink.trim();
+  var link = rawLink.trim();
+  // Build 2217 (Low A1): the scheme folds case —
+  // VLESS:// / Trojan:// links (panels and QR generators
+  // emit them) matched no branch and imported as
+  // nothing. Only the scheme folds; userinfo, host and
+  // query keep their exact text.
+  final schemeEnd = link.indexOf('://');
+  if (schemeEnd > 0) {
+    link =
+        '${link.substring(0, schemeEnd).toLowerCase()}'
+        '${link.substring(schemeEnd)}';
+  }
   if (link.startsWith('vless://')) return _vless(link);
   if (link.startsWith('vmess://')) return _vmess(link);
   if (link.startsWith('trojan://')) return _trojan(link);
@@ -929,8 +940,13 @@ Map<String, String> _queryParams(String query) {
 }
 
 void _applyTransport(Profile p, Map<String, String> q) {
-  p.network = q['type'] ?? q['net'] ?? p.network;
-  p.headerType = q['headerType'] ?? p.headerType;
+  // Build 2217 (Low A1): fold before the shape checks
+  // below (kcp seed, quic security) — type=QUIC read its
+  // security parameter as stream security, type=KCP
+  // missed its seed. The sanitizer folds again at the
+  // boundary; this keeps the parser's own reads honest.
+  p.network = (q['type'] ?? q['net'] ?? p.network).trim().toLowerCase();
+  p.headerType = (q['headerType'] ?? p.headerType).trim().toLowerCase();
   p.host = q['host'] ?? p.host;
   p.path = q['path'] ?? p.path;
   // Build 2196 (#9): mKCP links in the wild carry the
@@ -940,7 +956,7 @@ void _applyTransport(Profile p, Map<String, String> q) {
     p.path = q['seed'] ?? p.path;
   }
   p.serviceName = q['serviceName'] ?? p.serviceName;
-  p.mode = q['mode'] ?? p.mode;
+  p.mode = (q['mode'] ?? p.mode).trim().toLowerCase();
   // XHTTP `extra` (build 2116, audit G-02): the parameter
   // carries the extra xhttpSettings object as JSON text —
   // stored verbatim; the builder decodes and merges it,
@@ -976,7 +992,7 @@ void _applyTransport(Profile p, Map<String, String> q) {
   // stream security — it is read into host/path below (build
   // 2057, audit §6 codec drop), never into p.security.
   if (p.network != 'quic') {
-    p.security = q['security'] ?? p.security;
+    p.security = (q['security'] ?? p.security).trim().toLowerCase();
     if (p.security == 'none') p.security = '';
   }
   p.sni = q['sni'] ?? q['peer'] ?? p.sni;
@@ -1971,11 +1987,14 @@ Profile? _vmess(String link) {
       address: j['add'] as String? ?? '',
       port: _vmessInt(j['port']),
       uuidOrPassword: j['id'] as String? ?? '',
-      network: j['net'] as String? ?? 'tcp',
-      headerType: j['type'] as String? ?? '',
+      // Build 2217 (Low A1): VMess net/type/tls fold —
+      // net=GRPC missed the serviceName split below and
+      // tls=TLS coerced at the sanitizer.
+      network: (j['net'] as String? ?? 'tcp').trim().toLowerCase(),
+      headerType: (j['type'] as String? ?? '').trim().toLowerCase(),
       host: j['host'] as String? ?? '',
       path: j['path'] as String? ?? '',
-      security: j['tls'] as String? ?? '',
+      security: (j['tls'] as String? ?? '').trim().toLowerCase(),
       sni: j['sni'] as String? ?? '',
       alpn: j['alpn'] as String? ?? '',
       fingerprint: j['fp'] as String? ?? '',
@@ -2001,7 +2020,7 @@ Profile? _vmess(String link) {
     // and the JSON's authority/REALITY/flow fields land —
     // the writer has carried some of these for other
     // protocols; the VMess JSON reader dropped them all.
-    p.mode = j['mode'] as String? ?? '';
+    p.mode = (j['mode'] as String? ?? '').trim().toLowerCase();
     p.grpcAuthority = j['authority'] as String? ?? '';
     p.publicKey = j['pbk'] as String? ?? '';
     p.shortId = j['sid'] as String? ?? '';

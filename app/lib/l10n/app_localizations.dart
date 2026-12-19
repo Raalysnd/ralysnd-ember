@@ -303,30 +303,6 @@ abstract class AppLocalizations {
   /// **'at {time}'**
   String atTime(String time);
 
-  /// No description provided for @durationDays.
-  ///
-  /// In en, this message translates to:
-  /// **'{d}d {h}h'**
-  String durationDays(int d, int h);
-
-  /// No description provided for @durationHours.
-  ///
-  /// In en, this message translates to:
-  /// **'{h}h {m}m'**
-  String durationHours(int h, int m);
-
-  /// No description provided for @durationMinutes.
-  ///
-  /// In en, this message translates to:
-  /// **'{m}m {s}s'**
-  String durationMinutes(int m, int s);
-
-  /// No description provided for @durationSeconds.
-  ///
-  /// In en, this message translates to:
-  /// **'{s}s'**
-  String durationSeconds(int s);
-
   /// No description provided for @accountsGuide.
   ///
   /// In en, this message translates to:
@@ -1863,18 +1839,6 @@ abstract class AppLocalizations {
   /// **'Proxy service active'**
   String get proxyServiceActive;
 
-  /// No description provided for @navHome.
-  ///
-  /// In en, this message translates to:
-  /// **'Home'**
-  String get navHome;
-
-  /// No description provided for @groupApp.
-  ///
-  /// In en, this message translates to:
-  /// **'App'**
-  String get groupApp;
-
   /// No description provided for @stateOff.
   ///
   /// In en, this message translates to:
@@ -2685,12 +2649,6 @@ abstract class AppLocalizations {
   /// **'Enter the server address.'**
   String get addressRequired;
 
-  /// No description provided for @allServers.
-  ///
-  /// In en, this message translates to:
-  /// **'All servers'**
-  String get allServers;
-
   /// No description provided for @allSettings.
   ///
   /// In en, this message translates to:
@@ -2720,18 +2678,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Blocked domains (direct block list)'**
   String get blockDomains;
-
-  /// No description provided for @chooseServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Choose a server'**
-  String get chooseServer;
-
-  /// No description provided for @chooseServerSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Or let the smart pick find the fastest'**
-  String get chooseServerSub;
 
   /// No description provided for @closeAction.
   ///
@@ -3075,23 +3021,11 @@ abstract class AppLocalizations {
   /// **'Local DNS (for the VPN interface)'**
   String get localDns;
 
-  /// No description provided for @looseGroup.
-  ///
-  /// In en, this message translates to:
-  /// **'My configs'**
-  String get looseGroup;
-
   /// No description provided for @modeMozilla.
   ///
   /// In en, this message translates to:
   /// **'Mozilla'**
   String get modeMozilla;
-
-  /// No description provided for @modeV2ray.
-  ///
-  /// In en, this message translates to:
-  /// **'V2Ray'**
-  String get modeV2ray;
 
   /// No description provided for @msUnit.
   ///
@@ -3110,18 +3044,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Multiplexes VLESS and VMess connections over one tunnel'**
   String get muxSub;
-
-  /// No description provided for @navSubscriptions.
-  ///
-  /// In en, this message translates to:
-  /// **'Subscriptions'**
-  String get navSubscriptions;
-
-  /// No description provided for @noAccountYet.
-  ///
-  /// In en, this message translates to:
-  /// **'No account yet — add one to connect'**
-  String get noAccountYet;
 
   /// No description provided for @noAccountsYet.
   ///
@@ -3255,29 +3177,11 @@ abstract class AppLocalizations {
   /// **'Proxied domains'**
   String get proxyDomains;
 
-  /// No description provided for @recommendedServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended server'**
-  String get recommendedServer;
-
-  /// No description provided for @recommendedServerSub.
-  ///
-  /// In en, this message translates to:
-  /// **'Recommended • lowest ping'**
-  String get recommendedServerSub;
-
   /// No description provided for @remainingGb.
   ///
   /// In en, this message translates to:
   /// **'{gb} GB remaining'**
   String remainingGb(String gb);
-
-  /// No description provided for @remainingOf.
-  ///
-  /// In en, this message translates to:
-  /// **'{remaining} GB remaining of {total} GB'**
-  String remainingOf(String remaining, String total);
 
   /// No description provided for @remoteDns.
   ///
@@ -3357,12 +3261,6 @@ abstract class AppLocalizations {
   /// **'Transport'**
   String get sectionTransport;
 
-  /// No description provided for @secureConnection.
-  ///
-  /// In en, this message translates to:
-  /// **'Secure connection established'**
-  String get secureConnection;
-
   /// No description provided for @shareQr.
   ///
   /// In en, this message translates to:
@@ -3386,12 +3284,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Smart pick • fastest server'**
   String get smartPick;
-
-  /// No description provided for @smartPickSub.
-  ///
-  /// In en, this message translates to:
-  /// **'The core measures and picks the best exit'**
-  String get smartPickSub;
 
   /// No description provided for @smartRouting.
   ///
@@ -3585,18 +3477,6 @@ abstract class AppLocalizations {
   /// **'Subscriptions'**
   String get subscriptionsTitle;
 
-  /// No description provided for @tagline.
-  ///
-  /// In en, this message translates to:
-  /// **'Secure • Fast • Private'**
-  String get tagline;
-
-  /// No description provided for @tuicNote.
-  ///
-  /// In en, this message translates to:
-  /// **'TUIC is saved and can be shared, but the Xray core has no TUIC outbound, so it cannot connect yet.'**
-  String get tuicNote;
-
   /// No description provided for @unsupportedProtocol.
   ///
   /// In en, this message translates to:
@@ -3681,29 +3561,11 @@ abstract class AppLocalizations {
   /// **'Connect'**
   String get connectAction;
 
-  /// No description provided for @disconnectAction.
-  ///
-  /// In en, this message translates to:
-  /// **'Disconnect'**
-  String get disconnectAction;
-
   /// No description provided for @resetStats.
   ///
   /// In en, this message translates to:
   /// **'Reset statistics'**
   String get resetStats;
-
-  /// No description provided for @mapHome.
-  ///
-  /// In en, this message translates to:
-  /// **'Home'**
-  String get mapHome;
-
-  /// No description provided for @modePsiphon.
-  ///
-  /// In en, this message translates to:
-  /// **'Psiphon'**
-  String get modePsiphon;
 
   /// No description provided for @psiphonRegionAuto.
   ///
@@ -3782,60 +3644,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Psiphon logs'**
   String get psiphonLogs;
-
-  /// No description provided for @modeLantern.
-  ///
-  /// In en, this message translates to:
-  /// **'Lantern'**
-  String get modeLantern;
-
-  /// No description provided for @lanternAutoFree.
-  ///
-  /// In en, this message translates to:
-  /// **'Automatic (Free)'**
-  String get lanternAutoFree;
-
-  /// No description provided for @lanternFreeHint.
-  ///
-  /// In en, this message translates to:
-  /// **'The free plan picks the server automatically — there is no server choice on the free plan.'**
-  String get lanternFreeHint;
-
-  /// No description provided for @lanternNoAccount.
-  ///
-  /// In en, this message translates to:
-  /// **'No account needed — Lantern\'s free plan works without sign-up.'**
-  String get lanternNoAccount;
-
-  /// No description provided for @lanternLogs.
-  ///
-  /// In en, this message translates to:
-  /// **'Lantern logs'**
-  String get lanternLogs;
-
-  /// No description provided for @lanternServer.
-  ///
-  /// In en, this message translates to:
-  /// **'Server'**
-  String get lanternServer;
-
-  /// No description provided for @lanternDataCap.
-  ///
-  /// In en, this message translates to:
-  /// **'Free data'**
-  String get lanternDataCap;
-
-  /// No description provided for @lanternLocalProxy.
-  ///
-  /// In en, this message translates to:
-  /// **'Local proxy'**
-  String get lanternLocalProxy;
-
-  /// No description provided for @modeWarp.
-  ///
-  /// In en, this message translates to:
-  /// **'WARP+'**
-  String get modeWarp;
 
   /// No description provided for @emberBuiltBy.
   ///
@@ -4393,12 +4201,6 @@ abstract class AppLocalizations {
   /// **'All DNS presets'**
   String get emberSettingsAllDnsPresets;
 
-  /// No description provided for @emberSettingsAnyoneOnYourWi.
-  ///
-  /// In en, this message translates to:
-  /// **'Anyone on your Wi-Fi can use the tunnel.'**
-  String get emberSettingsAnyoneOnYourWi;
-
   /// No description provided for @emberSettingsAppLock.
   ///
   /// In en, this message translates to:
@@ -4772,16 +4574,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Daily problem report'**
   String get emberSettingsDailyProblemReport;
-
-  /// No description provided for @emberSettingsDamagedSkipped.
-  ///
-  /// In en, this message translates to:
-  /// **'{restoreOk} {skipped} damaged {value} skipped.'**
-  String emberSettingsDamagedSkipped(
-    String restoreOk,
-    String skipped,
-    String value,
-  );
 
   /// No description provided for @emberSettingsDedicatedBrowserPort.
   ///
@@ -7754,18 +7546,6 @@ abstract class AppLocalizations {
   /// **'Pure downlink'**
   String get emberProfileEditorPureDownlink;
 
-  /// No description provided for @emberProfileEditorQuicKey.
-  ///
-  /// In en, this message translates to:
-  /// **'QUIC key'**
-  String get emberProfileEditorQuicKey;
-
-  /// No description provided for @emberProfileEditorQuicSecurityNoneAes.
-  ///
-  /// In en, this message translates to:
-  /// **'QUIC security (none / aes-128-gcm / chacha20-poly1305)'**
-  String get emberProfileEditorQuicSecurityNoneAes;
-
   /// No description provided for @emberProfileEditorRunSpeedTest.
   ///
   /// In en, this message translates to:
@@ -8425,28 +8205,6 @@ abstract class AppLocalizations {
   /// **'Nothing to remove'**
   String get emberServersNothingToRemove;
 
-  /// No description provided for @emberServersPingSweepAllConfigs.
-  ///
-  /// In en, this message translates to:
-  /// **'Ping sweep — all configs'**
-  String get emberServersPingSweepAllConfigs;
-
-  /// No description provided for @emberServersPingSweepTestedAnswered.
-  ///
-  /// In en, this message translates to:
-  /// **'Ping sweep: {tested} tested · {answered} answered · {cut} cut to quarantine'**
-  String emberServersPingSweepTestedAnswered(
-    String tested,
-    String answered,
-    String cut,
-  );
-
-  /// No description provided for @emberServersPingThisGroup.
-  ///
-  /// In en, this message translates to:
-  /// **'Ping this group'**
-  String get emberServersPingThisGroup;
-
   /// No description provided for @emberServersProbingEndpoints.
   ///
   /// In en, this message translates to:
@@ -8975,12 +8733,6 @@ abstract class AppLocalizations {
   /// **'Shared relay: no relay host configured — the pool has no nodes yet.'**
   String get emberMozillaBootstrapSharedRelayNoHost;
 
-  /// No description provided for @emberMozillaBootstrapSharedRelayToggle.
-  ///
-  /// In en, this message translates to:
-  /// **'Shared Guardian relay'**
-  String get emberMozillaBootstrapSharedRelayToggle;
-
   /// No description provided for @emberMozillaBootstrapTestRelay.
   ///
   /// In en, this message translates to:
@@ -9022,18 +8774,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'When Mozilla is blocked in this region (HTTP 451), one sign-in handoff through another route fetches the pass Mozilla needs; the tunnel itself always connects directly.'**
   String get emberMozillaBootstrapWhenMozillaIsBlocked;
-
-  /// No description provided for @emberOpenvpnPagesAuthFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'auth failed'**
-  String get emberOpenvpnPagesAuthFailed;
-
-  /// No description provided for @emberOpenvpnPagesAuthenticationFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'authentication failed'**
-  String get emberOpenvpnPagesAuthenticationFailed;
 
   /// No description provided for @emberOpenvpnPagesChange.
   ///
@@ -10974,24 +10714,6 @@ abstract class AppLocalizations {
   /// **'Loading…'**
   String get emberBatteryReportLoading;
 
-  /// No description provided for @emberEmergencyConnectionReset.
-  ///
-  /// In en, this message translates to:
-  /// **'connection reset'**
-  String get emberEmergencyConnectionReset;
-
-  /// No description provided for @emberEmergencyNoRoute.
-  ///
-  /// In en, this message translates to:
-  /// **'no route'**
-  String get emberEmergencyNoRoute;
-
-  /// No description provided for @emberEmergencyTimedOut.
-  ///
-  /// In en, this message translates to:
-  /// **'timed out'**
-  String get emberEmergencyTimedOut;
-
   /// No description provided for @emberEmergencyTryWarp.
   ///
   /// In en, this message translates to:
@@ -11649,12 +11371,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not read that file.'**
   String get emberQrPagesCouldNotReadThat;
-
-  /// No description provided for @emberQrPagesEmberImportFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Ember import failed: {first}'**
-  String emberQrPagesEmberImportFailed(String first);
 
   /// No description provided for @emberQrPagesImportFromAFile.
   ///
@@ -14557,12 +14273,6 @@ abstract class AppLocalizations {
   /// **'Battery level was not readable for these sessions.'**
   String get emberBatteryReportBatteryLevelWasNot;
 
-  /// No description provided for @emberBatteryReportBatteryGainedInThese.
-  ///
-  /// In en, this message translates to:
-  /// **'Battery gained in these windows: +{value}% (the device was charging){value2}'**
-  String emberBatteryReportBatteryGainedInThese(String value, String value2);
-
   /// No description provided for @emberBatteryReportBatteryDrainedInThese.
   ///
   /// In en, this message translates to:
@@ -15305,12 +15015,6 @@ abstract class AppLocalizations {
   /// **'Release {tag}'**
   String emberUpdaterRelease(String tag);
 
-  /// No description provided for @emberUpdaterNotFound.
-  ///
-  /// In en, this message translates to:
-  /// **'Not Found'**
-  String get emberUpdaterNotFound;
-
   /// No description provided for @emberUpdaterNoUpdateInformationCame.
   ///
   /// In en, this message translates to:
@@ -15640,12 +15344,6 @@ abstract class AppLocalizations {
   /// **' (active)'**
   String get emberAssistantPageActiveSuffix;
 
-  /// No description provided for @emberBatteryReportAboutPlusPerHour.
-  ///
-  /// In en, this message translates to:
-  /// **' · about +{value}% per hour'**
-  String emberBatteryReportAboutPlusPerHour(String value);
-
   /// No description provided for @emberBatteryReportAboutPerHour.
   ///
   /// In en, this message translates to:
@@ -15760,65 +15458,17 @@ abstract class AppLocalizations {
   /// **'{inMinutes}:{two}'**
   String emberConnectionsViewText3(String inMinutes, String two);
 
-  /// No description provided for @emberFormatB.
-  ///
-  /// In en, this message translates to:
-  /// **'{bytes} B'**
-  String emberFormatB(String bytes);
-
-  /// No description provided for @emberFormatDownUp.
-  ///
-  /// In en, this message translates to:
-  /// **'Down {fmtBytes} · Up {fmtBytes2}'**
-  String emberFormatDownUp(String fmtBytes, String fmtBytes2);
-
-  /// No description provided for @emberFormatS.
-  ///
-  /// In en, this message translates to:
-  /// **'{fmtBytes}/s'**
-  String emberFormatS(String fmtBytes);
-
-  /// No description provided for @emberFormatS2.
-  ///
-  /// In en, this message translates to:
-  /// **'{value}/s'**
-  String emberFormatS2(String value);
-
   /// No description provided for @emberFormatText.
   ///
   /// In en, this message translates to:
   /// **'{day} {value}'**
   String emberFormatText(String day, String value);
 
-  /// No description provided for @emberFormatText2.
-  ///
-  /// In en, this message translates to:
-  /// **'{two}:{two2}'**
-  String emberFormatText2(String two, String two2);
-
-  /// No description provided for @emberFormatText3.
-  ///
-  /// In en, this message translates to:
-  /// **'{two}:{two2}:{two3}'**
-  String emberFormatText3(String two, String two2, String two3);
-
   /// No description provided for @emberFormatText4.
   ///
   /// In en, this message translates to:
   /// **'{value} {formatTime}'**
   String emberFormatText4(String value, String formatTime);
-
-  /// No description provided for @emberFormatText5.
-  ///
-  /// In en, this message translates to:
-  /// **'{value} {value2}'**
-  String emberFormatText5(String value, String value2);
-
-  /// No description provided for @emberFormatText6.
-  ///
-  /// In en, this message translates to:
-  /// **'{value}:{value2}'**
-  String emberFormatText6(String value, String value2);
 
   /// No description provided for @emberFormatText7.
   ///
@@ -15837,12 +15487,6 @@ abstract class AppLocalizations {
   /// **'Clear the log lines shown here?'**
   String get emberLogsPageClearTheLogLines;
 
-  /// No description provided for @emberLogsPageDejavuSansMono.
-  ///
-  /// In en, this message translates to:
-  /// **'DejaVu Sans Mono'**
-  String get emberLogsPageDejavuSansMono;
-
   /// No description provided for @emberLogsPageNoLinesMatchThe.
   ///
   /// In en, this message translates to:
@@ -15854,12 +15498,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{formatTime}:{value}  '**
   String emberLogsPageText(String formatTime, String value);
-
-  /// No description provided for @emberLogsPageText2.
-  ///
-  /// In en, this message translates to:
-  /// **'{time} {value} {message}'**
-  String emberLogsPageText2(String time, String value, String message);
 
   /// No description provided for @emberLogsPageText3.
   ///
@@ -15896,54 +15534,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{value}%'**
   String emberOverviewPageText6(String value);
-
-  /// No description provided for @emberProfileCountryHongKong.
-  ///
-  /// In en, this message translates to:
-  /// **'Hong Kong'**
-  String get emberProfileCountryHongKong;
-
-  /// No description provided for @emberProfileCountryNewZealand.
-  ///
-  /// In en, this message translates to:
-  /// **'New Zealand'**
-  String get emberProfileCountryNewZealand;
-
-  /// No description provided for @emberProfileCountrySaudiArabia.
-  ///
-  /// In en, this message translates to:
-  /// **'Saudi Arabia'**
-  String get emberProfileCountrySaudiArabia;
-
-  /// No description provided for @emberProfileCountrySouthAfrica.
-  ///
-  /// In en, this message translates to:
-  /// **'South Africa'**
-  String get emberProfileCountrySouthAfrica;
-
-  /// No description provided for @emberProfileCountrySouthKorea.
-  ///
-  /// In en, this message translates to:
-  /// **'South Korea'**
-  String get emberProfileCountrySouthKorea;
-
-  /// No description provided for @emberProfileCountrySriLanka.
-  ///
-  /// In en, this message translates to:
-  /// **'Sri Lanka'**
-  String get emberProfileCountrySriLanka;
-
-  /// No description provided for @emberProfileCountryUnitedKingdom.
-  ///
-  /// In en, this message translates to:
-  /// **'United Kingdom'**
-  String get emberProfileCountryUnitedKingdom;
-
-  /// No description provided for @emberProfileCountryUnitedStates.
-  ///
-  /// In en, this message translates to:
-  /// **'United States'**
-  String get emberProfileCountryUnitedStates;
 
   /// No description provided for @emberQuickPresetsNoConfigYetRun.
   ///
@@ -16083,12 +15673,6 @@ abstract class AppLocalizations {
   /// **'The settings could not be loaded.'**
   String get emberSettingsPageTheSettingsCouldNot;
 
-  /// No description provided for @emberSigninDialogEmberSignInFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Ember sign-in failed: {message}'**
-  String emberSigninDialogEmberSignInFailed(String message);
-
   /// No description provided for @emberSigninDialogFinishTheSignIn.
   ///
   /// In en, this message translates to:
@@ -16125,47 +15709,11 @@ abstract class AppLocalizations {
   /// **'Sign in with browser instead'**
   String get emberSigninDialogSignInWithBrowser2;
 
-  /// No description provided for @emberWorldMapText.
-  ///
-  /// In en, this message translates to:
-  /// **'{text}|{value}'**
-  String emberWorldMapText(String text, String value);
-
-  /// No description provided for @emberSettingsPage1234.
-  ///
-  /// In en, this message translates to:
-  /// **'1.2.3.4  10.0.0.0/8'**
-  String get emberSettingsPage1234;
-
-  /// No description provided for @emberWidgetsAzRbaycanDili.
-  ///
-  /// In en, this message translates to:
-  /// **'Azərbaycan dili'**
-  String get emberWidgetsAzRbaycanDili;
-
-  /// No description provided for @emberWidgetsBahasaIndonesia.
-  ///
-  /// In en, this message translates to:
-  /// **'Bahasa Indonesia'**
-  String get emberWidgetsBahasaIndonesia;
-
-  /// No description provided for @emberSettingsPageCloudflareDnsOverTls.
-  ///
-  /// In en, this message translates to:
-  /// **'Cloudflare (DNS over TLS)'**
-  String get emberSettingsPageCloudflareDnsOverTls;
-
   /// No description provided for @emberQuickPresetsNoConfigIsSelected.
   ///
   /// In en, this message translates to:
   /// **'No config is selected.'**
   String get emberQuickPresetsNoConfigIsSelected;
-
-  /// No description provided for @emberWidgetsPortuguSBrasil.
-  ///
-  /// In en, this message translates to:
-  /// **'Português (Brasil)'**
-  String get emberWidgetsPortuguSBrasil;
 
   /// No description provided for @emberQuickPresetsThatConfigCannotRun.
   ///
@@ -16178,24 +15726,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'That config needs the network gateway, and this network has none.'**
   String get emberQuickPresetsThatConfigNeedsThe;
-
-  /// No description provided for @emberWidgetsTiNgViT.
-  ///
-  /// In en, this message translates to:
-  /// **'Tiếng Việt'**
-  String get emberWidgetsTiNgViT;
-
-  /// No description provided for @emberOverviewPageText.
-  ///
-  /// In en, this message translates to:
-  /// **'{ip}:{port}'**
-  String emberOverviewPageText(String ip, String port);
-
-  /// No description provided for @emberProfileCountryText.
-  ///
-  /// In en, this message translates to:
-  /// **'South Africa'**
-  String get emberProfileCountryText;
 
   /// No description provided for @emberLabelRunning.
   ///
@@ -25634,6 +25164,78 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Concord does not serve a vision flow over the TCP HTTP header camouflage'**
   String get engineText1038;
+
+  /// No description provided for @licensesWarpCountryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp country list and per-country ping'**
+  String get licensesWarpCountryTitle;
+
+  /// No description provided for @licensesWarpCountryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.'**
+  String get licensesWarpCountryBody;
+
+  /// No description provided for @licensesCloudflareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloudflare components (Warp relay, deployers, CFNet/Doctor)'**
+  String get licensesCloudflareTitle;
+
+  /// No description provided for @licensesCloudflareBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.'**
+  String get licensesCloudflareBody;
+
+  /// No description provided for @licensesConcordTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord core (concord-net)'**
+  String get licensesConcordTitle;
+
+  /// No description provided for @licensesConcordLicense.
+  ///
+  /// In en, this message translates to:
+  /// **'GNU GPL-3.0-or-later'**
+  String get licensesConcordLicense;
+
+  /// No description provided for @licensesConcordBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It is on by default and dials V2Ray profiles while its Settings switch is on, falling back to the normal engine if it cannot start or carry traffic.'**
+  String get licensesConcordBody;
+
+  /// No description provided for @licensesConcordSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: concord-net/concord'**
+  String get licensesConcordSource;
+
+  /// No description provided for @licensesQeliTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Qeli core (litvinovtd)'**
+  String get licensesQeliTitle;
+
+  /// No description provided for @licensesQeliLicense.
+  ///
+  /// In en, this message translates to:
+  /// **'GNU AGPL-3.0-only · MPL-2.0 (client parts)'**
+  String get licensesQeliLicense;
+
+  /// No description provided for @licensesQeliBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The optional Qeli engine is the Rust core by litvinovtd, built from source and driven over its JNI transport-core ABI. It serves qeli:// profiles only while its Settings switch is on.'**
+  String get licensesQeliBody;
+
+  /// No description provided for @licensesQeliSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Source: litvinovtd/qeli'**
+  String get licensesQeliSource;
 }
 
 class _AppLocalizationsDelegate

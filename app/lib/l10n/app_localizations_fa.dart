@@ -125,26 +125,6 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String durationDays(int d, int h) {
-    return '$d روز و $h ساعت';
-  }
-
-  @override
-  String durationHours(int h, int m) {
-    return '$h ساعت و $m دقیقه';
-  }
-
-  @override
-  String durationMinutes(int m, int s) {
-    return '$m دقیقه و $s ثانیه';
-  }
-
-  @override
-  String durationSeconds(int s) {
-    return '$s ثانیه';
-  }
-
-  @override
   String accountsGuide(String size) {
     return 'هر حساب Firefox ماهی $size حجم دارد. می‌توانید چند حساب اضافه کنید؛ وقتی حجم یکی تمام شود، برنامه خودش به حساب بعدی می‌رود.';
   }
@@ -1012,12 +992,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get proxyServiceActive => 'سرویس پروکسی فعال';
 
   @override
-  String get navHome => 'خانه';
-
-  @override
-  String get groupApp => 'برنامه';
-
-  @override
   String get stateOff => 'قطع';
 
   @override
@@ -1497,9 +1471,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get addressRequired => 'آدرس سرور را وارد کنید.';
 
   @override
-  String get allServers => 'همه سرورها';
-
-  @override
   String get allSettings => 'همه تنظیمات';
 
   @override
@@ -1514,13 +1485,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get blockDomains => 'دامنه‌های مسدود';
-
-  @override
-  String get chooseServer => 'انتخاب سرور';
-
-  @override
-  String get chooseServerSub =>
-      'یا بگذارید پیشنهاد هوشمند سریع‌ترین را پیدا کند';
 
   @override
   String get closeAction => 'بستن';
@@ -1699,13 +1663,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get localDns => 'DNS محلی (برای رابط VPN)';
 
   @override
-  String get looseGroup => 'کانفیگ‌های من';
-
-  @override
   String get modeMozilla => 'موزیلا';
-
-  @override
-  String get modeV2ray => 'V2Ray';
 
   @override
   String get msUnit => 'میلی‌ثانیه';
@@ -1716,12 +1674,6 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get muxSub =>
       'چند اتصال VLESS و VMess را هم‌زمان روی یک تونل می‌فرستد';
-
-  @override
-  String get navSubscriptions => 'اشتراک‌ها';
-
-  @override
-  String get noAccountYet => 'هنوز حسابی نیست — برای اتصال یکی اضافه کنید';
 
   @override
   String get noAccountsYet => 'هنوز حسابی نیست';
@@ -1800,19 +1752,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get proxyDomains => 'دامنه‌های عبوری از پروکسی';
 
   @override
-  String get recommendedServer => 'سرور پیشنهادی';
-
-  @override
-  String get recommendedServerSub => 'پیشنهادی • کمترین پینگ';
-
-  @override
   String remainingGb(String gb) {
     return '$gb گیگابایت باقی‌مانده';
-  }
-
-  @override
-  String remainingOf(String remaining, String total) {
-    return '$remaining گیگابایت باقی‌مانده از $total گیگابایت';
   }
 
   @override
@@ -1855,9 +1796,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get sectionTransport => 'ترابرد';
 
   @override
-  String get secureConnection => 'اتصال امن برقرار است';
-
-  @override
   String get shareQr => 'نمایش کد QR';
 
   @override
@@ -1869,10 +1807,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get smartPick => 'پیشنهاد هوشمند • سریع‌ترین سرور';
-
-  @override
-  String get smartPickSub =>
-      'هسته اندازه می‌گیرد و بهترین خروجی را انتخاب می‌کند';
 
   @override
   String get smartRouting => 'مسیریابی هوشمند';
@@ -1984,13 +1918,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get subscriptionsTitle => 'اشتراک‌ها';
 
   @override
-  String get tagline => 'امن • سریع • خصوصی';
-
-  @override
-  String get tuicNote =>
-      'TUIC ذخیره و قابل اشتراک است، اما هسته Xray خروجی TUIC ندارد و فعلاً نمی‌تواند به آن وصل شود.';
-
-  @override
   String get unsupportedProtocol => 'هسته از این پروتکل پشتیبانی نمی‌کند';
 
   @override
@@ -2042,16 +1969,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get connectAction => 'اتصال';
 
   @override
-  String get disconnectAction => 'قطع اتصال';
-
-  @override
   String get resetStats => 'بازنشانی آمار';
-
-  @override
-  String get mapHome => 'خانه';
-
-  @override
-  String get modePsiphon => 'سایفون';
 
   @override
   String get psiphonRegionAuto => 'خودکار';
@@ -2093,35 +2011,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get psiphonLogs => 'گزارش‌های سایفون';
-
-  @override
-  String get modeLantern => 'لنترن';
-
-  @override
-  String get lanternAutoFree => 'خودکار (رایگان)';
-
-  @override
-  String get lanternFreeHint =>
-      'طرح رایگان سرور را خودکار انتخاب می‌کند — در طرح رایگان انتخاب سرور وجود ندارد.';
-
-  @override
-  String get lanternNoAccount =>
-      'نیازی به حساب نیست — طرح رایگان لنترن بدون ثبت‌نام کار می‌کند.';
-
-  @override
-  String get lanternLogs => 'گزارش‌های لنترن';
-
-  @override
-  String get lanternServer => 'سرور';
-
-  @override
-  String get lanternDataCap => 'حجم رایگان';
-
-  @override
-  String get lanternLocalProxy => 'پروکسی محلی';
-
-  @override
-  String get modeWarp => 'وارپ‌پلاس';
 
   @override
   String get emberBuiltBy => 'Built by Ralysnd';
@@ -2468,10 +2357,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberSettingsAllDnsPresets => 'همهٔ پیش‌تنظیم‌های DNS';
 
   @override
-  String get emberSettingsAnyoneOnYourWi =>
-      'هر کسی روی وای‌فای شما می‌تواند از تونل استفاده کند.';
-
-  @override
   String get emberSettingsAppLock => 'قفل برنامه';
 
   @override
@@ -2685,15 +2570,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberSettingsDailyProblemReport => 'گزارش روزانهٔ مشکلات';
-
-  @override
-  String emberSettingsDamagedSkipped(
-    String restoreOk,
-    String skipped,
-    String value,
-  ) {
-    return '$restoreOk $skipped آسیب‌دیده $value رد شد.';
-  }
 
   @override
   String get emberSettingsDedicatedBrowserPort => 'پورت اختصاصی مرورگر';
@@ -4510,13 +4386,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberProfileEditorPureDownlink => 'فقط دان‌لینک';
 
   @override
-  String get emberProfileEditorQuicKey => 'کلید QUIC';
-
-  @override
-  String get emberProfileEditorQuicSecurityNoneAes =>
-      'امنیت QUIC (none / aes-128-gcm / chacha20-poly1305)';
-
-  @override
   String get emberProfileEditorRunSpeedTest => 'اجرای آزمون سرعت';
 
   @override
@@ -4913,21 +4782,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberServersNothingToRemove => 'چیزی برای حذف نیست';
 
   @override
-  String get emberServersPingSweepAllConfigs => 'جاروب پینگ — همهٔ پیکربندی‌ها';
-
-  @override
-  String emberServersPingSweepTestedAnswered(
-    String tested,
-    String answered,
-    String cut,
-  ) {
-    return 'جاروب پینگ: $tested آزموده شد · $answered پاسخ داد · $cut به قرنطینه بریده شد';
-  }
-
-  @override
-  String get emberServersPingThisGroup => 'پینگ این گروه';
-
-  @override
   String get emberServersProbingEndpoints => 'در حال کاوش نقاط پایانی';
 
   @override
@@ -5259,9 +5113,6 @@ class AppLocalizationsFa extends AppLocalizations {
       'رلهٔ مشترک: هیچ میزبان رله‌ای پیکربندی نشده است — استخر هنوز گرهی ندارد.';
 
   @override
-  String get emberMozillaBootstrapSharedRelayToggle => 'رلهٔ مشترک Guardian';
-
-  @override
   String get emberMozillaBootstrapTestRelay => 'تست رله';
 
   @override
@@ -5286,12 +5137,6 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get emberMozillaBootstrapWhenMozillaIsBlocked =>
       'وقتی Mozilla در این منطقه مسدود است (HTTP 451)، یک تحویل ورود از طریق مسیری دیگر گذرنامهٔ مورد نیاز Mozilla را می‌گیرد؛ خود تونل همیشه مستقیم متصل می‌شود.';
-
-  @override
-  String get emberOpenvpnPagesAuthFailed => 'احراز ناموفق بود';
-
-  @override
-  String get emberOpenvpnPagesAuthenticationFailed => 'احراز هویت ناموفق بود';
 
   @override
   String get emberOpenvpnPagesChange => 'تغییر';
@@ -6517,15 +6362,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberBatteryReportLoading => 'در حال بارگذاری…';
 
   @override
-  String get emberEmergencyConnectionReset => 'اتصال بازنشانی شد';
-
-  @override
-  String get emberEmergencyNoRoute => 'مسیری نیست';
-
-  @override
-  String get emberEmergencyTimedOut => 'مهلت تمام شد';
-
-  @override
   String get emberEmergencyTryWarp => 'WARP را امتحان کن';
 
   @override
@@ -6934,11 +6770,6 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberQrPagesCouldNotReadThat => 'آن فایل خوانده نشد.';
-
-  @override
-  String emberQrPagesEmberImportFailed(String first) {
-    return 'واردات Ember ناموفق بود: $first';
-  }
 
   @override
   String get emberQrPagesImportFromAFile => 'وارد کردن از یک فایل';
@@ -8767,11 +8598,6 @@ class AppLocalizationsFa extends AppLocalizations {
       'سطح باتری برای این نشست‌ها خوانا نبود.';
 
   @override
-  String emberBatteryReportBatteryGainedInThese(String value, String value2) {
-    return 'باتری در این پنجره‌ها به دست آمد: +$value% (دستگاه در حال شارژ بود)$value2';
-  }
-
-  @override
   String emberBatteryReportBatteryDrainedInThese(
     String drainedPct,
     String value,
@@ -9256,9 +9082,6 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String get emberUpdaterNotFound => 'یافت نشد';
-
-  @override
   String get emberUpdaterNoUpdateInformationCame =>
       'اطلاعات به‌روزرسانی‌ای از GitHub برنگشت. بعداً دوباره تلاش کنید.';
 
@@ -9472,11 +9295,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberAssistantPageActiveSuffix => ' (فعال)';
 
   @override
-  String emberBatteryReportAboutPlusPerHour(String value) {
-    return ' · حدود +$value٪ در ساعت';
-  }
-
-  @override
   String emberBatteryReportAboutPerHour(String value) {
     return ' · حدود $value٪ در ساعت';
   }
@@ -9562,53 +9380,13 @@ class AppLocalizationsFa extends AppLocalizations {
   }
 
   @override
-  String emberFormatB(String bytes) {
-    return '$bytes بایت';
-  }
-
-  @override
-  String emberFormatDownUp(String fmtBytes, String fmtBytes2) {
-    return 'دریافت $fmtBytes · ارسال $fmtBytes2';
-  }
-
-  @override
-  String emberFormatS(String fmtBytes) {
-    return '$fmtBytes/ثانیه';
-  }
-
-  @override
-  String emberFormatS2(String value) {
-    return '$value/ثانیه';
-  }
-
-  @override
   String emberFormatText(String day, String value) {
     return '$day $value';
   }
 
   @override
-  String emberFormatText2(String two, String two2) {
-    return '$two:$two2';
-  }
-
-  @override
-  String emberFormatText3(String two, String two2, String two3) {
-    return '$two:$two2:$two3';
-  }
-
-  @override
   String emberFormatText4(String value, String formatTime) {
     return '$value $formatTime';
-  }
-
-  @override
-  String emberFormatText5(String value, String value2) {
-    return '$value $value2';
-  }
-
-  @override
-  String emberFormatText6(String value, String value2) {
-    return '$value:$value2';
   }
 
   @override
@@ -9626,19 +9404,11 @@ class AppLocalizationsFa extends AppLocalizations {
       'خط‌های گزارش نمایش‌داده‌شده پاک شوند؟';
 
   @override
-  String get emberLogsPageDejavuSansMono => 'DejaVu Sans Mono';
-
-  @override
   String get emberLogsPageNoLinesMatchThe => 'هیچ خطی با فیلتر هم‌خوان نیست.';
 
   @override
   String emberLogsPageText(String formatTime, String value) {
     return '$formatTime:$value  ';
-  }
-
-  @override
-  String emberLogsPageText2(String time, String value, String message) {
-    return '$time $value $message';
   }
 
   @override
@@ -9670,30 +9440,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String emberOverviewPageText6(String value) {
     return '$value٪';
   }
-
-  @override
-  String get emberProfileCountryHongKong => 'هنگ‌کنگ';
-
-  @override
-  String get emberProfileCountryNewZealand => 'نیوزیلند';
-
-  @override
-  String get emberProfileCountrySaudiArabia => 'عربستان سعودی';
-
-  @override
-  String get emberProfileCountrySouthAfrica => 'آفریقای جنوبی';
-
-  @override
-  String get emberProfileCountrySouthKorea => 'کره جنوبی';
-
-  @override
-  String get emberProfileCountrySriLanka => 'سری‌لانکا';
-
-  @override
-  String get emberProfileCountryUnitedKingdom => 'بریتانیا';
-
-  @override
-  String get emberProfileCountryUnitedStates => 'ایالات متحده';
 
   @override
   String emberQuickPresetsNoConfigYetRun(String what) {
@@ -9792,11 +9538,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberSettingsPageTheSettingsCouldNot => 'تنظیمات بار نشدند.';
 
   @override
-  String emberSigninDialogEmberSignInFailed(String message) {
-    return 'ورود Ember ناموفق بود: $message';
-  }
-
-  @override
   String get emberSigninDialogFinishTheSignIn =>
       'ورود را در صفحه Mozilla در پنجره مرورگر کامل کنید.';
 
@@ -9817,29 +9558,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberSigninDialogSignInWithBrowser2 => 'در عوض ورود با مرورگر';
 
   @override
-  String emberWorldMapText(String text, String value) {
-    return '$text|$value';
-  }
-
-  @override
-  String get emberSettingsPage1234 => '1.2.3.4  10.0.0.0/8';
-
-  @override
-  String get emberWidgetsAzRbaycanDili => 'Azərbaycan dili';
-
-  @override
-  String get emberWidgetsBahasaIndonesia => 'Bahasa Indonesia';
-
-  @override
-  String get emberSettingsPageCloudflareDnsOverTls =>
-      'Cloudflare (DNS روی TLS)';
-
-  @override
   String get emberQuickPresetsNoConfigIsSelected =>
       'هیچ پیکربندی‌ای انتخاب نشده است.';
-
-  @override
-  String get emberWidgetsPortuguSBrasil => 'Português (Brasil)';
 
   @override
   String get emberQuickPresetsThatConfigCannotRun =>
@@ -9848,17 +9568,6 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get emberQuickPresetsThatConfigNeedsThe =>
       'آن پیکربندی به دروازه شبکه نیاز دارد و این شبکه هیچ دروازه‌ای ندارد.';
-
-  @override
-  String get emberWidgetsTiNgViT => 'Tiếng Việt';
-
-  @override
-  String emberOverviewPageText(String ip, String port) {
-    return '$ip:$port';
-  }
-
-  @override
-  String get emberProfileCountryText => 'آفریقای جنوبی';
 
   @override
   String get emberLabelRunning => 'در حال اجرا';
@@ -15750,4 +15459,46 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get engineText1038 =>
       'Concord فلو vision را روی استتار هدر HTTP روی TCP پشتیبانی نمی‌کند';
+
+  @override
+  String get licensesWarpCountryTitle => 'فهرست کشورهای Warp و پینگ هر کشور';
+
+  @override
+  String get licensesWarpCountryBody =>
+      'فهرست کشورهای Warp و پینگ هر کشور، منتقل‌شده از Ralysnd (MLM)، با مجوز GPL-3.0.';
+
+  @override
+  String get licensesCloudflareTitle =>
+      'اجزای Cloudflare (رلهٔ Warp، دیپلوی‌کننده‌ها، CFNet/Doctor)';
+
+  @override
+  String get licensesCloudflareBody =>
+      'رلهٔ هویت Warp، نردبان Warp، دیپلوی‌کننده‌های پنل/ورکر Cloudflare، رلهٔ GST، ‏CFNet + CFDoctor (فقط تشخیص)، دریافت کانفیگ پنل، گروه‌های Cloud، ترکیب IP تمیز، مسابقهٔ پنل Arena، کلاینت Config Studio، تفکیک خرابی‌های مصرف، نمایش خطای پنل + دیپلوی دوباره، استخر IPv6 تمیز، شمارش رجیستری + آماده‌سازی نصب، منتقل‌شده از Ralysnd (MLM)، با مجوز GPL-3.0.';
+
+  @override
+  String get licensesConcordTitle => 'هستهٔ Concord (concord-net)';
+
+  @override
+  String get licensesConcordLicense => 'GNU GPL-3.0-or-later';
+
+  @override
+  String get licensesConcordBody =>
+      'موتور Concord هستهٔ Rust از concord-net است که از سورس ساخته شده و از راه C ABI آن رانده می‌شود. به‌صورت پیش‌فرض روشن است و وقتی کلیدش در تنظیمات روشن باشد پروفایل‌های V2Ray را با آن می‌گیرد و اگر نتواند شروع شود یا ترافیک ببرد به موتور معمولی برمی‌گردد.';
+
+  @override
+  String get licensesConcordSource => 'منبع: concord-net/concord';
+
+  @override
+  String get licensesQeliTitle => 'هستهٔ Qeli (litvinovtd)';
+
+  @override
+  String get licensesQeliLicense =>
+      'GNU AGPL-3.0-only · MPL-2.0 (بخش‌های کلاینت)';
+
+  @override
+  String get licensesQeliBody =>
+      'موتور اختیاری Qeli هستهٔ Rust از litvinovtd است که از سورس ساخته شده و از راه JNI transport-core ABI آن رانده می‌شود. فقط وقتی کلیدش در تنظیمات روشن باشد پروفایل‌های qeli:// را سرو می‌کند.';
+
+  @override
+  String get licensesQeliSource => 'منبع: litvinovtd/qeli';
 }

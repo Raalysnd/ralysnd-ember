@@ -46,7 +46,7 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2216'));
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2217'));
   });
 
   test('backdrop asset is a 3200px WebP over 600 KB', () {
@@ -56,8 +56,8 @@ void main() {
     // always about — the shipped 3200×1600 VP8 bake — is
     // the home asset every surface paints; the same
     // assertions now read it.
-    final bytes =
-        File('assets/backdrop/map_backdrop_home.webp').readAsBytesSync();
+    final bytes = File('assets/backdrop/map_backdrop_home.webp')
+        .readAsBytesSync();
     expect(bytes.length, greaterThan(600000));
     // Lossy VP8: 'VP8 ' chunk at 12, keyframe magic at 23,
     // 14-bit width/height at 26/28.
@@ -80,27 +80,19 @@ void main() {
     expect(widgets, contains('cacheWidth: 2880'));
   });
 
-  test('brand panel: 2118 size/rim superseded by the 2121 restore', () {
-    // Build 2121 (owner device verdict 2026-11-19 21:57):
-    // the enlarged luminous panel read too big on his phone
-    // and reached into the middle of the screen — this
-    // round's panel change is reverted to the pre-2118
-    // compact footprint. The rest of the round stands.
+  test('brand panel: deleted with the dead map widgets (2217)', () {
+    // PIN UPDATED by build 2217 (Low B5): MapBrandPanel /
+    // MapEngineChip had no production call site since the
+    // header rebuilds and were deleted; the pin is their
+    // absence.
     final widgets = _read('lib/ui/ember/map_widgets.dart');
-    final panel = _between(
-      widgets,
-      'class MapBrandPanel',
-      'class MapEngineChip',
-    );
-    expect(panel, isNot(contains('luminous: true')));
-    // PIN UPDATED by build 2138 (visual review V-06): the
-    // brand panel's 13 sp is the scale's body step now.
-    expect(panel, contains('fontSize: Ember.fontBody'));
+    expect(widgets, isNot(contains('class MapBrandPanel')));
+    expect(widgets, isNot(contains('class MapEngineChip')));
   });
 
   test('bottom-bar cells ellipsize instead of wrapping (2205 scan 62)', () {
     final widgets = _read('lib/ui/ember/map_widgets.dart');
-    final cell = _between(widgets, 'class MapBarCell', 'class MobileMapBar');
+    final cell = _between(widgets, 'class MapBarCell', 'class EmberShieldMark');
     // No shrink-to-fit below readability: label/value
     // ellipsize at 11/11.5px, full text on long-press.
     expect(cell, isNot(contains('BoxFit.scaleDown')));
@@ -152,7 +144,10 @@ void main() {
     // are localized now — ARB keys sniffing (en 'Sniffing')
     // and sectionAdvanced (en 'Advanced').
     expect(settings, contains('title: AppLocalizations.of(context).sniffing'));
-    expect(settings, contains('title: AppLocalizations.of(context).sectionAdvanced'));
+    expect(
+      settings,
+      contains('title: AppLocalizations.of(context).sectionAdvanced'),
+    );
   });
 
   test('DPI Lab actions are glass pills, cards flat hairline', () {

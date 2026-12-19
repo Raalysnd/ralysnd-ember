@@ -103,7 +103,9 @@ String _joinList(dynamic v) {
 /// Applies the transport options Clash entries share
 /// (ws-opts / grpc-opts / h2-opts / http-opts) to [p].
 void _applyClashTransport(Profile p, Map<String, dynamic> e) {
-  final network = _s(e, 'network');
+  // Build 2217 (Low A1): network/mode fold case like
+  // every other route (network: WS, mode: Stream-One).
+  final network = _s(e, 'network').toLowerCase();
   if (network.isNotEmpty) p.network = network;
   final ws = e['ws-opts'];
   if (ws is Map) {
@@ -123,7 +125,7 @@ void _applyClashTransport(Profile p, Map<String, dynamic> e) {
     final m = xhttp.cast<String, dynamic>();
     if (_s(m, 'path').isNotEmpty) p.path = _s(m, 'path');
     if (_s(m, 'host').isNotEmpty) p.host = _s(m, 'host');
-    if (_s(m, 'mode').isNotEmpty) p.mode = _s(m, 'mode');
+    if (_s(m, 'mode').isNotEmpty) p.mode = _s(m, 'mode').toLowerCase();
     final extra = m['extra'];
     if (extra is Map) p.xhttpExtra = jsonEncode(extra);
   }
@@ -468,6 +470,18 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   final rawDialMode = e['dialMode'] ?? e['dial-mode'];
   if (rawDialMode is String && rawDialMode.isNotEmpty) {
     p.dialMode = rawDialMode;
+  }
+  // Build 2217 (rescan 2216 Low A2): fm / finalMask /
+  // final-mask import cross-type like dialMode — a Clash
+  // entry carrying the mask (string JSON, or the map/list
+  // YAML shape) dropped it whole, so the imported node
+  // dialled unmasked. A map/list re-encodes to the JSON
+  // text the model field carries everywhere else.
+  final rawFm = e['fm'] ?? e['finalMask'] ?? e['final-mask'];
+  if (rawFm is String && rawFm.isNotEmpty) {
+    p.finalMask = rawFm;
+  } else if (rawFm is Map || rawFm is List) {
+    p.finalMask = jsonEncode(rawFm);
   }
   // Build 2198 (2197 audit, Clash field loss):
   // skip-cert-verify is set by panels for every TLS

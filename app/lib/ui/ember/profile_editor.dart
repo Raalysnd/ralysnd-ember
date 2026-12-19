@@ -306,6 +306,15 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       _p.tlsCertPin = _p.fingerprint;
       _p.fingerprint = '';
     }
+    // Build 2217 (Low A2): a pre-2216 NaiveProxy profile's
+    // fm still inside the extras blob migrates to the
+    // finalMask field the form shows (the sanitizer does
+    // the same at load/import; a copy built in memory
+    // reaches the editor without passing it).
+    if (_p.protocol == Protocol.naive && _p.finalMask.isEmpty) {
+      final blobFm = _p.naiveExtras['fm'];
+      if (blobFm != null && blobFm.isNotEmpty) _p.finalMask = blobFm;
+    }
     _allowUnencrypted =
         widget.existing != null &&
         _p.security.isEmpty &&
@@ -1734,44 +1743,58 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             Padding(
               padding: const EdgeInsets.only(right: 12),
               child: Center(
-                child: Material(
-                  color: Colors.transparent,
-                  child: InkWell(
-                    // Build 2074 (audit item 9): while a save is
-                    // running the pill is disabled and spins.
-                    onTap: _saving ? null : () => unawaited(_save()),
-                    borderRadius: BorderRadius.circular(999),
-                    // Build 2092 (item 42): transparent vertical
-                    // padding — the pill's hit height is 48 dp;
-                    // its visual size (~33 dp) is unchanged.
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 7.5),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 18,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          gradient: Ember.gradient,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                  color: Color(0xFF1A1206),
+                // Build 2217 (Low B3): the Save pill announces
+                // itself — button, enabled, and busy while a
+                // save runs (the spinner alone said nothing
+                // to TalkBack, and the disabled InkWell read
+                // as a plain label).
+                child: Semantics(
+                  button: true,
+                  enabled: !_saving,
+                  label: _saving
+                      ? '${l.saveAction}, ${l.emberA11yBusy}'
+                      : l.saveAction,
+                  excludeSemantics: true,
+                  onTap: _saving ? null : () => unawaited(_save()),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      // Build 2074 (audit item 9): while a save is
+                      // running the pill is disabled and spins.
+                      onTap: _saving ? null : () => unawaited(_save()),
+                      borderRadius: BorderRadius.circular(999),
+                      // Build 2092 (item 42): transparent vertical
+                      // padding — the pill's hit height is 48 dp;
+                      // its visual size (~33 dp) is unchanged.
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 7.5),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 18,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: Ember.gradient,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: _saving
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF1A1206),
+                                  ),
+                                )
+                              : Text(
+                                  l.saveAction,
+                                  style: const TextStyle(
+                                    fontSize: Ember.fontBody,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF1A1206),
+                                  ),
                                 ),
-                              )
-                            : Text(
-                                l.saveAction,
-                                style: const TextStyle(
-                                  fontSize: Ember.fontBody,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF1A1206),
-                                ),
-                              ),
+                        ),
                       ),
                     ),
                   ),

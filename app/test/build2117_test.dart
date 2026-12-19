@@ -9,15 +9,17 @@ import 'package:flutter_test/flutter_test.dart';
 /// keep every placeholder, and never fall back to the English text except
 /// for the allowlisted brand/protocol tokens below.
 void main() {
-  final en = jsonDecode(File('lib/l10n/app_en.arb').readAsStringSync())
-      as Map<String, dynamic>;
-  final fa = jsonDecode(File('lib/l10n/app_fa.arb').readAsStringSync())
-      as Map<String, dynamic>;
+  final en = jsonDecode(
+    File('lib/l10n/app_en.arb').readAsStringSync(),
+  ) as Map<String, dynamic>;
+  final fa = jsonDecode(
+    File('lib/l10n/app_fa.arb').readAsStringSync(),
+  ) as Map<String, dynamic>;
 
   Map<String, String> strings(Map<String, dynamic> arb) => {
-        for (final e in arb.entries)
-          if (!e.key.startsWith('@')) e.key: e.value as String,
-      };
+    for (final e in arb.entries)
+      if (!e.key.startsWith('@')) e.key: e.value as String,
+  };
 
   final enStrings = strings(en);
   final faStrings = strings(fa);
@@ -52,6 +54,7 @@ void main() {
     // ({value}, {two}:{two2}, …) that carry no translatable
     // text at all. 'emberProfileCountryText' is deliberately
     // NOT allowlisted — see build2167-repair-r2.md.
+    'licensesConcordLicense', // GNU GPL-3.0-or-later — license proper name (2217)
     'emberAccountsV2goU2014', // 'v2go — ' product token (build 2167 WS4)
     'emberBuiltBy',
     'emberHome100',
@@ -132,7 +135,7 @@ void main() {
     'emberWidgetsTiNgViT',
     'emberOverviewPageText',
     'emberFilteringProbeSniName',
-      // Build 2208 round 3 (lane C): Psiphon transport proper
+    // Build 2208 round 3 (lane C): Psiphon transport proper
     // names (SSH/QUIC/Conjure) and engineText templates whose
     // only text is a protocol/product proper noun or format
     // token (HTTP/GraphQL/VIP/RegionHop/SOCKS/Control D/
@@ -152,12 +155,13 @@ void main() {
     'engineText0348',
     'engineText0506',
     'engineText0659',
-};
+  };
 
-  Set<String> placeholders(String s) => RegExp(r'\{([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|\})')
-      .allMatches(s)
-      .map((m) => m.group(1)!)
-      .toSet();
+  Set<String> placeholders(String s) =>
+      RegExp(r'\{([A-Za-z_][A-Za-z0-9_]*)\s*(?:,|\})')
+          .allMatches(s)
+          .map((m) => m.group(1)!)
+          .toSet();
 
   test('fa has every en key and no extras', () {
     final missing = enStrings.keys.toSet().difference(faStrings.keys.toSet());
@@ -171,8 +175,11 @@ void main() {
       for (final k in enStrings.keys)
         if (faStrings[k] == enStrings[k] && !identicalAllowlist.contains(k)) k,
     ];
-    expect(identical, isEmpty,
-        reason: 'untranslated (identical to en): $identical');
+    expect(
+      identical,
+      isEmpty,
+      reason: 'untranslated (identical to en): $identical',
+    );
   });
 
   test('every fa string is non-empty and keeps the en placeholders', () {
@@ -180,8 +187,11 @@ void main() {
       final v = faStrings[k];
       expect(v, isNotNull, reason: '$k missing in fa');
       expect(v!.trim(), isNotEmpty, reason: '$k is empty in fa');
-      expect(placeholders(v), placeholders(enStrings[k]!),
-          reason: '$k placeholders differ from en');
+      expect(
+        placeholders(v),
+        placeholders(enStrings[k]!),
+        reason: '$k placeholders differ from en',
+      );
     }
   });
 }

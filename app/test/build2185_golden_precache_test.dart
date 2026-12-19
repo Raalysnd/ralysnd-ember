@@ -60,10 +60,8 @@ String _code(String rel) => _codeOf(_src(rel));
 /// inside a multiline string or nested block comment could
 /// still fake a count — no golden file has either shape;
 /// the exact-count table keeps the residual visible.)
-int _leadingCount(String src, String needle) => src
-    .split('\n')
-    .where((line) => line.trimLeft().startsWith(needle))
-    .length;
+int _leadingCount(String src, String needle) =>
+    src.split('\n').where((line) => line.trimLeft().startsWith(needle)).length;
 
 /// Every .dart file under [root] (RECURSIVE — build 2187
 /// C-1) whose comment-stripped source mentions
@@ -77,9 +75,10 @@ Set<String> _goldenFilesUnder(Directory root) {
       .where((f) => f.path.endsWith('.dart'))
       .where((f) => _codeOf(f.readAsStringSync()).contains('matchesGoldenFile'))
       .map(
-        (f) =>
-            '$rootName/${f.path.substring(rootPath.length + 1)}'
-                .replaceAll('\\', '/'),
+        (f) => '$rootName/${f.path.substring(rootPath.length + 1)}'.replaceAll(
+          '\\',
+          '/',
+        ),
       )
       .toSet();
 }
@@ -106,7 +105,9 @@ void main() {
       'test/home_r3_render_test.dart': (2, 1, 0),
       'test/build2196_render_test.dart': (3, 3, 0),
       'test/build2197_render_test.dart': (1, 1, 0),
-      'test/build2205_round3_ui_test.dart': (1, 1, 0),
+      // PIN UPDATED by build 2217 (Low B5): build2205's
+      // only golden was the deleted MobileMapBar's;
+      // the file captures no golden now.
     };
 
     test('all 13 golden files precache the tree providers', () {
@@ -213,10 +214,7 @@ void main() {
     /* await _waitForImagesDecoded(tester); */
 ''';
       expect(
-        _leadingCount(
-          _codeOf(sample),
-          'await _waitForImagesDecoded(tester);',
-        ),
+        _leadingCount(_codeOf(sample), 'await _waitForImagesDecoded(tester);'),
         1,
       );
     });

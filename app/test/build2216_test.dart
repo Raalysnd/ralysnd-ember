@@ -193,8 +193,11 @@ void main() {
         contains('_retainDeletedScrubValues([sub.name, sub.id, sub.certPin])'),
       );
       expect(xc, contains('_sweepVaultOrphans'));
-      expect(xc, contains("key.startsWith('profile_secrets_')"));
-      expect(xc, contains("key.startsWith('subscription_secrets_')"));
+      // PIN UPDATED by build 2217 (Medium C2): the prefix
+      // walk moved to the pure vaultOrphanKeys helper.
+      final ss = _src('xray/store_secrets.dart');
+      expect(ss, contains("key.startsWith('profile_secrets_')"));
+      expect(ss, contains("key.startsWith('subscription_secrets_')"));
       final core = _src('core/android_core.dart');
       expect(core, contains("'secretList'"));
       final main = File(
@@ -367,8 +370,8 @@ void main() {
   test('version pins', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2216'),
+      contains('version: 2.2.0+2217'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2216'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2217'"));
   });
 }

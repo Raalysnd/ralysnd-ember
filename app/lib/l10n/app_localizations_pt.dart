@@ -126,26 +126,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String durationDays(int d, int h) {
-    return '${d}d ${h}h';
-  }
-
-  @override
-  String durationHours(int h, int m) {
-    return '${h}h ${m}min';
-  }
-
-  @override
-  String durationMinutes(int m, int s) {
-    return '${m}min ${s}s';
-  }
-
-  @override
-  String durationSeconds(int s) {
-    return '${s}s';
-  }
-
-  @override
   String accountsGuide(String size) {
     return 'Cada Firefox Account tem $size de franquia por mês. Você pode adicionar várias: quando uma acaba, o app passa sozinho para a próxima.';
   }
@@ -1016,12 +996,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get proxyServiceActive => 'Serviço de proxy ativo';
 
   @override
-  String get navHome => 'Início';
-
-  @override
-  String get groupApp => 'App';
-
-  @override
   String get stateOff => 'Desconectado';
 
   @override
@@ -1508,9 +1482,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get addressRequired => 'Enter the server address.';
 
   @override
-  String get allServers => 'All servers';
-
-  @override
   String get allSettings => 'All settings';
 
   @override
@@ -1525,12 +1496,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get blockDomains => 'Blocked domains (direct block list)';
-
-  @override
-  String get chooseServer => 'Choose a server';
-
-  @override
-  String get chooseServerSub => 'Or let the smart pick find the fastest';
 
   @override
   String get closeAction => 'Close';
@@ -1709,13 +1674,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get localDns => 'Local DNS (for the VPN interface)';
 
   @override
-  String get looseGroup => 'My configs';
-
-  @override
   String get modeMozilla => 'Mozilla';
-
-  @override
-  String get modeV2ray => 'V2Ray';
 
   @override
   String get msUnit => 'ms';
@@ -1725,12 +1684,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get muxSub => 'Multiplexes connections over one tunnel';
-
-  @override
-  String get navSubscriptions => 'Subscriptions';
-
-  @override
-  String get noAccountYet => 'No account yet — add one to connect';
 
   @override
   String get noAccountsYet => 'No accounts yet';
@@ -1809,19 +1762,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get proxyDomains => 'Proxied domains';
 
   @override
-  String get recommendedServer => 'Recommended server';
-
-  @override
-  String get recommendedServerSub => 'Recommended • lowest ping';
-
-  @override
   String remainingGb(String gb) {
     return '$gb GB remaining';
-  }
-
-  @override
-  String remainingOf(String remaining, String total) {
-    return '$remaining GB remaining of $total GB';
   }
 
   @override
@@ -1864,9 +1806,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get sectionTransport => 'Transport';
 
   @override
-  String get secureConnection => 'Secure connection established';
-
-  @override
   String get shareQr => 'Show QR code';
 
   @override
@@ -1878,9 +1817,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get smartPick => 'Smart pick • fastest server';
-
-  @override
-  String get smartPickSub => 'The core measures and picks the best exit';
 
   @override
   String get smartRouting => 'Smart routing';
@@ -1992,13 +1928,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get subscriptionsTitle => 'Subscriptions';
 
   @override
-  String get tagline => 'Secure • Fast • Private';
-
-  @override
-  String get tuicNote =>
-      'TUIC is saved and can be shared, but the Xray core has no TUIC outbound, so it cannot connect yet.';
-
-  @override
   String get unsupportedProtocol => 'Core does not support this protocol';
 
   @override
@@ -2051,16 +1980,7 @@ class AppLocalizationsPt extends AppLocalizations {
   String get connectAction => 'Connect';
 
   @override
-  String get disconnectAction => 'Disconnect';
-
-  @override
   String get resetStats => 'Reset statistics';
-
-  @override
-  String get mapHome => 'Home';
-
-  @override
-  String get modePsiphon => 'Psiphon';
 
   @override
   String get psiphonRegionAuto => 'Automatic';
@@ -2103,35 +2023,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get psiphonLogs => 'Psiphon logs';
-
-  @override
-  String get modeLantern => 'Lantern';
-
-  @override
-  String get lanternAutoFree => 'Automatic (Free)';
-
-  @override
-  String get lanternFreeHint =>
-      'The free plan picks the server automatically — there is no server choice on the free plan.';
-
-  @override
-  String get lanternNoAccount =>
-      'No account needed — Lantern\'s free plan works without sign-up.';
-
-  @override
-  String get lanternLogs => 'Lantern logs';
-
-  @override
-  String get lanternServer => 'Server';
-
-  @override
-  String get lanternDataCap => 'Free data';
-
-  @override
-  String get lanternLocalProxy => 'Local proxy';
-
-  @override
-  String get modeWarp => 'WARP+';
 
   @override
   String get emberBuiltBy => 'Built by Ralysnd';
@@ -2477,10 +2368,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberSettingsAllDnsPresets => 'All DNS presets';
 
   @override
-  String get emberSettingsAnyoneOnYourWi =>
-      'Anyone on your Wi-Fi can use the tunnel.';
-
-  @override
   String get emberSettingsAppLock => 'App lock';
 
   @override
@@ -2696,15 +2583,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get emberSettingsDailyProblemReport => 'Daily problem report';
-
-  @override
-  String emberSettingsDamagedSkipped(
-    String restoreOk,
-    String skipped,
-    String value,
-  ) {
-    return '$restoreOk $skipped damaged $value skipped.';
-  }
 
   @override
   String get emberSettingsDedicatedBrowserPort => 'Dedicated browser port';
@@ -4521,13 +4399,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberProfileEditorPureDownlink => 'Pure downlink';
 
   @override
-  String get emberProfileEditorQuicKey => 'QUIC key';
-
-  @override
-  String get emberProfileEditorQuicSecurityNoneAes =>
-      'QUIC security (none / aes-128-gcm / chacha20-poly1305)';
-
-  @override
   String get emberProfileEditorRunSpeedTest => 'Run speed test';
 
   @override
@@ -4922,21 +4793,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberServersNothingToRemove => 'Nothing to remove';
 
   @override
-  String get emberServersPingSweepAllConfigs => 'Ping sweep — all configs';
-
-  @override
-  String emberServersPingSweepTestedAnswered(
-    String tested,
-    String answered,
-    String cut,
-  ) {
-    return 'Ping sweep: $tested tested · $answered answered · $cut cut to quarantine';
-  }
-
-  @override
-  String get emberServersPingThisGroup => 'Ping this group';
-
-  @override
   String get emberServersProbingEndpoints => 'Probing endpoints';
 
   @override
@@ -5268,9 +5124,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Shared relay: no relay host configured — the pool has no nodes yet.';
 
   @override
-  String get emberMozillaBootstrapSharedRelayToggle => 'Shared Guardian relay';
-
-  @override
   String get emberMozillaBootstrapTestRelay => 'Test relay';
 
   @override
@@ -5295,12 +5148,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get emberMozillaBootstrapWhenMozillaIsBlocked =>
       'When Mozilla is blocked in this region (HTTP 451), one sign-in handoff through another route fetches the pass Mozilla needs; the tunnel itself always connects directly.';
-
-  @override
-  String get emberOpenvpnPagesAuthFailed => 'auth failed';
-
-  @override
-  String get emberOpenvpnPagesAuthenticationFailed => 'authentication failed';
 
   @override
   String get emberOpenvpnPagesChange => 'Change';
@@ -6528,15 +6375,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberBatteryReportLoading => 'Loading…';
 
   @override
-  String get emberEmergencyConnectionReset => 'connection reset';
-
-  @override
-  String get emberEmergencyNoRoute => 'no route';
-
-  @override
-  String get emberEmergencyTimedOut => 'timed out';
-
-  @override
   String get emberEmergencyTryWarp => 'Try WARP';
 
   @override
@@ -6950,11 +6788,6 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get emberQrPagesCouldNotReadThat => 'Could not read that file.';
-
-  @override
-  String emberQrPagesEmberImportFailed(String first) {
-    return 'Ember import failed: $first';
-  }
 
   @override
   String get emberQrPagesImportFromAFile => 'Import from a file';
@@ -8784,11 +8617,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'Battery level was not readable for these sessions.';
 
   @override
-  String emberBatteryReportBatteryGainedInThese(String value, String value2) {
-    return 'Battery gained in these windows: +$value% (the device was charging)$value2';
-  }
-
-  @override
   String emberBatteryReportBatteryDrainedInThese(
     String drainedPct,
     String value,
@@ -9269,9 +9097,6 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String get emberUpdaterNotFound => 'Not Found';
-
-  @override
   String get emberUpdaterNoUpdateInformationCame =>
       'No update information came back from GitHub. Try again later.';
 
@@ -9487,11 +9312,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberAssistantPageActiveSuffix => ' (active)';
 
   @override
-  String emberBatteryReportAboutPlusPerHour(String value) {
-    return ' · about +$value% per hour';
-  }
-
-  @override
   String emberBatteryReportAboutPerHour(String value) {
     return ' · about $value% per hour';
   }
@@ -9577,53 +9397,13 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
-  String emberFormatB(String bytes) {
-    return '$bytes B';
-  }
-
-  @override
-  String emberFormatDownUp(String fmtBytes, String fmtBytes2) {
-    return 'Down $fmtBytes · Up $fmtBytes2';
-  }
-
-  @override
-  String emberFormatS(String fmtBytes) {
-    return '$fmtBytes/s';
-  }
-
-  @override
-  String emberFormatS2(String value) {
-    return '$value/s';
-  }
-
-  @override
   String emberFormatText(String day, String value) {
     return '$day $value';
   }
 
   @override
-  String emberFormatText2(String two, String two2) {
-    return '$two:$two2';
-  }
-
-  @override
-  String emberFormatText3(String two, String two2, String two3) {
-    return '$two:$two2:$two3';
-  }
-
-  @override
   String emberFormatText4(String value, String formatTime) {
     return '$value $formatTime';
-  }
-
-  @override
-  String emberFormatText5(String value, String value2) {
-    return '$value $value2';
-  }
-
-  @override
-  String emberFormatText6(String value, String value2) {
-    return '$value:$value2';
   }
 
   @override
@@ -9640,19 +9420,11 @@ class AppLocalizationsPt extends AppLocalizations {
   String get emberLogsPageClearTheLogLines => 'Clear the log lines shown here?';
 
   @override
-  String get emberLogsPageDejavuSansMono => 'DejaVu Sans Mono';
-
-  @override
   String get emberLogsPageNoLinesMatchThe => 'No lines match the filter.';
 
   @override
   String emberLogsPageText(String formatTime, String value) {
     return '$formatTime:$value  ';
-  }
-
-  @override
-  String emberLogsPageText2(String time, String value, String message) {
-    return '$time $value $message';
   }
 
   @override
@@ -9684,30 +9456,6 @@ class AppLocalizationsPt extends AppLocalizations {
   String emberOverviewPageText6(String value) {
     return '$value%';
   }
-
-  @override
-  String get emberProfileCountryHongKong => 'Hong Kong';
-
-  @override
-  String get emberProfileCountryNewZealand => 'New Zealand';
-
-  @override
-  String get emberProfileCountrySaudiArabia => 'Saudi Arabia';
-
-  @override
-  String get emberProfileCountrySouthAfrica => 'South Africa';
-
-  @override
-  String get emberProfileCountrySouthKorea => 'South Korea';
-
-  @override
-  String get emberProfileCountrySriLanka => 'Sri Lanka';
-
-  @override
-  String get emberProfileCountryUnitedKingdom => 'United Kingdom';
-
-  @override
-  String get emberProfileCountryUnitedStates => 'United States';
 
   @override
   String emberQuickPresetsNoConfigYetRun(String what) {
@@ -9807,11 +9555,6 @@ class AppLocalizationsPt extends AppLocalizations {
       'The settings could not be loaded.';
 
   @override
-  String emberSigninDialogEmberSignInFailed(String message) {
-    return 'Ember sign-in failed: $message';
-  }
-
-  @override
   String get emberSigninDialogFinishTheSignIn =>
       'Finish the sign-in on Mozilla’s page in the browser window.';
 
@@ -9833,28 +9576,7 @@ class AppLocalizationsPt extends AppLocalizations {
       'Sign in with browser instead';
 
   @override
-  String emberWorldMapText(String text, String value) {
-    return '$text|$value';
-  }
-
-  @override
-  String get emberSettingsPage1234 => '1.2.3.4  10.0.0.0/8';
-
-  @override
-  String get emberWidgetsAzRbaycanDili => 'Azərbaycan dili';
-
-  @override
-  String get emberWidgetsBahasaIndonesia => 'Bahasa Indonesia';
-
-  @override
-  String get emberSettingsPageCloudflareDnsOverTls =>
-      'Cloudflare (DNS over TLS)';
-
-  @override
   String get emberQuickPresetsNoConfigIsSelected => 'No config is selected.';
-
-  @override
-  String get emberWidgetsPortuguSBrasil => 'Português (Brasil)';
 
   @override
   String get emberQuickPresetsThatConfigCannotRun =>
@@ -9863,17 +9585,6 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get emberQuickPresetsThatConfigNeedsThe =>
       'That config needs the network gateway, and this network has none.';
-
-  @override
-  String get emberWidgetsTiNgViT => 'Tiếng Việt';
-
-  @override
-  String emberOverviewPageText(String ip, String port) {
-    return '$ip:$port';
-  }
-
-  @override
-  String get emberProfileCountryText => 'South Africa';
 
   @override
   String get emberLabelRunning => 'Running';
@@ -15787,4 +15498,47 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get engineText1038 =>
       'Concord does not serve a vision flow over the TCP HTTP header camouflage';
+
+  @override
+  String get licensesWarpCountryTitle =>
+      'Warp country list and per-country ping';
+
+  @override
+  String get licensesWarpCountryBody =>
+      'Warp country list and per-country ping, ported from Ralysnd (MLM), GPL-3.0.';
+
+  @override
+  String get licensesCloudflareTitle =>
+      'Cloudflare components (Warp relay, deployers, CFNet/Doctor)';
+
+  @override
+  String get licensesCloudflareBody =>
+      'Warp identity relay, Warp ladder, Cloudflare panel/worker deployers, GST relay, CFNet + CFDoctor (diagnosis only), panel config fetch, Cloud groups, clean-IP combine, Arena panel race, Config Studio client, usage failure breakdown, panel error surfacing + redeploy, IPv6 clean-IP pool, registry enumeration + install-as-prep, ported from Ralysnd (MLM), GPL-3.0.';
+
+  @override
+  String get licensesConcordTitle => 'Concord core (concord-net)';
+
+  @override
+  String get licensesConcordLicense => 'GNU GPL-3.0-or-later';
+
+  @override
+  String get licensesConcordBody =>
+      'The Concord engine is the Rust core by concord-net, built from source and driven over its C ABI. It is on by default and dials V2Ray profiles while its Settings switch is on, falling back to the normal engine if it cannot start or carry traffic.';
+
+  @override
+  String get licensesConcordSource => 'Source: concord-net/concord';
+
+  @override
+  String get licensesQeliTitle => 'Qeli core (litvinovtd)';
+
+  @override
+  String get licensesQeliLicense =>
+      'GNU AGPL-3.0-only · MPL-2.0 (client parts)';
+
+  @override
+  String get licensesQeliBody =>
+      'The optional Qeli engine is the Rust core by litvinovtd, built from source and driven over its JNI transport-core ABI. It serves qeli:// profiles only while its Settings switch is on.';
+
+  @override
+  String get licensesQeliSource => 'Source: litvinovtd/qeli';
 }

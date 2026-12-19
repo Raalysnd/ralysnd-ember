@@ -1553,6 +1553,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       return;
     }
     if (warpConnected) {
+      // Build 2217 (Low B1): the disconnect await above
+      // can outlive the shell.
+      if (!mounted) return;
       setState(() => mode = 6);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -3745,6 +3748,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // engine's attempt stands an automatic chain down
         // before the next connect lands in it.
         if (!await _labGateForEngineAction(automatic: automatic)) return;
+        // Build 2217 (Low B1): the gate await can outlive
+        // the shell.
+        if (!mounted) return;
         setState(() {
           mode = m;
           // Build 2074 (audit item 27): the counts route

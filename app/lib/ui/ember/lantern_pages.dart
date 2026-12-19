@@ -1234,8 +1234,12 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
                 confirmLabel: AppLocalizations.of(context).emberSettingsClear,
               );
               if (!confirmed) return;
+              // Build 2217 (Low B1): mounted guard — the
+              // page can leave during the confirm/clear.
               await widget.lantern.clearLogs();
-              setState(() => _logs = widget.lantern.readLogs());
+              if (mounted) {
+                setState(() => _logs = widget.lantern.readLogs());
+              }
             },
             excludeSemantics: true,
             child: IconButton(
@@ -1251,7 +1255,9 @@ class _LanternLogsPageState extends State<LanternLogsPage> {
                 );
                 if (!confirmed) return;
                 await widget.lantern.clearLogs();
-                setState(() => _logs = widget.lantern.readLogs());
+                if (mounted) {
+                  setState(() => _logs = widget.lantern.readLogs());
+                }
               },
               icon: const Icon(Icons.delete_outline_rounded, color: Ember.dim),
             ),

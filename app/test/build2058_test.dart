@@ -29,8 +29,9 @@ String _classBody(String src, String marker) {
 
 void main() {
   group('tap targets are 44 dp (audit §5 shared widgets)', () {
-    testWidgets('MapActionPill keeps a 24 px visual in a 48 px hit area',
-        (tester) async {
+    testWidgets('MapActionPill keeps a 24 px visual in a 48 px hit area', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           // Build 2209: shared widgets localize via
@@ -60,40 +61,24 @@ void main() {
     // hit area grew 36 → 39 px (the reconciled maximum
     // under the review's ≤+3 px glass-gap bound and the
     // owner's 2083 rail order); the glass stays 30 px.
-    testWidgets('MapEngineChip keeps a 30 px glass in a 39 px hit area',
-        (tester) async {
-      await tester.pumpWidget(
-        MaterialApp(
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(
-            body: Center(
-              child: MapEngineChip(
-                name: 'V2Ray',
-                active: false,
-                highlight: true,
-                onTap: () {},
-              ),
-            ),
-          ),
-        ),
-      );
-      final size = tester.getSize(find.byType(MapEngineChip));
-      expect(size.height, 39);
-      expect(size.width, 128);
+    // PIN UPDATED by build 2217 (Low B5): MapEngineChip
+    // had no production call site and was deleted with
+    // the other dead map widgets; the pin is its absence.
+    test('MapEngineChip is deleted (2217 dead code)', () {
+      final widgets = File('lib/ui/ember/map_widgets.dart').readAsStringSync();
+      expect(widgets, isNot(contains('class MapEngineChip')));
     });
 
     // Build 2092 (UI audit item 22): the toggle's vertical
     // padding went 9 → 11, so the hit area is the full
     // 48 dp — this pin follows the audit fix (was 44).
-    testWidgets('EmberToggle keeps a 26 px knob in a 48 px hit area',
-        (tester) async {
+    testWidgets('EmberToggle keeps a 26 px knob in a 48 px hit area', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: Center(
-              child: EmberToggle(value: true, onChanged: (_) {}),
-            ),
+            body: Center(child: EmberToggle(value: true, onChanged: (_) {})),
           ),
         ),
       );
@@ -102,8 +87,9 @@ void main() {
       expect(size.width, 50);
     });
 
-    testWidgets('MapBarCell label is 11 px, not 8 px micro-type',
-        (tester) async {
+    testWidgets('MapBarCell label is 11 px, not 8 px micro-type', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -143,12 +129,12 @@ void main() {
       expect(row, contains('class DenseProfileRow'));
     });
 
-    test('power switch hit area is padded to 44 dp (source pin)', () {
-      final body = _classBody(
-        _dart('ui/ember/map_widgets.dart'),
-        'class _PowerSwitch',
-      );
-      expect(body, contains('EdgeInsets.symmetric(vertical: 7)'));
+    test('power switch deleted with MobileMapBar (2217)', () {
+      // PIN UPDATED by build 2217 (Low B5): _PowerSwitch
+      // served only the dead MobileMapBar; both are gone.
+      final widgets = _dart('ui/ember/map_widgets.dart');
+      expect(widgets, isNot(contains('class _PowerSwitch')));
+      expect(widgets, isNot(contains('class MobileMapBar')));
     });
   });
 
@@ -169,8 +155,17 @@ void main() {
       // blue-steel label colours are neutralised to the
       // samples' grey ramp at the same elements (steel
       // label #A8A8AE; lifted micro labels #8E8E93).
-      expect(widgets, contains('Color(0xFFA8A8AE)'));
-      expect(widgets, contains('Color(0xFF8E8E93)'));
+      // PIN UPDATED by build 2217 (Low B5): the elements
+      // carrying those literals were the dead map widgets;
+      // the colours live on in the theme/shell bar.
+      expect(
+        _dart('ui/ember/ember_theme.dart'),
+        contains('Color(0xFFA8A8AE)'),
+      );
+      expect(
+        _dart('ui/ember/ember_shell.dart'),
+        contains('Color(0xFF8E8E93)'),
+      );
     });
 
     test('profile-row ACTIVE pill and map labels floored at 11 px', () {
@@ -190,8 +185,7 @@ void main() {
   });
 
   group('Home top spacers unified (audit §6 appearance lows)', () {
-    test('every engine home starts its cards at the shared capped spacer',
-        () {
+    test('every engine home starts its cards at the shared capped spacer', () {
       const homes = [
         'ui/ember/ember_home.dart',
         'ui/ember/aether_pages.dart',
@@ -214,17 +208,29 @@ void main() {
           // so the connected status word always lands inside
           // the region; the fact pinned (the drop exists and
           // is state-gated, never a top spacer) stands.
-          expect('height: 170'.allMatches(src).length, 0,
-              reason: 'the R1 drop is the fit-capped connectDrop now');
+          expect(
+            'height: 170'.allMatches(src).length,
+            0,
+            reason: 'the R1 drop is the fit-capped connectDrop now',
+          );
           expect(src, contains('SizedBox(height: connectDrop)'));
         } else {
-          expect(src, isNot(contains('height: 170')),
-              reason: '$path still has a 170 px spacer');
+          expect(
+            src,
+            isNot(contains('height: 170')),
+            reason: '$path still has a 170 px spacer',
+          );
         }
-        expect(src, isNot(contains('height: 118')),
-            reason: '$path still has a 118 px spacer');
-        expect(src, isNot(contains('SizedBox(height: 150)')),
-            reason: '$path still has the fixed 150 px spacer');
+        expect(
+          src,
+          isNot(contains('height: 118')),
+          reason: '$path still has a 118 px spacer',
+        );
+        expect(
+          src,
+          isNot(contains('SizedBox(height: 150)')),
+          reason: '$path still has the fixed 150 px spacer',
+        );
         capped += 'emberHomeTopGap('.allMatches(src).length;
         capped += 'emberHomeFitGap('.allMatches(src).length;
       }

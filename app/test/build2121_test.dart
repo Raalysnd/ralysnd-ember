@@ -52,7 +52,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:firefox_vpn/app_settings.dart';
 import 'package:firefox_vpn/core/core_controller.dart';
 import 'package:firefox_vpn/ui/app.dart';
-import 'package:firefox_vpn/ui/ember/map_widgets.dart';
 
 import 'widget_test.dart' as wt;
 
@@ -216,16 +215,9 @@ Future<void> _waitForImagesDecoded(WidgetTester tester) async {
 /// that contract; the goldens were regenerated and inspected
 /// in the same round.
 void _expectHeader(WidgetTester tester, double width, double height) {
-  expect(
-    find.byType(MapBrandPanel),
-    findsNothing,
-    reason: 'the brand panel no longer sits on the Home tab',
-  );
-  expect(
-    find.byType(MapEngineChip),
-    findsNothing,
-    reason: 'the engine rail no longer sits on the Home tab',
-  );
+  // Build 2217 (Low B5): MapBrandPanel/MapEngineChip are
+  // deleted outright — no type left to look for; the
+  // wordmark/status composition below is the contract.
   final wordmark = find.text('EMBER');
   expect(wordmark, findsOneWidget);
   final rect = tester.getRect(wordmark);
@@ -254,22 +246,14 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2216'));
+    expect(_read('pubspec.yaml'), contains('version: 2.2.0+2217'));
   });
 
-  test('brand panel is back to the pre-2118 compact footprint', () {
+  test('brand panel is deleted with the dead map widgets (2217)', () {
+    // PIN UPDATED by build 2217 (Low B5): no production
+    // call site remained; the widget is gone.
     final widgets = _read('lib/ui/ember/map_widgets.dart');
-    final panel = _between(
-      widgets,
-      'class MapBrandPanel',
-      'class MapEngineChip',
-    );
-    expect(panel, contains('padding: const EdgeInsets.fromLTRB(9, 7, 12, 7)'));
-    expect(panel, contains('width: 30'));
-    // PIN UPDATED by build 2138 (visual review V-06): the
-    // brand panel's 13 sp is the scale's body step now.
-    expect(panel, contains('fontSize: Ember.fontBody'));
-    expect(panel, isNot(contains('luminous: true')));
+    expect(widgets, isNot(contains('class MapBrandPanel')));
   });
 
   test('shell header: Spacer back, weighted 7:2; stretch gone', () {

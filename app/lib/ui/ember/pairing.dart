@@ -236,6 +236,9 @@ class _PairingExportPageState extends State<PairingExportPage> {
         masque: widget.masque,
       ),
     );
+    // Build 2217 (Low B1): the export await can outlive
+    // the page; the setStates below need the guard.
+    if (!mounted) return;
     // Build 2098 (post-2097 audit M11): a protected store
     // exports nothing — pairing its empty in-memory state
     // would hand the other device an empty account.
@@ -482,6 +485,7 @@ class _PairingImportPageState extends State<PairingImportPage> {
     setState(() => _restoring = true);
     try {
       final result = await widget.xray.importBackup(plain);
+      if (!mounted) return;
       if (result == null) {
         setState(
           () =>

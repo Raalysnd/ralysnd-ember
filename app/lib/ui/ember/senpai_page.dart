@@ -182,6 +182,9 @@ class _SenpaiPageState extends State<SenpaiPage>
     });
     try {
       final state = await SenpaiPlatform.state();
+      // Build 2217 (Low B1): guard before the branch
+      // setStates (and their context reads) below.
+      if (!mounted) return;
       final workDir = state.workDir;
       String wire;
       if (action == 'resume') {
@@ -809,6 +812,10 @@ class _SenpaiPageState extends State<SenpaiPage>
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
+          // Build 2217 (Low B2): 48 dp hit height — the
+          // pill measured ~40 (10+10 padding + body text).
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: enabledBtn ? Ember.orange : Ember.surface,
