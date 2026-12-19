@@ -480,7 +480,8 @@ String? concordConfigError(Profile p) {
     return 'the profile is dialed through a desync hop '
         'Concord cannot apply';
   }
-  if (p.muxOverride == 'on') {
+  if (p.muxOverride == 'on' &&
+      (p.protocol == Protocol.vless || p.protocol == Protocol.vmess)) {
     // Xray mux is mux.cool framing; Concord's smux is a
     // different protocol the server would not answer.
     return 'the profile forces mux, which Concord cannot '

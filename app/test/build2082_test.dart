@@ -92,12 +92,18 @@ void main() {
         if (protocol == Protocol.shadowsocks) p.method = 'aes-256-gcm';
         final out = buildOutbound(p, s);
         expect(out, isNotNull, reason: '$protocol builds');
-        expect(
-          (out!['mux'] as Map?)?['enabled'],
-          isTrue,
-          reason: '$protocol carries mux',
-        );
-        expect((out['mux'] as Map)['concurrency'], 8);
+        // 2211: settings.multiplex, vless/vmess only.
+        final settings = out!['settings'] as Map;
+        if (protocol == Protocol.vless || protocol == Protocol.vmess) {
+          expect(settings.containsKey('multiplex'), isTrue,
+              reason: '$protocol carries multiplex');
+          expect((settings['multiplex'] as Map)['concurrency'],
+              s.muxConcurrency);
+        } else {
+          expect(settings.containsKey('multiplex'), isFalse,
+              reason: '$protocol cannot multiplex');
+        }
+        expect(out.containsKey('mux'), isFalse);
       }
       // Same toggle, same settings — the protocols the core
       // cannot mux stay mux-free, so the toggle never lies.
@@ -114,6 +120,7 @@ void main() {
         final out = buildOutbound(p, s);
         expect(out, isNotNull, reason: '$protocol builds');
         expect(out!.containsKey('mux'), isFalse, reason: '$protocol');
+        expect((out['settings'] as Map).containsKey('multiplex'), isFalse);
       }
     });
 
@@ -122,11 +129,12 @@ void main() {
       final out = buildOutbound(_base(Protocol.vless), s);
       expect(out, isNotNull);
       expect(out!.containsKey('mux'), isFalse);
+      expect((out['settings'] as Map).containsKey('multiplex'), isFalse);
     });
 
     test('subtitle: the mux row names the protocols it applies to', () {
       final sub = AppLocalizationsEn().muxSub;
-      for (final name in ['VLESS', 'VMess', 'Trojan', 'Shadowsocks']) {
+      for (final name in ['VLESS', 'VMess']) {
         expect(sub, contains(name));
       }
       expect(_read('lib/l10n/app_en.arb'), contains(sub));

@@ -173,7 +173,7 @@ void main() {
       final underlay = outboundByTag(config, 'psiphon-underlay');
       expect(underlay['protocol'], 'socks');
       expect(
-        underlay['settings']['servers'][0],
+        underlay['settings'],
         {'address': '127.0.0.1', 'port': 11808},
       );
     });

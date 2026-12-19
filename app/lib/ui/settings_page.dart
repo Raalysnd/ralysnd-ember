@@ -2282,7 +2282,7 @@ class _RuleSyntax extends StatelessWidget {
       ('domain:example.com', l.ruleDomain),
       ('full:www.example.com', l.ruleFull),
       ('keyword:bank', l.ruleKeyword),
-      ('geosite:ir', l.ruleGeosite),
+      ('geosite:category-ir', l.ruleGeosite),
       ('geoip:ir', l.ruleGeoip),
       ('1.2.3.4  10.0.0.0/8', l.ruleIp),
     ];

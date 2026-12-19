@@ -116,7 +116,8 @@ void main() {
       expect(p, isNotNull);
       expect(p!.allowInsecure, isTrue);
       final cfg = decode(buildTunnelConfig(p, XraySettings()));
-      expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+      expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
     });
 
     test('a trojan link with insecure=1 imports, flags and '
@@ -127,7 +128,8 @@ void main() {
       expect(p, isNotNull);
       expect(p!.allowInsecure, isTrue);
       final cfg = decode(buildTunnelConfig(p, XraySettings()));
-      expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+      expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
     });
 
     test('a hysteria2 link with insecure=1 imports, flags and '
@@ -136,7 +138,8 @@ void main() {
       expect(p, isNotNull);
       expect(p!.allowInsecure, isTrue);
       final cfg = decode(buildTunnelConfig(p, XraySettings()));
-      expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+      expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
     });
 
     test('an anytls link with insecure=1 still imports (badged, not '
@@ -178,7 +181,8 @@ void main() {
       expect(p, isNotNull);
       expect(p!.allowInsecure, isTrue);
       final cfg = decode(buildTunnelConfig(p, XraySettings()));
-      expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+      expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
     });
 
     test('a raw core JSON with tlsSettings.allowInsecure imports '
@@ -212,7 +216,8 @@ void main() {
       expect(profiles.length, 1);
       expect(profiles.first.allowInsecure, isTrue);
       final cfg = decode(buildTunnelConfig(profiles.first, XraySettings()));
-      expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+      expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
     });
   });
 
@@ -231,7 +236,8 @@ void main() {
         expect(back, isNotNull);
         expect(back!.allowInsecure, isTrue);
         final cfg = decode(buildTunnelConfig(back, XraySettings()));
-        expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+        expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
       });
 
       test('a stored profile JSON with the key loads it as the '
@@ -244,7 +250,8 @@ void main() {
         expect(p.allowInsecure, isTrue);
         expect(p.toJson()['allowInsecure'], isTrue);
         final cfg = decode(buildTunnelConfig(p, XraySettings()));
-        expect(containsKeyDeep(cfg, 'allowInsecure'), isTrue);
+        expect(containsKeyDeep(cfg, 'allowInsecure'), isFalse);
+      expect(containsKeyDeep(cfg, 'verifyPeerCertByName'), isTrue);
       });
 
       test('stored settings JSON with the key still loads', () {

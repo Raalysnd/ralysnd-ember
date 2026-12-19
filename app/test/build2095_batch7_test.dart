@@ -55,7 +55,7 @@ void main() {
         vless(muxOverride: 'on'),
         XraySettings()..muxEnabled = false,
       )!;
-      expect((out['mux'] as Map)['enabled'], isTrue);
+      expect((out['settings'] as Map).containsKey('multiplex'), isTrue);
     });
 
     test('builder: override off suppresses a global on', () {
@@ -71,7 +71,7 @@ void main() {
         vless(),
         XraySettings()..muxEnabled = true,
       )!;
-      expect((on['mux'] as Map)['enabled'], isTrue);
+      expect((on['settings'] as Map).containsKey('multiplex'), isTrue);
       final off = buildOutbound(
         vless(),
         XraySettings()..muxEnabled = false,

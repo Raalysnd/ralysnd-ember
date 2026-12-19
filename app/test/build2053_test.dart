@@ -341,12 +341,9 @@ void main() {
         username: 'rayan',
       );
       final out = buildOutbound(p, XraySettings())!;
-      final servers =
-          (out['settings'] as Map<String, dynamic>)['servers'] as List;
-      final server = servers.first as Map<String, dynamic>;
-      expect(server['users'], [
-        {'user': 'rayan', 'pass': 'secret'},
-      ]);
+      final server = out['settings'] as Map<String, dynamic>;
+      expect(server['user'], 'rayan');
+      expect(server['pass'], 'secret');
     });
 
     test('a SOCKS profile without credentials emits no users key', () {
@@ -358,10 +355,9 @@ void main() {
         port: 1080,
       );
       final out = buildOutbound(p, XraySettings())!;
-      final servers =
-          (out['settings'] as Map<String, dynamic>)['servers'] as List;
-      final server = servers.first as Map<String, dynamic>;
-      expect(server.containsKey('users'), isFalse);
+      final server = out['settings'] as Map<String, dynamic>;
+      expect(server.containsKey('user'), isFalse);
+      expect(server.containsKey('pass'), isFalse);
     });
 
     test('a SOCKS link round-trips its credentials', () {
@@ -417,14 +413,9 @@ void main() {
       expect(saved.username, 'rayan');
       expect(saved.uuidOrPassword, 'secret');
       final out = buildOutbound(saved, XraySettings())!;
-      final servers =
-          (out['settings'] as Map<String, dynamic>)['servers'] as List;
-      expect(
-        (servers.first as Map<String, dynamic>)['users'],
-        [
-          {'user': 'rayan', 'pass': 'secret'},
-        ],
-      );
+      final server = out['settings'] as Map<String, dynamic>;
+      expect(server['user'], 'rayan');
+      expect(server['pass'], 'secret');
     });
 
     testWidgets('the Hy2 pin row binds tlsCertPin, not fingerprint',
@@ -445,21 +436,8 @@ void main() {
       // The legacy fingerprint pin is migrated on open: the
       // pinSHA256 row shows the pin, and saving keeps it in
       // tlsCertPin instead of the overloaded fingerprint field.
-      // Build 2210: the patched-core (dialMode) section now
-      // also shows for Hy2, pushing the pin row below the
-      // fold — scroll it into the built viewport first.
-      await tester.scrollUntilVisible(
-        _field('pinSHA256'),
-        300,
-        scrollable: find
-            .descendant(
-              of: find.byType(ListView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
-      );
-      await tester.pumpAndSettle();
       final pinField = _field('pinSHA256');
+      await tester.scrollUntilVisible(pinField, 300, scrollable: find.byType(Scrollable).first);
       expect(pinField, findsOneWidget);
       expect(
         (pinField.evaluate().single.widget as TextField)

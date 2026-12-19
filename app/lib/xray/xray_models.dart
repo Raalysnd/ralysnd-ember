@@ -446,6 +446,8 @@ class Profile {
   /// field and silently ignores it in a config; only the
   /// patched core honours it.
   String dialMode;
+  String verifyPeerCertByName;
+  int muxConcurrency;
 
   /// Finalmask JSON for this profile's stream (build 2030,
   /// patched core): the whole finalmask object as JSON text,
@@ -649,27 +651,6 @@ class Profile {
   bool get hasIgnoredPortHopping =>
       protocol == Protocol.hysteria2 && hyMport.isNotEmpty && !hy2SidecarServed;
 
-  /// The TCP header-camouflage types the bundled core
-  /// accepts on a plain TCP stream (build 2116, audit
-  /// G-16), keyed by the value a link stores: the same
-  /// registry the KCP/QUIC paths already emit raw into
-  /// this core. `wechat` is the link spelling of the
-  /// core's `wechat-video` header.
-  static const tcpHeaderCamouflage = <String, String>{
-    'srtp': 'srtp',
-    'utp': 'utp',
-    'dtls': 'dtls',
-    'wireguard': 'wireguard',
-    'wechat': 'wechat-video',
-    'wechat-video': 'wechat-video',
-  };
-
-  /// The core header type for this profile's stored
-  /// [headerType] on a TCP stream, or null when there is
-  /// nothing to emit (empty, `http` — which has its own
-  /// request template — or a type the core cannot emit).
-  String? get tcpHeaderType =>
-      network == 'tcp' ? tcpHeaderCamouflage[headerType] : null;
 
   /// True when a TCP profile carries a header-camouflage
   /// type the core cannot emit (build 2116, audit G-16):
@@ -681,7 +662,7 @@ class Profile {
       network == 'tcp' &&
       headerType.isNotEmpty &&
       headerType != 'http' &&
-      !tcpHeaderCamouflage.containsKey(headerType);
+      headerType != 'none';
 
   /// WireGuard.
   String secretKey;
@@ -1305,6 +1286,8 @@ class Profile {
     this.fingerprint = '',
     this.cipherSuites = '',
     this.dialMode = '',
+    this.verifyPeerCertByName = '',
+    this.muxConcurrency = 0,
     this.finalMask = '',
     this.publicKey = '',
     this.shortId = '',
@@ -1442,6 +1425,8 @@ class Profile {
     'fingerprint': fingerprint,
     'cipherSuites': cipherSuites,
     'dialMode': dialMode,
+    'verifyPeerCertByName': verifyPeerCertByName,
+    'muxConcurrency': muxConcurrency,
     'finalMask': finalMask,
     'publicKey': publicKey,
     'shortId': shortId,
@@ -1587,6 +1572,8 @@ class Profile {
       fingerprint: _storedStr(j, 'fingerprint', ''),
       cipherSuites: _storedStr(j, 'cipherSuites', ''),
       dialMode: _storedStr(j, 'dialMode', ''),
+      verifyPeerCertByName: _storedStr(j, 'verifyPeerCertByName', ''),
+      muxConcurrency: _storedInt(j, 'muxConcurrency', 0),
       finalMask: _storedStr(j, 'finalMask', ''),
       publicKey: _storedStr(j, 'publicKey', ''),
       shortId: _storedStr(j, 'shortId', ''),

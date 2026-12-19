@@ -111,18 +111,10 @@ String _testConfig(String address) => jsonEncode({
           'tag': 'proxy',
           'protocol': 'vless',
           'settings': {
-            'vnext': [
-              {
-                'address': address,
-                'port': 443,
-                'users': [
-                  {
-                    'id': '11111111-2222-3333-4444-555555555555',
-                    'encryption': 'none',
-                  },
-                ],
-              },
-            ],
+            'address': address,
+            'port': 443,
+            'id': '11111111-2222-3333-4444-555555555555',
+            'encryption': 'none',
           },
           'streamSettings': {
             'network': 'ws',
@@ -379,8 +371,7 @@ void main() {
         'vless',
       );
       expect(
-        ((cfg['outbounds'] as List).first['settings']['vnext'] as List)
-            .first['address'],
+        (cfg['outbounds'] as List).first['settings']['address'],
         '104.16.113.28',
       );
       // Senpai archive: the donor's scanner-archive slot, newest first.

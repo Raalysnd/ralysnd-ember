@@ -1503,7 +1503,7 @@ class AppLocalizationsFa extends AppLocalizations {
   String get allSettings => 'همه تنظیمات';
 
   @override
-  String get allowInsecure => 'اجازه اتصال ناامن (رد کردن بررسی گواهی)';
+  String get allowInsecure => 'اجازه اتصال ناامن (در Xray فقط بررسی نام؛ برای خودامضا پین بگذار)';
 
   @override
   String get autoRotation => 'چرخش خودکار';
@@ -1714,7 +1714,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get muxSub =>
-      'چند اتصال VLESS، VMess، Trojan و Shadowsocks را هم‌زمان روی یک تونل می‌فرستد';
+      'چند اتصال VLESS و VMess را هم‌زمان روی یک تونل می‌فرستد';
 
   @override
   String get navSubscriptions => 'اشتراک‌ها';
@@ -2489,7 +2489,7 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String emberSettingsAppliesToVlessVmess(String muxSub) {
-    return '$muxSub برای پیکربندی‌های VLESS و VMess و Trojan و Shadowsocks اعمال می‌شود.';
+    return '$muxSub برای پیکربندی‌های VLESS و VMess اعمال می‌شود.';
   }
 
   @override

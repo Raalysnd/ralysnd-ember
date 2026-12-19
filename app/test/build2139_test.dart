@@ -451,13 +451,11 @@ void main() {
       final out = buildOutbound(profile, XraySettings());
       expect(out, isNotNull);
       expect(out!['protocol'], 'socks');
-      final servers = (out['settings'] as Map)['servers'] as List;
-      final server = servers.single as Map;
+      final server = out['settings'] as Map;
       expect(server['address'], 'panel.example');
       expect(server['port'], 26001);
-      final users = server['users'] as List;
-      expect((users.single as Map)['user'], 'rh-nl');
-      expect((users.single as Map)['pass'], 'pw2');
+      expect(server['user'], 'rh-nl');
+      expect(server['pass'], 'pw2');
     });
 
     test('populated RegionHop fields change no generated outbound', () {

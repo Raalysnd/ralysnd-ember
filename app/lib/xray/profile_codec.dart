@@ -74,6 +74,10 @@ Map<String, String> _transportParams(Profile p) {
   if (p.muxOverride == 'on' || p.muxOverride == 'off') {
     q['mux'] = p.muxOverride;
   }
+  if (p.verifyPeerCertByName.isNotEmpty) {
+    q['vcn'] = p.verifyPeerCertByName;
+  }
+  if (p.muxConcurrency > 0) q['muxConcurrency'] = '${p.muxConcurrency}';
   // Build 2149 (diagnosis D3): a profile whose link set
   // allowInsecure re-exports it, so a share round-trip
   // keeps the flag (v2rayNG parity); unset profiles emit
@@ -191,6 +195,9 @@ String profileToLink(Profile p) {
         if (p.transportHeaders.isNotEmpty) 'headers': p.transportHeaders,
         if (p.muxOverride == 'on' || p.muxOverride == 'off')
           'mux': p.muxOverride,
+        if (p.verifyPeerCertByName.isNotEmpty)
+          'vcn': p.verifyPeerCertByName,
+        if (p.muxConcurrency > 0) 'muxConcurrency': p.muxConcurrency,
       };
       return 'vmess://${base64.encode(utf8.encode(jsonEncode(j)))}';
     case Protocol.shadowsocks:

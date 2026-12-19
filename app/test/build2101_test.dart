@@ -134,13 +134,13 @@ void main() {
       );
     });
 
-    test('the bypass-Iran preset scopes geosite:ir', () {
+    test('the bypass-Iran preset scopes geosite:category-ir', () {
       final s = XraySettings()..routingPreset = RoutingPreset.bypassIran;
-      expect(directRoutedDomains(s), contains('geosite:ir'));
+      expect(directRoutedDomains(s), contains('geosite:category-ir'));
       final config = decode(buildTunnelConfig(hostnameVless(), s));
       final dns = config['dns'] as Map<String, dynamic>;
       final domestic = (dns['servers'] as List).first as Map<String, dynamic>;
-      expect(domestic['domains'], contains('geosite:ir'));
+      expect(domestic['domains'], contains('geosite:category-ir'));
     });
 
     test('no direct domains: no domestic entry, no rule', () {
@@ -376,7 +376,7 @@ void main() {
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      expect(pubspec, contains('version: 2.2.0+2210'));
+      expect(pubspec, contains('version: 2.2.0+2211'));
     });
   });
 }

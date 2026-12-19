@@ -2192,9 +2192,9 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           ('grpc', 'gRPC'),
                           ('httpupgrade', 'HTTPUpgrade'),
                           ('xhttp', 'XHTTP'),
-                          ('http', 'HTTP/2'),
+                          ('http', 'HTTP/2 (XHTTP)'),
                           ('kcp', 'mKCP'),
-                          ('quic', 'QUIC'),
+                          ('quic', 'QUIC (XHTTP)'),
                         ],
                         _p.network,
                         (v) => setState(() => _p.network = v),
@@ -2295,26 +2295,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                           (v) => setState(() => _p.mode = v),
                         ),
                       ],
-                      if (_p.network == 'quic') ...[
-                        // Build 2095 (V2Ray journey audit #18): the
-                        // QUIC security/key — the codec carries
-                        // them in host/path (the standard link
-                        // parameters security/key), but the editor
-                        // rendered host/path only for the ws
-                        // family, so a QUIC profile's security and
-                        // key were invisible and uneditable.
-                        _text(
-                          'host',
-                          AppLocalizations.of(context)
-                              .emberProfileEditorQuicSecurityNoneAes,
-                        ),
-                        _text(
-                          'path',
-                          AppLocalizations.of(context)
-                              .emberProfileEditorQuicKey,
-                        ),
-                      ],
-                      if (_p.network == 'kcp' || _p.network == 'quic')
+                      if (_p.network == 'kcp')
                         _text('headerType', l.fieldHeaderType),
                       if (_p.network == 'kcp') _text('path', l.fieldSeed),
                       // Build 2095 (V2Ray journey audit #27): the
@@ -2322,9 +2303,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       // global-only switch buried in Settings, so
                       // one profile could not opt in or out.
                       if (proto == Protocol.vless ||
-                          proto == Protocol.vmess ||
-                          proto == Protocol.trojan ||
-                          proto == Protocol.shadowsocks)
+                          proto == Protocol.vmess)
                         _dropdown<String>(
                           AppLocalizations.of(context)
                               .emberProfileEditorMuxThisConfig,

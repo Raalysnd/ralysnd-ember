@@ -77,7 +77,9 @@ Map<String, dynamic> applyConfigMixins(
   Map<String, dynamic> base,
   Map<String, dynamic> mixins,
 ) {
-  for (final entry in mixins.entries) {
+  final normalized =
+      normalizeMixinShapes(mixins) as Map<String, dynamic>;
+  for (final entry in normalized.entries) {
     final key = entry.key;
     final mixinValue = entry.value;
     final baseValue = base[key];
@@ -98,3 +100,111 @@ Map<String, dynamic> applyConfigMixins(
 /// stored value is skipped, never trusted into a config.
 Map<String, dynamic>? mixinsFromStoredText(String raw) =>
     parseConfigMixins(raw).mixins;
+
+/// Build 2211: core v26.12.15 removed vnext/servers outbound
+/// settings, allowInsecure and geosite:ir. A stored mixin
+/// carrying the old shapes is translated at merge time so it
+/// cannot reject the whole tunnel config (code 23).
+Object? normalizeMixinShapes(Object? value, [String parentKey = '']) {
+  if (value is List) {
+    return [for (final e in value) normalizeMixinShapes(e, parentKey)];
+  }
+  if (value is String) {
+    return value == 'geosite:ir' &&
+            (parentKey == 'domain' || parentKey == 'domains')
+        ? 'geosite:category-ir'
+        : value;
+  }
+  if (value is! Map<String, dynamic>) return value;
+  final out = <String, dynamic>{};
+  for (final e in value.entries) {
+    if ((e.key == 'vnext' ||
+            (e.key == 'servers' && parentKey == 'settings')) &&
+        e.value is List) {
+      final list = e.value as List;
+      if (list.isNotEmpty && list.first is Map) {
+        final first = (list.first as Map).cast<String, dynamic>();
+        for (final f in first.entries) {
+          if (f.key == 'users' && f.value is List) {
+            final users = f.value as List;
+            if (users.isNotEmpty && users.first is Map) {
+              final u = (users.first as Map).cast<String, dynamic>();
+              // vless/vmess user fields flatten; socks/http
+              // user/pass keep their names.
+              for (final uf in u.entries) {
+                out[uf.key] = normalizeMixinShapes(uf.value);
+              }
+            }
+          } else {
+            out[f.key] = normalizeMixinShapes(f.value);
+          }
+        }
+      }
+      continue;
+    }
+    if (e.key == 'allowInsecure') {
+      if (e.value == true &&
+          value['serverName'] is String &&
+          value['verifyPeerCertByName'] is! String) {
+        out['verifyPeerCertByName'] = value['serverName'];
+      }
+      continue;
+    }
+    if (e.key == 'verifyPeerCertByName' && e.value is! String) continue;
+    out[e.key] = normalizeMixinShapes(e.value, e.key);
+  }
+  // 2211 L-2: old transports in a stored mixin.
+  final network = out['network'];
+  if (network == 'http' ||
+      network == 'h2' ||
+      network == 'quic' ||
+      out.containsKey('httpSettings') ||
+      out.containsKey('quicSettings')) {
+    if (network == 'http' || network == 'h2' || network == 'quic') {
+      out['network'] = 'xhttp';
+    }
+    final rawHttp = out.remove('httpSettings');
+    final rawQuic = out.remove('quicSettings');
+    final rawOld = rawHttp is Map<String, dynamic> ? rawHttp : rawQuic;
+    final old = rawOld is Map<String, dynamic> ? rawOld : null;
+    final existing = out['xhttpSettings'];
+    out['xhttpSettings'] = {
+      'path': old?['path'] is String ? old!['path'] : '/',
+      'mode': 'stream-one',
+      if (old?['host'] is String) 'host': old!['host'],
+      if (old?['host'] is List && (old!['host'] as List).isNotEmpty)
+        'host': (old['host'] as List).first.toString(),
+      if (old?['headers'] is Map) 'headers': old!['headers'],
+      if (existing is Map<String, dynamic>) ...existing,
+    };
+  }
+  final mux = out.containsKey('settings') &&
+          (out['protocol'] == 'vless' || out['protocol'] == 'vmess')
+      ? out.remove('mux')
+      : null;
+  if (mux is Map && mux['enabled'] == true) {
+    final settings = out['settings'];
+    if (settings is Map<String, dynamic> &&
+        !settings.containsKey('multiplex')) {
+      settings['multiplex'] = {
+        if (mux['concurrency'] is num)
+          'concurrency': (mux['concurrency'] as num).toInt(),
+      };
+    }
+  }
+  final settingsMap = out['settings'];
+  if (settingsMap is Map<String, dynamic>) {
+    final mp = settingsMap['multiplex'];
+    if (mp is Map && mp['enabled'] == false) {
+      settingsMap.remove('multiplex');
+    }
+  }
+  final tcp = out['tcpSettings'];
+  if (tcp is Map<String, dynamic>) {
+    final header = tcp['header'];
+    if (header is Map && header['type'] != 'http' && header['type'] != 'none') {
+      out.remove('tcpSettings');
+    }
+  }
+  return out;
+}

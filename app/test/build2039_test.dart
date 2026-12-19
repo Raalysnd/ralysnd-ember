@@ -48,8 +48,7 @@ String proxyAddress(Map<String, dynamic> config) {
   final outbounds = config['outbounds'] as List<dynamic>;
   final proxy = outbounds.first as Map<String, dynamic>;
   final settings = proxy['settings'] as Map<String, dynamic>;
-  final vnext = settings['vnext'] as List<dynamic>;
-  return (vnext.first as Map<String, dynamic>)['address'] as String;
+  return settings['address'] as String;
 }
 
 void main() {

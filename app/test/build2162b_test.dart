@@ -445,8 +445,7 @@ void main() {
         final c = _decode(buildTunnelConfig(dial, XraySettings()));
         final proxy = _outbounds(c).firstWhere((o) => o['tag'] == 'proxy');
         expect(proxy['protocol'], 'socks');
-        final servers = ((proxy['settings'] as Map)['servers'] as List)
-            .cast<Map>();
+        final servers = [proxy['settings'] as Map];
         expect(servers.single['address'], '192.168.1.1');
         expect(servers.single['port'], 1080);
       },

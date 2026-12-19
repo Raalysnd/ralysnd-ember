@@ -139,50 +139,28 @@ object ConfigBuilder {
 
     private fun outboundSettings(spec: ConfigSpec): JSONObject {
         val p = spec.protocol
+        // Build 2211: core v26.12.15 removed settings.vnext/servers; flat only.
         return when (p.type) {
-            ProtocolType.VLESS -> JSONObject().put(
-                "vnext",
-                JSONArray().put(JSONObject().apply {
-                    put("address", spec.host)
-                    put("port", spec.port)
-                    put("users", JSONArray().put(JSONObject().apply {
-                        put("id", p.credential)
-                        put("encryption", "none")
-                        // Not decoration: a server configured for xtls-rprx-vision rejects a user
-                        // that arrives without it.
-                        p.extra["flow"]?.takeIf { it.isNotBlank() }?.let { put("flow", it) }
-                    }))
-                }),
-            )
-            ProtocolType.VMESS -> JSONObject().put(
-                "vnext",
-                JSONArray().put(JSONObject().apply {
-                    put("address", spec.host)
-                    put("port", spec.port)
-                    put("users", JSONArray().put(JSONObject().apply {
-                        put("id", p.credential)
-                        put("alterId", p.extra["alterId"]?.toIntOrNull() ?: 0)
-                        put("security", p.extra["security"]?.ifBlank { "auto" } ?: "auto")
-                    }))
-                }),
-            )
-            ProtocolType.TROJAN -> JSONObject().put(
-                "servers",
-                JSONArray().put(JSONObject().apply {
-                    put("address", spec.host)
-                    put("port", spec.port)
-                    put("password", p.credential)
-                }),
-            )
-            ProtocolType.SHADOWSOCKS -> JSONObject().put(
-                "servers",
-                JSONArray().put(JSONObject().apply {
-                    put("address", spec.host)
-                    put("port", spec.port)
-                    put("method", p.extra["method"] ?: "aes-256-gcm")
-                    put("password", p.credential)
-                }),
-            )
+            ProtocolType.VLESS -> JSONObject().apply {
+                put("address", spec.host); put("port", spec.port)
+                put("id", p.credential); put("encryption", "none")
+                p.extra["flow"]?.takeIf { it.isNotBlank() }?.let { put("flow", it) }
+            }
+            ProtocolType.VMESS -> JSONObject().apply {
+                put("address", spec.host); put("port", spec.port)
+                put("id", p.credential)
+                put("alterId", p.extra["alterId"]?.toIntOrNull() ?: 0)
+                put("security", p.extra["security"]?.ifBlank { "auto" } ?: "auto")
+            }
+            ProtocolType.TROJAN -> JSONObject().apply {
+                put("address", spec.host); put("port", spec.port)
+                put("password", p.credential)
+            }
+            ProtocolType.SHADOWSOCKS -> JSONObject().apply {
+                put("address", spec.host); put("port", spec.port)
+                put("method", p.extra["method"] ?: "aes-256-gcm")
+                put("password", p.credential)
+            }
         }
     }
 
@@ -222,7 +200,7 @@ object ConfigBuilder {
                 // Packet-up tuning travels in the URI's ?extra={...}; on xray 26.x it belongs under
                 // xhttpSettings.extra, so it is passed through as-is.
                 s["extra"]?.takeIf { it.isNotBlank() }?.let {
-                    runCatching { put("extra", JSONObject(it)) }
+                    runCatching { put("extra", normalizeExtra(JSONObject(it))) }
                 }
                 // Forced after the extra merge so a "mode" carried inside extra cannot win.
                 put("mode", xhttpMode(s))
@@ -300,7 +278,7 @@ object ConfigBuilder {
         stream.put("tlsSettings", JSONObject().apply {
             put("serverName", serverName)
             put("fingerprint", fingerprint)
-            if (sec.allowInsecure) put("allowInsecure", true)
+            if (sec.allowInsecure) put("verifyPeerCertByName", serverName) // 2211: allowInsecure removed in core v26.12.15
             val alpn = effectiveAlpn(spec)
             if (alpn.isNotEmpty()) put("alpn", JSONArray().also { a -> alpn.forEach { a.put(it) } })
         })
@@ -373,4 +351,91 @@ object ConfigBuilder {
     /** IPv6 literals need brackets in a URI authority; anything else is passed through. */
     private fun hostPart(host: String): String =
         if (host.contains(':') && !host.startsWith('[')) "[$host]" else host
+}
+
+
+// Build 2211: core v26.12.15 removed allowInsecure and the
+// http/quic transports; a stored xhttp extra carrying them
+// (downloadSettings) must not reject the whole config.
+private fun normalizeExtra(value: Any?): Any? = when (value) {
+    is JSONObject -> {
+        val out = JSONObject()
+        val keys = value.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            if (k == "allowInsecure") {
+                if (value.optBoolean(k) &&
+                    value.opt("serverName") is String &&
+                    value.opt("verifyPeerCertByName") !is String
+                ) {
+                    out.put("verifyPeerCertByName", value.optString("serverName"))
+                }
+                continue
+            }
+            if (k == "network" &&
+                value.optString(k) in setOf("http", "h2", "quic")
+            ) {
+                out.put("network", "xhttp")
+                continue
+            }
+            if (k == "httpSettings" || k == "quicSettings") {
+                val old = value.optJSONObject(k)
+                val xh = JSONObject()
+                    .put("path", old?.optString("path")?.ifBlank { null } ?: "/")
+                    .put("mode", "stream-one")
+                val host = old?.opt("host")
+                when (host) {
+                    is String -> if (host.isNotBlank()) xh.put("host", host)
+                    is org.json.JSONArray ->
+                        if (host.length() > 0) xh.put("host", host.optString(0))
+                }
+                old?.optJSONObject("headers")?.let { xh.put("headers", it) }
+                val existing = normalizeExtra(value.optJSONObject("xhttpSettings")) as? JSONObject
+                if (existing != null) {
+                    val ek = existing.keys()
+                    while (ek.hasNext()) {
+                        val key = ek.next()
+                        xh.put(key, existing.opt(key))
+                    }
+                }
+                out.put("xhttpSettings", xh)
+                continue
+            }
+            if (k == "tcpSettings") {
+                val type = value.optJSONObject(k)
+                    ?.optJSONObject("header")?.optString("type")
+                if (type != null && type != "http" && type != "none") continue
+            }
+            if (k == "xhttpSettings") {
+                val converted = out.optJSONObject("xhttpSettings")
+                val normalized = normalizeExtra(value.opt(k)) as? JSONObject
+                if (converted != null && normalized != null) {
+                    val merged = JSONObject()
+                    val ck = converted.keys()
+                    while (ck.hasNext()) {
+                        val key = ck.next()
+                        merged.put(key, converted.opt(key))
+                    }
+                    val nk = normalized.keys()
+                    while (nk.hasNext()) {
+                        val key = nk.next()
+                        merged.put(key, normalized.opt(key))
+                    }
+                    out.put(k, merged)
+                    continue
+                }
+            }
+            if (k == "verifyPeerCertByName" && value.opt(k) !is String) {
+                continue
+            }
+            out.put(k, normalizeExtra(value.opt(k)))
+        }
+        out
+    }
+    is org.json.JSONArray -> {
+        val out = org.json.JSONArray()
+        for (i in 0 until value.length()) out.put(normalizeExtra(value.opt(i)))
+        out
+    }
+    else -> value
 }

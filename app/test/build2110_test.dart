@@ -151,8 +151,7 @@ void main() {
       // The stored hostname stays the dialed address (the
       // core replaces it with a pinned IP at dial time via
       // the hosts entry + the strategy — v2rayNG's shape).
-      final vnext = (proxy['settings']['vnext'] as List).first
-          as Map<String, dynamic>;
+      final vnext = proxy['settings'] as Map<String, dynamic>;
       expect(vnext['address'], 'free.example.net');
       final hosts = (config['dns'] as Map<String, dynamic>)['hosts']
           as Map<String, dynamic>;

@@ -413,7 +413,7 @@ class _ConditionRow extends StatelessWidget {
   final VoidCallback onRemove;
 
   String get _hint => switch (condition.kind) {
-    RuleConditionKind.domain => 'example.com, geosite:ir',
+    RuleConditionKind.domain => 'example.com, geosite:category-ir',
     RuleConditionKind.ip => '203.0.113.0/24, geoip:private',
     RuleConditionKind.port => '443 or 1000-2000',
     RuleConditionKind.network => 'tcp, udp',

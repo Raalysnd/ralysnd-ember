@@ -447,6 +447,17 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // as absent before, so a config-JSON import silently
       // lost the dial shaping its source carried. A
       // non-string value reads as absent, never a throw.
+      final multiplex = settings['multiplex'];
+      if (multiplex is Map &&
+          (protocol == 'vless' || protocol == 'vmess')) {
+        if (multiplex['enabled'] == false) {
+          profile.muxOverride = 'off';
+        } else {
+          profile.muxOverride = 'on';
+          final c = multiplex['concurrency'];
+          if (c is num && c > 0) profile.muxConcurrency = c.toInt().clamp(1, 16);
+        }
+      }
       final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
       final rawDialMode = sockopt?['dialMode'];
       if (rawDialMode is String) profile.dialMode = rawDialMode;
@@ -457,6 +468,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         // Build 2149 (diagnosis D3): a raw JSON's own
         // allowInsecure is honoured like a link's.
         if (tls['allowInsecure'] == true) profile.allowInsecure = true;
+        // 2211: verifyPeerCertByName is allowInsecure's
+        // successor shape; its presence imports as the flag.
+        if (tls['verifyPeerCertByName'] is String &&
+            (tls['verifyPeerCertByName'] as String).isNotEmpty) {
+          profile.allowInsecure = true;
+          profile.verifyPeerCertByName =
+              tls['verifyPeerCertByName'] as String;
+        }
         profile.fingerprint = tls['fingerprint'] as String? ?? '';
         // TLS certificate pin (build 2047): a raw core JSON
         // carrying a valid pin keeps it; anything else reads as
@@ -511,10 +530,19 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       final httpupgrade = (stream['httpupgradeSettings'] as Map?)
           ?.cast<String, dynamic>();
       if (httpupgrade != null) {
+        profile.host = httpupgrade['host'] as String? ?? profile.host;
+        profile.path = httpupgrade['path'] as String? ?? profile.path;
         splitHeaders(httpupgrade['headers']);
       }
       final http = (stream['httpSettings'] as Map?)?.cast<String, dynamic>();
       if (http != null) {
+        final h = http['host'];
+        if (h is List && h.isNotEmpty) {
+          profile.host = h.map((e) => e.toString()).join(',');
+        } else if (h is String) {
+          profile.host = h;
+        }
+        profile.path = http['path'] as String? ?? profile.path;
         splitHeaders(http['headers']);
       }
       // XHTTP `extra` (build 2116, audit G-02): a raw core
@@ -522,6 +550,9 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // the same field the link route stores.
       final xhttp = (stream['xhttpSettings'] as Map?)?.cast<String, dynamic>();
       if (xhttp != null) {
+        profile.host = xhttp['host'] as String? ?? profile.host;
+        profile.path = xhttp['path'] as String? ?? profile.path;
+        profile.mode = xhttp['mode'] as String? ?? profile.mode;
         final extraRaw = xhttp['extra'];
         if (extraRaw is Map) {
           profile.xhttpExtra = jsonEncode(extraRaw);
@@ -550,20 +581,23 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
     switch (protocol) {
       case 'vless':
       case 'vmess':
-        final vnext = _firstMap(settings['vnext']);
-        if (vnext == null) continue;
-        final user = _firstMap(vnext['users']);
+        // Build 2211: flat settings (core v26.12.15) first,
+        // legacy vnext tolerated on import.
+        final vnext = _firstMap(settings['vnext']) ?? settings;
+        final user = _firstMap(vnext['users']) ?? settings;
         final profile = base(
           protocol == 'vless' ? Protocol.vless : Protocol.vmess,
         );
         profile.address = vnext['address'] as String? ?? '';
         profile.port = _jsonPort(vnext['port'], 443);
-        profile.uuidOrPassword = user?['id'] as String? ?? '';
-        profile.flow = user?['flow'] as String? ?? '';
+        profile.uuidOrPassword = user['id'] as String? ?? '';
+        profile.flow = user['flow'] as String? ?? '';
+        profile.aid = (user['alterId'] as num?)?.toInt() ?? 0;
+        profile.scy = user['security'] as String? ?? '';
         // VLESS Encryption (build 2046): a raw core JSON carrying
         // a valid encryption value keeps it; anything else reads
         // as no encryption, as before.
-        final rawEncryption = user?['encryption'];
+        final rawEncryption = user['encryption'];
         if (rawEncryption is String &&
             rawEncryption != 'none' &&
             isValidVlessEncryption(rawEncryption)) {
@@ -572,8 +606,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         return profile;
       case 'trojan':
       case 'shadowsocks':
-        final server = _firstMap(settings['servers']);
-        if (server == null) continue;
+        final server = _firstMap(settings['servers']) ?? settings;
         final profile = base(
           protocol == 'trojan' ? Protocol.trojan : Protocol.shadowsocks,
         );
@@ -583,26 +616,24 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         profile.method = server['method'] as String? ?? '';
         return profile;
       case 'socks':
-        final server = _firstMap(settings['servers']);
-        if (server == null) continue;
+        final server = _firstMap(settings['servers']) ?? settings;
         final profile = base(Protocol.socks);
         profile.address = server['address'] as String? ?? '';
         profile.port = _jsonPort(server['port'], 1080);
-        final user = _firstMap(server['users']);
-        profile.username = user?['user'] as String? ?? '';
-        profile.uuidOrPassword = user?['pass'] as String? ?? '';
+        final user = _firstMap(server['users']) ?? server;
+        profile.username = user['user'] as String? ?? '';
+        profile.uuidOrPassword = user['pass'] as String? ?? '';
         return profile;
       case 'http':
         // HTTP outbound (build 2057, audit §6 codec drop): the
         // same server/user shape as SOCKS.
-        final server = _firstMap(settings['servers']);
-        if (server == null) continue;
+        final server = _firstMap(settings['servers']) ?? settings;
         final profile = base(Protocol.http);
         profile.address = server['address'] as String? ?? '';
         profile.port = _jsonPort(server['port'], 8080);
-        final user = _firstMap(server['users']);
-        profile.username = user?['user'] as String? ?? '';
-        profile.uuidOrPassword = user?['pass'] as String? ?? '';
+        final user = _firstMap(server['users']) ?? server;
+        profile.username = user['user'] as String? ?? '';
+        profile.uuidOrPassword = user['pass'] as String? ?? '';
         return profile;
       case 'wireguard':
         // Build 2095 (fourth-pass audit 3.7): the JSON
@@ -813,6 +844,13 @@ void _applyTransport(Profile p, Map<String, String> q) {
   }
   final mux = q['mux'];
   if (mux == 'on' || mux == 'off') p.muxOverride = mux!;
+  final vcn = q['vcn'];
+  if (vcn != null && vcn.isNotEmpty) {
+    p.verifyPeerCertByName = vcn;
+    p.allowInsecure = true;
+  }
+  final muxConc = int.tryParse(q['muxConcurrency'] ?? '');
+  if (muxConc != null && muxConc > 0) p.muxConcurrency = muxConc.clamp(1, 16);
   // For QUIC transport the `security` parameter is the QUIC
   // security (none / aes-128-gcm / chacha20-poly1305), not the
   // stream security — it is read into host/path below (build
@@ -1840,6 +1878,14 @@ Profile? _vmess(String link) {
     }
     final vmessMux = j['mux'];
     if (vmessMux == 'on' || vmessMux == 'off') p.muxOverride = vmessMux;
+    if (j['vcn'] is String && (j['vcn'] as String).isNotEmpty) {
+      p.verifyPeerCertByName = j['vcn'] as String;
+      p.allowInsecure = true;
+    }
+    final vmessMuxConc = j['muxConcurrency'];
+    if (vmessMuxConc is num && vmessMuxConc > 0) {
+      p.muxConcurrency = vmessMuxConc.toInt().clamp(1, 16);
+    }
     return p.address.isEmpty ? null : p;
   } catch (_) {
     return null;

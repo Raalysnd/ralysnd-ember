@@ -274,7 +274,7 @@ void main() {
           .cast<Map<String, dynamic>>();
       final under = outbounds.firstWhere((o) => o['tag'] == olcrtcUnderlayTag);
       expect(under['protocol'], 'socks');
-      final server = ((under['settings'] as Map)['servers'] as List).first;
+      final server = (under['settings'] as Map);
       expect(server, {'address': '127.0.0.1', 'port': olcrtcListenPort});
       final proxy = outbounds.firstWhere((o) => o['tag'] == 'proxy');
       expect(
@@ -394,7 +394,7 @@ void main() {
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      expect(read('pubspec.yaml'), contains('version: 2.2.0+2210'));
+      expect(read('pubspec.yaml'), contains('version: 2.2.0+2211'));
     });
 
     test('the Kotlin helper is staged on the mirrored port', () {

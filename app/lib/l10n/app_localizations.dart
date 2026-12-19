@@ -2700,7 +2700,7 @@ abstract class AppLocalizations {
   /// No description provided for @allowInsecure.
   ///
   /// In en, this message translates to:
-  /// **'Allow insecure (skip certificate check)'**
+  /// **'Allow insecure (name check only on Xray; pin for self-signed)'**
   String get allowInsecure;
 
   /// No description provided for @autoRotation.
@@ -3108,7 +3108,7 @@ abstract class AppLocalizations {
   /// No description provided for @muxSub.
   ///
   /// In en, this message translates to:
-  /// **'Multiplexes VLESS, VMess, Trojan and Shadowsocks connections over one tunnel'**
+  /// **'Multiplexes VLESS and VMess connections over one tunnel'**
   String get muxSub;
 
   /// No description provided for @navSubscriptions.
@@ -4432,7 +4432,7 @@ abstract class AppLocalizations {
   /// No description provided for @emberSettingsAppliesToVlessVmess.
   ///
   /// In en, this message translates to:
-  /// **'{muxSub} Applies to VLESS, VMess, Trojan and Shadowsocks configs.'**
+  /// **'{muxSub} Applies to VLESS and VMess configs.'**
   String emberSettingsAppliesToVlessVmess(String muxSub);
 
   /// No description provided for @emberSettingsAppliesToWireguardLantern.

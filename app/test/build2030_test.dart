@@ -282,7 +282,7 @@ void main() {
       final under = outboundByTag(c, 'warp-underlay');
       expect(under['protocol'], 'socks');
       final server =
-          ((under['settings'] as Map)['servers'] as List).first as Map;
+          (under['settings'] as Map);
       expect(server['address'], '127.0.0.1');
       expect(server['port'], 20850);
       // The exit-node carries the WARP profile's shaping.

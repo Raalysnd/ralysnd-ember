@@ -323,8 +323,7 @@ void main() {
       );
       final out = (cfg['outbounds'] as List).first as Map<String, dynamic>;
       expect(out['protocol'], 'socks');
-      final server = ((out['settings'] as Map)['servers'] as List).single
-          as Map<String, dynamic>;
+      final server = out['settings'] as Map<String, dynamic>;
       expect(server['address'], '127.0.0.1');
       expect(server['port'], singBoxListenPort);
       // The 2049 invariant stamped the IPv4-only dial strategy

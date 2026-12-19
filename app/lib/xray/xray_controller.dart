@@ -22,6 +22,7 @@ import '../net/service_check.dart';
 import '../net/tcp_ping.dart';
 import '../psiphon/psiphon_platform.dart';
 import 'config_builder.dart';
+import 'tls_cert_pin.dart';
 import 'diagnostics.dart';
 import 'effective_json.dart';
 import 'problem_report.dart';
@@ -18267,10 +18268,7 @@ class XrayController extends ChangeNotifier {
     // the sidecar degradation for every sidecar kind.)
     if (settings.muxEnabled &&
         p.muxOverride != 'off' &&
-        (p.protocol == Protocol.vless ||
-            p.protocol == Protocol.vmess ||
-            p.protocol == Protocol.trojan ||
-            p.protocol == Protocol.shadowsocks)) {
+        (p.protocol == Protocol.vless || p.protocol == Protocol.vmess)) {
       return false;
     }
     if (settings.fragmentEnabled &&
@@ -19968,10 +19966,37 @@ class XrayController extends ChangeNotifier {
         ok: false,
       );
     }
-    // Build 2116 (audit G-16): a TCP header type the core
-    // cannot emit used to be dropped silently; the ones it
-    // can emit are in the config now (config_builder), and
-    // the rest are journaled here.
+    // Build 2211: core v26.12.15 rejects TCP header
+    // camouflage; it is omitted and journaled here.
+    if ((p.protocol == Protocol.socks || p.protocol == Protocol.http) &&
+        p.username.isEmpty &&
+        p.uuidOrPassword.isNotEmpty &&
+        !concordServed(p)) {
+      diagnostics.add(
+        'xray',
+        'This profile has a password but no username; the '
+            'core cannot authenticate without a username, so '
+            'the password is not used to log in.',
+        ok: false,
+      );
+    }
+    // Build 2211 (M-2): core v26.12.15 removed allowInsecure;
+    // verifyPeerCertByName does not skip verification, so a
+    // self-signed profile on the Xray path is journaled, never
+    // silently presented as insecure-allowed.
+    if (p.allowInsecure &&
+        p.security == 'tls' &&
+        !isValidTlsCertPin(p.tlsCertPin) &&
+        !isValidTlsCertPin(p.fingerprint) &&
+        !concordServed(p)) {
+      diagnostics.add(
+        'xray',
+        'Allow insecure cannot skip certificate verification '
+            'on this core; the certificate is still checked. '
+            'Use a certificate pin for a self-signed server.',
+        ok: false,
+      );
+    }
     if (p.hasUnappliedTcpHeader) {
       diagnostics.add(
         'xray',

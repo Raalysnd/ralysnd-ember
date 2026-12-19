@@ -428,7 +428,7 @@
   "addressRequired": "Enter the server address.",
   "allServers": "All servers",
   "allSettings": "All settings",
-  "allowInsecure": "Allow insecure (skip certificate check)",
+  "allowInsecure": "Allow insecure (name check only on Xray; pin for self-signed)",
   "autoRotation": "Auto-rotation",
   "backupData": "Back up V2Ray data",
   "blockDomains": "Blocked domains (direct block list)",

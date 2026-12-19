@@ -210,8 +210,7 @@ void main() {
       expect(underlay, hasLength(1));
       expect(underlay.single['protocol'], 'socks');
       final servers =
-          ((underlay.single['settings'] as Map)['servers'] as List).single
-              as Map;
+          (underlay.single['settings'] as Map);
       expect(servers['address'], '127.0.0.1');
       expect(servers['port'], zapretListenPort);
       // The proxy outbound is chained: it names the underlay

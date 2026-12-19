@@ -152,16 +152,16 @@ void main() {
   });
 
   group('B2-5 TCP header camouflage (G-16)', () {
-    test('srtp is emitted as a bare header block', () {
-      final s = streamOf(vless(headerType: 'srtp'));
-      expect(s['tcpSettings'], {
-        'header': {'type': 'srtp'},
-      });
+    test('srtp is omitted (core v26.12.15 rejects it) and flagged', () {
+      final p = vless(headerType: 'srtp');
+      expect(p.hasUnappliedTcpHeader, isTrue);
+      expect(streamOf(p).containsKey('tcpSettings'), isFalse);
     });
 
-    test('wechat maps to the core name wechat-video', () {
-      final s = streamOf(vless(headerType: 'wechat'));
-      expect((s['tcpSettings'] as Map)['header'], {'type': 'wechat-video'});
+    test('wechat is omitted and flagged', () {
+      final p = vless(headerType: 'wechat');
+      expect(p.hasUnappliedTcpHeader, isTrue);
+      expect(streamOf(p).containsKey('tcpSettings'), isFalse);
     });
 
     test('an unemittable type is flagged and not emitted', () {

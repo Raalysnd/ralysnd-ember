@@ -659,6 +659,7 @@ class ArenaRacePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     val ob = outbounds.optJSONObject(i) ?: continue
                     if (ob.optString("tag") != "proxy") continue
                     val settings = ob.optJSONObject("settings") ?: continue
+                    if (settings.has("address")) settings.put("address", address)
                     val vnext = settings.optJSONArray("vnext")
                     if (vnext != null) {
                         for (j in 0 until vnext.length()) {

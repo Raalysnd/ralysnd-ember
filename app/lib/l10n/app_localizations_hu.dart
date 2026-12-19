@@ -1521,7 +1521,7 @@ class AppLocalizationsHu extends AppLocalizations {
   String get allSettings => 'All settings';
 
   @override
-  String get allowInsecure => 'Allow insecure (skip certificate check)';
+  String get allowInsecure => 'Allow insecure (name check only on Xray; pin for self-signed)';
 
   @override
   String get autoRotation => 'Auto-rotation';
@@ -2505,7 +2505,7 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String emberSettingsAppliesToVlessVmess(String muxSub) {
-    return '$muxSub Applies to VLESS, VMess, Trojan and Shadowsocks configs.';
+    return '$muxSub Applies to VLESS and VMess configs.';
   }
 
   @override

@@ -399,21 +399,17 @@ void main() {
       expect(back.scy, 'aes-128-gcm');
       expect(back.echConfigList, 'example-ech-list');
       final out = buildOutbound(back, XraySettings());
-      final users =
-          (((out!['settings'] as Map)['vnext'] as List).first as Map)['users']
-              as List;
-      expect((users.first as Map)['alterId'], 64);
-      expect((users.first as Map)['security'], 'aes-128-gcm');
+      final users = (out!['settings'] as Map).cast<String, dynamic>();
+      expect(users['alterId'], 64);
+      expect(users['security'], 'aes-128-gcm');
     });
 
     test('VMess defaults still build exactly as before', () {
       final p = _base(Protocol.vmess);
       final out = buildOutbound(p, XraySettings());
-      final users =
-          (((out!['settings'] as Map)['vnext'] as List).first as Map)['users']
-              as List;
-      expect((users.first as Map)['alterId'], 0);
-      expect((users.first as Map)['security'], 'auto');
+      final users = (out!['settings'] as Map).cast<String, dynamic>();
+      expect(users['alterId'], 0);
+      expect(users['security'], 'auto');
     });
 
     test('TUIC ALPN survives a share round-trip', () {
@@ -446,10 +442,11 @@ void main() {
       expect(p!.network, 'quic');
       expect(p.security, isEmpty);
       final out = buildOutbound(p, XraySettings());
-      final quic =
-          (out!['streamSettings'] as Map)['quicSettings'] as Map;
-      expect(quic['security'], 'aes-128-gcm');
-      expect(quic['key'], 'secret-key');
+      // 2211: quic transport removed in core v26.12.15,
+      // migrated to xhttp stream-one at emit.
+      final stream = out!['streamSettings'] as Map;
+      expect(stream['network'], 'xhttp');
+      expect((stream['xhttpSettings'] as Map)['mode'], 'stream-one');
       final back = parseLink(profileToLink(p));
       expect(back, isNotNull);
       expect(back!.host, 'aes-128-gcm');
@@ -516,8 +513,8 @@ void main() {
       expect(back.username, isEmpty);
       final out = buildOutbound(back, XraySettings());
       final servers =
-          ((out!['settings'] as Map)['servers'] as List).first as Map;
-      expect((servers['users'] as List).first['pass'], 'secret-pass');
+          (out!['settings'] as Map);
+      expect(servers['pass'], 'secret-pass');
     });
   });
 

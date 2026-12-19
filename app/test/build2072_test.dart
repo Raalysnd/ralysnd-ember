@@ -220,7 +220,7 @@ void main() {
       );
       expect(under['protocol'], 'socks');
       final server =
-          ((under['settings'] as Map)['servers'] as List).first as Map;
+          (under['settings'] as Map);
       expect(server['address'], '127.0.0.1');
       expect(server['port'], dnsttListenPort);
       final proxy = outbounds.first;

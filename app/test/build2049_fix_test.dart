@@ -101,7 +101,7 @@ void main() {
       final proxy = outboundByTag(cfg, 'proxy');
       expect(sockoptOf(proxy)['domainStrategy'], isNull);
       final vnext =
-          ((proxy['settings'] as Map)['vnext'] as List).first as Map;
+          (proxy['settings'] as Map);
       expect(vnext['address'], 'node.example.com');
       final stream = proxy['streamSettings'] as Map;
       expect((stream['tlsSettings'] as Map)['serverName'], 'cdn.example.com');
@@ -172,7 +172,7 @@ void main() {
         wsProfile(address: '2001:db8::10'),
         XraySettings(),
       );
-      final vnext = ((out!['settings'] as Map)['vnext'] as List).first as Map;
+      final vnext = (out!['settings'] as Map);
       expect(vnext['address'], '2001:db8::10');
     });
 
@@ -181,7 +181,7 @@ void main() {
         wsProfile(address: '203.0.113.7'),
         XraySettings(),
       );
-      final vnext = ((out!['settings'] as Map)['vnext'] as List).first as Map;
+      final vnext = (out!['settings'] as Map);
       expect(vnext['address'], '203.0.113.7');
     });
 

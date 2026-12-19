@@ -941,8 +941,7 @@ void main() {
       // The overlay SOCKS outbound leads, wearing 'proxy'.
       expect(outs.first['tag'], 'proxy');
       expect(outs.first['protocol'], 'socks');
-      final servers = ((outs.first['settings'] as Map)['servers'] as List)
-          .cast<Map>();
+      final servers = [outs.first['settings'] as Map];
       expect(servers.single['address'], '127.0.0.1');
       expect(servers.single['port'], warpSessionPort);
       // The real proxy outbound is retagged ember-exit.

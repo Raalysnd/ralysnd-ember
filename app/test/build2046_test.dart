@@ -63,8 +63,7 @@ Map<String, dynamic> vlessUserOf(Profile p) {
   final outbounds = cfg['outbounds'] as List;
   final proxy = outbounds.first as Map<String, dynamic>;
   final settings = proxy['settings'] as Map<String, dynamic>;
-  final vnext = (settings['vnext'] as List).first as Map<String, dynamic>;
-  return (vnext['users'] as List).first as Map<String, dynamic>;
+  return settings;
 }
 
 void main() {

@@ -101,9 +101,7 @@ void main() {
     test('the REALITY half of the shape survives generation (M2)', () {
       final config = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
       final proxy = outboundByTag(config, 'proxy');
-      final vnext =
-          (proxy['settings']['vnext'] as List).first as Map<String, dynamic>;
-      final user = (vnext['users'] as List).first as Map<String, dynamic>;
+      final user = proxy['settings'] as Map<String, dynamic>;
       expect(user['flow'], 'xtls-rprx-vision');
       final stream = proxy['streamSettings'] as Map<String, dynamic>;
       expect(stream['security'], 'reality');
@@ -160,8 +158,7 @@ void main() {
     test('the server domain stays in the outbound (D6 parity)', () {
       final config = decode(buildTunnelConfig(hostnameVless(), XraySettings()));
       final proxy = outboundByTag(config, 'proxy');
-      final vnext =
-          (proxy['settings']['vnext'] as List).first as Map<String, dynamic>;
+      final vnext = proxy['settings'] as Map<String, dynamic>;
       expect(
         vnext['address'],
         'free.example.net',

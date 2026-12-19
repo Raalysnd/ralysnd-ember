@@ -877,9 +877,7 @@ void main() {
           (cfg['dns'] as Map<String, dynamic>)['hosts']
               as Map<String, dynamic>;
       expect(hosts.containsKey('free.example.net'), isFalse);
-      final vnext =
-          (proxy['settings'] as Map<String, dynamic>)['vnext'] as List;
-      expect((vnext.first as Map)['address'], 'free.example.net');
+      expect((proxy['settings'] as Map)['address'], 'free.example.net');
     });
 
     test('D3: trojan/vless links honour allowInsecure; the '
@@ -925,7 +923,8 @@ void main() {
           (proxyOutbound(cfg)['streamSettings']
                   as Map<String, dynamic>)['tlsSettings']
               as Map<String, dynamic>;
-      expect(tls['allowInsecure'], isTrue);
+      expect(tls.containsKey('allowInsecure'), isFalse);
+      expect(tls['verifyPeerCertByName'], isNotNull);
       final plain = Profile(
         id: 'd3b',
         name: 'Plain',

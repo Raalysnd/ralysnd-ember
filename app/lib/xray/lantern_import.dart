@@ -352,10 +352,10 @@ Profile? _xrayShadowsocks(
 ) {
   final settings = (outbound['settings'] as Map?)?.cast<String, dynamic>();
   final servers = settings?['servers'];
-  if (servers is! List || servers.isEmpty || servers.first is! Map) {
-    return null;
-  }
-  final server = (servers.first as Map).cast<String, dynamic>();
+  final server = (servers is List && servers.isNotEmpty && servers.first is Map)
+      ? (servers.first as Map).cast<String, dynamic>()
+      : settings;
+  if (server == null) return null;
   final address = server['address'] as String? ?? '';
   final port = (server['port'] as num?)?.toInt() ?? 0;
   final method = server['method'] as String? ?? '';

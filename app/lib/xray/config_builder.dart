@@ -116,7 +116,13 @@ Map<String, dynamic> _streamSettings(
       tls['fingerprint'] = fp;
     }
     // Build 2149 (diagnosis D3): the link's own flag only.
-    if (p.allowInsecure) tls['allowInsecure'] = true;
+    // Build 2211: core v26.12.15 removed allowInsecure (code 23);
+    // verifyPeerCertByName is its loadable successor.
+    if (p.allowInsecure && effectivePin.isEmpty) {
+      tls['verifyPeerCertByName'] = p.verifyPeerCertByName.isNotEmpty
+          ? p.verifyPeerCertByName
+          : tls['serverName'];
+    }
     // A stored ECH config list (build 2033, from the link's
     // `ech` parameter) applies as written; the anti-filter ECH
     // shape, when also on, replaces it with its own source in
@@ -192,17 +198,22 @@ Map<String, dynamic> _streamSettings(
       };
     case 'http':
     case 'h2':
-      final h = <String, dynamic>{};
-      if (p.host.isNotEmpty) {
-        h['host'] = p.host.split(',').map((e) => e.trim()).toList();
-      }
-      if (p.path.isNotEmpty) h['path'] = p.path;
-      // Extra per-transport headers (build 2116, G-17).
+    case 'quic':
+      // Build 2211: core v26.12.15 removed http/h2/quic
+      // transports; migrated to XHTTP stream-one (core's
+      // own migration direction), profile fields preserved.
+      stream['network'] = 'xhttp';
+      final h = <String, dynamic>{
+        'path': p.network == 'quic' || p.path.isEmpty ? '/' : p.path,
+        'mode': 'stream-one',
+      };
+      final firstHost = p.host.split(',').first.trim();
+      if (firstHost.isNotEmpty && p.network != 'quic') h['host'] = firstHost;
       final httpHeaders = storedJsonObject(p.transportHeaders);
       if (httpHeaders != null && httpHeaders.isNotEmpty) {
         h['headers'] = httpHeaders;
       }
-      stream['httpSettings'] = h;
+      stream['xhttpSettings'] = h;
     case 'httpupgrade':
       final hu = <String, dynamic>{'path': p.path.isEmpty ? '/' : p.path};
       if (p.host.isNotEmpty) hu['host'] = p.host;
@@ -221,7 +232,8 @@ Map<String, dynamic> _streamSettings(
       // fields the editor edits). A value that is not a
       // JSON object is ignored, never fatal.
       final x = <String, dynamic>{
-        ...?storedJsonObject(p.xhttpExtra),
+        ...?(normalizeMixinShapes(storedJsonObject(p.xhttpExtra))
+            as Map<String, dynamic>?),
         'path': p.path.isEmpty ? '/' : p.path,
         'mode': p.mode.isEmpty ? 'auto' : p.mode,
       };
@@ -238,17 +250,6 @@ Map<String, dynamic> _streamSettings(
         'writeBufferSize': 2,
         'header': {'type': p.headerType.isEmpty ? 'none' : p.headerType},
         if (p.path.isNotEmpty) 'seed': p.path,
-      };
-    case 'quic':
-      // The QUIC security/key (build 2057, audit §6 codec drop):
-      // the parser reads the standard link parameters
-      // `security`/`key` into host/path, so they land here. A
-      // profile stored before that fix still reads its legacy
-      // host/path values the same way.
-      stream['quicSettings'] = {
-        'security': p.host.isEmpty ? 'none' : p.host,
-        'key': p.path,
-        'header': {'type': p.headerType.isEmpty ? 'none' : p.headerType},
       };
     case 'tcp':
       if (p.headerType == 'http') {
@@ -272,18 +273,6 @@ Map<String, dynamic> _streamSettings(
               },
             },
           },
-        };
-      } else if (p.tcpHeaderType != null) {
-        // TCP header camouflage beyond http (build 2116,
-        // audit G-16): the stored types the core accepts
-        // (the same registry KCP/QUIC already emit raw),
-        // as a bare header block. Builds ≤2115 silently
-        // ignored them — the profile ran as plain TCP.
-        // A type the core cannot emit stays unemitted
-        // and is journaled at connect instead
-        // (Profile.hasUnappliedTcpHeader).
-        stream['tcpSettings'] = {
-          'header': {'type': p.tcpHeaderType},
         };
       }
   }
@@ -403,11 +392,7 @@ const chainExitTag = bypassWarpOutboundTag;
 Map<String, dynamic> _warpOverlayOutbound() => {
   'tag': 'proxy',
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': warpSessionPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': warpSessionPort},
 };
 
 /// The Warp underlay outbound: the EmberWarp core's local
@@ -416,11 +401,7 @@ Map<String, dynamic> _warpOverlayOutbound() => {
 Map<String, dynamic> _warpUnderlayOutbound() => {
   'tag': warpUnderlayTag,
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': warpSessionPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': warpSessionPort},
 };
 
 /// The chain's exit node (build 2030): a freedom outbound
@@ -493,11 +474,7 @@ Map<String, dynamic> _warpSecondaryInbound(XraySettings s) => {
 Map<String, dynamic> _psiphonUnderlayOutbound() => {
   'tag': psiphonUnderlayTag,
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': psiphonSocksPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': psiphonSocksPort},
 };
 
 /// The DNSTT underlay's tag (build 2072).
@@ -513,11 +490,7 @@ const dnsttUnderlayTag = 'dnstt-underlay';
 Map<String, dynamic> _dnsttUnderlayOutbound() => {
   'tag': dnsttUnderlayTag,
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': dnsttListenPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': dnsttListenPort},
 };
 
 /// The OLCRTC underlay's tag (build 2134).
@@ -534,11 +507,7 @@ const olcrtcUnderlayTag = 'olcrtc-underlay';
 Map<String, dynamic> _olcrtcUnderlayOutbound() => {
   'tag': olcrtcUnderlayTag,
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': olcrtcListenPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': olcrtcListenPort},
 };
 
 /// The Zapret underlay's tag (build 2127, H1).
@@ -555,11 +524,7 @@ const zapretUnderlayTag = 'zapret-underlay';
 Map<String, dynamic> _zapretUnderlayOutbound() => {
   'tag': zapretUnderlayTag,
   'protocol': 'socks',
-  'settings': {
-    'servers': [
-      {'address': '127.0.0.1', 'port': zapretListenPort},
-    ],
-  },
+  'settings': {'address': '127.0.0.1', 'port': zapretListenPort},
 };
 
 /// The dedicated outbound the ECH config lookup rides
@@ -707,18 +672,13 @@ Map<String, dynamic> sidecarProxyOutbound(int port, [XraySettings? s]) => {
   'tag': 'proxy',
   'protocol': 'socks',
   'settings': {
-    'servers': [
-      {
-        'address': '127.0.0.1',
-        'port': port,
-        if (s != null &&
-            s.inboundAuthReady &&
-            authedSidecarPorts.contains(port))
-          'users': [
-            {'user': s.inboundAuthUser, 'pass': s.inboundAuthPass},
-          ],
+    'address': '127.0.0.1',
+    'port': port,
+    if (s != null && s.inboundAuthReady && authedSidecarPorts.contains(port))
+      ...{
+        'user': s.inboundAuthUser,
+        'pass': s.inboundAuthPass,
       },
-    ],
   },
 };
 
@@ -764,25 +724,12 @@ Map<String, dynamic>? buildOutbound(
 }) {
   final out = <String, dynamic>{'tag': 'proxy'};
 
-  Map<String, dynamic> muxPart() {
-    // Build 2095 (V2Ray journey audit #27): the profile's
-    // own override wins over the global setting — 'on'
-    // forces mux, 'off' forbids it, '' inherits. Eligibility
-    // is unchanged.
-    final eligible =
-        p.protocol == Protocol.vless ||
-        p.protocol == Protocol.vmess ||
-        p.protocol == Protocol.trojan ||
-        p.protocol == Protocol.shadowsocks;
-    if (!eligible) return const <String, dynamic>{};
-    final on =
-        p.muxOverride == 'on' || (p.muxOverride != 'off' && s.muxEnabled);
-    return on
-        ? {
-            'mux': {'enabled': true, 'concurrency': s.muxConcurrency},
-          }
-        : const <String, dynamic>{};
-  }
+  // Build 2211: legacy outbound mux is ignored by core
+  // v26.12.15; settings.multiplex (vless/vmess only) is
+  // the live shape. Presence enables it.
+  bool muxOn() =>
+      (p.protocol == Protocol.vless || p.protocol == Protocol.vmess) &&
+      (p.muxOverride == 'on' || (p.muxOverride != 'off' && s.muxEnabled));
 
   switch (p.protocol) {
     case Protocol.ssh:
@@ -881,7 +828,8 @@ Map<String, dynamic>? buildOutbound(
           // Build 2149 (diagnosis D3): the link's own
           // insecure flag, as v2rayNG emits it — only when
           // the profile carries it.
-          if (p.allowInsecure) 'allowInsecure': true,
+          if (p.allowInsecure && hyPin.isEmpty)
+            'verifyPeerCertByName': hy2Sni,
           'alpn': ['h3'],
           if (hyPin.isNotEmpty) 'pinnedPeerCertSha256': hyPin,
           if (p.echConfigList.isNotEmpty) 'echConfigList': p.echConfigList,
@@ -942,45 +890,41 @@ Map<String, dynamic>? buildOutbound(
       return out;
     case Protocol.vless:
       out['protocol'] = 'vless';
+      // Build 2211: core v26.12.15 REMOVED settings.vnext;
+      // flat settings only (code 23 otherwise, device-proven).
       out['settings'] = {
-        'vnext': [
-          {
-            'address': p.address,
-            'port': p.port,
-            'users': [
-              {
-                'id': p.uuidOrPassword,
+        'address': p.address,
+        'port': p.port,
+        'id': p.uuidOrPassword,
                 // VLESS Encryption (build 2046): the value is
                 // emitted verbatim when set and valid; the core
                 // REQUIRES the field be present, so anything
                 // else — including a corrupt stored value —
                 // becomes 'none', exactly the pre-2046 shape.
-                'encryption': isValidVlessEncryption(p.vlessEncryption)
-                    ? p.vlessEncryption
-                    : 'none',
-                if (p.flow.isNotEmpty) 'flow': p.flow,
-                'level': 0,
-              },
-            ],
-          },
-        ],
+        'encryption': isValidVlessEncryption(p.vlessEncryption)
+            ? p.vlessEncryption
+            : 'none',
+        if (p.flow.isNotEmpty) 'flow': p.flow,
+        'level': 0,
+        if (muxOn()) 'multiplex': {
+              'concurrency': p.muxConcurrency > 0
+                  ? p.muxConcurrency.clamp(1, 16)
+                  : s.muxConcurrency,
+            },
       };
       out['streamSettings'] = _streamSettings(
         p,
         fingerprintOverride: fingerprintOverride,
         preserveGrpcPath: s.grpcPathPreservationEnabled,
       );
-      out.addAll(muxPart());
     case Protocol.vmess:
       out['protocol'] = 'vmess';
+      // Build 2211: core v26.12.15 REMOVED settings.vnext;
+      // flat settings only (code 23 otherwise, device-proven).
       out['settings'] = {
-        'vnext': [
-          {
-            'address': p.address,
-            'port': p.port,
-            'users': [
-              {
-                'id': p.uuidOrPassword,
+        'address': p.address,
+        'port': p.port,
+        'id': p.uuidOrPassword,
                 // VMess aid/scy (build 2057, audit §6 codec
                 // drop): the stored values — the old hardcoded
                 // `alterId: 0, security: 'auto'` failed
@@ -988,51 +932,43 @@ Map<String, dynamic>? buildOutbound(
                 // honoured a non-auto cipher. 0 / '' keep the
                 // old defaults, so older profiles build exactly
                 // as before.
-                'alterId': p.aid,
-                'security': p.scy.isNotEmpty ? p.scy : 'auto',
-                'level': 0,
-              },
-            ],
+        'alterId': p.aid,
+        'security': p.scy.isNotEmpty ? p.scy : 'auto',
+        'level': 0,
+        if (muxOn())
+          'multiplex': {
+            'concurrency': p.muxConcurrency > 0
+                ? p.muxConcurrency.clamp(1, 16)
+                : s.muxConcurrency,
           },
-        ],
       };
       out['streamSettings'] = _streamSettings(
         p,
         fingerprintOverride: fingerprintOverride,
         preserveGrpcPath: s.grpcPathPreservationEnabled,
       );
-      out.addAll(muxPart());
     case Protocol.trojan:
       out['protocol'] = 'trojan';
       out['settings'] = {
-        'servers': [
-          {
-            'address': p.address,
-            'port': p.port,
-            'password': p.uuidOrPassword,
-            'level': 0,
-          },
-        ],
+        'address': p.address,
+        'port': p.port,
+        'password': p.uuidOrPassword,
+        'level': 0,
       };
       out['streamSettings'] = _streamSettings(
         p,
         fingerprintOverride: fingerprintOverride,
         preserveGrpcPath: s.grpcPathPreservationEnabled,
       );
-      out.addAll(muxPart());
     case Protocol.shadowsocks:
       out['protocol'] = 'shadowsocks';
       out['settings'] = {
-        'servers': [
-          {
-            'address': p.address,
-            'port': p.port,
-            'method': p.method,
-            'password': p.uuidOrPassword,
-            'uot': s.enableUdp,
-            'level': 0,
-          },
-        ],
+        'address': p.address,
+        'port': p.port,
+        'method': p.method,
+        'password': p.uuidOrPassword,
+        'uot': s.enableUdp,
+        'level': 0,
       };
       // Build 2049: shadowsocks has no stream layer of its own
       // here, but its server dial needed the IPv4-only strategy
@@ -1059,26 +995,19 @@ Map<String, dynamic>? buildOutbound(
         // Implementing it would mean shipping a plugin runner
         // the core cannot drive — out of scope for a fix build.
       }
-      out.addAll(muxPart());
     case Protocol.socks:
       // Xray's native SOCKS outbound: settings.servers with an
       // optional users array (user/pass — different field names from
       // the trojan/shadowsocks "password"). No stream layer.
       out['protocol'] = 'socks';
       out['settings'] = {
-        'servers': [
-          {
-            'address': p.address,
-            'port': p.port,
+        'address': p.address,
+        'port': p.port,
             // A password-only profile still emits its users
             // array (build 2057, audit §6 codec drop): the old
             // username-only guard dropped the password.
-            if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty)
-              'users': [
-                {'user': p.username, 'pass': p.uuidOrPassword},
-              ],
-          },
-        ],
+        if (p.username.isNotEmpty) 'user': p.username,
+        if (p.uuidOrPassword.isNotEmpty) 'pass': p.uuidOrPassword,
       };
       // Build 2049: same IPv4-only server-dial strategy as the
       // shadowsocks case above — a sockopt-only stream settings.
@@ -1093,19 +1022,13 @@ Map<String, dynamic>? buildOutbound(
       // shape as SOCKS, with the same IPv4-only dial strategy.
       out['protocol'] = 'http';
       out['settings'] = {
-        'servers': [
-          {
-            'address': p.address,
-            'port': p.port,
+        'address': p.address,
+        'port': p.port,
             // A password-only profile still emits its users
             // array (build 2057, audit §6 codec drop): the old
             // username-only guard dropped the password.
-            if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty)
-              'users': [
-                {'user': p.username, 'pass': p.uuidOrPassword},
-              ],
-          },
-        ],
+        if (p.username.isNotEmpty) 'user': p.username,
+        if (p.uuidOrPassword.isNotEmpty) 'pass': p.uuidOrPassword,
       };
       // Build 2081: typed dynamic, same reason as the
       // shadowsocks case above. Build 2101 removes the 2049
@@ -1374,7 +1297,7 @@ const defaultDirectDns = 'https://dns.alidns.com/dns-query';
 /// entries without direct domains either).
 List<String> directRoutedDomains(XraySettings s) => [
   ...s.customDirectDomains,
-  if (s.routingPreset == RoutingPreset.bypassIran) 'geosite:ir',
+  if (s.routingPreset == RoutingPreset.bypassIran) 'geosite:category-ir',
   if (s.routingPreset == RoutingPreset.bypassChina) 'geosite:cn',
 ];
 
@@ -1481,7 +1404,7 @@ String doqFormOf(String dohUrl) {
 /// and the proxy. The proxy's own upstream traffic leaves
 /// under the app UID, which the VPN service excludes from
 /// the TUN, so it never loops into the tunnel it serves.
-const dnsCryptResolverAddress = '127.0.0.1:20530';
+const dnsCryptResolverAddress = 'udp://127.0.0.1:20530';
 
 String primaryResolver(XraySettings s) {
   final base = s.adBlockDoh ? adGuardDohUrl : s.remoteDns;
@@ -1612,17 +1535,32 @@ const dnsGroupMembers = <String>[
 /// entries. Kept beside _routingRules' emission so the two
 /// never drift: custom block list, custom proxy list,
 /// custom direct list, then the preset's domain rule.
+/// Build 2211: geosite:ir does not exist in the bundled
+/// geo data (config load fails); category-ir is the code.
+Map<String, dynamic> _translateRuleDomains(Map<String, dynamic> rule) {
+  final domain = rule['domain'];
+  if (domain is! List) return rule;
+  return {
+    ...rule,
+    'domain': _geoDomains([for (final d in domain) d.toString()]),
+  };
+}
+
+List<String> _geoDomains(List<String> domains) => [
+  for (final d in domains) d == 'geosite:ir' ? 'geosite:category-ir' : d,
+];
+
 List<({List<String> domains, String outbound})> dnsDomainRules(
   XraySettings s,
 ) => [
   if (s.customBlockDomains.isNotEmpty)
-    (domains: s.customBlockDomains, outbound: 'block'),
+    (domains: _geoDomains(s.customBlockDomains), outbound: 'block'),
   if (s.customProxyDomains.isNotEmpty)
-    (domains: s.customProxyDomains, outbound: 'proxy'),
+    (domains: _geoDomains(s.customProxyDomains), outbound: 'proxy'),
   if (s.customDirectDomains.isNotEmpty)
-    (domains: s.customDirectDomains, outbound: 'direct'),
+    (domains: _geoDomains(s.customDirectDomains), outbound: 'direct'),
   if (s.routingPreset == RoutingPreset.bypassIran)
-    (domains: const ['geosite:ir'], outbound: 'direct'),
+    (domains: const ['geosite:category-ir'], outbound: 'direct'),
   if (s.routingPreset == RoutingPreset.bypassChina)
     (domains: const ['geosite:cn'], outbound: 'direct'),
 ];
@@ -2010,16 +1948,16 @@ List<Map<String, dynamic>> _routingRules(
     String out = 'direct',
   }) => {
     'type': 'field',
-    if (domains != null && domains.isNotEmpty) 'domain': domains,
+    if (domains != null && domains.isNotEmpty) 'domain': _geoDomains(domains),
     if (ips != null && ips.isNotEmpty) 'ip': ips,
     'outboundTag': out,
   };
 
   if (s.customBlockDomains.isNotEmpty) {
-    rules.add(rule(domains: s.customBlockDomains, out: 'block'));
+    rules.add(rule(domains: _geoDomains(s.customBlockDomains), out: 'block'));
   }
   if (s.customProxyDomains.isNotEmpty) {
-    rules.add(rule(domains: s.customProxyDomains, out: 'proxy'));
+    rules.add(rule(domains: _geoDomains(s.customProxyDomains), out: 'proxy'));
   }
   if (s.customDirectDomains.isNotEmpty) {
     rules.add(rule(domains: s.customDirectDomains));
@@ -2038,9 +1976,13 @@ List<Map<String, dynamic>> _routingRules(
     try {
       final doc = jsonDecode(s.builderRulesJson);
       if (doc is Map) {
-        rules.addAll(
-          BuilderRuleSet.fromJson(doc.cast<String, dynamic>()).compile().rules,
-        );
+        rules.addAll([
+          for (final r
+              in BuilderRuleSet.fromJson(
+                doc.cast<String, dynamic>(),
+              ).compile().rules)
+            _translateRuleDomains(r),
+        ]);
       }
     } catch (_) {
       // Corrupt builder-rules document: no rules, as if unset.
@@ -2048,11 +1990,12 @@ List<Map<String, dynamic>> _routingRules(
   }
   if (s.serviceExceptionsEnabled) {
     try {
-      rules.addAll(
-        compileServiceExceptions(
+      rules.addAll([
+        for (final r in compileServiceExceptions(
           decodeServiceExceptionPicks(s.serviceExceptionsJson),
-        ),
-      );
+        ))
+          _translateRuleDomains(r),
+      ]);
     } catch (_) {
       // Corrupt picks document: no rules, as if unset.
     }
@@ -2070,7 +2013,7 @@ List<Map<String, dynamic>> _routingRules(
       rules.add(rule(ips: ['geoip:private']));
     case RoutingPreset.bypassIran:
       rules.add(rule(ips: ['geoip:private', 'geoip:ir']));
-      rules.add(rule(domains: ['geosite:ir']));
+      rules.add(rule(domains: ['geosite:category-ir']));
     // Build 2095 (V2Ray journey audit #23): the China
     // mirror of the Iran preset — it existed for one
     // country only, so a user in China had to hand-write

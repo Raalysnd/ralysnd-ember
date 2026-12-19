@@ -70,7 +70,7 @@ void main() {
         jsonDecode(buildTunnelConfig(_v6(), s)) as Map<String, dynamic>;
     final outbounds = (cfg['outbounds'] as List).cast<Map>();
     final proxy = outbounds.firstWhere((o) => o['tag'] == 'proxy');
-    final vnext = ((proxy['settings'] as Map)['vnext'] as List).first as Map;
+    final vnext = (proxy['settings'] as Map);
     expect(vnext['address'], '2001:db8::10');
     final rules = ((cfg['routing'] as Map)['rules'] as List).cast<Map>();
     final blackhole = rules.where(

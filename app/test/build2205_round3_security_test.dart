@@ -165,29 +165,22 @@ void main() {
       final s = _authed();
       for (final port in authedSidecarPorts) {
         final out = sidecarProxyOutbound(port, s);
-        final server = ((out['settings'] as Map)['servers'] as List)
-            .cast<Map>()
-            .single;
-        expect(server['users'], [
-          {'user': s.inboundAuthUser, 'pass': s.inboundAuthPass},
-        ], reason: 'port $port');
+        final server = (out['settings'] as Map);
+        expect(server['user'], s.inboundAuthUser, reason: 'port $port');
+        expect(server['pass'], s.inboundAuthPass, reason: 'port $port');
       }
       // Mieru 20863 / Concord 20868: no proven inbound-auth
       // grammar, nothing presented.
       for (final port in [20863, 20868]) {
         final out = sidecarProxyOutbound(port, s);
-        final server = ((out['settings'] as Map)['servers'] as List)
-            .cast<Map>()
-            .single;
-        expect(server, isNot(contains('users')), reason: 'port $port');
+        final server = (out['settings'] as Map);
+        expect(server, isNot(contains('user')), reason: 'port $port');
       }
       // Auth off: nothing presented anywhere.
       final off = XraySettings()..localProxyAuth = false;
       final out = sidecarProxyOutbound(20862, off);
-      final server = ((out['settings'] as Map)['servers'] as List)
-          .cast<Map>()
-          .single;
-      expect(server, isNot(contains('users')));
+      final server = (out['settings'] as Map);
+      expect(server, isNot(contains('user')));
     });
 
     test('throwaway test config carries the login', () {

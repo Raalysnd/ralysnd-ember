@@ -115,8 +115,8 @@ class TransformAnnotation {
 /// - DNS injection: `_dnsSection` — the whole top-level
 ///   `dns` section (servers, hosts pins, queryStrategy)
 ///   plus `fakedns` when enabled.
-/// - mux application: `buildOutbound`'s muxPart — the
-///   outbound's `mux` block.
+/// - mux application: `buildOutbound` — the outbound's
+///   `settings.multiplex` block.
 /// - fragment application: the `frag` chain —
 ///   `sockopt.dialerProxy: 'frag'`, the fragment finalmask
 ///   entry, and the frag outbound's `fragment` block.
@@ -153,8 +153,8 @@ const transformAnnotations = <TransformAnnotation>[
   ),
   TransformAnnotation(
     reason: reasonMux,
-    anySegment: {'mux'},
-    builderSite: 'buildOutbound muxPart',
+    anySegment: {'mux', 'multiplex'},
+    builderSite: 'buildOutbound settings.multiplex',
   ),
   TransformAnnotation(
     reason: reasonDnsInjection,

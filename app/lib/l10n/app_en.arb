@@ -972,7 +972,7 @@
   "addressRequired": "Enter the server address.",
   "allServers": "All servers",
   "allSettings": "All settings",
-  "allowInsecure": "Allow insecure (skip certificate check)",
+  "allowInsecure": "Allow insecure (name check only on Xray; pin for self-signed)",
   "autoRotation": "Auto-rotation",
   "backupData": "Back up V2Ray data",
   "blockDomains": "Blocked domains (direct block list)",
@@ -1054,7 +1054,7 @@
   "modeV2ray": "V2Ray",
   "msUnit": "ms",
   "mux": "Mux",
-  "muxSub": "Multiplexes VLESS, VMess, Trojan and Shadowsocks connections over one tunnel",
+  "muxSub": "Multiplexes VLESS and VMess connections over one tunnel",
   "navSubscriptions": "Subscriptions",
   "noAccountYet": "No account yet — add one to connect",
   "noAccountsYet": "No accounts yet",
@@ -1497,7 +1497,7 @@
   "emberSettingsAppliesAtNextConnect": "Applies at next connect.",
   "emberSettingsAppliesTheFragmentSplit": "Applies the fragment split inside the connection (FinalMask) instead of through a chained dialer — the newer core mechanism. Off: the chained dialer, as before.",
   "emberSettingsAppliesThePacketSize": "Applies the packet-size band a gecko config carries in its link (gecko min/max packet size) through the sing-box engine. Off: gecko configs connect without the size band, as before.",
-  "emberSettingsAppliesToVlessVmess": "{muxSub} Applies to VLESS, VMess, Trojan and Shadowsocks configs.",
+  "emberSettingsAppliesToVlessVmess": "{muxSub} Applies to VLESS and VMess configs.",
   "@emberSettingsAppliesToVlessVmess": {
     "placeholders": {
       "muxSub": {
