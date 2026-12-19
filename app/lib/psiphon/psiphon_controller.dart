@@ -569,8 +569,7 @@ class PsiphonController extends ChangeNotifier {
         // Build 2208 round 2 (LB8-2): raw SSID winner keys
         // in the stored document join the migration save
         // below (fromJson hashes them in memory).
-        final rawWinners =
-            (doc['settings'] as Map)['lastMethodByNetwork'];
+        final rawWinners = (doc['settings'] as Map)['lastMethodByNetwork'];
         if (rawWinners is Map &&
             rawWinners.keys.any(
               (k) => k is String && isPlaintextSsidNetworkKey(k),
@@ -725,6 +724,8 @@ class PsiphonController extends ChangeNotifier {
         _watchdog.arm(nowForWatchdog());
       }
     }
+    // Build 2212 (L7): the poll tick is guarded below;
+    // an explicit refreshState always republishes.
     notifyListeners();
   }
 
@@ -752,6 +753,10 @@ class PsiphonController extends ChangeNotifier {
     _poll ??= Timer.periodic(enginePollPeriod(foreground: _foreground), (
       _,
     ) async {
+      final before = state;
+      final beforeUp = upRate;
+      final beforeDown = downRate;
+      final beforeProven = trafficProven;
       final sample = await PsiphonPlatform.state();
       final now = DateTime.now();
       final last = _lastSample;
@@ -800,7 +805,13 @@ class PsiphonController extends ChangeNotifier {
         _invalidateExitIdentity(); // 2206 A3
         trafficProven = false;
       }
-      notifyListeners();
+      // Build 2212 (L7): unchanged tick, no shell rebuild.
+      if (state != before ||
+          upRate != beforeUp ||
+          downRate != beforeDown ||
+          trafficProven != beforeProven) {
+        notifyListeners();
+      }
     });
   }
 

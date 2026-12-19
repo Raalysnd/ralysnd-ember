@@ -98,6 +98,40 @@ class PsiphonState {
     this.killSwitchHeld = false,
   });
 
+  // Build 2212 (L7): value equality for the poll guard.
+  @override
+  bool operator ==(Object other) =>
+      other is PsiphonState &&
+      running == other.running &&
+      connected == other.connected &&
+      vpnMode == other.vpnMode &&
+      sinceMs == other.sinceMs &&
+      upBytes == other.upBytes &&
+      downBytes == other.downBytes &&
+      region == other.region &&
+      clientAddress == other.clientAddress &&
+      regions.length == other.regions.length &&
+      regions.join(',') == other.regions.join(',') &&
+      method == other.method &&
+      wedged == other.wedged &&
+      startReturned == other.startReturned &&
+      killSwitchHeld == other.killSwitchHeld;
+
+  @override
+  int get hashCode => Object.hash(
+    running,
+    connected,
+    vpnMode,
+    sinceMs,
+    upBytes,
+    downBytes,
+    region,
+    clientAddress,
+    method,
+    wedged,
+    killSwitchHeld,
+  );
+
   static const stopped = PsiphonState(
     running: false,
     connected: false,

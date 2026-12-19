@@ -455,7 +455,10 @@ class _DnsttSettingsPageState extends State<DnsttSettingsPage> {
                         ),
                         onPressed: () async {
                           await copySensitive(
-                            scrubDiagnosticText(_state.logTail),
+                            scrubDiagnosticText(
+                              _state.logTail,
+                              knownSecrets: widget.xray.diagnosticKnownSecrets,
+                            ),
                           );
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(

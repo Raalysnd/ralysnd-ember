@@ -832,6 +832,69 @@ class _AccountCard extends StatelessWidget {
 
 // ------------------------------------------------------------------ V2Ray
 
+/// Build 2212 (rescan 2211 M3): the subscriptions surface
+/// as a pushed page, for entry points that have no shell
+/// tab to switch to (the Cloudflare Combine flow's
+/// connection list). "Manage subscriptions" there used to
+/// call a no-op callback and die; it now pushes this page
+/// — the same _V2raySubs the Accounts tab renders, over
+/// the same banded backdrop as the pushed V2Ray page.
+class V2raySubsPage extends StatelessWidget {
+  const V2raySubsPage({super.key, required this.xray});
+  final XrayController xray;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: MapUi.baseBottom,
+    body: Stack(
+      children: [
+        const Positioned.fill(child: MapBackdropVisual(banded: true)),
+        SafeArea(
+          child: OverlayGuard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The pushed page's BACK pill (the V2Ray
+                // pageLead shape) — the tab surface has no
+                // way out of its own.
+                Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    onTap: () => Navigator.of(context).maybePop(),
+                    borderRadius: BorderRadius.circular(8),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 15,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.arrow_back_rounded,
+                            size: 18,
+                            color: Ember.orange,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            AppLocalizations.of(context).emberShellBack,
+                            style: Ember.microLabelOrange,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Expanded(child: _V2raySubs(xray: xray)),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _V2raySubs extends StatefulWidget {
   const _V2raySubs({required this.xray});
   final XrayController xray;

@@ -240,17 +240,39 @@ Map<String, dynamic> _streamSettings(
       if (p.host.isNotEmpty) x['host'] = p.host;
       stream['xhttpSettings'] = x;
     case 'kcp':
+      // Build 2212 (rescan 2211 M2, real-core proven on
+      // patterniha v26.12.15): kcpSettings.header,
+      // congestion and read/writeBufferSize were REMOVED
+      // from the core — any value (even a bogus header
+      // type) is silently ignored, so the camouflage a
+      // profile asked for never reached the wire. The
+      // header's live successor is the finalmask udp
+      // mkcp-legacy mask (bogus header there exits 23,
+      // the valid set loads); seed is still a live
+      // kcpSettings field and stays.
       stream['kcpSettings'] = {
         'mtu': 1350,
         'tti': 50,
         'uplinkCapacity': 12,
         'downlinkCapacity': 100,
-        'congestion': false,
-        'readBufferSize': 2,
-        'writeBufferSize': 2,
-        'header': {'type': p.headerType.isEmpty ? 'none' : p.headerType},
         if (p.path.isNotEmpty) 'seed': p.path,
       };
+      final kcpHeader = switch (p.headerType.trim().toLowerCase()) {
+        'srtp' || 'utp' || 'dtls' || 'wireguard' || 'dns' =>
+          p.headerType.trim().toLowerCase(),
+        'wechat-video' || 'wechat' => 'wechat',
+        _ => '',
+      };
+      if (kcpHeader.isNotEmpty) {
+        stream['finalmask'] = {
+          'udp': [
+            {
+              'type': 'mkcp-legacy',
+              'settings': {'header': kcpHeader},
+            },
+          ],
+        };
+      }
     case 'tcp':
       if (p.headerType == 'http') {
         final hosts = (p.host.isEmpty ? p.address : p.host)
@@ -292,6 +314,25 @@ Map<String, dynamic> _streamSettings(
         };
         for (final e in fm.entries) {
           merged[e.key.toString()] = e.value;
+        }
+        // Build 2212 (M2): a profile finalmask naming its
+        // own udp list must not silently drop the KCP
+        // header mask the transport just emitted — the
+        // header is the profile's camouflage, prepended
+        // unless the stored mask already carries one.
+        final builtUdp = (stream['finalmask'] as Map?)?['udp'];
+        final storedUdp = merged['udp'];
+        if (builtUdp is List &&
+            storedUdp is List &&
+            !identical(builtUdp, storedUdp) &&
+            !storedUdp.any(
+              (m) => m is Map && m['type'] == 'mkcp-legacy',
+            )) {
+          merged['udp'] = [
+            for (final m in builtUdp)
+              if (m is Map && m['type'] == 'mkcp-legacy') m,
+            ...storedUdp,
+          ];
         }
         stream['finalmask'] = merged;
       }
@@ -828,8 +869,13 @@ Map<String, dynamic>? buildOutbound(
           // Build 2149 (diagnosis D3): the link's own
           // insecure flag, as v2rayNG emits it — only when
           // the profile carries it.
+          // Build 2212 (rescan 2211 L1): the profile's own
+          // verifyPeerCertByName wins over the SNI, exactly
+          // as the TLS branch above does — Hy2 ignored it.
           if (p.allowInsecure && hyPin.isEmpty)
-            'verifyPeerCertByName': hy2Sni,
+            'verifyPeerCertByName': p.verifyPeerCertByName.isNotEmpty
+                ? p.verifyPeerCertByName
+                : hy2Sni,
           'alpn': ['h3'],
           if (hyPin.isNotEmpty) 'pinnedPeerCertSha256': hyPin,
           if (p.echConfigList.isNotEmpty) 'echConfigList': p.echConfigList,
@@ -1284,6 +1330,13 @@ const defaultRemoteDns = 'https://cloudflare-dns.com/dns-query';
 // the hosts pins above, so no bootstrap lookup is needed.
 // This is a deliberate, named deviation from v2rayNG's
 // plaintext DNS_DIRECT under the privacy law.
+// Build 2212 (rescan 2211 L5): OWNER-HELD, unchanged.
+// Reverting to v2rayNG-verbatim plaintext (223.5.5.5)
+// loads fine in the real core, but config-load proof
+// cannot prove it safe: direct-routed names would cross
+// the physical link in clear text to the ISP, against
+// the privacy law. The owner's call, named here so the
+// deviation is never silent.
 const defaultDirectDns = 'https://dns.alidns.com/dns-query';
 
 /// The domains Ember's routing sends DIRECT — the scope of

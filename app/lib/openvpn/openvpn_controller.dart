@@ -569,12 +569,23 @@ class OpenVpnController extends ChangeNotifier {
 
   // ── Session ─────────────────────────────────────────────────
 
-  Future<void> refresh() async {
+  /// [poll] ticks notify only on change (2212 L7); an
+  /// explicit refresh always republishes.
+  Future<void> refresh({bool poll = false}) async {
     final before = _state;
+    final beforeUp = upRate;
+    final beforeDown = downRate;
     _state = await OpenVpnPlatform.state();
     _deriveRates(before);
     _syncPoller();
-    notifyListeners();
+    // Build 2212 (L7): an unchanged tick does not rebuild
+    // the shell.
+    if (!poll ||
+        _state != before ||
+        upRate != beforeUp ||
+        downRate != beforeDown) {
+      notifyListeners();
+    }
   }
 
   /// App-foreground state for the poll cadence (build 2050).
@@ -597,7 +608,7 @@ class OpenVpnController extends ChangeNotifier {
     if (want && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),
-        (_) => refresh(),
+        (_) => refresh(poll: true),
       );
     } else if (!want && _poller != null) {
       _poller!.cancel();

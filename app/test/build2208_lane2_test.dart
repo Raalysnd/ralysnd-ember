@@ -544,7 +544,10 @@ void main() {
 
     test('diagnostics known-secrets include the baseline (source lock)', () {
       final ctrl = read('lib/xray/xray_controller.dart');
-      expect(ctrl, contains('_directExitBaselineIp,\n        ],'));
+      // PIN UPDATED 2212 (M4): the list lives in the
+      // diagnosticKnownSecrets getter now.
+      expect(ctrl, contains('diagnosticKnownSecrets'));
+      expect(ctrl, contains('_directExitBaselineIp,'));
       expect(
         ctrl,
         contains(

@@ -38,7 +38,8 @@ void main() {
     test('V2RayPage is its own Scaffold over the map backdrop', () {
       final at = servers.indexOf('class V2RayPage extends StatelessWidget');
       expect(at, greaterThanOrEqualTo(0));
-      final body = servers.substring(at, at + 1600);
+      // 2212: window widened — the M3 comment lengthened the class.
+      final body = servers.substring(at, at + 2200);
       expect(body, contains('Scaffold('));
       // PIN UPDATED by the build 2145 fix round (A3): the
       // page's backdrop is the banded treatment — map as a
@@ -243,7 +244,8 @@ void main() {
       expect(servers.contains('Future<void> _testAll()'), isFalse);
       // The global keep-fastest sheet gets no test run from this tab.
       final at = servers.indexOf('Future<void> _keepFastestFlow()');
-      final body = servers.substring(at, at + 1600);
+      // 2212: window widened — the M3 comment lengthened the class.
+      final body = servers.substring(at, at + 2200);
       expect(body, contains('onRunTestAll: null,'));
     });
   });
@@ -344,6 +346,6 @@ void main() {
     // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
     // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
     // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-    expect(pubspec, contains('version: 2.2.0+2211'));
+    expect(pubspec, contains('version: 2.2.0+2212'));
   });
 }

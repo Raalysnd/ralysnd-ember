@@ -152,6 +152,50 @@ class OpenVpnState {
   final String lastException;
   final List<String> logTail;
 
+  // Build 2212 (rescan 2211 L7): value equality so the
+  // poller can skip notifyListeners on an unchanged tick
+  // (every tick rebuilt the shell).
+  @override
+  bool operator ==(Object other) =>
+      other is OpenVpnState &&
+      available == other.available &&
+      running == other.running &&
+      connected == other.connected &&
+      phase == other.phase &&
+      profileId == other.profileId &&
+      profileName == other.profileName &&
+      sinceMs == other.sinceMs &&
+      upBytes == other.upBytes &&
+      downBytes == other.downBytes &&
+      countersReported == other.countersReported &&
+      exitIp == other.exitIp &&
+      exitCountry == other.exitCountry &&
+      exitCode == other.exitCode &&
+      ipv6Captured == other.ipv6Captured &&
+      killSwitchHeld == other.killSwitchHeld &&
+      error == other.error &&
+      lastStage == other.lastStage &&
+      lastUnclean == other.lastUnclean &&
+      lastExitReason == other.lastExitReason &&
+      lastException == other.lastException &&
+      logTail.length == other.logTail.length &&
+      logTail.join('\n') == other.logTail.join('\n');
+
+  @override
+  int get hashCode => Object.hash(
+    available,
+    running,
+    connected,
+    phase,
+    profileId,
+    sinceMs,
+    upBytes,
+    downBytes,
+    exitIp,
+    error,
+    Object.hashAll(logTail),
+  );
+
   bool get starting =>
       phase == 'connecting' || phase == 'verifying' || phase == 'reconnecting';
 

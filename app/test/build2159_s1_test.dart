@@ -168,6 +168,8 @@ void main() {
         'spiderX',
         'exitIp',
         'exitCountryCode',
+        // PIN UPDATED 2212 (L6): shortId joins.
+        'shortId',
       });
       expect(subscriptionSecretFields, {
         'url',

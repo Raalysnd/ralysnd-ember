@@ -482,7 +482,24 @@
              removing it risks ActivityNotFoundException in
              library code paths for zero privacy gain).
              scripts/check-packaged-manifest.py gates the built
-             APK on exactly this shape. -->
+             APK on exactly this shape.
+             Build 2212 (rescan 2211 L4, dex remnants
+             measured on the 2211 APK): what remains in dex
+             is one class-name string
+             (com.google.android.datatransport.cct.
+             CctBackendFactory, a registrar meta-data value)
+             plus the enableFirelog/firelogEventType field
+             names inside ML Kit's own logging-options class
+             — no datatransport class definitions, no
+             component that can discover a backend or
+             schedule an upload. Removing the transitive
+             dependency outright risks MlKit init / scanner
+             runtime (NoClassDefFound in the logging path)
+             that the packaged gate cannot prove safe, and
+             the QR scanner's device verdict is still
+             pending; the remnants are inert strings, so
+             they stay documented here and the gate locks
+             their count instead. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
             tools:node="remove" />

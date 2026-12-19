@@ -854,7 +854,11 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                   icon: Icons.copy_rounded,
                                   label: AppLocalizations.of(context).copyAll,
                                   onTap: () => copySensitive(
-                                    scrubDiagnosticText(ws.logTail),
+                                    scrubDiagnosticText(
+                                      ws.logTail,
+                                      knownSecrets:
+                                          widget.xray.diagnosticKnownSecrets,
+                                    ),
                                   ),
                                 ),
                               ],

@@ -335,8 +335,13 @@ class UrEngineController extends ChangeNotifier {
 
   // ---- Polling ----
 
-  Future<void> refresh() async {
+  /// [poll] ticks notify only on change (2212 L7); an
+  /// explicit refresh always republishes.
+  Future<void> refresh({bool poll = false}) async {
     final before = _state;
+    final beforeUp = upRate;
+    final beforeDown = downRate;
+    final beforeProven = trafficProven;
     _state = await UrPlatform.state();
     // Build 2205 (scans 24/25): proof bookkeeping.
     // 2205r3 (R2-8): the poll used to prove on ONE byte —
@@ -364,7 +369,14 @@ class UrEngineController extends ChangeNotifier {
     if (!_state.running && !_startRequested) _sessionAccountId = null;
     _deriveRates(before);
     _syncPoller();
-    notifyListeners();
+    // Build 2212 (L7): unchanged tick, no shell rebuild.
+    if (!poll ||
+        _state != before ||
+        upRate != beforeUp ||
+        downRate != beforeDown ||
+        trafficProven != beforeProven) {
+      notifyListeners();
+    }
   }
 
   bool _foreground = true;
@@ -384,7 +396,7 @@ class UrEngineController extends ChangeNotifier {
     if (want && _poller == null) {
       _poller = Timer.periodic(
         enginePollPeriod(foreground: _foreground),
-        (_) => refresh(),
+        (_) => refresh(poll: true),
       );
     } else if (!want && _poller != null) {
       _poller!.cancel();

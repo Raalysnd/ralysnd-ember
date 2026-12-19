@@ -696,7 +696,12 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
               child: InkWell(
                 onTap: () async {
                   final text = await widget.xray.readLogs();
-                  await copySensitive(scrubDiagnosticText(text));
+                  await copySensitive(
+                    scrubDiagnosticText(
+                      text,
+                      knownSecrets: widget.xray.diagnosticKnownSecrets,
+                    ),
+                  );
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(

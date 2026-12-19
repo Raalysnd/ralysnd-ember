@@ -77,8 +77,7 @@ Map<String, dynamic> applyConfigMixins(
   Map<String, dynamic> base,
   Map<String, dynamic> mixins,
 ) {
-  final normalized =
-      normalizeMixinShapes(mixins) as Map<String, dynamic>;
+  final normalized = normalizeMixinShapes(mixins) as Map<String, dynamic>;
   for (final entry in normalized.entries) {
     final key = entry.key;
     final mixinValue = entry.value;
@@ -118,8 +117,7 @@ Object? normalizeMixinShapes(Object? value, [String parentKey = '']) {
   if (value is! Map<String, dynamic>) return value;
   final out = <String, dynamic>{};
   for (final e in value.entries) {
-    if ((e.key == 'vnext' ||
-            (e.key == 'servers' && parentKey == 'settings')) &&
+    if ((e.key == 'vnext' || (e.key == 'servers' && parentKey == 'settings')) &&
         e.value is List) {
       final list = e.value as List;
       if (list.isNotEmpty && list.first is Map) {
@@ -178,7 +176,8 @@ Object? normalizeMixinShapes(Object? value, [String parentKey = '']) {
       if (existing is Map<String, dynamic>) ...existing,
     };
   }
-  final mux = out.containsKey('settings') &&
+  final mux =
+      out.containsKey('settings') &&
           (out['protocol'] == 'vless' || out['protocol'] == 'vmess')
       ? out.remove('mux')
       : null;
@@ -204,6 +203,45 @@ Object? normalizeMixinShapes(Object? value, [String parentKey = '']) {
     final header = tcp['header'];
     if (header is Map && header['type'] != 'http' && header['type'] != 'none') {
       out.remove('tcpSettings');
+    }
+  }
+  // Build 2212 (rescan 2211 M2): kcpSettings.header /
+  // congestion / read+writeBufferSize were removed from
+  // core v26.12.15 (silently ignored there — the header
+  // camouflage never applied). A stored mixin carrying
+  // the old shape is translated to the live finalmask
+  // mkcp-legacy mask, like the builder now emits.
+  final kcp = out['kcpSettings'];
+  if (kcp is Map<String, dynamic>) {
+    final header = kcp.remove('header');
+    kcp.remove('congestion');
+    kcp.remove('readBufferSize');
+    kcp.remove('writeBufferSize');
+    final rawType = header is Map ? '${header['type'] ?? ''}' : '';
+    final kcpHeader = switch (rawType.trim().toLowerCase()) {
+      'srtp' ||
+      'utp' ||
+      'dtls' ||
+      'wireguard' ||
+      'dns' => rawType.trim().toLowerCase(),
+      'wechat-video' || 'wechat' => 'wechat',
+      _ => '',
+    };
+    if (kcpHeader.isNotEmpty) {
+      final fm = out['finalmask'];
+      final fmMap = fm is Map<String, dynamic> ? fm : <String, dynamic>{};
+      final udp = fmMap['udp'];
+      final udpList = udp is List ? udp : <dynamic>[];
+      if (!udpList.any((m) => m is Map && m['type'] == 'mkcp-legacy')) {
+        fmMap['udp'] = [
+          {
+            'type': 'mkcp-legacy',
+            'settings': {'header': kcpHeader},
+          },
+          ...udpList,
+        ];
+      }
+      out['finalmask'] = fmMap;
     }
   }
   return out;

@@ -829,6 +829,19 @@ Widget regionHopConnectPill(
   ),
 );
 
+/// Build 2212 (L3): the giant code letters' size for a
+/// location [name] in the 118dp slot. Two-letter codes
+/// keep [Ember.fontCode]; longer names step down so the
+/// whole name paints (an over-wide softWrap:false line
+/// paints nothing). ~0.66em average glyph advance for
+/// the numeral face, floored at a readable 14.
+double regionHopCodeFontSize(String name) {
+  final len = name.trim().length;
+  if (len <= 2) return Ember.fontCode;
+  final stepped = 118 / (0.66 * len);
+  return stepped < 14 ? 14 : stepped;
+}
+
 /// One location's row on the RegionHop page: status
 /// chip, exit line (country, and the probed IP + latency
 /// once a Check has run), Check / Start / Stop, and
@@ -949,12 +962,24 @@ class RegionHopLocationTile extends StatelessWidget {
                 // and weight; the slot is unchanged.
                 SizedBox(
                   width: 118,
+                  // Build 2212 (rescan 2211 L3): a 3+ letter
+                  // location name overflowed the 118 slot
+                  // and a softWrap:false ellipsized line
+                  // wider than its box paints NOTHING — the
+                  // row's name was invisible. The code size
+                  // steps down by name length (2-letter
+                  // codes keep Ember.fontCode untouched;
+                  // no FittedBox — the C5 no-shrink rule
+                  // stands, this is a typographic step by
+                  // content length, still text-scaled).
                   child: Text(
                     localizeEngineMessage(
                       AppLocalizations.of(context),
                       (location.name.toUpperCase()),
                     ),
-                    style: Ember.numeral.copyWith(fontSize: Ember.fontCode),
+                    style: Ember.numeral.copyWith(
+                      fontSize: regionHopCodeFontSize(location.name),
+                    ),
                     maxLines: 1,
                     softWrap: false,
                     overflow: TextOverflow.ellipsis,

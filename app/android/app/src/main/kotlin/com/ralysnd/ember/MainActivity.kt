@@ -90,6 +90,66 @@ class MainActivity : FlutterActivity() {
     /** The standalone WARP start to run once permission is given. */
     private var pendingWarpStart: (() -> Unit)? = null
 
+    /**
+     * Build 2212 (rescan 2211 L2): a stop that lands while
+     * the VPN-consent dialog is up must cancel the parked
+     * start — otherwise granting consent afterwards starts
+     * an engine the user (or another engine's arbitration)
+     * already stopped. Every engine's stop path calls its
+     * cancel; the parked Dart call answers vpn_denied /
+     * cancelled, the same shape a supersede answers.
+     */
+    private fun cancelParkedMozilla() {
+        pendingOn?.error("vpn_denied", "cancelled", null)
+        pendingOn = null
+        pendingOnStart = null
+    }
+
+    private fun cancelParkedXray() {
+        pendingXrayOn?.error("vpn_denied", "cancelled", null)
+        pendingXrayOn = null
+        pendingXrayStart = null
+        pendingAwgOn?.error("vpn_denied", "cancelled", null)
+        pendingAwgOn = null
+        pendingAwgStart = null
+    }
+
+    private fun cancelParkedPsiphon() {
+        pendingPsiphonOn?.error("vpn_denied", "cancelled", null)
+        pendingPsiphonOn = null
+        pendingPsiphonStart = null
+    }
+
+    private fun cancelParkedLantern() {
+        pendingLanternOn?.error("vpn_denied", "cancelled", null)
+        pendingLanternOn = null
+        pendingLanternStart = null
+    }
+
+    private fun cancelParkedUr() {
+        pendingUrOn?.error("vpn_denied", "cancelled", null)
+        pendingUrOn = null
+        pendingUrStart = null
+    }
+
+    private fun cancelParkedOpenVpn() {
+        pendingOpenVpnOn?.error("vpn_denied", "cancelled", null)
+        pendingOpenVpnOn = null
+        pendingOpenVpnStart = null
+    }
+
+    private fun cancelParkedQeli() {
+        pendingQeliOn?.error("vpn_denied", "cancelled", null)
+        pendingQeliOn = null
+        pendingQeliStart = null
+    }
+
+    private fun cancelParkedWarp() {
+        pendingWarpOn?.error("vpn_denied", "cancelled", null)
+        pendingWarpOn = null
+        pendingWarpStart = null
+    }
+
     /** The result waiting for the .ovpn file picker's answer. */
     private var pendingPick: Result? = null
 
@@ -960,6 +1020,7 @@ class MainActivity : FlutterActivity() {
                 }
                 "setOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        cancelParkedMozilla()
                         CoreService.turnOff(this)
                         result.success(null)
                     } else {
@@ -1303,6 +1364,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "xrayStop" -> {
+                    cancelParkedXray()
                     XrayVpnService.stop(this)
                     // Build 2100: dual stop — the AWG session
                     // stops too. Build 2104: it lives on the WG
@@ -1699,6 +1761,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "warpStop" -> {
+                    cancelParkedWarp()
                     val sg = EmberWarpCore.noteStopIntent()
                     inControl(result) {
                         EmberWarpCore.stop(sg)
@@ -2071,6 +2134,7 @@ class MainActivity : FlutterActivity() {
                     inSlot(slot.id, result) { slot.connectMasque(this, options, gen) }
                 }
                 "aetherStop" -> {
+                    cancelParkedWarp()
                     val slot = AetherCore.slot(
                         call.argument<String>("engine") ?: "masque",
                     )
@@ -2478,6 +2542,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "psiphonStop" -> {
+                    cancelParkedPsiphon()
                     PsiphonVpnService.stop(this)
                     result.success(null)
                 }
@@ -2592,6 +2657,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "lanternStop" -> {
+                    cancelParkedLantern()
                     LanternVpnService.stop(this)
                     result.success(null)
                 }
@@ -2710,6 +2776,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "urStop" -> {
+                    cancelParkedUr()
                     UrVpnService.stop(this)
                     result.success(null)
                 }
@@ -2773,6 +2840,7 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "openVpnStop" -> {
+                    cancelParkedOpenVpn()
                     OpenVpnService.stop(this)
                     result.success(null)
                 }
@@ -2888,6 +2956,7 @@ class MainActivity : FlutterActivity() {
                     )
                 }
                 "qeliStop" -> {
+                    cancelParkedQeli()
                     // Confirmed verdict (R2-3): true only when
                     // nothing runs afterwards.
                     inControl(result) { QeliVpnService.stop(this) }

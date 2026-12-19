@@ -316,6 +316,9 @@ void main() {
     });
 
     test('builder emits kcpSettings with header and seed', () {
+      // Build 2212 (M2): core v26.12.15 removed
+      // kcpSettings.header (silently ignored); the header
+      // rides the finalmask mkcp-legacy mask, seed stays.
       final p = _vless('k')
         ..network = 'kcp'
         ..headerType = 'srtp'
@@ -324,8 +327,11 @@ void main() {
       final stream = out['streamSettings'] as Map;
       expect(stream['network'], 'kcp');
       final kcp = stream['kcpSettings'] as Map;
-      expect((kcp['header'] as Map)['type'], 'srtp');
+      expect(kcp.containsKey('header'), isFalse);
       expect(kcp['seed'], 'myseed');
+      final udp = (stream['finalmask'] as Map)['udp'] as List;
+      expect((udp.single as Map)['type'], 'mkcp-legacy');
+      expect(((udp.single as Map)['settings'] as Map)['header'], 'srtp');
     });
 
     test('share codec round-trips the kcp shape', () {

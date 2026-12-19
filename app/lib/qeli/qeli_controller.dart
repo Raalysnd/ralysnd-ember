@@ -311,11 +311,16 @@ class QeliController extends ChangeNotifier {
     if (!_state.heldOrRunning && !_busy) return;
     _poller = Timer.periodic(
       enginePollPeriod(foreground: _foreground),
-      (_) => unawaited(refresh()),
+      (_) => unawaited(refresh(poll: true)),
     );
   }
 
-  Future<void> refresh() async {
+  /// [poll] ticks notify only on change (2212 L7); an
+  /// explicit refresh always republishes.
+  Future<void> refresh({bool poll = false}) async {
+    final before = _state;
+    final beforeUp = upRate;
+    final beforeDown = downRate;
     final next = await QeliPlatform.state();
     final now = DateTime.now();
     if (_lastTick != null && next.running) {
@@ -333,7 +338,13 @@ class QeliController extends ChangeNotifier {
     _lastTick = now;
     _state = next;
     _syncPoller();
-    notifyListeners();
+    // Build 2212 (L7): unchanged tick, no shell rebuild.
+    if (!poll ||
+        _state != before ||
+        upRate != beforeUp ||
+        downRate != beforeDown) {
+      notifyListeners();
+    }
   }
 
   /// Connects the selected profile. Throws StateError

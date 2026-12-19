@@ -77,6 +77,43 @@ class QeliState {
   /// over the held TUN unconfirmed, the toggle
   /// reconnects instead of releasing, and the chip
   /// vanishes with the traffic still blocked.
+  // Build 2212 (L7): value equality for the poll guard.
+  @override
+  bool operator ==(Object other) =>
+      other is QeliState &&
+      available == other.available &&
+      running == other.running &&
+      connected == other.connected &&
+      phase == other.phase &&
+      profileId == other.profileId &&
+      profileName == other.profileName &&
+      sinceMs == other.sinceMs &&
+      upBytes == other.upBytes &&
+      downBytes == other.downBytes &&
+      countersReported == other.countersReported &&
+      exitIp == other.exitIp &&
+      exitCountry == other.exitCountry &&
+      ipv6Captured == other.ipv6Captured &&
+      killSwitchHeld == other.killSwitchHeld &&
+      error == other.error &&
+      logTail.length == other.logTail.length &&
+      logTail.join('\n') == other.logTail.join('\n');
+
+  @override
+  int get hashCode => Object.hash(
+    available,
+    running,
+    connected,
+    phase,
+    profileId,
+    sinceMs,
+    upBytes,
+    downBytes,
+    exitIp,
+    error,
+    Object.hashAll(logTail),
+  );
+
   bool get heldOrRunning => running || killSwitchHeld;
 
   bool get starting =>

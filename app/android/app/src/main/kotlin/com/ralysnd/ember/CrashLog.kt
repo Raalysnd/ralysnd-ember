@@ -156,11 +156,47 @@ object CrashLog {
         )
         out = out.replace(Regex("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}"), "<redacted-email>")
         out = out.replace(Regex("\\[[0-9a-fA-F:]{2,}\\]"), "<redacted-ip>")
+        // Build 2212 (rescan 2211 M4): bare (unbracketed)
+        // IPv6 — only the bracketed form was caught, so
+        // "dial fe80::1 failed" kept the address. Same
+        // clock guard as the Dart scrub: a hex letter, a
+        // "::" run, or 5+ groups; 03:54:02 stays.
+        out = out.replace(Regex("\\b(?:[0-9a-fA-F]{0,4}:){2,}[0-9a-fA-F]{0,4}\\b")) { m ->
+            val v = m.value
+            val groups = v.split(":").count { it.isNotEmpty() }
+            val isIp = v.contains("::") ||
+                v.any { it in 'a'..'f' || it in 'A'..'F' } || groups >= 5
+            if (isIp) "<redacted-ip>" else v
+        }
         out = out.replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"), "<redacted-ip>")
         out = out.replace(
-            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie)\\b(\\s*[:=]\\s*)\\S+", RegexOption.IGNORE_CASE),
+            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\\b(\\s*[:=]\\s*)\\S+", RegexOption.IGNORE_CASE),
+        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
+        // Build 2212 (M4): keyword-then-value without
+        // key= ("password hunter2", "Bearer xyz").
+        out = out.replace(
+            Regex(
+                "\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\\b(\\s+(?:is\\s+)?)" +
+                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\\b)" +
+                    "[A-Za-z0-9._~+/=-]+",
+                RegexOption.IGNORE_CASE,
+            ),
         ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
         out = out.replace(Regex("\\b(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?\\b"), "<redacted-host>")
+        // Build 2212 (M4): single-label hostnames in
+        // destination contexts (tcp:node1:8443,
+        // myserver:443) — the dotted pattern misses them.
+        out = out.replace(
+            Regex("\\b(tcp|udp):([a-zA-Z][a-zA-Z0-9-]*)(:\\d{1,5})?\\b"),
+        ) { m -> "${'$'}{m.groupValues[1]}:<redacted-host>" }
+        out = out.replace(
+            Regex(
+                "\\b(?!(?:code|error|status|phase|build|version|port|count|level|type|mode|exit|http|https):)" +
+                    "[a-zA-Z][a-zA-Z0-9-]*[a-zA-Z0-9]:\\d{2,5}\\b",
+                RegexOption.IGNORE_CASE,
+            ),
+            "<redacted-host>",
+        )
         out = out.replace(Regex("\\b[A-Za-z0-9_+/=-]{24,}\\b"), "<redacted>")
         return out
     }

@@ -484,7 +484,13 @@ class _XrayLogsPageState extends State<XrayLogsPage>
                             // Build 2205 (scan 21): shared/copied
                             // logs are scrubbed; the on-screen
                             // viewer stays raw.
-                            await copySensitive(scrubDiagnosticText(text));
+                            await copySensitive(
+                              scrubDiagnosticText(
+                                text,
+                                knownSecrets:
+                                    widget.xray.diagnosticKnownSecrets,
+                              ),
+                            );
                             if (context.mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(content: Text(l.logsCopied)),

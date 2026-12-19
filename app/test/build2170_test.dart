@@ -70,7 +70,7 @@ void main() {
       // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
       // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
       // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-      expect(_read('pubspec.yaml'), contains('version: 2.2.0+2211'));
+      expect(_read('pubspec.yaml'), contains('version: 2.2.0+2212'));
     });
 
     test('WS-1 F1: updateSubscription owns the attempt stamps', () {
@@ -151,7 +151,11 @@ void main() {
       );
       // No dead control: the accounts bridge is wired by
       // the Manage item.
-      expect(s, contains('onOpenAccounts()'));
+      // PIN UPDATED 2212 (M3): the callback is nullable;
+      // with none (Combine flow) manageSubs pushes the
+      // subscriptions page instead of dying.
+      expect(s, contains('openAccounts()'));
+      expect(s, contains('V2raySubsPage(xray: xray)'));
     });
 
     test('WS-1 F3: the empty-state reason reads the model fields', () {

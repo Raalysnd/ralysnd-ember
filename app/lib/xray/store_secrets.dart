@@ -82,6 +82,10 @@ const profileSecretFields = <String>{
   // exitIp/exitCountryCode are observed-exit identifiers
   // that must not ride state.json or a backup.
   'sshUser',
+  // Build 2212 (rescan 2211 L6): shortId is half the
+  // REALITY credential pair (publicKey + shortId) — it
+  // rode state.json/backup in plaintext.
+  'shortId',
   'xhttpExtra',
   'finalMask',
   'spiderX',
@@ -395,6 +399,16 @@ const settingsSecretFields = <String>{
   'olcrtcToken',
   'olcrtcRoom',
   'configMixins',
+  // Build 2212 (rescan 2211 L6): the semi-sensitive
+  // identifiers — the LAN/local-proxy usernames are half
+  // their credential pairs (their passwords were already
+  // vaulted), and urNetworkAccounts carries the owner's
+  // UR account labels/ids/balances. Overlay + backup
+  // keep-device-local in xray_controller.dart enumerate
+  // these by hand (see wgWstunnelUrl note above).
+  'lanShareUser',
+  'localProxyUser',
+  'urNetworkAccounts',
 };
 
 /// Build 2205 (scan 44): vault-write policy, fail-closed.
@@ -423,8 +437,23 @@ String scrubDiagnosticText(
   Iterable<String> knownSecrets = const [],
 }) {
   var out = text;
-  for (final secret in knownSecrets) {
-    if (secret.length >= 4) out = out.replaceAll(secret, '<redacted>');
+  // Build 2212 (rescan 2211 M4): known secrets redact at
+  // ANY length — a 3-char password rode the bundle whole
+  // under the old >=4 floor. Longest first so a secret
+  // that contains another is taken whole; short ones
+  // match on token boundaries so a 1-2 char value does
+  // not shred every word containing it.
+  final secrets = knownSecrets.where((s) => s.isNotEmpty).toSet().toList()
+    ..sort((a, b) => b.length.compareTo(a.length));
+  for (final secret in secrets) {
+    if (secret.length >= 4) {
+      out = out.replaceAll(secret, '<redacted>');
+    } else {
+      out = out.replaceAll(
+        RegExp('(?<![A-Za-z0-9])${RegExp.escape(secret)}(?![A-Za-z0-9])'),
+        '<redacted>',
+      );
+    }
   }
   out = out.replaceAll(
     RegExp(
@@ -478,6 +507,17 @@ String scrubDiagnosticText(
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
   );
+  // Build 2212 (M4): a short secret WITHOUT key= — the
+  // keyword-then-value shape ("password hunter2",
+  // "token is abc", "Bearer xyz") survived every pattern
+  // above. Common prose words after the keyword stay.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\b(\s+(?:is\s+)?)(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\b)[A-Za-z0-9._~+/=-]+',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
   // Hostnames (any dotted name with a letter TLD). Build
   // 2205 repair: our own bundle section names (xray.log)
   // and other plain file names are not hosts — a file
@@ -497,6 +537,31 @@ String scrubDiagnosticText(
         }.contains(m[1]!.toLowerCase())
         ? m[0]!
         : '<redacted-host>',
+  );
+  // Build 2212 (M4): single-label hostnames — no dot, so
+  // the dotted pattern above never saw them ("dial tcp
+  // myserver:443", "accepted tcp:node1:8443", "host
+  // router-1"). Destination contexts only, so ordinary
+  // prose keeps its words: a tcp/udp prefix, a host:port
+  // shape, or a destination keyword followed by a label
+  // carrying a digit/hyphen or quoted.
+  out = out.replaceAllMapped(
+    RegExp(r'\b(tcp|udp):([a-zA-Z][a-zA-Z0-9-]*)(:\d{1,5})?\b'),
+    (m) => '${m[1]}:<redacted-host>',
+  );
+  out = out.replaceAll(
+    RegExp(
+      r'\b(?!(?:code|error|status|phase|build|version|port|count|level|type|mode|exit|http|https):)[a-zA-Z][a-zA-Z0-9-]*[a-zA-Z0-9]:\d{2,5}\b',
+      caseSensitive: false,
+    ),
+    '<redacted-host>',
+  );
+  out = out.replaceAllMapped(
+    RegExp(
+      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|->|→)(\s*[:=]?\s+)['"]?([a-zA-Z][a-zA-Z0-9-]*[0-9][a-zA-Z0-9-]*|[a-zA-Z][a-zA-Z0-9]*-[a-zA-Z0-9-]+)['"]?""",
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted-host>',
   );
   // Long opaque tokens (hex/base64/base64url, 24+ chars).
   out = out.replaceAll(RegExp(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');

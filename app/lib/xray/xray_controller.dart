@@ -5621,6 +5621,19 @@ class XrayController extends ChangeNotifier {
       settings.wgWstunnelUrl,
       'wgWstunnelUrl',
     );
+    // Build 2212 (L6): the semi-sensitive identifiers.
+    settings.lanShareUser = await pick(
+      settings.lanShareUser,
+      'lanShareUser',
+    );
+    settings.localProxyUser = await pick(
+      settings.localProxyUser,
+      'localProxyUser',
+    );
+    settings.urNetworkAccounts = await pick(
+      settings.urNetworkAccounts,
+      'urNetworkAccounts',
+    );
     return foundPlaintext;
   }
 
@@ -5734,6 +5747,8 @@ class XrayController extends ChangeNotifier {
     p.xhttpExtra = pick('xhttpExtra', p.xhttpExtra);
     p.finalMask = pick('finalMask', p.finalMask);
     p.spiderX = pick('spiderX', p.spiderX);
+    // Build 2212 (L6): shortId rehydrates like the rest.
+    p.shortId = pick('shortId', p.shortId);
     p.transportHeaders = pick('transportHeaders', p.transportHeaders);
     p.plugin = pick('plugin', p.plugin);
     p.wgPreUp = pick('wgPreUp', p.wgPreUp);
@@ -9416,6 +9431,16 @@ class XrayController extends ChangeNotifier {
       // Build 2206 (B2): vaulted wgWstunnelUrl is device-local.
       if (newSettings.wgWstunnelUrl.isEmpty) {
         newSettings.wgWstunnelUrl = settings.wgWstunnelUrl;
+      }
+      // Build 2212 (L6): vaulted identifiers are
+      // device-local — a scrubbed backup keeps this
+      // device's values (localProxyUser already kept
+      // above, scan 47).
+      if (newSettings.lanShareUser.isEmpty) {
+        newSettings.lanShareUser = settings.lanShareUser;
+      }
+      if (newSettings.urNetworkAccounts.isEmpty) {
+        newSettings.urNetworkAccounts = settings.urNetworkAccounts;
       }
       // Build 2208 round 2 (rescan LB8-2): a legacy
       // backup's raw `wifi:<SSID>` winner keys hash on
@@ -18400,7 +18425,9 @@ class XrayController extends ChangeNotifier {
         configFile,
         buildConcordConfig(
           p,
-          logLevel: settings.logLevel,
+          logLevel: settings.effectiveLogLevelAt(
+            DateTime.now().millisecondsSinceEpoch,
+          ),
           // Build 2198 (audit High 16): the user's own
           // remote resolvers, proxy-pinned in the
           // converter; localDns is only the bootstrap.
@@ -18421,7 +18448,9 @@ class XrayController extends ChangeNotifier {
         // this mixed-port was dropped and no listener
         // ever opened (owner report 2202).
         overlay: buildConcordOverlay(
-          logLevel: settings.logLevel,
+          logLevel: settings.effectiveLogLevelAt(
+            DateTime.now().millisecondsSinceEpoch,
+          ),
           dnsServers: primaryResolvers(settings),
           localDns: settings.localDns,
           ipv6: settings.ipv6Route,
@@ -18468,7 +18497,9 @@ class XrayController extends ChangeNotifier {
         compactJson(
           buildSudokuConfig(
             p,
-            logLevel: settings.logLevel,
+            logLevel: settings.effectiveLogLevelAt(
+              DateTime.now().millisecondsSinceEpoch,
+            ),
             inboundUser: settings.inboundAuthReady
                 ? settings.inboundAuthUser
                 : '',
@@ -18543,7 +18574,9 @@ class XrayController extends ChangeNotifier {
         compactJson(
           buildTrustTunnelConfig(
             p,
-            logLevel: settings.logLevel,
+            logLevel: settings.effectiveLogLevelAt(
+              DateTime.now().millisecondsSinceEpoch,
+            ),
             sidecarTlsFragment: settings.sidecarTlsFragment,
             inboundUser: settings.inboundAuthReady
                 ? settings.inboundAuthUser
@@ -18583,7 +18616,14 @@ class XrayController extends ChangeNotifier {
       final err = mieruConfigError(p);
       if (err != null) throw StateError(err);
       final started = await MieruPlatform.start(
-        jsonEncode(buildMieruConfig(p, logLevel: settings.logLevel)),
+        jsonEncode(
+          buildMieruConfig(
+            p,
+            logLevel: settings.effectiveLogLevelAt(
+              DateTime.now().millisecondsSinceEpoch,
+            ),
+          ),
+        ),
       );
       if (!started) {
         // 2205r3 (R2-2): cancel a queued/late spawn.
@@ -18662,7 +18702,9 @@ class XrayController extends ChangeNotifier {
       compactJson(
         buildSingBoxConfig(
           p,
-          logLevel: settings.logLevel,
+          logLevel: settings.effectiveLogLevelAt(
+            DateTime.now().millisecondsSinceEpoch,
+          ),
           // Build 2126 (D1 + D8): the sidecar toggles.
           geckoPacketSizes: settings.geckoPacketSizes,
           sidecarTlsFragment: settings.sidecarTlsFragment,
@@ -22580,6 +22622,38 @@ class XrayController extends ChangeNotifier {
   /// redacted effective config (F3). User-initiated only:
   /// the logs page's Share action is the only caller, and
   /// nothing here touches the network.
+  /// Build 2212 (rescan 2211 M4): every value the scrub
+  /// must take verbatim, shared by the share bundle and
+  /// every log-copy path that holds this controller —
+  /// the copy paths used to scrub pattern-only, so a
+  /// short/profile secret in a copied log survived.
+  List<String> get diagnosticKnownSecrets => [
+    for (final p in profiles) ...[
+      p.uuidOrPassword,
+      p.name,
+      p.id,
+      p.address,
+      p.username,
+      p.sshUser,
+      p.shortId,
+      p.sni,
+    ],
+    for (final s in subscriptions) ...[s.url, s.fallbackUrl, s.id, s.hwid],
+    settings.lanShareUser,
+    settings.lanSharePass,
+    settings.localProxyUser,
+    settings.localProxyPass,
+    settings.olcrtcKey,
+    settings.olcrtcRoom,
+    settings.regionHopPanelPassword,
+    settings.regionHopPanelUrl,
+    settings.deviceHwid,
+    settings.wgWstunnelUrl,
+    // Build 2208 (LB7-2): the user's own direct
+    // address never rides a share bundle.
+    _directExitBaselineIp,
+  ];
+
   Future<String> diagnosticsBundle() async {
     // Build 2205 (scan 21): scrubbed, fail-closed.
     try {
@@ -22593,31 +22667,7 @@ class XrayController extends ChangeNotifier {
         ..writeln(redactedEffectiveConfig());
       return scrubDiagnosticText(
         b.toString().trimRight(),
-        knownSecrets: [
-          for (final p in profiles) ...[
-            p.uuidOrPassword,
-            p.name,
-            p.id,
-            p.address,
-          ],
-          for (final s in subscriptions) ...[
-            s.url,
-            s.fallbackUrl,
-            s.id,
-            s.hwid,
-          ],
-          settings.lanSharePass,
-          settings.localProxyPass,
-          settings.olcrtcKey,
-          settings.olcrtcRoom,
-          settings.regionHopPanelPassword,
-          settings.regionHopPanelUrl,
-          settings.deviceHwid,
-          settings.wgWstunnelUrl,
-          // Build 2208 (LB7-2): the user's own direct
-          // address never rides a share bundle.
-          _directExitBaselineIp,
-        ],
+        knownSecrets: diagnosticKnownSecrets,
       );
     } catch (_) {
       return '(diagnostics unavailable)';

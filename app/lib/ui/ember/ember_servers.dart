@@ -124,7 +124,11 @@ class V2RayPage extends StatelessWidget {
             xray: xray,
             psiphon: psiphon,
             pageLead: true,
-            onOpenAccounts: onOpenAccounts ?? () {},
+            // Build 2212 (M3): null stays null — the
+            // manage-subscriptions action then pushes
+            // the subscriptions page itself instead of
+            // calling a no-op (the Combine flow path).
+            onOpenAccounts: onOpenAccounts,
             onClose: () {
               Navigator.of(context).maybePop();
             },
@@ -774,13 +778,17 @@ class _LocationRow extends StatelessWidget {
 class _V2rayServers extends StatefulWidget {
   const _V2rayServers({
     required this.xray,
-    required this.onOpenAccounts,
+    this.onOpenAccounts,
     this.onClose,
     this.psiphon,
     this.pageLead = false,
   });
   final XrayController xray;
-  final VoidCallback onOpenAccounts;
+
+  /// Null on pushed pages with no shell tab behind them
+  /// (build 2212 M3): manage-subscriptions pushes
+  /// [V2raySubsPage] instead.
+  final VoidCallback? onOpenAccounts;
   final VoidCallback? onClose;
   final PsiphonController? psiphon;
 
@@ -1727,8 +1735,26 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 // the shell to the Accounts tab;
                                 // the pushed page pops first so
                                 // the tab is what the owner sees.
-                                if (widget.pageLead) widget.onClose?.call();
-                                widget.onOpenAccounts();
+                                // Build 2212 (rescan 2211 M3):
+                                // with no callback (the
+                                // Cloudflare Combine flow's
+                                // connection list) this was a
+                                // dead no-op that also popped
+                                // the page — push the
+                                // subscriptions page instead.
+                                final openAccounts = widget.onOpenAccounts;
+                                if (openAccounts != null) {
+                                  if (widget.pageLead) {
+                                    widget.onClose?.call();
+                                  }
+                                  openAccounts();
+                                } else {
+                                  Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => V2raySubsPage(xray: xray),
+                                    ),
+                                  );
+                                }
                               }
                             },
                             itemBuilder: (_) => [

@@ -92,6 +92,43 @@ class UrState {
   /// The last startup/core failure, verbatim from the platform.
   final String? error;
 
+  // Build 2212 (L7): value equality for the poll guard.
+  @override
+  bool operator ==(Object other) =>
+      other is UrState &&
+      available == other.available &&
+      running == other.running &&
+      connected == other.connected &&
+      killSwitchHeld == other.killSwitchHeld &&
+      stage == other.stage &&
+      exitCity == other.exitCity &&
+      exitCountry == other.exitCountry &&
+      exitCode == other.exitCode &&
+      exitRegion == other.exitRegion &&
+      providers == other.providers &&
+      reqName == other.reqName &&
+      reqCode == other.reqCode &&
+      sinceMs == other.sinceMs &&
+      upBytes == other.upBytes &&
+      downBytes == other.downBytes &&
+      countersReported == other.countersReported &&
+      error == other.error;
+
+  @override
+  int get hashCode => Object.hash(
+    available,
+    running,
+    connected,
+    stage,
+    exitCity,
+    exitCountry,
+    providers,
+    sinceMs,
+    upBytes,
+    downBytes,
+    error,
+  );
+
   bool get starting => running && !connected;
 
   /// Short human line for the stage, for the home page and bar.
