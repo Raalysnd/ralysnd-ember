@@ -536,15 +536,50 @@ bool _diagnosticLeafIsSecret(String v) {
 /// `key=value` tail and separator token. A leaf appearing
 /// alone in a log line is exactly how these leaked: the
 /// whole blob never appears verbatim there.
+/// Build 2214 (rescan 2213 Medium C): a blob key that
+/// names a credential — its leaf is a secret at ANY shape
+/// (a numeric password leaf, {"password":123456}, rode
+/// the bundle whole: numbers were filtered as clock/port
+/// lookalikes and the keyword patterns never saw the
+/// JSON-quoted key).
+bool _diagnosticSecretKey(String key) {
+  final k = key.toLowerCase().replaceAll(RegExp(r'[_-]'), '');
+  return k.endsWith('password') ||
+      k.endsWith('passwd') ||
+      k.endsWith('passphrase') ||
+      k == 'pwd' ||
+      k.endsWith('privatekey') ||
+      k.endsWith('apikey') ||
+      k.endsWith('token') ||
+      k.endsWith('secret') ||
+      k.endsWith('username') ||
+      k == 'user' ||
+      k == 'auth' ||
+      k == 'cookie' ||
+      k == 'pin' ||
+      k == 'uuid' ||
+      k.endsWith('key');
+}
+
 Iterable<String> diagnosticSecretValues(
   Object? value, {
   bool leaf = false,
+  bool force = false,
 }) sync* {
-  if (value is String) {
+  if (value is num) {
+    // A numeric credential: direct field or secret-key
+    // leaf. A benign numeric leaf (a port) stays filtered.
+    if (!leaf || force) {
+      yield value is int || value == value.roundToDouble()
+          ? value.toInt().toString()
+          : value.toString();
+    }
+  } else if (value is String) {
     if (value.isEmpty) return;
     // A direct field value is a secret at any shape; a
-    // leaf inside a blob must clear the benign filter.
-    if (!leaf || _diagnosticLeafIsSecret(value)) yield value;
+    // leaf inside a blob must clear the benign filter —
+    // unless its key names a credential (force).
+    if (!leaf || force || _diagnosticLeafIsSecret(value)) yield value;
     final trimmed = value.trim();
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
@@ -557,15 +592,25 @@ Iterable<String> diagnosticSecretValues(
     for (final token in value.split(RegExp(r'[\s;,&|]+'))) {
       final eq = token.indexOf('=');
       final tail = eq >= 0 ? token.substring(eq + 1) : token;
-      if (_diagnosticLeafIsSecret(tail)) yield tail;
+      // password=123456 in a non-JSON blob: the key names
+      // a credential, so the numeric tail is a secret
+      // even though pure numbers are otherwise filtered.
+      final keyed = eq > 0 && _diagnosticSecretKey(token.substring(0, eq));
+      if (tail.isNotEmpty && (keyed || _diagnosticLeafIsSecret(tail))) {
+        yield tail;
+      }
     }
   } else if (value is Map) {
-    for (final v in value.values) {
-      yield* diagnosticSecretValues(v, leaf: true);
+    for (final e in value.entries) {
+      yield* diagnosticSecretValues(
+        e.value,
+        leaf: true,
+        force: force || _diagnosticSecretKey(e.key.toString()),
+      );
     }
   } else if (value is List) {
     for (final v in value) {
-      yield* diagnosticSecretValues(v, leaf: true);
+      yield* diagnosticSecretValues(v, leaf: true, force: force);
     }
   }
 }
@@ -691,12 +736,54 @@ String scrubDiagnosticText(
     RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
     '<redacted-ip>',
   );
+  // Build 2214 (rescan 2213 Medium C): the keyword set
+  // grows the variants that leaked — pwd, passphrase,
+  // privateKey/private_key, api_key, username/user — and
+  // three shapes close: a JSON-QUOTED key
+  // ({"password":"hunter2x","api_key":...} — the quote
+  // before the colon broke every pattern), a MULTI-WORD
+  // quoted value (password: "correct horse battery" —
+  // only the first word redacted), and a numeric JSON
+  // leaf ({"password":123456}).
+  const secretKeyword =
+      r'(?:private[_-]?key|api[_-]?key|access[_-]?token|'
+      r'refresh[_-]?token|passphrase|password|passwd|pwd|'
+      r'username|user|token|secret|auth|cookie|pin|uuid|'
+      r'pass|key)';
+  // JSON-quoted key: "password": "multi word" / 123456.
+  out = out.replaceAllMapped(
+    RegExp(
+      '([\'"])($secretKeyword)\\1(\\s*:\\s*)'
+      '(?:"(?:\\\\.|[^"\\\\])*"|'
+      "'(?:\\\\.|[^'\\\\])*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}${m[1]}${m[3]}<redacted>',
+  );
+  // Multi-word quoted value, assignment shape.
+  out = out.replaceAllMapped(
+    RegExp(
+      '\\b($secretKeyword)\\b(\\s*[:=]\\s*)'
+      '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  // Multi-word quoted value, keyword-then shape.
+  out = out.replaceAllMapped(
+    RegExp(
+      '\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)'
+      '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
   // key=value / key: value secret assignments. Build
   // 2213 (rescan 2212 Medium): the value may be QUOTED
   // (password: 'hunter2') — the quote goes with it.
   out = out.replaceAllMapped(
     RegExp(
-      r'''\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\b(\s*[:=]\s*)['"]?\S+''',
+      '\\b($secretKeyword)\\b(\\s*[:=]\\s*)[\'"]?\\S+',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -710,7 +797,16 @@ String scrubDiagnosticText(
   // class and leak it whole.
   out = out.replaceAllMapped(
     RegExp(
-      r'''\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\b(\s+(?:is\s+)?)['"]?(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\b)[A-Za-z0-9._~+/=-]+['"]?''',
+      '\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
+      '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
+      'required|invalid|expired|mismatch|check|verification|'
+      'authentication|connected|disconnected|clicked|opened|'
+      'closed|was|has|had|can|cannot|must|should|will|would|'
+      'entered|typed|provided|supplied|name|agent|interface|'
+      'manual|guide|account|rotation|exchange|pair|file|store|'
+      'management|policy|reset|recovery|change|changed|update|'
+      'updated|field|input|prompt|dialog|screen|page)\\b)'
+      '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',

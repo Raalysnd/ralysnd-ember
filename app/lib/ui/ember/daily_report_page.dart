@@ -101,6 +101,7 @@ class DailyReportPage extends StatelessWidget {
                       now: now,
                       appLine: 'App $appVersion (build $appBuildNumber)',
                       l: AppLocalizations.of(context),
+                      knownSecrets: xray.diagnosticKnownSecrets,
                     ),
                     title: AppLocalizations.of(context)
                         .emberDailyReportPageEmberProblemReport,
@@ -229,6 +230,7 @@ class DailyReportPage extends StatelessWidget {
                                 journal.digestText(
                                   now,
                                   l: AppLocalizations.of(context),
+                                  knownSecrets: xray.diagnosticKnownSecrets,
                                 ),
                                 title: AppLocalizations.of(
                                   context,
@@ -355,6 +357,7 @@ class _DetailedLogSectionState extends State<_DetailedLogSection>
                       now: DateTime.now(),
                       appLine: 'App $appVersion (build $appBuildNumber)',
                       l: AppLocalizations.of(context),
+                      knownSecrets: xray.diagnosticKnownSecrets,
                     ),
                     title: AppLocalizations.of(context)
                         .emberDailyReportPageEmberProblemReport,

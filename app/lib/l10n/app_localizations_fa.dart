@@ -1503,7 +1503,8 @@ class AppLocalizationsFa extends AppLocalizations {
   String get allSettings => 'همه تنظیمات';
 
   @override
-  String get allowInsecure => 'اجازه اتصال ناامن (در Xray فقط بررسی نام؛ برای خودامضا پین بگذار)';
+  String get allowInsecure =>
+      'اجازه اتصال ناامن (در Xray فقط بررسی نام؛ برای خودامضا پین بگذار)';
 
   @override
   String get autoRotation => 'چرخش خودکار';
@@ -4885,6 +4886,9 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get emberServersFailed => 'ناموفق';
+
+  @override
+  String get emberServersStalePing => 'پینگ قدیمی، اندازه‌گیری قبلی';
 
   @override
   String get emberServersKeepFastestN => 'نگه داشتن سریع‌ترین N…';
@@ -11057,6 +11061,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberA11yRefreshLogs => 'تازه‌سازی گزارش‌ها';
 
   @override
+  String get emberA11yBusy => 'در حال انجام، کمی صبر کنید';
+
+  @override
   String get emberA11yDecreaseCount => 'کم کردن تعداد';
 
   @override
@@ -15540,6 +15547,14 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get qeliDeleteLive => 'این پروفایل فعال است — قبل از حذف قطعش کن.';
+
+  @override
+  String get qeliDeleted => 'پروفایل حذف شد';
+
+  @override
+  String qeliDeleteConfirm(String name) {
+    return '«$name» حذف شود؟ قابل بازگشت نیست.';
+  }
 
   @override
   String get qeliCancel => 'لغو';

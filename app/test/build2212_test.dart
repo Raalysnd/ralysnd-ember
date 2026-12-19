@@ -5,8 +5,10 @@
 /// silently ignored there, finalmask mkcp-legacy is its
 /// live successor.
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show FontLoader;
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:firefox_vpn/l10n/app_localizations.dart';
@@ -35,7 +37,31 @@ Profile _p() => Profile(
   security: 'none',
 );
 
+/// Build 2214 (B1): real Roboto glyphs for the measured
+/// RegionHop name (the test font's 1em advance is not
+/// the device face).
+Future<void> _loadRoboto2214() async {
+  final dir =
+      '${Platform.environment['HOME']}/workspace/flutter/bin/cache/artifacts/material_fonts';
+  final files = [
+    '$dir/Roboto-Thin.ttf',
+    '$dir/Roboto-Light.ttf',
+    '$dir/Roboto-Regular.ttf',
+    '$dir/Roboto-Medium.ttf',
+  ];
+  if (!files.every((f) => File(f).existsSync())) return;
+  final loader = FontLoader('Roboto');
+  for (final f in files) {
+    final bytes = await File(f).readAsBytes();
+    loader.addFont(
+      Future.value(ByteData.view(Uint8List.fromList(bytes).buffer)),
+    );
+  }
+  await loader.load();
+}
+
 void main() {
+  setUpAll(_loadRoboto2214);
   group('M1 sidecar log level rides the detailed window', () {
     test('controller never passes the raw logLevel to a sidecar', () {
       final c = _src('xray/xray_controller.dart');
@@ -256,8 +282,10 @@ void main() {
         tester.getSize(find.text('NETHERLANDS')).width,
         lessThanOrEqualTo(118),
       );
-      expect(regionHopCodeFontSize('de'), Ember.fontCode);
-      expect(regionHopCodeFontSize('usa'), lessThan(Ember.fontCode));
+      // Build 2214 (B1): the painted (uppercase) string
+      // is measured, not estimated per character.
+      expect(regionHopCodeFontSize('DE'), Ember.fontCode);
+      expect(regionHopCodeFontSize('USA'), lessThan(Ember.fontCode));
     });
   });
 
@@ -345,9 +373,9 @@ void main() {
     test('2212 pins', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2213'),
+        contains('version: 2.2.0+2214'),
       );
-      expect(_src('app_info.dart'), contains("defaultValue: '2213'"));
+      expect(_src('app_info.dart'), contains("defaultValue: '2214'"));
     });
   });
 }

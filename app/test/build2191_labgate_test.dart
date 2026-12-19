@@ -3542,7 +3542,7 @@ void main() {
       expect(_treeCount(dartTree, "'app/android'"), 28); // +1 Qeli
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        124,
+        125,
       ); // +setBatteryReportEnabled (2205); +2 Qeli (2209)
     });
   });
@@ -3789,8 +3789,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 183);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 124);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 184);
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 125);
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -4404,13 +4404,13 @@ void main() {
       // zapretState/mieruState/dnscryptState + the
       // trustTunnel wrapper).
       // 2209: +5 Qeli plain-literal invokes.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 183);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 184);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        182,
+        183,
       );
       expect(
         _treeRegexCount(
@@ -4934,7 +4934,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        182, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
+        183, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5301,7 +5301,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        182, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
+        183, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -7865,7 +7865,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2213',
+        'top/version: 2.2.0+2214',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

@@ -71,6 +71,7 @@ class _DiagnosticsQrDialogState extends State<_DiagnosticsQrDialog> {
           now: DateTime.now(),
           appLine: 'App $appVersion (build $appBuildNumber)',
           l: AppLocalizations.of(context),
+          knownSecrets: widget.xray.diagnosticKnownSecrets,
         ),
       );
       if (!mounted) {

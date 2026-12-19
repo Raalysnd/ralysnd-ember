@@ -169,21 +169,53 @@ object CrashLog {
             if (isIp) "<redacted-ip>" else v
         }
         out = out.replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"), "<redacted-ip>")
+        // Build 2214 (rescan 2213 Medium C): the Dart
+        // scrub's grown keyword set (pwd, passphrase,
+        // privateKey/private_key, api_key, username/user)
+        // and its three closed shapes — JSON-quoted key,
+        // multi-word quoted value, numeric JSON leaf.
+        val secretKeyword =
+            "(?:private[_-]?key|api[_-]?key|access[_-]?token|" +
+                "refresh[_-]?token|passphrase|password|passwd|pwd|" +
+                "username|user|token|secret|auth|cookie|pin|uuid|" +
+                "pass|key)"
+        out = out.replace(
+            Regex(
+                "(['\"])($secretKeyword)\\1(\\s*:\\s*)" +
+                    "(?:\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m ->
+            "${m.groupValues[1]}${m.groupValues[2]}" +
+                "${m.groupValues[1]}${m.groupValues[3]}<redacted>"
+        }
+        out = out.replace(
+            Regex(
+                "\\b($secretKeyword)\\b(\\s*[:=]\\s*)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        out = out.replace(
+            Regex(
+                "\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         // Build 2213 (rescan 2212 Medium): a QUOTED value
         // (password: 'hunter2') goes with its quote.
         out = out.replace(
-            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\\b(\\s*[:=]\\s*)['\"]?\\S+", RegexOption.IGNORE_CASE),
-        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
+            Regex("\\b($secretKeyword)\\b(\\s*[:=]\\s*)['\"]?\\S+", RegexOption.IGNORE_CASE),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         // Build 2212 (M4): keyword-then-value without
-        // key= ("password hunter2", "Bearer xyz").
+        // key= ("password hunter2", "Bearer <redacted>").
         out = out.replace(
             Regex(
-                "\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
-                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\\b)" +
+                "\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
+                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
                     "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,
             ),
-        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         out = out.replace(Regex("\\b(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?\\b"), "<redacted-host>")
         // Build 2212 (M4): single-label hostnames in
         // destination contexts (tcp:node1:8443,

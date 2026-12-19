@@ -159,14 +159,32 @@ class QeliPlatform {
     required String ini,
     required bool killSwitch,
   }) async {
-    await _channel
-        .invokeMethod('qeliStart', {
-          'profileId': profileId,
-          'name': name,
-          'ini': ini,
-          'killSwitch': killSwitch,
-        })
-        .timeout(const Duration(seconds: 60));
+    try {
+      await _channel
+          .invokeMethod('qeliStart', {
+            'profileId': profileId,
+            'name': name,
+            'ini': ini,
+            'killSwitch': killSwitch,
+          })
+          // Build 2214 (rescan 2213 A2): 3 minutes, the
+          // other engines' start bound — the consent wait
+          // is inside this call, and 60 s gave up on a
+          // slow consent while the parked start could
+          // still fire later.
+          .timeout(const Duration(minutes: 3));
+    } on TimeoutException {
+      // Cancel the parked consent start (qeliStop runs
+      // cancelParkedQeli natively) so a late consent
+      // grant cannot start a tunnel nobody is waiting
+      // for. Best-effort: the timeout is the error.
+      try {
+        await _channel
+            .invokeMethod<bool>('qeliStop')
+            .timeout(const Duration(seconds: 20));
+      } catch (_) {}
+      rethrow;
+    }
   }
 
   /// Stop is confirmed by the native verdict: anything

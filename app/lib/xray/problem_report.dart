@@ -29,6 +29,7 @@
 library;
 
 import '../l10n/app_localizations.dart';
+import 'store_secrets.dart' show scrubDiagnosticText;
 import 'xray_models.dart';
 
 /// The event taxonomy. Values are the stored strings —
@@ -84,8 +85,7 @@ abstract final class ProblemTypes {
     sidecarFailure =>
       l?.emberDailyReportProblemSidecarFailure ?? 'Sidecar start failure',
     regionHopLockout =>
-      l?.emberDailyReportProblemRegionhopLockout ??
-          'RegionHop panel lockout',
+      l?.emberDailyReportProblemRegionhopLockout ?? 'RegionHop panel lockout',
     leakWarning =>
       l?.emberDailyReportProblemLeakWarning ?? 'Possible traffic leak',
     _ => type,
@@ -202,13 +202,15 @@ String oneTapReportText(
   required DateTime now,
   required String appLine,
   AppLocalizations? l,
+  // Build 2214 (rescan 2213 C2): the diagnostics
+  // bundle's known secrets — profile names scrub like
+  // they do there, never raw in a shared report.
+  Iterable<String> knownSecrets = const [],
 }) {
   String two(int v) => v.toString().padLeft(2, '0');
   String dateOf(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
   final today = DateTime(now.year, now.month, now.day);
-  final days = [
-    for (var i = 6; i >= 0; i--) today.subtract(Duration(days: i)),
-  ];
+  final days = [for (var i = 6; i >= 0; i--) today.subtract(Duration(days: i))];
   final weekTotal = days.fold(0, (sum, d) => sum + journal.countForDay(d));
   final windowFloor = now.millisecondsSinceEpoch - ProblemJournal.retentionMs;
   final crashes = journal.events
@@ -245,7 +247,7 @@ String oneTapReportText(
   }
   b
     ..writeln()
-    ..write(journal.digestText(now, l: l));
+    ..write(journal.digestText(now, l: l, knownSecrets: knownSecrets));
   return b.toString().trimRight();
 }
 
@@ -253,8 +255,7 @@ String oneTapReportText(
 /// rolling 7-day retention. Pure data + (de)serialization;
 /// the controller owns the file and the gate.
 class ProblemJournal {
-  ProblemJournal([List<ProblemEvent>? seed])
-    : _events = [...?seed] {
+  ProblemJournal([List<ProblemEvent>? seed]) : _events = [...?seed] {
     _events.sort((a, b) => a.atMs.compareTo(b.atMs));
   }
 
@@ -335,10 +336,13 @@ class ProblemJournal {
   /// labels only; the report header lines stay English
   /// (a shared report's fixed format), and without [l]
   /// the pinned English shape is byte-identical.
-  String digestText(DateTime day, {AppLocalizations? l}) {
+  String digestText(
+    DateTime day, {
+    AppLocalizations? l,
+    Iterable<String> knownSecrets = const [],
+  }) {
     String two(int v) => v.toString().padLeft(2, '0');
-    final date =
-        '${day.year}-${two(day.month)}-${two(day.day)}';
+    final date = '${day.year}-${two(day.month)}-${two(day.day)}';
     final counts = countsForDay(day);
     final list = forDay(day);
     final b = StringBuffer()
@@ -355,9 +359,16 @@ class ProblemJournal {
       ..writeln()
       ..writeln('— events —');
     for (final e in list) {
+      // Build 2214 (C2): the profile name scrubs like
+      // the diagnostics bundle scrubs it (knownSecrets
+      // carries every profile name) — a name embedding
+      // a host/credential never rides the share raw.
+      final scrubbedName = e.profileName.isEmpty
+          ? ''
+          : scrubDiagnosticText(e.profileName, knownSecrets: knownSecrets);
       final who = e.profileName.isEmpty
           ? e.engine
-          : '${e.profileName} (${e.shape})';
+          : '$scrubbedName (${e.shape})';
       final stage = e.stage.isEmpty ? '' : ' · ${e.stage}';
       b.writeln('${e.timeLabel} · $who$stage · ${e.reason}');
     }

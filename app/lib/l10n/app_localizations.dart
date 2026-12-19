@@ -8377,6 +8377,12 @@ abstract class AppLocalizations {
   /// **'Failed'**
   String get emberServersFailed;
 
+  /// No description provided for @emberServersStalePing.
+  ///
+  /// In en, this message translates to:
+  /// **'stale ping, old measurement'**
+  String get emberServersStalePing;
+
   /// No description provided for @emberServersKeepFastestN.
   ///
   /// In en, this message translates to:
@@ -18301,6 +18307,12 @@ abstract class AppLocalizations {
   /// **'Refresh logs'**
   String get emberA11yRefreshLogs;
 
+  /// No description provided for @emberA11yBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'busy, please wait'**
+  String get emberA11yBusy;
+
   /// No description provided for @emberA11yDecreaseCount.
   ///
   /// In en, this message translates to:
@@ -25286,6 +25298,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This profile is live — disconnect before deleting it.'**
   String get qeliDeleteLive;
+
+  /// No description provided for @qeliDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile deleted'**
+  String get qeliDeleted;
+
+  /// No description provided for @qeliDeleteConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete \"{name}\"? This cannot be undone.'**
+  String qeliDeleteConfirm(String name);
 
   /// No description provided for @qeliCancel.
   ///

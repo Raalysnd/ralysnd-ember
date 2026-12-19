@@ -273,11 +273,23 @@ class QeliServersView extends StatelessWidget {
 
   Future<void> _delete(BuildContext context, QeliProfile p) async {
     final l = AppLocalizations.of(context);
+    // Build 2214 (rescan 2213 Medium B): one tap deleted
+    // with no confirm and no undo — every other engine
+    // confirms first, naming the profile. Feedback on
+    // success too, not only on the live-profile refusal.
+    final confirmed = await showEmberConfirm(
+      context,
+      title: l.emberProfileRowDeleteProfile,
+      message: l.qeliDeleteConfirm(p.name),
+      confirmLabel: l.qeliDelete,
+      cancelLabel: l.qeliCancel,
+    );
+    if (!confirmed || !context.mounted) return;
     final ok = await qeli.delete(p.id);
-    if (!ok && context.mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(l.qeliDeleteLive)));
-    }
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(ok ? l.qeliDeleted : l.qeliDeleteLive)),
+    );
   }
 
   Future<void> _importDialog(BuildContext context) async {
@@ -293,7 +305,13 @@ class QeliServersView extends StatelessWidget {
           controller: controller,
           maxLines: 6,
           style: Ember.body,
-          decoration: InputDecoration(hintText: l.qeliImportHint),
+          // Build 2214 (B3): a label, not hint-only — the
+          // hint vanishes on input and TalkBack had no
+          // name for the field.
+          decoration: InputDecoration(
+            labelText: l.qeliImport,
+            hintText: l.qeliImportHint,
+          ),
         ),
         actions: [
           TextButton(
@@ -350,35 +368,45 @@ class QeliServersView extends StatelessWidget {
                 Row(
                   children: [
                     Expanded(
-                      child: DropdownButton<String>(
-                        value: proto,
-                        isExpanded: true,
-                        dropdownColor: Ember.surface,
-                        items: const [
-                          DropdownMenuItem(value: 'tcp', child: Text('TCP')),
-                          DropdownMenuItem(value: 'udp', child: Text('UDP')),
-                        ],
-                        onChanged: (v) => setState(() => proto = v ?? 'tcp'),
+                      // Build 2214 (B3): accessible name —
+                      // TalkBack read only the value.
+                      child: Semantics(
+                        container: true,
+                        label: '${l.fieldProtocol}: $proto',
+                        child: DropdownButton<String>(
+                          value: proto,
+                          isExpanded: true,
+                          dropdownColor: Ember.surface,
+                          items: const [
+                            DropdownMenuItem(value: 'tcp', child: Text('TCP')),
+                            DropdownMenuItem(value: 'udp', child: Text('UDP')),
+                          ],
+                          onChanged: (v) => setState(() => proto = v ?? 'tcp'),
+                        ),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: DropdownButton<String>(
-                        value: mode,
-                        isExpanded: true,
-                        dropdownColor: Ember.surface,
-                        items: [
-                          for (final m in const [
-                            'reality-tls',
-                            'fake-tls',
-                            'obfs',
-                            'reality',
-                            'plain',
-                          ])
-                            DropdownMenuItem(value: m, child: Text(m)),
-                        ],
-                        onChanged: (v) =>
-                            setState(() => mode = v ?? 'reality-tls'),
+                      child: Semantics(
+                        container: true,
+                        label: '${l.fieldMode}: $mode',
+                        child: DropdownButton<String>(
+                          value: mode,
+                          isExpanded: true,
+                          dropdownColor: Ember.surface,
+                          items: [
+                            for (final m in const [
+                              'reality-tls',
+                              'fake-tls',
+                              'obfs',
+                              'reality',
+                              'plain',
+                            ])
+                              DropdownMenuItem(value: m, child: Text(m)),
+                          ],
+                          onChanged: (v) =>
+                              setState(() => mode = v ?? 'reality-tls'),
+                        ),
                       ),
                     ),
                   ],

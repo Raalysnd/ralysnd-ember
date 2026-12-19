@@ -919,56 +919,73 @@ class MapGhostButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = primary ? Ember.orange : MapUi.dim;
-    return Padding(
-      padding: const EdgeInsets.only(left: 6),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: busy ? null : onTap,
-          borderRadius: BorderRadius.circular(9),
-          // Build 2074 (audit item 4): the visible chip keeps
-          // its size, but the hit area is at least 48 dp tall —
-          // the transparent padding is part of the InkWell.
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 9),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: primary
-                      ? Ember.orange.withValues(alpha: 0.8)
-                      : MapUi.lineStrong,
-                ),
-                borderRadius: BorderRadius.circular(9),
-                color: Colors.white.withValues(alpha: 0.04),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (busy)
-                    const SizedBox(
-                      width: 13,
-                      height: 13,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Ember.orange,
-                      ),
-                    )
-                  else
-                    Icon(icon, size: 13, color: color),
-                  const SizedBox(width: 4),
-                  Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (label),
-                    ),
-                    style: TextStyle(
-                      fontSize: Ember.fontMicro,
-                      fontWeight: FontWeight.w700,
-                      color: color,
-                    ),
+    // Build 2214 (rescan 2213 B4): busy was a spinner +
+    // a dead InkWell — TalkBack got no button, no busy
+    // state. The button announces itself, disabled and
+    // busy while the work runs.
+    final localizedLabel = localizeEngineMessage(
+      AppLocalizations.of(context),
+      (label),
+    );
+    return Semantics(
+      button: true,
+      enabled: !busy && onTap != null,
+      label: busy
+          ? '$localizedLabel, ${AppLocalizations.of(context).emberA11yBusy}'
+          : localizedLabel,
+      excludeSemantics: true,
+      onTap: busy ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 6),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: busy ? null : onTap,
+            borderRadius: BorderRadius.circular(9),
+            // Build 2074 (audit item 4): the visible chip keeps
+            // its size, but the hit area is at least 48 dp tall —
+            // the transparent padding is part of the InkWell.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 9),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: primary
+                        ? Ember.orange.withValues(alpha: 0.8)
+                        : MapUi.lineStrong,
                   ),
-                ],
+                  borderRadius: BorderRadius.circular(9),
+                  color: Colors.white.withValues(alpha: 0.04),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (busy)
+                      const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Ember.orange,
+                        ),
+                      )
+                    else
+                      Icon(icon, size: 13, color: color),
+                    const SizedBox(width: 4),
+                    Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (label),
+                      ),
+                      style: TextStyle(
+                        fontSize: Ember.fontMicro,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

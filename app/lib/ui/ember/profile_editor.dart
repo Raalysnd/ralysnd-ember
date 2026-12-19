@@ -2302,8 +2302,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                       // per-profile mux override — mux was a
                       // global-only switch buried in Settings, so
                       // one profile could not opt in or out.
-                      if (proto == Protocol.vless ||
-                          proto == Protocol.vmess)
+                      if (proto == Protocol.vless || proto == Protocol.vmess)
                         _dropdown<String>(
                           AppLocalizations.of(context)
                               .emberProfileEditorMuxThisConfig,
@@ -2650,30 +2649,41 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 11),
-                          child: Wrap(
-                            spacing: 8,
-                            children: [
-                              for (final preset in dialModeFieldPresets)
+                          // Build 2214 (rescan 2213 B5): the
+                          // chips carry selected state (fill +
+                          // TalkBack), live on the field text
+                          // — a preset tap or a hand-typed
+                          // exact match lights its chip, Off
+                          // lights on empty.
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _fields['dialMode']!,
+                            builder: (context, value, _) => Wrap(
+                              spacing: 8,
+                              children: [
+                                for (final preset in dialModeFieldPresets)
+                                  EmberChip(
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (preset),
+                                    ),
+                                    selected: value.text == preset,
+                                    onTap: () => setState(
+                                      () => _fields['dialMode']?.text = preset,
+                                    ),
+                                  ),
                                 EmberChip(
                                   label: localizeEngineMessage(
                                     AppLocalizations.of(context),
-                                    (preset),
+                                    (AppLocalizations.of(context)
+                                        .emberMozillaBootstrapOff),
                                   ),
+                                  selected: value.text.isEmpty,
                                   onTap: () => setState(
-                                    () => _fields['dialMode']?.text = preset,
+                                    () => _fields['dialMode']?.text = '',
                                   ),
                                 ),
-                              EmberChip(
-                                label: localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (AppLocalizations.of(context)
-                                      .emberMozillaBootstrapOff),
-                                ),
-                                onTap: () => setState(
-                                  () => _fields['dialMode']?.text = '',
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         _text(
@@ -2685,32 +2695,43 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                         ),
                         Padding(
                           padding: const EdgeInsets.only(bottom: 11),
-                          child: Wrap(
-                            spacing: 8,
-                            children: [
-                              EmberChip(
-                                label: localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (AppLocalizations.of(context)
-                                      .emberProfileEditorMergePreset),
-                                ),
-                                onTap: () => setState(
-                                  () => _fields['finalMask']?.text =
+                          // Build 2214 (B5): selected state,
+                          // live on the field text, as the
+                          // dialMode chips above.
+                          child: ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: _fields['finalMask']!,
+                            builder: (context, value, _) => Wrap(
+                              spacing: 8,
+                              children: [
+                                EmberChip(
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberProfileEditorMergePreset),
+                                  ),
+                                  selected:
+                                      value.text ==
                                       '{"tcp":[{"type":"merge","settings":'
-                                      '{"times":3,"delayMs":8,"maxBytes":2048}}]}',
+                                          '{"times":3,"delayMs":8,"maxBytes":2048}}]}',
+                                  onTap: () => setState(
+                                    () => _fields['finalMask']?.text =
+                                        '{"tcp":[{"type":"merge","settings":'
+                                        '{"times":3,"delayMs":8,"maxBytes":2048}}]}',
+                                  ),
                                 ),
-                              ),
-                              EmberChip(
-                                label: localizeEngineMessage(
-                                  AppLocalizations.of(context),
-                                  (AppLocalizations.of(context)
-                                      .emberSettingsClear),
+                                EmberChip(
+                                  label: localizeEngineMessage(
+                                    AppLocalizations.of(context),
+                                    (AppLocalizations.of(context)
+                                        .emberSettingsClear),
+                                  ),
+                                  selected: value.text.isEmpty,
+                                  onTap: () => setState(
+                                    () => _fields['finalMask']?.text = '',
+                                  ),
                                 ),
-                                onTap: () => setState(
-                                  () => _fields['finalMask']?.text = '',
-                                ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
                         Text(

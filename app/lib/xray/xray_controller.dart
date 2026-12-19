@@ -22656,6 +22656,17 @@ class XrayController extends ChangeNotifier {
       p.sni,
       p.publicKey,
       p.peerPublicKey,
+      // Build 2214 (rescan 2213 C1): the identifying
+      // transport values a log line carries verbatim —
+      // path, gRPC service/authority, ECH list, WG
+      // reserved bytes. A trivial path ('/', '/ws') is
+      // not an identifier and redacting it would shred
+      // every log line, so short paths stay.
+      if (p.path.length >= 4) p.path,
+      p.serviceName,
+      p.grpcAuthority,
+      p.echConfigList,
+      p.reserved,
       ...diagnosticSecretsFromFields(p.toJson(), profileSecretFields),
     ],
     for (final s in subscriptions) ...[

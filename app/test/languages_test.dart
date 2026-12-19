@@ -10,13 +10,15 @@ import 'package:firefox_vpn/ui/format.dart';
 void main() {
   test('the system locale picks the app language', () {
     expect(AppSettings.languageFor(const Locale('fa', 'IR')), 'fa');
-    expect(AppSettings.languageFor(const Locale('zh', 'CN')), 'zh');
-    expect(AppSettings.languageFor(const Locale('zh', 'TW')), 'zh_Hant');
+    // Build 2214 (B6): incomplete locales are not
+    // offered and do not resolve — zh gets English.
+    expect(AppSettings.languageFor(const Locale('zh', 'CN')), 'en');
+    expect(AppSettings.languageFor(const Locale('zh', 'TW')), 'en');
     expect(
       AppSettings.languageFor(
         const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
       ),
-      'zh_Hant',
+      'en',
     );
     expect(AppSettings.languageFor(const Locale('de')), 'en');
     // The first preferred language the app has; else English, also for a

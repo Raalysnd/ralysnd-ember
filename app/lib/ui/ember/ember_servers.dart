@@ -721,7 +721,11 @@ class _LocationRow extends StatelessWidget {
       primary,
       if (location.city.isNotEmpty) name,
       if (ms > 0)
-        '${latDigits(ms)} ${l.msUnit}'
+        // Build 2214 (rescan 2213 B4): stale was dimming
+        // only — TalkBack read the old number as fresh.
+        stale
+            ? '${latDigits(ms)} ${l.msUnit}, ${l.emberServersStalePing}'
+            : '${latDigits(ms)} ${l.msUnit}'
       else if (location.pingError.isNotEmpty)
         AppLocalizations.of(context).emberServersFailed,
     ].join(', ');

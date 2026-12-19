@@ -889,22 +889,26 @@ void main() {
     core.dispose();
   });
 
-  for (final (language, connected) in [
-    ('zh', '已连接'),
-    ('ru', 'Подключено'),
-    ('es', 'Conectado'),
-    ('tr', 'Bağlı'),
-    ('pt', 'Conectado'),
-    ('zh_Hant', '已連線'),
-    ('vi', 'Đã kết nối'),
-    ('ar', 'متصل'),
-    ('bn', 'সংযুক্ত'),
-    ('fr', 'Connecté'),
-    ('hu', 'Csatlakozva'),
-    ('id', 'Terhubung'),
-    ('az', 'Qoşulub'),
+  // 2214 B6: only en/fa are offered; a stored pick of any
+  // other locale resolves to English (LTR), never a
+  // ~14%-translated UI.
+  for (final language in [
+    'zh',
+    'ru',
+    'es',
+    'tr',
+    'pt',
+    'zh_Hant',
+    'vi',
+    'ar',
+    'bn',
+    'fr',
+    'hu',
+    'id',
+    'az',
   ]) {
-    testWidgets('speaks $language', (tester) async {
+    const connected = 'Connected';
+    testWidgets('unsupported $language falls back to English', (tester) async {
       stillMotion(tester);
       tester.view.physicalSize = const Size(1200, 900);
       tester.view.devicePixelRatio = 1;
@@ -922,9 +926,7 @@ void main() {
       expect(find.text(connected), findsOneWidget);
       expect(
         Directionality.of(tester.element(find.text(connected))),
-        AppSettings.rtlLanguages.contains(language)
-            ? TextDirection.rtl
-            : TextDirection.ltr,
+        TextDirection.ltr,
       );
 
       await tester.pumpWidget(const SizedBox());

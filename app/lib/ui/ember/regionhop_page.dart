@@ -772,7 +772,9 @@ Widget regionHopSmallButton(String label, VoidCallback? onPressed) => Builder(
     onPressed: onPressed,
     style: TextButton.styleFrom(
       padding: const EdgeInsets.symmetric(horizontal: 14),
-      minimumSize: const Size(0, 32),
+      // Build 2214 (rescan 2213 B2): 48dp touch target —
+      // 32dp was under the house minimum.
+      minimumSize: const Size(0, 48),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       side: const BorderSide(color: MapUi.lineStrong),
       shape: const StadiumBorder(),
@@ -843,13 +845,38 @@ Widget regionHopConnectPill(
 /// slot (112 of 118) and has no floor above the fit —
 /// a long name at a large scale paints small, never
 /// clipped or invisible.
-double regionHopCodeFontSize(String name, {TextScaler? textScaler}) {
-  final len = name.trim().length;
-  if (len == 0) return Ember.fontCode;
-  final scale = textScaler?.scale(1) ?? 1.0;
-  final effectiveScale = scale > 0 ? scale : 1.0;
-  final fit = 112 / (0.66 * len * effectiveScale);
-  return fit < Ember.fontCode ? fit : Ember.fontCode;
+double regionHopCodeFontSize(
+  String paintedName, {
+  TextScaler? textScaler,
+  TextDirection textDirection = TextDirection.ltr,
+  // The ambient style the Text paints with (the theme's
+  // font family rides DefaultTextStyle, not Ember.numeral)
+  // — measuring without it measures the wrong face.
+  TextStyle? baseStyle,
+}) {
+  if (paintedName.trim().isEmpty) return Ember.fontCode;
+  // Build 2214 (rescan 2213 B1): MEASURE the actual
+  // painted string — the localized uppercase text the
+  // tile renders — with TextPainter in the numeral face.
+  // The 0.66em-per-char estimate under-measured wide
+  // glyphs (W/M) and knew nothing of a localized name
+  // longer than the code, so both clipped in the slot.
+  final painter = TextPainter(
+    text: TextSpan(
+      text: paintedName,
+      // No ambient style handed in: measure in Roboto,
+      // the face the tile paints with on device.
+      style: (baseStyle ?? Ember.numeral.copyWith(fontFamily: 'Roboto'))
+          .copyWith(fontSize: Ember.fontCode),
+    ),
+    textDirection: textDirection,
+    textScaler: textScaler ?? TextScaler.noScaling,
+    maxLines: 1,
+  )..layout();
+  final width = painter.width;
+  painter.dispose();
+  if (width <= 112) return Ember.fontCode;
+  return Ember.fontCode * 112 / width;
 }
 
 /// One location's row on the RegionHop page: status
@@ -982,20 +1009,31 @@ class RegionHopLocationTile extends StatelessWidget {
                   // no FittedBox — the C5 no-shrink rule
                   // stands, this is a typographic step by
                   // content length, still text-scaled).
-                  child: Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (location.name.toUpperCase()),
-                    ),
-                    style: Ember.numeral.copyWith(
-                      fontSize: regionHopCodeFontSize(
-                        location.name,
-                        textScaler: MediaQuery.textScalerOf(context),
-                      ),
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
+                  child: Builder(
+                    builder: (context) {
+                      // Build 2214 (B1): the size measures
+                      // THIS painted string (localized,
+                      // uppercase), never the raw code.
+                      final painted = localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (location.name.toUpperCase()),
+                      );
+                      return Text(
+                        painted,
+                        style: Ember.numeral.copyWith(
+                          fontSize: regionHopCodeFontSize(
+                            painted,
+                            textScaler: MediaQuery.textScalerOf(context),
+                            textDirection: Directionality.of(context),
+                            baseStyle: DefaultTextStyle.of(context).style
+                                .merge(Ember.numeral),
+                          ),
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      );
+                    },
                   ),
                 ),
                 const SizedBox(width: 14),

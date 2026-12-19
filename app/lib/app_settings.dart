@@ -344,25 +344,15 @@ class AppSettings extends ChangeNotifier {
   List<String> trustedSsids = [];
 
   /// The app's languages, in the order the language menus list them.
-  /// 'zh' is Simplified and 'zh_Hant' Traditional Chinese.
-  static const supportedLanguages = [
-    'en',
-    'fa',
-    'zh',
-    'zh_Hant',
-    'ru',
-    'tr',
-    'ar',
-    // The rest by their own names.
-    'az',
-    'id',
-    'es',
-    'fr',
-    'hu',
-    'pt',
-    'vi',
-    'bn',
-  ];
+  /// Build 2214 (rescan 2213 B6): ONLY the complete
+  /// locales are offered — en and fa carry every string;
+  /// the other 13 ARB files sit at ~14% and the picker
+  /// promised a language the app then rendered mostly in
+  /// English. The ARB files stay in the tree (a locale
+  /// returns here when it is complete); a stored
+  /// incomplete pick reads back as English on load, and
+  /// the system-locale resolution follows the same list.
+  static const supportedLanguages = ['en', 'fa'];
 
   /// Languages written right to left.
   static const rtlLanguages = {'fa', 'ar'};
@@ -379,12 +369,9 @@ class AppSettings extends ChangeNotifier {
   /// the Hant script or Taiwan, Hong Kong, and Macau; else the language
   /// when the app has it; else English.
   static String languageFor(Locale locale) {
-    if (locale.languageCode == 'zh') {
-      final traditional =
-          locale.scriptCode == 'Hant' ||
-          const {'TW', 'HK', 'MO'}.contains(locale.countryCode);
-      return traditional ? 'zh_Hant' : 'zh';
-    }
+    // Build 2214 (B6): only complete locales resolve —
+    // a zh/ru/ar system locale gets English, never a
+    // 14%-translated UI.
     return supportedLanguages.contains(locale.languageCode)
         ? locale.languageCode
         : 'en';
@@ -395,8 +382,7 @@ class AppSettings extends ChangeNotifier {
   /// language it was built with).
   static String languageForList(List<Locale>? locales) {
     for (final locale in locales ?? const <Locale>[]) {
-      if (locale.languageCode == 'zh' ||
-          supportedLanguages.contains(locale.languageCode)) {
+      if (supportedLanguages.contains(locale.languageCode)) {
         return languageFor(locale);
       }
     }

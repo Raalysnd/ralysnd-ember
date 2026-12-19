@@ -18,6 +18,7 @@ import 'connection_mode.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'signin_dialog.dart';
+import 'ember/map_widgets.dart' show copySensitive;
 import 'widgets.dart';
 import '../l10n/engine_message_localizer.dart';
 
@@ -1811,7 +1812,10 @@ class _LanChipState extends State<_LanChip> {
       avatar: const Icon(Icons.lan_outlined, size: 18),
       label: Text(l.lanAddress(ltr(address))),
       onPressed: () {
-        Clipboard.setData(ClipboardData(text: address));
+        // Build 2214 (rescan 2213 C3): self-clearing
+        // copy — the LAN address sat in the world-
+        // readable clipboard until overwritten.
+        copySensitive(address);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(l.copied(address)),

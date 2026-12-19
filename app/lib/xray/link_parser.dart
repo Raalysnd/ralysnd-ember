@@ -583,10 +583,34 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // rides headerType (the builder migrates it to the
       // finalmask mkcp-legacy mask). A header carried as
       // a bare string is tolerated like the map shape.
+      // Build 2214 (rescan 2213 A1): the kcp/tcp blocks
+      // applied whatever the transport — a ws config
+      // carrying a stray kcpSettings had its path
+      // overwritten by the KCP seed, a kcp config's
+      // tcpSettings overwrote path/host/headerType. Each
+      // block now applies only on its own network
+      // (tcp's alias 'raw' included).
       final kcp = (stream['kcpSettings'] as Map?)?.cast<String, dynamic>();
-      if (kcp != null) {
+      if (kcp != null && profile.network == 'kcp') {
         final seed = kcp['seed'];
         if (seed is String && seed.isNotEmpty) profile.path = seed;
+        // Build 2214 (A3): tuning round-trips; absent or
+        // non-positive keeps the builder-constant default.
+        int kcpInt(String key, int fallback) {
+          final v = kcp[key];
+          return v is num && v > 0 ? v.toInt() : fallback;
+        }
+
+        profile.kcpMtu = kcpInt('mtu', profile.kcpMtu);
+        profile.kcpTti = kcpInt('tti', profile.kcpTti);
+        profile.kcpUplinkCapacity = kcpInt(
+          'uplinkCapacity',
+          profile.kcpUplinkCapacity,
+        );
+        profile.kcpDownlinkCapacity = kcpInt(
+          'downlinkCapacity',
+          profile.kcpDownlinkCapacity,
+        );
         final header = kcp['header'];
         final headerType = header is Map
             ? header['type']
@@ -605,7 +629,8 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // in headerType verbatim (never silently dropped).
       final tcp = (stream['tcpSettings'] as Map?)?.cast<String, dynamic>();
       final tcpHeader = tcp?['header'];
-      if (tcpHeader is Map) {
+      if (tcpHeader is Map &&
+          (profile.network == 'tcp' || profile.network == 'raw')) {
         final type = tcpHeader['type'];
         if (type is String && type.isNotEmpty && type != 'none') {
           profile.headerType = type;
@@ -625,6 +650,20 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
               profile.host = hosts.map((e) => e.toString()).join(',');
             } else if (hosts is String && hosts.isNotEmpty) {
               profile.host = hosts;
+            }
+            // Build 2214 (A3): method + whole headers map +
+            // response object round-trip through the
+            // builder instead of resetting to GET/stock.
+            final method = request?['method'];
+            if (method is String && method.isNotEmpty) {
+              profile.tcpHeaderMethod = method;
+            }
+            if (headers != null && headers.isNotEmpty) {
+              profile.tcpHeaderHeaders = jsonEncode(headers);
+            }
+            final response = tcpHeader['response'];
+            if (response is Map && response.isNotEmpty) {
+              profile.tcpHeaderResponse = jsonEncode(response);
             }
           }
         }

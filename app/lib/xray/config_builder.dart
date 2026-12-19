@@ -54,6 +54,51 @@ Map<String, dynamic>? storedJsonObject(String text) {
   }
 }
 
+/// Build 2214 (rescan 2213 Medium A): merge the profile's
+/// own finalmask into [stream] — the ONE merge every
+/// outbound branch uses. Up to 2213 only _streamSettings
+/// did this, so a shadowsocks/socks/http/wireguard/
+/// hysteria2 profile's stored finalMask was silently
+/// dropped at emit. The profile's keys win per direction;
+/// a BUILT udp mask whose type the stored list does not
+/// name survives in front of it (the KCP mkcp-legacy
+/// header mask, 2212 M2; the Hy2 salamander/noise masks),
+/// and built keys the profile does not name (Hy2
+/// quicParams) survive whole. Malformed stored JSON is
+/// skipped, never fatal (the editor validates on save).
+void mergeProfileFinalMask(Map<String, dynamic> stream, Profile p) {
+  if (p.finalMask.isEmpty) return;
+  try {
+    final fm = jsonDecode(p.finalMask);
+    if (fm is! Map) return;
+    final built = (stream['finalmask'] as Map?)?.cast<String, dynamic>();
+    final merged = <String, dynamic>{...?built};
+    for (final e in fm.entries) {
+      merged[e.key.toString()] = e.value;
+    }
+    final builtUdp = built?['udp'];
+    final storedUdp = merged['udp'];
+    if (builtUdp is List &&
+        storedUdp is List &&
+        !identical(builtUdp, storedUdp)) {
+      final storedTypes = {
+        for (final m in storedUdp)
+          if (m is Map) m['type']?.toString(),
+      };
+      final surviving = [
+        for (final m in builtUdp)
+          if (m is Map && !storedTypes.contains(m['type']?.toString())) m,
+      ];
+      if (surviving.isNotEmpty) {
+        merged['udp'] = [...surviving, ...storedUdp];
+      }
+    }
+    stream['finalmask'] = merged;
+  } catch (_) {
+    // Skipped by design (see above).
+  }
+}
+
 Map<String, dynamic> _streamSettings(
   Profile p, {
   String fingerprintOverride = '',
@@ -250,16 +295,25 @@ Map<String, dynamic> _streamSettings(
       // mkcp-legacy mask (bogus header there exits 23,
       // the valid set loads); seed is still a live
       // kcpSettings field and stays.
+      // Build 2214 (A3): the profile's own tuning, with
+      // the pre-2214 constants as the field defaults —
+      // a non-positive stored value reads as the default,
+      // never a core-refused config.
       stream['kcpSettings'] = {
-        'mtu': 1350,
-        'tti': 50,
-        'uplinkCapacity': 12,
-        'downlinkCapacity': 100,
+        'mtu': p.kcpMtu > 0 ? p.kcpMtu : 1350,
+        'tti': p.kcpTti > 0 ? p.kcpTti : 50,
+        'uplinkCapacity': p.kcpUplinkCapacity > 0 ? p.kcpUplinkCapacity : 12,
+        'downlinkCapacity': p.kcpDownlinkCapacity > 0
+            ? p.kcpDownlinkCapacity
+            : 100,
         if (p.path.isNotEmpty) 'seed': p.path,
       };
       final kcpHeader = switch (p.headerType.trim().toLowerCase()) {
-        'srtp' || 'utp' || 'dtls' || 'wireguard' || 'dns' =>
-          p.headerType.trim().toLowerCase(),
+        'srtp' ||
+        'utp' ||
+        'dtls' ||
+        'wireguard' ||
+        'dns' => p.headerType.trim().toLowerCase(),
         'wechat-video' || 'wechat' => 'wechat',
         _ => '',
       };
@@ -274,72 +328,44 @@ Map<String, dynamic> _streamSettings(
         };
       }
     case 'tcp':
+    case 'raw':
       if (p.headerType == 'http') {
         final hosts = (p.host.isEmpty ? p.address : p.host)
             .split(',')
             .map((e) => e.trim())
             .toList();
+        // Build 2214 (A3): the imported header detail
+        // round-trips — method, the whole headers map
+        // (Host re-emitted from [Profile.host], which the
+        // editor edits and wins) and the response object.
+        // No stored detail = the stock shape, unchanged.
+        final storedHeaders = storedJsonObject(p.tcpHeaderHeaders);
+        final response = storedJsonObject(p.tcpHeaderResponse);
         stream['tcpSettings'] = {
           'header': {
             'type': 'http',
             'request': {
               'version': '1.1',
-              'method': 'GET',
+              'method': p.tcpHeaderMethod.isEmpty ? 'GET' : p.tcpHeaderMethod,
               'path': [p.path.isEmpty ? '/' : p.path],
-              'headers': {
-                'Host': hosts,
-                'User-Agent': ['Mozilla/5.0'],
-                'Accept-Encoding': ['gzip, deflate'],
-                'Connection': ['keep-alive'],
-                'Pragma': ['no-cache'],
-              },
+              'headers': storedHeaders != null && storedHeaders.isNotEmpty
+                  ? {...storedHeaders, 'Host': hosts}
+                  : {
+                      'Host': hosts,
+                      'User-Agent': ['Mozilla/5.0'],
+                      'Accept-Encoding': ['gzip, deflate'],
+                      'Connection': ['keep-alive'],
+                      'Pragma': ['no-cache'],
+                    },
             },
+            if (response != null && response.isNotEmpty) 'response': response,
           },
         };
       }
   }
-  // The profile's own finalmask (build 2030, patched core):
-  // the whole finalmask object as stored JSON, merged over
-  // the transport's own entries per direction — a hysteria
-  // profile's built-in salamander udp mask survives unless
-  // the profile's JSON names a udp list of its own. Malformed
-  // stored JSON is skipped, never fatal (the editor validates
-  // before save).
-  if (p.finalMask.isNotEmpty) {
-    try {
-      final fm = jsonDecode(p.finalMask);
-      if (fm is Map) {
-        final merged = <String, dynamic>{
-          ...?(stream['finalmask'] as Map?)?.cast<String, dynamic>(),
-        };
-        for (final e in fm.entries) {
-          merged[e.key.toString()] = e.value;
-        }
-        // Build 2212 (M2): a profile finalmask naming its
-        // own udp list must not silently drop the KCP
-        // header mask the transport just emitted — the
-        // header is the profile's camouflage, prepended
-        // unless the stored mask already carries one.
-        final builtUdp = (stream['finalmask'] as Map?)?['udp'];
-        final storedUdp = merged['udp'];
-        if (builtUdp is List &&
-            storedUdp is List &&
-            !identical(builtUdp, storedUdp) &&
-            !storedUdp.any(
-              (m) => m is Map && m['type'] == 'mkcp-legacy',
-            )) {
-          merged['udp'] = [
-            for (final m in builtUdp)
-              if (m is Map && m['type'] == 'mkcp-legacy') m,
-            ...storedUdp,
-          ];
-        }
-        stream['finalmask'] = merged;
-      }
-    } catch (_) {
-      // Skipped by design (see above).
-    }
-  }
+  // The profile's own finalmask (build 2030; the shared
+  // merge since build 2214 — see mergeProfileFinalMask).
+  mergeProfileFinalMask(stream, p);
   // The stream sockopt, shared by two merged-in entries —
   // never assigned over: the chain wiring below stamps
   // dialerProxy into the same map.
@@ -715,11 +741,12 @@ Map<String, dynamic> sidecarProxyOutbound(int port, [XraySettings? s]) => {
   'settings': {
     'address': '127.0.0.1',
     'port': port,
-    if (s != null && s.inboundAuthReady && authedSidecarPorts.contains(port))
-      ...{
-        'user': s.inboundAuthUser,
-        'pass': s.inboundAuthPass,
-      },
+    if (s != null &&
+        s.inboundAuthReady &&
+        authedSidecarPorts.contains(port)) ...{
+      'user': s.inboundAuthUser,
+      'pass': s.inboundAuthPass,
+    },
   },
 };
 
@@ -831,7 +858,11 @@ Map<String, dynamic>? buildOutbound(
       // (see _streamSettings). The sockopt map itself stays —
       // the chain wiring below merges its dialerProxy into it,
       // never over it.
-      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      final wgStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      // Build 2214 (Medium A): the profile finalMask rides
+      // this branch too — it was dropped whole.
+      mergeProfileFinalMask(wgStream, p);
+      out['streamSettings'] = wgStream;
       return out;
     case Protocol.hysteria2:
       out['protocol'] = 'hysteria';
@@ -932,6 +963,11 @@ Map<String, dynamic>? buildOutbound(
       final quicParams = _hyQuicParams(p.hyCongestion, p.upMbps, p.downMbps);
       if (quicParams != null) finalmask['quicParams'] = quicParams;
       if (finalmask.isNotEmpty) stream['finalmask'] = finalmask;
+      // Build 2214 (Medium A): the profile's own finalMask
+      // merges OVER the built salamander/noise udp masks
+      // and quicParams (built entries the profile does not
+      // name survive) — it was dropped whole on this branch.
+      mergeProfileFinalMask(stream, p);
       out['streamSettings'] = stream;
       return out;
     case Protocol.vless:
@@ -942,21 +978,22 @@ Map<String, dynamic>? buildOutbound(
         'address': p.address,
         'port': p.port,
         'id': p.uuidOrPassword,
-                // VLESS Encryption (build 2046): the value is
-                // emitted verbatim when set and valid; the core
-                // REQUIRES the field be present, so anything
-                // else — including a corrupt stored value —
-                // becomes 'none', exactly the pre-2046 shape.
+        // VLESS Encryption (build 2046): the value is
+        // emitted verbatim when set and valid; the core
+        // REQUIRES the field be present, so anything
+        // else — including a corrupt stored value —
+        // becomes 'none', exactly the pre-2046 shape.
         'encryption': isValidVlessEncryption(p.vlessEncryption)
             ? p.vlessEncryption
             : 'none',
         if (p.flow.isNotEmpty) 'flow': p.flow,
         'level': 0,
-        if (muxOn()) 'multiplex': {
-              'concurrency': p.muxConcurrency > 0
-                  ? p.muxConcurrency.clamp(1, 16)
-                  : s.muxConcurrency,
-            },
+        if (muxOn())
+          'multiplex': {
+            'concurrency': p.muxConcurrency > 0
+                ? p.muxConcurrency.clamp(1, 16)
+                : s.muxConcurrency,
+          },
       };
       out['streamSettings'] = _streamSettings(
         p,
@@ -971,13 +1008,13 @@ Map<String, dynamic>? buildOutbound(
         'address': p.address,
         'port': p.port,
         'id': p.uuidOrPassword,
-                // VMess aid/scy (build 2057, audit §6 codec
-                // drop): the stored values — the old hardcoded
-                // `alterId: 0, security: 'auto'` failed
-                // non-zero-alterId servers silently and never
-                // honoured a non-auto cipher. 0 / '' keep the
-                // old defaults, so older profiles build exactly
-                // as before.
+        // VMess aid/scy (build 2057, audit §6 codec
+        // drop): the stored values — the old hardcoded
+        // `alterId: 0, security: 'auto'` failed
+        // non-zero-alterId servers silently and never
+        // honoured a non-auto cipher. 0 / '' keep the
+        // old defaults, so older profiles build exactly
+        // as before.
         'alterId': p.aid,
         'security': p.scy.isNotEmpty ? p.scy : 'auto',
         'level': 0,
@@ -1028,7 +1065,10 @@ Map<String, dynamic>? buildOutbound(
       // untyped literal's inferred value type rejects the
       // stamped sockopt (the same crash the WG case's test
       // caught).
-      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      final ssStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      // Build 2214 (Medium A): profile finalMask merges in.
+      mergeProfileFinalMask(ssStream, p);
+      out['streamSettings'] = ssStream;
       if (p.plugin.isNotEmpty) {
         // The plugin is NOT applied (build 2057, audit F-M11):
         // the bundled core has no plugin support — there is no
@@ -1049,9 +1089,9 @@ Map<String, dynamic>? buildOutbound(
       out['settings'] = {
         'address': p.address,
         'port': p.port,
-            // A password-only profile still emits its users
-            // array (build 2057, audit §6 codec drop): the old
-            // username-only guard dropped the password.
+        // A password-only profile still emits its users
+        // array (build 2057, audit §6 codec drop): the old
+        // username-only guard dropped the password.
         if (p.username.isNotEmpty) 'user': p.username,
         if (p.uuidOrPassword.isNotEmpty) 'pass': p.uuidOrPassword,
       };
@@ -1061,7 +1101,10 @@ Map<String, dynamic>? buildOutbound(
       // _streamSettings); the empty sockopt map stays as the
       // chain-merge surface.
       // Build 2081: typed dynamic, same reason as there.
-      out['streamSettings'] = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      final socksStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      // Build 2214 (Medium A): profile finalMask merges in.
+      mergeProfileFinalMask(socksStream, p);
+      out['streamSettings'] = socksStream;
     case Protocol.http:
       // HTTP proxy outbound (build 2057, audit §6 codec drop):
       // Xray's native HTTP outbound — the same server/user
@@ -1070,9 +1113,9 @@ Map<String, dynamic>? buildOutbound(
       out['settings'] = {
         'address': p.address,
         'port': p.port,
-            // A password-only profile still emits its users
-            // array (build 2057, audit §6 codec drop): the old
-            // username-only guard dropped the password.
+        // A password-only profile still emits its users
+        // array (build 2057, audit §6 codec drop): the old
+        // username-only guard dropped the password.
         if (p.username.isNotEmpty) 'user': p.username,
         if (p.uuidOrPassword.isNotEmpty) 'pass': p.uuidOrPassword,
       };
@@ -1089,13 +1132,20 @@ Map<String, dynamic>? buildOutbound(
       // full stream settings, so the hop is real. Every
       // other HTTP profile keeps the sockopt-only map
       // byte-for-byte.
-      out['streamSettings'] = p.security == 'tls'
-          ? _streamSettings(
-              p,
-              fingerprintOverride: fingerprintOverride,
-              preserveGrpcPath: s.grpcPathPreservationEnabled,
-            )
-          : <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+      if (p.security == 'tls') {
+        out['streamSettings'] = _streamSettings(
+          p,
+          fingerprintOverride: fingerprintOverride,
+          preserveGrpcPath: s.grpcPathPreservationEnabled,
+        );
+      } else {
+        final httpStream = <String, dynamic>{'sockopt': _dialModeSockopt(p)};
+        // Build 2214 (Medium A): profile finalMask merges
+        // in on the plain-HTTP shape too (the TLS shape
+        // already merged it in _streamSettings).
+        mergeProfileFinalMask(httpStream, p);
+        out['streamSettings'] = httpStream;
+      }
   }
 
   // ECH through the dedicated outbound (build 2029A): only
@@ -2030,10 +2080,9 @@ List<Map<String, dynamic>> _routingRules(
       final doc = jsonDecode(s.builderRulesJson);
       if (doc is Map) {
         rules.addAll([
-          for (final r
-              in BuilderRuleSet.fromJson(
-                doc.cast<String, dynamic>(),
-              ).compile().rules)
+          for (final r in BuilderRuleSet.fromJson(
+            doc.cast<String, dynamic>(),
+          ).compile().rules)
             _translateRuleDomains(r),
         ]);
       }

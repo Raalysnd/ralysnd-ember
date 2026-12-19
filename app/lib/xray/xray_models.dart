@@ -395,6 +395,26 @@ class Profile {
   /// Transport: tcp, ws, grpc, httpupgrade, xhttp, http, kcp, quic.
   String network;
   String headerType;
+
+  /// KCP tuning (build 2214, rescan 2213 A3): the raw
+  /// core-JSON kcpSettings mtu/tti/capacities, round-tripped
+  /// instead of reset to the builder's constants on every
+  /// import. Defaults are the pre-2214 builder constants,
+  /// so a stored profile without them builds byte-identical.
+  int kcpMtu;
+  int kcpTti;
+  int kcpUplinkCapacity;
+  int kcpDownlinkCapacity;
+
+  /// TCP header camouflage detail (build 2214, rescan 2213
+  /// A3): the http header's request method, its headers map
+  /// (JSON text, Host included — [host] wins at emit) and
+  /// the whole response object (JSON text). '' = the
+  /// pre-2214 builder shape (GET + stock headers, no
+  /// response), byte-identical for stored profiles.
+  String tcpHeaderMethod;
+  String tcpHeaderHeaders;
+  String tcpHeaderResponse;
   String host;
   String path;
   String serviceName;
@@ -650,7 +670,6 @@ class Profile {
   /// could not apply.
   bool get hasIgnoredPortHopping =>
       protocol == Protocol.hysteria2 && hyMport.isNotEmpty && !hy2SidecarServed;
-
 
   /// True when a TCP profile carries a header-camouflage
   /// type the core cannot emit (build 2116, audit G-16):
@@ -1273,6 +1292,13 @@ class Profile {
     this.username = '',
     this.network = 'tcp',
     this.headerType = '',
+    this.kcpMtu = 1350,
+    this.kcpTti = 50,
+    this.kcpUplinkCapacity = 12,
+    this.kcpDownlinkCapacity = 100,
+    this.tcpHeaderMethod = '',
+    this.tcpHeaderHeaders = '',
+    this.tcpHeaderResponse = '',
     this.host = '',
     this.path = '',
     this.serviceName = '',
@@ -1412,6 +1438,13 @@ class Profile {
     'username': username,
     'network': network,
     'headerType': headerType,
+    'kcpMtu': kcpMtu,
+    'kcpTti': kcpTti,
+    'kcpUplinkCapacity': kcpUplinkCapacity,
+    'kcpDownlinkCapacity': kcpDownlinkCapacity,
+    'tcpHeaderMethod': tcpHeaderMethod,
+    'tcpHeaderHeaders': tcpHeaderHeaders,
+    'tcpHeaderResponse': tcpHeaderResponse,
     'host': host,
     'path': path,
     'serviceName': serviceName,
@@ -1557,6 +1590,15 @@ class Profile {
       username: _storedStr(j, 'username', ''),
       network: _storedStr(j, 'network', 'tcp'),
       headerType: _storedStr(j, 'headerType', ''),
+      // Build 2214 (A3): tolerant reads, builder-constant
+      // defaults for a pre-2214 store.
+      kcpMtu: _storedInt(j, 'kcpMtu', 1350),
+      kcpTti: _storedInt(j, 'kcpTti', 50),
+      kcpUplinkCapacity: _storedInt(j, 'kcpUplinkCapacity', 12),
+      kcpDownlinkCapacity: _storedInt(j, 'kcpDownlinkCapacity', 100),
+      tcpHeaderMethod: _storedStr(j, 'tcpHeaderMethod', ''),
+      tcpHeaderHeaders: _storedStr(j, 'tcpHeaderHeaders', ''),
+      tcpHeaderResponse: _storedStr(j, 'tcpHeaderResponse', ''),
       host: _storedStr(j, 'host', ''),
       path: _storedStr(j, 'path', ''),
       serviceName: _storedStr(j, 'serviceName', ''),

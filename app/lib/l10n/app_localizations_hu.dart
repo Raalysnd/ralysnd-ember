@@ -1521,7 +1521,8 @@ class AppLocalizationsHu extends AppLocalizations {
   String get allSettings => 'All settings';
 
   @override
-  String get allowInsecure => 'Allow insecure (name check only on Xray; pin for self-signed)';
+  String get allowInsecure =>
+      'Allow insecure (name check only on Xray; pin for self-signed)';
 
   @override
   String get autoRotation => 'Auto-rotation';
@@ -4902,6 +4903,9 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get emberServersFailed => 'Failed';
+
+  @override
+  String get emberServersStalePing => 'stale ping, old measurement';
 
   @override
   String get emberServersKeepFastestN => 'Keep fastest N…';
@@ -11079,6 +11083,9 @@ class AppLocalizationsHu extends AppLocalizations {
   String get emberA11yRefreshLogs => 'Refresh logs';
 
   @override
+  String get emberA11yBusy => 'busy, please wait';
+
+  @override
   String get emberA11yDecreaseCount => 'Decrease count';
 
   @override
@@ -15582,6 +15589,14 @@ class AppLocalizationsHu extends AppLocalizations {
   @override
   String get qeliDeleteLive =>
       'This profile is live — disconnect before deleting it.';
+
+  @override
+  String get qeliDeleted => 'Profile deleted';
+
+  @override
+  String qeliDeleteConfirm(String name) {
+    return 'Delete \"$name\"? This cannot be undone.';
+  }
 
   @override
   String get qeliCancel => 'Cancel';

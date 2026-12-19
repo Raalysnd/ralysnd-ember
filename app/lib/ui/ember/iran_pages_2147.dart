@@ -10,7 +10,6 @@ import '../../l10n/app_localizations.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../xray/iran_features_2147.dart';
 import '../../xray/xray_controller.dart';
@@ -276,7 +275,9 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
               child: InkWell(
                 onTap: r.handshakeOk
                     ? () async {
-                        await Clipboard.setData(ClipboardData(text: r.host));
+                        // Build 2214 (C3): self-clearing
+                        // copy (copySensitive, 60 s).
+                        await copySensitive(r.host);
                         if (context.mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
