@@ -169,16 +169,18 @@ object CrashLog {
             if (isIp) "<redacted-ip>" else v
         }
         out = out.replace(Regex("\\b(?:\\d{1,3}\\.){3}\\d{1,3}(?::\\d+)?\\b"), "<redacted-ip>")
+        // Build 2213 (rescan 2212 Medium): a QUOTED value
+        // (password: 'hunter2') goes with its quote.
         out = out.replace(
-            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\\b(\\s*[:=]\\s*)\\S+", RegexOption.IGNORE_CASE),
+            Regex("\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\\b(\\s*[:=]\\s*)['\"]?\\S+", RegexOption.IGNORE_CASE),
         ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
         // Build 2212 (M4): keyword-then-value without
         // key= ("password hunter2", "Bearer xyz").
         out = out.replace(
             Regex(
-                "\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\\b(\\s+(?:is\\s+)?)" +
+                "\\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\\b)" +
-                    "[A-Za-z0-9._~+/=-]+",
+                    "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted>" }
@@ -197,6 +199,22 @@ object CrashLog {
             ),
             "<redacted-host>",
         )
+        // Build 2213 (rescan 2212 Medium): destination-
+        // keyword single-label hosts — the Dart scrub's
+        // rule, missing here: "connected to myserver",
+        // "server: myserver", "host myserver", "via
+        // gateway" kept the label whole in crash.log.
+        // Plain labels redact; the prose stoplist keeps
+        // "host unreachable" / "server error" readable.
+        out = out.replace(
+            Regex(
+                "\\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|->)" +
+                    "(\\s*[:=]\\s*|\\s+)['\"]?" +
+                    "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote)\\b)" +
+                    "([a-zA-Z][a-zA-Z0-9_-]*)['\"]?",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted-host>" }
         out = out.replace(Regex("\\b[A-Za-z0-9_+/=-]{24,}\\b"), "<redacted>")
         return out
     }

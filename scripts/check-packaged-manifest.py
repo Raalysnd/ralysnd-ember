@@ -32,15 +32,22 @@ Asserts on the built APK:
         absence means the strip broke the scanner)
   FAIL  firebase_analytics_collection_deactivated meta-data
         missing or not true (the documented opt-out lock)
-Dex strings: ML Kit classes still reference the transport API
-in bytecode, so a datatransport class name legitimately
+Dex remnants: ML Kit classes still reference the transport
+API in bytecode, so datatransport material legitimately
 remains in classes*.dex — what must not remain is a manifest
 component that can discover a backend or schedule an upload.
-Build 2212 (rescan 2211 L4): the 2211 APK's remnant was
-measured at exactly 1 such reference (the CctBackendFactory
-registrar string; enableFirelog is a field name in ML Kit's
-own options class, not a datatransport class). The gate now
-FAILs above a small ceiling so the remnant can never grow
+Build 2212 (rescan 2211 L4), wording corrected build 2213
+(rescan 2212): the 2211 APK's remnant was measured at
+exactly 1 counted reference, but it is NOT only a registrar
+string — the CctBackendFactory class definition is present
+in dex and backend-discovery reflection code exists that
+could instantiate it by name (enableFirelog is a field name
+in ML Kit's own options class). What this gate proves is
+the packaged-manifest side: no discovery service, no
+upload scheduler, no backend meta-data — no upload path
+proven from the artifact. It does not prove the dex
+remnants inert. The gate FAILs above a small ceiling
+(MAX_DEX_REFS, unchanged) so the remnant can never grow
 back into a real transport surface unnoticed; removing the
 transitive dependency was judged unsafe for the QR scanner
 runtime, which this gate cannot prove.
@@ -219,10 +226,12 @@ def main(argv):
           f"{len(components)} components, "
           f"{len(metadata)} meta-data entries")
     print(f"info: datatransport class references in dex: "
-          f"{dex_hits} (2212 ceiling {MAX_DEX_REFS}: the inert "
-          f"CctBackendFactory registrar string; the manifest "
-          f"components that could run a transport are what "
-          f"this gate forbids)")
+          f"{dex_hits} (ceiling {MAX_DEX_REFS}: the "
+          f"CctBackendFactory class definition + discovery "
+          f"reflection remain in dex; no manifest entry or "
+          f"upload path is proven — the manifest components "
+          f"that could run a transport are what this gate "
+          f"forbids)")
     if dex_hits > MAX_DEX_REFS:
         failures.append(
             f"datatransport dex references grew to {dex_hits} "

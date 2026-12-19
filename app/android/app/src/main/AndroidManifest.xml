@@ -484,22 +484,29 @@
              scripts/check-packaged-manifest.py gates the built
              APK on exactly this shape.
              Build 2212 (rescan 2211 L4, dex remnants
-             measured on the 2211 APK): what remains in dex
-             is one class-name string
-             (com.google.android.datatransport.cct.
-             CctBackendFactory, a registrar meta-data value)
-             plus the enableFirelog/firelogEventType field
-             names inside ML Kit's own logging-options class
-             — no datatransport class definitions, no
-             component that can discover a backend or
-             schedule an upload. Removing the transitive
-             dependency outright risks MlKit init / scanner
-             runtime (NoClassDefFound in the logging path)
-             that the packaged gate cannot prove safe, and
-             the QR scanner's device verdict is still
-             pending; the remnants are inert strings, so
-             they stay documented here and the gate locks
-             their count instead. -->
+             measured on the 2211 APK), wording corrected
+             build 2213 (rescan 2212): what remains in dex
+             is NOT only a class-name string — the
+             com.google.android.datatransport.cct.
+             CctBackendFactory class DEFINITION is present,
+             and backend-discovery reflection code that
+             could instantiate it by name exists, plus the
+             enableFirelog/firelogEventType field names
+             inside ML Kit's own logging-options class.
+             What is proven absent is the manifest entry:
+             the discovery service and both upload
+             schedulers are stripped above, so no packaged
+             component declares a backend or schedules an
+             upload, and no upload path is proven from the
+             packaged artifact. That is the claim — not
+             that the dex remnants are inert. Removing the
+             transitive dependency outright risks MlKit
+             init / scanner runtime (NoClassDefFound in
+             the logging path) that the packaged gate
+             cannot prove safe, and the QR scanner's device
+             verdict is still pending; the remnants stay
+             documented here and the gate locks their
+             reference count at its ceiling instead. -->
         <service
             android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
             tools:node="remove" />

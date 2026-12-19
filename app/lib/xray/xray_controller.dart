@@ -902,6 +902,13 @@ class _TrackedProfileList extends ListBase<Profile> {
 }
 
 class XrayController extends ChangeNotifier {
+  XrayController() {
+    // Build 2213 (rescan 2212 Medium): register the
+    // diagnostic-secrets accessor the engine log-copy
+    // pages scrub with (they hold no XrayController).
+    registerDiagnosticKnownSecretsProvider(() => diagnosticKnownSecrets);
+  }
+
   /// Build 2205 (scan 26): grouped profile index — by
   /// subscription, the loose (manual) group, and by id —
   /// built in ONE pass over the store and reused until a
@@ -1480,6 +1487,7 @@ class XrayController extends ChangeNotifier {
   int _proofVerifiedAtMs = 0;
   int _reproofNextAtMs = 0;
   bool _reproofInFlight = false;
+
   /// Build 2209 (battery): the live re-proof cadence —
   /// 10 min foregrounded, 30 min backgrounded
   /// (xrayReproofPeriod). The first foreground poll past
@@ -5622,10 +5630,7 @@ class XrayController extends ChangeNotifier {
       'wgWstunnelUrl',
     );
     // Build 2212 (L6): the semi-sensitive identifiers.
-    settings.lanShareUser = await pick(
-      settings.lanShareUser,
-      'lanShareUser',
-    );
+    settings.lanShareUser = await pick(settings.lanShareUser, 'lanShareUser');
     settings.localProxyUser = await pick(
       settings.localProxyUser,
       'localProxyUser',
@@ -22624,36 +22629,53 @@ class XrayController extends ChangeNotifier {
   /// nothing here touches the network.
   /// Build 2212 (rescan 2211 M4): every value the scrub
   /// must take verbatim, shared by the share bundle and
-  /// every log-copy path that holds this controller —
-  /// the copy paths used to scrub pattern-only, so a
-  /// short/profile secret in a copied log survived.
+  /// every log-copy path — the copy paths used to scrub
+  /// pattern-only, so a short/profile secret in a copied
+  /// log survived.
+  /// Build 2213 (rescan 2212 Medium): DERIVED from the
+  /// secret-field sets (profileSecretFields /
+  /// settingsSecretFields / subscriptionSecretFields /
+  /// warpProfileSecretFields — the same single source
+  /// the vaulting iterates), never hand-kept again: the
+  /// hand list omitted sshPassword,
+  /// sshPrivateKeyPassphrase, obfsPassword, spiderX,
+  /// secretKey/preSharedKey, tailscaleAuthKey, the
+  /// trustTunnel/sudoku/naive options blobs, xhttpExtra/
+  /// finalMask, olcrtcToken, regionHopRelays,
+  /// configMixins, urNetworkAccounts and the
+  /// subscription customHeaders values. Blob leaves ride
+  /// too (diagnosticSecretsFromFields). The non-secret
+  /// identifiers (name/id/address/host/sni/keys) stay
+  /// listed explicitly.
   List<String> get diagnosticKnownSecrets => [
     for (final p in profiles) ...[
-      p.uuidOrPassword,
       p.name,
       p.id,
       p.address,
-      p.username,
-      p.sshUser,
-      p.shortId,
+      p.host,
       p.sni,
+      p.publicKey,
+      p.peerPublicKey,
+      ...diagnosticSecretsFromFields(p.toJson(), profileSecretFields),
     ],
-    for (final s in subscriptions) ...[s.url, s.fallbackUrl, s.id, s.hwid],
-    settings.lanShareUser,
-    settings.lanSharePass,
-    settings.localProxyUser,
-    settings.localProxyPass,
-    settings.olcrtcKey,
-    settings.olcrtcRoom,
-    settings.regionHopPanelPassword,
-    settings.regionHopPanelUrl,
-    settings.deviceHwid,
-    settings.wgWstunnelUrl,
+    for (final s in subscriptions) ...[
+      s.name,
+      s.id,
+      ...diagnosticSecretsFromFields(s.toJson(), subscriptionSecretFields),
+      // Retained deleted profiles keep their credentials
+      // in deletedProfileData — same fields, same scrub.
+      for (final entry in s.deletedProfileData.values)
+        ...diagnosticSecretsFromFields(entry, profileSecretFields),
+    ],
+    ...diagnosticSecretsFromFields(settings.toJson(), settingsSecretFields),
+    ...diagnosticSecretsFromFields(
+      warpProfile.toJson(),
+      warpProfileSecretFields,
+    ),
     // Build 2208 (LB7-2): the user's own direct
     // address never rides a share bundle.
     _directExitBaselineIp,
   ];
-
   Future<String> diagnosticsBundle() async {
     // Build 2205 (scan 21): scrubbed, fail-closed.
     try {

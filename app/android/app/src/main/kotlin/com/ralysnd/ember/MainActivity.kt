@@ -1268,6 +1268,10 @@ class MainActivity : FlutterActivity() {
                 // VPN permission like setOn does.
                 "xraySetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedXray()
                         XrayVpnService.stop(this)
                         // Build 2100: an AWG session is stopped
                         // too (before 2100 one stop reaped every
@@ -1382,6 +1386,10 @@ class MainActivity : FlutterActivity() {
                 // hand-composed UAPI string to the old bridge).
                 "awgSetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedXray()
                         // Dual stop, as since build 2100: one
                         // stop reaps every session.
                         WgTunnelEngine.stop(this)
@@ -1699,6 +1707,10 @@ class MainActivity : FlutterActivity() {
                 // identity directory and the readiness wait.
                 "xraySetOnWarp" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedWarp()
                         XrayVpnService.stop(this)
                         // Build 2100: dual stop — the AWG
                         // session stops too. Build 2104: it
@@ -2190,6 +2202,10 @@ class MainActivity : FlutterActivity() {
                     // TUN for an Aether slot, VPN consent like
                     // xraySetOnWarp (build 2032).
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedWarp()
                         XrayVpnService.stop(this)
                         // Build 2100: dual stop — the AWG
                         // session stops too. Build 2104: it
@@ -2466,6 +2482,10 @@ class MainActivity : FlutterActivity() {
                 // proxy-only mode needs none.
                 "psiphonSetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedPsiphon()
                         PsiphonVpnService.stop(this)
                         result.success(null)
                     } else {
@@ -2611,6 +2631,10 @@ class MainActivity : FlutterActivity() {
                 // via the service's published snapshot.
                 "lanternSetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedLantern()
                         LanternVpnService.stop(this)
                         result.success(null)
                     } else {
@@ -2743,6 +2767,10 @@ class MainActivity : FlutterActivity() {
                 // only, never written to disk there.
                 "urSetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedUr()
                         UrVpnService.stop(this)
                         result.success(null)
                     } else {
@@ -2802,6 +2830,10 @@ class MainActivity : FlutterActivity() {
                 // own JNI bridge; profiles are generic .ovpn text.
                 "openVpnSetOn" -> {
                     if (call.argument<Boolean>("on") != true) {
+                        // Build 2213 (rescan 2212 A2): a SetOn(off)
+                        // cancels a parked consent start too — only
+                        // the separate Stop branch did before.
+                        cancelParkedOpenVpn()
                         OpenVpnService.stop(this)
                         result.success(null)
                     } else {

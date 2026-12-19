@@ -294,10 +294,8 @@ void main() {
       final profile = scrubProfileJson({'shortId': 'abcd1234', 'name': 'n'});
       expect(profile['shortId'], '');
       final c = _src('xray/xray_controller.dart');
-      expect(
-        c.contains("settings.lanShareUser,\n      'lanShareUser'"),
-        isTrue,
-      );
+      // 2213: dart format collapsed the pick() call.
+      expect(c.contains("pick(settings.lanShareUser, 'lanShareUser')"), isTrue);
       expect(c.contains("'urNetworkAccounts'"), isTrue);
       expect(c.contains('newSettings.urNetworkAccounts'), isTrue);
     });
@@ -347,9 +345,9 @@ void main() {
     test('2212 pins', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2212'),
+        contains('version: 2.2.0+2213'),
       );
-      expect(_src('app_info.dart'), contains("defaultValue: '2212'"));
+      expect(_src('app_info.dart'), contains("defaultValue: '2213'"));
     });
   });
 }

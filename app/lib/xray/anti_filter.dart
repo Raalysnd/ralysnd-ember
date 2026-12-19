@@ -77,14 +77,14 @@ class AfFragmentShape {
 
   /// The finalmask tcp entry for this shape.
   Map<String, dynamic> entry() => {
-        'type': 'fragment',
-        'settings': {
-          'packets': 'tlshello',
-          'lengths': lengths,
-          'delays': delays,
-          if (maxSplit.isNotEmpty) 'maxSplit': maxSplit,
-        },
-      };
+    'type': 'fragment',
+    'settings': {
+      'packets': 'tlshello',
+      'lengths': lengths,
+      'delays': delays,
+      if (maxSplit.isNotEmpty) 'maxSplit': maxSplit,
+    },
+  };
 }
 
 /// The shipped fragment shapes. First the Mirage mask (build
@@ -97,27 +97,55 @@ class AfFragmentShape {
 /// reason in this file's header.
 const afFragmentShapes = <AfFragmentShape>[
   AfFragmentShape(
-      'mirage', 'Mirage · ClientHello split', ['0', '104', '1'], ['0'],
-      maxSplit: '0'),
+    'mirage',
+    'Mirage · ClientHello split',
+    ['0', '104', '1'],
+    ['0'],
+    maxSplit: '0',
+  ),
   AfFragmentShape('f1', 'F1 · First byte alone', ['1'], ['0'], maxSplit: '2'),
   AfFragmentShape(
-      'f2', 'F2 · Split after 5 bytes', ['5'], ['0'], maxSplit: '2'),
+    'f2',
+    'F2 · Split after 5 bytes',
+    ['5'],
+    ['0'],
+    maxSplit: '2',
+  ),
   AfFragmentShape(
-      'f3', 'F3 · Split at 5, then 1-byte records', ['5', '1'], ['0']),
+    'f3',
+    'F3 · Split at 5, then 1-byte records',
+    ['5', '1'],
+    ['0'],
+  ),
   AfFragmentShape('f6', 'F6 · 16-byte records, 10 ms apart', ['16'], ['10']),
   AfFragmentShape('f7', 'F7 · 32-byte records, 50 ms apart', ['32'], ['50']),
-  AfFragmentShape('f8', 'F8 · Two records, split in the middle', ['300'],
-      ['0'],
-      maxSplit: '2'),
-  AfFragmentShape('f9', 'F9 · 300-byte record, then 32-byte records',
-      ['300', '32'], ['0']),
   AfFragmentShape(
-      'f12', 'F12 · 75-byte records, 15 ms apart', ['75'], ['15']),
+    'f8',
+    'F8 · Two records, split in the middle',
+    ['300'],
+    ['0'],
+    maxSplit: '2',
+  ),
   AfFragmentShape(
-      'f13', 'F13 · 150-byte records, 15 ms apart', ['150'], ['15']),
+    'f9',
+    'F9 · 300-byte record, then 32-byte records',
+    ['300', '32'],
+    ['0'],
+  ),
+  AfFragmentShape('f12', 'F12 · 75-byte records, 15 ms apart', ['75'], ['15']),
+  AfFragmentShape(
+    'f13',
+    'F13 · 150-byte records, 15 ms apart',
+    ['150'],
+    ['15'],
+  ),
   AfFragmentShape('f14', 'F14 · 1-byte records, 1 ms apart', ['1'], ['1']),
-  AfFragmentShape('f15', 'F15 · Split at 5, then 1-byte records, 1 ms apart',
-      ['5', '1'], ['0', '1']),
+  AfFragmentShape(
+    'f15',
+    'F15 · Split at 5, then 1-byte records, 1 ms apart',
+    ['5', '1'],
+    ['0', '1'],
+  ),
   // The Zapret-style desync geometries (build 2114, owner
   // pick): zapret's multisplit cuts the ClientHello at
   // several offsets across the SNI region instead of one,
@@ -128,23 +156,35 @@ const afFragmentShapes = <AfFragmentShape>[
   // the fragmenter cannot emit, and the label does not
   // claim otherwise.
   AfFragmentShape(
-      'z1', 'Z1 · Zapret multisplit (2 / 5 / 10 / 18)', ['2', '3', '5', '8'],
-      ['0']),
+    'z1',
+    'Z1 · Zapret multisplit (2 / 5 / 10 / 18)',
+    ['2', '3', '5', '8'],
+    ['0'],
+  ),
   // Build 2126 (D7): the same multisplit geometry as
   // ranges — the core resolves each segment's length and
   // delay per connection (Int32Range + crypto.RandBetween
   // in the fork's fragmenter), so no two connections cut
   // at the same offsets. Fixed shapes are unchanged.
   AfFragmentShape(
-      'z1r', 'Z1R · Zapret multisplit, randomized band',
-      ['1-3', '2-4', '4-6', '6-10'],
-      ['0-10']),
+    'z1r',
+    'Z1R · Zapret multisplit, randomized band',
+    ['1-3', '2-4', '4-6', '6-10'],
+    ['0-10'],
+  ),
   AfFragmentShape(
-      'z2', 'Z2 · Zapret split, fine records (1 / 3 / 7)', ['1', '2', '4'],
-      ['0']),
-  AfFragmentShape('z3', 'Z3 · Zapret feint, then splits',
-      ['0', '2', '104', '1'], ['0'],
-      maxSplit: '0'),
+    'z2',
+    'Z2 · Zapret split, fine records (1 / 3 / 7)',
+    ['1', '2', '4'],
+    ['0'],
+  ),
+  AfFragmentShape(
+    'z3',
+    'Z3 · Zapret feint, then splits',
+    ['0', '2', '104', '1'],
+    ['0'],
+    maxSplit: '0',
+  ),
   // Build 2120: the rest of zapret's split family that a
   // static finalmask can honestly express. Z4 is Z1's cut
   // geometry with a pause between segments: zapret's
@@ -162,11 +202,17 @@ const afFragmentShapes = <AfFragmentShape>[
   // packets below the stream layer and are NOT expressible
   // here; see dpi_lab.dart's feasibility note.
   AfFragmentShape(
-      'z4', 'Z4 · Zapret multisplit, delayed segments',
-      ['2', '3', '5', '8'], ['10']),
+    'z4',
+    'Z4 · Zapret multisplit, delayed segments',
+    ['2', '3', '5', '8'],
+    ['10'],
+  ),
   AfFragmentShape(
-      'z5', 'Z5 · Zapret multisplit, dense cuts',
-      ['1', '2', '3', '4', '5', '6', '7', '8'], ['0']),
+    'z5',
+    'Z5 · Zapret multisplit, dense cuts',
+    ['1', '2', '3', '4', '5', '6', '7', '8'],
+    ['0'],
+  ),
 ];
 
 /// Remote fragment shapes installed by the DPI Lab's
@@ -217,7 +263,8 @@ AfFragmentShape? afShapeById(String id) {
 /// building the same mask. The editor's paste chip is gone in
 /// 2079; the TLS fragmentation dropdown's Mirage option is the
 /// path now.
-const mirageFinalMaskJson = '{"tcp":[{"type":"fragment","settings":'
+const mirageFinalMaskJson =
+    '{"tcp":[{"type":"fragment","settings":'
     '{"packets":"tlshello","lengths":["0","104","1"],'
     '"delays":["0"],"maxSplit":"0"}}]}';
 
@@ -226,24 +273,25 @@ const mirageFinalMaskJson = '{"tcp":[{"type":"fragment","settings":'
 /// record, then 1-byte records; then a second mask pass over
 /// the first raw packet. Emitted verbatim.
 List<Map<String, dynamic>> afUnfilterFinalmask() => [
-      {
-        'type': 'fragment',
-        'settings': {
-          'packets': 'tlshello',
-          'lengths': ['0', '104', '1'],
-          'delays': ['0'],
-          'maxSplit': '0',
-        },
-      },      {
-        'type': 'fragment',
-        'settings': {
-          'packets': '1-1',
-          'lengths': ['114', '1'],
-          'delays': ['1'],
-          'maxSplit': '11',
-        },
-      },
-    ];
+  {
+    'type': 'fragment',
+    'settings': {
+      'packets': 'tlshello',
+      'lengths': ['0', '104', '1'],
+      'delays': ['0'],
+      'maxSplit': '0',
+    },
+  },
+  {
+    'type': 'fragment',
+    'settings': {
+      'packets': '1-1',
+      'lengths': ['114', '1'],
+      'delays': ['1'],
+      'maxSplit': '11',
+    },
+  },
+];
 
 bool _isIpLiteral(String a) =>
     a.contains(':') || RegExp(r'^\d{1,3}(\.\d{1,3}){3}$').hasMatch(a);
@@ -320,6 +368,7 @@ String? fingerprintPinFinding(Profile p) {
   return 'Fingerprint looks like a certificate pin (64 hex '
       'characters) — put it in the Certificate pin field instead.';
 }
+
 /// map (mutates [stream]). Called at the end of config building
 /// for the standard transports; a no-op unless the profile's
 /// security is TLS (REALITY and plain streams are never
@@ -333,6 +382,67 @@ String? fingerprintPinFinding(Profile p) {
 /// cipher order, transport ALPN defaults, the tlshello-0-len
 /// mask), and an explicit fragment shape replaces that default
 /// mask. Mixed-case SNI applies on top of either.
+
+/// Build 2213 (rescan 2212 A1): the stream's finalmask as
+/// a mutable map ({} when absent/malformed-shaped).
+Map<String, dynamic> _afFinalmask(Map<String, dynamic> stream) {
+  final fm = stream['finalmask'];
+  // A copy: the built map may be a narrowly-typed
+  // literal whose cast view rejects the merged lists.
+  if (fm is Map) return Map<String, dynamic>.from(fm);
+  return <String, dynamic>{};
+}
+
+bool _afIsFragmentMask(Object? entry) =>
+    entry is Map && entry['type'] == 'fragment';
+
+/// Build 2213 (A1): install [masks] as the tcp FRAGMENT
+/// masks, MERGED into the stream's existing finalmask —
+/// the udp list (a KCP profile's mkcp-legacy header mask,
+/// xdns/xicmp, a profile's own udp masks) and every
+/// non-fragment tcp mask survive. Up to 2212 the whole
+/// finalmask was overwritten, silently dropping them.
+void _afSetTcpFragmentMasks(
+  Map<String, dynamic> stream,
+  List<Map<String, dynamic>> masks,
+) {
+  final fm = _afFinalmask(stream);
+  final tcp = fm['tcp'];
+  fm['tcp'] = [
+    ...masks,
+    if (tcp is List)
+      for (final entry in tcp)
+        if (!_afIsFragmentMask(entry)) entry,
+  ];
+  stream['finalmask'] = fm;
+}
+
+/// Build 2213 (A1): ECH suppresses fragment masks — ONLY
+/// the tcp fragment entries. Up to 2212 the whole
+/// finalmask was removed, taking the mkcp-legacy header
+/// mask and the profile's udp masks with it.
+void _afDropTcpFragmentMasks(Map<String, dynamic> stream) {
+  final fm = _afFinalmask(stream);
+  if (fm.isEmpty) return;
+  final tcp = fm['tcp'];
+  if (tcp is List) {
+    final kept = [
+      for (final entry in tcp)
+        if (!_afIsFragmentMask(entry)) entry,
+    ];
+    if (kept.isEmpty) {
+      fm.remove('tcp');
+    } else {
+      fm['tcp'] = kept;
+    }
+  }
+  if (fm.isEmpty) {
+    stream.remove('finalmask');
+  } else {
+    stream['finalmask'] = fm;
+  }
+}
+
 void applyAntiFilter(Map<String, dynamic> stream, Profile p, {Random? rng}) {
   if (p.security != 'tls') return;
   final tls = stream['tlsSettings'];
@@ -341,7 +451,7 @@ void applyAntiFilter(Map<String, dynamic> stream, Profile p, {Random? rng}) {
   if (p.afEch) {
     tls['fingerprint'] = 'chrome';
     tls['echConfigList'] = afEchConfigList;
-    stream.remove('finalmask');
+    _afDropTcpFragmentMasks(stream);
   } else {
     if (p.afUnfilter) {
       tls['fingerprint'] = 'unsafe';
@@ -355,14 +465,14 @@ void applyAntiFilter(Map<String, dynamic> stream, Profile p, {Random? rng}) {
           tls['alpn'] = ['h2', 'http/1.1'];
         }
       }
-      stream['finalmask'] = {'tcp': afUnfilterFinalmask()};
+      _afSetTcpFragmentMasks(stream, afUnfilterFinalmask());
     }
     final shape = afShapeById(p.afFragment);
     if (shape != null) {
-      // An explicit shape wins over the unfilter default mask.
-      stream['finalmask'] = {
-        'tcp': [shape.entry()],
-      };
+      // An explicit shape wins over the unfilter default
+      // fragment mask (merged — A1: udp/non-fragment
+      // masks survive).
+      _afSetTcpFragmentMasks(stream, [shape.entry()]);
     }
   }
 

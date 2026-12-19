@@ -6,7 +6,10 @@
 /// vocabulary, its selected endpoint, a Cloudflare trace
 /// through the tunnel) — nothing is decorative data.
 
-import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+import '../../xray/store_secrets.dart'
+    show
+        currentDiagnosticKnownSecrets,
+        scrubDiagnosticText; // scan N2; 2213 knownSecrets accessor
 
 import 'dart:async';
 
@@ -631,7 +634,12 @@ class _AetherLogCardState extends State<_AetherLogCard> {
               MapActionPill(
                 icon: Icons.copy_rounded,
                 label: AppLocalizations.of(context).emberDnsttSettingsPageCopy,
-                onTap: () => copySensitive(scrubDiagnosticText(log)),
+                onTap: () => copySensitive(
+                  scrubDiagnosticText(
+                    log,
+                    knownSecrets: currentDiagnosticKnownSecrets(),
+                  ),
+                ),
               ),
             ],
           ),

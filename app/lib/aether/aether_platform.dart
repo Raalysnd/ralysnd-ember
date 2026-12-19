@@ -118,6 +118,49 @@ class AetherState {
   final String traceError;
   final String log;
 
+  // Build 2213 (rescan 2212 C1): value equality so the
+  // poller can skip notifyListeners on an unchanged tick
+  // (the OpenVPN/Qeli/UR/Psiphon 2212 L7 shape — Aether
+  // was the one poller left unguarded, rebuilding the
+  // shell every tick, WARP slot included).
+  @override
+  bool operator ==(Object other) =>
+      other is AetherState &&
+      engine == other.engine &&
+      running == other.running &&
+      stage == other.stage &&
+      stageLabel == other.stageLabel &&
+      connected == other.connected &&
+      server == other.server &&
+      rtt == other.rtt &&
+      profile == other.profile &&
+      socksPort == other.socksPort &&
+      sinceMs == other.sinceMs &&
+      error == other.error &&
+      identity == other.identity &&
+      identityByProtocol.length == other.identityByProtocol.length &&
+      identityByProtocol.entries.every(
+        (e) => other.identityByProtocol[e.key] == e.value,
+      ) &&
+      engineValidated == other.engineValidated &&
+      identityRefused == other.identityRefused &&
+      probeTopReason == other.probeTopReason &&
+      traceError == other.traceError &&
+      log == other.log;
+
+  @override
+  int get hashCode => Object.hash(
+    engine,
+    running,
+    stage,
+    connected,
+    server,
+    sinceMs,
+    error,
+    identity,
+    log,
+  );
+
   bool get failed => stage == 'failed' || stage == 'crashed';
 }
 

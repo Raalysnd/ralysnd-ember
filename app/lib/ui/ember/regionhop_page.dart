@@ -831,15 +831,25 @@ Widget regionHopConnectPill(
 
 /// Build 2212 (L3): the giant code letters' size for a
 /// location [name] in the 118dp slot. Two-letter codes
-/// keep [Ember.fontCode]; longer names step down so the
-/// whole name paints (an over-wide softWrap:false line
-/// paints nothing). ~0.66em average glyph advance for
-/// the numeral face, floored at a readable 14.
-double regionHopCodeFontSize(String name) {
+/// keep [Ember.fontCode] at scale 1.0; longer names step
+/// down so the whole name paints (an over-wide
+/// softWrap:false line paints nothing). ~0.66em average
+/// glyph advance for the numeral face.
+/// Build 2213 (rescan 2212 B1): the step-down ignored
+/// the user's textScaler (at 1.3 even a two-letter code
+/// exact-fit the slot and clipped) and its 14 floor
+/// clipped every name past ~12 chars. The size now
+/// accounts for [textScaler] with a margin inside the
+/// slot (112 of 118) and has no floor above the fit —
+/// a long name at a large scale paints small, never
+/// clipped or invisible.
+double regionHopCodeFontSize(String name, {TextScaler? textScaler}) {
   final len = name.trim().length;
-  if (len <= 2) return Ember.fontCode;
-  final stepped = 118 / (0.66 * len);
-  return stepped < 14 ? 14 : stepped;
+  if (len == 0) return Ember.fontCode;
+  final scale = textScaler?.scale(1) ?? 1.0;
+  final effectiveScale = scale > 0 ? scale : 1.0;
+  final fit = 112 / (0.66 * len * effectiveScale);
+  return fit < Ember.fontCode ? fit : Ember.fontCode;
 }
 
 /// One location's row on the RegionHop page: status
@@ -978,7 +988,10 @@ class RegionHopLocationTile extends StatelessWidget {
                       (location.name.toUpperCase()),
                     ),
                     style: Ember.numeral.copyWith(
-                      fontSize: regionHopCodeFontSize(location.name),
+                      fontSize: regionHopCodeFontSize(
+                        location.name,
+                        textScaler: MediaQuery.textScalerOf(context),
+                      ),
                     ),
                     maxLines: 1,
                     softWrap: false,

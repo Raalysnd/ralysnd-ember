@@ -11,7 +11,10 @@
 /// saved pair lives in the system keystore under that
 /// profile's own id, managed from the profile itself.
 
-import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+import '../../xray/store_secrets.dart'
+    show
+        currentDiagnosticKnownSecrets,
+        scrubDiagnosticText; // scan N2; 2213 knownSecrets accessor
 
 import 'dart:async';
 
@@ -2262,7 +2265,12 @@ class _OpenVpnLogsPageState extends State<OpenVpnLogsPage> {
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () async {
-                        await copySensitive(scrubDiagnosticText(all));
+                        await copySensitive(
+                          scrubDiagnosticText(
+                            all,
+                            knownSecrets: currentDiagnosticKnownSecrets(),
+                          ),
+                        );
                         if (context.mounted) {
                           ScaffoldMessenger.of(
                             context,

@@ -1,4 +1,7 @@
-import '../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+import '../xray/store_secrets.dart'
+    show
+        currentDiagnosticKnownSecrets,
+        scrubDiagnosticText; // scan N2; 2213 knownSecrets accessor
 
 import 'dart:async';
 import 'dart:io';
@@ -522,7 +525,10 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
             ? null
             : () {
                 copySensitive(
-                  scrubDiagnosticText(visible.map(_line).join('\n')),
+                  scrubDiagnosticText(
+                    visible.map(_line).join('\n'),
+                    knownSecrets: currentDiagnosticKnownSecrets(),
+                  ),
                 );
                 ScaffoldMessenger.of(context)
                     .showSnackBar(SnackBar(content: Text(l.logsCopied)));
@@ -532,7 +538,12 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
     onTap: visible.isEmpty
         ? null
         : () {
-            copySensitive(scrubDiagnosticText(visible.map(_line).join('\n')));
+            copySensitive(
+              scrubDiagnosticText(
+                visible.map(_line).join('\n'),
+                knownSecrets: currentDiagnosticKnownSecrets(),
+              ),
+            );
             ScaffoldMessenger.of(context)
                 .showSnackBar(SnackBar(content: Text(l.logsCopied)));
           },
@@ -543,7 +554,12 @@ class _LogsPageState extends State<LogsPage> with WidgetsBindingObserver {
       onPressed: visible.isEmpty
           ? null
           : () {
-              copySensitive(scrubDiagnosticText(visible.map(_line).join('\n')));
+              copySensitive(
+                scrubDiagnosticText(
+                  visible.map(_line).join('\n'),
+                  knownSecrets: currentDiagnosticKnownSecrets(),
+                ),
+              );
               ScaffoldMessenger.of(context)
                   .showSnackBar(SnackBar(content: Text(l.logsCopied)));
             },

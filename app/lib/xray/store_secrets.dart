@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 /// Build 2159 (S-1): the store document's profile, warp and
 /// subscription secrets — pure helpers over JSON maps.
 ///
@@ -421,6 +423,196 @@ const settingsSecretFields = <String>{
 /// may be persisted.
 bool storeDocumentMayPersist({required bool vaultWriteOk}) => vaultWriteOk;
 
+/// Build 2213 (rescan 2212 Medium): leaf values inside a
+/// secret blob that are configuration vocabulary, not
+/// credentials — redacting them verbatim would shred every
+/// log line naming a transport. Anything NOT in this set
+/// that rides a secret field is treated as a secret.
+const _diagnosticBenignLeaves = <String>{
+  'true',
+  'false',
+  'none',
+  'auto',
+  'tcp',
+  'udp',
+  'ws',
+  'grpc',
+  'xhttp',
+  'splithttp',
+  'httpupgrade',
+  'kcp',
+  'quic',
+  'tls',
+  'reality',
+  'vless',
+  'vmess',
+  'trojan',
+  'shadowsocks',
+  'socks',
+  'http',
+  'https',
+  'http/1.1',
+  'h2',
+  'h3',
+  'chrome',
+  'firefox',
+  'safari',
+  'edge',
+  'ios',
+  'android',
+  'random',
+  'merge',
+  'fragment',
+  'noise',
+  'mkcp-legacy',
+  'mkcp',
+  'salamander',
+  'sudoku',
+  'header',
+  'settings',
+  'tlshello',
+  'stream-one',
+  'stream-up',
+  'packet-up',
+  'gun',
+  'multi',
+  'srtp',
+  'utp',
+  'dtls',
+  'wechat',
+  'wechat-video',
+  'wireguard',
+  'dns',
+  'ipv4',
+  'ipv6',
+  'on',
+  'off',
+  'yes',
+  'no',
+  'enabled',
+  'disabled',
+  // Generic config vocabulary a mixin/relay/account
+  // blob carries as leaf values (tags, strategies):
+  'proxy',
+  'direct',
+  'freedom',
+  'blackhole',
+  'block',
+  'outbound',
+  'inbound',
+  'field',
+  'asis',
+  'useip',
+  'main',
+  'default',
+  'server',
+  'client',
+  'user',
+  'name',
+  'label',
+  'account',
+  'primary',
+  'backup',
+};
+
+bool _diagnosticLeafIsSecret(String v) {
+  final t = v.trim();
+  if (t.length < 3) return false;
+  // Pure numbers stay: a leaf '23'/'443' redacted verbatim
+  // would eat exit codes and ports (the clock/exit-code
+  // preservation rule); a numeric credential still falls
+  // to the keyword patterns in scrubDiagnosticText.
+  if (RegExp(r'^[0-9]+$').hasMatch(t)) return false;
+  return !_diagnosticBenignLeaves.contains(t.toLowerCase());
+}
+
+/// Every secret string inside one secret-field [value]
+/// (build 2213): the value verbatim, plus — for the
+/// verbatim-JSON blobs (trustTunnelOptions, xhttpExtra,
+/// finalMask, configMixins, regionHopRelays,
+/// urNetworkAccounts, transportHeaders…) — every leaf
+/// string of the decoded JSON, and for non-JSON blobs
+/// (plugin, naiveExtraParams, wg scripts) every
+/// `key=value` tail and separator token. A leaf appearing
+/// alone in a log line is exactly how these leaked: the
+/// whole blob never appears verbatim there.
+Iterable<String> diagnosticSecretValues(
+  Object? value, {
+  bool leaf = false,
+}) sync* {
+  if (value is String) {
+    if (value.isEmpty) return;
+    // A direct field value is a secret at any shape; a
+    // leaf inside a blob must clear the benign filter.
+    if (!leaf || _diagnosticLeafIsSecret(value)) yield value;
+    final trimmed = value.trim();
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        yield* diagnosticSecretValues(jsonDecode(trimmed));
+        return;
+      } catch (_) {
+        // Not JSON after all — fall through to tokenising.
+      }
+    }
+    for (final token in value.split(RegExp(r'[\s;,&|]+'))) {
+      final eq = token.indexOf('=');
+      final tail = eq >= 0 ? token.substring(eq + 1) : token;
+      if (_diagnosticLeafIsSecret(tail)) yield tail;
+    }
+  } else if (value is Map) {
+    for (final v in value.values) {
+      yield* diagnosticSecretValues(v, leaf: true);
+    }
+  } else if (value is List) {
+    for (final v in value) {
+      yield* diagnosticSecretValues(v, leaf: true);
+    }
+  }
+}
+
+/// The diagnostic known-secrets of one JSON document,
+/// derived from its secret-field set (build 2213, rescan
+/// 2212 Medium): [fields] is the SAME single source the
+/// vaulting iterates (profileSecretFields /
+/// settingsSecretFields / subscriptionSecretFields /
+/// warpProfileSecretFields), so a field added there is
+/// scrubbed by construction — the hand-kept
+/// diagnosticKnownSecrets list drifted and omitted
+/// sshPassword, obfsPassword, spiderX, the WG keys, the
+/// Tailscale auth key, the options blobs, olcrtcToken,
+/// regionHopRelays, configMixins, urNetworkAccounts and
+/// the subscription customHeaders values.
+List<String> diagnosticSecretsFromFields(
+  Map<String, dynamic> json,
+  Set<String> fields,
+) => [
+  for (final field in fields)
+    if (json.containsKey(field)) ...diagnosticSecretValues(json[field]),
+];
+
+/// Build 2213 (rescan 2212 Medium): the accessor the
+/// pattern-only copy paths (Lantern/OpenVPN/Psiphon/
+/// Aether/CF-Doctor/Mozilla logs) scrub with. Those pages
+/// hold no XrayController, so the shell's controller
+/// registers its diagnosticKnownSecrets here at
+/// construction and every copy path reads the CURRENT
+/// values through [currentDiagnosticKnownSecrets] —
+/// pattern-only scrubbing let a short/profile secret in a
+/// copied engine log survive whole.
+List<String> Function()? _diagnosticKnownSecretsProvider;
+
+void registerDiagnosticKnownSecretsProvider(List<String> Function() provider) {
+  _diagnosticKnownSecretsProvider = provider;
+}
+
+List<String> currentDiagnosticKnownSecrets() {
+  try {
+    return _diagnosticKnownSecretsProvider?.call() ?? const [];
+  } catch (_) {
+    return const [];
+  }
+}
+
 /// Build 2205 (scan 21): scrub a diagnostic/log text for
 /// sharing, fail-closed. The raw Xray log names every
 /// destination and server the user reached; a share bundle
@@ -499,10 +691,12 @@ String scrubDiagnosticText(
     RegExp(r'\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b'),
     '<redacted-ip>',
   );
-  // key=value / key: value secret assignments.
+  // key=value / key: value secret assignments. Build
+  // 2213 (rescan 2212 Medium): the value may be QUOTED
+  // (password: 'hunter2') — the quote goes with it.
   out = out.replaceAllMapped(
     RegExp(
-      r'\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\b(\s*[:=]\s*)\S+',
+      r'''\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin)\b(\s*[:=]\s*)['"]?\S+''',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -511,9 +705,12 @@ String scrubDiagnosticText(
   // keyword-then-value shape ("password hunter2",
   // "token is abc", "Bearer xyz") survived every pattern
   // above. Common prose words after the keyword stay.
+  // Build 2213: a QUOTED value (password 'hunter2') is
+  // the same shape — the quote used to break the value
+  // class and leak it whole.
   out = out.replaceAllMapped(
     RegExp(
-      r'\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\b(\s+(?:is\s+)?)(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\b)[A-Za-z0-9._~+/=-]+',
+      r'''\b(password|passwd|pass|token|secret|key|uuid|auth|cookie|pin|bearer|basic)\b(\s+(?:is\s+)?)['"]?(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication)\b)[A-Za-z0-9._~+/=-]+['"]?''',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -543,8 +740,15 @@ String scrubDiagnosticText(
   // myserver:443", "accepted tcp:node1:8443", "host
   // router-1"). Destination contexts only, so ordinary
   // prose keeps its words: a tcp/udp prefix, a host:port
-  // shape, or a destination keyword followed by a label
-  // carrying a digit/hyphen or quoted.
+  // shape, or a destination keyword followed by a label.
+  // Build 2213 (rescan 2212 Medium): the label need not
+  // carry a digit/hyphen — "connected to myserver",
+  // "server: myserver", "host myserver" and "via
+  // gateway" all leaked under the digit/hyphen demand.
+  // Plain labels redact now; the prose stoplist keeps
+  // "host unreachable" / "server error" / "via tunnel"
+  // readable, and a keyword word itself is never the
+  // label ("remote host myserver" redacts myserver).
   out = out.replaceAllMapped(
     RegExp(r'\b(tcp|udp):([a-zA-Z][a-zA-Z0-9-]*)(:\d{1,5})?\b'),
     (m) => '${m[1]}:<redacted-host>',
@@ -558,7 +762,7 @@ String scrubDiagnosticText(
   );
   out = out.replaceAllMapped(
     RegExp(
-      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|->|→)(\s*[:=]?\s+)['"]?([a-zA-Z][a-zA-Z0-9-]*[0-9][a-zA-Z0-9-]*|[a-zA-Z][a-zA-Z0-9]*-[a-zA-Z0-9-]+)['"]?""",
+      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|->|→)(\s*[:=]\s*|\s+)['"]?(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote)\b)([a-zA-Z][a-zA-Z0-9_-]*)['"]?""",
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted-host>',

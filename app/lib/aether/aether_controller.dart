@@ -717,7 +717,18 @@ class AetherController extends ChangeNotifier {
     }
   }
 
-  Future<void> refresh() async {
+  /// [poll] ticks notify only on change (2213 C1, the
+  /// 2212 L7 shape); an explicit refresh always
+  /// republishes — the connect flows call refresh() and
+  /// rely on the notify, WARP slot included, so only
+  /// the poller's own ticks are guarded.
+  Future<void> refresh({bool poll = false}) async {
+    final beforeEngine = _engine;
+    final beforeTunRunning = tunRunning;
+    final beforeTunName = tunName;
+    final beforeTunSinceMs = tunSinceMs;
+    final beforeUpRate = upRate;
+    final beforeDownRate = downRate;
     final beforeUp = upBytes;
     final beforeDown = downBytes;
     final beforeAt = _lastTick;
@@ -741,7 +752,19 @@ class AetherController extends ChangeNotifier {
     }
     _lastTick = now;
     _syncPoller();
-    notifyListeners();
+    // Build 2213 (C1): an unchanged poll tick does not
+    // rebuild the shell.
+    if (!poll ||
+        _engine != beforeEngine ||
+        tunRunning != beforeTunRunning ||
+        tunName != beforeTunName ||
+        tunSinceMs != beforeTunSinceMs ||
+        upBytes != beforeUp ||
+        downBytes != beforeDown ||
+        upRate != beforeUpRate ||
+        downRate != beforeDownRate) {
+      notifyListeners();
+    }
     // Build 2125 (audit A25-28 / P-33): the Dart-side
     // data-plane re-probe (see _maybeProbeDataPlane). The
     // cadence clock starts when a session ESTABLISHES
@@ -860,7 +883,7 @@ class AetherController extends ChangeNotifier {
         // Build 2205 (scan 40): a poll tick never becomes
         // an unhandled async error.
         (_) => unawaited(
-          refresh().catchError((Object e) {
+          refresh(poll: true).catchError((Object e) {
             _lastError = 'State refresh failed: $e';
           }),
         ),

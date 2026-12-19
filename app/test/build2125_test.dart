@@ -149,14 +149,9 @@ void main() {
 
   group('A25-49/A25-54: updater + feed guards (functional)', () {
     test('the update URL allowlist admits only GitHub hosts over https', () {
+      expect(emberUpdateUrlAllowed('https://github.com/a/b.apk'), isTrue);
       expect(
-        emberUpdateUrlAllowed('https://github.com/a/b.apk'),
-        isTrue,
-      );
-      expect(
-        emberUpdateUrlAllowed(
-          'https://objects.githubusercontent.com/x',
-        ),
+        emberUpdateUrlAllowed('https://objects.githubusercontent.com/x'),
         isTrue,
       );
       expect(
@@ -165,10 +160,7 @@ void main() {
       );
       expect(emberUpdateUrlAllowed('http://github.com/a'), isFalse);
       expect(emberUpdateUrlAllowed('https://evil.com/a'), isFalse);
-      expect(
-        emberUpdateUrlAllowed('https://github.com.evil.com/a'),
-        isFalse,
-      );
+      expect(emberUpdateUrlAllowed('https://github.com.evil.com/a'), isFalse);
       expect(
         emberUpdateUrlAllowed('https://notgithubusercontent.com/a'),
         isFalse,
@@ -197,9 +189,7 @@ void main() {
 
     test('a valid empty DPI feed parses to an empty list', () {
       expect(
-        parseDpiStrategyFeedBody(
-          jsonEncode({'version': 1, 'strategies': []}),
-        ),
+        parseDpiStrategyFeedBody(jsonEncode({'version': 1, 'strategies': []})),
         isEmpty,
       );
     });
@@ -281,19 +271,15 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(
             const MethodChannel('plugins.flutter.io/path_provider'),
-            (call) async =>
-                Directory.systemTemp.createTempSync('b2125').path,
+            (call) async => Directory.systemTemp.createTempSync('b2125').path,
           );
     });
 
     test('a damaged OpenVPN section is named in the failures', () async {
       final openvpn = OpenVpnController();
-      final failed = await applyEngineSections(
-        {
-          'openVpnProfiles': ['not-a-map-entry'],
-        },
-        openvpn: openvpn,
-      );
+      final failed = await applyEngineSections({
+        'openVpnProfiles': ['not-a-map-entry'],
+      }, openvpn: openvpn);
       expect(failed, contains('OpenVPN profiles'));
     });
 
@@ -351,8 +337,7 @@ void main() {
       );
     });
 
-    test('the WG engine claims after validation, releases after teardown',
-        () {
+    test('the WG engine claims after validation, releases after teardown', () {
       expect(wgEngine, contains('startStopMutex'));
       expect(wgEngine, contains('EngineClaim.claim'));
     });
@@ -406,10 +391,7 @@ void main() {
         _dart('l10n/app_en.arb'),
         contains('Mozilla and AmneziaWG are not'),
       );
-      expect(
-        settings,
-        isNot(contains('Psiphon and Lantern are not covered')),
-      );
+      expect(settings, isNot(contains('Psiphon and Lantern are not covered')));
     });
   });
 
@@ -447,11 +429,7 @@ void main() {
         'PsiphonVpnService.kt',
         'WgTunnelEngine.kt',
       ]) {
-        expect(
-          _kt(file),
-          contains('per-app Only set empty'),
-          reason: file,
-        );
+        expect(_kt(file), contains('per-app Only set empty'), reason: file);
       }
       // Build 2129: Lantern's TUN builder is the plugin-dex
       // bridge (its applyApps moved into openTun); the
@@ -489,12 +467,14 @@ void main() {
       expect(xc, contains('_logsSignature'));
     });
 
-    test('A25-22: large stores decode off-isolate; geo is awaited at connect',
-        () {
-      expect(xc, contains('_decodeStoreDocument'));
-      expect(xc, contains('compute(_decodeStoreDocument'));
-      expect(xc, contains('_ensureGeoInstalled'));
-    });
+    test(
+      'A25-22: large stores decode off-isolate; geo is awaited at connect',
+      () {
+        expect(xc, contains('_decodeStoreDocument'));
+        expect(xc, contains('compute(_decodeStoreDocument'));
+        expect(xc, contains('_ensureGeoInstalled'));
+      },
+    );
 
     test('A25-24: subscription refresh carries the editor fields', () {
       expect(xc, contains('p.cipherSuites = old.cipherSuites'));
@@ -531,10 +511,7 @@ void main() {
     });
 
     test('A25-14: kill-switch connects journal the uncovered window', () {
-      expect(
-        xc,
-        contains('the connect/switch window is not'),
-      );
+      expect(xc, contains('the connect/switch window is not'));
     });
 
     test('A25-16: hostname sidecar connects journal the DNS exposure', () {
@@ -543,9 +520,7 @@ void main() {
       // compactJson call; same sing-box config argument.
       expect(
         xc,
-        contains(
-          'compactJson(\n        buildSingBoxConfig(\n          p,',
-        ),
+        contains('compactJson(\n        buildSingBoxConfig(\n          p,'),
       );
     });
 
@@ -623,7 +598,8 @@ void main() {
       final fn = _region(
         aether,
         'Future<void> setOptions(',
-        'Future<void> refresh()',
+        // 2213 (C1): refresh gained the poll guard param.
+        'Future<void> refresh(',
       );
       expect(fn, contains('migrateMasqueTransport(next)'));
       final ovpn = _dart('openvpn/openvpn_controller.dart');

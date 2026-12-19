@@ -448,14 +448,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // lost the dial shaping its source carried. A
       // non-string value reads as absent, never a throw.
       final multiplex = settings['multiplex'];
-      if (multiplex is Map &&
-          (protocol == 'vless' || protocol == 'vmess')) {
+      if (multiplex is Map && (protocol == 'vless' || protocol == 'vmess')) {
         if (multiplex['enabled'] == false) {
           profile.muxOverride = 'off';
         } else {
           profile.muxOverride = 'on';
           final c = multiplex['concurrency'];
-          if (c is num && c > 0) profile.muxConcurrency = c.toInt().clamp(1, 16);
+          if (c is num && c > 0)
+            profile.muxConcurrency = c.toInt().clamp(1, 16);
         }
       }
       final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
@@ -473,8 +473,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         if (tls['verifyPeerCertByName'] is String &&
             (tls['verifyPeerCertByName'] as String).isNotEmpty) {
           profile.allowInsecure = true;
-          profile.verifyPeerCertByName =
-              tls['verifyPeerCertByName'] as String;
+          profile.verifyPeerCertByName = tls['verifyPeerCertByName'] as String;
         }
         profile.fingerprint = tls['fingerprint'] as String? ?? '';
         // TLS certificate pin (build 2047): a raw core JSON
@@ -574,6 +573,69 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       if (quic != null && profile.network == 'quic') {
         profile.host = quic['security'] as String? ?? profile.host;
         profile.path = quic['key'] as String? ?? profile.path;
+      }
+      // Build 2213 (rescan 2212 A3): the raw-JSON route
+      // dropped three stream shapes whole — a config
+      // import silently lost its KCP seed/header, its
+      // finalmask and its TCP header camouflage.
+      // KCP: seed rides Profile.path (the builder emits
+      // kcpSettings.seed from it, 2212 M2); header.type
+      // rides headerType (the builder migrates it to the
+      // finalmask mkcp-legacy mask). A header carried as
+      // a bare string is tolerated like the map shape.
+      final kcp = (stream['kcpSettings'] as Map?)?.cast<String, dynamic>();
+      if (kcp != null) {
+        final seed = kcp['seed'];
+        if (seed is String && seed.isNotEmpty) profile.path = seed;
+        final header = kcp['header'];
+        final headerType = header is Map
+            ? header['type']
+            : header is String
+            ? header
+            : null;
+        if (headerType is String &&
+            headerType.isNotEmpty &&
+            headerType != 'none') {
+          profile.headerType = headerType;
+        }
+      }
+      // TCP header camouflage: type http carries the
+      // request path + Host list the builder re-emits
+      // from path/host; any other non-none type is kept
+      // in headerType verbatim (never silently dropped).
+      final tcp = (stream['tcpSettings'] as Map?)?.cast<String, dynamic>();
+      final tcpHeader = tcp?['header'];
+      if (tcpHeader is Map) {
+        final type = tcpHeader['type'];
+        if (type is String && type.isNotEmpty && type != 'none') {
+          profile.headerType = type;
+          if (type == 'http') {
+            final request = (tcpHeader['request'] as Map?)
+                ?.cast<String, dynamic>();
+            final paths = request?['path'];
+            if (paths is List && paths.isNotEmpty) {
+              profile.path = paths.first.toString();
+            } else if (paths is String && paths.isNotEmpty) {
+              profile.path = paths;
+            }
+            final headers = (request?['headers'] as Map?)
+                ?.cast<String, dynamic>();
+            final hosts = headers?['Host'] ?? headers?['host'];
+            if (hosts is List && hosts.isNotEmpty) {
+              profile.host = hosts.map((e) => e.toString()).join(',');
+            } else if (hosts is String && hosts.isNotEmpty) {
+              profile.host = hosts;
+            }
+          }
+        }
+      }
+      // The stream's finalmask whole, as the profile's
+      // stored JSON (the builder merges it per direction
+      // and prepends a KCP header mask it would otherwise
+      // lose — 2212 M2).
+      final finalmask = stream['finalmask'];
+      if (finalmask is Map && finalmask.isNotEmpty) {
+        profile.finalMask = jsonEncode(finalmask);
       }
       return profile;
     }

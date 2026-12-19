@@ -3,7 +3,10 @@
 /// region, upstream proxy, transports, logs), and the no-account
 /// page shown on the Accounts tab — Psiphon needs no account.
 
-import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+import '../../xray/store_secrets.dart'
+    show
+        currentDiagnosticKnownSecrets,
+        scrubDiagnosticText; // scan N2; 2213 knownSecrets accessor
 
 import 'dart:async';
 
@@ -1268,7 +1271,12 @@ class _PsiphonLogsPageState extends State<PsiphonLogsPage> {
                         minimumSize: const Size(0, 48),
                       ),
                       onPressed: () async {
-                        await copySensitive(scrubDiagnosticText(text));
+                        await copySensitive(
+                          scrubDiagnosticText(
+                            text,
+                            knownSecrets: currentDiagnosticKnownSecrets(),
+                          ),
+                        );
                         if (context.mounted) {
                           ScaffoldMessenger.of(
                             context,

@@ -29,7 +29,10 @@
 /// the manager/Doctor exist only while this page is open.
 library;
 
-import '../../xray/store_secrets.dart' show scrubDiagnosticText; // scan N2
+import '../../xray/store_secrets.dart'
+    show
+        currentDiagnosticKnownSecrets,
+        scrubDiagnosticText; // scan N2; 2213 knownSecrets accessor
 
 import 'package:flutter/material.dart';
 
@@ -162,7 +165,12 @@ class _CfDoctorPageState extends State<CfDoctorPage> {
   Future<void> _copyReport() async {
     final report = _report;
     if (report == null) return;
-    await copySensitive(scrubDiagnosticText(report.text));
+    await copySensitive(
+      scrubDiagnosticText(
+        report.text,
+        knownSecrets: currentDiagnosticKnownSecrets(),
+      ),
+    );
     if (mounted) setState(() => _copied = true);
   }
 
