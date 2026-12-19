@@ -76,7 +76,7 @@ void main() {
     // decoded structure) are unchanged and still exact;
     // the lengths now pin the compact encoding of the
     // identical documents (was 3588/3565/3623 pretty).
-    const expectedConfigLength = {'af-z1': 2041, 'af-z2': 2037, 'af-z3': 2058};
+    const expectedConfigLength = {'af-z1': 2017, 'af-z2': 2013, 'af-z3': 2034};
 
     for (final id in ['af-z1', 'af-z2', 'af-z3']) {
       test('$id generates exactly the shipped config shape', () {

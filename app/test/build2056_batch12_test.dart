@@ -139,7 +139,7 @@ void main() {
       // Build 2074: see the XHTTP test above — the Transport
       // section starts below the build range now.
       await tester.scrollUntilVisible(
-        find.widgetWithText(EmberChip, 'HTTP/2'),
+        find.widgetWithText(EmberChip, 'HTTP/2 (XHTTP)'),
         120,
         scrollable: find
             .descendant(
@@ -150,7 +150,7 @@ void main() {
       );
       expect(
         tester
-            .widget<EmberChip>(find.widgetWithText(EmberChip, 'HTTP/2'))
+            .widget<EmberChip>(find.widgetWithText(EmberChip, 'HTTP/2 (XHTTP)'))
             .selected,
         isTrue,
       );
