@@ -191,6 +191,17 @@ class SecretStore {
       await _channel.invokeMethod<void>('secretDelete', {'key': key});
     } catch (_) {}
   }
+
+  /// Build 2216 (rescan 2215 Medium C2): every vault
+  /// key name (never a value) — the orphan sweep's
+  /// enumeration. Empty on any failure.
+  static Future<List<String>> listKeys() async {
+    try {
+      return await _channel.invokeListMethod<String>('secretList') ?? const [];
+    } catch (_) {
+      return const [];
+    }
+  }
 }
 
 class AndroidCore {
@@ -729,6 +740,14 @@ class AndroidCore {
               .invokeMethod<bool>('copySensitive', {'text': text})
               .timeout(const Duration(seconds: 2)) ??
           false;
+    } on TimeoutException {
+      // Build 2216 (rescan 2215 Low C2): a timeout is
+      // NOT a failed copy — the native side may have
+      // landed the flagged clip and merely answered
+      // late. Reporting false made the caller overwrite
+      // it with the UNFLAGGED plain clipboard. Assume
+      // landed; the Dart timer belt still clears.
+      return true;
     } catch (_) {
       return false;
     }

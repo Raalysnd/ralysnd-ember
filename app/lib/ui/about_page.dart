@@ -183,7 +183,7 @@ class _AboutPageState extends State<AboutPage> {
                       onPressed: () => runShowingErrors(
                         context,
                         () async => openUrl(
-                          AppLocalizations.of(context).emberAboutPageText(
+                          l.emberAboutPageText(
                             (await widget.core.dashboardLink()).toString(),
                           ),
                         ),

@@ -259,6 +259,7 @@ Future<void> connectOpenVpnWithPrompt(
   BuildContext context,
   OpenVpnController controller,
 ) async {
+  final l = AppLocalizations.of(context); // build 2216, Low B4
   try {
     await controller.connect();
   } on StateError catch (e) {
@@ -270,14 +271,15 @@ Future<void> connectOpenVpnWithPrompt(
           p.credKey.isNotEmpty) {
         final reenter = await showEmberConfirm(
           context,
-          title: AppLocalizations.of(context)
-              .emberOpenvpnPagesTheServerRejectedThe,
-          message: AppLocalizations.of(context)
-              .emberOpenvpnPagesTheSavedCredentialsFor((p.name).toString()),
-          confirmLabel: AppLocalizations.of(context).emberLabelReEnter,
+          title: l.emberOpenvpnPagesTheServerRejectedThe,
+          message: l.emberOpenvpnPagesTheSavedCredentialsFor(
+            (p.name).toString(),
+          ),
+          confirmLabel: l.emberLabelReEnter,
         );
         if (reenter == true && context.mounted) {
           await OpenVpnPlatform.deleteCredentials(p.credKey);
+          if (!context.mounted) return; // build 2216, Low B4
           await connectOpenVpnWithPrompt(context, controller);
         }
         return;
@@ -1128,40 +1130,41 @@ String ovpnIntakeErrorText(String error, [AppLocalizations? l]) {
 /// Imports profile [text] under [name] through the controller
 /// and reports the outcome — the one import path every
 /// OpenVPN surface shares (build 2050).
+/// Build 2216 (rescan 2215 Low B4): the messenger and
+/// localizations are captured by the caller BEFORE any
+/// async gap — the file-import path deliberately does
+/// not gate on the page still being mounted (IMP-2:
+/// the pick completing is the user's intent), and a
+/// BuildContext carried across that gap was the last
+/// use_build_context_synchronously in lib/ui.
 Future<void> importOpenVpnText(
-  BuildContext context,
   OpenVpnController openvpn,
   String name,
-  String text,
-) async {
+  String text, {
+  required ScaffoldMessengerState messenger,
+  required AppLocalizations l,
+}) async {
   try {
     final p = await openvpn.importProfile(name, text);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       SnackBar(
         content: Text(
           localizeEngineMessage(
-            AppLocalizations.of(context),
-            (AppLocalizations.of(context)
-                .emberOpenvpnPagesImported((p.name).toString())),
+            l,
+            (l.emberOpenvpnPagesImported((p.name).toString())),
           ),
         ),
       ),
     );
   } on StateError catch (e) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
+    messenger.showSnackBar(
       // Build 2092 (item 11): a plain sentence, not a
       // fragment after a colon.
       SnackBar(
         content: Text(
-          AppLocalizations.of(context).emberOpenvpnPagesImportFailed(
-            (ovpnImportErrorText(
-              e,
-              AppLocalizations.of(context),
-            )[0].toUpperCase()).toString(),
-            (ovpnImportErrorText(e, AppLocalizations.of(context)).substring(1))
-                .toString(),
+          l.emberOpenvpnPagesImportFailed(
+            (ovpnImportErrorText(e, l)[0].toUpperCase()).toString(),
+            (ovpnImportErrorText(e, l).substring(1)).toString(),
           ),
         ),
       ),
@@ -1178,6 +1181,8 @@ Future<void> importOpenVpnFile(
   BuildContext context,
   OpenVpnController openvpn,
 ) async {
+  final messenger = ScaffoldMessenger.of(context); // build 2216, Low B4
+  final l = AppLocalizations.of(context);
   final Map<String, String>? picked;
   try {
     picked = await OpenVpnPlatform.pickFile();
@@ -1211,10 +1216,11 @@ Future<void> importOpenVpnFile(
   // disposed mid-pick (the re-lock window), which read as
   // "file import does nothing at all".
   await importOpenVpnText(
-    context,
     openvpn,
     picked['name'] ?? 'profile.ovpn',
     picked['content'] ?? '',
+    messenger: messenger,
+    l: l,
   );
 }
 
@@ -1236,10 +1242,11 @@ Future<void> importOpenVpnPaste(
   );
   if (text == null || !context.mounted) return;
   await importOpenVpnText(
-    context,
     openvpn,
     AppLocalizations.of(context).emberShellImportedProfile,
     text,
+    messenger: ScaffoldMessenger.of(context),
+    l: AppLocalizations.of(context),
   );
 }
 

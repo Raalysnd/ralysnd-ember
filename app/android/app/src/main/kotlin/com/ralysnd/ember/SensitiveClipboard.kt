@@ -44,11 +44,16 @@ object SensitiveClipboard {
     private val handler = Handler(Looper.getMainLooper())
     private var pending: Runnable? = null
 
-    /** Copies [text] flagged sensitive and arms the clear. */
-    fun copy(context: Context, text: String) {
+    /** Copies [text] flagged sensitive and arms the
+     *  clear. False when there is no clipboard manager —
+     *  build 2216 (rescan 2215 Low C2): the null-manager
+     *  return used to report success up the channel, so
+     *  Dart believed a flagged copy had landed when
+     *  nothing was copied at all. */
+    fun copy(context: Context, text: String): Boolean {
         val clipboard =
             context.getSystemService(Context.CLIPBOARD_SERVICE)
-                as? ClipboardManager ?: return
+                as? ClipboardManager ?: return false
         val clip = ClipData.newPlainText("ember", text)
         // EXTRA_IS_SENSITIVE (API 33+): hides the content
         // from the clipboard preview/editor. The bundle
@@ -65,6 +70,7 @@ object SensitiveClipboard {
             .putLong(KEY_EXPIRY, expiry)
             .apply()
         arm(context, CLEAR_AFTER_MS)
+        return true
     }
 
     /**
@@ -85,7 +91,7 @@ object SensitiveClipboard {
             arm(context, expiry - now)
             return
         }
-        clearIfMatches(context, hash)
+        clearIfMatches(context, hash, expiry)
     }
 
     private fun arm(context: Context, delayMs: Long) {
@@ -96,7 +102,7 @@ object SensitiveClipboard {
         handler.postDelayed(runnable, delayMs)
     }
 
-    private fun clearIfMatches(context: Context, hash: String) {
+    private fun clearIfMatches(context: Context, hash: String, expiry: Long) {
         val clipboard =
             context.getSystemService(Context.CLIPBOARD_SERVICE)
                 as? ClipboardManager ?: return
@@ -109,24 +115,42 @@ object SensitiveClipboard {
         } catch (_: Exception) {
             null
         }
-        // Unreadable (unfocused) or already replaced:
-        // only a hash match is ours to clear. A replaced
-        // clipboard ends the record; an unreadable one
-        // keeps it for the next focused resume — but
-        // only while the clip description still exists.
-        if (current != null && sha256(current) == hash) {
+        // Build 2216 (Low C2): an EMPTY read is
+        // unreadable, not replaced — an unfocused app
+        // reads an empty clip on Android 10+, and
+        // treating "" as a replacement dropped the
+        // record while the secret still sat there.
+        // Keep the record and retry shortly (focus
+        // lands right after resume); only a non-empty
+        // read judges.
+        if (current.isNullOrEmpty()) {
+            // Bounded: a genuinely empty clipboard reads
+            // empty forever — past expiry + 10 min the
+            // record (a hash, nothing else) is dropped
+            // rather than retrying for the process life.
+            if (System.currentTimeMillis() > expiry + 600_000L) {
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                    .edit().clear().apply()
+                pending?.let { handler.removeCallbacks(it) }
+                pending = null
+            } else {
+                arm(context, 1_500L)
+            }
+            return
+        }
+        // Already replaced: only a hash match is ours
+        // to clear. A replaced clipboard ends the record.
+        if (sha256(current) == hash) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 clipboard.clearPrimaryClip()
             } else {
                 clipboard.setPrimaryClip(ClipData.newPlainText("", ""))
             }
         }
-        if (current != null) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .edit().clear().apply()
-            pending?.let { handler.removeCallbacks(it) }
-            pending = null
-        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().clear().apply()
+        pending?.let { handler.removeCallbacks(it) }
+        pending = null
     }
 
     private fun sha256(text: String): String =

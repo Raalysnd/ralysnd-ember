@@ -555,6 +555,30 @@ bool _diagnosticSecretKey(String key) {
   // set completed — lanSharePass (pass), set-cookie
   // (cookie), Authorization, sshUser (user) and a
   // cert pin (pin) named credentials this test missed.
+  // Build 2216 (rescan 2215 Medium C1): suffix-AFTER
+  // keys — private_key_id / apiKeyId / tokenId /
+  // secretId / passwordHash / sessionId / cookieValue /
+  // pinCode / passcode / psk / userId / keyMaterial
+  // named credentials the endsWith set missed because
+  // the credential word is no longer last. A credential
+  // stem anywhere in the key forces the leaf secret.
+  const stems = [
+    'password',
+    'passwd',
+    'passphrase',
+    'passcode',
+    'privatekey',
+    'apikey',
+    'token',
+    'secret',
+    'session',
+    'cookie',
+    'psk',
+    'keymaterial',
+    'userid',
+    'pincode',
+  ];
+  if (stems.any(k.contains)) return true;
   return k.endsWith('password') ||
       k.endsWith('passwd') ||
       k.endsWith('passphrase') ||
@@ -743,15 +767,29 @@ String scrubDiagnosticText(
   // not shred every word containing it.
   final secrets = knownSecrets.where((s) => s.isNotEmpty).toSet().toList()
     ..sort((a, b) => b.length.compareTo(a.length));
-  for (final secret in secrets) {
-    if (secret.length >= 4) {
-      out = out.replaceAll(secret, '<redacted>');
-    } else {
-      out = out.replaceAll(
-        RegExp('(?<![A-Za-z0-9])${RegExp.escape(secret)}(?![A-Za-z0-9])'),
-        '<redacted>',
-      );
-    }
+  // Build 2216 (rescan 2215 Low C3): one alternation
+  // pass per class instead of a full-text replaceAll
+  // PER secret — with 2000 retained identifiers the
+  // old loop rescanned a 128 KB log thousands of times
+  // on every copy. Longest-first alternation keeps the
+  // whole-secret-wins rule; short secrets keep their
+  // token boundaries.
+  final longSecrets = secrets.where((s) => s.length >= 4).toList();
+  if (longSecrets.isNotEmpty) {
+    out = out.replaceAll(
+      RegExp(longSecrets.map(RegExp.escape).join('|')),
+      '<redacted>',
+    );
+  }
+  final shortSecrets = secrets.where((s) => s.length < 4).toList();
+  if (shortSecrets.isNotEmpty) {
+    out = out.replaceAll(
+      RegExp(
+        '(?<![A-Za-z0-9])(?:${shortSecrets.map(RegExp.escape).join('|')})'
+        '(?![A-Za-z0-9])',
+      ),
+      '<redacted>',
+    );
   }
   out = out.replaceAll(
     RegExp(
@@ -817,19 +855,34 @@ String scrubDiagnosticText(
   // endsWith logic mirrored into the text patterns.
   // Prose survives via the keyword-then stoplist below
   // (password reset, user connected, authToken expired).
+  // Build 2216 (Medium C1): suffix-after keys (see
+  // _diagnosticSecretKey) — the credential stem may be
+  // followed by id/hash/code/value/material, and
+  // passcode/psk/session join the stems. An indexed
+  // key (password[0]) is the same credential.
   const secretSuffix =
-      r'(?:passphrase|password|passwd|pwd|private[_-]?key|'
-      r'api[_-]?key|access[_-]?token|refresh[_-]?token|'
-      r'username|user|token|secret|auth|cookie|pin|uuid|'
-      r'pass|key)';
+      r'(?:passphrase|password|passwd|passcode|pwd|'
+      r'private[_-]?key|api[_-]?key|access[_-]?token|'
+      r'refresh[_-]?token|username|user|token|secret|'
+      r'session|auth|cookie|pin|uuid|pass|psk|key)'
+      r'(?:[_-]?(?:id|hash|code|value|material))?';
   const secretKeyword =
       '(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
       '$secretSuffix)';
+  const secretKeywordIndexed =
+      '(?:$secretKeyword(?:\\[(?:\\d+|[A-Za-z0-9_-]+)\\])?)';
   // JSON-quoted key: "password": "multi word" / 123456.
   out = out.replaceAllMapped(
     RegExp(
       '([\'"])($secretKeyword)\\1(\\s*:\\s*)'
-      '(?:"(?:\\\\.|[^"\\\\])*"|'
+      // Build 2216 (Medium C1): an array/object value
+      // ({"password":["a","b"]}, {"token":{"v":"x"}})
+      // leaked whole — the scalar alternation matched
+      // nothing after the bracket. One nesting level
+      // inside the brackets rides with it.
+      '(?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]|'
+      '\\{(?:[^{}]|\\{[^{}]*\\})*\\}|'
+      '"(?:\\\\.|[^"\\\\])*"|'
       "'(?:\\\\.|[^'\\\\])*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
       caseSensitive: false,
     ),
@@ -867,6 +920,19 @@ String scrubDiagnosticText(
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
   );
+  // Build 2216 (Medium C1): headers[Authorization]=
+  // Token abc — the credential hides behind a bracket
+  // segment and the value is scheme+credential, so the
+  // whole value goes like the plain header shape.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b(headers(?:\[|\.)(?:authorization|set-cookie|cookie)\]?)'
+      r'(\s*[:=]\s*)'
+      r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
   // Multi-word quoted value, assignment shape.
   out = out.replaceAllMapped(
     RegExp(
@@ -893,7 +959,8 @@ String scrubDiagnosticText(
   out = out.replaceAllMapped(
     RegExp(
       '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
-      '($secretKeyword)\\b(\\s*[:=]\\s*)[\'"]?\\S+',
+      '($secretKeywordIndexed)(\\s*[:=]\\s*)'
+      '(?:\\[[^\\]]*\\]|\\{[^{}]*\\}|[\'"]?\\S+)',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -911,7 +978,7 @@ String scrubDiagnosticText(
       '($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
       '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
       'required|invalid|expired|mismatch|check|verification|'
-      'authentication|connected|disconnected|clicked|opened|'
+      'authentication|connected|disconnected|clicked|opened|ended|began|started|'
       'closed|was|has|had|can|cannot|must|should|will|would|'
       'entered|typed|provided|supplied|name|agent|interface|'
       'manual|guide|account|rotation|exchange|pair|file|store|'

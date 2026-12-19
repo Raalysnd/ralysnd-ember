@@ -151,6 +151,7 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
   }
 
   Future<SniScanResult> _probe(String host) async {
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     final sw = Stopwatch()..start();
     SecureSocket? socket;
     try {
@@ -164,8 +165,7 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         host: host,
         handshakeOk: true,
         firstByteMs: sw.elapsedMilliseconds,
-        note: AppLocalizations.of(context)
-            .emberIranPages2147TlsHandshakeCompleted,
+        note: l.emberIranPages2147TlsHandshakeCompleted,
       );
     } catch (e) {
       sw.stop();
@@ -174,13 +174,10 @@ class _SniScanPage2147State extends State<SniScanPage2147> {
         handshakeOk: false,
         firstByteMs: -1,
         note: e is SocketException
-            ? AppLocalizations.of(context).emberIranPages2147NoAnswer(
-                localizeEngineMessage(
-                  AppLocalizations.of(context),
-                  e.osError?.message ?? 'socket error',
-                ),
+            ? l.emberIranPages2147NoAnswer(
+                localizeEngineMessage(l, e.osError?.message ?? 'socket error'),
               )
-            : AppLocalizations.of(context).emberIranPages2147HandshakeFailed,
+            : l.emberIranPages2147HandshakeFailed,
       );
     } finally {
       socket?.destroy();
@@ -372,6 +369,7 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
   }
 
   Future<void> _run() async {
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     final xray = widget.xray;
     setState(() {
       _running = true;
@@ -388,14 +386,11 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
         final found = await InternetAddress.lookup(selected.address)
             .timeout(const Duration(seconds: 6));
         rungs.add((
-          step: AppLocalizations.of(context)
-              .emberIranPages2147DnsResolvesTheServer,
+          step: l.emberIranPages2147DnsResolvesTheServer,
           ok: found.isNotEmpty,
           finding: found.isEmpty
-              ? AppLocalizations.of(
-                  context,
-                ).emberIranPages2147DidNotResolve((selected.address).toString())
-              : AppLocalizations.of(context).emberIranPages2147ResolvedTo(
+              ? l.emberIranPages2147DidNotResolve((selected.address).toString())
+              : l.emberIranPages2147ResolvedTo(
                   (selected.address).toString(),
                   (found.first.address).toString(),
                 ),
@@ -403,11 +398,11 @@ class _DiagnosisPage2147State extends State<DiagnosisPage2147> {
         ));
       } catch (_) {
         rungs.add((
-          step: AppLocalizations.of(context)
-              .emberIranPages2147DnsResolvesTheServer,
+          step: l.emberIranPages2147DnsResolvesTheServer,
           ok: false,
-          finding: AppLocalizations.of(context)
-              .emberIranPages2147DidNotResolve((selected.address).toString()),
+          finding: l.emberIranPages2147DidNotResolve(
+            (selected.address).toString(),
+          ),
           remedy: diagnosisRemedyFor('dns'),
         ));
       }

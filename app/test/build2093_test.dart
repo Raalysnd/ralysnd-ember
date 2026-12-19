@@ -43,8 +43,7 @@ void main() {
 
     test('at most four, in list order', () {
       final targets = buildShortcutTargets([
-        for (var i = 0; i < 6; i++)
-          ShortcutTarget(id: 'p$i', name: 'Node $i'),
+        for (var i = 0; i < 6; i++) ShortcutTarget(id: 'p$i', name: 'Node $i'),
       ]);
       expect(targets.map((t) => t.id), ['p0', 'p1', 'p2', 'p3']);
     });
@@ -89,10 +88,7 @@ void main() {
 
   group('Shortcut intent parsing (build 2093)', () {
     test('a valid map yields the profile id', () {
-      expect(
-        parseShortcutConnectArgs({'profileId': 'p123-0'}),
-        'p123-0',
-      );
+      expect(parseShortcutConnectArgs({'profileId': 'p123-0'}), 'p123-0');
     });
 
     test('missing, blank, wrong-typed and non-map args yield null', () {
@@ -175,9 +171,7 @@ void main() {
       while (!landed && DateTime.now().isBefore(deadline)) {
         try {
           if (await file.exists() &&
-              (await file.readAsString()).contains(
-                'launcher_shortcuts',
-              )) {
+              (await file.readAsString()).contains('launcher_shortcuts')) {
             landed = true;
           }
         } catch (_) {}
@@ -270,17 +264,22 @@ void main() {
       // republish contract below is unchanged.
       // PIN UPDATED 2215 (rescan 2214 Medium 4): the
       // deleted profile's scrub identifiers are retained
-      // in the vault first, then its secrets are deleted.
+      // in the vault, and its secrets are deleted.
+      // PIN UPDATED 2216 (Low C3): the retain persist
+      // coalesces on a microtask, so the three calls
+      // interleave — pin the SET, not the order.
       expect(calls, hasLength(3));
-      expect(calls.first.method, 'secretStore');
+      final byMethod = {for (final c in calls) c.method: c};
       expect(
-        (calls.first.arguments as Map)['key'],
+        byMethod.keys,
+        containsAll(['secretDelete', 'secretStore', 'publishShortcuts']),
+      );
+      expect(byMethod['secretDelete']!.arguments, {'key': 'profile_secrets_a'});
+      expect(
+        (byMethod['secretStore']!.arguments as Map)['key'],
         'deleted_profile_scrub_values',
       );
-      expect(calls[1].method, 'secretDelete');
-      expect(calls[1].arguments, {'key': 'profile_secrets_a'});
-      expect(calls.last.method, 'publishShortcuts');
-      expect(calls.last.arguments, {
+      expect(byMethod['publishShortcuts']!.arguments, {
         'shortcuts': [
           {'id': 'b', 'name': 'b'},
         ],

@@ -115,7 +115,8 @@ Future<void> importWgConfText(
   );
   if (name == null || !context.mounted) return;
   final result = await addWgConfText(xray, text, name);
-  if (!result.ok) {
+  if (!result.ok && context.mounted) {
+    // build 2216, Low B4
     // Build 2074 (audit item 6): a plain sentence — the
     // parser's raw reason stays out of the SnackBar (the
     // build-2070 pattern at _connect below).
@@ -181,6 +182,11 @@ Future<void> importWgConfText(
 /// large, unreadable) is surfaced by name, never a silent
 /// no-op. The file's own name seeds the config name.
 Future<void> importWgConfFile(BuildContext context, XrayController xray) async {
+  // Build 2216 (Low B4): captured before the pick —
+  // the fallback name is needed after it even when
+  // the page is gone (IMP-2 import-under-file-name).
+  final fallbackName = AppLocalizations.of(context)
+      .emberWireguardPagesWireguard;
   final Map<String, String>? picked;
   try {
     picked = await XrayPlatform.pickTextFile();
@@ -206,14 +212,11 @@ Future<void> importWgConfFile(BuildContext context, XrayController xray) async {
     return;
   }
   if (picked == null) return;
-  var base =
-      picked['name'] ??
-      AppLocalizations.of(context).emberWireguardPagesWireguard;
+  var base = picked['name'] ?? fallbackName;
   if (base.toLowerCase().endsWith('.conf')) {
     base = base.substring(0, base.length - 5);
   }
-  if (base.trim().isEmpty)
-    base = AppLocalizations.of(context).emberWireguardPagesWireguard;
+  if (base.trim().isEmpty) base = fallbackName;
   final content = (picked['content'] ?? '').trim();
   if (!context.mounted) {
     // Build 2097 (IMP-2): the page is gone — the pick

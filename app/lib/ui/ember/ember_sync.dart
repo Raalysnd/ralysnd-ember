@@ -686,10 +686,10 @@ class _SyncPageState extends State<SyncPage> {
                             onTap: _busy
                                 ? null
                                 : () => _run(() async {
+                                    final l = AppLocalizations.of(context);
                                     if (_password.text.isEmpty) {
                                       throw SyncException(
-                                        AppLocalizations.of(context)
-                                            .emberSyncEnterASyncPassword,
+                                        l.emberSyncEnterASyncPassword,
                                       );
                                     }
                                     final backup = await widget.xray
@@ -711,12 +711,11 @@ class _SyncPageState extends State<SyncPage> {
                                     if (backup == null) {
                                       throw SyncException(
                                         widget.xray.storeError ??
-                                            AppLocalizations.of(context)
-                                                .emberSyncTheSavedDataCould,
+                                            l.emberSyncTheSavedDataCould,
                                       );
                                     }
                                     await syncPush(
-                                      l: AppLocalizations.of(context),
+                                      l: l,
                                       settings: settings,
                                       backupJson: backup,
                                       password: _password.text,
@@ -739,10 +738,10 @@ class _SyncPageState extends State<SyncPage> {
                             onTap: _busy
                                 ? null
                                 : () => _run(() async {
+                                    final l = AppLocalizations.of(context);
                                     if (_password.text.isEmpty) {
                                       throw SyncException(
-                                        AppLocalizations.of(context)
-                                            .emberSyncEnterASyncPassword,
+                                        l.emberSyncEnterASyncPassword,
                                       );
                                     }
                                     // Build 2092 (item 49):
@@ -759,7 +758,7 @@ class _SyncPageState extends State<SyncPage> {
                                     );
                                     if (ok != true) return;
                                     final backup = await syncPull(
-                                      l: AppLocalizations.of(context),
+                                      l: l,
                                       settings: settings,
                                       password: _password.text,
                                     );
@@ -789,7 +788,7 @@ class _SyncPageState extends State<SyncPage> {
                                             psiphon: widget.psiphon,
                                             warp: widget.warp,
                                             masque: widget.masque,
-                                            l: AppLocalizations.of(context),
+                                            l: l,
                                           );
                                     }
                                     // Build 2095: the stamp

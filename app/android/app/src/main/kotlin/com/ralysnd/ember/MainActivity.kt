@@ -995,8 +995,11 @@ class MainActivity : FlutterActivity() {
                 "copySensitive" -> {
                     val text = call.argument<String>("text") ?: ""
                     try {
-                        SensitiveClipboard.copy(this, text)
-                        result.success(true)
+                        // Build 2216 (Low C2): success is
+                        // the copy's own verdict — a null
+                        // clipboard manager is false, so
+                        // Dart's fallback runs.
+                        result.success(SensitiveClipboard.copy(this, text))
                     } catch (_: Throwable) {
                         result.success(false)
                     }
@@ -3314,6 +3317,13 @@ class MainActivity : FlutterActivity() {
                     inBackground(result) {
                         if (key.isNotEmpty()) OpenVpnVault.deleteSecret(this, key)
                         null
+                    }
+                }
+                // Build 2216 (Medium C2): vault key names
+                // for the orphan sweep (never values).
+                "secretList" -> {
+                    inBackground(result) {
+                        OpenVpnVault.listSecretKeys(this)
                     }
                 }
                 // The phone's main processor type (arm64-v8a, armeabi-v7a, ...).

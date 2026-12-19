@@ -439,8 +439,17 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       if (tag is String && tag.trim().isNotEmpty) {
         profile.name = tag.trim();
       }
-      profile.network = stream['network'] as String? ?? 'tcp';
-      profile.security = stream['security'] as String? ?? '';
+      // Build 2216 (rescan 2215 Low A4): case variants
+      // fold — "WS"/"Tcp"/"TLS"/"Reality" bypassed every
+      // stream-block guard below (the blocks key on the
+      // lowercase names) and stored verbatim, so the
+      // builder dialled a transport it does not know.
+      profile.network = (stream['network'] as String? ?? 'tcp')
+          .trim()
+          .toLowerCase();
+      profile.security = (stream['security'] as String? ?? '')
+          .trim()
+          .toLowerCase();
       // Build 2210: streamSettings.sockopt.dialMode, exact
       // text (Decoy222.<domain> / oob.0 / ttl.10) — every
       // outbound shape this route builds (vless/vmess/
@@ -1236,6 +1245,7 @@ Profile? _anytls(String link) {
     p.allowInsecure = true;
   }
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   return p;
 }
 
@@ -1341,6 +1351,7 @@ Profile? _tuic(String link) {
     q['allow_insecure'] ?? q['allowInsecure'] ?? q['insecure'],
   );
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   return p;
 }
 
@@ -1386,6 +1397,7 @@ Profile? _naive(String link) {
   // in the extras blob it re-exported but never showed in
   // the editor or reached any builder.
   p.dialMode = q['dialMode'] ?? '';
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   // Build 2116 (audit S-02): every parameter the model
   // does not consume is stored verbatim (see the header).
   const consumed = {
@@ -1398,6 +1410,7 @@ Profile? _naive(String link) {
     'insecure',
     'allowInsecure',
     'dialMode',
+    'fm', // build 2216, Low A1: a model field, not an extra
   };
   final extras = {
     for (final e in q.entries)
@@ -1425,6 +1438,7 @@ Profile? _snell(String link) {
   p.obfs = q['obfs'] ?? '';
   p.obfsPassword = q['obfs-host'] ?? q['obfs_host'] ?? q['obfsHost'] ?? '';
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   return p;
 }
 
@@ -1453,6 +1467,7 @@ Profile? _mieruLink(String link) {
       .toLowerCase();
   if (transport == 'udp' || transport == 'tcp') p.network = transport;
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   return p;
 }
 
@@ -1470,11 +1485,15 @@ Profile? _tailscale(String link) {
     rest = rest.substring(0, hash);
   }
   // Build 2210: the round-trip form's only query
-  // parameter is dialMode (profile_codec writes it).
+  // parameter is dialMode (profile_codec writes it);
+  // build 2216 (Low A1) adds fm beside it.
   var dialMode = '';
+  var finalMask = '';
   final qMark = rest.indexOf('?');
   if (qMark >= 0) {
-    dialMode = _queryParams(rest.substring(qMark + 1))['dialMode'] ?? '';
+    final params = _queryParams(rest.substring(qMark + 1));
+    dialMode = params['dialMode'] ?? '';
+    finalMask = params['fm'] ?? '';
     rest = rest.substring(0, qMark);
   }
   final at = rest.lastIndexOf('@');
@@ -1487,6 +1506,7 @@ Profile? _tailscale(String link) {
     name: name,
     tailscaleAuthKey: key,
     dialMode: dialMode,
+    finalMask: finalMask,
   );
 }
 
@@ -1533,6 +1553,7 @@ Profile? _sudoku(String link) {
     uuidOrPassword: a.userInfo,
     sudokuOptions: opts.isEmpty ? '' : jsonEncode(opts),
     dialMode: q['dialMode'] ?? '', // build 2210, exact text
+    finalMask: q['fm'] ?? '', // build 2216, Low A1
   );
 }
 
@@ -1662,6 +1683,7 @@ Profile? _trustTunnel(String link) {
     p.allowInsecure = true;
   }
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2216, Low A1
   return p;
 }
 
@@ -1710,6 +1732,7 @@ Profile? _openconnect(String link) {
     username: colon >= 0 ? cred.substring(0, colon) : cred,
     uuidOrPassword: colon >= 0 ? cred.substring(colon + 1) : '',
     dialMode: _queryParams(a.query)['dialMode'] ?? '',
+    finalMask: _queryParams(a.query)['fm'] ?? '', // build 2216, Low A1
   );
 }
 
@@ -1842,6 +1865,7 @@ Profile? _ssh(String link) {
     // Build 2198: the host-key pin profile_codec writes.
     sshHostKeyPin: _queryParams(a.query)['host_key'] ?? '',
     dialMode: _queryParams(a.query)['dialMode'] ?? '',
+    finalMask: _queryParams(a.query)['fm'] ?? '', // build 2216, Low A1
   );
 }
 

@@ -169,8 +169,18 @@ String profileTombstoneKey(Profile p) =>
 /// dialMode. The tombstone/identity keys keep their
 /// coarse semantics (refresh carry matching depends on
 /// them); only manual-import dedupe narrows.
+/// Build 2216 (rescan 2215 Medium A): finalMask, the KCP
+/// tuning and the TCP header detail join the key too —
+/// variants differing only there (a panel's masked and
+/// plain issue, a tuned and a stock KCP node, two header
+/// camouflages) collapsed into whichever imported first,
+/// the dialMode loss of 2210 one field over.
 String profileImportKey(Profile p) =>
-    '${profileTombstoneKey(p)}|${p.sni}|${p.dialMode}';
+    '${profileTombstoneKey(p)}|${p.sni}|${p.dialMode}|'
+    '${p.finalMask}|${p.kcpMtu}|${p.kcpTti}|'
+    '${p.kcpUplinkCapacity}|${p.kcpDownlinkCapacity}|'
+    '${p.tcpHeaderMethod}|${p.tcpHeaderHeaders}|'
+    '${p.tcpHeaderResponse}';
 
 /// The WireGuard `.conf` gate (build 2102): every import
 /// surface that can receive a whole document — the share /

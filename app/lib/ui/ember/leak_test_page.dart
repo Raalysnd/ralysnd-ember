@@ -197,6 +197,7 @@ class _LeakTestPageState extends State<LeakTestPage> {
   /// like every row on this page that is not a measurement
   /// of the tunnel itself.
   Future<String> _probeWebRtc() async {
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     final completer = Completer<String>();
     final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
@@ -245,9 +246,9 @@ setTimeout(() => IceProbe.postMessage(JSON.stringify(found)), 6000);
       // An unreadable probe result reads as no candidates.
     }
     if (ips.isEmpty) {
-      return AppLocalizations.of(context).emberLeakTestPageTheInAppWebrtc;
+      return l.emberLeakTestPageTheInAppWebrtc;
     }
-    return AppLocalizations.of(context).emberLeakTestPageTheInAppWebrtc2(
+    return l.emberLeakTestPageTheInAppWebrtc2(
       (ips.length).toString(),
       (ips.join(', ')).toString(),
     );

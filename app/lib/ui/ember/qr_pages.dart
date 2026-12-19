@@ -644,6 +644,13 @@ class _ScannerPageState extends State<_ScannerPage> {
                         label: AppLocalizations.of(context)
                             .emberPairingFromGallery,
                         onTap: () async {
+                          // Build 2216 (Low B4): captured
+                          // before the pick — the builder
+                          // context is not the State's, so
+                          // `mounted` never guarded it.
+                          final navigator = Navigator.of(context);
+                          final messenger = ScaffoldMessenger.of(context);
+                          final l = AppLocalizations.of(context);
                           final path = await XrayPlatform.pickImageFile();
                           if (path == null) return;
                           if (!mounted) {
@@ -657,14 +664,11 @@ class _ScannerPageState extends State<_ScannerPage> {
                           )).firstOrNull;
                           if (value != null && value.isNotEmpty && mounted) {
                             _done = true;
-                            Navigator.of(context).pop(value);
+                            navigator.pop(value);
                           } else if (mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
+                            messenger.showSnackBar(
                               SnackBar(
-                                content: Text(
-                                  AppLocalizations.of(context)
-                                      .emberQrPagesNoQrCodeFound,
-                                ),
+                                content: Text(l.emberQrPagesNoQrCodeFound),
                               ),
                             );
                           }

@@ -362,6 +362,11 @@ class _ArenaPageState extends State<ArenaPage>
 
   Future<void> _run() async {
     if (_state.running || _starting) return;
+    // Build 2216 (rescan 2215 Low B4): captured before
+    // the first await — the fetch catchError below used
+    // the State context across async gaps.
+    final fetchErrorReason = AppLocalizations.of(context)
+        .arenaErrorFetchConfigs;
     setState(() {
       _starting = true;
       _session = null;
@@ -508,7 +513,7 @@ class _ArenaPageState extends State<ArenaPage>
                 code: p.code,
                 name: p.name,
                 links: const [],
-                reason: AppLocalizations.of(context).arenaErrorFetchConfigs,
+                reason: fetchErrorReason,
               ),
             );
         final uris = <String>[];

@@ -1329,6 +1329,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
   }
 
   Future<void> _toggleMozilla(BuildContext context) async {
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     final on = core.status?.state.phase == Phase.running;
     setState(() => _mozBusy = true);
     try {
@@ -1384,9 +1385,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           // Through the same producer the pass-boundary
           // lines use: core.journalLine, wired above to the
           // diagnostics journal as source 'mozilla'.
-          core.journalLine?.call(
-            AppLocalizations.of(context).emberShellMozillaPassRefreshedBefore,
-          );
+          core.journalLine?.call(l.emberShellMozillaPassRefreshedBefore);
         }
         if (!await stopXray()) {
           // 2205r2 (N2): never land Mozilla over an
@@ -1426,7 +1425,9 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         // owner's chain, WARP included when it is in the
         // chain, each with its own budget), so the standalone
         // backup path must not ALSO fire and double-connect.
-        if (widget.settings.mozillaWarpBackupEnabled && !_chainRunning) {
+        if (widget.settings.mozillaWarpBackupEnabled &&
+            !_chainRunning &&
+            context.mounted) {
           await _toggleMozillaWithWarpBackup(context);
         } else {
           await core.setOn(true);
@@ -2835,24 +2836,21 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
     // Build 2190 (LC-1): the emergency walk is a user
     // connect — it cancels a Lab run cleanly before the
     // first attempt (each attempt's toggle re-gates).
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     await _xray.cancelDpiLabRunForUserAction();
+    if (!mounted) return;
     _emergencyRunning = true;
     _emergencyCancel = false;
     _emergencyXraySection = 1;
     // 2207 (C-2 residual): localized busy words.
-    final progress = ValueNotifier<String>(
-      AppLocalizations.of(context).busyStarting,
-    );
+    final progress = ValueNotifier<String>(l.busyStarting);
     var dialogOpen = true;
     unawaited(
       showDialog<void>(
         context: context,
         barrierDismissible: false,
         builder: (dialogContext) => AlertDialog(
-          title: Text(
-            AppLocalizations.of(context).emberShellEmergencyConnect,
-            style: Ember.heading,
-          ),
+          title: Text(l.emberShellEmergencyConnect, style: Ember.heading),
           content: ValueListenableBuilder<String>(
             valueListenable: progress,
             builder: (_, v, _) => Text(
@@ -4278,7 +4276,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           mode = 4;
           _tab = 1;
         });
-        await importOpenVpnText(context, _openvpn, name, text);
+        await importOpenVpnText(
+          _openvpn,
+          name,
+          text,
+          messenger: ScaffoldMessenger.of(context),
+          l: AppLocalizations.of(context),
+        );
       case OvpnLinkFetch(:final url):
         final text = await fetchOvpnProfileText(url);
         if (!mounted) return;
@@ -4296,7 +4300,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
           mode = 4;
           _tab = 1;
         });
-        await importOpenVpnText(context, _openvpn, name, text);
+        await importOpenVpnText(
+          _openvpn,
+          name,
+          text,
+          messenger: ScaffoldMessenger.of(context),
+          l: AppLocalizations.of(context),
+        );
     }
   }
 
@@ -4391,7 +4401,13 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
       mode = 4;
       _tab = 1;
     });
-    await importOpenVpnText(context, _openvpn, file.name, file.content);
+    await importOpenVpnText(
+      _openvpn,
+      file.name,
+      file.content,
+      messenger: ScaffoldMessenger.of(context),
+      l: AppLocalizations.of(context),
+    );
   }
 
   /// A launcher-shortcut tap (build 2093): connect straight to
@@ -4678,6 +4694,7 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
         return;
       }
       if (_engineActive(m) || _engineConnecting(m)) return;
+      if (!context.mounted) return; // build 2216, Low B4
       await _toggleForMode(context, m);
       return;
     }
@@ -6321,6 +6338,10 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                       );
                                     },
                                     child: GestureDetector(
+                                      // Build 2216 (rescan 2215
+                                      // Low B2): the chain line
+                                      // was a caption-height tap
+                                      // target; floor it at 48.
                                       onTap: () {
                                         showModalBottomSheet<void>(
                                           context: context,
@@ -6345,15 +6366,22 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                           ),
                                         );
                                       },
-                                      child: Text(
-                                        localizeEngineMessage(
-                                          AppLocalizations.of(context),
-                                          (_chainStatus),
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
                                         ),
-                                        style: Ember.caption,
-                                        textAlign: TextAlign.center,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
+                                        child: Center(
+                                          child: Text(
+                                            localizeEngineMessage(
+                                              AppLocalizations.of(context),
+                                              (_chainStatus),
+                                            ),
+                                            style: Ember.caption,
+                                            textAlign: TextAlign.center,
+                                            maxLines: 2,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -6379,30 +6407,40 @@ class _EmberShellState extends State<EmberShell> with WidgetsBindingObserver {
                                     child: InkWell(
                                       onTap: () => unawaited(_runEmergency()),
                                       borderRadius: BorderRadius.circular(8),
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 14,
+                                      // Build 2216 (Low B2):
+                                      // measured 44dp despite
+                                      // the 48 floor claimed
+                                      // above — floor it for
+                                      // real.
+                                      child: ConstrainedBox(
+                                        constraints: const BoxConstraints(
+                                          minHeight: 48,
                                         ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            const Icon(
-                                              Icons.bolt_rounded,
-                                              size: 15,
-                                              color: Ember.orange,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              localizeEngineMessage(
-                                                AppLocalizations.of(context),
-                                                (AppLocalizations.of(
-                                                  context,
-                                                ).emberShellEmergencyConnect),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 14,
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              const Icon(
+                                                Icons.bolt_rounded,
+                                                size: 15,
+                                                color: Ember.orange,
                                               ),
-                                              style: Ember.microLabelOrange,
-                                            ),
-                                          ],
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                localizeEngineMessage(
+                                                  AppLocalizations.of(context),
+                                                  (AppLocalizations.of(
+                                                    context,
+                                                  ).emberShellEmergencyConnect),
+                                                ),
+                                                style: Ember.microLabelOrange,
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ),
                                     ),

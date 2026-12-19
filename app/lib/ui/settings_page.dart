@@ -1287,7 +1287,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 onTap: () => runShowingErrors(
                   context,
                   () async => openUrl(
-                    AppLocalizations.of(context).emberAboutPageText(
+                    l.emberAboutPageText(
                       (await _core.dashboardLink()).toString(),
                     ),
                   ),

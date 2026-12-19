@@ -15742,4 +15742,12 @@ class AppLocalizationsFa extends AppLocalizations {
   @override
   String get engineText1036 =>
       'پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText1037 =>
+      'Concord استتار هدر HTTP روی TCP را برای Trojan پشتیبانی نمی‌کند';
+
+  @override
+  String get engineText1038 =>
+      'Concord فلو vision را روی استتار هدر HTTP روی TCP پشتیبانی نمی‌کند';
 }

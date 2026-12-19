@@ -142,18 +142,19 @@ void _addDialMode(Map<String, String> q, Profile p) {
 /// ss/socks/http/WireGuard/Hysteria2 dropped it on share
 /// (and the parser never read it back), so a shared or
 /// refreshed profile silently lost the mask the builder
-/// merges since 2214. Empty writes nothing.
+/// merges since 2214. Empty writes nothing. Build 2216
+/// (rescan 2215 Low A1): the ten sidecar protocols
+/// (anytls/tuic/naive/snell/mieru/tailscale/
+/// openconnect/ssh/sudoku/trusttunnel) join — they
+/// still dropped it on share and import.
 void _addFinalMask(Map<String, String> q, Profile p) {
   if (p.finalMask.isNotEmpty) q['fm'] = p.finalMask;
 }
 
-/// The `?dialMode=…` suffix for branches with no other
-/// query parameters (tailscale/openconnect).
-String _dialModeQuery(Profile p) =>
-    p.dialMode.trim().isEmpty ? '' : '?dialMode=${_enc(p.dialMode)}';
-
-/// The `?dialMode=…&fm=…` suffix for socks/http
-/// (build 2215, Medium 2 — see [_addFinalMask]).
+/// The `?dialMode=…&fm=…` suffix for branches with no
+/// other query parameters (socks/http build 2215,
+/// tailscale/openconnect build 2216 Low A1 — see
+/// [_addFinalMask]).
 String _dialModeFmQuery(Profile p) {
   final q = <String, String>{};
   _addDialMode(q, p);
@@ -380,6 +381,7 @@ String profileToLink(Profile p) {
       if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
       if (p.allowInsecure) q['insecure'] = '1';
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       return 'anytls://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}?$qs#$name';
     case Protocol.tuic:
@@ -403,6 +405,7 @@ String profileToLink(Profile p) {
       if (p.disableSni) q['disable_sni'] = '1';
       if (p.tuicAllowInsecure) q['allow_insecure'] = '1';
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       final cred = p.method.isNotEmpty
           ? '${_enc(p.uuidOrPassword)}:${_enc(p.method)}'
@@ -454,6 +457,10 @@ String profileToLink(Profile p) {
       // a pre-2210 store holds, so it rides as-is.
       if (p.dialMode.isNotEmpty) q.remove('dialMode');
       _addDialMode(q, p);
+      // Build 2216 (Low A1): fm like dialMode — the
+      // model field wins over a stale extras entry.
+      if (p.finalMask.isNotEmpty) q.remove('fm');
+      _addFinalMask(q, p);
       final qs = _query(q);
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
@@ -465,6 +472,7 @@ String profileToLink(Profile p) {
       if (p.obfs.isNotEmpty) q['obfs'] = p.obfs;
       if (p.obfsPassword.isNotEmpty) q['obfs-host'] = p.obfsPassword;
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       return 'snell://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}?${_query(q)}#$name';
     case Protocol.mieru:
       // Mieru (build 2075): the URI form the parser reads.
@@ -476,6 +484,7 @@ String profileToLink(Profile p) {
         q['transport'] = p.network;
       }
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
@@ -487,14 +496,14 @@ String profileToLink(Profile p) {
       // parser (the auth key as userinfo, 'tailnet' as the
       // placeholder host — the endpoint needs no server).
       return 'tailscale://${_enc(p.tailscaleAuthKey)}@tailnet'
-          '${_dialModeQuery(p)}#$name';
+          '${_dialModeFmQuery(p)}#$name';
     case Protocol.openconnect:
       // OpenConnect (build 2075): the userinfo@authority
       // shape, round-tripped by Ember's parser.
       final cred = p.uuidOrPassword.isNotEmpty
           ? '${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
           : _enc(p.username);
-      return 'openconnect://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
+      return 'openconnect://$cred@${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
     case Protocol.ssh:
       // SSH (build 2147, feature #6): the link form the
       // parser's _ssh reads back — user[:password] as
@@ -510,6 +519,7 @@ String profileToLink(Profile p) {
         if (p.sshHostKeyPin.isNotEmpty) 'host_key': p.sshHostKeyPin,
       };
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       return 'ssh://$ui@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.sudoku:
@@ -554,6 +564,7 @@ String profileToLink(Profile p) {
         }
       }
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       return 'sudoku://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}'
           '${qs.isEmpty ? '' : '?$qs'}#$name';
@@ -604,6 +615,7 @@ String profileToLink(Profile p) {
         q['extra_addresses'] = extra.join(',');
       }
       _addDialMode(q, p);
+      _addFinalMask(q, p); // build 2216, Low A1
       final qs = _query(q);
       return 'tt://${_enc(p.username)}:${_enc(p.uuidOrPassword)}'
           '@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';

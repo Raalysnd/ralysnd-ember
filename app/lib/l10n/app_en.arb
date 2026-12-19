@@ -10865,5 +10865,7 @@
   "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
   "qeliShareAnyway": "Copy anyway",
   "engineText1035": "the profile carries a TCP header response Concord cannot apply",
-  "engineText1036": "the profile carries TCP header detail Concord cannot apply"
+  "engineText1036": "the profile carries TCP header detail Concord cannot apply",
+  "engineText1037": "Concord does not serve the TCP HTTP header camouflage for Trojan",
+  "engineText1038": "Concord does not serve a vision flow over the TCP HTTP header camouflage"
 }

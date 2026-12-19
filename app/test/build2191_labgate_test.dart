@@ -3790,9 +3790,9 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 185); // +copySensitive (2215)
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 186); // +copySensitive (2215), +secretList (2216)
       expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 126); // +copySensitive (2215)
-      expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
+      expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 4); // +secretList (2216)
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
         'lib/xray/xray_platform.dart',
@@ -4409,13 +4409,14 @@ void main() {
       // trustTunnel wrapper).
       // 2209: +5 Qeli plain-literal invokes.
       // 2215: +1 copySensitive plain-literal invoke.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 185);
+      // 2216: +1 secretList plain-literal invoke.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 186);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        184, // +copySensitive (2215)
+        185, // +copySensitive (2215), +secretList (2216)
       );
       expect(
         _treeRegexCount(
@@ -4939,7 +4940,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        184, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; _stateStrict(method) is the one non-literal
+        185, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5306,7 +5307,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        184, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; _stateStrict(method) is the one non-literal
+        185, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -7870,7 +7871,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2215',
+        'top/version: 2.2.0+2216',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

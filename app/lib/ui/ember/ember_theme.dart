@@ -1172,6 +1172,12 @@ class EmberSegmented<T> extends StatelessWidget {
                   onTap: () => onChanged(v),
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 180),
+                    // Build 2216 (rescan 2215 Low B1): the
+                    // tray form measured 41dp — cell floor
+                    // 40 + the tray's 8 padding = the 48dp
+                    // target the flat form already has.
+                    constraints: const BoxConstraints(minHeight: 40),
+                    alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(vertical: 11),
                     decoration: BoxDecoration(
                       // Build 2118 (appearance fix round): the

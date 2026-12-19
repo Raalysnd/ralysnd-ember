@@ -158,6 +158,20 @@ object OpenVpnVault {
         secretFile(context, key).delete()
     }
 
+    /** Build 2216 (rescan 2215 Medium C2): every secret
+     *  key name in the vault (file names, never values)
+     *  — the orphan sweep enumerates these. The safe-name
+     *  mapping is lossy for exotic ids, but profile/
+     *  subscription ids are app-generated slugs the
+     *  mapping leaves untouched. */
+    fun listSecretKeys(context: Context): List<String> {
+        val dir = File(context.filesDir, "secrets")
+        return dir.listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".json") }
+            ?.map { it.name.removeSuffix(".json") }
+            ?: emptyList()
+    }
+
     /**
      * What the store can actually prove about an entry
      * (build 2027). NONE: nothing stored. OK: the stored

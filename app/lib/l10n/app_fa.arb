@@ -6943,5 +6943,7 @@
   "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
   "qeliShareAnyway": "باز هم کپی کن",
   "engineText1035": "پروفایل پاسخ هدر TCP دارد که Concord نمی‌تواند اعمال کند",
-  "engineText1036": "پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند"
+  "engineText1036": "پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند",
+  "engineText1037": "Concord استتار هدر HTTP روی TCP را برای Trojan پشتیبانی نمی‌کند",
+  "engineText1038": "Concord فلو vision را روی استتار هدر HTTP روی TCP پشتیبانی نمی‌کند"
 }

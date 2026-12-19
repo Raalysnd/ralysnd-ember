@@ -15783,4 +15783,12 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get engineText1036 =>
       'the profile carries TCP header detail Concord cannot apply';
+
+  @override
+  String get engineText1037 =>
+      'Concord does not serve the TCP HTTP header camouflage for Trojan';
+
+  @override
+  String get engineText1038 =>
+      'Concord does not serve a vision flow over the TCP HTTP header camouflage';
 }

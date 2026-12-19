@@ -234,7 +234,8 @@ void main() {
         'android/app/src/main/kotlin/com/ralysnd/ember/CrashLog.kt',
       ).readAsStringSync();
       expect(kt, contains('secretKeyword'));
-      expect(kt, contains('passphrase|password|passwd|pwd'));
+      // PIN UPDATED 2216 (Medium C1): passcode joined.
+      expect(kt, contains('passphrase|password|passwd|passcode|pwd'));
       expect(kt, contains('username|user'));
       expect(kt, contains('private[_-]?key|api[_-]?key'));
     });
@@ -637,10 +638,10 @@ void main() {
   });
 
   test('version pin 2214', () {
-    expect(_src('app_info.dart'), contains("defaultValue: '2215'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2216'"));
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2215'),
+      contains('version: 2.2.0+2216'),
     );
   });
 }

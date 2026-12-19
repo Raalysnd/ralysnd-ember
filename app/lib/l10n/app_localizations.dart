@@ -25622,6 +25622,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'the profile carries TCP header detail Concord cannot apply'**
   String get engineText1036;
+
+  /// No description provided for @engineText1037.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve the TCP HTTP header camouflage for Trojan'**
+  String get engineText1037;
+
+  /// No description provided for @engineText1038.
+  ///
+  /// In en, this message translates to:
+  /// **'Concord does not serve a vision flow over the TCP HTTP header camouflage'**
+  String get engineText1038;
 }
 
 class _AppLocalizationsDelegate

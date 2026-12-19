@@ -764,6 +764,10 @@ final Map<String, _Render> _exact = {
       l.engineText1035,
   'the profile carries TCP header detail Concord cannot apply': (l, _) =>
       l.engineText1036,
+  'Concord does not serve the TCP HTTP header camouflage for Trojan': (l, _) =>
+      l.engineText1037,
+  'Concord does not serve a vision flow over the TCP HTTP header camouflage':
+      (l, _) => l.engineText1038,
   'the profile carries transport headers Concord cannot apply': (l, _) =>
       l.engineText0423,
   'the profile carries WebSocket early data Concord cannot apply': (l, _) =>

@@ -251,21 +251,17 @@ class _AssistantPageState extends State<AssistantPage> {
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
+                        final l = AppLocalizations.of(context);
                         final both = await _functions.exitInfoBothDirections();
                         final proxy = both.proxy;
                         final direct = both.direct;
                         return [
-                          AppLocalizations.of(context)
-                              .emberAssistantPageThroughTheTunnel(
-                                (proxy?.line ??
-                                        AppLocalizations.of(context)
-                                            .emberAssistantPageNotMeasured)
-                                    .toString(),
-                              ),
-                          AppLocalizations.of(context).emberAssistantPageDirect(
-                            (direct?.line ??
-                                    AppLocalizations.of(context)
-                                        .emberAssistantPageNotMeasured)
+                          l.emberAssistantPageThroughTheTunnel(
+                            (proxy?.line ?? l.emberAssistantPageNotMeasured)
+                                .toString(),
+                          ),
+                          l.emberAssistantPageDirect(
+                            (direct?.line ?? l.emberAssistantPageNotMeasured)
                                 .toString(),
                           ),
                         ].join('\n');
@@ -278,14 +274,13 @@ class _AssistantPageState extends State<AssistantPage> {
                 onPressed: _busy
                     ? null
                     : () => _run(() async {
+                        final l = AppLocalizations.of(context);
                         final exits = await _functions.listExits();
-                        if (exits.isEmpty)
-                          return AppLocalizations.of(context)
-                              .emberAssistantPageNoExits;
+                        if (exits.isEmpty) return l.emberAssistantPageNoExits;
                         return exits
                             .map(
                               (e) =>
-                                  '${e.name}${e.active ? AppLocalizations.of(context).emberAssistantPageActiveSuffix : ''}',
+                                  '${e.name}${e.active ? l.emberAssistantPageActiveSuffix : ''}',
                             )
                             .join('\n');
                       }),

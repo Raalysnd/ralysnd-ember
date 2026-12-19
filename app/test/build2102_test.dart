@@ -332,9 +332,11 @@ void main() {
       final src =
           File('lib/ui/ember/ember_shell.dart').readAsStringSync();
       final gate = src.indexOf('isWgConfText(file.content)');
-      final ovpn = src.indexOf(
-        'await importOpenVpnText(context, _openvpn, file.name, file.content)',
-      );
+      // PIN UPDATED 2216 (Low B4): the import call's
+      // shape changed (messenger/l captured); find the
+      // file-intake call after the gate, not the link
+      // intake's earlier one.
+      final ovpn = src.indexOf('await importOpenVpnText(', gate);
       expect(gate, greaterThan(-1),
           reason: 'the intake checks the payload content');
       expect(ovpn, greaterThan(-1));

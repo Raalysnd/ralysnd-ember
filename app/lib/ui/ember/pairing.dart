@@ -467,6 +467,7 @@ class _PairingImportPageState extends State<PairingImportPage> {
   }
 
   Future<void> _restore() async {
+    final l = AppLocalizations.of(context); // build 2216, Low B4
     final sealed = _collector.assemble();
     if (sealed == null) return;
     final plain = openSealedPayload(sealed, _password.text);
@@ -502,7 +503,7 @@ class _PairingImportPageState extends State<PairingImportPage> {
           psiphon: widget.psiphon,
           warp: widget.warp,
           masque: widget.masque,
-          l: AppLocalizations.of(context),
+          l: l,
         );
       }
       if (mounted) {

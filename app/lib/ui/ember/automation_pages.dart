@@ -65,6 +65,12 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
   AppSettings get s => widget.settings;
 
   void _move(int index, int delta) {
+    // Build 2216 (rescan 2215 Medium B): the dimmed
+    // panels are IgnorePointer-dead but TalkBack could
+    // still activate them with the master switch off.
+    // Guard at the door, and exclude the semantics
+    // below while the chain is off.
+    if (!s.fallbackChainEnabled) return;
     final chain = [...s.fallbackChain];
     final target = index + delta;
     if (target < 0 || target >= chain.length) return;
@@ -75,6 +81,7 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
   }
 
   void _toggleMember(int m) {
+    if (!s.fallbackChainEnabled) return; // build 2216, Medium B
     final chain = [...s.fallbackChain];
     if (chain.contains(m)) {
       // Build 2074 (audit item 7): never an empty chain — and
@@ -148,63 +155,71 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
             opacity: s.fallbackChainEnabled ? 1 : 0.45,
             child: IgnorePointer(
               ignoring: !s.fallbackChainEnabled,
-              child: MapSettingsPanel(
-                title: AppLocalizations.of(context).emberLabelOrder,
-                children: [
-                  for (var i = 0; i < s.fallbackChain.length; i++)
-                    MapSettingRow(
-                      label:
-                          '${latDigits(i + 1)}. ${emberEngineLabel(s.fallbackChain[i], AppLocalizations.of(context))}',
-                      divider: i < s.fallbackChain.length - 1,
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Semantics(
-                            button: true,
-                            enabled:
-                                (i == 0 ? null : () => _move(i, -1)) != null,
-                            label: localizeEngineMessage(
-                              AppLocalizations.of(context),
-                              (AppLocalizations.of(context)
-                                  .emberAutomationPagesMoveUp),
+              // Build 2216 (Medium B): semantics follow
+              // the pointer — off means unreachable.
+              child: ExcludeSemantics(
+                excluding: !s.fallbackChainEnabled,
+                child: MapSettingsPanel(
+                  title: AppLocalizations.of(context).emberLabelOrder,
+                  children: [
+                    for (var i = 0; i < s.fallbackChain.length; i++)
+                      MapSettingRow(
+                        label:
+                            '${latDigits(i + 1)}. ${emberEngineLabel(s.fallbackChain[i], AppLocalizations.of(context))}',
+                        divider: i < s.fallbackChain.length - 1,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Semantics(
+                              button: true,
+                              enabled:
+                                  (i == 0 ? null : () => _move(i, -1)) != null,
+                              label: localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberAutomationPagesMoveUp),
+                              ),
+                              onTap: i == 0 ? null : () => _move(i, -1),
+                              excludeSemantics: true,
+                              child: IconButton(
+                                tooltip: AppLocalizations.of(context)
+                                    .emberAutomationPagesMoveUp,
+                                icon: const Icon(Icons.arrow_upward, size: 18),
+                                color: MapUi.faint,
+                                onPressed: i == 0 ? null : () => _move(i, -1),
+                              ),
                             ),
-                            onTap: i == 0 ? null : () => _move(i, -1),
-                            excludeSemantics: true,
-                            child: IconButton(
-                              tooltip: AppLocalizations.of(context)
-                                  .emberAutomationPagesMoveUp,
-                              icon: const Icon(Icons.arrow_upward, size: 18),
-                              color: MapUi.faint,
-                              onPressed: i == 0 ? null : () => _move(i, -1),
-                            ),
-                          ),
-                          Semantics(
-                            button: true,
-                            enabled:
-                                (i == s.fallbackChain.length - 1
-                                    ? null
-                                    : () => _move(i, 1)) !=
-                                null,
-                            label: AppLocalizations.of(context)
-                                .emberAutomationPagesMoveDown,
-                            onTap: i == s.fallbackChain.length - 1
-                                ? null
-                                : () => _move(i, 1),
-                            excludeSemantics: true,
-                            child: IconButton(
-                              tooltip: AppLocalizations.of(context)
+                            Semantics(
+                              button: true,
+                              enabled:
+                                  (i == s.fallbackChain.length - 1
+                                      ? null
+                                      : () => _move(i, 1)) !=
+                                  null,
+                              label: AppLocalizations.of(context)
                                   .emberAutomationPagesMoveDown,
-                              icon: const Icon(Icons.arrow_downward, size: 18),
-                              color: MapUi.faint,
-                              onPressed: i == s.fallbackChain.length - 1
+                              onTap: i == s.fallbackChain.length - 1
                                   ? null
                                   : () => _move(i, 1),
+                              excludeSemantics: true,
+                              child: IconButton(
+                                tooltip: AppLocalizations.of(context)
+                                    .emberAutomationPagesMoveDown,
+                                icon: const Icon(
+                                  Icons.arrow_downward,
+                                  size: 18,
+                                ),
+                                color: MapUi.faint,
+                                onPressed: i == s.fallbackChain.length - 1
+                                    ? null
+                                    : () => _move(i, 1),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -213,65 +228,70 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
             opacity: s.fallbackChainEnabled ? 1 : 0.45,
             child: IgnorePointer(
               ignoring: !s.fallbackChainEnabled,
-              child: MapSettingsPanel(
-                title: AppLocalizations.of(context)
-                    .emberAutomationPagesEnginesInTheChain,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Wrap(
-                          spacing: 7,
-                          runSpacing: 7,
-                          children: [
-                            for (var m = 0; m <= 7; m++)
-                              // Build 2092 (item 10): the last
-                              // remaining member renders disabled
-                              // — the chain can never be emptied.
-                              Opacity(
-                                opacity:
-                                    s.fallbackChain.contains(m) &&
-                                        s.fallbackChain.length <= 1
-                                    ? 0.5
-                                    : 1,
-                                child: EmberChip(
-                                  label: localizeEngineMessage(
-                                    AppLocalizations.of(context),
-                                    (emberEngineLabel(
-                                      m,
-                                      AppLocalizations.of(context),
-                                    )),
-                                  ),
-                                  selected: s.fallbackChain.contains(m),
-                                  onTap:
+              // Build 2216 (Medium B): semantics follow
+              // the pointer — off means unreachable.
+              child: ExcludeSemantics(
+                excluding: !s.fallbackChainEnabled,
+                child: MapSettingsPanel(
+                  title: AppLocalizations.of(context)
+                      .emberAutomationPagesEnginesInTheChain,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Wrap(
+                            spacing: 7,
+                            runSpacing: 7,
+                            children: [
+                              for (var m = 0; m <= 7; m++)
+                                // Build 2092 (item 10): the last
+                                // remaining member renders disabled
+                                // — the chain can never be emptied.
+                                Opacity(
+                                  opacity:
                                       s.fallbackChain.contains(m) &&
                                           s.fallbackChain.length <= 1
-                                      ? null
-                                      : () => _toggleMember(m),
+                                      ? 0.5
+                                      : 1,
+                                  child: EmberChip(
+                                    label: localizeEngineMessage(
+                                      AppLocalizations.of(context),
+                                      (emberEngineLabel(
+                                        m,
+                                        AppLocalizations.of(context),
+                                      )),
+                                    ),
+                                    selected: s.fallbackChain.contains(m),
+                                    onTap:
+                                        s.fallbackChain.contains(m) &&
+                                            s.fallbackChain.length <= 1
+                                        ? null
+                                        : () => _toggleMember(m),
+                                  ),
                                 ),
-                              ),
-                          ],
-                        ),
-                        // Build 2092 (item 10): the rule, stated
-                        // on the panel instead of only in a
-                        // SnackBar after a dead tap.
-                        if (s.fallbackChain.length <= 1) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            localizeEngineMessage(
-                              AppLocalizations.of(context),
-                              (AppLocalizations.of(context)
-                                  .emberAutomationPagesAtLeastOneEngine),
-                            ),
-                            style: Ember.caption,
+                            ],
                           ),
+                          // Build 2092 (item 10): the rule, stated
+                          // on the panel instead of only in a
+                          // SnackBar after a dead tap.
+                          if (s.fallbackChain.length <= 1) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              localizeEngineMessage(
+                                AppLocalizations.of(context),
+                                (AppLocalizations.of(context)
+                                    .emberAutomationPagesAtLeastOneEngine),
+                              ),
+                              style: Ember.caption,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

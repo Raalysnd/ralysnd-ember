@@ -519,6 +519,10 @@ class _AccountCard extends StatelessWidget {
                         padding: EdgeInsets.zero,
                         color: Ember.card,
                         onSelected: (v) async {
+                          // Build 2216 (Low B4): the menu
+                          // context is checked before every
+                          // use across the awaits below.
+                          if (!context.mounted) return;
                           if (v == 'refresh') {
                             await _runAccountAction(
                               context,
@@ -527,19 +531,19 @@ class _AccountCard extends StatelessWidget {
                           }
                           // Build 2095 (audit #53): enable/disable
                           // lives on the card it affects.
-                          if (v == 'enable') {
+                          if (v == 'enable' && context.mounted) {
                             await _runAccountAction(
                               context,
                               () => core.setEnabled(account, true),
                             );
                           }
-                          if (v == 'disable') {
+                          if (v == 'disable' && context.mounted) {
                             await _runAccountAction(
                               context,
                               () => core.setEnabled(account, false),
                             );
                           }
-                          if (v == 'remove') {
+                          if (v == 'remove' && context.mounted) {
                             final confirmed = await showEmberConfirm(
                               context,
                               title: l.removeAccount,

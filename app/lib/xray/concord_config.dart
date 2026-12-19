@@ -672,6 +672,24 @@ String? concordConfigError(Profile p) {
         return 'the profile carries a header camouflage type '
             'Concord cannot apply';
       }
+      // Build 2216 (rescan 2215 Low A2): trojan's
+      // http/h2 transports collapse to plain TCP in
+      // Concord (above) — the tcp+http-header shape
+      // emits network:http, so a Trojan profile dialled
+      // WITHOUT its camouflage while claiming it.
+      // Refuse by name like the plain http transport.
+      if (p.protocol == Protocol.trojan) {
+        return 'Concord does not serve the TCP HTTP header '
+            'camouflage for Trojan';
+      }
+      // Build 2216 (Low A3): vision needs a bare TLS
+      // connection (below); the http-header camouflage
+      // is a transport stack over it — every dial would
+      // fail or shed the camouflage. Refuse by name.
+      if (p.flow.startsWith('xtls-rprx-vision')) {
+        return 'Concord does not serve a vision flow over '
+            'the TCP HTTP header camouflage';
+      }
     }
     if (p.transportHeaders.isNotEmpty) {
       if (_transportHeaders(p) == null) {

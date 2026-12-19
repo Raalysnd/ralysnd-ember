@@ -30,6 +30,8 @@ import '../../core/core_controller.dart';
 import '../../core/models.dart';
 import '../../psiphon/psiphon_controller.dart';
 import '../../psiphon/psiphon_platform.dart';
+import '../../xray/store_secrets.dart'
+    show currentDiagnosticKnownSecrets, scrubDiagnosticText;
 import '../../xray/xray_controller.dart';
 import '../../xray/xray_models.dart';
 import 'ember_theme.dart';
@@ -789,41 +791,59 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
 
   Widget _pill(String choice) {
     final on = _b.donor == choice;
-    return InkWell(
-      // Build 2074 (audit items 4+15): the control radius (18),
-      // palette colours only, and a ≥48dp hit area — the pill
-      // used to be ~37dp tall with hardcoded oranges and a
-      // 10dp radius.
-      borderRadius: BorderRadius.circular(18),
+    // Build 2216 (rescan 2215 Low B3): the donor pill
+    // was a bare InkWell — TalkBack got no button, no
+    // selected state, no busy. Selectable-button
+    // semantics like EmberSegmented; busy disables and
+    // says so in the label (the MapActionPill shape).
+    return Semantics(
+      button: true,
+      selected: on,
+      enabled: !_b.busy,
+      label: _b.busy
+          ? '${MozillaBootstrap.donorName(choice, AppLocalizations.of(context))}, ${AppLocalizations.of(context).emberA11yBusy}'
+          : MozillaBootstrap.donorName(choice, AppLocalizations.of(context)),
+      excludeSemantics: true,
       onTap: _b.busy ? null : () => _b.setDonor(choice),
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 48),
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-        decoration: BoxDecoration(
-          gradient: on
-              ? LinearGradient(
-                  colors: [
-                    Ember.orange.withValues(alpha: 0.24),
-                    Ember.orange.withValues(alpha: 0.10),
-                  ],
-                )
-              : null,
-          color: on ? null : Colors.white.withValues(alpha: 0.045),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: on ? Ember.orange : MapUi.lineStrong,
-            width: on ? 1.4 : 1,
+      child: InkWell(
+        // Build 2074 (audit items 4+15): the control radius (18),
+        // palette colours only, and a ≥48dp hit area — the pill
+        // used to be ~37dp tall with hardcoded oranges and a
+        // 10dp radius.
+        borderRadius: BorderRadius.circular(18),
+        onTap: _b.busy ? null : () => _b.setDonor(choice),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 48),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          decoration: BoxDecoration(
+            gradient: on
+                ? LinearGradient(
+                    colors: [
+                      Ember.orange.withValues(alpha: 0.24),
+                      Ember.orange.withValues(alpha: 0.10),
+                    ],
+                  )
+                : null,
+            color: on ? null : Colors.white.withValues(alpha: 0.045),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: on ? Ember.orange : MapUi.lineStrong,
+              width: on ? 1.4 : 1,
+            ),
           ),
-        ),
-        child: Text(
-          localizeEngineMessage(
-            AppLocalizations.of(context),
-            (MozillaBootstrap.donorName(choice, AppLocalizations.of(context))),
-          ),
-          style: Ember.body.copyWith(
-            color: on ? Ember.text : Ember.dim,
-            fontSize: Ember.fontBody,
+          child: Text(
+            localizeEngineMessage(
+              AppLocalizations.of(context),
+              (MozillaBootstrap.donorName(
+                choice,
+                AppLocalizations.of(context),
+              )),
+            ),
+            style: Ember.body.copyWith(
+              color: on ? Ember.text : Ember.dim,
+              fontSize: Ember.fontBody,
+            ),
           ),
         ),
       ),
@@ -1135,7 +1155,18 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                     label: AppLocalizations.of(context)
                         .emberMozillaBootstrapCopyReport,
                     onTap: () async {
-                      await copySensitive(_testResult!.copyText());
+                      // Build 2216 (rescan 2215 Low C5):
+                      // the relay report copied raw — its
+                      // host line and the core's step
+                      // detail can name the relay address
+                      // or embed a URL. Scrub like every
+                      // other log-copy path.
+                      await copySensitive(
+                        scrubDiagnosticText(
+                          _testResult!.copyText(),
+                          knownSecrets: currentDiagnosticKnownSecrets(),
+                        ),
+                      );
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(

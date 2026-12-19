@@ -1710,6 +1710,14 @@ class _MozillaSectionState extends State<_MozillaSection> {
   }
 
   Future<void> _edit(void Function(Map<String, Object?>) edit) async {
+    // Build 2216 (rescan 2215 Medium B): IgnorePointer
+    // stops fingers, not TalkBack — a semantics tap on a
+    // dimmed control reached _edit while another edit was
+    // in flight (or before the value was known) and the
+    // two writes raced. The guard lives here, at the one
+    // door every edit takes; the segmented controls also
+    // exclude their semantics while disabled (below).
+    if (_busy) return;
     setState(() => _busy = true);
     try {
       await widget.core.editSettings(edit);
@@ -1959,25 +1967,34 @@ class _MozillaSectionState extends State<_MozillaSection> {
                 opacity: _busy || _transport == null ? 0.5 : 1,
                 child: IgnorePointer(
                   ignoring: _busy || _transport == null,
-                  child: EmberSegmented<String>(
-                    value: _transport ?? 'h2',
-                    options: [
-                      // Build 2105 (Mozilla feature 2):
-                      // HTTP/1.1 joins the choice. The labels
-                      // are the bare protocol names for all
-                      // three: the arb labels' (TCP)/(QUIC)
-                      // qualifiers no longer fit a three-way
-                      // segment on a phone-width panel (the
-                      // widget tests' layout gate caught the
-                      // overflow), and the names alone are
-                      // unambiguous.
-                      ('h1', 'HTTP/1.1', null),
-                      ('h2', 'HTTP/2', null),
-                      ('h3', 'HTTP/3', null),
-                    ],
-                    onChanged: (v) => _edit((config) {
-                      _section(config, 'proxy')['transport'] = v;
-                    }),
+                  // Build 2216 (Medium B): pointer-dead is
+                  // not semantics-dead — TalkBack could
+                  // still focus and activate the segments.
+                  child: ExcludeSemantics(
+                    excluding: _busy || _transport == null,
+                    child: EmberSegmented<String>(
+                      value: _transport ?? 'h2',
+                      options: [
+                        // Build 2105 (Mozilla feature 2):
+                        // HTTP/1.1 joins the choice. The labels
+                        // are the bare protocol names for all
+                        // three: the arb labels' (TCP)/(QUIC)
+                        // qualifiers no longer fit a three-way
+                        // segment on a phone-width panel (the
+                        // widget tests' layout gate caught the
+                        // overflow), and the names alone are
+                        // unambiguous.
+                        ('h1', 'HTTP/1.1', null),
+                        ('h2', 'HTTP/2', null),
+                        ('h3', 'HTTP/3', null),
+                      ],
+                      onChanged: (v) {
+                        if (_busy || _transport == null) return;
+                        _edit((config) {
+                          _section(config, 'proxy')['transport'] = v;
+                        });
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -2024,39 +2041,47 @@ class _MozillaSectionState extends State<_MozillaSection> {
                 opacity: _busy || _ipVersion == null ? 0.5 : 1,
                 child: IgnorePointer(
                   ignoring: _busy || _ipVersion == null,
-                  child: EmberSegmented<String>(
-                    value: _ipVersion ?? 'auto',
-                    options: [
-                      // V4/V6 shorthand: the full 'IPv6
-                      // first' wording overflows a four-way
-                      // segment on phone widths (the widget
-                      // tests' layout gate again); the
-                      // section title above carries the full
-                      // 'IP version' wording.
-                      (
-                        'auto',
-                        AppLocalizations.of(context).emberLabelAuto,
-                        null,
-                      ),
-                      (
-                        'ipv6_first',
-                        AppLocalizations.of(context).emberSettingsV6First,
-                        null,
-                      ),
-                      (
-                        'ipv4_only',
-                        AppLocalizations.of(context).emberSettingsV4Only,
-                        null,
-                      ),
-                      (
-                        'ipv6_only',
-                        AppLocalizations.of(context).emberSettingsV6Only,
-                        null,
-                      ),
-                    ],
-                    onChanged: (v) => _edit((config) {
-                      _section(config, 'dns')['ip_version'] = v;
-                    }),
+                  // Build 2216 (Medium B): see the transport
+                  // segmented above.
+                  child: ExcludeSemantics(
+                    excluding: _busy || _ipVersion == null,
+                    child: EmberSegmented<String>(
+                      value: _ipVersion ?? 'auto',
+                      options: [
+                        // V4/V6 shorthand: the full 'IPv6
+                        // first' wording overflows a four-way
+                        // segment on phone widths (the widget
+                        // tests' layout gate again); the
+                        // section title above carries the full
+                        // 'IP version' wording.
+                        (
+                          'auto',
+                          AppLocalizations.of(context).emberLabelAuto,
+                          null,
+                        ),
+                        (
+                          'ipv6_first',
+                          AppLocalizations.of(context).emberSettingsV6First,
+                          null,
+                        ),
+                        (
+                          'ipv4_only',
+                          AppLocalizations.of(context).emberSettingsV4Only,
+                          null,
+                        ),
+                        (
+                          'ipv6_only',
+                          AppLocalizations.of(context).emberSettingsV6Only,
+                          null,
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (_busy || _ipVersion == null) return;
+                        _edit((config) {
+                          _section(config, 'dns')['ip_version'] = v;
+                        });
+                      },
+                    ),
                   ),
                 ),
               ),
@@ -5410,7 +5435,7 @@ class _XraySection extends StatelessWidget {
                           psiphon: psiphon,
                           warp: warp,
                           masque: masque,
-                          l: AppLocalizations.of(context),
+                          l: l, // build 2216, Low B4
                         );
                       }
                       if (context.mounted) {

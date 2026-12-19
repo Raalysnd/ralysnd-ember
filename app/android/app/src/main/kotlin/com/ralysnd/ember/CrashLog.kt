@@ -179,19 +179,32 @@ object CrashLog {
         // set-cookie, Authorization) — any identifier
         // ending in a credential suffix, the Dart
         // scrub's endsWith mirror.
+        // Build 2216 (rescan 2215 Medium C1): suffix-
+        // after keys (private_key_id, tokenId,
+        // passwordHash, sessionId, cookieValue, pinCode,
+        // userId, keyMaterial), passcode/psk/session
+        // stems, indexed keys (password[0]) — the Dart
+        // scrub's mirror.
         val secretSuffix =
-            "(?:passphrase|password|passwd|pwd|" +
+            "(?:passphrase|password|passwd|passcode|pwd|" +
                 "private[_-]?key|api[_-]?key|access[_-]?token|" +
                 "refresh[_-]?token|" +
-                "username|user|token|secret|auth|cookie|pin|uuid|" +
-                "pass|key)"
+                "username|user|token|secret|session|auth|cookie|" +
+                "pin|uuid|pass|psk|key)" +
+                "(?:[_-]?(?:id|hash|code|value|material))?"
         val secretKeyword =
             "(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
                 secretSuffix + ")"
+        val secretKeywordIndexed =
+            "(?:$secretKeyword(?:\\[(?:\\d+|[A-Za-z0-9_-]+)\\])?)"
         out = out.replace(
             Regex(
                 "(['\"])($secretKeyword)\\1(\\s*:\\s*)" +
-                    "(?:\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
+                    // Build 2216 (Medium C1): array/object
+                    // JSON values ride whole.
+                    "(?:\\[(?:[^\\[\\]]|\\[[^\\]]*\\])*\\]|" +
+                    "\\{(?:[^{}]|\\{[^{}]*\\})*\\}|" +
+                    "\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'|-?\\d+(?:\\.\\d+)?|[^\\s,}\\]\"]+)",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m ->
@@ -221,6 +234,16 @@ object CrashLog {
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        // Build 2216 (Medium C1): headers[Authorization]
+        // whole value, the Dart scrub's shape.
+        out = out.replace(
+            Regex(
+                "\\b(headers(?:\\[|\\.)(?:authorization|set-cookie|cookie)\\]?)" +
+                    "(\\s*[:=]\\s*)" +
+                    "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         out = out.replace(
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
@@ -240,7 +263,8 @@ object CrashLog {
         out = out.replace(
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
-                    "($secretKeyword)\\b(\\s*[:=]\\s*)['\"]?\\S+",
+                    "($secretKeywordIndexed)(\\s*[:=]\\s*)" +
+                    "(?:\\[[^\\]]*\\]|\\{[^{}]*\\}|['\"]?\\S+)",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -250,7 +274,7 @@ object CrashLog {
             Regex(
                 "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
                     "($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
-                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
+                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|ended|began|started|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
                     "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,
             ),
