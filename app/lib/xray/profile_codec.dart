@@ -99,6 +99,29 @@ Map<String, String> _transportParams(Profile p) {
   // fm = the whole finalmask JSON.
   if (p.dialMode.trim().isNotEmpty) q['dialMode'] = p.dialMode;
   if (p.finalMask.isNotEmpty) q['fm'] = p.finalMask;
+  // Build 2215 (rescan 2214 A2): KCP tuning + TCP header
+  // detail ride the share link (Ember's own parameter
+  // names, read back by _applyTransport) — imported and
+  // applied since 2214, dropped on share until now.
+  // Tuning emits only off its builder default, so a
+  // profile that never tuned exports byte-identically.
+  if (p.kcpMtu != 1350) q['kcpMtu'] = '${p.kcpMtu}';
+  if (p.kcpTti != 50) q['kcpTti'] = '${p.kcpTti}';
+  if (p.kcpUplinkCapacity != 12) {
+    q['kcpUplinkCapacity'] = '${p.kcpUplinkCapacity}';
+  }
+  if (p.kcpDownlinkCapacity != 100) {
+    q['kcpDownlinkCapacity'] = '${p.kcpDownlinkCapacity}';
+  }
+  if (p.tcpHeaderMethod.isNotEmpty) {
+    q['tcpHeaderMethod'] = p.tcpHeaderMethod;
+  }
+  if (p.tcpHeaderHeaders.isNotEmpty) {
+    q['tcpHeaderHeaders'] = p.tcpHeaderHeaders;
+  }
+  if (p.tcpHeaderResponse.isNotEmpty) {
+    q['tcpHeaderResponse'] = p.tcpHeaderResponse;
+  }
   return q;
 }
 
@@ -114,10 +137,29 @@ void _addDialMode(Map<String, String> q, Profile p) {
   if (p.dialMode.trim().isNotEmpty) q['dialMode'] = p.dialMode;
 }
 
+/// Build 2215 (rescan 2214 Medium 2): finalMask rides
+/// EVERY protocol's share link under `fm`, exact text —
+/// ss/socks/http/WireGuard/Hysteria2 dropped it on share
+/// (and the parser never read it back), so a shared or
+/// refreshed profile silently lost the mask the builder
+/// merges since 2214. Empty writes nothing.
+void _addFinalMask(Map<String, String> q, Profile p) {
+  if (p.finalMask.isNotEmpty) q['fm'] = p.finalMask;
+}
+
 /// The `?dialMode=…` suffix for branches with no other
-/// query parameters (socks/http/tailscale/openconnect).
+/// query parameters (tailscale/openconnect).
 String _dialModeQuery(Profile p) =>
     p.dialMode.trim().isEmpty ? '' : '?dialMode=${_enc(p.dialMode)}';
+
+/// The `?dialMode=…&fm=…` suffix for socks/http
+/// (build 2215, Medium 2 — see [_addFinalMask]).
+String _dialModeFmQuery(Profile p) {
+  final q = <String, String>{};
+  _addDialMode(q, p);
+  _addFinalMask(q, p);
+  return q.isEmpty ? '' : '?${_query(q)}';
+}
 
 String profileToLink(Profile p) {
   final name = _enc(p.name);
@@ -195,9 +237,20 @@ String profileToLink(Profile p) {
         if (p.transportHeaders.isNotEmpty) 'headers': p.transportHeaders,
         if (p.muxOverride == 'on' || p.muxOverride == 'off')
           'mux': p.muxOverride,
-        if (p.verifyPeerCertByName.isNotEmpty)
-          'vcn': p.verifyPeerCertByName,
+        if (p.verifyPeerCertByName.isNotEmpty) 'vcn': p.verifyPeerCertByName,
         if (p.muxConcurrency > 0) 'muxConcurrency': p.muxConcurrency,
+        // Build 2215 (A2): KCP tuning + TCP header detail,
+        // as _transportParams writes them.
+        if (p.kcpMtu != 1350) 'kcpMtu': p.kcpMtu,
+        if (p.kcpTti != 50) 'kcpTti': p.kcpTti,
+        if (p.kcpUplinkCapacity != 12) 'kcpUplinkCapacity': p.kcpUplinkCapacity,
+        if (p.kcpDownlinkCapacity != 100)
+          'kcpDownlinkCapacity': p.kcpDownlinkCapacity,
+        if (p.tcpHeaderMethod.isNotEmpty) 'tcpHeaderMethod': p.tcpHeaderMethod,
+        if (p.tcpHeaderHeaders.isNotEmpty)
+          'tcpHeaderHeaders': p.tcpHeaderHeaders,
+        if (p.tcpHeaderResponse.isNotEmpty)
+          'tcpHeaderResponse': p.tcpHeaderResponse,
       };
       return 'vmess://${base64.encode(utf8.encode(jsonEncode(j)))}';
     case Protocol.shadowsocks:
@@ -209,6 +262,7 @@ String profileToLink(Profile p) {
           .replaceAll('=', '');
       final q = <String, String>{if (p.plugin.isNotEmpty) 'plugin': p.plugin};
       _addDialMode(q, p);
+      _addFinalMask(q, p);
       final qs = _query(q);
       return 'ss://$cred@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.hysteria2:
@@ -266,6 +320,7 @@ String profileToLink(Profile p) {
         q['congestion'] = p.hyCongestion;
       }
       _addDialMode(q, p);
+      _addFinalMask(q, p);
       final qs = _query(q);
       return 'hysteria2://${_enc(p.uuidOrPassword)}@${_authorityOf(p)}${qs.isEmpty ? '' : '?$qs'}#$name';
     case Protocol.wireguard:
@@ -312,6 +367,7 @@ String profileToLink(Profile p) {
       if (p.awgJ2.isNotEmpty) q['j2'] = p.awgJ2;
       if (p.awgJ3.isNotEmpty) q['j3'] = p.awgJ3;
       _addDialMode(q, p);
+      _addFinalMask(q, p);
       final qs = _query(q);
       return 'wireguard://${_enc(p.secretKey)}@${_authorityOf(p)}?$qs#$name';
     case Protocol.anytls:
@@ -366,17 +422,17 @@ String profileToLink(Profile p) {
         final cred = base64Url
             .encode(utf8.encode('${p.username}:${p.uuidOrPassword}'))
             .replaceAll('=', '');
-        return 'socks://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
+        return 'socks://$cred@${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
       }
-      return 'socks://${_authorityOf(p)}${_dialModeQuery(p)}#$name';
+      return 'socks://${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
     case Protocol.http:
       // HTTP proxy (build 2057, audit §6 codec drop): the same
       // userinfo@authority shape as SOCKS, under the http scheme.
       if (p.username.isNotEmpty || p.uuidOrPassword.isNotEmpty) {
         final cred = '${_enc(p.username)}:${_enc(p.uuidOrPassword)}';
-        return 'http://$cred@${_authorityOf(p)}${_dialModeQuery(p)}#$name';
+        return 'http://$cred@${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
       }
-      return 'http://${_authorityOf(p)}${_dialModeQuery(p)}#$name';
+      return 'http://${_authorityOf(p)}${_dialModeFmQuery(p)}#$name';
     case Protocol.naive:
       // NaiveProxy (build 2075): the project's own link form,
       // the same one the parser reads.
@@ -588,6 +644,18 @@ String profileIdentityLink(Profile p) {
     'cs',
     'dialMode',
     'fm',
+    // Build 2215 (A2): KCP tuning + TCP header detail are
+    // editor/import-set local shaping like fm — stripped
+    // from the refresh identity, carried on refresh
+    // (xray_controller), distinguished in dedupe
+    // (sub_pipeline).
+    'kcpMtu',
+    'kcpTti',
+    'kcpUplinkCapacity',
+    'kcpDownlinkCapacity',
+    'tcpHeaderMethod',
+    'tcpHeaderHeaders',
+    'tcpHeaderResponse',
     // Build 2198: the per-profile mux override is an
     // editor-set local choice, like the shaping above.
     'mux',
@@ -623,6 +691,13 @@ String profileIdentityLink(Profile p) {
       j.remove('cs');
       j.remove('dialMode');
       j.remove('fm');
+      j.remove('kcpMtu');
+      j.remove('kcpTti');
+      j.remove('kcpUplinkCapacity');
+      j.remove('kcpDownlinkCapacity');
+      j.remove('tcpHeaderMethod');
+      j.remove('tcpHeaderHeaders');
+      j.remove('tcpHeaderResponse');
       j.remove('afUnfilter');
       j.remove('afEch');
       j.remove('afMixedSni');

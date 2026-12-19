@@ -238,9 +238,19 @@ String oneTapReportText(
         ..writeln('— crashes (last 7 days) —');
       for (final e in crashes) {
         final d = DateTime.fromMillisecondsSinceEpoch(e.atMs);
+        // Build 2215 (Medium 4): engine/reason scrub
+        // like the digest's fields — a reason embedding
+        // a deleted profile's identifier never rides raw.
+        final engine = scrubDiagnosticText(
+          e.engine,
+          knownSecrets: knownSecrets,
+        );
+        final reason = e.reason.isEmpty
+            ? ''
+            : scrubDiagnosticText(e.reason, knownSecrets: knownSecrets);
         b.writeln(
-          '${dateOf(d)} ${e.timeLabel} · ${e.engine}'
-          '${e.reason.isEmpty ? '' : ' · ${e.reason}'}',
+          '${dateOf(d)} ${e.timeLabel} · $engine'
+          '${reason.isEmpty ? '' : ' · $reason'}',
         );
       }
     }
@@ -366,11 +376,17 @@ class ProblemJournal {
       final scrubbedName = e.profileName.isEmpty
           ? ''
           : scrubDiagnosticText(e.profileName, knownSecrets: knownSecrets);
+      // Build 2215 (Medium 4): shape/stage/reason (and
+      // the engine fallback) scrub too — only the name
+      // did, so an identifier embedded in a stage or
+      // reason rode the share whole.
+      String scrubbed(String v) =>
+          scrubDiagnosticText(v, knownSecrets: knownSecrets);
       final who = e.profileName.isEmpty
-          ? e.engine
-          : '$scrubbedName (${e.shape})';
-      final stage = e.stage.isEmpty ? '' : ' · ${e.stage}';
-      b.writeln('${e.timeLabel} · $who$stage · ${e.reason}');
+          ? scrubbed(e.engine)
+          : '$scrubbedName (${scrubbed(e.shape)})';
+      final stage = e.stage.isEmpty ? '' : ' · ${scrubbed(e.stage)}';
+      b.writeln('${e.timeLabel} · $who$stage · ${scrubbed(e.reason)}');
     }
     return b.toString().trimRight();
   }

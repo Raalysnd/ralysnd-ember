@@ -268,9 +268,17 @@ void main() {
       // removes the profile's vaulted secrets (the S-1 store
       // scrub), then republishes the remainder — the
       // republish contract below is unchanged.
-      expect(calls, hasLength(2));
-      expect(calls.first.method, 'secretDelete');
-      expect(calls.first.arguments, {'key': 'profile_secrets_a'});
+      // PIN UPDATED 2215 (rescan 2214 Medium 4): the
+      // deleted profile's scrub identifiers are retained
+      // in the vault first, then its secrets are deleted.
+      expect(calls, hasLength(3));
+      expect(calls.first.method, 'secretStore');
+      expect(
+        (calls.first.arguments as Map)['key'],
+        'deleted_profile_scrub_values',
+      );
+      expect(calls[1].method, 'secretDelete');
+      expect(calls[1].arguments, {'key': 'profile_secrets_a'});
       expect(calls.last.method, 'publishShortcuts');
       expect(calls.last.arguments, {
         'shortcuts': [

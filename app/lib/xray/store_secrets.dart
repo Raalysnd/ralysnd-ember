@@ -90,6 +90,13 @@ const profileSecretFields = <String>{
   'shortId',
   'xhttpExtra',
   'finalMask',
+  // Build 2215 (rescan 2214 Medium 1): the TCP header
+  // camouflage detail — verbatim JSON blobs that can
+  // carry an Authorization header / secret path, the
+  // transportHeaders/finalMask class. They rode
+  // state.json and every backup in plaintext.
+  'tcpHeaderHeaders',
+  'tcpHeaderResponse',
   'spiderX',
   'exitIp',
   'exitCountryCode',
@@ -544,19 +551,25 @@ bool _diagnosticLeafIsSecret(String v) {
 /// JSON-quoted key).
 bool _diagnosticSecretKey(String key) {
   final k = key.toLowerCase().replaceAll(RegExp(r'[_-]'), '');
+  // Build 2215 (rescan 2214 Medium 3): the endsWith
+  // set completed — lanSharePass (pass), set-cookie
+  // (cookie), Authorization, sshUser (user) and a
+  // cert pin (pin) named credentials this test missed.
   return k.endsWith('password') ||
       k.endsWith('passwd') ||
       k.endsWith('passphrase') ||
+      k.endsWith('pass') ||
       k == 'pwd' ||
       k.endsWith('privatekey') ||
       k.endsWith('apikey') ||
       k.endsWith('token') ||
       k.endsWith('secret') ||
       k.endsWith('username') ||
-      k == 'user' ||
-      k == 'auth' ||
-      k == 'cookie' ||
-      k == 'pin' ||
+      k.endsWith('user') ||
+      k.endsWith('auth') ||
+      k.endsWith('authorization') ||
+      k.endsWith('cookie') ||
+      k.endsWith('pin') ||
       k == 'uuid' ||
       k.endsWith('key');
 }
@@ -627,6 +640,54 @@ Iterable<String> diagnosticSecretValues(
 /// Tailscale auth key, the options blobs, olcrtcToken,
 /// regionHopRelays, configMixins, urNetworkAccounts and
 /// the subscription customHeaders values.
+/// Build 2215 (rescan 2214 Medium 4): a profile's
+/// non-secret IDENTIFIERS — the values a journal/log
+/// line carries verbatim and a share bundle must scrub.
+/// One list for live profiles, tombstone entries and
+/// manually deleted profiles alike. pqv / tlsCertPin /
+/// sshHostKeyPin / verifyPeerCertByName / xdnsDomain /
+/// wgFallbackEndpoints join in 2215 (they rode bundles
+/// whole). A trivial path ('/', '/ws') is not an
+/// identifier and redacting it would shred every line.
+const profileIdentifierFields = <String>[
+  'name',
+  'localName',
+  'id',
+  'address',
+  'host',
+  'sni',
+  'path',
+  'serviceName',
+  'grpcAuthority',
+  'echConfigList',
+  'reserved',
+  'publicKey',
+  'peerPublicKey',
+  'pqv',
+  'tlsCertPin',
+  'sshHostKeyPin',
+  'verifyPeerCertByName',
+  'xdnsDomain',
+  'wgFallbackEndpoints',
+];
+
+List<String> diagnosticProfileIdentifiers(Map<String, dynamic> json) => [
+  for (final field in profileIdentifierFields)
+    if (json[field] is String &&
+        (json[field] as String).isNotEmpty &&
+        (field != 'path' || (json[field] as String).length >= 4))
+      json[field] as String,
+];
+
+/// Build 2215 (Medium 4): the vault key the deleted
+/// profiles' scrub identifiers ride under — retained
+/// for the journal's life (7 days, the problem
+/// journal's retention) so a profile deleted by hand
+/// still scrubs out of the logs it left behind, across
+/// a process restart. Vault-only, never state.json or
+/// a backup; entries expire and Clear-logs drops them.
+const deletedProfileScrubVaultKey = 'deleted_profile_scrub_values';
+
 List<String> diagnosticSecretsFromFields(
   Map<String, dynamic> json,
   Set<String> fields,
@@ -745,11 +806,25 @@ String scrubDiagnosticText(
   // quoted value (password: "correct horse battery" —
   // only the first word redacted), and a numeric JSON
   // leaf ({"password":123456}).
-  const secretKeyword =
-      r'(?:private[_-]?key|api[_-]?key|access[_-]?token|'
-      r'refresh[_-]?token|passphrase|password|passwd|pwd|'
+  // Build 2215 (rescan 2214 Medium 3): COMPOUND keys —
+  // sshPassword / obfsPassword / uuidOrPassword /
+  // secretKey / preSharedKey / lanSharePass / olcrtcKey
+  // (camel), client_secret / db_password (underscore),
+  // x-api-key / set-cookie (hyphen) and Authorization
+  // leaked in every shape: the keyword had to stand
+  // alone. The key is now any identifier ENDING in a
+  // credential suffix — the _diagnosticSecretKey
+  // endsWith logic mirrored into the text patterns.
+  // Prose survives via the keyword-then stoplist below
+  // (password reset, user connected, authToken expired).
+  const secretSuffix =
+      r'(?:passphrase|password|passwd|pwd|private[_-]?key|'
+      r'api[_-]?key|access[_-]?token|refresh[_-]?token|'
       r'username|user|token|secret|auth|cookie|pin|uuid|'
       r'pass|key)';
+  const secretKeyword =
+      '(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
+      '$secretSuffix)';
   // JSON-quoted key: "password": "multi word" / 123456.
   out = out.replaceAllMapped(
     RegExp(
@@ -760,10 +835,43 @@ String scrubDiagnosticText(
     ),
     (m) => '${m[1]}${m[2]}${m[1]}${m[3]}<redacted>',
   );
+  // Build 2215 (Medium 3): Authorization / Cookie /
+  // Set-Cookie header values are scheme+credential or
+  // a parameter list (Token abc, Digest username=…,
+  // session=abc; Path=/) — the single-token patterns
+  // below left everything after the first word. The
+  // whole header value goes, to the line's end or a
+  // closing brace/bracket; a prose value (required /
+  // missing / failed…) stays.
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b(authorization|set-cookie|cookie)(\s*[:=]\s*)'
+      r'(?!\s*(?:required|missing|empty|none|failed|error|'
+      r'invalid|expired)\b)'
+      r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  // Authorization scheme+credential without a colon
+  // ("Authorization Token abc123").
+  out = out.replaceAllMapped(
+    RegExp(
+      r'\b(authorization)(\s+(?:is\s+)?)'
+      r'(?!(?:is|the|a|an|not|missing|empty|none|failed|'
+      r'error|required|invalid|expired|check|'
+      r'verification|authentication|header|headers)\b)'
+      r'''(?:[A-Za-z][A-Za-z0-9_-]*\s+)?['"]?'''
+      r'''[A-Za-z0-9._~+/=-]+['"]?''',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
   // Multi-word quoted value, assignment shape.
   out = out.replaceAllMapped(
     RegExp(
-      '\\b($secretKeyword)\\b(\\s*[:=]\\s*)'
+      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+      '($secretKeyword)\\b(\\s*[:=]\\s*)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -772,7 +880,8 @@ String scrubDiagnosticText(
   // Multi-word quoted value, keyword-then shape.
   out = out.replaceAllMapped(
     RegExp(
-      '\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)'
+      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+      '($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)'
       '(?:"[^"\\n]*"|\'[^\'\\n]*\')',
       caseSensitive: false,
     ),
@@ -783,7 +892,8 @@ String scrubDiagnosticText(
   // (password: 'hunter2') — the quote goes with it.
   out = out.replaceAllMapped(
     RegExp(
-      '\\b($secretKeyword)\\b(\\s*[:=]\\s*)[\'"]?\\S+',
+      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+      '($secretKeyword)\\b(\\s*[:=]\\s*)[\'"]?\\S+',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -797,7 +907,8 @@ String scrubDiagnosticText(
   // class and leak it whole.
   out = out.replaceAllMapped(
     RegExp(
-      '\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
+      '\\b(?!(?:authorization|set-cookie|cookie)\\b)'
+      '($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)[\'"]?'
       '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
       'required|invalid|expired|mismatch|check|verification|'
       'authentication|connected|disconnected|clicked|opened|'

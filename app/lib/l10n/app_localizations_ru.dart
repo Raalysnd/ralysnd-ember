@@ -4903,6 +4903,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get emberServersStalePing => 'stale ping, old measurement';
 
   @override
+  String get emberServersStaleWord => 'stale';
+
+  @override
   String get emberServersKeepFastestN => 'Keep fastest N…';
 
   @override
@@ -15589,6 +15592,9 @@ class AppLocalizationsRu extends AppLocalizations {
   String get qeliDeleted => 'Profile deleted';
 
   @override
+  String get qeliSelected => 'selected';
+
+  @override
   String qeliDeleteConfirm(String name) {
     return 'Delete \"$name\"? This cannot be undone.';
   }
@@ -15767,4 +15773,12 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get qeliShareAnyway => 'Copy anyway';
+
+  @override
+  String get engineText1035 =>
+      'the profile carries a TCP header response Concord cannot apply';
+
+  @override
+  String get engineText1036 =>
+      'the profile carries TCP header detail Concord cannot apply';
 }

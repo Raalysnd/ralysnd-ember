@@ -1438,6 +1438,7 @@
   "emberServersEveryConfigWhoseLast": "هر پیکربندی‌ای که آخرین آزمون تأخیرش ناموفق بوده حذف می‌شود. پیکربندی‌هایی که هرگز آزموده نشده‌اند می‌مانند.",
   "emberServersFailed": "ناموفق",
   "emberServersStalePing": "پینگ قدیمی، اندازه‌گیری قبلی",
+  "emberServersStaleWord": "قدیمی",
   "emberServersKeepFastestN": "نگه داشتن سریع‌ترین N…",
   "emberServersKeepOnlyWorking": "فقط کاراها بمانند؟",
   "emberServersKeepWorkingOnly": "فقط کاراها بمانند",
@@ -6879,6 +6880,7 @@
   "qeliDelete": "حذف",
   "qeliDeleteLive": "این پروفایل فعال است — قبل از حذف قطعش کن.",
   "qeliDeleted": "پروفایل حذف شد",
+  "qeliSelected": "انتخاب‌شده",
   "qeliDeleteConfirm": "«{name}» حذف شود؟ قابل بازگشت نیست.",
   "@qeliDeleteConfirm": {"placeholders": {"name": {"type": "String"}}},
   "qeliCancel": "لغو",
@@ -6939,5 +6941,7 @@
   "qeliShareLossyTitle": "لینک همه‌چیز را نمی‌برد",
   "qeliShareLossyMessage": "لینک qeli:// این فیلدهای پروفایل را نمی‌تواند ببرد، پس در لینک کپی‌شده نیستند: {fields}. باز هم کپی شود؟",
   "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
-  "qeliShareAnyway": "باز هم کپی کن"
+  "qeliShareAnyway": "باز هم کپی کن",
+  "engineText1035": "پروفایل پاسخ هدر TCP دارد که Concord نمی‌تواند اعمال کند",
+  "engineText1036": "پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند"
 }

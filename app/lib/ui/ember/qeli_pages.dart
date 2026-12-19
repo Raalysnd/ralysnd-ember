@@ -169,13 +169,20 @@ class QeliServersView extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: Text(
-                    p.name,
-                    style: Ember.heading.copyWith(
-                      color: selected ? Ember.orange : Ember.text,
+                  // Build 2215 (B3): selected was orange
+                  // text only (the Select chip vanishes) —
+                  // TalkBack now hears name + selected.
+                  child: Semantics(
+                    label: selected ? '${p.name}, ${l.qeliSelected}' : p.name,
+                    excludeSemantics: true,
+                    child: Text(
+                      p.name,
+                      style: Ember.heading.copyWith(
+                        color: selected ? Ember.orange : Ember.text,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
                 if (live) Text(_phaseWord(context, qeli), style: Ember.caption),
@@ -208,21 +215,28 @@ class QeliServersView extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
+                // Build 2215 (B3): every per-profile chip
+                // names its profile for TalkBack — a list
+                // of bare Ping/Delete chips was unusable.
                 if (!selected)
                   EmberChip(
                     label: l.qeliSelect,
+                    semanticsLabel: '${l.qeliSelect} ${p.name}',
                     onTap: () => unawaited(qeli.select(p.id)),
                   ),
                 EmberChip(
                   label: l.qeliPing,
+                  semanticsLabel: '${l.qeliPing} ${p.name}',
                   onTap: () => unawaited(_ping(context, p)),
                 ),
                 EmberChip(
                   label: l.qeliShareLink,
+                  semanticsLabel: '${l.qeliShareLink} ${p.name}',
                   onTap: () => unawaited(_share(context, p)),
                 ),
                 EmberChip(
                   label: l.qeliDelete,
+                  semanticsLabel: '${l.qeliDelete} ${p.name}',
                   onTap: () => unawaited(_delete(context, p)),
                 ),
               ],

@@ -987,6 +987,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     // inside the try and skip the gate, as before.
     {
       String? rejection;
+      // Build 2215 (B5): capture localizations BEFORE
+      // the await — the two context reads after it
+      // (unavailable-prefix, journal line) were
+      // unguarded against unmount during validation.
+      final l = AppLocalizations.of(context);
       try {
         // Build 2095 fix (full-suite catch): the wait is
         // bounded — a validator that never answers (a
@@ -1004,8 +1009,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         // verdict refuses.
         if (rejection != null &&
             rejection.startsWith(
-              AppLocalizations.of(context)
-                  .emberProfileEditorConfigValidationUnavailable,
+              l.emberProfileEditorConfigValidationUnavailable,
             )) {
           rejection = null;
         }
@@ -1018,8 +1022,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         // diagnostics journal, where the detail belongs.
         widget.xray.diagnostics.add(
           'editor',
-          AppLocalizations.of(context)
-              .emberProfileEditorCoreRejectedTheShaped((rejection).toString()),
+          l.emberProfileEditorCoreRejectedTheShaped((rejection).toString()),
           ok: false,
         );
         if (mounted) {

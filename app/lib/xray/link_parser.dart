@@ -234,10 +234,11 @@ Profile? _parseLinkRaw(String rawLink) {
     // 2097 refusal below would drop every Decoy222 http
     // profile on import/refresh. Any other query (a
     // token, a path) still reads as a subscription URL.
+    // Build 2215 (Medium 2): fm rides beside dialMode.
     final dialModeOnlyQuery =
         uri != null &&
         uri.hasQuery &&
-        _queryParams(uri.query).keys.every((k) => k == 'dialMode');
+        _queryParams(uri.query).keys.every((k) => k == 'dialMode' || k == 'fm');
     if (uri != null &&
         ((uri.path.isNotEmpty && uri.path != '/') ||
             (uri.hasQuery && !dialModeOnlyQuery))) {
@@ -461,8 +462,15 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       final sockopt = (stream['sockopt'] as Map?)?.cast<String, dynamic>();
       final rawDialMode = sockopt?['dialMode'];
       if (rawDialMode is String) profile.dialMode = rawDialMode;
+      // Build 2215 (rescan 2214 A1): every stream block
+      // applies only on its own network/security — the
+      // 2214 kcp/tcp guard extended to ws/httpupgrade/
+      // http/xhttp/grpc and tls/reality. A stray block
+      // (a ws config carrying grpcSettings, a reality
+      // config carrying tlsSettings) clobbered path/
+      // host/serviceName/sni/fingerprint whole.
       final tls = (stream['tlsSettings'] as Map?)?.cast<String, dynamic>();
-      if (tls != null) {
+      if (tls != null && profile.security == 'tls') {
         profile.sni = tls['serverName'] as String? ?? '';
         profile.alpn = (tls['alpn'] as List?)?.join(',') ?? '';
         // Build 2149 (diagnosis D3): a raw JSON's own
@@ -486,7 +494,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       }
       final reality = (stream['realitySettings'] as Map?)
           ?.cast<String, dynamic>();
-      if (reality != null) {
+      if (reality != null && profile.security == 'reality') {
         profile.sni = reality['serverName'] as String? ?? '';
         profile.fingerprint = reality['fingerprint'] as String? ?? '';
         profile.publicKey = reality['publicKey'] as String? ?? '';
@@ -519,7 +527,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       }
 
       final ws = (stream['wsSettings'] as Map?)?.cast<String, dynamic>();
-      if (ws != null) {
+      if (ws != null && profile.network == 'ws') {
         profile.path = ws['path'] as String? ?? '';
         splitHeaders(ws['headers']);
         // WS early data (build 2116, audit G-03).
@@ -528,13 +536,14 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       }
       final httpupgrade = (stream['httpupgradeSettings'] as Map?)
           ?.cast<String, dynamic>();
-      if (httpupgrade != null) {
+      if (httpupgrade != null && profile.network == 'httpupgrade') {
         profile.host = httpupgrade['host'] as String? ?? profile.host;
         profile.path = httpupgrade['path'] as String? ?? profile.path;
         splitHeaders(httpupgrade['headers']);
       }
       final http = (stream['httpSettings'] as Map?)?.cast<String, dynamic>();
-      if (http != null) {
+      if (http != null &&
+          (profile.network == 'http' || profile.network == 'h2')) {
         final h = http['host'];
         if (h is List && h.isNotEmpty) {
           profile.host = h.map((e) => e.toString()).join(',');
@@ -548,7 +557,8 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
       // JSON carrying the object keeps it, as JSON text —
       // the same field the link route stores.
       final xhttp = (stream['xhttpSettings'] as Map?)?.cast<String, dynamic>();
-      if (xhttp != null) {
+      if (xhttp != null &&
+          (profile.network == 'xhttp' || profile.network == 'splithttp')) {
         profile.host = xhttp['host'] as String? ?? profile.host;
         profile.path = xhttp['path'] as String? ?? profile.path;
         profile.mode = xhttp['mode'] as String? ?? profile.mode;
@@ -560,7 +570,7 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
         }
       }
       final grpc = (stream['grpcSettings'] as Map?)?.cast<String, dynamic>();
-      if (grpc != null) {
+      if (grpc != null && profile.network == 'grpc') {
         profile.serviceName = grpc['serviceName'] as String? ?? '';
         profile.mode = (grpc['multiMode'] as bool? ?? false) ? 'multi' : 'gun';
         // gRPC authority (build 2057, audit §6 codec drop).
@@ -980,6 +990,22 @@ void _applyTransport(Profile p, Map<String, String> q) {
   // the core reads them verbatim).
   p.dialMode = q['dialMode'] ?? p.dialMode;
   p.finalMask = q['fm'] ?? p.finalMask;
+  // Build 2215 (A2): KCP tuning + TCP header detail read
+  // back under profile_codec's parameter names. A tuning
+  // value that does not parse or is not positive keeps
+  // the profile's current (default) value.
+  int tuning(String key, int current) {
+    final v = int.tryParse(q[key] ?? '');
+    return v != null && v > 0 ? v : current;
+  }
+
+  p.kcpMtu = tuning('kcpMtu', p.kcpMtu);
+  p.kcpTti = tuning('kcpTti', p.kcpTti);
+  p.kcpUplinkCapacity = tuning('kcpUplinkCapacity', p.kcpUplinkCapacity);
+  p.kcpDownlinkCapacity = tuning('kcpDownlinkCapacity', p.kcpDownlinkCapacity);
+  p.tcpHeaderMethod = q['tcpHeaderMethod'] ?? p.tcpHeaderMethod;
+  p.tcpHeaderHeaders = q['tcpHeaderHeaders'] ?? p.tcpHeaderHeaders;
+  p.tcpHeaderResponse = q['tcpHeaderResponse'] ?? p.tcpHeaderResponse;
   p.publicKey = q['pbk'] ?? p.publicKey;
   p.shortId = q['sid'] ?? p.shortId;
   p.spiderX = q['spx'] ?? p.spiderX;
@@ -1173,6 +1199,7 @@ Profile? _hysteria2(String link) {
   // Build 2210: dialMode exact text, as _applyTransport
   // reads it for vless/vmess/trojan.
   p.dialMode = q['dialMode'] ?? '';
+  p.finalMask = q['fm'] ?? ''; // build 2215, Medium 2
   return p;
 }
 
@@ -1268,6 +1295,7 @@ Profile? _wireguard(String link) {
   p.awgJ2 = q['j2'] ?? '';
   p.awgJ3 = q['j3'] ?? '';
   p.dialMode = q['dialMode'] ?? ''; // build 2210, exact text
+  p.finalMask = q['fm'] ?? ''; // build 2215, Medium 2
   return p;
 }
 
@@ -1706,9 +1734,12 @@ Profile? _http(String link) {
   // dialMode rides it (the only parameter the gate in
   // _parseLinkRaw lets through on an http link).
   var dialMode = '';
+  var finalMask = '';
   final q = main.indexOf('?');
   if (q >= 0) {
-    dialMode = _queryParams(main.substring(q + 1))['dialMode'] ?? '';
+    final params = _queryParams(main.substring(q + 1));
+    dialMode = params['dialMode'] ?? '';
+    finalMask = params['fm'] ?? ''; // build 2215, Medium 2
     main = main.substring(0, q);
   }
   if (main.endsWith('/')) main = main.substring(0, main.length - 1);
@@ -1760,6 +1791,7 @@ Profile? _http(String link) {
     username: user,
     uuidOrPassword: pass,
     dialMode: dialMode,
+    finalMask: finalMask,
   );
 }
 
@@ -1824,9 +1856,12 @@ Profile? _socks(String link) {
   }
   // Build 2210: dialMode rides the query, exact text.
   var dialMode = '';
+  var finalMask = '';
   final q = main.indexOf('?');
   if (q >= 0) {
-    dialMode = _queryParams(main.substring(q + 1))['dialMode'] ?? '';
+    final params = _queryParams(main.substring(q + 1));
+    dialMode = params['dialMode'] ?? '';
+    finalMask = params['fm'] ?? ''; // build 2215, Medium 2
     main = main.substring(0, q);
   }
   if (main.endsWith('/')) main = main.substring(0, main.length - 1);
@@ -1881,6 +1916,7 @@ Profile? _socks(String link) {
     uuidOrPassword: pass,
     username: user,
     dialMode: dialMode,
+    finalMask: finalMask,
   );
 }
 
@@ -1987,6 +2023,29 @@ Profile? _vmess(String link) {
     if (vmessMuxConc is num && vmessMuxConc > 0) {
       p.muxConcurrency = vmessMuxConc.toInt().clamp(1, 16);
     }
+    // Build 2215 (A2): KCP tuning + TCP header detail.
+    int vmessTuning(String key, int current) {
+      final v = j[key];
+      final n = v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+      return n != null && n > 0 ? n : current;
+    }
+
+    p.kcpMtu = vmessTuning('kcpMtu', p.kcpMtu);
+    p.kcpTti = vmessTuning('kcpTti', p.kcpTti);
+    p.kcpUplinkCapacity = vmessTuning('kcpUplinkCapacity', p.kcpUplinkCapacity);
+    p.kcpDownlinkCapacity = vmessTuning(
+      'kcpDownlinkCapacity',
+      p.kcpDownlinkCapacity,
+    );
+    if (j['tcpHeaderMethod'] is String) {
+      p.tcpHeaderMethod = j['tcpHeaderMethod'] as String;
+    }
+    if (j['tcpHeaderHeaders'] is String) {
+      p.tcpHeaderHeaders = j['tcpHeaderHeaders'] as String;
+    }
+    if (j['tcpHeaderResponse'] is String) {
+      p.tcpHeaderResponse = j['tcpHeaderResponse'] as String;
+    }
     return p.address.isEmpty ? null : p;
   } catch (_) {
     return null;
@@ -2009,12 +2068,14 @@ Profile? _shadowsocks(String link) {
   }
   var plugin = '';
   var dialMode = '';
+  var finalMask = '';
   final q = main.indexOf('?');
   if (q >= 0) {
     final params = _queryParams(main.substring(q + 1));
     plugin = params['plugin'] ?? '';
     // Build 2210: dialMode exact text beside plugin.
     dialMode = params['dialMode'] ?? '';
+    finalMask = params['fm'] ?? ''; // build 2215, Medium 2
     main = main.substring(0, q);
   }
   String? method;
@@ -2076,6 +2137,7 @@ Profile? _shadowsocks(String link) {
     method: m,
     plugin: plugin,
     dialMode: dialMode,
+    finalMask: finalMask,
   );
 }
 

@@ -3542,8 +3542,9 @@ void main() {
       expect(_treeCount(dartTree, "'app/android'"), 28); // +1 Qeli
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        125,
-      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209)
+        126,
+      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209);
+      // +copySensitive (2215, sensitive clipboard)
     });
   });
 
@@ -3789,8 +3790,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 184);
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 125);
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 185); // +copySensitive (2215)
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 126); // +copySensitive (2215)
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 3);
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3918,11 +3919,14 @@ void main() {
       // putBoolean exists only as SharedPreferences
       // writes (6, three files) — a Bundle
       // putBoolean for a forged extra breaks it.
-      expect(_treeRegexCount(native, r'\bputBoolean\s*\('), 7);
+      // PIN UPDATED 2215 (C1): +1 PersistableBundle
+      // EXTRA_IS_SENSITIVE in SensitiveClipboard.kt.
+      expect(_treeRegexCount(native, r'\bputBoolean\s*\('), 8);
       expect(_treeRegexFiles(native, r'\bputBoolean\s*\('), [
         '${ember}BootReceiver.kt',
         '${ember}CoreService.kt',
         '${ember}MainActivity.kt',
+        '${ember}SensitiveClipboard.kt',
       ]);
       expect(_treeRegexCount(plugin, r'\bputBoolean\s*\('), 0);
       expect(_treeRegexCount(native, r'\bBundle\s*\('), 0);
@@ -4404,13 +4408,14 @@ void main() {
       // zapretState/mieruState/dnscryptState + the
       // trustTunnel wrapper).
       // 2209: +5 Qeli plain-literal invokes.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 184);
+      // 2215: +1 copySensitive plain-literal invoke.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 185);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        183,
+        184, // +copySensitive (2215)
       );
       expect(
         _treeRegexCount(
@@ -4934,7 +4939,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        183, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
+        184, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5301,7 +5306,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        183, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; _stateStrict(method) is the one non-literal
+        184, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -7865,7 +7870,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2214',
+        'top/version: 2.2.0+2215',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

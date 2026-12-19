@@ -136,7 +136,17 @@ const int subPipelineTestCap = 100;
     // field for refresh matching), but a plain and a
     // Decoy222 copy of one node in the same fetched list
     // are two configs, not duplicates.
-    final key = '${profileIdentityLink(p)}|dialMode=${p.dialMode}';
+    // Build 2215 (Medium 2 / A2): finalMask, KCP tuning
+    // and TCP header detail distinguish too — two copies
+    // of one node differing only by mask/tuning/header
+    // are two configs, not duplicates (the identity link
+    // strips them for refresh matching).
+    final key =
+        '${profileIdentityLink(p)}|dialMode=${p.dialMode}'
+        '|fm=${p.finalMask}|kcp=${p.kcpMtu}/${p.kcpTti}/'
+        '${p.kcpUplinkCapacity}/${p.kcpDownlinkCapacity}'
+        '|tcpHeader=${p.tcpHeaderMethod}/${p.tcpHeaderHeaders}/'
+        '${p.tcpHeaderResponse}';
     final first = keptByIdentity[key];
     if (first == null) {
       keptByIdentity[key] = p;

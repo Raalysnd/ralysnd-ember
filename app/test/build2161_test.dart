@@ -201,6 +201,8 @@ const _prefDispositions = <String, String>{
   'ember_intents': 'exclude',
   'masque_sni': 'exclude', // 2205: learned SNI winners
   'ember_widget': 'exclude', // 2205 scan 23: backup off
+  // 2215 C1: clipboard hash+expiry, never backed up.
+  'ember_sensitive_clipboard': 'exclude',
   // User settings with no credentials: language choice,
   // and the Mozilla VPN settings (kill switch, per-app
   // lists) a restored phone should keep.

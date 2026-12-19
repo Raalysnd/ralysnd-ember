@@ -170,6 +170,10 @@ void main() {
         'exitCountryCode',
         // PIN UPDATED 2212 (L6): shortId joins.
         'shortId',
+        // PIN UPDATED 2215 (rescan 2214 Medium 1):
+        // TCP header detail joins.
+        'tcpHeaderHeaders',
+        'tcpHeaderResponse',
       });
       expect(subscriptionSecretFields, {
         'url',

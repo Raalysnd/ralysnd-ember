@@ -945,46 +945,55 @@ class MapGhostButton extends StatelessWidget {
             // Build 2074 (audit item 4): the visible chip keeps
             // its size, but the hit area is at least 48 dp tall —
             // the transparent padding is part of the InkWell.
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 9),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: primary
-                        ? Ember.orange.withValues(alpha: 0.8)
-                        : MapUi.lineStrong,
+            // Build 2215 (rescan 2214 B1): the padding alone
+            // measured ~45dp — minHeight 48 makes the
+            // promise true at every text scale.
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 9),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 7,
                   ),
-                  borderRadius: BorderRadius.circular(9),
-                  color: Colors.white.withValues(alpha: 0.04),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (busy)
-                      const SizedBox(
-                        width: 13,
-                        height: 13,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Ember.orange,
-                        ),
-                      )
-                    else
-                      Icon(icon, size: 13, color: color),
-                    const SizedBox(width: 4),
-                    Text(
-                      localizeEngineMessage(
-                        AppLocalizations.of(context),
-                        (label),
-                      ),
-                      style: TextStyle(
-                        fontSize: Ember.fontMicro,
-                        fontWeight: FontWeight.w700,
-                        color: color,
-                      ),
+                  decoration: BoxDecoration(
+                    border: Border.all(
+                      color: primary
+                          ? Ember.orange.withValues(alpha: 0.8)
+                          : MapUi.lineStrong,
                     ),
-                  ],
+                    borderRadius: BorderRadius.circular(9),
+                    color: Colors.white.withValues(alpha: 0.04),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (busy)
+                        const SizedBox(
+                          width: 13,
+                          height: 13,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Ember.orange,
+                          ),
+                        )
+                      else
+                        Icon(icon, size: 13, color: color),
+                      const SizedBox(width: 4),
+                      Text(
+                        localizeEngineMessage(
+                          AppLocalizations.of(context),
+                          (label),
+                        ),
+                        style: TextStyle(
+                          fontSize: Ember.fontMicro,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1018,66 +1027,83 @@ class MapActionPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = primary ? Ember.orange : MapUi.body;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: busy ? null : onTap,
-        borderRadius: BorderRadius.circular(8),
-        // Build 2058 (audit §5 shared widgets): the visible pill
-        // stays 24 px, but the tap target is 44 dp tall — the
-        // 10 px of transparent padding above/below the border
-        // is part of the InkWell, so a finger lands the action.
-        // Build 2074 (audit item 4): padding 10 -> 12, so the
-        // hit area reaches the full 48 dp.
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Container(
-            constraints: const BoxConstraints(minHeight: 24),
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            decoration: BoxDecoration(
-              border: Border.all(
+    // Build 2215 (rescan 2214 B2): busy semantics like
+    // MapGhostButton's (2214 B4) — button, disabled and
+    // busy-announced while the work runs; a plain pill
+    // announces as a button with its label.
+    final localizedLabel = localizeEngineMessage(
+      AppLocalizations.of(context),
+      (label),
+    );
+    return Semantics(
+      button: true,
+      enabled: !busy && onTap != null,
+      label: busy
+          ? '$localizedLabel, ${AppLocalizations.of(context).emberA11yBusy}'
+          : localizedLabel,
+      excludeSemantics: true,
+      onTap: busy ? null : onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: busy ? null : onTap,
+          borderRadius: BorderRadius.circular(8),
+          // Build 2058 (audit §5 shared widgets): the visible pill
+          // stays 24 px, but the tap target is 44 dp tall — the
+          // 10 px of transparent padding above/below the border
+          // is part of the InkWell, so a finger lands the action.
+          // Build 2074 (audit item 4): padding 10 -> 12, so the
+          // hit area reaches the full 48 dp.
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 24),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: primary
+                      ? Ember.orange.withValues(alpha: 0.85)
+                      : MapUi.lineStrong,
+                ),
+                borderRadius: BorderRadius.circular(8),
                 color: primary
-                    ? Ember.orange.withValues(alpha: 0.85)
-                    : MapUi.lineStrong,
+                    ? Ember.orange.withValues(alpha: 0.10)
+                    : Colors.white.withValues(alpha: 0.04),
               ),
-              borderRadius: BorderRadius.circular(8),
-              color: primary
-                  ? Ember.orange.withValues(alpha: 0.10)
-                  : Colors.white.withValues(alpha: 0.04),
-            ),
-            // Build 2205 (scan 62): no shrink-to-fit — at
-            // large text scales the label wraps and the
-            // pill grows instead of rendering unreadably
-            // small. At ordinary scales it is unchanged.
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (busy)
-                  const SizedBox(
-                    width: 12,
-                    height: 12,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: Ember.orange,
-                    ),
-                  )
-                else
-                  Icon(icon, size: 12, color: color),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    localizeEngineMessage(
-                      AppLocalizations.of(context),
-                      (label),
-                    ),
-                    style: TextStyle(
-                      fontSize: Ember.fontMicro,
-                      fontWeight: FontWeight.w700,
-                      color: color,
+              // Build 2205 (scan 62): no shrink-to-fit — at
+              // large text scales the label wraps and the
+              // pill grows instead of rendering unreadably
+              // small. At ordinary scales it is unchanged.
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (busy)
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Ember.orange,
+                      ),
+                    )
+                  else
+                    Icon(icon, size: 12, color: color),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      localizeEngineMessage(
+                        AppLocalizations.of(context),
+                        (label),
+                      ),
+                      style: TextStyle(
+                        fontSize: Ember.fontMicro,
+                        fontWeight: FontWeight.w700,
+                        color: color,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -1217,7 +1243,9 @@ class MapValueChip extends StatelessWidget {
     // rows whose composition the owner approved.)
     return Semantics(
       button: true,
-      selected: selected ?? false,
+      // Build 2215 (B3): null = not selectable, no
+      // spurious "not selected" announcement.
+      selected: selected,
       label: localizeEngineMessage(AppLocalizations.of(context), (text)),
       excludeSemantics: true,
       onTap: onTap,
@@ -1948,7 +1976,13 @@ class _OverlayGuardState extends State<OverlayGuard> {
 Timer? _sensitiveClipboardTimer;
 
 Future<void> copySensitive(String text) async {
-  await Clipboard.setData(ClipboardData(text: text));
+  // Build 2215 (C1): native first — EXTRA_IS_SENSITIVE
+  // + a clear that survives process kill. The Dart
+  // timer below stays as the in-process belt (and the
+  // only clear on a platform without the native path).
+  if (!await AndroidCore.copySensitiveNative(text)) {
+    await Clipboard.setData(ClipboardData(text: text));
+  }
   _sensitiveClipboardTimer?.cancel();
   _sensitiveClipboardTimer = Timer(const Duration(seconds: 60), () async {
     try {

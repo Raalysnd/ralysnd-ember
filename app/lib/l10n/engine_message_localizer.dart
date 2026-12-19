@@ -760,6 +760,10 @@ final Map<String, _Render> _exact = {
   ) => l.engineText0421,
   'the profile carries a header camouflage type Concord cannot apply': (l, _) =>
       l.engineText0422,
+  'the profile carries a TCP header response Concord cannot apply': (l, _) =>
+      l.engineText1035,
+  'the profile carries TCP header detail Concord cannot apply': (l, _) =>
+      l.engineText1036,
   'the profile carries transport headers Concord cannot apply': (l, _) =>
       l.engineText0423,
   'the profile carries WebSocket early data Concord cannot apply': (l, _) =>

@@ -124,6 +124,7 @@
     <exclude domain="sharedpref" path="cf_edge.xml" />
     <exclude domain="sharedpref" path="nat64_exit.xml" />
     <exclude domain="sharedpref" path="aether_register.xml" />
+    <exclude domain="sharedpref" path="ember_sensitive_clipboard.xml" />
     <exclude domain="sharedpref" path="masque_carrier.xml" />
     <exclude domain="sharedpref" path="aether_slots.xml" />
     <exclude domain="sharedpref" path="psiphon_strategy.xml" />

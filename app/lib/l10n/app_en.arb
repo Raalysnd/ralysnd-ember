@@ -2728,6 +2728,7 @@
   "emberServersEveryConfigWhoseLast": "Every config whose last delay test failed will be removed. Configs that were never tested stay.",
   "emberServersFailed": "Failed",
   "emberServersStalePing": "stale ping, old measurement",
+  "emberServersStaleWord": "stale",
   "emberServersKeepFastestN": "Keep fastest N…",
   "emberServersKeepOnlyWorking": "Keep only working?",
   "emberServersKeepWorkingOnly": "Keep working only",
@@ -10801,6 +10802,7 @@
   "qeliDelete": "Delete",
   "qeliDeleteLive": "This profile is live — disconnect before deleting it.",
   "qeliDeleted": "Profile deleted",
+  "qeliSelected": "selected",
   "qeliDeleteConfirm": "Delete \"{name}\"? This cannot be undone.",
   "@qeliDeleteConfirm": {"placeholders": {"name": {"type": "String"}}},
   "qeliCancel": "Cancel",
@@ -10861,5 +10863,7 @@
   "qeliShareLossyTitle": "Link cannot carry everything",
   "qeliShareLossyMessage": "A qeli:// link cannot carry these profile fields, so the copied link will not include them: {fields}. Copy anyway?",
   "@qeliShareLossyMessage": {"placeholders": {"fields": {"type": "String"}}},
-  "qeliShareAnyway": "Copy anyway"
+  "qeliShareAnyway": "Copy anyway",
+  "engineText1035": "the profile carries a TCP header response Concord cannot apply",
+  "engineText1036": "the profile carries TCP header detail Concord cannot apply"
 }

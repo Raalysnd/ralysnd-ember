@@ -908,7 +908,9 @@ class _MozillaBootstrapCardState extends State<MozillaBootstrapCard> {
                 MapActionPill(
                   icon: Icons.key_rounded,
                   label: _b.busy
-                      ? 'Preparing\u2026'
+                      // Build 2215 (B5): localized (fa
+                      // included), not hardcoded English.
+                      ? '${AppLocalizations.of(context).arenaPhasePreparing}\u2026'
                       : AppLocalizations.of(context)
                             .emberMozillaBootstrapPrepareNow,
                   busy: _b.busy,

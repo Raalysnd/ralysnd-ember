@@ -8383,6 +8383,12 @@ abstract class AppLocalizations {
   /// **'stale ping, old measurement'**
   String get emberServersStalePing;
 
+  /// No description provided for @emberServersStaleWord.
+  ///
+  /// In en, this message translates to:
+  /// **'stale'**
+  String get emberServersStaleWord;
+
   /// No description provided for @emberServersKeepFastestN.
   ///
   /// In en, this message translates to:
@@ -25305,6 +25311,12 @@ abstract class AppLocalizations {
   /// **'Profile deleted'**
   String get qeliDeleted;
 
+  /// No description provided for @qeliSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'selected'**
+  String get qeliSelected;
+
   /// No description provided for @qeliDeleteConfirm.
   ///
   /// In en, this message translates to:
@@ -25598,6 +25610,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Copy anyway'**
   String get qeliShareAnyway;
+
+  /// No description provided for @engineText1035.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries a TCP header response Concord cannot apply'**
+  String get engineText1035;
+
+  /// No description provided for @engineText1036.
+  ///
+  /// In en, this message translates to:
+  /// **'the profile carries TCP header detail Concord cannot apply'**
+  String get engineText1036;
 }
 
 class _AppLocalizationsDelegate

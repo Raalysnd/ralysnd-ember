@@ -174,11 +174,20 @@ object CrashLog {
         // privateKey/private_key, api_key, username/user)
         // and its three closed shapes — JSON-quoted key,
         // multi-word quoted value, numeric JSON leaf.
-        val secretKeyword =
-            "(?:private[_-]?key|api[_-]?key|access[_-]?token|" +
-                "refresh[_-]?token|passphrase|password|passwd|pwd|" +
+        // Build 2215 (rescan 2214 Medium 3): compound
+        // keys (sshPassword, client_secret, x-api-key,
+        // set-cookie, Authorization) — any identifier
+        // ending in a credential suffix, the Dart
+        // scrub's endsWith mirror.
+        val secretSuffix =
+            "(?:passphrase|password|passwd|pwd|" +
+                "private[_-]?key|api[_-]?key|access[_-]?token|" +
+                "refresh[_-]?token|" +
                 "username|user|token|secret|auth|cookie|pin|uuid|" +
                 "pass|key)"
+        val secretKeyword =
+            "(?:authorization|(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
+                secretSuffix + ")"
         out = out.replace(
             Regex(
                 "(['\"])($secretKeyword)\\1(\\s*:\\s*)" +
@@ -189,28 +198,58 @@ object CrashLog {
             "${m.groupValues[1]}${m.groupValues[2]}" +
                 "${m.groupValues[1]}${m.groupValues[3]}<redacted>"
         }
+        // Build 2215 (Medium 3): Authorization / Cookie /
+        // Set-Cookie whole header value (scheme+credential
+        // or parameter list), prose values stay.
         out = out.replace(
             Regex(
-                "\\b($secretKeyword)\\b(\\s*[:=]\\s*)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                "\\b(authorization|set-cookie|cookie)(\\s*[:=]\\s*)" +
+                    "(?!\s*(?:required|missing|empty|none|failed|error|" +
+                    "invalid|expired)\\b)" +
+                    "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         out = out.replace(
             Regex(
-                "\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                "\\b(authorization)(\\s+(?:is\\s+)?)" +
+                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|" +
+                    "error|required|invalid|expired|check|" +
+                    "verification|authentication|header|headers)\\b)" +
+                    "(?:[A-Za-z][A-Za-z0-9_-]*\\s+)?['\"]?" +
+                    "[A-Za-z0-9._~+/=-]+['\"]?",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        out = out.replace(
+            Regex(
+                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
+                    "($secretKeyword)\\b(\\s*[:=]\\s*)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        out = out.replace(
+            Regex(
+                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
+                    "($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)(?:\"[^\"\\n]*\"|'[^'\\n]*')",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         // Build 2213 (rescan 2212 Medium): a QUOTED value
         // (password: 'hunter2') goes with its quote.
         out = out.replace(
-            Regex("\\b($secretKeyword)\\b(\\s*[:=]\\s*)['\"]?\\S+", RegexOption.IGNORE_CASE),
+            Regex(
+                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
+                    "($secretKeyword)\\b(\\s*[:=]\\s*)['\"]?\\S+",
+                RegexOption.IGNORE_CASE,
+            ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
         // Build 2212 (M4): keyword-then-value without
         // key= ("password hunter2", "Bearer <redacted>").
         out = out.replace(
             Regex(
-                "\\b($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
+                "\\b(?!(?:authorization|set-cookie|cookie)\\b)" +
+                    "($secretKeyword|bearer|basic)\\b(\\s+(?:is\\s+)?)['\"]?" +
                     "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|clicked|opened|closed|was|has|had|can|cannot|must|should|will|would|entered|typed|provided|supplied|name|agent|interface|manual|guide|account|rotation|exchange|pair|file|store|management|policy|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
                     "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,

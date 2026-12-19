@@ -858,9 +858,19 @@ class EmberToggle extends StatelessWidget {
 /// orange border and text (the Map Control filter/badge chip).
 class EmberChip extends StatelessWidget {
   final String label;
-  final bool selected;
+
+  /// Build 2215 (rescan 2214 B3): nullable — an ACTION
+  /// chip (Ping/Delete/Import…) is not selectable and
+  /// must not announce a spurious "not selected"; only
+  /// a chip in a selection group passes a value.
+  final bool? selected;
   final VoidCallback? onTap;
   final Color? dot;
+
+  /// Build 2215 (B3): the TalkBack name when the visual
+  /// label alone is ambiguous (Qeli's per-profile
+  /// Ping/Share/Delete chips name their profile).
+  final String? semanticsLabel;
 
   /// A slimmer chip (the V2Ray panel's protocol filter row):
   /// tighter padding, a smaller label.
@@ -868,14 +878,16 @@ class EmberChip extends StatelessWidget {
   const EmberChip({
     super.key,
     required this.label,
-    this.selected = false,
+    this.selected,
     this.onTap,
     this.dot,
     this.compact = false,
+    this.semanticsLabel,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isSelected = selected == true;
     final chip = Container(
       padding: compact
           ? const EdgeInsets.symmetric(horizontal: 10, vertical: 4)
@@ -890,10 +902,12 @@ class EmberChip extends StatelessWidget {
         // same as EmberSegmented's selected segment and the
         // filter chips. The old translucent wash + glow was a
         // third rendering of "selected" next to those two.
-        color: selected ? Ember.orange : Colors.white.withValues(alpha: 0.09),
+        color: isSelected ? Ember.orange : Colors.white.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(
-          color: selected ? Ember.orange : Colors.white.withValues(alpha: 0.16),
+          color: isSelected
+              ? Ember.orange
+              : Colors.white.withValues(alpha: 0.16),
         ),
       ),
       child: Row(
@@ -919,7 +933,7 @@ class EmberChip extends StatelessWidget {
               style: TextStyle(
                 fontSize: compact ? Ember.fontMicro : Ember.fontSmall,
                 fontWeight: FontWeight.w700,
-                color: selected ? const Color(0xFF1A1206) : MapUi.dim,
+                color: isSelected ? const Color(0xFF1A1206) : MapUi.dim,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -934,7 +948,10 @@ class EmberChip extends StatelessWidget {
     return Semantics(
       button: true,
       selected: selected,
-      label: localizeEngineMessage(AppLocalizations.of(context), (label)),
+      label: localizeEngineMessage(
+        AppLocalizations.of(context),
+        (semanticsLabel ?? label),
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(

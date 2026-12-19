@@ -715,6 +715,25 @@ class AndroidCore {
     }
   }
 
+  /// Build 2215 (rescan 2214 C1): copy a secret with
+  /// the platform sensitive flag (EXTRA_IS_SENSITIVE)
+  /// and a persisted expiry clear that survives a
+  /// process kill (native SensitiveClipboard: hash +
+  /// timestamp only, cleared at expiry in-process or
+  /// on the next launch/resume). False = no native
+  /// path (desktop/tests); the caller falls back to
+  /// the plain clipboard + Dart timer.
+  static Future<bool> copySensitiveNative(String text) async {
+    try {
+      return await _channel
+              .invokeMethod<bool>('copySensitive', {'text': text})
+              .timeout(const Duration(seconds: 2)) ??
+          false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> setOverlayGuard(bool on) async {
     try {
       await _channel.invokeMethod('setOverlayGuard', {'on': on});

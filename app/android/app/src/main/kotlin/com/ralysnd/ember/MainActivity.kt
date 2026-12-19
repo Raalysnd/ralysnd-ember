@@ -310,6 +310,14 @@ class MainActivity : FlutterActivity() {
         // review, so the recorder's presence never rests on one
         // line in one file.
         CrashLog.install(this)
+        // Build 2215 (C1): launch check for an expired
+        // sensitive-clipboard entry (the resume check
+        // below is the focused, reliable one).
+        try {
+            SensitiveClipboard.checkOnResume(this)
+        } catch (_: Throwable) {
+            // Clipboard hygiene never breaks a start.
+        }
         holdPhoneUpright(resources.configuration)
         super.onCreate(savedInstanceState)
         // Build 2116 (B10-1): a Psiphon state snapshot that
@@ -801,6 +809,18 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Build 2215 (C1): focused resume — clear an
+        // expired sensitive-clipboard entry even when
+        // the process that copied it was killed.
+        try {
+            SensitiveClipboard.checkOnResume(this)
+        } catch (_: Throwable) {
+            // Clipboard hygiene never breaks a resume.
+        }
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         // Build 2175 (owner amendment (b)): manual registration of the
@@ -968,6 +988,18 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                     result.success(null)
+                }
+                // Build 2215 (C1): sensitive copy with
+                // EXTRA_IS_SENSITIVE + persisted expiry
+                // clear (SensitiveClipboard).
+                "copySensitive" -> {
+                    val text = call.argument<String>("text") ?: ""
+                    try {
+                        SensitiveClipboard.copy(this, text)
+                        result.success(true)
+                    } catch (_: Throwable) {
+                        result.success(false)
+                    }
                 }
                 "setOverlayGuard" -> {
                     val on = call.argument<Boolean>("on") ?: false

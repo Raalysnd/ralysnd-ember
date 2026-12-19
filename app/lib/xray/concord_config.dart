@@ -237,6 +237,33 @@ Map<String, String>? _transportHeaders(Profile p) {
   }
 }
 
+/// Build 2215 (rescan 2214 A3): the TCP header
+/// camouflage detail's headers map as name → values, or
+/// null when the stored JSON is not an object of
+/// scalars/lists. Concord's http-opts headers are a
+/// list-map, so the stored shape rides whole.
+Map<String, List<String>>? _tcpHeaderHeaders(Profile p) {
+  if (p.tcpHeaderHeaders.isEmpty) return const {};
+  try {
+    final decoded = jsonDecode(p.tcpHeaderHeaders);
+    if (decoded is! Map) return null;
+    final out = <String, List<String>>{};
+    for (final e in decoded.entries) {
+      final v = e.value;
+      if (v is List) {
+        out[e.key.toString()] = [for (final x in v) x.toString()];
+      } else if (v is String || v is num || v is bool) {
+        out[e.key.toString()] = [v.toString()];
+      } else {
+        return null;
+      }
+    }
+    return out;
+  } catch (_) {
+    return null;
+  }
+}
+
 /// The ECH shape Concord takes: a base64 ECHConfigList
 /// rides ech-opts.config; the Xray query form
 /// ("name+udp://…") rides ech-opts.query-server-name
@@ -439,6 +466,25 @@ String? concordConfigError(Profile p) {
   }
   if (p.dialMode.trim().isNotEmpty) {
     return 'the profile carries a dial mode Concord cannot apply';
+  }
+  // Build 2215 (A3): TCP header detail — method/headers
+  // emit into http-opts (below); the response object has
+  // no http-opts spelling, and detail outside the
+  // tcp+http-header shape the builder applies is a loss
+  // either way. Both refuse by name, never drop silently.
+  if (p.tcpHeaderResponse.isNotEmpty) {
+    return 'the profile carries a TCP header response Concord '
+        'cannot apply';
+  }
+  if (p.tcpHeaderMethod.isNotEmpty || p.tcpHeaderHeaders.isNotEmpty) {
+    final applies =
+        _streamProtos.contains(p.protocol) &&
+        _net(p) == 'tcp' &&
+        p.headerType == 'http';
+    if (!applies || _tcpHeaderHeaders(p) == null) {
+      return 'the profile carries TCP header detail Concord '
+          'cannot apply';
+    }
   }
   if (p.hasVlessEncryption &&
       (p.protocol != Protocol.vless ||
@@ -1552,10 +1598,19 @@ List<String> _proxyLines(
           // (parse/transport.rs); the old emission put
           // h2-opts under network:http, which it ignores.
           lines.add('    http-opts:');
-          lines.add('      method: ${_q('GET')}');
+          // Build 2215 (A3): a tcp+http-header profile's
+          // stored method/headers ride http-opts whole
+          // (was: hardcoded GET, detail dropped). A plain
+          // http transport keeps GET + transportHeaders.
+          final tcpDetail = _net(p) == 'tcp' && p.headerType == 'http';
+          lines.add(
+            '      method: '
+            '${_q(tcpDetail && p.tcpHeaderMethod.isNotEmpty ? p.tcpHeaderMethod : 'GET')}',
+          );
           lines.add('      path: [${_q(p.path.isEmpty ? '/' : p.path)}]');
           final httpHeaders = <String, List<String>>{
             for (final e in headers.entries) e.key: [e.value],
+            if (tcpDetail) ...?_tcpHeaderHeaders(p),
           };
           final hosts = (p.host.isEmpty ? _server(p) : p.host)
               .split(',')

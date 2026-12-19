@@ -383,12 +383,29 @@ void main() {
             .defaultBinaryMessenger
             .setMockMethodCallHandler(SystemChannels.platform, null),
       );
+      // 2215 C1: native sensitive copy unavailable here,
+      // so the Flutter clipboard fallback runs.
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('app/android'),
+            (call) async => false,
+          );
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding
+            .instance
+            .defaultBinaryMessenger
+            .setMockMethodCallHandler(const MethodChannel('app/android'), null),
+      );
       final group = _group(
         'g1',
         nodes: [_node('n1', _uri1), _node('n2', _uri2)],
       );
       await tester.pumpWidget(_pumpable(Scaffold(body: CloudGroupPage(group: group))));
       await tester.tap(find.text('Copy all'));
+      // 2215 C1: copySensitive tries the native channel
+      // first, then falls back — one extra pump for the
+      // second channel round-trip.
+      await tester.pump();
       await tester.pump();
       expect(copied, '$_uri1\n$_uri2');
       expect(find.text('Copied'), findsOneWidget);

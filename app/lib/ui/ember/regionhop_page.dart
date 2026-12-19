@@ -797,38 +797,60 @@ Widget regionHopConnectPill(
   String label,
   VoidCallback? onTap, {
   required bool filled,
+  // Build 2215 (rescan 2214 B2): busy announces like
+  // MapGhostButton — disabled + busy label, distinct
+  // from a merely blocked (null onTap) pill.
+  bool busy = false,
 }) => Builder(
-  builder: (context) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-        decoration: BoxDecoration(
-          color: filled
-              ? (onTap == null ? Ember.cardSoft : Ember.orange)
-              : Colors.transparent,
+  builder: (context) {
+    final localizedLabel = localizeEngineMessage(
+      AppLocalizations.of(context),
+      (label),
+    );
+    return Semantics(
+      button: true,
+      enabled: !busy && onTap != null,
+      label: busy
+          ? '$localizedLabel, ${AppLocalizations.of(context).emberA11yBusy}'
+          : localizedLabel,
+      excludeSemantics: true,
+      onTap: busy ? null : onTap,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: busy ? null : onTap,
           borderRadius: BorderRadius.circular(999),
-          border: filled
-              ? null
-              : Border.all(
-                  color: onTap == null ? MapUi.line : MapUi.lineStrong,
-                ),
-        ),
-        child: Text(
-          localizeEngineMessage(AppLocalizations.of(context), (label)),
-          style: TextStyle(
-            fontSize: Ember.fontSmall,
-            fontWeight: FontWeight.w700,
-            color: filled
-                ? (onTap == null ? Ember.faint : const Color(0xFF1A1206))
-                : (onTap == null ? Ember.faint : Ember.text),
+          child: Container(
+            // Build 2215 (B1): minHeight 48 — padding
+            // alone measured ~47dp.
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
+            decoration: BoxDecoration(
+              color: filled
+                  ? (onTap == null ? Ember.cardSoft : Ember.orange)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(999),
+              border: filled
+                  ? null
+                  : Border.all(
+                      color: onTap == null ? MapUi.line : MapUi.lineStrong,
+                    ),
+            ),
+            child: Text(
+              localizeEngineMessage(AppLocalizations.of(context), (label)),
+              style: TextStyle(
+                fontSize: Ember.fontSmall,
+                fontWeight: FontWeight.w700,
+                color: filled
+                    ? (onTap == null ? Ember.faint : const Color(0xFF1A1206))
+                    : (onTap == null ? Ember.faint : Ember.text),
+              ),
+            ),
           ),
         ),
       ),
-    ),
-  ),
+    );
+  },
 );
 
 /// Build 2212 (L3): the giant code letters' size for a
@@ -1131,12 +1153,14 @@ class RegionHopLocationTile extends StatelessWidget {
                         AppLocalizations.of(context).emberProfileRowDisconnect,
                         connectBusy ? null : onDisconnect,
                         filled: true,
+                        busy: connectBusy,
                       )
                     else
                       regionHopConnectPill(
                         AppLocalizations.of(context).connectAction,
                         block != null || connectBusy ? null : onConnect,
                         filled: false,
+                        busy: connectBusy,
                       ),
                   ],
                 ),
@@ -1347,21 +1371,34 @@ class _SetupSection extends StatelessWidget {
       if (pageError != null) regionHopErrorLine(pageError!),
       Align(
         alignment: Alignment.centerRight,
-        child: TextButton(
-          onPressed: onConnect,
-          child: loginBusy
-              ? const SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2,
-                    color: Ember.orange,
+        // Build 2215 (B2): busy was a bare spinner —
+        // TalkBack lost the button's name entirely.
+        child: Semantics(
+          button: true,
+          enabled: !loginBusy && onConnect != null,
+          label: loginBusy
+              ? '${AppLocalizations.of(context).emberRegionhopPageConnectToPanel}, '
+                    '${AppLocalizations.of(context).emberA11yBusy}'
+              : AppLocalizations.of(context).emberRegionhopPageConnectToPanel,
+          excludeSemantics: true,
+          onTap: loginBusy ? null : onConnect,
+          child: TextButton(
+            onPressed: onConnect,
+            child: loginBusy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Ember.orange,
+                    ),
+                  )
+                : Text(
+                    AppLocalizations.of(context)
+                        .emberRegionhopPageConnectToPanel,
+                    style: TextStyle(color: Ember.orange),
                   ),
-                )
-              : Text(
-                  AppLocalizations.of(context).emberRegionhopPageConnectToPanel,
-                  style: TextStyle(color: Ember.orange),
-                ),
+          ),
         ),
       ),
       Text(

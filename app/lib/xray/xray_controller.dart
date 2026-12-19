@@ -5755,6 +5755,10 @@ class XrayController extends ChangeNotifier {
     // Build 2212 (L6): shortId rehydrates like the rest.
     p.shortId = pick('shortId', p.shortId);
     p.transportHeaders = pick('transportHeaders', p.transportHeaders);
+    // Build 2215 (Medium 1): TCP header detail rehydrates
+    // from the vault like every other secret field.
+    p.tcpHeaderHeaders = pick('tcpHeaderHeaders', p.tcpHeaderHeaders);
+    p.tcpHeaderResponse = pick('tcpHeaderResponse', p.tcpHeaderResponse);
     p.plugin = pick('plugin', p.plugin);
     p.wgPreUp = pick('wgPreUp', p.wgPreUp);
     p.wgPostUp = pick('wgPostUp', p.wgPostUp);
@@ -5856,6 +5860,9 @@ class XrayController extends ChangeNotifier {
         _directExitBaselineIp = vaulted;
       }
     }
+    // Build 2215 (Medium 4): deleted profiles' retained
+    // scrub identifiers rehydrate with the store.
+    await _loadDeletedScrubValues();
     return foundPlaintext;
   }
 
@@ -5869,8 +5876,83 @@ class XrayController extends ChangeNotifier {
   /// whose save re-vaults under that id — deleting there
   /// could land after the replacement's vault write and
   /// wipe the live secret.
-  void _deleteProfileVaultSecrets(String profileId) {
+  void _deleteProfileVaultSecrets(String profileId, [Profile? profile]) {
+    // Build 2215 (Medium 4): a deleted profile's
+    // identifiers stay scrub-known for the journal's
+    // life — the logs it left behind still name it.
+    if (profile != null) {
+      _retainDeletedScrubValues(diagnosticProfileIdentifiers(profile.toJson()));
+    }
     unawaited(SecretStore.delete(profileSecretsVaultKey(profileId)));
+  }
+
+  /// Build 2215 (Medium 4): deleted profiles' scrub
+  /// identifiers, value → expiry ms (7 days = the
+  /// problem journal's retention). Vault-persisted so
+  /// the scrub survives a restart; capped so a bulk
+  /// delete cannot grow it without bound; Clear-logs
+  /// drops it with the journal it protects.
+  final Map<String, int> _deletedScrubValues = {};
+  static const int _deletedScrubRetentionMs = 7 * 24 * 60 * 60 * 1000;
+  static const int _deletedScrubCap = 2000;
+
+  void _retainDeletedScrubValues(Iterable<String> values) {
+    final expiry =
+        DateTime.now().millisecondsSinceEpoch + _deletedScrubRetentionMs;
+    var changed = false;
+    for (final v in values) {
+      if (v.isEmpty) continue;
+      _deletedScrubValues[v] = expiry;
+      changed = true;
+    }
+    if (!changed) return;
+    _pruneDeletedScrubValues();
+    unawaited(_persistDeletedScrubValues());
+  }
+
+  void _pruneDeletedScrubValues() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _deletedScrubValues.removeWhere((_, exp) => exp <= now);
+    while (_deletedScrubValues.length > _deletedScrubCap) {
+      _deletedScrubValues.remove(_deletedScrubValues.keys.first);
+    }
+  }
+
+  Future<void> _persistDeletedScrubValues() async {
+    if (_deletedScrubValues.isEmpty) {
+      await SecretStore.delete(deletedProfileScrubVaultKey);
+      return;
+    }
+    await SecretStore.store(
+      deletedProfileScrubVaultKey,
+      jsonEncode([
+        for (final e in _deletedScrubValues.entries) [e.key, e.value],
+      ]),
+    );
+  }
+
+  Future<void> _loadDeletedScrubValues() async {
+    try {
+      final raw = await SecretStore.load(deletedProfileScrubVaultKey);
+      if (raw == null || raw.isEmpty) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return;
+      for (final entry in decoded) {
+        if (entry is List &&
+            entry.length == 2 &&
+            entry[0] is String &&
+            entry[1] is num) {
+          _deletedScrubValues[entry[0] as String] = (entry[1] as num).toInt();
+        }
+      }
+      final before = _deletedScrubValues.length;
+      _pruneDeletedScrubValues();
+      if (_deletedScrubValues.length != before) {
+        unawaited(_persistDeletedScrubValues());
+      }
+    } catch (_) {
+      // A damaged blob reads as no retained values.
+    }
   }
 
   /// Build 2159 (S-1): a deleted subscription's vault blob
@@ -7040,7 +7122,7 @@ class XrayController extends ChangeNotifier {
       // Build 2159 (S-1): the profile's vault blob goes
       // with it (its data, when tombstoned, rides the
       // subscription's blob from here on).
-      _deleteProfileVaultSecrets(p.id);
+      _deleteProfileVaultSecrets(p.id, p);
     }
     final ids = victims.map((p) => p.id).toSet();
     profiles.removeWhere((p) => ids.contains(p.id));
@@ -7138,7 +7220,7 @@ class XrayController extends ChangeNotifier {
       shapeCache.forgetProfile(p.id);
       // Build 2159 (S-1): the profile's vault blob goes
       // with it, as in keepOnlyWorking.
-      _deleteProfileVaultSecrets(p.id);
+      _deleteProfileVaultSecrets(p.id, p);
     }
     final ids = remove.map((p) => p.id).toSet();
     profiles.removeWhere((p) => ids.contains(p.id));
@@ -7796,6 +7878,28 @@ class XrayController extends ChangeNotifier {
         if (p.cipherSuites.isEmpty) p.cipherSuites = old.cipherSuites;
         if (p.dialMode.isEmpty) p.dialMode = old.dialMode;
         if (p.finalMask.isEmpty) p.finalMask = old.finalMask;
+        // Build 2215 (A2): KCP tuning + TCP header detail
+        // carry like fm — the identity strips them, so
+        // the match survives; a fetched default tuning
+        // (absent in the provider link) keeps the user's
+        // tuned value, a fetched tuned value wins.
+        if (p.kcpMtu == 1350) p.kcpMtu = old.kcpMtu;
+        if (p.kcpTti == 50) p.kcpTti = old.kcpTti;
+        if (p.kcpUplinkCapacity == 12) {
+          p.kcpUplinkCapacity = old.kcpUplinkCapacity;
+        }
+        if (p.kcpDownlinkCapacity == 100) {
+          p.kcpDownlinkCapacity = old.kcpDownlinkCapacity;
+        }
+        if (p.tcpHeaderMethod.isEmpty) {
+          p.tcpHeaderMethod = old.tcpHeaderMethod;
+        }
+        if (p.tcpHeaderHeaders.isEmpty) {
+          p.tcpHeaderHeaders = old.tcpHeaderHeaders;
+        }
+        if (p.tcpHeaderResponse.isEmpty) {
+          p.tcpHeaderResponse = old.tcpHeaderResponse;
+        }
         // Build 2033 (WireGuard audit): keep the OLD id and
         // the last test results for a profile that is still
         // the same server. Before this, every refresh minted
@@ -8300,7 +8404,7 @@ class XrayController extends ChangeNotifier {
         .toList();
     profiles.removeWhere((p) => urAccountIdOfProfileId(p.id) == accountId);
     for (final p in removedUrProfiles) {
-      _deleteProfileVaultSecrets(p.id);
+      _deleteProfileVaultSecrets(p.id, p);
     }
     if (!profiles.any((p) => p.id == selectedProfileId)) {
       selectedProfileId = profiles.isEmpty ? '' : profiles.first.id;
@@ -8553,7 +8657,7 @@ class XrayController extends ChangeNotifier {
         .toList();
     profiles.removeWhere((p) => p.id.startsWith(prefix));
     for (final p in removedProxyProfiles) {
-      _deleteProfileVaultSecrets(p.id);
+      _deleteProfileVaultSecrets(p.id, p);
     }
     account.proxyCountries.remove(proxy.proxyId);
     if (!profiles.any((p) => p.id == selectedProfileId)) {
@@ -8786,11 +8890,17 @@ class XrayController extends ChangeNotifier {
     final removedSubProfiles = profiles
         .where((p) => p.subscriptionId == sub.id)
         .toList();
+    // Build 2215 (Medium 4): the subscription's
+    // tombstoned profiles' identifiers stay scrub-known
+    // too — their retained data leaves with the sub.
+    for (final entry in sub.deletedProfileData.values) {
+      _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
+    }
     profiles.removeWhere((p) => p.subscriptionId == sub.id);
     subscriptions.removeWhere((s) => s.id == sub.id);
     _deleteSubscriptionVaultSecrets(sub.id);
     for (final p in removedSubProfiles) {
-      _deleteProfileVaultSecrets(p.id);
+      _deleteProfileVaultSecrets(p.id, p);
     }
     if (!profiles.any((p) => p.id == selectedProfileId)) {
       selectedProfileId = profiles.isEmpty ? '' : profiles.first.id;
@@ -8950,6 +9060,13 @@ class XrayController extends ChangeNotifier {
       for (final k in sub.deletedProfileKeys)
         if (k != key) k,
     ];
+    // Build 2215 (Medium 4): the purged profile's
+    // identifiers stay scrub-known for the journal's
+    // life, like a manual delete's.
+    final purgedData = sub.deletedProfileData[key];
+    if (purgedData != null) {
+      _retainDeletedScrubValues(diagnosticProfileIdentifiers(purgedData));
+    }
     // Build 2149 (audit A43-11): the retained data goes
     // with the purge — permanent means the config itself
     // is gone, not merely unlisted.
@@ -9057,7 +9174,7 @@ class XrayController extends ChangeNotifier {
     // Build 2159 (S-1): the profile's vault blob goes with
     // it (its data, when tombstoned below, rides the
     // subscription's blob from here on).
-    _deleteProfileVaultSecrets(p.id);
+    _deleteProfileVaultSecrets(p.id, p);
     // Build 2096 (post-2095 audit L29): tombstone the
     // identity on its subscription so the next refresh
     // does not resurrect a profile the user deleted on
@@ -22647,46 +22764,44 @@ class XrayController extends ChangeNotifier {
   /// too (diagnosticSecretsFromFields). The non-secret
   /// identifiers (name/id/address/host/sni/keys) stay
   /// listed explicitly.
-  List<String> get diagnosticKnownSecrets => [
-    for (final p in profiles) ...[
-      p.name,
-      p.id,
-      p.address,
-      p.host,
-      p.sni,
-      p.publicKey,
-      p.peerPublicKey,
-      // Build 2214 (rescan 2213 C1): the identifying
-      // transport values a log line carries verbatim —
-      // path, gRPC service/authority, ECH list, WG
-      // reserved bytes. A trivial path ('/', '/ws') is
-      // not an identifier and redacting it would shred
-      // every log line, so short paths stay.
-      if (p.path.length >= 4) p.path,
-      p.serviceName,
-      p.grpcAuthority,
-      p.echConfigList,
-      p.reserved,
-      ...diagnosticSecretsFromFields(p.toJson(), profileSecretFields),
-    ],
-    for (final s in subscriptions) ...[
-      s.name,
-      s.id,
-      ...diagnosticSecretsFromFields(s.toJson(), subscriptionSecretFields),
-      // Retained deleted profiles keep their credentials
-      // in deletedProfileData — same fields, same scrub.
-      for (final entry in s.deletedProfileData.values)
-        ...diagnosticSecretsFromFields(entry, profileSecretFields),
-    ],
-    ...diagnosticSecretsFromFields(settings.toJson(), settingsSecretFields),
-    ...diagnosticSecretsFromFields(
-      warpProfile.toJson(),
-      warpProfileSecretFields,
-    ),
-    // Build 2208 (LB7-2): the user's own direct
-    // address never rides a share bundle.
-    _directExitBaselineIp,
-  ];
+  List<String> get diagnosticKnownSecrets {
+    _pruneDeletedScrubValues();
+    return [
+      for (final p in profiles) ...[
+        // Build 2215 (Medium 4): the one identifier list
+        // (profileIdentifierFields) — pqv/pins/xdns/
+        // fallback endpoints included.
+        ...diagnosticProfileIdentifiers(p.toJson()),
+        ...diagnosticSecretsFromFields(p.toJson(), profileSecretFields),
+      ],
+      for (final s in subscriptions) ...[
+        s.name,
+        s.id,
+        ...diagnosticSecretsFromFields(s.toJson(), subscriptionSecretFields),
+        // Retained deleted profiles keep their credentials
+        // AND identifiers in deletedProfileData — same
+        // fields, same scrub (2215: identifiers were
+        // missing, only secrets rode).
+        for (final entry in s.deletedProfileData.values) ...[
+          ...diagnosticProfileIdentifiers(entry),
+          ...diagnosticSecretsFromFields(entry, profileSecretFields),
+        ],
+      ],
+      // Build 2215 (Medium 4): manually deleted
+      // profiles' identifiers, retained for the
+      // journal's life.
+      ..._deletedScrubValues.keys,
+      ...diagnosticSecretsFromFields(settings.toJson(), settingsSecretFields),
+      ...diagnosticSecretsFromFields(
+        warpProfile.toJson(),
+        warpProfileSecretFields,
+      ),
+      // Build 2208 (LB7-2): the user's own direct
+      // address never rides a share bundle.
+      _directExitBaselineIp,
+    ];
+  }
+
   Future<String> diagnosticsBundle() async {
     // Build 2205 (scan 21): scrubbed, fail-closed.
     try {
@@ -23011,6 +23126,11 @@ class XrayController extends ChangeNotifier {
   /// loop working as intended. crash.log.old — the recorder's
   /// rotation archive, never displayed — is left alone.
   Future<void> clearLogs() async {
+    // Build 2215 (Medium 4): the journal is gone, so
+    // the deleted profiles' retained scrub identifiers
+    // go with it.
+    _deletedScrubValues.clear();
+    unawaited(SecretStore.delete(deletedProfileScrubVaultKey));
     // Build 2125 (A25-20): a Clear must not be masked by
     // the readLogs freshness cache.
     _logsCacheText = null;

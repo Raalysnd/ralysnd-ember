@@ -4891,6 +4891,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberServersStalePing => 'پینگ قدیمی، اندازه‌گیری قبلی';
 
   @override
+  String get emberServersStaleWord => 'قدیمی';
+
+  @override
   String get emberServersKeepFastestN => 'نگه داشتن سریع‌ترین N…';
 
   @override
@@ -15552,6 +15555,9 @@ class AppLocalizationsFa extends AppLocalizations {
   String get qeliDeleted => 'پروفایل حذف شد';
 
   @override
+  String get qeliSelected => 'انتخاب‌شده';
+
+  @override
   String qeliDeleteConfirm(String name) {
     return '«$name» حذف شود؟ قابل بازگشت نیست.';
   }
@@ -15728,4 +15734,12 @@ class AppLocalizationsFa extends AppLocalizations {
 
   @override
   String get qeliShareAnyway => 'باز هم کپی کن';
+
+  @override
+  String get engineText1035 =>
+      'پروفایل پاسخ هدر TCP دارد که Concord نمی‌تواند اعمال کند';
+
+  @override
+  String get engineText1036 =>
+      'پروفایل جزئیات هدر TCP دارد که Concord نمی‌تواند اعمال کند';
 }

@@ -691,7 +691,12 @@ class _LocationRow extends StatelessWidget {
           Text(
             localizeEngineMessage(
               AppLocalizations.of(context),
-              ('${latDigits(ms)} ${l.msUnit}'),
+              // Build 2215 (rescan 2214 B4): stale gets a
+              // visible word, not dimming alone (2214
+              // added the TalkBack word only).
+              stale
+                  ? '${latDigits(ms)} ${l.msUnit} · ${l.emberServersStaleWord}'
+                  : '${latDigits(ms)} ${l.msUnit}',
             ),
             style: TextStyle(
               fontSize: Ember.fontBody,
