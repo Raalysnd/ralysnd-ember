@@ -1052,6 +1052,11 @@ Future<void> showProfileCredentialsSheet(
                       status = await OpenVpnPlatform.credentialStatus(
                         profile.credKey,
                       );
+                      // Build 2218 (rescan 2217 Low B1):
+                      // the sheet can be dismissed during
+                      // the status read — setState on the
+                      // dead StatefulBuilder threw.
+                      if (!context.mounted) return;
                       setState(() {});
                     }
                   },

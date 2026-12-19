@@ -74,7 +74,9 @@ void main() {
       final imp = xray.indexOf('Future<BackupRestoreResult?> importBackup(');
       // Round-2: window widened — importBackup grew past
       // 9000 chars; the clear itself is unchanged.
-      final body = xray.substring(imp, imp + 14000);
+      // Build 2218: widened again (damaged-id capture +
+      // tombstone retention grew the restore body).
+      final body = xray.substring(imp, imp + 17000);
       expect(body, contains("_sessionUnderlay = '';"));
     });
   });

@@ -1133,6 +1133,27 @@ class XrayController extends ChangeNotifier {
   /// sweep runs only when this stands.
   bool _storeShapeComplete = false;
 
+  /// Build 2218 (rescan 2217 Medium C): ids of profile /
+  /// subscription entries that were present in the
+  /// document but DAMAGED (decode threw, entry skipped).
+  /// Their vault blobs are not orphans — the entry
+  /// exists, a repair/re-import can revive it, and the
+  /// sweep deleting its secrets made the damage
+  /// permanent. The sweep treats them as live.
+  Set<String> _damagedProfileIds = {};
+  Set<String> _damagedSubscriptionIds = {};
+
+  /// Build 2218 (Medium C): bumped on every store save
+  /// and replacement. The orphan sweep is unawaited and
+  /// its deletes are async — a profile created/restored
+  /// while it ran could re-own a blob the sweep had
+  /// already judged orphan, and the delete landed on
+  /// the LIVE blob. The sweep captures the generation
+  /// and rechecks liveness before EACH delete; a moved
+  /// generation aborts it (an unswept orphan is inert,
+  /// the next load sweeps again).
+  int _storeGeneration = 0;
+
   String? _lastError;
 
   /// The last connect error — or, while there is none, the
@@ -4855,11 +4876,19 @@ class XrayController extends ChangeNotifier {
           // ones included, when any one entry failed to decode:
           // a "sometimes no servers load" failure that depended
           // entirely on which entry was damaged.)
-          profiles = _decodeList(doc['profiles'], (j) => Profile.fromJson(j));
+          _damagedProfileIds = {};
+          _damagedSubscriptionIds = {};
+          profiles = _decodeList(
+            doc['profiles'],
+            (j) => Profile.fromJson(j),
+            damagedIds: _damagedProfileIds,
+          );
           subscriptions = _decodeList(
             doc['subscriptions'],
             (j) => Subscription.fromJson(j),
+            damagedIds: _damagedSubscriptionIds,
           );
+          _storeGeneration++;
           if (doc['settings'] is Map) {
             settings = XraySettings.fromJson(
               (doc['settings'] as Map).cast<String, dynamic>(),
@@ -5350,8 +5379,9 @@ class XrayController extends ChangeNotifier {
   /// instead of failing the whole list (build 2033).
   static List<T> _decodeList<T>(
     dynamic raw,
-    T Function(Map<String, dynamic>) decode,
-  ) {
+    T Function(Map<String, dynamic>) decode, {
+    Set<String>? damagedIds,
+  }) {
     final out = <T>[];
     if (raw is List) {
       for (final e in raw) {
@@ -5360,6 +5390,11 @@ class XrayController extends ChangeNotifier {
           out.add(decode(e.cast<String, dynamic>()));
         } catch (_) {
           // One damaged entry is dropped, never the store.
+          // Build 2218 (Medium C): its id is remembered —
+          // the vault orphan sweep must not treat the
+          // damaged entry's blob as an orphan.
+          final id = e['id'];
+          if (id is String && id.isNotEmpty) damagedIds?.add(id);
         }
       }
     }
@@ -5378,6 +5413,9 @@ class XrayController extends ChangeNotifier {
   Future<void> _saveChain = Future<void>.value();
 
   Future<void> _save() {
+    // Build 2218 (Medium C): every save is a store
+    // mutation a running orphan sweep must not race.
+    _storeGeneration++;
     _saveChain = _saveChain.then((_) => _writeStore());
     return _saveChain;
   }
@@ -5909,9 +5947,13 @@ class XrayController extends ChangeNotifier {
   }
 
   Future<void> _sweepVaultOrphans() async {
+    // Build 2218 (Medium C): capture the generation
+    // before the first await; any save/replacement
+    // during the sweep aborts the remaining deletes.
+    final generation = _storeGeneration;
     try {
       final keys = await SecretStore.listKeys();
-      if (keys.isEmpty) return;
+      if (keys.isEmpty || generation != _storeGeneration) return;
       // Build 2217 (Low C2): URnetwork account keys sweep
       // with the rest — a restore that replaced the
       // account list (or a crash mid-removal) orphaned the
@@ -5926,12 +5968,36 @@ class XrayController extends ChangeNotifier {
           !(settings.urNetworkAccounts.trim().isNotEmpty && accounts.isEmpty) &&
           !(accounts.isEmpty &&
               keys.contains(vaultKeyForSettingsSecret('urNetworkAccounts')));
+      Set<String> liveProfileIds() => {
+        ...profiles.map((p) => p.id),
+        ..._damagedProfileIds,
+      };
+      Set<String> liveSubscriptionIds() => {
+        ...subscriptions.map((s) => s.id),
+        ..._damagedSubscriptionIds,
+      };
+      Set<String>? liveUrIds() =>
+          urProven ? urAccounts.map((a) => a.id).toSet() : null;
       for (final key in vaultOrphanKeys(
         keys,
-        liveProfileIds: profiles.map((p) => p.id).toSet(),
-        liveSubscriptionIds: subscriptions.map((s) => s.id).toSet(),
-        liveUrAccountIds: urProven ? accounts.map((a) => a.id).toSet() : null,
+        liveProfileIds: liveProfileIds(),
+        liveSubscriptionIds: liveSubscriptionIds(),
+        liveUrAccountIds: liveUrIds(),
       )) {
+        // Build 2218 (Medium C): recheck before EACH
+        // delete — the generation and the key's own
+        // liveness against the CURRENT store. A profile
+        // created/restored since the snapshot (or a
+        // damaged entry revived) re-owns its blob, and
+        // the snapshot's verdict no longer holds.
+        if (generation != _storeGeneration) return;
+        final stillOrphan = vaultOrphanKeys(
+          [key],
+          liveProfileIds: liveProfileIds(),
+          liveSubscriptionIds: liveSubscriptionIds(),
+          liveUrAccountIds: liveUrIds(),
+        ).isNotEmpty;
+        if (!stillOrphan) continue;
         await SecretStore.delete(key);
       }
     } catch (_) {
@@ -5947,13 +6013,30 @@ class XrayController extends ChangeNotifier {
   /// The vault blob is NOT touched: it belongs to the
   /// live replacement now. An identical replacement
   /// retains nothing (nothing was lost).
+  /// Build 2218 (rescan 2217 Low C5): retain the old
+  /// copy's identifiers that the new copy no longer
+  /// carries. The import key excludes name/localName,
+  /// so a NAME-ONLY replacement retained nothing and
+  /// the old name rode the logs whole; comparing the
+  /// identifier sets themselves covers every field a
+  /// log line can name, and an identical replacement
+  /// retains nothing.
+  void _retainReplacedIdentifiers(
+    Map<String, dynamic> oldJson,
+    Map<String, dynamic> newJson,
+  ) {
+    final live = diagnosticProfileIdentifiers(newJson).toSet();
+    _retainDeletedScrubValues(
+      diagnosticProfileIdentifiers(oldJson).where((v) => !live.contains(v)),
+    );
+  }
+
   void _retainReplacedProfile(Profile old, Map<String, Profile> liveById) {
     final live = liveById[old.id];
     if (live == null) {
       _deleteProfileVaultSecrets(old.id, old);
-    } else if (!identical(live, old) &&
-        profileImportKey(live) != profileImportKey(old)) {
-      _retainDeletedScrubValues(diagnosticProfileIdentifiers(old.toJson()));
+    } else if (!identical(live, old)) {
+      _retainReplacedIdentifiers(old.toJson(), live.toJson());
     }
   }
 
@@ -5995,6 +6078,11 @@ class XrayController extends ChangeNotifier {
     var changed = false;
     for (final v in values) {
       if (v.isEmpty) continue;
+      // Build 2218 (Low C5): re-retaining refreshes the
+      // cap SLOT too — assigning an existing key kept
+      // its old insertion position, so the cap prune
+      // evicted the just-refreshed value first.
+      _deletedScrubValues.remove(v);
       _deletedScrubValues[v] = expiry;
       changed = true;
     }
@@ -9054,7 +9142,16 @@ class XrayController extends ChangeNotifier {
 
   Future<void> updateProfile(Profile p) async {
     final i = profiles.indexWhere((e) => e.id == p.id);
-    if (i >= 0) profiles[i] = p;
+    if (i >= 0) {
+      // Build 2218 (Low C5): an editor update that
+      // renames/re-addresses the profile retires the
+      // old identifiers — the logs it already wrote
+      // still name them.
+      if (!identical(profiles[i], p)) {
+        _retainReplacedIdentifiers(profiles[i].toJson(), p.toJson());
+      }
+      profiles[i] = p;
+    }
     await _save();
     notifyListeners();
     // Build 2093: a rename changes a shortcut's label.
@@ -9072,7 +9169,15 @@ class XrayController extends ChangeNotifier {
     // (localName stays empty), where build 2095's
     // quick-edit always wrote the override.
     final clean = sanitizeProfileName(name);
+    // Build 2218 (Low C5): the old display name retires
+    // into the scrub retention — journal lines written
+    // under it must not ride a share whole.
+    final oldDisplay = p.localName.isNotEmpty ? p.localName : p.name;
     p.localName = clean == p.name ? '' : clean;
+    final newDisplay = p.localName.isNotEmpty ? p.localName : p.name;
+    if (oldDisplay.isNotEmpty && oldDisplay != newDisplay) {
+      _retainDeletedScrubValues([oldDisplay]);
+    }
     await _save();
     notifyListeners();
     // Build 2096 (post-2095 audit L12): a rename changes
@@ -9639,6 +9744,8 @@ class XrayController extends ChangeNotifier {
     if (warpDoc is Map && warpProfile.defaultsReset2114) {
       warpDoc.cast<String, dynamic>()['defaultsReset2114'] = true;
     }
+    final restoredDamagedProfiles = <String>{};
+    final restoredDamagedSubs = <String>{};
     late final List<Profile> newProfiles;
     late final List<Subscription> newSubscriptions;
     late final XraySettings newSettings;
@@ -9654,10 +9761,15 @@ class XrayController extends ChangeNotifier {
     try {
       // Per-entry decode (build 2033): one damaged entry is
       // skipped, never the whole restore.
-      newProfiles = _decodeList(doc['profiles'], (j) => Profile.fromJson(j));
+      newProfiles = _decodeList(
+        doc['profiles'],
+        (j) => Profile.fromJson(j),
+        damagedIds: restoredDamagedProfiles,
+      );
       newSubscriptions = _decodeList(
         doc['subscriptions'],
         (j) => Subscription.fromJson(j),
+        damagedIds: restoredDamagedSubs,
       );
       newSettings = doc['settings'] is Map
           ? XraySettings.fromJson(
@@ -9798,6 +9910,12 @@ class XrayController extends ChangeNotifier {
     _storeShapeComplete = doc['subscriptions'] is List;
     profiles = newProfiles;
     subscriptions = newSubscriptions;
+    // Build 2218 (Medium C): the restore's damaged
+    // entries own their blobs too, and the replacement
+    // moves the generation under any running sweep.
+    _damagedProfileIds = restoredDamagedProfiles;
+    _damagedSubscriptionIds = restoredDamagedSubs;
+    _storeGeneration++;
     {
       final liveById = {for (final p in profiles) p.id: p};
       for (final old in replacedProfiles) {
@@ -9811,12 +9929,26 @@ class XrayController extends ChangeNotifier {
           // subscription — the old name/pin and its
           // tombstones' identifiers retain; the blob is
           // the live one's now.
-          if (live.name != old.name ||
-              live.certPin != old.certPin ||
-              live.url != old.url) {
-            _retainDeletedScrubValues([old.name, old.id, old.certPin]);
-            for (final entry in old.deletedProfileData.values) {
-              _retainDeletedScrubValues(diagnosticProfileIdentifiers(entry));
+          // Build 2218 (Low C5): a TOMBSTONE-ONLY
+          // difference retains too — 2217 gated the
+          // tombstones on name/pin/url changing, so a
+          // restore that only dropped tombstoned
+          // profiles leaked their identifiers. Each
+          // retired tombstone (absent or changed in the
+          // live copy) retains on its own; the name/pin
+          // retain only when they actually changed.
+          if (live.name != old.name) {
+            _retainDeletedScrubValues([old.name]);
+          }
+          if (live.certPin != old.certPin) {
+            _retainDeletedScrubValues([old.certPin]);
+          }
+          for (final e in old.deletedProfileData.entries) {
+            final liveEntry = live.deletedProfileData[e.key];
+            if (liveEntry == null) {
+              _retainDeletedScrubValues(diagnosticProfileIdentifiers(e.value));
+            } else {
+              _retainReplacedIdentifiers(e.value, liveEntry);
             }
           }
           continue;

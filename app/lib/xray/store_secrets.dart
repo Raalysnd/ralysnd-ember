@@ -569,20 +569,19 @@ bool _diagnosticSecretKey(String key) {
   // endsWith set caught (auth/pin/uuid/pass/key are too
   // short to stem-match anywhere: 'author' is not a
   // credential), so their exact compounds join the stems.
-  const stems = [
+  // Build 2218 (rescan 2217 Low C2): the short-stem
+  // matrix is SYMMETRIC — every base takes every tail.
+  // 2217 hand-listed authId/authValue/pinId/... and
+  // missed authHash/authCode/authMaterial/pinHash/
+  // uuidHash/keyHash/keyCode/usernameHash/passHash, so
+  // a blob leaf under those keys ({"authHash":123456})
+  // was not forced secret. Generated, not hand-kept,
+  // so no cell can be forgotten again.
+  final stems = <String>[
     'authorization',
-    'authid',
-    'authvalue',
-    'pinid',
-    'pinvalue',
-    'uuidid',
-    'uuidvalue',
-    'passid',
-    'passvalue',
-    'usernameid',
-    'usernamevalue',
-    'keyid',
-    'keyvalue',
+    for (final base in ['auth', 'pin', 'uuid', 'pass', 'username', 'key'])
+      for (final tail in ['id', 'hash', 'code', 'value', 'material'])
+        '$base$tail',
     'password',
     'passwd',
     'passphrase',
@@ -594,9 +593,7 @@ bool _diagnosticSecretKey(String key) {
     'session',
     'cookie',
     'psk',
-    'keymaterial',
     'userid',
-    'pincode',
   ];
   if (stems.any(k.contains)) return true;
   return k.endsWith('password') ||
@@ -896,11 +893,19 @@ String scrubDiagnosticText(
       '(?:authorization(?:[_-]?(?:id|hash|code|value|material))*|'
       '(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?'
       '$secretSuffix)';
-  const secretKeywordIndexed =
-      '(?:$secretKeyword'
-      r'(?:\[\s*(?:\d+|'
-      "'[^'\\n]*'"
-      r'|"[^"\n]*"|[A-Za-z0-9_-]+)\s*\])*)';
+  // Build 2218 (rescan 2217 Low C1): indexes may be
+  // spaced (token[0] [1], password [0]), quote with an
+  // escaped quote inside (password['a\'b']), and a dot
+  // member may follow or stand alone (token[0].value,
+  // password.value) — each leaked whole in 2217.
+  const indexSegment =
+      r'(?:\s*\[\s*(?:\d+|'
+      r"""'(?:\\.|[^'\\\n])*'"""
+      r'|'
+      r'''"(?:\\.|[^"\\\n])*"'''
+      r'|[A-Za-z0-9_-]+)\s*\]'
+      r'|\.(?:value|id|hash|code|material)\b)';
+  const secretKeywordIndexed = '(?:$secretKeyword$indexSegment*)';
   // Build 2217 (Medium C1): an array/object value with
   // one nesting level, spaces anywhere, and brackets
   // INSIDE its strings (password=["a]b", [ "c" ]],
@@ -969,7 +974,11 @@ String scrubDiagnosticText(
   // whole value goes like the plain header shape.
   out = out.replaceAllMapped(
     RegExp(
-      r'\b(headers(?:\[|\.)(?:authorization|set-cookie|cookie)\]?)'
+      // Build 2218 (Low C1): the header name may be
+      // quoted (headers['Authorization']) and indexed
+      // again (headers[Authorization][0]).
+      r'''\b(headers(?:\[\s*['"]?|\.\s*['"]?)(?:authorization|set-cookie|cookie)['"]?\s*\]?'''
+      '$indexSegment*)'
       r'(\s*[:=]\s*)'
       r'''(?:"[^"\n]*"|'[^'\n]*'|[^\n}\]]+)''',
       caseSensitive: false,
@@ -982,9 +991,45 @@ String scrubDiagnosticText(
   // Single value only: the rest of the line is log prose.
   out = out.replaceAllMapped(
     RegExp(
-      '\\b(headers(?:\\[|\\.)$secretKeyword\\]?)'
+      // Build 2218 (Low C1): quoted header name and a
+      // trailing index (headers['X-Api-Key'],
+      // headers[X-Api-Key][0]) — same leak, one bracket
+      // further out.
+      "\\b(headers(?:\\[\\s*['\\\"]?|\\.\\s*['\\\"]?)$secretKeyword['\\\"]?\\s*\\]?$indexSegment*)"
       '(\\s*[:=]\\s*)'
-      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|\\S+)',
+      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  // Build 2218 (Low C1): a quoted key, bare or inside
+  // brackets — ['password']=…, "password"[0]=…,
+  // x['token'].value: … — the keyword patterns anchor
+  // on a word boundary the quote breaks, so these
+  // leaked whole. Assignment and keyword-then shapes;
+  // the prose stoplist keeps '"password" reset' whole.
+  const quotedSecretKey =
+      '(?:\\[\\s*(?:\'|")$secretKeyword(?:\'|")\\s*\\]'
+      '|(?:\'|")$secretKeyword(?:\'|"))';
+  out = out.replaceAllMapped(
+    RegExp(
+      '($quotedSecretKey$indexSegment*)'
+      '(\\s*[:=]\\s*)'
+      '(?:$bracketValue|"[^"\\n]*"|\'[^\'\\n]*\'|[^\\s,}\\]]+)',
+      caseSensitive: false,
+    ),
+    (m) => '${m[1]}${m[2]}<redacted>',
+  );
+  out = out.replaceAllMapped(
+    RegExp(
+      '($quotedSecretKey$indexSegment*)'
+      '(\\s+(?:is\\s+)?)[\'"]?'
+      '(?!(?:is|the|a|an|not|missing|empty|none|failed|error|'
+      'required|invalid|expired|mismatch|check|verification|'
+      'authentication|connected|disconnected|reset|recovery|'
+      'change|changed|update|updated|field|input|prompt|'
+      'dialog|screen|page)\\b)'
+      '[A-Za-z0-9._~+/=-]+[\'"]?',
       caseSensitive: false,
     ),
     (m) => '${m[1]}${m[2]}<redacted>',
@@ -1051,19 +1096,41 @@ String scrubDiagnosticText(
   // extension is never a TLD here.
   out = out.replaceAllMapped(
     RegExp(r'\b(?:[a-zA-Z0-9-]+\.)+([a-zA-Z]{2,})(?::\d+)?\b'),
-    (m) =>
-        const {
-          'log',
-          'txt',
-          'json',
-          'md',
-          'yaml',
-          'yml',
-          'dat',
-          'db',
-        }.contains(m[1]!.toLowerCase())
-        ? m[0]!
-        : '<redacted-host>',
+    (m) {
+      // Build 2218 (Low C1): password.value / token.id
+      // is a credential member access, not a hostname —
+      // its value already redacted above; eating the
+      // key as a host only hid which field leaked.
+      final labels = m[0]!.toLowerCase().split('.');
+      if (labels.length == 2 && labels[0] == 'headers') {
+        return m[0]!;
+      }
+      if (labels.length == 2 &&
+          const {
+            'value',
+            'id',
+            'hash',
+            'code',
+            'material',
+          }.contains(labels[1]) &&
+          RegExp(
+            r'(?:password|passwd|passphrase|passcode|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user)$',
+          ).hasMatch(labels[0])) {
+        return m[0]!;
+      }
+      return const {
+            'log',
+            'txt',
+            'json',
+            'md',
+            'yaml',
+            'yml',
+            'dat',
+            'db',
+          }.contains(m[1]!.toLowerCase())
+          ? m[0]!
+          : '<redacted-host>';
+    },
   );
   // Build 2212 (M4): single-label hostnames — no dot, so
   // the dotted pattern above never saw them ("dial tcp
@@ -1095,10 +1162,18 @@ String scrubDiagnosticText(
   // ("relay myrelay", "relay: myrelay") rode shares whole.
   out = out.replaceAllMapped(
     RegExp(
-      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relay|->|→)(\s*[:=]\s*|\s+)['"]?(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relay)\b)([a-zA-Z][a-zA-Z0-9_-]*)['"]?""",
+      // Build 2218 (rescan 2217 Low C4): relay in its
+      // other shapes — plural/digit keyword (relays: x,
+      // relay2 x, relay-2 x), parenthesised/bracketed
+      // label (relay (x), relay [x]) and arrow forms
+      // (relay -> x, relay->x) all leaked the label.
+      // The opener/closer ride the capture so the line
+      // keeps its shape; the stoplist keeps prose
+      // ('relay (failed)') whole.
+      r"""\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?[-_]?\d*|->|→)(\s*(?:[:=]\s*|->\s*|→\s*)|\s+)(['"(\[]?)(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relays?)\b)([a-zA-Z][a-zA-Z0-9_-]*)(['")\]]?)""",
       caseSensitive: false,
     ),
-    (m) => '${m[1]}${m[2]}<redacted-host>',
+    (m) => '${m[1]}${m[2]}${m[3]}<redacted-host>${m[5]}',
   );
   // Long opaque tokens (hex/base64/base64url, 24+ chars).
   out = out.replaceAll(RegExp(r'\b[A-Za-z0-9_+/=-]{24,}\b'), '<redacted>');

@@ -2475,42 +2475,48 @@ Widget _labOfferRow(BuildContext context, XrayController xray) {
           ),
         ),
       ),
-      child: Row(
-        children: [
-          const Icon(Icons.science_rounded, size: 15, color: Ember.orange),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              localizeEngineMessage(
-                AppLocalizations.of(context),
-                ( // The offer is set for ANY
-                // terminal connect failure, not
-                // only a proven block — the text
-                // offers a test, it does not
-                // assert a cause (build 2107,
-                // verification iteration 1). It
-                // names the config that failed,
-                // which is not necessarily the
-                // config this card shows.
-                xray.dpiLabOfferProfile != null
-                    ? AppLocalizations.of(context)
-                          .emberHomeTheConnectionToFailed(
-                            (xray.dpiLabOfferProfile!.displayName).toString(),
-                          )
-                    : AppLocalizations.of(context)
-                          .emberHomeAConnectionFailedRun),
+      // Build 2218 (Low B2): the offer row is a tap
+      // target — 48dp minimum height (the caption row
+      // alone was ~30dp).
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(
+          children: [
+            const Icon(Icons.science_rounded, size: 15, color: Ember.orange),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                localizeEngineMessage(
+                  AppLocalizations.of(context),
+                  ( // The offer is set for ANY
+                  // terminal connect failure, not
+                  // only a proven block — the text
+                  // offers a test, it does not
+                  // assert a cause (build 2107,
+                  // verification iteration 1). It
+                  // names the config that failed,
+                  // which is not necessarily the
+                  // config this card shows.
+                  xray.dpiLabOfferProfile != null
+                      ? AppLocalizations.of(context)
+                            .emberHomeTheConnectionToFailed(
+                              (xray.dpiLabOfferProfile!.displayName).toString(),
+                            )
+                      : AppLocalizations.of(context)
+                            .emberHomeAConnectionFailedRun),
+                ),
+                style: Ember.caption,
+                overflow: TextOverflow.ellipsis,
+                maxLines: 2,
               ),
-              style: Ember.caption,
-              overflow: TextOverflow.ellipsis,
-              maxLines: 2,
             ),
-          ),
-          const Icon(
-            Icons.chevron_right_rounded,
-            size: 15,
-            color: Ember.orange,
-          ),
-        ],
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 15,
+              color: Ember.orange,
+            ),
+          ],
+        ),
       ),
     ),
   );

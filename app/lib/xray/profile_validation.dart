@@ -204,6 +204,20 @@ Profile sanitizeImportedProfile(Profile p) {
   p.congestionControl = p.congestionControl.trim().toLowerCase();
   p.udpRelayMode = p.udpRelayMode.trim().toLowerCase();
   p.muxOverride = p.muxOverride.trim().toLowerCase();
+  // Build 2218 (rescan 2217 Low A1): the remaining enum
+  // fields fold too — obfs=Salamander/Gecko/HTTP,
+  // hyCongestion=BBR-Standard, addressMode=Gateway,
+  // method=AES-256-GCM, scy=AES-128-GCM read as unknown
+  // values: the obfs/congestion checks rejected them,
+  // gateway flattened to fixed, the cores refused the
+  // cipher names. All are lowercase-only vocabularies.
+  p.obfs = p.obfs.trim().toLowerCase();
+  p.hyCongestion = p.hyCongestion.trim().toLowerCase();
+  p.addressMode = p.addressMode.trim().toLowerCase() == 'gateway'
+      ? 'gateway'
+      : 'fixed';
+  p.method = p.method.trim().toLowerCase();
+  p.scy = p.scy.trim().toLowerCase();
   // Build 2217 (Low A2): a pre-2216 NaiveProxy profile
   // carries fm inside its extras blob (the link parser
   // consumed it as an extra until 2216 made it a model

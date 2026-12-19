@@ -199,13 +199,24 @@ object CrashLog {
             "(?:authorization(?:[_-]?(?:id|hash|code|value|material))*|" +
                 "(?:[A-Za-z0-9]+[_-])*[A-Za-z0-9]*?" +
                 secretSuffix + ")"
+        // Build 2218 (rescan 2217 Low C1 + C3): spaced
+        // indexes (token[0] [1], password [0]), an
+        // escaped single quote inside a bracket index
+        // (password['a\'b'] — the single-quote class
+        // stopped at the escape and the whole shape
+        // leaked), and dot members (token[0].value,
+        // password.value) — the Dart scrub's mirror.
+        val indexSegment =
+            "(?:\\s*\\[\\s*(?:\\d+|'(?:\\\\.|[^'\\\\\\n])*'|\"(?:\\\\.|[^\"\\\\\\n])*\"|[A-Za-z0-9_-]+)\\s*\\]" +
+                "|\\.(?:value|id|hash|code|material)\\b)"
         val secretKeywordIndexed =
-            "(?:$secretKeyword" +
-                "(?:\\[\\s*(?:\\d+|'[^'\\n]*'|\"[^\"\\n]*\"|[A-Za-z0-9_-]+)\\s*\\])*)"
+            "(?:$secretKeyword$indexSegment*)"
         // Build 2217 (Medium C1): nested array/object
         // values, brackets inside strings — Dart mirror.
+        // Build 2218 (Low C3): the single-quoted string
+        // takes escapes too ('a\'b'), like the double.
         val quotedString =
-            "\"(?:\\\\.|[^\"\\\\])*\"|'[^'\\n]*'"
+            "\"(?:\\\\.|[^\"\\\\])*\"|'(?:\\\\.|[^'\\\\])*'"
         val bracketValue =
             "(?:\\[(?:$quotedString|[^\\[\\]]|" +
                 "\\[(?:$quotedString|[^\\]])*\\])*\\]|" +
@@ -251,7 +262,7 @@ object CrashLog {
         // whole value, the Dart scrub's shape.
         out = out.replace(
             Regex(
-                "\\b(headers(?:\\[|\\.)(?:authorization|set-cookie|cookie)\\]?)" +
+                "\\b(headers(?:\\[\\s*['\"]?|\\.\\s*['\"]?)(?:authorization|set-cookie|cookie)['\"]?\\s*\\]?$indexSegment*)" +
                     "(\\s*[:=]\\s*)" +
                     "(?:\"[^\"\\n]*\"|'[^'\\n]*'|[^\\n}\\]]+)",
                 RegexOption.IGNORE_CASE,
@@ -261,9 +272,29 @@ object CrashLog {
         // Dart mirror, single value.
         out = out.replace(
             Regex(
-                "\\b(headers(?:\\[|\\.)$secretKeyword\\]?)" +
+                "\\b(headers(?:\\[\\s*['\"]?|\\.\\s*['\"]?)$secretKeyword['\"]?\\s*\\]?$indexSegment*)" +
                     "(\\s*[:=]\\s*)" +
-                    "(?:$bracketValue|\"[^\"\\n]*\"|'[^'\\n]*'|\\S+)",
+                    "(?:$bracketValue|\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s,}\\]]+)",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        // Build 2218 (Low C1): quoted / bracket-quoted
+        // keys (['password']=…, "password"[0]=…) — the
+        // Dart scrub's mirror.
+        val quotedSecretKey =
+            "(?:\\[\\s*(?:'|\")$secretKeyword(?:'|\")\\s*\\]|(?:'|\")$secretKeyword(?:'|\"))"
+        out = out.replace(
+            Regex(
+                "($quotedSecretKey$indexSegment*)(\\s*[:=]\\s*)" +
+                    "(?:$bracketValue|\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s,}\\]]+)",
+                RegexOption.IGNORE_CASE,
+            ),
+        ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
+        out = out.replace(
+            Regex(
+                "($quotedSecretKey$indexSegment*)(\\s+(?:is\\s+)?)['\"]?" +
+                    "(?!(?:is|the|a|an|not|missing|empty|none|failed|error|required|invalid|expired|mismatch|check|verification|authentication|connected|disconnected|reset|recovery|change|changed|update|updated|field|input|prompt|dialog|screen|page)\\b)" +
+                    "[A-Za-z0-9._~+/=-]+['\"]?",
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
@@ -302,7 +333,22 @@ object CrashLog {
                 RegexOption.IGNORE_CASE,
             ),
         ) { m -> "${m.groupValues[1]}${m.groupValues[2]}<redacted>" }
-        out = out.replace(Regex("\\b(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?\\b"), "<redacted-host>")
+        out = out.replace(Regex("\\b(?:[a-zA-Z0-9-]+\\.)+[a-zA-Z]{2,}(?::\\d+)?\\b")) { m ->
+            // Build 2218 (Low C1): password.value /
+            // headers.authorization is a member access,
+            // not a hostname — Dart mirror.
+            val labels = m.value.lowercase().split(".")
+            if (labels.size == 2 &&
+                (labels[0] == "headers" ||
+                    (labels[1] in setOf("value", "id", "hash", "code", "material") &&
+                        Regex("(?:password|passwd|passphrase|passcode|token|secret|session|auth|cookie|pin|uuid|pass|psk|key|username|user)$")
+                            .containsMatchIn(labels[0])))
+            ) {
+                m.value
+            } else {
+                "<redacted-host>"
+            }
+        }
         // Build 2212 (M4): single-label hostnames in
         // destination contexts (tcp:node1:8443,
         // myserver:443) — the dotted pattern misses them.
@@ -326,13 +372,18 @@ object CrashLog {
         // "host unreachable" / "server error" readable.
         out = out.replace(
             Regex(
-                "\\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relay|->)" +
-                    "(\\s*[:=]\\s*|\\s+)['\"]?" +
-                    "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relay)\\b)" +
-                    "([a-zA-Z][a-zA-Z0-9_-]*)['\"]?",
+                // Build 2218 (Low C4): relays/relay2/
+                // relay-2, relay (x), relay [x], relay
+                // -> x, relay->x — Dart mirror.
+                "\\b(host|server|endpoint|address|sni|domain|dial|connecting to|connected to|accepted|via|gateway|peer|upstream|target|destination|remote|relays?[-_]?\\d*|->|→)" +
+                    "(\\s*(?:[:=]\\s*|->\\s*|→\\s*)|\\s+)(['\"(\\[]?)" +
+                    "(?!(?:is|the|a|an|not|no|error|failed|failure|unreachable|timeout|timed|refused|closed|reset|down|up|ok|ready|started|stopped|changed|unknown|missing|empty|none|invalid|check|verification|authentication|tunnel|internet|network|proxy|direct|local|connection|code|tcp|udp|host|server|endpoint|address|sni|domain|peer|node|target|destination|upstream|remote|relays?)\\b)" +
+                    "([a-zA-Z][a-zA-Z0-9_-]*)(['\")\\]]?)",
                 RegexOption.IGNORE_CASE,
             ),
-        ) { m -> "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}<redacted-host>" }
+        ) { m ->
+            "${'$'}{m.groupValues[1]}${'$'}{m.groupValues[2]}${'$'}{m.groupValues[3]}<redacted-host>${'$'}{m.groupValues[5]}"
+        }
         out = out.replace(Regex("\\b[A-Za-z0-9_+/=-]{24,}\\b"), "<redacted>")
         return out
     }

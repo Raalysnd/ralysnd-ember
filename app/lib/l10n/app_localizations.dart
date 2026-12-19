@@ -8721,12 +8721,6 @@ abstract class AppLocalizations {
   /// **'The shared relay could not be turned on.'**
   String get emberMozillaBootstrapSharedRelayCouldNot;
 
-  /// No description provided for @emberMozillaBootstrapSharedRelaySub.
-  ///
-  /// In en, this message translates to:
-  /// **'Use the shared Guardian relay pool when Mozilla is blocked. No relay list is configured yet.'**
-  String get emberMozillaBootstrapSharedRelaySub;
-
   /// No description provided for @emberMozillaBootstrapSharedRelayNoHost.
   ///
   /// In en, this message translates to:

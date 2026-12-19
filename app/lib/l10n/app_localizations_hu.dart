@@ -5123,10 +5123,6 @@ class AppLocalizationsHu extends AppLocalizations {
       'The shared relay could not be turned on.';
 
   @override
-  String get emberMozillaBootstrapSharedRelaySub =>
-      'Use the shared Guardian relay pool when Mozilla is blocked. No relay list is configured yet.';
-
-  @override
   String get emberMozillaBootstrapSharedRelayNoHost =>
       'Shared relay: no relay host configured — the pool has no nodes yet.';
 

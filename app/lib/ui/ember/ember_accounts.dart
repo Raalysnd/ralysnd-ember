@@ -670,7 +670,9 @@ class _AccountCard extends StatelessWidget {
                         browserFallbackOffer: signinBrowserFallbackOffer,
                       ),
                       child: Container(
-                        height: 46,
+                        // Build 2218 (Low B2): 48dp touch
+                        // target (was 46).
+                        height: 48,
                         decoration: BoxDecoration(
                           border: Border.all(color: MapUi.line),
                           borderRadius: BorderRadius.circular(999),

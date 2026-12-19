@@ -2867,7 +2867,6 @@
   "emberMozillaBootstrapReportCopied": "Report copied",
   "emberMozillaBootstrapSharedRelay": "Shared relay",
   "emberMozillaBootstrapSharedRelayCouldNot": "The shared relay could not be turned on.",
-  "emberMozillaBootstrapSharedRelaySub": "Use the shared Guardian relay pool when Mozilla is blocked. No relay list is configured yet.",
   "emberMozillaBootstrapSharedRelayNoHost": "Shared relay: no relay host configured — the pool has no nodes yet.",
   "emberMozillaBootstrapTestRelay": "Test relay",
   "emberMozillaBootstrapTesting": "Testing…",

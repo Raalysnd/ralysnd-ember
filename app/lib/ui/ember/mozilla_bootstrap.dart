@@ -196,7 +196,7 @@ class MozillaBootstrap extends ChangeNotifier {
       // relay host is configured instead of promising a
       // handoff through a pool that cannot carry one. No host
       // is invented here; the settings toggle carries the
-      // same note (emberMozillaBootstrapSharedRelaySub).
+      // same note.
       'shared' => l?.emberMozillaBootstrapSharedRelayNoHost ?? 'Shared relay: no relay host configured — the pool has no nodes yet.',
       _ =>
         l?.emberMozillaBootstrapBootstrapViaOnNext(donorName(donor, l)) ??

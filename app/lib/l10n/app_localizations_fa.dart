@@ -5105,10 +5105,6 @@ class AppLocalizationsFa extends AppLocalizations {
   String get emberMozillaBootstrapSharedRelayCouldNot => 'رلهٔ مشترک روشن نشد.';
 
   @override
-  String get emberMozillaBootstrapSharedRelaySub =>
-      'وقتی Mozilla مسدود است از استخر رلهٔ مشترک Guardian استفاده شود. هنوز هیچ فهرست رله‌ای تنظیم نشده است.';
-
-  @override
   String get emberMozillaBootstrapSharedRelayNoHost =>
       'رلهٔ مشترک: هیچ میزبان رله‌ای پیکربندی نشده است — استخر هنوز گرهی ندارد.';
 

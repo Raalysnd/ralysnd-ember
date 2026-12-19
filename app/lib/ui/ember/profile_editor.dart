@@ -311,9 +311,22 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     // finalMask field the form shows (the sanitizer does
     // the same at load/import; a copy built in memory
     // reaches the editor without passing it).
-    if (_p.protocol == Protocol.naive && _p.finalMask.isEmpty) {
-      final blobFm = _p.naiveExtras['fm'];
-      if (blobFm != null && blobFm.isNotEmpty) _p.finalMask = blobFm;
+    if (_p.protocol == Protocol.naive && _p.naiveExtraParams.isNotEmpty) {
+      // Build 2218 (rescan 2217 Low A2): strip fm from
+      // the blob as it migrates — 2217 copied it to the
+      // field but left the blob entry, so clearing the
+      // field in the editor resurrected the mask from
+      // the blob at the save's sanitize, and the stored
+      // profile carried the mask twice. A model value
+      // already set wins; the blob entry drops either
+      // way (the sanitizer's rule, mirrored here for a
+      // copy that reaches the editor unsanitized).
+      final extras = Map<String, String>.of(_p.naiveExtras);
+      final blobFm = extras.remove('fm');
+      if (blobFm != null) {
+        if (_p.finalMask.isEmpty) _p.finalMask = blobFm;
+        _p.naiveExtraParams = extras.isEmpty ? '' : jsonEncode(extras);
+      }
     }
     _allowUnencrypted =
         widget.existing != null &&

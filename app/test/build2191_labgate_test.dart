@@ -4442,10 +4442,14 @@ void main() {
       expect(_treeRegexCount(dartTree, r'\bFunction\.apply\b'), 0);
       expect(_treeRegexCount(dartTree, r'\bbinaryMessenger\b'), 0);
       expect(_treeRegexCount(dartTree, r'\bBinaryMessenger\b'), 0);
-      // fromCharCodes: the seven legitimate decoders,
+      // fromCharCodes: the legitimate decoders,
       // exact count + files — a channel name built
       // this way breaks both.
-      expect(_treeRegexCount(dartTree, r'\bString\.fromCharCodes\s*\('), 7);
+      // PIN UPDATED by build 2218 (Low B4): 7 -> 6 —
+      // dead countryFlagEmoji (a fromCharCodes user in
+      // profile_country, which stays listed for
+      // flagEmojiCode) was removed.
+      expect(_treeRegexCount(dartTree, r'\bString\.fromCharCodes\s*\('), 6);
       expect(_treeRegexFiles(dartTree, r'\bString\.fromCharCodes\s*\('), [
         'lib/net/geo_country.dart',
         'lib/ui/ember/profile_country.dart',
@@ -7871,7 +7875,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2217',
+        'top/version: 2.2.0+2218',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

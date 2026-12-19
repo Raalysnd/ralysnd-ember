@@ -1586,11 +1586,16 @@ class Profile {
       // Build 2162 (item 8): absent key (every pre-2162 store)
       // and any garbage value read as 'fixed' — the feature
       // is off unless a profile explicitly carries 'gateway'.
-      addressMode: _storedStr(j, 'addressMode', 'fixed') == 'gateway'
+      // Build 2218 (Low A1): fold before the gateway
+      // test — 'Gateway' flattened to 'fixed' here,
+      // before the sanitizer ever saw it.
+      addressMode:
+          _storedStr(j, 'addressMode', 'fixed').trim().toLowerCase() ==
+              'gateway'
           ? 'gateway'
           : 'fixed',
       uuidOrPassword: _storedStr(j, 'uuidOrPassword', ''),
-      method: _storedStr(j, 'method', ''),
+      method: _storedStr(j, 'method', '').trim().toLowerCase(),
       username: _storedStr(j, 'username', ''),
       network: _storedStr(j, 'network', 'tcp'),
       headerType: _storedStr(j, 'headerType', ''),
@@ -1629,7 +1634,7 @@ class Profile {
       // wrong-typed stored value reads as the default, never throws.
       pqv: _storedStr(j, 'pqv', ''),
       aid: _storedInt(j, 'aid', 0),
-      scy: _storedStr(j, 'scy', ''),
+      scy: _storedStr(j, 'scy', '').trim().toLowerCase(),
       grpcAuthority: _storedStr(j, 'grpcAuthority', ''),
       // Build 2046: the `is`-check read (the 2043 lesson) — a
       // non-string stored value reads as no encryption, never throws.
@@ -1666,14 +1671,14 @@ class Profile {
       wgPreDown: _storedStr(j, 'wgPreDown', ''),
       wgPostDown: _storedStr(j, 'wgPostDown', ''),
       wgExtraKeys: _storedStr(j, 'wgExtraKeys', ''),
-      obfs: _storedStr(j, 'obfs', ''),
+      obfs: _storedStr(j, 'obfs', '').trim().toLowerCase(),
       hyMport: _storedStr(j, 'hyMport', ''),
       geckoMinPacketSize: _storedInt(j, 'geckoMinPacketSize', 0),
       geckoMaxPacketSize: _storedInt(j, 'geckoMaxPacketSize', 0),
       obfsPassword: _storedStr(j, 'obfsPassword', ''),
       upMbps: _storedInt(j, 'upMbps', 0),
       downMbps: _storedInt(j, 'downMbps', 0),
-      hyCongestion: _storedStr(j, 'hyCongestion', ''),
+      hyCongestion: _storedStr(j, 'hyCongestion', '').trim().toLowerCase(),
       muxOverride: _storedStr(j, 'muxOverride', ''),
       echConfigList: _storedStr(j, 'echConfigList', ''),
       awgJc: _storedStr(j, 'awgJc', ''),

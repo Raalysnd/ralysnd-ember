@@ -1485,7 +1485,6 @@
   "emberMozillaBootstrapReportCopied": "گزارش کپی شد",
   "emberMozillaBootstrapSharedRelay": "رلهٔ مشترک",
   "emberMozillaBootstrapSharedRelayCouldNot": "رلهٔ مشترک روشن نشد.",
-  "emberMozillaBootstrapSharedRelaySub": "وقتی Mozilla مسدود است از استخر رلهٔ مشترک Guardian استفاده شود. هنوز هیچ فهرست رله‌ای تنظیم نشده است.",
   "emberMozillaBootstrapSharedRelayNoHost": "رلهٔ مشترک: هیچ میزبان رله‌ای پیکربندی نشده است — استخر هنوز گرهی ندارد.",
   "emberMozillaBootstrapTestRelay": "تست رله",
   "emberMozillaBootstrapTesting": "در حال تست…",
