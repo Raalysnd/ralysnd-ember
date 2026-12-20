@@ -130,7 +130,9 @@ void main() {
       // Build 2175 re-point: the new Warp country page
       // follows the same pattern → 52.
       // Build 2196 re-point: the features page shell → 53.
-      expect(count, 53);
+      // Build 2228 re-point: the new Zurvan page follows
+      // the same pattern → 54.
+      expect(count, 54);
       expect(
         _src('ui/browser_signin_page.dart'),
         isNot(contains('extendBodyBehindAppBar')),
@@ -177,7 +179,7 @@ void main() {
         // PIN UPDATED by build 2180: version pin re-pointed 2179 → 2180.
         // PIN UPDATED by build 2181: version pin re-pointed 2180 → 2181.
         // PIN UPDATED by build 2182: version pin re-pointed 2181 → 2182.
-        contains('version: 2.2.0+2227'),
+        contains('version: 2.2.0+2228'),
       );
     });
 

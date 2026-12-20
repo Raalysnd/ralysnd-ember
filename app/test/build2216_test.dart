@@ -383,8 +383,8 @@ void main() {
   test('version pins', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2227'),
+      contains('version: 2.2.0+2228'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2227'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2228'"));
   });
 }

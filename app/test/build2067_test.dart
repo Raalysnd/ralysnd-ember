@@ -149,7 +149,8 @@ void main() {
       // OpenVPN, Psiphon, WARP, AWG, Xray, Lantern.
       // Build 2156 re-point: + URnetwork's deferred start.
       // Build 2209 re-point: + Qeli's deferred start.
-      expect(count, 8);
+      // Build 2228 re-point: + Zurvan's deferred start.
+      expect(count, 9);
       // The only start?.invoke() left in the file is the one
       // inside runDeferredVpnStart itself.
       expect('start?.invoke()'.allMatches(mainActivity).length, 1);

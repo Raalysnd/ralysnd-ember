@@ -55,6 +55,8 @@ void main() {
     // text at all. 'emberProfileCountryText' is deliberately
     // NOT allowlisted — see build2167-repair-r2.md.
     'licensesConcordLicense', // GNU GPL-3.0-or-later — license proper name (2217)
+    'zurvanTitle', // Zurvan — engine proper noun (2228)
+    'licensesZurvanLicense', // GNU AGPL-3.0 — license proper name (2228)
     'emberAccountsV2goU2014', // 'v2go — ' product token (build 2167 WS4)
     'emberBuiltBy',
     'emberHome100',

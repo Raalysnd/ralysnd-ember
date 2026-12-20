@@ -292,7 +292,7 @@ void main() {
   });
 
   group('MainActivity threading (build 2063)', () {
-    test('state reports the hold; all eight starts pass the flag', () {
+    test('state reports the hold; all nine starts pass the flag', () {
       final src = ktSrc('MainActivity.kt');
       expect(src, contains('"killSwitchHeld" to XrayVpnService.blackholeHeld'));
       // Build 2125 re-point (A25-04): 3 -> 6 readers — the
@@ -307,9 +307,11 @@ void main() {
       // for the bridge path, then BridgeVpnService.start).
       // Build 2209 re-point: 11 -> 12 — the qeliStart
       // handler takes the flag too.
+      // Build 2228 re-point: 12 -> 13 — the zurvanStart
+      // handler takes the flag too.
       expect('call.argument<Boolean>("killSwitch") ?: false'
           .allMatches(src)
-          .length, 12);
+          .length, 13);
     });
   });
 

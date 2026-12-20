@@ -35,6 +35,7 @@
     <exclude domain="file" path="dpi_lab_running.*.*.tmp" />
     <exclude domain="file" path="lab_user_stop_seq.*.*.tmp" />
     <exclude domain="file" path="bridge_state.json" />
+    <exclude domain="file" path="zurvan_protect.sock" />
     <exclude domain="file" path="bridge/" />
     <exclude domain="file" path="psiphonbox/" />
     <exclude domain="file" path="senpai-work/" />
@@ -130,6 +131,7 @@
     <exclude domain="file" path="dpi_lab_running.*.*.tmp" />
     <exclude domain="file" path="lab_user_stop_seq.*.*.tmp" />
     <exclude domain="file" path="bridge_state.json" />
+    <exclude domain="file" path="zurvan_protect.sock" />
     <exclude domain="file" path="bridge/" />
     <exclude domain="file" path="psiphonbox/" />
     <exclude domain="file" path="senpai-work/" />

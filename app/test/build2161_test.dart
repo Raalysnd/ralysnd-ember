@@ -111,6 +111,10 @@ const _dispositions = <String, (String, List<String>)>{
   // live operational state (running/ready/trafficProven), a
   // restored copy would be stale, so it never rides a backup.
   'bridge_state.json': ('file', []),
+  // Build 2228: the Zurvan service's protect() unix
+  // socket at the filesDir root — a live IPC endpoint,
+  // never backup material.
+  'zurvan_protect.sock': ('file', []),
   // EngineClaim's arbitration state (build 2161 sweep): the
   // claim file and its lock are live operational state — a
   // restored copy would be stale arbitration data, so both

@@ -400,12 +400,12 @@ void main() {
       expect(row, contains('checked: multiSelect ? checked : null'));
     });
 
-    test('version 2227', () {
+    test('version 2228', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2227'),
+        contains('version: 2.2.0+2228'),
       );
-      expect(_src('app_info.dart'), contains("defaultValue: '2227'"));
+      expect(_src('app_info.dart'), contains("defaultValue: '2228'"));
     });
   });
 }

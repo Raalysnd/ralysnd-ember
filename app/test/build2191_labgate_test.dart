@@ -2045,6 +2045,7 @@ void main() {
         '.QeliVpnService', // 2209 Qeli engine
         '.UrVpnService',
         '.XrayVpnService',
+        '.ZurvanVpnService', // 2228 Zurvan engine
       ]);
       for (final b in vpnBlocks) {
         expect(b, contains('android:exported="false"'), reason: b);
@@ -2071,6 +2072,8 @@ void main() {
           'OpenVpnService',
           'UrVpnService',
           'BridgeVpnService',
+          'QeliVpnService',
+          'ZurvanVpnService',
         ]) {
           expect(src, isNot(contains(svc)), reason: '$name/$svc');
         }
@@ -2089,6 +2092,7 @@ void main() {
         'PsiphonVpnService.kt',
         'UrVpnService.kt',
         'CoreService.kt',
+        'ZurvanVpnService.kt', // 2228: Stop only, like Qeli
       ]) {
         expect(_count(kt(name), '.addAction('), 1, reason: name);
       }
@@ -2108,8 +2112,8 @@ void main() {
       const ember = 'android/app/src/main/kotlin/com/ralysnd/ember/';
       expect(
         _treeRegexCount(native, r'\baddAction\('),
-        16,
-      ); // +2 IntentFilter power actions (MainActivity, battery taint); +1 Qeli stop action (2209)
+        17,
+      ); // +2 IntentFilter power actions (MainActivity, battery taint); +1 Qeli stop action (2209); +1 Zurvan stop action (2228)
       expect(_treeRegexFiles(native, r'\baddAction\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -2121,9 +2125,10 @@ void main() {
         '${ember}UrVpnService.kt',
         '${ember}WgTunnelEngine.kt',
         '${ember}XrayVpnService.kt',
+        '${ember}ZurvanVpnService.kt',
       ]);
-      expect(_treeRegexCount(native, r'Notification\.Action\.Builder\('), 13); // +1 Qeli (2209)
-      expect(_treeRegexCount(native, r'PendingIntent\.getService\('), 10); // +1 Qeli (2209)
+      expect(_treeRegexCount(native, r'Notification\.Action\.Builder\('), 14); // +1 Qeli (2209); +1 Zurvan (2228)
+      expect(_treeRegexCount(native, r'PendingIntent\.getService\('), 11); // +1 Qeli (2209); +1 Zurvan (2228)
       expect(_treeRegexFiles(native, r'PendingIntent\.getService\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -2133,6 +2138,7 @@ void main() {
         '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
+        '${ember}ZurvanVpnService.kt',
       ]);
     });
 
@@ -3232,15 +3238,15 @@ void main() {
 
     test('every VpnService onRevoke advances the '
         'sequence before teardown', () {
-      // Census: exactly the 8 VpnServices override
-      // (2209: QeliVpnService joined)
+      // Census: exactly the 9 VpnServices override
+      // (2209: QeliVpnService joined; 2228: Zurvan)
       // onRevoke, each notes the marker-gated
       // advance, and the note precedes its teardown
       // (turnOff / stopTunnel / stopBridge /
       // userStopped+worker stop). A new VpnService
       // or a dropped note breaks a count or chain.
       final native = _nativeTree();
-      expect(_treeRegexCount(native, r'override fun onRevoke\s*\('), 8);
+      expect(_treeRegexCount(native, r'override fun onRevoke\s*\('), 9);
       expect(_treeRegexFiles(native, r'override fun onRevoke\s*\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -3250,10 +3256,12 @@ void main() {
         '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
+        '${ember}ZurvanVpnService.kt',
       ]);
-      // Definition in ConnectWidget + 8 call sites
-      // (2209: Qeli onRevoke notes before teardown).
-      expect(_treeCount(native, 'noteLabRevokeStop'), 9);
+      // Definition in ConnectWidget + 9 call sites
+      // (2209: Qeli onRevoke notes before teardown;
+      // 2228: Zurvan likewise).
+      expect(_treeCount(native, 'noteLabRevokeStop'), 10);
       expect(_treeFilesWith(native, 'noteLabRevokeStop'), [
         '${ember}BridgeVpnService.kt',
         '${ember}ConnectWidget.kt',
@@ -3264,6 +3272,7 @@ void main() {
         '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
+        '${ember}ZurvanVpnService.kt',
       ]);
       final widget = kt('ConnectWidget.kt');
       expect(
@@ -3326,6 +3335,16 @@ void main() {
           'thread(name = "qeli-revoke")',
         ),
       );
+      // 2228: Zurvan onRevoke notes before its
+      // teardown thread, same contract.
+      expect(
+        kt('ZurvanVpnService.kt'),
+        contains(
+          'override fun onRevoke() { '
+          'ConnectWidget.noteLabRevokeStop(this) '
+          'thread(name = "zurvan-revoke")',
+        ),
+      );
     });
 
     test('census: no component-name / split-extra / '
@@ -3353,7 +3372,7 @@ void main() {
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
       ]);
-      expect(_treeRegexCount(native, r'\bstartForegroundService\s*\('), 10); // +1 Qeli start (2209)
+      expect(_treeRegexCount(native, r'\bstartForegroundService\s*\('), 11); // +1 Qeli start (2209); +1 Zurvan start (2228)
       expect(_treeRegexFiles(native, r'\bstartForegroundService\s*\('), [
         '${ember}BridgeVpnService.kt',
         '${ember}CoreService.kt',
@@ -3363,6 +3382,7 @@ void main() {
         '${ember}QeliVpnService.kt',
         '${ember}UrVpnService.kt',
         '${ember}XrayVpnService.kt',
+        '${ember}ZurvanVpnService.kt',
       ]);
       expect(_treeRegexCount(native, r'\bbindService\s*\('), 0);
       // ComponentName: widget ids, QS listening
@@ -3399,16 +3419,18 @@ void main() {
       // breaks the literal count).
       expect(_treeCount(native, '"com.ralysnd.ember.DART_START"'), 1);
       expect(_treeCount(native, 'DART_START'), 4);
-      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 102); // +5 Qeli start extras (2209)
+      expect(_treeRegexCount(native, r'\bputExtra\s*\('), 107); // +5 Qeli start extras (2209); +4 Zurvan start extras +1 Zurvan claim displacement (2228)
       // PendingIntent factories, every kind: a
       // notification start fired by
       // getForegroundService / a new getBroadcast
       // breaks the exact split (10+14+1+0 = 25;
       // 2209 Qeli: +1 getService stop, +1 getActivity
       // open).
-      expect(_treeRegexCount(native, r'PendingIntent\.get\w+\s*\('), 25);
-      expect(_treeRegexCount(native, r'PendingIntent\.getService\s*\('), 10);
-      expect(_treeRegexCount(native, r'PendingIntent\.getActivity\s*\('), 14);
+      // 2228 Zurvan: +1 getService stop, +1 getActivity
+      // open (11+15+1+0 = 27).
+      expect(_treeRegexCount(native, r'PendingIntent\.get\w+\s*\('), 27);
+      expect(_treeRegexCount(native, r'PendingIntent\.getService\s*\('), 11);
+      expect(_treeRegexCount(native, r'PendingIntent\.getActivity\s*\('), 15);
       expect(_treeRegexCount(native, r'PendingIntent\.getBroadcast\s*\('), 1);
       expect(
         _treeRegexCount(native, r'PendingIntent\.getForegroundService\s*\('),
@@ -3419,8 +3441,8 @@ void main() {
       // census in the round-2 group.
       expect(
         _treeRegexCount(native, r'\baddAction\s*\('),
-        16,
-      ); // +2 IntentFilter power actions; +1 Qeli (2209)
+        17,
+      ); // +2 IntentFilter power actions; +1 Qeli (2209); +1 Zurvan (2228)
     });
 
     test('census: exact manifest set, no service-alias, '
@@ -3480,6 +3502,7 @@ void main() {
         '.QuickTile',
         '.UrVpnService',
         '.XrayVpnService',
+        '.ZurvanVpnService', // 2228 Zurvan engine
         'com.google.android.datatransport.runtime.'
             'backends.TransportBackendDiscovery',
         'com.google.android.datatransport.runtime.'
@@ -3537,13 +3560,13 @@ void main() {
       // as singbox/sudoku; plain literal names).
       expect(
         _treeRegexCount(dartTree, r'\bMethodChannel\s*\('),
-        33,
-      ); // +1 Concord; +1 Qeli platform (2209)
-      expect(_treeCount(dartTree, "'app/android'"), 28); // +1 Qeli
+        34,
+      ); // +1 Concord; +1 Qeli platform (2209); +1 Zurvan platform (2228)
+      expect(_treeCount(dartTree, "'app/android'"), 29); // +1 Qeli; +1 Zurvan
       expect(
         _treeRegexCount(dartTree, r'\binvokeMethod\b'),
-        126,
-      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209);
+        129,
+      ); // +setBatteryReportEnabled (2205); +2 Qeli (2209); +3 Zurvan (2228);
       // +copySensitive (2215, sensitive clipboard)
     });
   });
@@ -3790,8 +3813,8 @@ void main() {
       // +_stateStrict invokeMapMethod(method) helper.
       // 2209: +5 Qeli platform invokes (2 invokeMethod
       // + 3 invokeMapMethod, plain literal names).
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 186); // +copySensitive (2215), +secretList (2216)
-      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 126); // +copySensitive (2215)
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 191); // +copySensitive (2215), +secretList (2216), +5 Zurvan platform invokes (2228)
+      expect(_treeRegexCount(dartTree, r'\binvokeMethod\b'), 129); // +copySensitive (2215); +3 Zurvan (2228)
       expect(_treeRegexCount(dartTree, r'\binvokeListMethod\b'), 4); // +secretList (2216)
       expect(_treeCount(dartTree, "'xraySocksPathFetch'"), 1);
       expect(_treeFilesWith(dartTree, "'xraySocksPathFetch'"), [
@@ -3805,7 +3828,7 @@ void main() {
         'lib/core/android_core.dart',
         'lib/warp_country/warp_country.dart',
       ]);
-      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 56); // +3 Qeli (2209)
+      expect(_treeRegexCount(dartTree, r'\binvokeMapMethod\b'), 58); // +3 Qeli (2209); +2 Zurvan (2228)
       expect(_treeRegexCount(dartTree, r'\binvokeSetMethod\b'), 0);
       expect(
         _treeRegexCount(
@@ -4410,13 +4433,14 @@ void main() {
       // 2209: +5 Qeli plain-literal invokes.
       // 2215: +1 copySensitive plain-literal invoke.
       // 2216: +1 secretList plain-literal invoke.
-      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 186);
+      // 2228: +5 Zurvan plain-literal invokes.
+      expect(_treeRegexCount(dartTree, r'\binvoke\w*Method\b'), 191);
       expect(
         _treeRegexCount(
           dartTree,
           r"""invoke\w*Method\s*(<(?:[^<>]|<[^>]*>)*>)?\s*\(\s*['"]""",
         ),
-        185, // +copySensitive (2215), +secretList (2216)
+        190, // +copySensitive (2215), +secretList (2216), +5 Zurvan (2228)
       );
       expect(
         _treeRegexCount(
@@ -4615,7 +4639,7 @@ void main() {
       // Round 8: every filter extracted above —
       // a self-closing or otherwise unextracted
       // filter breaks the total.
-      expect(RegExp(r'<intent-filter\b').allMatches(main).length, 17); // +1 Qeli VpnService filter (2209)
+      expect(RegExp(r'<intent-filter\b').allMatches(main).length, 18); // +1 Qeli VpnService filter (2209); +1 Zurvan (2228)
       expect(RegExp(r'<intent-filter[^>]*/>').allMatches(main).length, 0);
       List<String> components(String tag) {
         final out = <String>[];
@@ -4684,6 +4708,8 @@ void main() {
         'service|.UrVpnService|false||'
             '<action android:name="android.net.VpnService" />',
         'service|.XrayVpnService|false||'
+            '<action android:name="android.net.VpnService" />',
+        'service|.ZurvanVpnService|false||'
             '<action android:name="android.net.VpnService" />',
         // 2209: datatransport strip declarations
         // (tools:node="remove", absent exported, no
@@ -4944,7 +4970,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        185, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; _stateStrict(method) is the one non-literal
+        190, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5311,7 +5337,7 @@ void main() {
         ),
         // PIN UPDATED by build 2192: 167->169, build 2193: ->172 TrustTunnelBoxPlatform (the
         // two new SOCKS-fetch channel wrappers).
-        185, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; _stateStrict(method) is the one non-literal
+        190, // 2205: +setBatteryReportEnabled; 2209: +5 Qeli; 2215: +copySensitive; 2216: +secretList; 2228: +5 Zurvan; _stateStrict(method) is the one non-literal
       );
       expect(
         _treeRegexCount(
@@ -5522,7 +5548,7 @@ void main() {
             'android:value="true"',
         'android:name="flutterEmbedding" android:value="2"',
       ]);
-      expect(RegExp(r'<property\b').allMatches(main).length, 8); // +1 Qeli FGS subtype (2209)
+      expect(RegExp(r'<property\b').allMatches(main).length, 9); // +1 Qeli FGS subtype (2209); +1 Zurvan (2228)
       expect(tags('property'), [
         for (final what in [
           'A VPN that carries the device\'s traffic '
@@ -5541,6 +5567,8 @@ void main() {
               'through the OpenVPN core.',
           'A VPN that carries the device\'s traffic '
               'through the Qeli core.',
+          'A VPN that carries the device\'s traffic '
+              'through the Zurvan core.',
         ])
           'android:name='
               '"android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" '
@@ -6102,6 +6130,7 @@ void main() {
         vpnService('.BridgeVpnService', 'android:process=":bridge" '),
         vpnService('.OpenVpnService'),
         vpnService('.QeliVpnService'), // 2209
+        vpnService('.ZurvanVpnService'), // 2228
         'android:name=".QuickTile" '
             'android:exported="true" '
             'android:icon="@drawable/ic_stat_logo" '
@@ -7166,11 +7195,12 @@ void main() {
       // renames in release. Whole-file exact.
       final bytes = File('android/app/proguard-rules.pro').readAsBytesSync();
       // 2209: +Arena enum keeps, +Qeli JNI keeps.
-      expect(bytes.length, 8525);
+      // 2228: +ZurvanCore/ZurvanVpnService JNI keeps.
+      expect(bytes.length, 8901);
       expect(
         sha256Hex(bytes),
-        '673fe11274477ab8fd014ca3a9e27a5386af66a4'
-        'd648c63f9e85e7b675545668',
+        '9e7495bca78ebe99c9a4210369c40ac5bbdbb285'
+        'fd1d8198a54314d91fe9fc2e',
       );
     });
 
@@ -7875,7 +7905,7 @@ void main() {
         'top/name: firefox_vpn',
         'top/description: "Cross-platform shell for the Go VPN core"',
         'top/publish_to: \'none\'',
-        'top/version: 2.2.0+2227',
+        'top/version: 2.2.0+2228',
         'top/environment: ',
         'top/dependencies: ',
         'top/dependency_overrides: ',

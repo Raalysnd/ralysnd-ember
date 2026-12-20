@@ -664,10 +664,10 @@ void main() {
       );
     });
 
-    test('pubspec is 2.2.0+2227', () {
+    test('pubspec is 2.2.0+2228', () {
       expect(
         File('pubspec.yaml').readAsStringSync(),
-        contains('version: 2.2.0+2227'),
+        contains('version: 2.2.0+2228'),
       );
     });
   });

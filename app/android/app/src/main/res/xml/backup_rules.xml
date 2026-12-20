@@ -60,6 +60,7 @@
     <!-- Build 2181 (F9): the L3 bridge service's published state
          file — live operational state, never rides a backup. -->
     <exclude domain="file" path="bridge_state.json" />
+    <exclude domain="file" path="zurvan_protect.sock" />
     <!-- Build 2181 (F9): the L3 bridge's libbox work dir. -->
     <exclude domain="file" path="bridge/" />
     <!-- Build 2161 (pinning-test sweep): every other engine-state

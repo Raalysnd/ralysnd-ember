@@ -878,7 +878,7 @@ void main() {
     });
 
     test('pubspec is 2.2.0+2192', () {
-      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2227'));
+      expect(_src('pubspec.yaml'), contains('version: 2.2.0+2228'));
     });
   });
 
@@ -2538,10 +2538,21 @@ void main() {
           'ConnectWidget.noteLabNotificationStop(this) }',
         ),
       );
+      // 2228: Zurvan's ACTION_STOP handler reads the
+      // same origin extra, same shape as Qeli's.
+      expect(
+        kt('ZurvanVpnService.kt'),
+        contains(
+          'if (intent.getStringExtra(EXTRA_STOP_ORIGIN) '
+          '== null) { '
+          'ConnectWidget.noteLabNotificationStop(this) }',
+        ),
+      );
       // Claim displacements are not shade stops: exact
-      // origin count (Lantern/OpenVPN/UR/Bridge/Qeli
-      // — 2209 added the Qeli displacement).
-      expect(_count(kt('EngineClaim.kt'), '.putExtra("stopOrigin", "app")'), 5);
+      // origin count (Lantern/OpenVPN/UR/Bridge/Qeli/
+      // Zurvan — 2209 added the Qeli displacement,
+      // 2228 the Zurvan one).
+      expect(_count(kt('EngineClaim.kt'), '.putExtra("stopOrigin", "app")'), 6);
       // Reported to Dart and parsed.
       expect(kt('MainActivity.kt'), contains('"labUserStopSeq" to'));
       expect(
@@ -3254,7 +3265,8 @@ void main() {
           "'warp': {6}, 'aether': {6, 7}, "
           "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
-          "'urnetwork': {8}, 'qeli': {9}, 'bridge': {1, 5}, }; "
+          "'urnetwork': {8}, 'qeli': {9}, "
+          "'zurvan': <int>{}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
           'if (family == null) { '
           'await EngineClaimChannel.clear(); return; }',
@@ -3291,7 +3303,10 @@ void main() {
           '_engineActive(3) || _engineActive(4) || '
           '_engineActive(6) || _engineActive(7) || '
           // 2209: Qeli (mode 9) is external-active too.
-          '_engineActive(8) || _engineActive(9);',
+          // 2228: Zurvan has no mode; its held/running
+          // state is external-active too.
+          '_engineActive(8) || _engineActive(9) || '
+          '_zurvan.state.heldOrRunning;',
         ),
       );
     });
@@ -3528,7 +3543,8 @@ void main() {
           "'warp': {6}, 'aether': {6, 7}, "
           "'wireguard': {5}, 'psiphon': {2}, "
           "'lantern': {3}, 'openvpn': {4}, "
-          "'urnetwork': {8}, 'qeli': {9}, 'bridge': {1, 5}, }; "
+          "'urnetwork': {8}, 'qeli': {9}, "
+          "'zurvan': <int>{}, 'bridge': {1, 5}, }; "
           'final family = families[owner]; '
           'if (family == null) { '
           'await EngineClaimChannel.clear(); return; } '
@@ -3547,6 +3563,12 @@ void main() {
           'kind: bridge.kind, name: bridge.name, '
           'proven: bridge.running && bridge.trafficProven, '
           '); } } '
+          // 2228: Zurvan has no shell mode (empty
+          // family above); a live Zurvan session keeps
+          // its claim instead of falling through to
+          // the clear/correct arms.
+          "if (owner == 'zurvan' && "
+          '_zurvan.state.heldOrRunning) { return; } '
           'final running = _runningMode; '
           'final adopt = claimAdoptMode(family: family, mode: mode, running: running); '
           'if (adopt != null) { '
