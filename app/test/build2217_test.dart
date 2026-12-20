@@ -174,7 +174,7 @@ void main() {
       // tail (auth+Id, pin+Id, uuid+Value, pass+Value,
       // username+Value, key+Value) — pin the shape.
       for (final needle in [
-        'authorization(?:[_-]?(?:id|hash|code|value|material))*',
+        'authorization\\\\d*(?:[_-]?(?:id|hash|code|value|material))*\\\\d*',
         'username|user|token|secret|session|auth|cookie',
         'pin|uuid|pass|psk|key',
         '(?:[_-]?(?:id|hash|code|value|material))*',
