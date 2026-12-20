@@ -721,7 +721,7 @@ void main() {
     test('B3 disabled cluster source locks', () {
       expect(
         _src('ui/ember/ember_theme.dart'),
-        contains('opacity: onChanged == null ? 0.45 : 1'),
+        contains('opacity: onChanged == null && dimWhenDisabled ? 0.45 : 1'),
       );
       expect(
         _src('ui/ember/warp_country_page.dart'),

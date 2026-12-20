@@ -107,6 +107,13 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   // ping run is measuring ('' when idle) — the Ping All
   // button is gone; each country row pings only itself.
   String _pingCountryCode = '';
+
+  /// Build 2226 (Low B7): ping generation — Cancel
+  /// invalidates the in-flight run, so its late
+  /// completion/error/finally cannot clear or
+  /// overwrite a NEW run started after the cancel.
+  /// UI only; the WARP engine is untouched.
+  int _pingGeneration = 0;
   String? _applyNote;
 
   /// The last ping failure, shown instead of a silent no-ping
@@ -212,6 +219,8 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   /// the old sweep had.
   Future<void> _pingCountry(String code) async {
     if (_pinging || _hasIpv6 == false) return;
+    final generation = ++_pingGeneration;
+    bool current() => mounted && generation == _pingGeneration;
     final gateways = _gateways[code] ?? const [];
     setState(() {
       _pinging = true;
@@ -243,13 +252,14 @@ class _WarpCountryPageState extends State<WarpCountryPage>
     } catch (e) {
       provisionError = e is StateError ? e.message : e.toString();
     }
+    if (!current()) return;
     syncVisiblePoll();
     try {
       final probes = await _client.startPing(country: code);
-      if (!mounted) return;
+      if (!current()) return;
       setState(() => _probes = probes);
     } on PlatformException catch (e) {
-      if (!mounted) return;
+      if (!current()) return;
       if (e.code == 'no_ipv6') {
         setState(() => _hasIpv6 = false);
       } else {
@@ -259,15 +269,11 @@ class _WarpCountryPageState extends State<WarpCountryPage>
         setState(() => _pingError = _pingErrorText(e));
       }
     } catch (e) {
-      // The poll already showed what landed; the run just ended —
-      // but the reason is still shown.
-      if (mounted) setState(() => _pingError = e.toString());
+      if (current()) setState(() => _pingError = e.toString());
     } finally {
-      if (mounted) {
+      if (current()) {
         await _refreshProbes();
-        // Build 2217 (Low B1): re-check after the await —
-        // the guard above ran before it.
-        if (!mounted) return;
+        if (!current()) return;
         _updatePingProgress();
         setState(() {
           _pinging = false;
@@ -295,6 +301,8 @@ class _WarpCountryPageState extends State<WarpCountryPage>
   }
 
   Future<void> _cancelPing() async {
+    // Invalidate the in-flight run first (B7).
+    _pingGeneration++;
     try {
       await _client.cancelPing();
     } catch (_) {

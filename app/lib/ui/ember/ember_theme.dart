@@ -779,11 +779,17 @@ class EmberToggle extends StatelessWidget {
   /// no label. Without a name TalkBack announced every
   /// settings switch as an unnamed on/off.
   final String? label;
+
+  /// Build 2226 (Low B1): a wrapper that already dims
+  /// the whole row passes false — the central dim
+  /// stacked on the wrapper's (0.45 × 0.45).
+  final bool dimWhenDisabled;
   const EmberToggle({
     super.key,
     required this.value,
     required this.onChanged,
     this.label,
+    this.dimWhenDisabled = true,
   });
 
   @override
@@ -803,7 +809,7 @@ class EmberToggle extends StatelessWidget {
       // centrally — Mozilla/HTTPS toggles rendered
       // full-opacity orange while untappable.
       child: Opacity(
-        opacity: onChanged == null ? 0.45 : 1,
+        opacity: onChanged == null && dimWhenDisabled ? 0.45 : 1,
         child: GestureDetector(
           onTap: onChanged == null ? null : () => onChanged!(!value),
           // Build 2058 (audit §5 shared widgets): the visible knob
@@ -908,6 +914,9 @@ class EmberChip extends StatelessWidget {
   /// A slimmer chip (the V2Ray panel's protocol filter row):
   /// tighter padding, a smaller label.
   final bool compact;
+
+  /// Build 2226 (Low B1): see EmberToggle.
+  final bool dimWhenDisabled;
   const EmberChip({
     super.key,
     required this.label,
@@ -917,6 +926,7 @@ class EmberChip extends StatelessWidget {
     this.dot,
     this.compact = false,
     this.semanticsLabel,
+    this.dimWhenDisabled = true,
   });
 
   @override
@@ -993,7 +1003,7 @@ class EmberChip extends StatelessWidget {
         ),
         excludeSemantics: true,
         child: Opacity(
-          opacity: 0.45,
+          opacity: dimWhenDisabled ? 0.45 : 1,
           child: Padding(
             padding: EdgeInsets.symmetric(vertical: compact ? 13 : 11),
             child: chip,

@@ -846,10 +846,12 @@ class MapToggle extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.label,
+    this.dimWhenDisabled = true,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
+  final bool dimWhenDisabled;
 
   /// Build 2206 (rescan C1): accessible name, forwarded to
   /// [EmberToggle]. Inside a [MapSettingRow] the row merges
@@ -857,8 +859,12 @@ class MapToggle extends StatelessWidget {
   final String? label;
 
   @override
-  Widget build(BuildContext context) =>
-      EmberToggle(value: value, onChanged: onChanged, label: label);
+  Widget build(BuildContext context) => EmberToggle(
+    value: value,
+    onChanged: onChanged,
+    label: label,
+    dimWhenDisabled: dimWhenDisabled,
+  );
 }
 
 /// A value chip of the settings rows (dns.google / English):
@@ -1013,6 +1019,7 @@ class MapSettingRow extends StatelessWidget {
           value: t.value,
           onChanged: t.onChanged,
           label: label,
+          dimWhenDisabled: t.dimWhenDisabled,
         );
       } else if (t is EmberToggle && t.label == null) {
         effectiveTrailing = EmberToggle(
@@ -1020,6 +1027,7 @@ class MapSettingRow extends StatelessWidget {
           value: t.value,
           onChanged: t.onChanged,
           label: label,
+          dimWhenDisabled: t.dimWhenDisabled,
         );
       }
     }

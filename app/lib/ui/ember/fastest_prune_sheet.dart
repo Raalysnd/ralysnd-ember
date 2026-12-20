@@ -163,6 +163,9 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                 FastestPruneState.noResults => _NotReadyBody(
                   text: AppLocalizations.of(context)
                       .emberFastestPruneSheetNoTestResultsYet,
+                  // Build 2226 (Low B2): empty scope —
+                  // Run Test All shows disabled, not live.
+                  runTestAllEnabled: plan.scopeTotal > 0,
                   onRunTestAll: widget.onRunTestAll == null
                       ? null
                       : () async {
@@ -175,6 +178,7 @@ class _FastestPruneSheetState extends State<FastestPruneSheet> {
                     plan,
                     AppLocalizations.of(context),
                   ),
+                  runTestAllEnabled: plan.scopeTotal > 0,
                   onRunTestAll: widget.onRunTestAll == null
                       ? null
                       : () async {
@@ -345,10 +349,15 @@ class _ReadyBody extends StatelessWidget {
 /// A non-ready state's body: the reason, and Run Test All when
 /// the caller offers it.
 class _NotReadyBody extends StatelessWidget {
-  const _NotReadyBody({required this.text, required this.onRunTestAll});
+  const _NotReadyBody({
+    required this.text,
+    required this.onRunTestAll,
+    this.runTestAllEnabled = true,
+  });
 
   final String text;
   final Future<void> Function()? onRunTestAll;
+  final bool runTestAllEnabled;
 
   @override
   Widget build(BuildContext context) => Column(
@@ -365,7 +374,7 @@ class _NotReadyBody extends StatelessWidget {
         EmberButton(
           label: AppLocalizations.of(context).emberFastestPruneSheetRunTestAll,
           icon: Icons.speed_rounded,
-          onTap: () => onRunTestAll!(),
+          onTap: runTestAllEnabled ? () => onRunTestAll!() : null,
         ),
       ],
     ],

@@ -56,12 +56,18 @@ Widget settingsToggle({
   required String label,
   required bool value,
   required ValueChanged<bool>? onChanged,
+  bool dimWhenDisabled = true,
 }) => Platform.isAndroid
     // Build 2207 (rescan 2206 C-1): the row's name rides
     // on the switch itself — the _Row text is a separate
     // semantics node, so an unlabeled toggle announced
     // as a bare "switch, on/off" to TalkBack.
-    ? MapToggle(value: value, onChanged: onChanged, label: label)
+    ? MapToggle(
+        value: value,
+        onChanged: onChanged,
+        label: label,
+        dimWhenDisabled: dimWhenDisabled,
+      )
     : Builder(
         builder: (context) => Semantics(
           label: localizeEngineMessage(AppLocalizations.of(context), (label)),
@@ -554,6 +560,7 @@ class _SettingsPageState extends State<SettingsPage> {
               child: settingsToggle(
                 label: l.connectOnStartup,
                 value: s.autoConnect,
+                dimWhenDisabled: false,
                 onChanged: s.autostart ? (v) => s.update(autoConnect: v) : null,
               ),
             ),

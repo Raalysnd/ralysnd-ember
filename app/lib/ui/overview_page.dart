@@ -680,16 +680,20 @@ class _ModeSwitch extends StatelessWidget {
               children: [
                 Icon(m.icon, size: 18, color: color),
                 const SizedBox(width: 8),
-                Text(
-                  localizeEngineMessage(
-                    AppLocalizations.of(context),
-                    (m.label),
-                  ),
-                  maxLines: 1,
-                  softWrap: false,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: color,
-                    fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+                // Build 2226 (Low B6): flexible ellipsis
+                // instead of shrink-to-fit.
+                Flexible(
+                  child: Text(
+                    localizeEngineMessage(
+                      AppLocalizations.of(context),
+                      (m.label),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: color,
+                      fontWeight: chosen ? FontWeight.w700 : FontWeight.w500,
+                    ),
                   ),
                 ),
               ],
@@ -706,107 +710,115 @@ class _ModeSwitch extends StatelessWidget {
           child: child,
         );
       }
+      // Build 2226 (Low B6): one semantics node —
+      // label, selected, enabled and onTap agree;
+      // the InkWell child is excluded.
       return Semantics(
         button: true,
+        label: localizeEngineMessage(AppLocalizations.of(context), (m.label)),
         selected: chosen,
-        enabled: onSelected != null,
+        enabled: onSelected != null && !chosen,
+        onTap: onSelected == null || chosen ? null : () => onSelected(m.value),
+        excludeSemantics: true,
         child: child,
       );
     }
 
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: AnimatedOpacity(
-        opacity: onSelected == null ? 0.6 : 1,
-        duration: const Duration(milliseconds: 150),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: p.card,
-            shape: StadiumBorder(side: BorderSide(color: p.cardBorder)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            // The row is as wide as its widest mode times their number
-            // (each mode Expanded under IntrinsicWidth), so the pill is one
-            // mode wide wherever it is.
-            child: IntrinsicWidth(
-              child: Stack(
-                children: [
-                  if (index >= 0)
-                    Positioned.fill(
-                      child: AnimatedAlign(
-                        alignment: AlignmentDirectional(
-                          n == 1 ? 0 : -1 + 2 * index / (n - 1),
-                          0,
-                        ),
-                        duration: still
-                            ? Duration.zero
-                            : const Duration(milliseconds: 240),
-                        curve: Curves.easeOutCubic,
-                        child: FractionallySizedBox(
-                          widthFactor: 1 / n,
-                          heightFactor: 1,
-                          child: DecoratedBox(
-                            decoration: ShapeDecoration(
-                              color: accent.withValues(alpha: 0.2),
-                              shape: StadiumBorder(
-                                side: BorderSide(
-                                  color: accent.withValues(alpha: 0.35),
-                                ),
+    // Build 2226 (Low B6): no shrink-to-fit —
+    // it scaled the 48dp target and text below
+    // the floor at narrow width / large font.
+    // Options flex and ellipsise instead; the
+    // disabled dim is the standard 0.45.
+    return AnimatedOpacity(
+      opacity: onSelected == null ? 0.45 : 1,
+      duration: const Duration(milliseconds: 150),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: p.card,
+          shape: StadiumBorder(side: BorderSide(color: p.cardBorder)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          // The row is as wide as its widest mode times their number
+          // (each mode Expanded under IntrinsicWidth), so the pill is one
+          // mode wide wherever it is.
+          child: IntrinsicWidth(
+            child: Stack(
+              children: [
+                if (index >= 0)
+                  Positioned.fill(
+                    child: AnimatedAlign(
+                      alignment: AlignmentDirectional(
+                        n == 1 ? 0 : -1 + 2 * index / (n - 1),
+                        0,
+                      ),
+                      duration: still
+                          ? Duration.zero
+                          : const Duration(milliseconds: 240),
+                      curve: Curves.easeOutCubic,
+                      child: FractionallySizedBox(
+                        widthFactor: 1 / n,
+                        heightFactor: 1,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: accent.withValues(alpha: 0.2),
+                            shape: StadiumBorder(
+                              side: BorderSide(
+                                color: accent.withValues(alpha: 0.35),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  // A line between two modes, so each reads as a button of
-                  // its own; none beside the pill, which marks its mode.
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: Row(
-                        children: [
-                          for (var i = 0; i < n; i++)
-                            Expanded(
-                              child: Align(
-                                alignment: AlignmentDirectional.centerEnd,
-                                child: i == n - 1
-                                    ? null
-                                    : AnimatedOpacity(
-                                        opacity: i == index || i + 1 == index
-                                            ? 0
-                                            : 1,
-                                        duration: still
-                                            ? Duration.zero
-                                            : const Duration(milliseconds: 180),
-                                        child: Container(
-                                          width: 1.2,
-                                          height: 22,
-                                          decoration: BoxDecoration(
-                                            color: p.muted.withValues(
-                                              alpha: 0.45,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              1,
-                                            ),
+                  ),
+                // A line between two modes, so each reads as a button of
+                // its own; none beside the pill, which marks its mode.
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < n; i++)
+                          Expanded(
+                            child: Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: i == n - 1
+                                  ? null
+                                  : AnimatedOpacity(
+                                      opacity: i == index || i + 1 == index
+                                          ? 0
+                                          : 1,
+                                      duration: still
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 180),
+                                      child: Container(
+                                        width: 1.2,
+                                        height: 22,
+                                        decoration: BoxDecoration(
+                                          color: p.muted.withValues(
+                                            alpha: 0.45,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            1,
                                           ),
                                         ),
                                       ),
-                              ),
+                                    ),
                             ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Material(
-                    type: MaterialType.transparency,
-                    child: Row(
-                      children: [
-                        for (final m in modes) Expanded(child: option(m)),
+                          ),
                       ],
                     ),
                   ),
-                ],
-              ),
+                ),
+                Material(
+                  type: MaterialType.transparency,
+                  child: Row(
+                    children: [
+                      for (final m in modes) Expanded(child: option(m)),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ),

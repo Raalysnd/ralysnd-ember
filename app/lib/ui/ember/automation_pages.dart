@@ -258,6 +258,7 @@ class _FallbackChainPageState extends State<FallbackChainPage> {
                                     )),
                                   ),
                                   selected: s.fallbackChain.contains(m),
+                                  dimWhenDisabled: false,
                                   enabled:
                                       !(s.fallbackChain.contains(m) &&
                                           s.fallbackChain.length <= 1),
@@ -377,6 +378,7 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                           .emberAutomationPagesConnectsWhenTheApp,
                       trailing: MapToggle(
                         value: s.autoConnectOnBoot,
+                        dimWhenDisabled: false,
                         onChanged: s.emberAutoConnect
                             ? (v) {
                                 s.update(autoConnectOnBoot: v);
@@ -392,6 +394,7 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                           .emberAutomationPagesAWiFiNetwork,
                       trailing: MapToggle(
                         value: s.autoConnectOnUntrustedWifi,
+                        dimWhenDisabled: false,
                         onChanged: s.emberAutoConnect
                             ? (v) {
                                 s.update(autoConnectOnUntrustedWifi: v);
@@ -408,6 +411,7 @@ class _AutoConnectPageState extends State<AutoConnectPage> {
                       divider: false,
                       trailing: MapToggle(
                         value: s.autoConnectOnNetworkChange,
+                        dimWhenDisabled: false,
                         onChanged: s.emberAutoConnect
                             ? (v) {
                                 s.update(autoConnectOnNetworkChange: v);

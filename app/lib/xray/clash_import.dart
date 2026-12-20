@@ -89,6 +89,50 @@ int _i(Map<String, dynamic> m, String key, [int fallback = 0]) {
   return int.tryParse(v?.toString() ?? '') ?? fallback;
 }
 
+/// Build 2226 (Low A3): a present port, strictly —
+/// fractional 443.5 truncated to 443 before.
+int? _strictPort(Object? v) {
+  final int? parsed;
+  if (v is int) {
+    parsed = v;
+  } else if (v is num) {
+    parsed = v == v.toInt() ? v.toInt() : null;
+  } else if (v is String) {
+    parsed = int.tryParse(v.trim());
+  } else {
+    parsed = null;
+  }
+  return (parsed != null && parsed >= 1 && parsed <= 65535) ? parsed : null;
+}
+
+bool _portPresent(Object? v) => v != null && !(v is String && v.trim().isEmpty);
+
+bool _validPbk(String v) {
+  if (v.isEmpty) return false;
+  try {
+    return base64Url.decode(base64Url.normalize(v)).length == 32;
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _validSid(String v) => RegExp(r'^(?:[0-9a-fA-F]{2}){1,8}$').hasMatch(v);
+
+String _firstValidClash(
+  Map<String, dynamic> m,
+  List<String> keys,
+  bool Function(String) valid,
+) {
+  var first = '';
+  for (final k in keys) {
+    final v = _s(m, k);
+    if (v.isEmpty) continue;
+    if (first.isEmpty) first = v;
+    if (valid(v)) return v;
+  }
+  return first;
+}
+
 /// "100 Mbps" / "100" → 100 (Hysteria2 bandwidth fields).
 int _mbps(dynamic v) {
   if (v is num) return v.toInt();
@@ -210,8 +254,12 @@ String _clashEch(Map<String, dynamic> e) {
 /// servername, hy2/tuic only sni, so a panel using
 /// the other name imported with no SNI.
 String _clashSni(Map<String, dynamic> e) {
-  final sni = _s(e, 'sni');
-  return sni.isNotEmpty ? sni : _s(e, 'servername');
+  // Build 2226 (Low A7): every serverName spelling.
+  for (final k in ['sni', 'servername', 'serverName', 'server-name', 'peer']) {
+    final v = _s(e, k);
+    if (v.isNotEmpty) return v;
+  }
+  return '';
 }
 
 /// One Clash proxy entry → a profile, or null when the
@@ -219,7 +267,7 @@ String _clashSni(Map<String, dynamic> e) {
 Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
   final type = _s(e, 'type').toLowerCase();
   final server = _s(e, 'server');
-  final port = _i(e, 'port');
+  final port = _strictPort(e['port']) ?? 0;
   Profile base(Protocol protocol) => Profile(
     id: id,
     name: _s(e, 'name'),
@@ -279,8 +327,20 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       if (reality is Map) {
         final m = reality.cast<String, dynamic>();
         p.security = 'reality';
-        p.publicKey = _s(m, 'public-key');
-        p.shortId = _s(m, 'short-id');
+        p.publicKey = _firstValidClash(m, [
+          'public-key',
+          'publicKey',
+          'pbk',
+        ], _validPbk);
+        p.shortId = _firstValidClash(m, [
+          'short-id',
+          'shortId',
+          'sid',
+        ], _validSid);
+        final rfp = _s(m, 'fingerprint').isNotEmpty
+            ? _s(m, 'fingerprint')
+            : _s(m, 'fp');
+        if (rfp.isNotEmpty) p.fingerprint = rfp;
       } else if (e['tls'] == true) {
         p.security = 'tls';
       }
@@ -314,7 +374,11 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       // Build 2198: mihomo's fingerprint on a hy2 entry
       // is the certificate pin (SHA-256), not a uTLS
       // fingerprint — it lands in tlsCertPin when valid.
-      final hyPin = _s(e, 'fingerprint');
+      final hyPin = _firstValidClash(e, [
+        'fingerprint',
+        'pinSHA256',
+        'pinnedPeerCertSha256',
+      ], isValidTlsCertPin);
       if (isValidTlsCertPin(hyPin)) p.tlsCertPin = hyPin;
       p.echConfigList = _clashEch(e);
       return p;
@@ -337,6 +401,12 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.echConfigList = _clashEch(e);
       return p;
     case 'wireguard':
+      // Build 2226 (Low A3): a present-invalid TOP
+      // port refuses — a valid peer port must not
+      // rescue it.
+      if (_portPresent(e['port']) && _strictPort(e['port']) == null) {
+        return null;
+      }
       final p = base(Protocol.wireguard);
       p.secretKey = _c(e, 'private-key');
       p.peerPublicKey = _s(e, 'public-key');
@@ -353,33 +423,32 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       final peersRaw = e['peers'];
       if (peersRaw is List) {
         for (final raw in peersRaw) {
-          if (raw is Map) {
-            final m = raw.cast<String, dynamic>();
-            if (_s(m, 'server').isNotEmpty) {
-              wgPeer = m;
-              break;
-            }
+          if (raw is! Map) continue;
+          final m = raw.cast<String, dynamic>();
+          // Build 2226 (Low A9): first FULLY valid
+          // peer wins — an invalid first peer masked
+          // a valid later one.
+          final peerServer = _s(m, 'server');
+          final serverOk = p.address.isNotEmpty
+              ? (peerServer.isEmpty || wgEndpointHostPlausible(peerServer))
+              : wgEndpointHostPlausible(peerServer);
+          final portOk =
+              !_portPresent(m['port']) || _strictPort(m['port']) != null;
+          if (serverOk && portOk) {
+            wgPeer = m;
+            break;
           }
         }
       }
       if (wgPeer != null) {
         if (p.address.isEmpty) p.address = _s(wgPeer, 'server');
-        if (p.port < 1 || p.port > 65535) {
-          // Build 2225 (Low A3): a PRESENT invalid
-          // peer port refuses — the absent-port
-          // default must not mask it.
-          if (wgPeer['port'] != null &&
-              _i(wgPeer, 'port') != wgPeer['port'] &&
-              int.tryParse(wgPeer['port'].toString().trim()) == null) {
-            return null;
-          }
-          p.port = _i(wgPeer, 'port');
-          if (wgPeer['port'] != null && (p.port < 1 || p.port > 65535)) {
-            return null;
-          }
+        if ((p.port < 1 || p.port > 65535) && _portPresent(wgPeer['port'])) {
+          p.port = _strictPort(wgPeer['port']) ?? 0;
         }
         if (p.peerPublicKey.isEmpty) {
-          p.peerPublicKey = _s(wgPeer, 'public-key');
+          p.peerPublicKey = _s(wgPeer, 'public-key').isNotEmpty
+              ? _s(wgPeer, 'public-key')
+              : _s(wgPeer, 'publicKey');
         }
         if (p.preSharedKey.isEmpty) {
           p.preSharedKey = _c(wgPeer, 'pre-shared-key');
@@ -452,10 +521,13 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
         _s(e, 'protocol'),
         _s(e, 'network'),
       ].map((v) => v.toLowerCase()).where((v) => v.isNotEmpty);
-      if (transports.any((t) => t != 'udp' && t != 'tcp')) {
+      // Build 2226 (Low A9): first valid spelling
+      // wins; SCTP alone still refuses.
+      final validTransports = transports.where((t) => t == 'udp' || t == 'tcp');
+      if (transports.isNotEmpty && validTransports.isEmpty) {
         return null;
       }
-      if (transports.isNotEmpty) p.network = transports.first;
+      if (validTransports.isNotEmpty) p.network = validTransports.first;
       // Build 2198: a port-range entry with no single
       // port dials the range's first port instead of
       // importing port 0 (sanitized to a wrong 443).
@@ -583,6 +655,13 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // like every other route — an ABSENT port takes
   // the protocol default (the link/JSON rule); a
   // PRESENT invalid port still skips.
+  // Build 2226 (Low A3): present-invalid (incl.
+  // fractional) refuses even when a range/peer
+  // filled p.port — except Mieru's range route,
+  // where an absent single port is the shape.
+  if (_portPresent(e['port']) && _strictPort(e['port']) == null) {
+    return null;
+  }
   if (p.port < 1 || p.port > 65535) {
     final rawPort = e['port'];
     final absent =
@@ -611,8 +690,18 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
   // type; the raw mapping never read it, so every
   // Clash-imported TLS profile fell back to the core
   // default where the panel intended a pinned one.
-  final fp = _s(e, 'client-fingerprint');
-  if (fp.isNotEmpty) p.fingerprint = fp;
+  final fp = _s(e, 'client-fingerprint').isNotEmpty
+      ? _s(e, 'client-fingerprint')
+      : _s(e, 'fp');
+  if (fp.isNotEmpty && !isValidTlsCertPin(fp)) p.fingerprint = fp;
+  // Build 2226 (Low A7): pin aliases cross-type.
+  if (p.tlsCertPin.isEmpty) {
+    final pin = _firstValidClash(e, [
+      'pinSHA256',
+      'pinnedPeerCertSha256',
+    ], isValidTlsCertPin);
+    if (isValidTlsCertPin(pin)) p.tlsCertPin = pin;
+  }
   // Build 2223 (Low A9): cipher suites cross-type
   // like the fingerprint — a hy2/socks/http entry
   // carrying cs dropped it whole.
@@ -675,8 +764,12 @@ Profile? clashEntryToProfile(Map<String, dynamic> e, String id) {
       (p.protocol == Protocol.vmess || p.protocol == Protocol.trojan)) {
     final m = reality.cast<String, dynamic>();
     p.security = 'reality';
-    p.publicKey = _s(m, 'public-key');
-    p.shortId = _s(m, 'short-id');
+    p.publicKey = _firstValidClash(m, [
+      'public-key',
+      'publicKey',
+      'pbk',
+    ], _validPbk);
+    p.shortId = _firstValidClash(m, ['short-id', 'shortId', 'sid'], _validSid);
   }
   return sanitizeImportedProfile(p);
 }

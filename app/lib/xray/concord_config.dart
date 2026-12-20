@@ -602,7 +602,7 @@ String? concordConfigError(Profile p) {
         '${p.protocol.label} profiles';
   }
   if (sec == 'reality') {
-    if (p.publicKey.isEmpty) {
+    if (p.publicKey.trim().isEmpty) {
       return 'a REALITY profile needs its public key';
     }
     // Concord validates the key/short-id at parse and
@@ -611,7 +611,9 @@ String? concordConfigError(Profile p) {
     // fallback is the normal engine, not a dead start.
     var keyOk = false;
     try {
-      keyOk = base64Url.decode(base64Url.normalize(p.publicKey)).length == 32;
+      keyOk =
+          base64Url.decode(base64Url.normalize(p.publicKey.trim())).length ==
+          32;
     } catch (_) {
       keyOk = false;
     }
@@ -1184,7 +1186,8 @@ List<String> _proxyLines(
   // host is a Host header, not a server name (the Xray
   // builder falls back to the address, and so does
   // Concord when servername/sni is absent).
-  final sni = p.sni;
+  // Build 2226 (Low A8): padded sni/pbk trim.
+  final sni = p.sni.trim();
   final pin = _pin(p);
   final fp = _clientFingerprint(p);
 
@@ -1230,8 +1233,8 @@ List<String> _proxyLines(
   void addReality() {
     if (sec != 'reality') return;
     lines.add('    reality-opts:');
-    lines.add('      public-key: ${_q(p.publicKey)}');
-    if (p.shortId.isNotEmpty) {
+    lines.add('      public-key: ${_q(p.publicKey.trim())}');
+    if (p.shortId.trim().isNotEmpty) {
       lines.add('      short-id: ${_q(p.shortId.trim())}');
     }
   }

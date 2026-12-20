@@ -424,6 +424,13 @@ jobs:
       - name: Gate (CI-built native provenance manifest)
         run: python3 scripts/check-native-provenance.py
 
+      # Build 2226 (rescan 2225 Low D1): sync drift
+      # guard — the provenance gate/script must not
+      # be reverted by a src2 sync, and no stray
+      # app/xray geo data may ride the tree.
+      - name: Gate (sync drift)
+        run: python3 scripts/check-sync-drift.py
+
       # Build 2205 (scan finding 30): libhevbridge.so's
       # DT_SONAME is upstream's "libhev-socks5-tunnel.so" —
       # the SAME SONAME as wgtunnel's build shipped beside

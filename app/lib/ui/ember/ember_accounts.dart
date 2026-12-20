@@ -296,13 +296,12 @@ class _RotationToggleState extends State<_RotationToggle> {
   // the toggle renders neutral and disabled (dimmed, OFF
   // position, no tap) instead of claiming ON with
   // `_enabled ?? true`; the real value takes over once known.
-  Widget build(BuildContext context) => Opacity(
-    opacity: _enabled == null ? 0.5 : 1,
-    child: EmberToggle(
-      label: AppLocalizations.of(context).autoRotation,
-      value: _enabled ?? false,
-      onChanged: _enabled == null ? null : _set,
-    ),
+  // Build 2226 (Low B1): no wrapper dim — the
+  // toggle's central dim is the one dim.
+  Widget build(BuildContext context) => EmberToggle(
+    label: AppLocalizations.of(context).autoRotation,
+    value: _enabled ?? false,
+    onChanged: _enabled == null ? null : _set,
   );
 }
 
@@ -2359,6 +2358,7 @@ Future<void> showAddSubscriptionSheet(
                 ),
                 const SizedBox(height: 13),
                 TextField(
+                  enabled: !busy,
                   controller: url,
                   style: Ember.body,
                   textDirection: TextDirection.ltr,
@@ -2367,6 +2367,7 @@ Future<void> showAddSubscriptionSheet(
                 ),
                 const SizedBox(height: 10),
                 TextField(
+                  enabled: !busy,
                   controller: name,
                   style: Ember.body,
                   decoration: emberField(context, l.subNameHint),
@@ -2394,6 +2395,7 @@ Future<void> showAddSubscriptionSheet(
                 ),
                 if (showAdvanced) ...[
                   TextField(
+                    enabled: !busy,
                     controller: hwid,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,
@@ -2405,6 +2407,7 @@ Future<void> showAddSubscriptionSheet(
                   ),
                   const SizedBox(height: 10),
                   TextField(
+                    enabled: !busy,
                     controller: fallbackUrl,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,
@@ -2417,6 +2420,7 @@ Future<void> showAddSubscriptionSheet(
                   ),
                   const SizedBox(height: 10),
                   TextField(
+                    enabled: !busy,
                     controller: headers,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,
@@ -2430,6 +2434,7 @@ Future<void> showAddSubscriptionSheet(
                     ),
                   ),
                   TextField(
+                    enabled: !busy,
                     controller: certPin,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,
@@ -2444,6 +2449,7 @@ Future<void> showAddSubscriptionSheet(
                   // resolver address; used only while the
                   // Provider DNS switch (Settings) is on.
                   TextField(
+                    enabled: !busy,
                     controller: dns,
                     style: Ember.body,
                     textDirection: TextDirection.ltr,

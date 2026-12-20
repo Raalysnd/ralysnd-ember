@@ -755,7 +755,7 @@ void main() {
         contains('PUBLIC KEY'),
       );
       final kt = _kt();
-      expect(kt, contains('PRIVATE[ \\\\t]+KEY'));
+      expect(kt, contains(r'PRIVATE[ \t]+KEY'));
       expect(kt, contains('<redacted-key>'));
     });
   });

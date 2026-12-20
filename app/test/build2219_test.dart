@@ -203,7 +203,7 @@ void main() {
   group('Low B1-B3 UI', () {
     test('balancer-reserve checkbox guards setSheetState', () {
       final accounts = _src('ui/ember/ember_accounts.dart');
-      final at = accounts.indexOf('Low B1');
+      final at = accounts.indexOf('Low B1): the sheet is');
       expect(at, greaterThan(0));
       expect(
         accounts.substring(at, at + 500),
@@ -439,11 +439,11 @@ void main() {
     });
   });
 
-  test('pubspec is 2.2.0+2225', () {
+  test('pubspec is 2.2.0+2226', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2225'),
+      contains('version: 2.2.0+2226'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2225'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2226'"));
   });
 }

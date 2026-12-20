@@ -253,6 +253,15 @@ Profile sanitizeImportedProfile(Profile p) {
   p.headerType = p.headerType.trim().toLowerCase();
   p.mode = p.mode.trim().toLowerCase();
   p.flow = p.flow.trim().toLowerCase();
+  // Build 2226 (Low A8): padded address/sni/fp/
+  // pbk/sid trim at the boundary — none is an
+  // exact-text field, and a padded value dialled
+  // nothing (Concord emitted it verbatim too).
+  p.address = p.address.trim();
+  p.sni = p.sni.trim();
+  p.fingerprint = p.fingerprint.trim();
+  p.publicKey = p.publicKey.trim();
+  p.shortId = p.shortId.trim();
   p.congestionControl = p.congestionControl.trim().toLowerCase();
   p.udpRelayMode = p.udpRelayMode.trim().toLowerCase();
   p.muxOverride = p.muxOverride.trim().toLowerCase();
@@ -457,16 +466,15 @@ Profile sanitizeImportedProfile(Profile p) {
 /// values are real IPv4, IPv6 groups/embedded IPv4
 /// real, zone a single non-empty %name.
 bool wgEndpointHostPlausible(String host) {
+  // Build 2226 (Low A5): dead IPv6 shapes and
+  // over-long labels reject — ':::', '1:::2',
+  // single-colon edges, the unspecified '::',
+  // a zone on a non-link-local address, an
+  // underscore hostname, leading-zero IPv4 and a
+  // >63-char label all imported as endpoints that
+  // can never dial.
   if (host.isEmpty || host.length > 253) return false;
-  if (!RegExp(r'^[A-Za-z0-9._:%-]+$').hasMatch(host)) return false;
-  // Build 2224 (Low A5): 'host..example' and a
-  // numeric-dotted non-address (999.1.1.1) reject;
-  // an embedded-IPv4 IPv6 (::ffff:1.2.3.4) accepts
-  // with real octets only.
   if (host.contains(':')) {
-    // Build 2225 (Low A6): the zone is ONE % with a
-    // real name — 'fe80::1%' (empty zone) and
-    // 'fe80::1%a%b' passed and dialled nothing.
     final zoneParts = host.split('%');
     if (zoneParts.length > 2) return false;
     if (zoneParts.length == 2 &&
@@ -474,34 +482,68 @@ bool wgEndpointHostPlausible(String host) {
       return false;
     }
     final addr = zoneParts.first;
-    if ('::'.allMatches(addr).length > 1) return false;
+    if (addr.contains(':::')) return false;
+    final compressions = '::'.allMatches(addr).length;
+    if (compressions > 1) return false;
+    // A single leading/trailing colon is not an
+    // address (only the '::' compression may edge).
+    if ((addr.startsWith(':') && !addr.startsWith('::')) ||
+        (addr.endsWith(':') && !addr.endsWith('::'))) {
+      return false;
+    }
+    if (addr == '::') return false; // unspecified
     final groups = addr.split(':');
-    var groupCount = groups.length;
-    if (groups.last.contains('.')) {
-      final octets = groups.last.split('.');
-      if (octets.length != 4 ||
-          octets.any(
-            (o) => !RegExp(r'^\d{1,3}$').hasMatch(o) || int.parse(o) > 255,
-          )) {
+    var explicit = 0;
+    for (var i = 0; i < groups.length; i++) {
+      final g = groups[i];
+      if (g.isEmpty) continue;
+      if (g.contains('.')) {
+        // Embedded IPv4 only as the final 32 bits,
+        // strict octets (no leading zeros).
+        if (i != groups.length - 1) return false;
+        final octets = g.split('.');
+        if (octets.length != 4 ||
+            octets.any(
+              (o) =>
+                  !RegExp(r'^(0|[1-9]\d{0,2})$').hasMatch(o) ||
+                  int.parse(o) > 255,
+            )) {
+          return false;
+        }
+        explicit += 2;
+      } else {
+        if (!RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g)) return false;
+        explicit += 1;
+      }
+    }
+    if (compressions == 0 && explicit != 8) return false;
+    if (compressions == 1 && explicit > 7) return false;
+    if (zoneParts.length == 2) {
+      // A zone only means something on link-local.
+      final first = groups.firstWhere((g) => g.isNotEmpty, orElse: () => '');
+      final firstVal = int.tryParse(first, radix: 16);
+      if (addr.startsWith('::') ||
+          firstVal == null ||
+          (firstVal & 0xffc0) != 0xfe80) {
         return false;
       }
-      groupCount += 1;
-      groups[groups.length - 1] = '0';
     }
-    if (!addr.contains('::') && groupCount != 8) return false;
-    if (groupCount < 3 || groupCount > 8) return false;
-    return groups.every(
-      (g) => g.isEmpty || RegExp(r'^[0-9A-Fa-f]{1,4}$').hasMatch(g),
-    );
+    return true;
   }
   if (host.contains('%')) return false;
+  if (!RegExp(r'^[A-Za-z0-9.-]+$').hasMatch(host)) return false;
   final labels = host.split('.');
-  if (labels.any((l) => l.isEmpty || l.startsWith('-') || l.endsWith('-'))) {
+  if (labels.any(
+    (l) => l.isEmpty || l.length > 63 || l.startsWith('-') || l.endsWith('-'),
+  )) {
     return false;
   }
   if (labels.every((l) => RegExp(r'^\d+$').hasMatch(l))) {
     return labels.length == 4 &&
-        labels.every((l) => l.length <= 3 && int.parse(l) <= 255);
+        labels.every(
+          (l) =>
+              RegExp(r'^(0|[1-9]\d{0,2})$').hasMatch(l) && int.parse(l) <= 255,
+        );
   }
   return true;
 }

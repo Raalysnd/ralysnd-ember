@@ -214,23 +214,26 @@ class _MozillaServersState extends State<_MozillaServers> {
   /// never a fabricated number.
   Future<void> _pingMozilla() async {
     if (_pinging) return;
-    if (_locations.isEmpty) {
-      await _load();
-      if (!mounted) return;
-      if (_locations.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              AppLocalizations.of(context).emberServersCouldNotLoadLocations,
-            ),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-        return;
-      }
-    }
+    // Build 2226 (Low B4): busy BEFORE the load —
+    // the button read idle and a double-tap
+    // re-entered while locations loaded.
     setState(() => _pinging = true);
     try {
+      if (_locations.isEmpty) {
+        await _load();
+        if (!mounted) return;
+        if (_locations.isEmpty) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                AppLocalizations.of(context).emberServersCouldNotLoadLocations,
+              ),
+              duration: const Duration(seconds: 5),
+            ),
+          );
+          return;
+        }
+      }
       final list = await widget.core.call(
         (api) => api.pingLocations([for (final l in _locations) l.code]),
       );
@@ -928,12 +931,27 @@ class _V2rayServersState extends State<_V2rayServers> {
 
   bool get _selecting => _multiSel.isNotEmpty;
 
+  /// Build 2226 (Low B5): batch actions are busy-
+  /// guarded — double Delete/Star/Test and
+  /// selection changes mid-flight are refused.
+  bool _multiBusy = false;
+
   List<Profile> get _multiProfiles =>
       widget.xray.profiles.where((p) => _multiSel.contains(p.id)).toList();
 
   Future<void> _multiDelete() async {
+    if (_multiBusy) return;
     final targets = _multiProfiles;
     if (targets.isEmpty) return;
+    setState(() => _multiBusy = true);
+    try {
+      await _multiDeleteInner(targets);
+    } finally {
+      if (mounted) setState(() => _multiBusy = false);
+    }
+  }
+
+  Future<void> _multiDeleteInner(List<Profile> targets) async {
     final ok = await showEmberConfirm(
       context,
       title: AppLocalizations.of(context)
@@ -968,14 +986,26 @@ class _V2rayServersState extends State<_V2rayServers> {
   }
 
   Future<void> _multiTest() async {
-    for (final p in _multiProfiles) {
-      await widget.xray.testDelay(p);
+    if (_multiBusy) return;
+    setState(() => _multiBusy = true);
+    try {
+      for (final p in _multiProfiles) {
+        await widget.xray.testDelay(p);
+      }
+    } finally {
+      if (mounted) setState(() => _multiBusy = false);
     }
   }
 
   Future<void> _multiStar() async {
-    for (final p in _multiProfiles) {
-      if (!p.starred) await widget.xray.toggleStarred(p);
+    if (_multiBusy) return;
+    setState(() => _multiBusy = true);
+    try {
+      for (final p in _multiProfiles) {
+        if (!p.starred) await widget.xray.toggleStarred(p);
+      }
+    } finally {
+      if (mounted) setState(() => _multiBusy = false);
     }
   }
 
@@ -1419,11 +1449,22 @@ class _V2rayServersState extends State<_V2rayServers> {
               ],
             ),
           ),
-          if (members.isNotEmpty)
-            TextButton(
-              onPressed: () => unawaited(
-                _pingGroup(key: keyName, members: members, record: record),
-              ),
+          // Build 2226 (Low B3): Ping shows DISABLED
+          // when the filter leaves no members — it
+          // vanished, reading as no ping at all. A
+          // running ping keeps its Stop.
+          Opacity(
+            opacity: members.isEmpty && _pingGroupKey != keyName ? 0.45 : 1,
+            child: TextButton(
+              onPressed: members.isEmpty && _pingGroupKey != keyName
+                  ? null
+                  : () => unawaited(
+                      _pingGroup(
+                        key: keyName,
+                        members: members,
+                        record: record,
+                      ),
+                    ),
               style: TextButton.styleFrom(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
                 minimumSize: const Size(48, 48),
@@ -1438,6 +1479,7 @@ class _V2rayServersState extends State<_V2rayServers> {
                 style: _headerActionStyle,
               ),
             ),
+          ),
         ],
       ),
     );
@@ -1993,8 +2035,15 @@ class _V2rayServersState extends State<_V2rayServers> {
                             );
                             return _groupPingCard(
                               keyName: _subGroupKey(sub),
+                              // Build 2226 (Low B3): the count
+                              // is the FILTERED count Ping
+                              // will test (filtered/total
+                              // while a filter narrows it).
                               title:
-                                  '${sub.name} · ${latDigits((_bySubCache[sub.id] ?? const []).length)}',
+                                  members.length ==
+                                      (_bySubCache[sub.id] ?? const []).length
+                                  ? '${sub.name} · ${latDigits(members.length)}'
+                                  : '${sub.name} · ${latDigits(members.length)}/${latDigits((_bySubCache[sub.id] ?? const []).length)}',
                               // Build 2205 (scan 90): Ping
                               // tests the FILTERED members
                               // the user sees, not the whole
@@ -2021,8 +2070,9 @@ class _V2rayServersState extends State<_V2rayServers> {
                           final members = _shown(_looseCache);
                           return _groupPingCard(
                             keyName: _manualGroupKey,
-                            title:
-                                '${l.manualConfigsGroup} · ${latDigits(_looseCache.length)}',
+                            title: members.length == _looseCache.length
+                                ? '${l.manualConfigsGroup} · ${latDigits(members.length)}'
+                                : '${l.manualConfigsGroup} · ${latDigits(members.length)}/${latDigits(_looseCache.length)}',
                             members: members,
                             summary: _pingSummaryCached(
                               _manualGroupKey,
@@ -2175,19 +2225,25 @@ class _V2rayServersState extends State<_V2rayServers> {
                             ),
                             const Spacer(),
                             TextButton(
-                              onPressed: () => unawaited(_multiTest()),
+                              onPressed: _multiBusy
+                                  ? null
+                                  : () => unawaited(_multiTest()),
                               child: Text(
                                 AppLocalizations.of(context).emberServersTest,
                               ),
                             ),
                             TextButton(
-                              onPressed: () => unawaited(_multiStar()),
+                              onPressed: _multiBusy
+                                  ? null
+                                  : () => unawaited(_multiStar()),
                               child: Text(
                                 AppLocalizations.of(context).emberServersStar,
                               ),
                             ),
                             TextButton(
-                              onPressed: () => unawaited(_multiDelete()),
+                              onPressed: _multiBusy
+                                  ? null
+                                  : () => unawaited(_multiDelete()),
                               child: Text(
                                 AppLocalizations.of(context).emberServersDelete,
                                 style: TextStyle(color: Ember.red),
@@ -2200,7 +2256,9 @@ class _V2rayServersState extends State<_V2rayServers> {
                                 (AppLocalizations.of(context)
                                     .emberServersClearSelection),
                               ),
-                              onTap: () => setState(_multiSel.clear),
+                              onTap: _multiBusy
+                                  ? null
+                                  : () => setState(_multiSel.clear),
                               excludeSemantics: true,
                               child: IconButton(
                                 tooltip: AppLocalizations.of(context)
@@ -2210,7 +2268,9 @@ class _V2rayServersState extends State<_V2rayServers> {
                                   size: 18,
                                   color: MapUi.dim,
                                 ),
-                                onPressed: () => setState(_multiSel.clear),
+                                onPressed: _multiBusy
+                                    ? null
+                                    : () => setState(_multiSel.clear),
                               ),
                             ),
                           ],
@@ -2317,10 +2377,16 @@ class _V2rayServersState extends State<_V2rayServers> {
                       xray: xray,
                       multiSelect: _selecting,
                       multiSelected: _multiSel,
-                      onToggleMulti: (p) => setState(() {
-                        if (!_multiSel.remove(p.id)) _multiSel.add(p.id);
-                      }),
-                      onEnterMulti: (p) => setState(() => _multiSel.add(p.id)),
+                      onToggleMulti: (p) {
+                        if (_multiBusy) return;
+                        setState(() {
+                          if (!_multiSel.remove(p.id)) _multiSel.add(p.id);
+                        });
+                      },
+                      onEnterMulti: (p) {
+                        if (_multiBusy) return;
+                        setState(() => _multiSel.add(p.id));
+                      },
                     ),
                     childCount: items.length,
                   ),
