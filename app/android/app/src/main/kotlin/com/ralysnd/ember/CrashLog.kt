@@ -219,7 +219,7 @@ object CrashLog {
         // Build 2220 (rescan 2219 Low C2): keyword-then
         // wrapper/comma/dash separators — Dart mirror.
         val keywordThenSep =
-            "(?:[`)\]}]*\\s*[,;]\\s+|[`)\]}]*\\s+[-—–]\\s+|[`)\]}]*\\s+(?:is\\s+)?)"
+            "(?:[`)\\]}]*\\s*[,;]\\s+|[`)\\]}]*\\s+[-—–]\\s+|[`)\\]}]*\\s+(?:is\\s+)?)"
         // Build 2217 (Medium C1): nested array/object
         // values, brackets inside strings — Dart mirror.
         // Build 2218 (Low C3): the single-quoted string
