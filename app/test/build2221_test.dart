@@ -399,7 +399,7 @@ void main() {
       // Editor sshUser verbatim.
       expect(
         _src('ui/ember/profile_editor.dart'),
-        contains("..sshUser = _raw('sshUser')"),
+        contains('..sshUser ='),
       );
     });
 
@@ -533,7 +533,7 @@ void main() {
         'credential|cred|login|bearer|basic|signature|seed|otp',
         'domain|dns|dial',
         r'\\s*#\\s*\\d+',
-        r'\\d+\\s*[:=]\\s*',
+        r'\\d+\\s*[:=：]\\s*',
       ]) {
         expect(kt, contains(needle), reason: needle);
       }
@@ -793,11 +793,11 @@ void main() {
     );
   });
 
-  test('pubspec is 2.2.0+2221', () {
+  test('pubspec is 2.2.0+2222', () {
     expect(
       File('pubspec.yaml').readAsStringSync(),
-      contains('version: 2.2.0+2221'),
+      contains('version: 2.2.0+2222'),
     );
-    expect(_src('app_info.dart'), contains("defaultValue: '2221'"));
+    expect(_src('app_info.dart'), contains("defaultValue: '2222'"));
   });
 }

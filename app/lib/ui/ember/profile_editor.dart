@@ -592,7 +592,8 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
       ..tlsCertPin = _v('tlsCertPin')
       ..plugin = _v('plugin')
       ..secretKey = _raw('secretKey')
-      ..sshUser = _raw('sshUser') // 2221 Low A3: verbatim credential
+      ..sshUser =
+          _raw('sshUser') // 2221 Low A3: verbatim credential
       ..sshPassword = _raw('sshPassword')
       ..sshPrivateKey = _v('sshPrivateKey')
       ..sshPrivateKeyPassphrase = _raw('sshPrivateKeyPassphrase')
@@ -807,7 +808,12 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             : null);
   }
 
-  Future<void> _saveInner() async {
+  /// Build 2222 (rescan 2221 Low B1): returns whether
+  /// the save landed, and [pop] is optional — the
+  /// editor's Connect saves first (unsaved edits were
+  /// silently ignored: it connected the STORED
+  /// profile) and must stay on the page to connect.
+  Future<bool> _saveInner({bool pop = true}) async {
     final l = AppLocalizations.of(context);
     // Build 2092 (item 3): validate the numeric fields as
     // typed, before _readBack's fallbacks can rewrite them.
@@ -821,7 +827,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: const Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     _readBack();
     // Build 2075: Tailscale joins WireGuard here — it has
@@ -835,7 +841,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         !(_p.protocol == Protocol.socks && _p.addressMode == 'gateway')) {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(l.addressRequired)));
-      return;
+      return false;
     }
     // Build 2095 (whole-app journey audit #48): a WireGuard
     // config without its private key, the peer key or the
@@ -857,7 +863,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // Build 2074 (audit item 21): an out-of-range port refuses
     // the save with the valid range named — it used to be
@@ -872,7 +878,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // Build 2045: a subscription profile's name belongs to the
     // provider — the next refresh recreates it from the link, so
@@ -932,7 +938,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: const Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // The VLESS Encryption value (build 2046) must be a string
     // the bundled core accepts — saving a malformed one would
@@ -953,7 +959,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // The certificate pin (build 2047) must be one or more
     // SHA-256 hashes the bundled core accepts — saving a
@@ -971,7 +977,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // A pin-shaped fingerprint is a certificate pin, not a uTLS
     // name (build 2057, audit F-M15): the core's TLSConfig.Build
@@ -988,7 +994,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: const Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // The unencrypted warning (build 2030): the patched core
     // accepts a VLESS/Trojan profile with no TLS where the
@@ -1011,7 +1017,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
           duration: Duration(seconds: 6),
         ),
       );
-      return;
+      return false;
     }
     // The finalmask text must at least be a JSON object
     // (build 2030); the core check below judges the rest.
@@ -1031,7 +1037,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             duration: Duration(seconds: 6),
           ),
         );
-        return;
+        return false;
       }
     }
     // Stage A save gate (2026): a shaped config must be accepted
@@ -1102,7 +1108,7 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
             ),
           );
         }
-        return;
+        return false;
       }
     }
     // Build 2097 (post-2096 audit C-L15): editor saves run
@@ -1125,7 +1131,8 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
     } else {
       await widget.xray.updateProfile(_p);
     }
-    if (mounted) Navigator.of(context).pop();
+    if (pop && mounted) Navigator.of(context).pop();
+    return true;
   }
 
   /// Build 2198: the plugin note under the Shadowsocks
@@ -1361,9 +1368,21 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
         await xray.disconnect();
         return;
       }
-      xray.select(_p);
-      if (_p.protocol == Protocol.wireguard) {
-        await xray.connectWireGuardWithFallback(_p);
+      // Build 2222 (Low B1): save first, then connect
+      // the saved profile — the chip is labelled
+      // Save & Connect, and a refused save (the
+      // snackbar already said why) connects nothing
+      // instead of silently dialling the stored copy.
+      if (widget.existing != null) {
+        final savedOk = await _saveInner(pop: false);
+        if (!savedOk || !mounted) return;
+      } else {
+        _readBack();
+      }
+      final target = _savedProfile ?? _p;
+      xray.select(target);
+      if (target.protocol == Protocol.wireguard) {
+        await xray.connectWireGuardWithFallback(target);
       } else {
         await xray.connect();
       }
@@ -3769,8 +3788,11 @@ class _ProfileEditorPageState extends State<ProfileEditorPage> {
                                 (connectedThis
                                     ? AppLocalizations.of(context)
                                           .emberProfileRowDisconnect
-                                    : AppLocalizations.of(context)
-                                          .connectAction),
+                                    // Build 2222 (Low B1): the
+                                    // label says what the tap
+                                    // does — saves the edits
+                                    // first, then connects.
+                                    : '${AppLocalizations.of(context).saveAction} & ${AppLocalizations.of(context).connectAction}'),
                               ),
                               selected: connectedThis,
                               // Build 2092 (item 42): inert while a

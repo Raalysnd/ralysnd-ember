@@ -789,6 +789,13 @@ class _WarpSettingsPageState extends State<WarpSettingsPage> {
                                       .emberLabelReset,
                                 );
                                 if (!confirmed) return;
+                                // Build 2222 (rescan 2221 Low
+                                // B3): the page can unmount
+                                // while the confirm dialog
+                                // is up — this setState was
+                                // the one unguarded await
+                                // tail on the page.
+                                if (!mounted) return;
                                 setState(() => _resetting = true);
                                 try {
                                   await widget.xray.resetWarpIdentity();

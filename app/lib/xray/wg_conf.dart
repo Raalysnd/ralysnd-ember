@@ -540,6 +540,15 @@ WgConfResult parseWgConf(
         (current[key] ?? '').isNotEmpty &&
         value.isNotEmpty) {
       current[key] = '${current[key]},$value';
+    } else if ((key == 'address' || key == 'dns' || key == 'allowedips') &&
+        value.isEmpty &&
+        (current[key] ?? '').isNotEmpty) {
+      // Build 2222 (rescan 2221 Low A2): an EMPTY
+      // repeated list key overwrote the accumulated
+      // value whole — an empty AllowedIPs repeat
+      // widened a split tunnel to the full-tunnel
+      // default. An empty repeat is ignored; the
+      // accumulated list stands.
     } else {
       current[key] = value;
     }

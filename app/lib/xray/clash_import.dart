@@ -395,8 +395,13 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
           'certificatePem': _s(e, 'certificate'),
         if (_s(e, 'congestion-controller').isNotEmpty)
           'quicCongestionControl': _s(e, 'congestion-controller'),
-        if (_s(e, 'client-random-prefix').isNotEmpty)
-          'clientRandomPrefix': _s(e, 'client-random-prefix'),
+        // Build 2222 (rescan 2221 Low A5): the prefix
+        // is exact text the peer matches — _s trims,
+        // so a prefix carrying edge spaces corrupted
+        // on import. Verbatim via _c, like the
+        // credential fields (2221 A3).
+        if (_c(e, 'client-random-prefix').isNotEmpty)
+          'clientRandomPrefix': _c(e, 'client-random-prefix'),
       };
       if (opts.isNotEmpty) p.trustTunnelOptions = jsonEncode(opts);
       return p;
@@ -438,7 +443,12 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.uuidOrPassword = _c(e, 'password');
       if (e['tls'] == true) {
         p.security = 'tls';
-        p.sni = _s(e, 'sni');
+        // Build 2222 (rescan 2221 Low A5): the
+        // servername alias every other TLS type
+        // reads — a panel spelling it that way
+        // imported with no SNI and failed the TLS
+        // handshake against its own proxy.
+        p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       }
       return p;
     case 'http':
@@ -447,7 +457,7 @@ Profile? _clashEntryRaw(Map<String, dynamic> e, String id) {
       p.uuidOrPassword = _c(e, 'password');
       if (e['tls'] == true) {
         p.security = 'tls';
-        p.sni = _s(e, 'sni');
+        p.sni = _s(e, 'sni').isNotEmpty ? _s(e, 'sni') : _s(e, 'servername');
       }
       return p;
     default:

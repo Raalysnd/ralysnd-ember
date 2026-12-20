@@ -265,6 +265,15 @@ Profile? _parseLinkRaw(String rawLink) {
             'pinnedPeerCertSha256',
             'allowInsecure',
             'vcn',
+            // Build 2222 (Low A1): cs + the transport
+            // set profile_codec now writes.
+            'cs',
+            'type',
+            'host',
+            'path',
+            'serviceName',
+            'headers',
+            'mode',
           }.contains(k),
         );
     if (uri != null &&
@@ -388,10 +397,14 @@ List<Profile> _mieruConfigProfiles(Map<String, dynamic> doc) {
       // domainName hid a real ipAddress ('' is not
       // null, so ?? never fell through) and the server
       // was skipped whole.
-      final domain = server['domainName']?.toString() ?? '';
+      // Build 2222 (rescan 2221 Low A4): a WHITESPACE
+      // domainName hid the ipAddress the same way the
+      // empty one did (2221 A5) — trim before the
+      // fallback, and trim the address itself.
+      final domain = (server['domainName']?.toString() ?? '').trim();
       final address = domain.isNotEmpty
           ? domain
-          : (server['ipAddress']?.toString() ?? '');
+          : (server['ipAddress']?.toString() ?? '').trim();
       if (address.isEmpty) continue;
       final bindings = server['portBindings'];
       final bindingList = bindings is List && bindings.isNotEmpty
@@ -451,6 +464,37 @@ Profile? _outboundToProfile(Map<String, dynamic> config) {
     profile.name = remarks.trim();
   }
   return profile;
+}
+
+/// Build 2222 (Low A3): a WireGuard JSON peer
+/// endpoint as (host, port), or null when malformed
+/// (empty, unclosed bracket, an explicit port that
+/// is not 1–65535, a stray tail). No port defaults
+/// to 51820 — '[2001:db8::1]', a bare IPv6 and a
+/// bare hostname alike (2221 A4).
+(String, int)? _wgJsonEndpoint(String endpoint) {
+  bool validPort(int? v) => v != null && v >= 1 && v <= 65535;
+  if (endpoint.isEmpty) return null;
+  if (endpoint.startsWith('[')) {
+    final close = endpoint.indexOf(']');
+    if (close <= 1) return null;
+    final host = unbracketedHost(endpoint.substring(1, close));
+    if (host.isEmpty) return null;
+    final tail = endpoint.substring(close + 1);
+    if (tail.isEmpty) return (host, 51820);
+    if (!tail.startsWith(':')) return null;
+    final port = int.tryParse(tail.substring(1));
+    return validPort(port) ? (host, port!) : null;
+  }
+  if (':'.allMatches(endpoint).length > 1) {
+    // Bare IPv6, no port.
+    return (endpoint, 51820);
+  }
+  final colon = endpoint.lastIndexOf(':');
+  if (colon < 0) return (endpoint, 51820);
+  if (colon == 0) return null;
+  final port = int.tryParse(endpoint.substring(colon + 1));
+  return validPort(port) ? (endpoint.substring(0, colon), port!) : null;
 }
 
 Profile? _profileFromOutbounds(Map<String, dynamic> config) {
@@ -530,6 +574,17 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
           profile.verifyPeerCertByName = tls['verifyPeerCertByName'] as String;
         }
         profile.fingerprint = tls['fingerprint'] as String? ?? '';
+        // Build 2222 (rescan 2221 Medium A-M1): the
+        // builder emits tlsSettings.echConfigList /
+        // cipherSuites (config_builder) but this import
+        // never read them back — an Xray-JSON import
+        // silently lost ECH + cipher shaping for every
+        // protocol riding base(). The link aliases
+        // (ech / cs) read too, canonical name first.
+        final rawEch = tls['echConfigList'] ?? tls['ech'];
+        if (rawEch is String) profile.echConfigList = rawEch;
+        final rawCs = tls['cipherSuites'] ?? tls['cs'];
+        if (rawCs is String) profile.cipherSuites = rawCs;
         // TLS certificate pin (build 2047): a raw core JSON
         // carrying a valid pin keeps it; anything else reads as
         // no pin, as before.
@@ -816,54 +871,26 @@ Profile? _profileFromOutbounds(Map<String, dynamic> config) {
               .join(',');
         }
         final peer = _firstMap(settings['peers']);
-        if (peer != null) {
-          profile.peerPublicKey = peer['publicKey'] as String? ?? '';
-          profile.preSharedKey = peer['preSharedKey'] as String? ?? '';
-          profile.keepAlive = (peer['keepAlive'] as num?)?.toInt() ?? 0;
-          final endpoint = (peer['endpoint'] as String? ?? '').trim();
-          // Build 2221 (rescan 2220 Low A4): an endpoint
-          // with NO port — '[2001:db8::1]' or a bare
-          // '2001:db8::1' — misparsed through the last
-          // colon: host '2001:db8:' port 1, a manufactured
-          // wrong endpoint. Bracketed-no-port and
-          // multi-colon-no-port read as the host with
-          // the WireGuard default; a single-colon
-          // host:port parses as before; a malformed
-          // port never manufactures a host.
-          if (endpoint.startsWith('[')) {
-            final close = endpoint.indexOf(']');
-            if (close > 0) {
-              profile.address = endpoint.substring(1, close);
-              final tail = endpoint.substring(close + 1);
-              profile.port = tail.startsWith(':')
-                  ? int.tryParse(tail.substring(1)) ?? 51820
-                  : 51820;
-            }
-          } else if (':'.allMatches(endpoint).length > 1) {
-            // Bare IPv6, no port (a port cannot be told
-            // from the last group — the default applies).
-            profile.address = endpoint;
-            profile.port = 51820;
-          } else {
-            final colon = endpoint.lastIndexOf(':');
-            if (colon > 0) {
-              final parsed = int.tryParse(endpoint.substring(colon + 1));
-              if (parsed != null && parsed >= 1 && parsed <= 65535) {
-                profile.address = endpoint.substring(0, colon);
-                profile.port = parsed;
-              } else {
-                profile.address = endpoint;
-                profile.port = 51820;
-              }
-            } else {
-              profile.address = endpoint;
-              profile.port = 51820;
-            }
-          }
-          final allowed = peer['allowedIPs'];
-          if (allowed is List) {
-            profile.wgAllowedIPs = allowed.join(',');
-          }
+        // Build 2222 (rescan 2221 Low A3): a malformed
+        // endpoint SKIPS this outbound — it never
+        // manufactures one. Before: 'host:99999' stored
+        // address 'host:99999' port 51820, '[v6]:99999'
+        // / '[v6]:0' kept the bad port (sanitized to a
+        // wrong 443), and '[v6' (no close) kept an
+        // empty-address profile. No port at all still
+        // defaults (2221 A4); an explicit port must be
+        // a real one, exactly like the link authority.
+        final endpoint = (peer?['endpoint'] as String? ?? '').trim();
+        final parsedEndpoint = _wgJsonEndpoint(endpoint);
+        if (peer == null || parsedEndpoint == null) continue;
+        profile.peerPublicKey = peer['publicKey'] as String? ?? '';
+        profile.preSharedKey = peer['preSharedKey'] as String? ?? '';
+        profile.keepAlive = (peer['keepAlive'] as num?)?.toInt() ?? 0;
+        profile.address = parsedEndpoint.$1;
+        profile.port = parsedEndpoint.$2;
+        final allowed = peer['allowedIPs'];
+        if (allowed is List) {
+          profile.wgAllowedIPs = allowed.join(',');
         }
         return profile;
       case 'hysteria':
@@ -1913,12 +1940,34 @@ Profile? _http(String link) {
 /// (an https:// scheme alone still names only the
 /// proxy protocol).
 void _applyProxyTlsQuery(Profile p, Map<String, String> q) {
+  // Build 2222 (rescan 2221 Low A1): the non-TCP
+  // transport set rides the share link too (codec
+  // _proxyTlsQuery) — type/host/path/serviceName/
+  // headers/mode read back whether or not the TLS
+  // hop is on; before, a ws/grpc SOCKS/HTTP profile
+  // re-imported as plain tcp.
+  final type = (q['type'] ?? '').trim().toLowerCase();
+  if (type.isNotEmpty) p.network = type;
+  if ((q['host'] ?? '').isNotEmpty) p.host = q['host']!;
+  if ((q['path'] ?? '').isNotEmpty) p.path = q['path']!;
+  if ((q['serviceName'] ?? '').isNotEmpty) {
+    p.serviceName = q['serviceName']!;
+  }
+  if ((q['headers'] ?? '').isNotEmpty) {
+    p.transportHeaders = q['headers']!;
+  }
+  if ((q['mode'] ?? '').isNotEmpty) {
+    p.mode = q['mode']!.trim().toLowerCase();
+  }
   if ((q['security'] ?? '').trim().toLowerCase() != 'tls') return;
   p.security = 'tls';
   p.sni = q['sni'] ?? '';
   p.alpn = q['alpn'] ?? '';
   p.fingerprint = q['fp'] ?? '';
   p.echConfigList = q['ech'] ?? '';
+  // Build 2222 (Low A1): cipher suites (cs), like
+  // every other TLS link shape.
+  p.cipherSuites = q['cs'] ?? '';
   final pin = q['pinnedPeerCertSha256'] ?? '';
   if (isValidTlsCertPin(pin)) p.tlsCertPin = pin;
   if (q['allowInsecure'] == '1' ||

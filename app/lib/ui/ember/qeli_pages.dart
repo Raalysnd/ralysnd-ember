@@ -98,10 +98,13 @@ class QeliHomePage extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  EmberChip(
-                    label: l.qeliProfiles,
-                    onTap: onOpenServers ?? () {},
-                  ),
+                  // Build 2222 (rescan 2221 Low B2): with
+                  // no opener wired this was a fake
+                  // button (onTap: () {}) — a plain
+                  // non-button chip now (EmberChip with
+                  // a null onTap renders no button
+                  // semantics and eats no tap).
+                  EmberChip(label: l.qeliProfiles, onTap: onOpenServers),
                 ],
               ),
             ],

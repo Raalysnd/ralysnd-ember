@@ -178,6 +178,10 @@ String _proxyTlsQuery(Profile p) {
     if (p.alpn.isNotEmpty) q['alpn'] = p.alpn;
     if (p.fingerprint.isNotEmpty) q['fp'] = p.fingerprint;
     if (p.echConfigList.isNotEmpty) q['ech'] = p.echConfigList;
+    // Build 2222 (rescan 2221 Low A1): cipher suites
+    // ride too — the one TLS shaping field this
+    // query still dropped.
+    if (p.cipherSuites.isNotEmpty) q['cs'] = p.cipherSuites;
     if (isValidTlsCertPin(p.tlsCertPin)) {
       q['pinnedPeerCertSha256'] = p.tlsCertPin;
     }
@@ -185,6 +189,24 @@ String _proxyTlsQuery(Profile p) {
     if (p.verifyPeerCertByName.isNotEmpty) {
       q['vcn'] = p.verifyPeerCertByName;
     }
+  }
+  // Build 2222 (Low A1): a non-TCP transport's
+  // host/path/serviceName/headers (and mode) ride
+  // the share link under the transport-parameter
+  // names every other protocol uses — before, a
+  // ws/grpc SOCKS/HTTP profile shared as plain tcp
+  // and re-imported dialling a transport its server
+  // never offered. A plain tcp profile writes
+  // nothing new (byte-identical export).
+  if (p.network != 'tcp' && p.network.isNotEmpty) {
+    q['type'] = p.network;
+    if (p.host.isNotEmpty) q['host'] = p.host;
+    if (p.path.isNotEmpty) q['path'] = p.path;
+    if (p.serviceName.isNotEmpty) q['serviceName'] = p.serviceName;
+    if (p.transportHeaders.isNotEmpty) {
+      q['headers'] = p.transportHeaders;
+    }
+    if (p.mode.isNotEmpty) q['mode'] = p.mode;
   }
   _addDialMode(q, p);
   _addFinalMask(q, p);

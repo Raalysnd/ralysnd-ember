@@ -8,7 +8,7 @@ import 'dart:math';
 
 import 'dns_hosts.dart';
 import 'profile_validation.dart';
-import 'store_secrets.dart' show migrateTombstoneKey;
+import 'store_secrets.dart' show mergeTombstoneProfileData, migrateTombstoneKey;
 import 'smart_groups.dart';
 import 'sni_spoof.dart';
 import 'zapret_args.dart';
@@ -23,10 +23,35 @@ import 'zapret_args.dart';
 /// ipAddress and sing-box's server verbatim, and
 /// OpenConnect never bracketed an unbracketed IPv6.
 String unbracketedHost(String address) {
-  final a = address.trim();
-  return a.startsWith('[') && a.endsWith(']') && a.length > 2
-      ? a.substring(1, a.length - 1)
-      : a;
+  // Build 2222 (rescan 2221 Low A6): normalize
+  // REPEATEDLY and strip an embedded authority
+  // port — '[[2001:db8::1]]' stayed bracketed (one
+  // strip) and '[2001:db8::1]:8443' exported as
+  // garbage authority. Only a bracketed host with
+  // an empty or ':<digits>' tail unwraps; anything
+  // else is returned as written.
+  var a = address.trim();
+  while (a.startsWith('[')) {
+    var depth = 0;
+    var close = -1;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] == '[') depth++;
+      if (a[i] == ']') {
+        depth--;
+        if (depth == 0) {
+          close = i;
+          break;
+        }
+      }
+    }
+    if (close <= 1) break;
+    final tail = a.substring(close + 1);
+    if (tail.isNotEmpty && !RegExp(r'^:\d+$').hasMatch(tail)) {
+      break;
+    }
+    a = a.substring(1, close).trim();
+  }
+  return a;
 }
 
 /// [address] as an authority host: bracketed iff it is
@@ -2070,8 +2095,7 @@ class Subscription {
           deletedProfileKeys: j['deletedProfileKeys'] is List
               ? {
                   for (final k
-                      in (j['deletedProfileKeys'] as List)
-                          .whereType<String>())
+                      in (j['deletedProfileKeys'] as List).whereType<String>())
                     migrateTombstoneKey(k),
                 }.toList()
               : const [],
@@ -2081,8 +2105,7 @@ class Subscription {
           purgedProfileKeys: j['purgedProfileKeys'] is List
               ? {
                   for (final k
-                      in (j['purgedProfileKeys'] as List)
-                          .whereType<String>())
+                      in (j['purgedProfileKeys'] as List).whereType<String>())
                     migrateTombstoneKey(k),
                 }.toList()
               : const [],
@@ -2090,13 +2113,26 @@ class Subscription {
           // profile data, read with the same tolerance — only
           // map-shaped entries survive; a pre-2149 record has
           // no key and loads with none.
+          // Build 2222 (rescan 2221 Low C5): a legacy
+          // key and its hashed twin in one document
+          // migrate to the same key — the map
+          // comprehension was last-wins and lost the
+          // credential whenever the scrubbed copy
+          // came second. Twins merge, plaintext wins.
           deletedProfileData: j['deletedProfileData'] is Map
-              ? {
-                  for (final e in (j['deletedProfileData'] as Map).entries)
-                    if (e.value is Map)
-                      migrateTombstoneKey(e.key.toString()): (e.value as Map)
-                          .cast<String, dynamic>(),
-                }
+              ? () {
+                  final merged = <String, Map<String, dynamic>>{};
+                  for (final e in (j['deletedProfileData'] as Map).entries) {
+                    if (e.value is! Map) continue;
+                    final mk = migrateTombstoneKey(e.key.toString());
+                    final data = (e.value as Map).cast<String, dynamic>();
+                    final prior = merged[mk];
+                    merged[mk] = prior == null
+                        ? data
+                        : mergeTombstoneProfileData(prior, data);
+                  }
+                  return merged;
+                }()
               : const {},
         )
         // Build 2183 (feature #7): the pipeline's last report;

@@ -6079,10 +6079,7 @@ class XrayController extends ChangeNotifier {
     // rule, on the live object).
     final deep = secrets['damagedDeep'];
     if (deep is Map) {
-      final restored = applySubscriptionSecrets(
-        s.toJson(),
-        secrets,
-      );
+      final restored = applySubscriptionSecrets(s.toJson(), secrets);
       if (s.url.isEmpty) s.url = restored['url'] as String? ?? s.url;
       if (s.fallbackUrl.isEmpty) {
         s.fallbackUrl = restored['fallbackUrl'] as String? ?? s.fallbackUrl;
@@ -6383,9 +6380,7 @@ class XrayController extends ChangeNotifier {
     // Build 2221 (Low C6): the legacy exotic key too.
     if (legacyProfileSecretsVaultKey(profileId) !=
         profileSecretsVaultKey(profileId)) {
-      unawaited(
-        SecretStore.delete(legacyProfileSecretsVaultKey(profileId)),
-      );
+      unawaited(SecretStore.delete(legacyProfileSecretsVaultKey(profileId)));
     }
   }
 
@@ -6515,8 +6510,7 @@ class XrayController extends ChangeNotifier {
       // components (the embedded credential) retain.
       for (final k in x.deletedProfileKeys) ...tombstoneKeyComponents(k),
       for (final k in x.purgedProfileKeys) ...tombstoneKeyComponents(k),
-      for (final k in x.deletedProfileData.keys)
-        ...tombstoneKeyComponents(k),
+      for (final k in x.deletedProfileData.keys) ...tombstoneKeyComponents(k),
       // Build 2221 (Low C5): bestPingName is an
       // identifier a journal line can carry.
       x.bestPingName,
@@ -7866,6 +7860,14 @@ class XrayController extends ChangeNotifier {
     try {
       await updateSubscription(sub);
     } catch (_) {
+      // Build 2222 (rescan 2221 Low C4): purge
+      // superseded damaged entries while the new
+      // subscription is still live — removing first
+      // meant the rollback save's purge no longer
+      // saw it, and a damaged entry sharing the id
+      // resurrected (the 2221 C3 pattern, this path
+      // was missed).
+      _purgeSupersededDamaged();
       subscriptions.remove(sub);
       // Build 2159 (S-1): the rolled-back subscription's
       // vault blob (if the failed refresh's save wrote one)
