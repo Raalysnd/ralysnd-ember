@@ -535,6 +535,16 @@ jobs:
           KOTLIN_JAR="$KOTLIN_JAR" \
             app/android/libbox-plugin-src/build-libbox-plugin.sh
 
+      # Build 2227: the Kotlin CrashLog scrub host test must
+      # actually run in CI (the Dart suite only source-locks
+      # CrashLog.kt; the regex-cache recursion it guards was
+      # invisible to it). Filtered to that class.
+      - name: Kotlin unit test (CrashLogScrubTest)
+        working-directory: app/android
+        run: >-
+          ./gradlew :app:testDebugUnitTest
+          --tests 'com.ralysnd.ember.CrashLogScrubTest'
+
       - name: Build release APK
         working-directory: app
         run: >-
